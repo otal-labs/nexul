@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { RouteArea } from "@/models/Access";
 import {
   normalizeSlugInput,
+  pathWorkspaceSlug,
   replaceWorkspaceSlug,
   slugify,
   switchWorkspacePath,
@@ -70,6 +71,18 @@ describe("slugify", () => {
     ["!!!", "workspace"],
   ])("%s → %s, as the server derives it", (name, slug) => {
     expect(slugify(name)).toBe(slug);
+  });
+});
+
+describe("pathWorkspaceSlug", () => {
+  it.each([
+    ["/acme/board", "acme"],
+    ["/acme", "acme"],
+    ["/", ""],
+    ["/settings/profile", ""],
+    ["/oauth/authorize", ""],
+  ])("%s opens in %j", (path, slug) => {
+    expect(pathWorkspaceSlug(path)).toBe(slug);
   });
 });
 
