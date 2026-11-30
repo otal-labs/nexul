@@ -360,13 +360,22 @@ func markDelimiter(m Mark, open bool) string {
 	return ""
 }
 
-var orderedMarkerStart = regexp.MustCompile(`^(\d{1,9})([.)])`)
+var (
+	orderedMarkerStart = regexp.MustCompile(`^(\d{1,9})([.)])`)
+	indentEntities     = strings.NewReplacer(" ", "&#32;", "\t", "&#9;")
+	// entityRef matches what CommonMark reads as an entity or numeric character reference.
+	entityRef = regexp.MustCompile(`^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});`)
+)
 
 // escapeBlockStart keeps a paragraph's own text from opening another block: a leading ">", "-", "+" or "<", or a number
-// and its dot or bracket, would read back as a quote, list or HTML. Marks begin with another character.
+// and its dot or bracket, would read back as a quote, list or HTML, and a leading indent as code or nothing. Marks begin
+// with another character.
 func escapeBlockStart(s string) string {
 	if s == "" {
 		return s
+	}
+	if n := len(s) - len(strings.TrimLeft(s, " \t")); n > 0 {
+		return indentEntities.Replace(s[:n]) + s[n:]
 	}
 	if strings.ContainsRune(">-+<", rune(s[0])) {
 		return "\\" + s
@@ -381,6 +390,11 @@ func escapeMarkdownText(s string) string {
 		switch c {
 		case '\\', '*', '_', '`', '[', ']', '#', '~':
 			b.WriteByte('\\')
+			b.WriteByte(c)
+		case '&':
+			if entityRef.MatchString(s[i:]) {
+				b.WriteByte('\\')
+			}
 			b.WriteByte(c)
 		default:
 			b.WriteByte(c)

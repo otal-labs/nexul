@@ -69,11 +69,11 @@ func mustSave(t *testing.T, md string) string {
 }
 
 // TestParagraphText_ReadsBackAsItselfWhatItStartsWith saves a one-run paragraph whose text is built from marker
-// characters, so a leading ">", "-", "+", "<" or number-and-dot is tried at the start of a paragraph, a list item and a quote.
+// characters, so a leading ">", "-", "+", "<", number-and-dot, indent or "&" reference is tried at the start of a paragraph, a list item and a quote.
 func TestParagraphText_ReadsBackAsItselfWhatItStartsWith(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	alphabet := []string{"a", "b", " ", "-", "+", ">", "#", "1", "9", ".", ")", "*", "_", "`", "|", "[", "]", "(", "\\", "~", "=", ":", "!"}
-	texts := []string{"9. nine", "- dash", "+ plus", "> quote", "-", ">", "1) one", "<b>", "10. ten"}
+	alphabet := []string{"a", "b", " ", "\t", "&", "#3", ";", "-", "+", ">", "#", "1", "9", ".", ")", "*", "_", "`", "|", "[", "]", "(", "\\", "~", "=", ":", "!"}
+	texts := []string{"    code", "\tx", "  two", "&amp; x", "a &#32; b", "&copy;", "\\&amp;", "9. nine", "- dash", "+ plus", "> quote", "-", ">", "1) one", "<b>", "10. ten"}
 	for range 3000 {
 		var b strings.Builder
 		for range 1 + rng.IntN(6) {
@@ -82,8 +82,8 @@ func TestParagraphText_ReadsBackAsItselfWhatItStartsWith(t *testing.T) {
 		texts = append(texts, b.String())
 	}
 	for _, text := range texts {
-		text = strings.TrimSpace(text)
-		if text == "" {
+		text = strings.TrimRight(text, " \t")
+		if strings.TrimSpace(text) == "" {
 			continue
 		}
 		paragraph := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
