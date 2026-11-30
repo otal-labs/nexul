@@ -24,11 +24,8 @@ const statuses = [
   { id: "st-doing", name: "In progress", position: 0, kind: "progress", icon: "", created_at: "", updated_at: "" },
   { id: "st-done", name: "Done", position: 1, kind: "done", icon: "", created_at: "", updated_at: "" },
 ];
-const ticket = (id: string, number: number, title: string, overrides: Record<string, unknown> = {}) => ({
-  id, project_id: "p-1", category_id: "", type_id: "", title, body: "", status: "st-doing", position: 0, number, doc_id: "",
-  developer: "sam", developer_id: "u-sam", tester: "", tester_id: "", reporter: { kind: "user" }, due_on: "",
-  created_at: "", updated_at: "2026-11-20T00:00:00Z", labels: null, ...overrides,
-});
+const row = (id: string, number: number, title: string) => ({ id, project_id: "p-1", title, status: "st-doing", number, updated_at: "2026-11-20T00:00:00Z" });
+const rows = (items: ReturnType<typeof row>[], total = items.length) => ({ items, total });
 
 const signInWith = (permissions: string[], data: Record<string, unknown> = {}) => {
   useSessionStore.setState({ isLoggedIn: true });
@@ -39,14 +36,20 @@ const signInWith = (permissions: string[], data: Record<string, unknown> = {}) =
     "/api/projects": [{ id: "p-1", name: "Atlas", prefix: "ATL", setup: { finished: true } }],
     "/api/auth/me": { user: { id: "u-sam", login: "sam" } },
     "/api/statuses": statuses,
-    "/api/tickets": [],
+    "/api/tickets?waiting_on": rows([]),
     "/api/notifications": [],
     "/api/notifications/unread-count": { count: 0, workspaces: {} },
     "/api/plays/runs/active": { active: {}, waiting: {}, started: {} },
     ...data,
   };
-  vi.mocked(api.get).mockImplementation(async (url: string) => ({ data: responses[url] ?? [] }));
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    const params = config?.params as Record<string, unknown> | undefined;
+    const filter = ["waiting_on", "ids"].find((param) => params?.[param] !== undefined);
+    return { data: responses[filter ? `${url}?${filter}` : url] ?? [] };
+  });
 };
+
+const ticketReads = () => vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets").map(([, config]) => config?.params);
 
 beforeEach(() => {
   useSessionStore.setState({ isLoggedIn: false });
@@ -66,20 +69,28 @@ describe("HomePage", () => {
     expect(screen.getByRole("link", { name: "Self-host your own" })).toHaveAttribute("rel", "noreferrer");
   });
 
-  it("lists the open tickets waiting on the viewer, not done ones or someone else's", async () => {
-    signInWith(["tickets:read"], {
-      "/api/tickets": [
-        ticket("t-1", 12, "Fix the login redirect"),
-        ticket("t-2", 13, "Shipped already", { status: "st-done" }),
-        ticket("t-3", 14, "Lena's ticket", { developer: "lena", developer_id: "u-lena" }),
-      ],
-    });
+  it("lists the first page of the tickets waiting on the viewer and counts the rest", async () => {
+    signInWith(["tickets:read"], { "/api/tickets?waiting_on": rows([row("t-1", 12, "Fix the login redirect")], 11) });
     renderHome();
 
     expect(await screen.findByRole("link", { name: /Fix the login redirect/ })).toHaveAttribute("href", "/acme/tickets/ATL-12");
-    expect(screen.queryByText("Shipped already")).not.toBeInTheDocument();
-    expect(screen.queryByText("Lena's ticket")).not.toBeInTheDocument();
-    expect(screen.getByText("ticket on you")).toBeInTheDocument();
+    expect(screen.getByText("tickets on you")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /10 more on the board/ })).toBeInTheDocument();
+  });
+
+  it("reads one short page of the tickets on the viewer and the running ones by id, never the project's whole list", async () => {
+    signInWith(["tickets:read", "plays:read"], {
+      "/api/tickets?waiting_on": rows([row("t-1", 12, "Fix the login redirect")]),
+      "/api/tickets?ids": rows([row("t-2", 13, "Checkout")]),
+      "/api/plays/runs/active": { active: { "t-2": "tr-1" }, waiting: {}, started: { "t-2": "2026-11-20T00:00:00Z" } },
+    });
+    renderHome();
+
+    await screen.findByRole("link", { name: /Checkout/ });
+    expect(ticketReads()).toEqual([
+      { project_id: "p-1", waiting_on: "me", limit: 8 },
+      { project_id: "p-1", ids: "t-2", limit: 1 },
+    ]);
   });
 
   it("says nothing waits on the viewer and the inbox is empty when both are", async () => {
@@ -101,7 +112,7 @@ describe("HomePage", () => {
 
   it("shows a run waiting for an answer to a member holding plays:read", async () => {
     signInWith(["tickets:read", "plays:read"], {
-      "/api/tickets": [ticket("t-1", 12, "Fix the login redirect", { developer: "", developer_id: "" })],
+      "/api/tickets?ids": rows([row("t-1", 12, "Fix the login redirect")]),
       "/api/plays/runs/active": { active: { "t-1": "tr-1" }, waiting: { "t-1": "tr-1" }, started: { "t-1": "2026-11-20T00:00:00Z" } },
     });
     renderHome();

@@ -25,9 +25,9 @@ const requestOf = ([url, config]: unknown[]) => {
 };
 
 // Mounts the live socket beside the given views, settles their first loads, then counts what each frame refetches.
-export const mountLive = async (views: ReactNode, respond: (url: string) => unknown) => {
+export const mountLive = async (views: ReactNode, respond: (url: string, params?: Record<string, unknown>) => unknown) => {
   vi.mocked(api.get).mockReset();
-  vi.mocked(api.get).mockImplementation(async (url: string) => ({ data: respond(url) }));
+  vi.mocked(api.get).mockImplementation(async (url, config) => ({ data: respond(url, config?.params as Record<string, unknown> | undefined) }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const sockets: FakeSocket[] = [];
   const wsFactory = () => {

@@ -466,6 +466,14 @@ func TestStatements_ListsCostTheSameAtAnyLength(t *testing.T) {
 			}
 			return err
 		},
+		"the home's tickets waiting on the viewer": func(ctx context.Context, f permFixture, _ []string) error {
+			_, _, err := f.svc.ticketsSvc.PageTickets(ctx, tickets.TicketFilter{ProjectID: pGeneral, WaitingOn: tickets.Me}, paging.Window{Limit: 8})
+			return err
+		},
+		"the home's running tickets": func(ctx context.Context, f permFixture, ticketIDs []string) error {
+			_, _, err := f.svc.ticketsSvc.PageTickets(ctx, tickets.TicketFilter{ProjectID: pGeneral, IDs: ticketIDs}, paging.Window{Limit: 100})
+			return err
+		},
 		"memories list": func(ctx context.Context, f permFixture, ticketIDs []string) error {
 			ms, err := f.svc.memoriesSvc.List(ctx, wsDefault)
 			if err == nil && (len(ms) < len(ticketIDs)-1 || ms[len(ms)-1].LastReadAt == nil) {

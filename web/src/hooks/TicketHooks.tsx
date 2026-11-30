@@ -18,6 +18,7 @@ import {
   ticketFetched,
   ticketProjectMoved,
   ticketRemoved,
+  ticketStagesMoved,
   type TicketEdit,
 } from "@/hooks/TicketCache";
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
@@ -282,6 +283,8 @@ interface TicketPayload {
   ticket: Ticket;
 }
 
+type StatusFrame = { status: { id: string; project_id: string; kind: string }; previous_kind?: string };
+
 const changedTopics = ["ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed", "ticket.finished"];
 
 export const ticketFollower: LiveFollower = {
@@ -291,7 +294,9 @@ export const ticketFollower: LiveFollower = {
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
   "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client }) => ticketCategoryMoved(client, ticket_id, category_id),
   "ticket.deleted": ({ id }: { id: string }, { client }) => ticketRemoved(client, id),
-  "status.deleted": ({ status }: { status: { id: string } }, { client }) => statusRemoved(client, status.id),
+  // A column changing stage or going may add, drop or reorder the project's tickets on the viewer.
+  "status.updated": ({ status, previous_kind }: StatusFrame, { client }) => previous_kind !== status.kind && ticketStagesMoved(client, status.project_id),
+  "status.deleted": ({ status }: StatusFrame, { client }) => Promise.all([statusRemoved(client, status.id), ticketStagesMoved(client, status.project_id)]),
   // A finished run has moved its ticket to its new column and may have linked a branch or pull request.
   "play.run": (run: RunFrame, { client }) =>
     run.target_type === "ticket" &&
