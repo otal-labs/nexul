@@ -30,9 +30,3 @@ export const countByStatus = (lanes: { tickets: { status: string }[] }[]): Recor
   for (const ticket of lanes.flatMap((lane) => lane.tickets)) counts[ticket.status] = (counts[ticket.status] ?? 0) + 1;
   return counts;
 };
-
-// Done sorts last, so folded Done is the board's trailing track: a lane band stops before it, where no well is drawn.
-export const foldedTrailWidth = (columns: BoardStatus[], doneOpen: boolean): string | undefined => {
-  const { folded } = tracks(columns, doneOpen);
-  return folded > 0 ? `${folded * 8}rem` : undefined;
-};

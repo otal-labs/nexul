@@ -250,14 +250,6 @@ func (s *InvitationService) AcceptanceFromToken(ctx context.Context, rawToken st
 	return s.repo.GetByTokenHash(ctx, tokenHash, s.now().UTC())
 }
 
-func (s *InvitationService) ResolveInvitation(ctx context.Context, rawToken string) (string, error) {
-	invitation, err := s.AcceptanceFromToken(ctx, rawToken)
-	if err != nil {
-		return "", err
-	}
-	return invitation.ID, nil
-}
-
 func (s *InvitationService) AcceptanceFromHash(ctx context.Context, acceptanceHash string) (*Invitation, error) {
 	if !validCredentialHash(acceptanceHash) {
 		return nil, invalidInvitation()

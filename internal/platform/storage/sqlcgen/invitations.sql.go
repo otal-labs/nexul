@@ -161,34 +161,6 @@ func (q *Queries) CreateOAuthHandoff(ctx context.Context, arg CreateOAuthHandoff
 	return err
 }
 
-const deleteExpiredInvitations = `-- name: DeleteExpiredInvitations :exec
-DELETE FROM invitations WHERE expires_at <= ?
-`
-
-func (q *Queries) DeleteExpiredInvitations(ctx context.Context, expiresAt int64) error {
-	_, err := q.db.ExecContext(ctx, deleteExpiredInvitations, expiresAt)
-	return err
-}
-
-const deleteInvitationBeforeRedeem = `-- name: DeleteInvitationBeforeRedeem :execrows
-DELETE FROM invitations
-WHERE id = ? AND token_hash = ? AND expires_at > ?
-`
-
-type DeleteInvitationBeforeRedeemParams struct {
-	ID        string
-	TokenHash string
-	ExpiresAt int64
-}
-
-func (q *Queries) DeleteInvitationBeforeRedeem(ctx context.Context, arg DeleteInvitationBeforeRedeemParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteInvitationBeforeRedeem, arg.ID, arg.TokenHash, arg.ExpiresAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const endInvitation = `-- name: EndInvitation :execrows
 UPDATE invitations SET expires_at = ?1
 WHERE id = ?2 AND redeemed_at IS NULL AND expires_at > ?1
@@ -362,43 +334,6 @@ func (q *Queries) GetWorkspaceForInvitationGrant(ctx context.Context, id string)
 	return i, err
 }
 
-const listAllInvitations = `-- name: ListAllInvitations :many
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-ORDER BY created_at, id
-`
-
-func (q *Queries) ListAllInvitations(ctx context.Context) ([]Invitation, error) {
-	rows, err := q.db.QueryContext(ctx, listAllInvitations)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Invitation
-	for rows.Next() {
-		var i Invitation
-		if err := rows.Scan(
-			&i.ID,
-			&i.TokenHash,
-			&i.InvitedBy,
-			&i.CreatedAt,
-			&i.ExpiresAt,
-			&i.RedeemedAt,
-			&i.RedeemedBy,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listInvitationCreatorWorkspaceAccess = `-- name: ListInvitationCreatorWorkspaceAccess :many
 SELECT COALESCE(r.is_owner_role, 0) AS is_owner_role, COALESCE(r.permissions, '[]') AS permissions
 FROM workspace_members m
@@ -540,44 +475,6 @@ func (q *Queries) ListInvitationRoleProjects(ctx context.Context, roleIds interf
 			&i.ID,
 			&i.Name,
 			&i.Position,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listInvitationsByActor = `-- name: ListInvitationsByActor :many
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-WHERE invited_by = ?
-ORDER BY created_at, id
-`
-
-func (q *Queries) ListInvitationsByActor(ctx context.Context, invitedBy string) ([]Invitation, error) {
-	rows, err := q.db.QueryContext(ctx, listInvitationsByActor, invitedBy)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Invitation
-	for rows.Next() {
-		var i Invitation
-		if err := rows.Scan(
-			&i.ID,
-			&i.TokenHash,
-			&i.InvitedBy,
-			&i.CreatedAt,
-			&i.ExpiresAt,
-			&i.RedeemedAt,
-			&i.RedeemedBy,
 		); err != nil {
 			return nil, err
 		}

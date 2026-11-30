@@ -9,21 +9,10 @@ import { getRunnerEnrollmentsKey } from "@/hooks/RunnerHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { notViewing } from "@/stores/viewAsStore";
 import type { Computer, ComputerEnrollment, RenameComputerFormData } from "@/models/Pairing";
-import { sharedComputerName, sharedComputers } from "@/models/SharedComputer";
+import { sharedComputers } from "@/models/SharedComputer";
 
 // The computers other people share with the viewer by name, from the same request as their own.
 export const useListSharedComputers = () => useQuery({ ...computersQuery, select: sharedComputers, enabled: notViewing });
-
-// The names of these computers as the viewer reads them, in order; "" for one nobody shared with them, and none while unknown.
-export const useComputerNames = (computerIds: string[]) =>
-  useQuery({
-    ...computersQuery,
-    select: (computers) => computerIds.map((id) => {
-      const computer = computers.find((c) => c.id === id);
-      return computer ? sharedComputerName(computer) : "";
-    }),
-    enabled: computerIds.length > 0 && notViewing(),
-  }).data ?? [];
 
 // Adds a computer waiting for its runner, or with an id mints a fresh command for one that has none; the dialog shows failures.
 export const useEnrollComputer = () => {

@@ -69,9 +69,6 @@ export const withExtra = (value: string[], extra: PermissionInfo, on: boolean): 
   return [...rest, extra.value];
 };
 
-// One line under each rung in a level menu, so the ladder explains itself where it is picked.
-export const LEVEL_HINTS = ["No access", "Open and read", "Create and edit", "Also delete"];
-
 // A domain's level with its extra verbs, the way a level dropdown reads ("Write + Clone").
 export const levelLabel = (domain: PermissionDomain, value: string[]): string => {
   const extras = domain.extras.filter((extra) => value.includes(extra.value)).map((extra) => capitalize(extra.action));
