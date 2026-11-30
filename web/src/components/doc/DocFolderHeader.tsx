@@ -20,7 +20,7 @@ interface DocFolderHeaderProps {
   onToggle: () => void;
 }
 
-// The group label grown into a folder row: the label toggles the folder, and + takes the count's place on hover and focus.
+// The group label grown into a folder row: the label toggles the folder, and + takes the count's place on hover and focus, or sits after it where nothing hovers.
 export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHeaderProps) => {
   const menu = useDocFolderActions(folder, total);
   const hasActions = !!menu.onNewDoc;
@@ -52,11 +52,11 @@ export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHead
           open={open}
           onToggle={onToggle}
           meta={total}
-          metaClassName={cn(hasActions && "group-focus-within/folder:hidden group-hover/folder:hidden group-has-[[data-state=open]]/folder:hidden")}
+          metaClassName={cn(hasActions && "[@media(hover:hover)]:group-focus-within/folder:hidden [@media(hover:hover)]:group-hover/folder:hidden [@media(hover:hover)]:group-has-[[data-state=open]]/folder:hidden")}
         />
         {hasActions && (
           // -mr-2 sets the + glyph, centred in its 24px button, over the count's digits it replaces.
-          <div className="-mr-2 hidden shrink-0 items-center group-focus-within/folder:flex group-hover/folder:flex group-has-[[data-state=open]]/folder:flex">
+          <div className="-mr-2 flex shrink-0 items-center [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within/folder:flex [@media(hover:hover)]:group-hover/folder:flex [@media(hover:hover)]:group-has-[[data-state=open]]/folder:flex">
             <ActionButton
               permission="docs:write"
               projectId={folder.project_id}

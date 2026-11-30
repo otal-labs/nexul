@@ -1,8 +1,9 @@
-import { DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent, type Modifier } from "@dnd-kit/core";
+import { DndContext, DragOverlay, MouseSensor, pointerWithin, useSensor, useSensors, type DragEndEvent, type DragStartEvent, type Modifier } from "@dnd-kit/core";
 import { FileTextIcon, FolderIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { docDrop, type DocDragItem } from "@/components/doc/docDrag";
+import { HoldThenMoveTouchSensor, swallowNextClick } from "@/components/doc/holdThenMoveTouchSensor";
 import { useFetchDocFolders, useMoveDoc, useMoveDocFolder } from "@/hooks/DocFolderHooks";
 import type { DocFolder } from "@/models/DocFolder";
 
@@ -18,13 +19,6 @@ const besideCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform })
 };
 const OVERLAY_MODIFIERS = [besideCursor];
 
-// A drop back on the row it left would follow the link with a full page load: dnd-kit stops the click but not its default.
-const swallowNextClick = () => {
-  const stop = (event: MouseEvent) => event.preventDefault();
-  window.addEventListener("click", stop, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", stop, { capture: true }));
-};
-
 interface DocDragContextProps {
   projectId: string;
   children: ReactNode;
@@ -32,7 +26,7 @@ interface DocDragContextProps {
 
 // Docs and folders drag onto a folder's row to move there; the row menus' Move to folder is the keyboard's way.
 export const DocDragContext = ({ projectId, children }: DocDragContextProps) => {
-  const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(TouchSensor, TOUCH));
+  const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(HoldThenMoveTouchSensor, TOUCH));
   const { data: folders } = useFetchDocFolders(projectId);
   const moveDoc = useMoveDoc();
   const moveFolder = useMoveDocFolder();
