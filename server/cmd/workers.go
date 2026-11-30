@@ -21,7 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/runner"
 )
 
-// startBackgroundWorkers must run after event subscriptions, so the outbox relay never outruns consumers.
+// startBackgroundWorkers builds the runner handler and subscribes it, and starts the loops; startOutboxRelay comes after.
 func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *storage.Store, bus *inprocess.Bus, svc *coreServices, logger *slog.Logger, logRelay *logging.Relay) (wsHandler *runner.Handler, runnerSvc *runner.Service, runnerHTTP *runner.HTTPHandler, automationsDialin *automations.DialinHandler) {
 	// The sole occupancy feed on localhost/dev, where LiveKit's webhook can't reach back to this instance.
 	go svc.voiceSvc.RunReconciliation(ctx, logger)
@@ -48,6 +48,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Logger:    logger,
 		Logs:      logRelay,
 	})
+	if err := wsHandler.Subscribe(ctx); err != nil {
+		fail(fmt.Errorf("subscribe runner handler: %w", err))
+	}
 	svc.computers.handler.Store(wsHandler)
 	// dns can only join a connected runner's gateway once the WS handler exists (workers start after core services).
 	svc.dnsSvc.SetRunnerJoin(dnsRunnerJoinAdapter{handler: wsHandler})
@@ -100,13 +103,6 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.automationsSvc.SetConnectionRegistry(automationsDialin)
 	svc.automationHostsSvc.WithLogs(logRelay)
 	svc.automationHostsSvc.SetConnectionRegistry(automationsDialin)
-	// Last of the wiring a consumer reads, so no event is handled against a half-built server.
-	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger})
-	go func() {
-		if err := relay.Run(ctx); err != nil {
-			logger.Error("outbox relay stopped", "error", err)
-		}
-	}()
 	// `nexul install` enrolls the bundled automations host from this file; it goes away once that host is enrolled.
 	if err := svc.automationHostsSvc.WriteInstanceEnrollment(ctx); err != nil {
 		fail(fmt.Errorf("write instance automations host enrollment: %w", err))
@@ -127,4 +123,18 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.issueSyncSvc.RunPushLoop(ctx, store.CommitsTo(storage.IssuePushWrites...).Next, logger)
 
 	return wsHandler, runnerSvc, runnerHTTP, automationsDialin
+}
+
+// startOutboxRelay is the last of the boot wiring: a row relayed before its consumer subscribed reaches nobody and is
+// marked published, so every subscription comes first. Deploys the last process was carrying end before it starts.
+func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.Bus, svc *coreServices, logger *slog.Logger) {
+	if err := svc.deploySvc.RecoverAfterRestart(ctx); err != nil {
+		logger.Error("recover deploys after restart", "error", err)
+	}
+	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger})
+	go func() {
+		if err := relay.Run(ctx); err != nil {
+			logger.Error("outbox relay stopped", "error", err)
+		}
+	}()
 }

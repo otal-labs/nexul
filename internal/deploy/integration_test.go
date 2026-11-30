@@ -381,3 +381,47 @@ func TestIntegration_RetryRebuildsTheSameCommit(t *testing.T) {
 
 	assert.Equal(t, http.StatusConflict, retry(retried.ID).Code, "the retry is still running, so it is not a failed deploy")
 }
+
+func TestIntegration_RecoverAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	start := func(t *testing.T) (*storage.Store, *deploy.Service, *deploy.Deploy) {
+		store := openStore(t)
+		svc := newService(t, store)
+		seedStack(t, store)
+		d, err := svc.Deploy(ctx, deploy.DeployRequest{StackID: "svc-1", Image: "img:v1"})
+		require.NoError(t, err)
+		return store, svc, d
+	}
+	status := func(t *testing.T, store *storage.Store, id string) deploy.Status {
+		d, err := store.Deploys.GetByID(ctx, id)
+		require.NoError(t, err)
+		return d.Status
+	}
+
+	t.Run("a deploy whose request was handed out fails and frees its stack", func(t *testing.T) {
+		store, svc, d := start(t)
+		pending, err := store.Outbox.Unpublished(ctx, 10)
+		require.NoError(t, err)
+		for _, e := range pending {
+			require.NoError(t, store.Outbox.MarkPublished(ctx, e.ID))
+		}
+
+		require.NoError(t, svc.RecoverAfterRestart(ctx))
+		assert.Equal(t, deploy.StatusFailed, status(t, store, d.ID))
+		_, err = svc.Deploy(ctx, deploy.DeployRequest{StackID: "svc-1", Image: "img:v2"})
+		require.NoError(t, err, "the stack takes a new deploy")
+	})
+	t.Run("a deploy whose request still waits is left for the relay", func(t *testing.T) {
+		store, svc, d := start(t)
+		require.NoError(t, svc.RecoverAfterRestart(ctx))
+		assert.Equal(t, deploy.StatusPending, status(t, store, d.ID))
+		assert.True(t, outboxTopics(t, store)[deploy.TopicDeployRequested])
+	})
+	t.Run("a cancelled deploy fails and its waiting request is dropped", func(t *testing.T) {
+		store, svc, d := start(t)
+		require.NoError(t, svc.Cancel(ctx, d.ID))
+		require.NoError(t, svc.RecoverAfterRestart(ctx))
+		assert.Equal(t, deploy.StatusFailed, status(t, store, d.ID))
+		assert.Empty(t, outboxTopics(t, store)[deploy.TopicDeployRequested], "the request must not run the cancelled deploy")
+	})
+}

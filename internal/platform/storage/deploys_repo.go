@@ -310,3 +310,20 @@ func toDeploys(rows []sqlcgen.Deploy) []*deploy.Deploy {
 	}
 	return out
 }
+
+func (r *DeploysRepo) Orphaned(ctx context.Context) ([]*deploy.Deploy, error) {
+	rows, err := r.q.ListOrphanedDeploys(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list orphaned deploys: %w", err)
+	}
+	return toDeploys(rows), nil
+}
+
+func (r *DeploysRepo) DropEndedRequests(ctx context.Context) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).DropEndedDeployRequests(ctx); err != nil {
+			return fmt.Errorf("drop requests of ended deploys: %w", err)
+		}
+		return nil
+	})
+}

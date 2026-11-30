@@ -73,6 +73,17 @@ func (q *Queries) CreateDeploy(ctx context.Context, arg CreateDeployParams) erro
 	return err
 }
 
+const dropEndedDeployRequests = `-- name: DropEndedDeployRequests :exec
+UPDATE outbox SET published = 1
+WHERE published = 0 AND topic IN ('deploy.requested', 'deploy.cancel_requested')
+  AND json_extract(payload, '$.id') IN (SELECT id FROM deploys WHERE status NOT IN ('pending', 'running'))
+`
+
+func (q *Queries) DropEndedDeployRequests(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, dropEndedDeployRequests)
+	return err
+}
+
 const getDeploy = `-- name: GetDeploy :one
 SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE id = ?
 `
@@ -339,6 +350,57 @@ SELECT id, service, target, image, status, strategy, created_at, updated_at, sta
 
 func (q *Queries) ListDeploysByStatus(ctx context.Context, status string) ([]Deploy, error) {
 	rows, err := q.db.QueryContext(ctx, listDeploysByStatus, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Deploy
+	for rows.Next() {
+		var i Deploy
+		if err := rows.Scan(
+			&i.ID,
+			&i.Service,
+			&i.Target,
+			&i.Image,
+			&i.Status,
+			&i.Strategy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StackID,
+			&i.ServiceID,
+			&i.TriggeredBy,
+			&i.RuleID,
+			&i.RuleName,
+			&i.TicketID,
+			&i.PrNumber,
+			&i.Kind,
+			&i.Address,
+			&i.Ref,
+			&i.CommitSha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrphanedDeploys = `-- name: ListOrphanedDeploys :many
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys AS d
+WHERE d.status IN ('pending', 'running')
+  AND (NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.published = 0 AND o.topic = 'deploy.requested' AND json_extract(o.payload, '$.id') = d.id)
+    OR EXISTS (SELECT 1 FROM outbox AS o WHERE o.topic = 'deploy.cancel_requested' AND json_extract(o.payload, '$.id') = d.id))
+ORDER BY d.created_at, d.id
+`
+
+func (q *Queries) ListOrphanedDeploys(ctx context.Context) ([]Deploy, error) {
+	rows, err := q.db.QueryContext(ctx, listOrphanedDeploys)
 	if err != nil {
 		return nil, err
 	}

@@ -89,9 +89,10 @@ func startTestClient(t *testing.T, srvURL string, repo *fakeRunnerRepo, exec Exe
 	return cancel
 }
 
-// startHandler runs the handler's bus loop until ctx is cancelled.
+// startHandler subscribes the handler and runs it until ctx is cancelled.
 func startHandler(t *testing.T, h *Handler, ctx context.Context) {
 	t.Helper()
+	require.NoError(t, h.Subscribe(ctx))
 	go func() { _ = h.Run(ctx) }()
 }
 

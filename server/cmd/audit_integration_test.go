@@ -80,6 +80,7 @@ func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Han
 	svc.deploySvc.SetMachineLookup(deployMachineLookupAdapter{runner: runnerSvc})
 	svc.deploySvc.SetMachineDiscoverer(deployMachineDiscovererAdapter{runner: runnerSvc})
 	liveHub, agentHandler := wireLiveHubAndAgent(ctx, bus, store, svc, logger)
+	startOutboxRelay(ctx, store, bus, svc, logger)
 	return buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger).Handler, store, svc
 }
 
