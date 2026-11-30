@@ -1,0 +1,63 @@
+---
+title: "A queued run, the ticket it works on, and the computer it lands on"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks PersonChangeDropsNoRun or RunsAsItsPerson
+    lg1: Breaks OneRunPerTicket or QueuedRunWaitsForRoom in some cases
+    lg2: Path to the OneRunPerTicket or PersonChangeDropsNoRun or QueuedRunWaitsForRoom or RunsAsItsPerson bug
+  }
+  class lg0 breaks
+  class lg1 mayBreak
+  class lg2 bugPath
+  state "At the same time" as all {
+    state "Queued run on the ticket" as r0 {
+      s0: Waiting
+      s1: Starting
+      s2: Skipped
+      s3: Started
+      [*] --> s0
+      s0 --> s1: the queue starts the run [when Ticket is No run going and Computer is Idle]
+      s0 --> s2: the queue finds the auto play runs as someone else [when Ticket is No run going and Computer is Idle]
+      s1 --> s3: the run is marked started [when Ticket is One run going and Computer is Full]
+    }
+    --
+    state "Ticket" as r1 {
+      s4: No run going
+      s5: One run going
+      s6: Two runs going
+      [*] --> s4
+      s4 --> s5: a pressed run starts working [when Queued run on the ticket is Waiting]
+      s5 --> s6: the earlier run works again [when Queued run on the ticket is Waiting]
+      s4 --> s5: the earlier run works again or the queued run starts working [when Queued run on the ticket is Starting]
+      s5 --> s6: the queued run starts working [when Queued run on the ticket is Starting]
+    }
+    --
+    state "Computer" as r2 {
+      s7: Idle
+      s8: Full
+      s9: Over its runs at once
+      [*] --> s7
+      s7 --> s8: a pressed run starts working [when Queued run on the ticket is Waiting]
+      s8 --> s9: the earlier run works again [when Queued run on the ticket is Waiting]
+      s7 --> s8: the earlier run works again or the queued run starts working [when Queued run on the ticket is Starting]
+      s8 --> s9: the queued run starts working [when Queued run on the ticket is Starting]
+    }
+  }
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  class s0 bugPath
+  class s1 bugPath
+  class s2 breaks
+  class s2 bugPath
+  class s3 breaks
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 mayBreak
+  class s6 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 mayBreak
+  class s9 bugPath

@@ -98,7 +98,10 @@ type ProjectLookup interface {
 // dialog, or what the resolution picked from their computers and project link when they picked none.
 type HarnessChoice struct {
 	ComputerID string
-	Worktree   bool
+	// ComputerName and RunsAtOnce are the resolved computer's, for a queued run's insert to hold it to its room.
+	ComputerName string
+	RunsAtOnce   int
+	Worktree     bool
 	// Auto is a run an auto play started, which a computer switched off for auto plays does not take (ADR 0213).
 	Auto bool
 	// HarnessProjectID is the T3 project a person picked beside ComputerID, remembered for the project as the run starts.
@@ -316,7 +319,9 @@ type Runner struct {
 	// background is optional, see RunnerConfig.Background.
 	background BackgroundReader
 
-	starts starterLocks
+	starts startLocks
+	// targetStarts holds a target from the check that it has no run going to the run being written, for every way in.
+	targetStarts startLocks
 
 	mu   sync.Mutex
 	runs map[string]*trailObserver // trail id -> the live run, so it can be stopped

@@ -151,7 +151,7 @@ func TestStackMoment_OffUntilSwitchedOn(t *testing.T) {
 	assert.Empty(t, r.stackQueue(t, "st-1"))
 }
 
-func TestRunOnPerson_AnAutoPlayThatNowRunsAsSomeoneElseSkipsTheQueuedRun(t *testing.T) {
+func TestRunOnPerson_AnAutoPlayThatNowRunsAsSomeoneElseMovesTheQueuedRun(t *testing.T) {
 	r, a := newStackRig(t)
 	r.crash(t, "service.container_stopped", "st-1", "api", project)
 
@@ -160,7 +160,8 @@ func TestRunOnPerson_AnAutoPlayThatNowRunsAsSomeoneElseSkipsTheQueuedRun(t *test
 	r.dispatch(t)
 
 	it := r.stackQueue(t, "st-1")[0]
-	assert.Equal(t, []any{plays.QueueSkipped, "it runs as someone else now"}, []any{it.Status, it.Reason})
+	assert.Equal(t, []any{plays.QueueQueued, "u-bob"}, []any{it.Status, it.PersonID}, "the run waits on the new person's order")
+	assert.True(t, r.Kicked(), "and is tried again for them at once")
 }
 
 func TestRunOnPerson_IsOfferedToEveryPlayType(t *testing.T) {

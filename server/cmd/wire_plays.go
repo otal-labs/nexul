@@ -167,7 +167,8 @@ func toHarnessChoice(target *pairing.ResolvedTarget, err error) (plays.HarnessCh
 		return plays.HarnessChoice{}, err
 	}
 	return plays.HarnessChoice{
-		Worktree: target.Worktree, ComputerID: target.Computer.ID, HarnessProjectID: target.HarnessProjectID, Provider: target.Provider,
+		Worktree: target.Worktree, ComputerID: target.Computer.ID, ComputerName: target.Computer.Name,
+		RunsAtOnce: max(target.Computer.RunsAtOnce, pairing.MinRunsAtOnce), HarnessProjectID: target.HarnessProjectID, Provider: target.Provider,
 		Model: target.Model, ModelOptions: target.ModelOptions, PassedOver: toPassedOver(target.PassedOver),
 	}, nil
 }

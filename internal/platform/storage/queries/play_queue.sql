@@ -8,7 +8,7 @@ SELECT * FROM play_queue WHERE id = ?;
 
 -- name: UpdatePlayQueueItem :execrows
 UPDATE play_queue SET status = ?, reason = ?, waiting_on = ?, trail_id = ?, decided_at = ?, not_before = ?
-WHERE id = ? AND status = sqlc.arg(from_status);
+WHERE id = ? AND status = sqlc.arg(from_status) AND person_id = sqlc.arg(person_id);
 
 -- name: RepointPlayQueueItem :execrows
 UPDATE play_queue SET person_id = ?, reason = '', waiting_on = '[]', not_before = ?

@@ -24,6 +24,7 @@ type QueueRig struct {
 	targets  *fakeTargets
 	turns    *idleTurns
 	memories *fakeMemories
+	threads  *fakeThreads
 }
 
 // NewQueueRig wires a runner whose plays, trails, and queue are the given stores; projectID is in workspaceID.
@@ -35,11 +36,12 @@ func NewQueueRig(playsRepo Repo, trails TrailRepo, queue QueueRepo, workspaceID,
 		targets:  &fakeTargets{tickets: map[string]TicketTarget{}, docs: map[string]DocTarget{}, statuses: map[string]StatusTarget{}, stacks: map[string]StackTarget{}},
 		turns:    &idleTurns{started: make(chan struct{})},
 		memories: &fakeMemories{byProject: map[string][]Memory{}},
+		threads:  &fakeThreads{},
 	}
 	q.Runner = NewRunner(RunnerConfig{
 		Plays: playsRepo, Trails: trails, Queue: queue, Facts: q.facts, Perm: q.perm, Targets: q.targets,
 		Projects: &fakeProjects{workspaces: map[string]string{projectID: workspaceID}},
-		Harness:  q.harness, Checkouts: q.harness, Memories: q.memories, Threads: &fakeThreads{}, Turns: q.turns, Users: fakeUsers{}, Now: now,
+		Harness:  q.harness, Checkouts: q.harness, Memories: q.memories, Threads: q.threads, Turns: q.turns, Users: fakeUsers{}, Now: now,
 	})
 	return q
 }
@@ -152,6 +154,13 @@ func (q *QueueRig) OnNextResolve(fn func()) {
 	q.harness.mu.Lock()
 	defer q.harness.mu.Unlock()
 	q.harness.next = fn
+}
+
+// OnNextThread runs fn once, when a start next opens its ticket's thread: after it found the ticket free, before its trail.
+func (q *QueueRig) OnNextThread(fn func()) {
+	q.threads.mu.Lock()
+	defer q.threads.mu.Unlock()
+	q.threads.next = fn
 }
 
 // Kicked drains the dispatcher's kick, reporting whether one was waiting.
@@ -277,7 +286,9 @@ func (h *switchableHarness) ResolveQueuedTarget(ctx context.Context, userID, pro
 		return HarnessChoice{}, err
 	}
 	if n < limit {
-		return h.ResolveTarget(ctx, userID, projectID, choice)
+		got, err := h.ResolveTarget(ctx, userID, projectID, choice)
+		got.ComputerName, got.RunsAtOnce = got.ComputerID, limit
+		return got, err
 	}
 	text := fmt.Sprintf("%s is full (%d of %d running)", computerID, n, limit)
 	pass := PassedOver{ComputerID: computerID, Name: computerID, Why: "full", Text: text}

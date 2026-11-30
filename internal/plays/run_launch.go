@@ -48,6 +48,9 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 	return r.launch(ctx, play, trail, tgt, pick, mode)
 }
 
+// ErrComputerFull is a queued run's insert finding its computer filled by another start since placement counted it.
+var ErrComputerFull = fmt.Errorf("%w: the computer filled up as the run started", apperrs.ErrConflict)
+
 // launchMode says which refusals launch keeps as a failed trail on the target.
 type launchMode int
 
@@ -64,20 +67,25 @@ const (
 	launchAgain
 )
 
-// starterLocks serializes one person's starts from placement to their trail, so each counts the room the one before took.
-// ponytail: in-process, since one server owns the database; a second process would need the count and the insert in one transaction.
-type starterLocks struct{ slots sync.Map }
+// startLocks serializes starts that share a key: a person's, from placement to their trail, so each counts the room the
+// one before took; a target's, from its busy check to the run, so two people's starts cannot both find it free.
+// ponytail: in-process, since one server owns the database; a second process would need each check and its write in one transaction.
+type startLocks struct{ slots sync.Map }
 
-// acquire waits for starterID's turn and returns its release, safe to call more than once.
-func (l *starterLocks) acquire(ctx context.Context, starterID string) (func(), error) {
-	slot, _ := l.slots.LoadOrStore(starterID, make(chan struct{}, 1))
+// acquire waits for key's turn and returns its release, safe to call more than once.
+func (l *startLocks) acquire(ctx context.Context, key string) (func(), error) {
+	slot, _ := l.slots.LoadOrStore(key, make(chan struct{}, 1))
 	turn := slot.(chan struct{})
 	select {
 	case turn <- struct{}{}:
 		return sync.OnceFunc(func() { <-turn }), nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("wait for an earlier start of %s: %w", starterID, ctx.Err())
+		return nil, fmt.Errorf("wait for an earlier start of %s: %w", key, ctx.Err())
 	}
+}
+
+func targetKey(targetType TargetType, targetID string) string {
+	return string(targetType) + ":" + targetID
 }
 
 // launch resolves the harness and starts the turn, keeping refusals as failed trails as mode says.
@@ -104,6 +112,14 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	trail.ComputerID, trail.Provider, trail.Model, trail.ModelOptions = choice.ComputerID, choice.Provider, choice.Model, choice.ModelOptions
 	trail.PassedOver = choice.PassedOver
 	trail.HarnessProjectID, trail.Worktree = choice.HarnessProjectID, choice.Worktree
+	if mode == launchQueued {
+		trail.RoomFor = choice.RunsAtOnce
+	}
+	releaseTarget, err := r.targetStarts.acquire(ctx, targetKey(trail.TargetType, trail.TargetID))
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTarget()
 	if err := r.refuseIfActive(ctx, trail.TargetType, trail.TargetID); err != nil {
 		return refuse(err)
 	}
@@ -124,10 +140,11 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		return refuse(err)
 	}
 	trail.ConversationID = conversationID
-	if err := r.trails.CreateTrail(ctx, trail); err != nil {
-		return nil, fmt.Errorf("create trail for play %s: %w", play.ID, err)
+	if err := r.insertTrail(ctx, play, trail, choice); err != nil {
+		return nil, err
 	}
 	release()
+	releaseTarget()
 	// Opening the harness turn can take seconds; without this frame a run nobody pressed for stays invisible until then.
 	r.publishLive(ctx, trail)
 	body := startedMessage(play.Label, trail.CustomInstructions)
@@ -151,6 +168,20 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		Target: &agent.TargetOverride{ComputerID: choice.ComputerID, HarnessProjectID: choice.HarnessProjectID, Worktree: choice.Worktree, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions},
 	}, false)
 	return &snapshot, nil
+}
+
+// insertTrail writes the run's trail; a queued run whose computer filled up since placement counted it is refused as full,
+// so it waits for room as any full computer's run does.
+func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choice HarnessChoice) error {
+	err := r.trails.CreateTrail(ctx, trail)
+	if errors.Is(err, ErrComputerFull) {
+		pass := PassedOver{ComputerID: choice.ComputerID, Name: choice.ComputerName, Why: "full", Text: choice.ComputerName + " is full"}
+		return &HarnessRefusal{Reason: "no_computer_ready", PassedOver: append(slices.Clone(choice.PassedOver), pass), Err: err}
+	}
+	if err != nil {
+		return fmt.Errorf("create trail for play %s: %w", play.ID, err)
+	}
+	return nil
 }
 
 // keeps reports whether a refusal other than the harness's is kept as a failed trail.
@@ -484,10 +515,19 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 	if err != nil {
 		r.log.Warn("plays: continue could not read the target", "trail", trail.ID, "error", err)
 	}
+	release, err := r.targetStarts.acquire(ctx, targetKey(trail.TargetType, trail.TargetID))
+	if err != nil {
+		return nil, err
+	}
+	if err := r.refuseIfActive(ctx, trail.TargetType, trail.TargetID); err != nil {
+		release()
+		return nil, err
+	}
 	before := *trail
 	trail.AppendActivity(ActivityEntry{Kind: harness.ActivityUserMessage, Summary: harness.Preview(message, 160), Detail: harness.CapDetail(message), At: r.now().UTC()})
 	trail.State, trail.EndedAt, trail.LastError = TrailRunning, nil, ""
 	r.save(ctx, trail)
+	release()
 	snapshot := *trail
 	o := &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true, opened: make(chan bool, 1), before: &before}
 	r.start(ctx, o, agent.TurnRequest{
