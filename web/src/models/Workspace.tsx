@@ -83,6 +83,12 @@ export const replaceWorkspaceSlug = (pathname: string, from: string, to: string)
   return undefined;
 };
 
+// The workspace slug a path opens in, or "" on the app's own top-level pages ("/", "/settings", "/oauth/authorize").
+export const pathWorkspaceSlug = (pathname: string): string => {
+  const segment = pathname.split("/")[1] ?? "";
+  return RESERVED_SLUGS.has(segment) || segment === "oauth" ? "" : segment;
+};
+
 // Prefixes a workspace-relative path ("/board", "/tickets/WEB-1") with the workspace's slug.
 export const workspacePath = (slug: string, path: string): string => `/${slug}${path === "/" ? "" : path}`;
 

@@ -33,7 +33,8 @@ export const useEnsureWorkspaceSelected = (enabled: boolean) => {
   useEffect(() => {
     if (!workspaces) return;
     const { selectedWorkspaceId, selectedWorkspaceSlug, selectWorkspace } = useWorkspaceStore.getState();
-    const selected = workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces[0];
+    const selected =
+      workspaces.find((w) => w.id === selectedWorkspaceId) ?? workspaces.find((w) => w.slug === selectedWorkspaceSlug) ?? workspaces[0];
     if (selected?.id !== selectedWorkspaceId || selected?.slug !== selectedWorkspaceSlug) {
       selectWorkspace(selected?.id ?? "", selected?.slug ?? "");
     }

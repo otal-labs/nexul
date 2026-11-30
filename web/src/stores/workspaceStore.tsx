@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { pathWorkspaceSlug } from "@/models/Workspace";
+
 export type WorkspaceStore = {
   selectedWorkspaceId: string;
   // The selected workspace's slug, so links into it build without waiting for the workspace list.
@@ -28,6 +30,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         selectedWorkspaceSlug: state.selectedWorkspaceSlug,
         selectedProjectId: state.selectedProjectId,
       }),
+      // The URL's workspace wins over the stored one, its id left for WorkspaceScope, so no request goes to the stored one.
+      merge: (persisted, current) => {
+        const stored = { ...current, ...(persisted as Partial<WorkspaceStore>) };
+        const slug = pathWorkspaceSlug(window.location.pathname);
+        if (!slug || slug === stored.selectedWorkspaceSlug) return stored;
+        return { ...stored, selectedWorkspaceId: "", selectedWorkspaceSlug: slug };
+      },
     },
   ),
 );

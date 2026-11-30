@@ -54,7 +54,7 @@ export const useFetchUnreadCount = (enabled = true) => {
     queryFn: async () =>
       (await api.get<UnreadCount>("/api/notifications/unread-count", { params: { workspace_id: workspaceId } }))
         .data,
-    enabled: enabled && notViewing(),
+    enabled: enabled && !!workspaceId && notViewing(),
   });
 };
 

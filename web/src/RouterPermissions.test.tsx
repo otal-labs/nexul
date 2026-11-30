@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -183,6 +183,19 @@ describe("workspace URLs", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
     expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "ws-2", selectedWorkspaceSlug: "otal" });
+  });
+
+  it("a cold load into another workspace than the stored one sends no request for the stored one", async () => {
+    mockApi([], everything);
+    useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedWorkspaceSlug: "acme" });
+    window.history.pushState({}, "", "/otal/inbox");
+    await useWorkspaceStore.persist.rehydrate();
+    renderAt("/otal/inbox");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
+    const requests = () => vi.mocked(api.get).mock.calls.map((call) => JSON.stringify(call));
+    await waitFor(() => expect(requests()).toContainEqual(JSON.stringify(["/api/chat/conversations", { params: { workspace_id: "ws-2" } }])));
+    expect(requests().filter((request) => request.includes("ws-1"))).toEqual([]);
   });
 });
 
