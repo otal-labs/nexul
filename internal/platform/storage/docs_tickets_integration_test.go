@@ -45,6 +45,12 @@ func (p *publisher) PublishWithID(_ context.Context, id, topic string, payload a
 	return p.publish(id, topic, payload)
 }
 
+func (p *publisher) PublishTracked(_ context.Context, id, topic string, payload any, settled func(error)) error {
+	err := p.publish(id, topic, payload)
+	settled(err)
+	return err
+}
+
 func (p *publisher) publish(id, topic string, payload any) error {
 	var m map[string]any
 	if raw, ok := payload.(json.RawMessage); ok {

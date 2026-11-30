@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -77,6 +78,38 @@ func (r *DeadLettersRepo) Delete(ctx context.Context, id string) error {
 		}
 		return nil
 	})
+}
+
+// Requeue replays a relayed dead letter through the outbox: one transaction deletes it and marks its outbox row
+// unpublished again, so the relay delivers it as it did the first time. It reports false and changes nothing for an
+// event that never went through the outbox, and refuses while the row is still being delivered.
+func (r *DeadLettersRepo) Requeue(ctx context.Context, id string) (bool, error) {
+	requeued := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if _, err := q.GetDeadLetter(ctx, id); err != nil {
+			return fmt.Errorf("requeue dead letter %s: %w", id, notFoundIfNoRows(err))
+		}
+		published, err := q.OutboxPublished(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("requeue dead letter %s: %w", id, err)
+		}
+		if published == 0 {
+			return fmt.Errorf("%w: event %s is still being delivered; replay it once that ends", apperrs.ErrConflict, id)
+		}
+		if _, err := q.RepublishOutbox(ctx, id); err != nil {
+			return fmt.Errorf("requeue dead letter %s: %w", id, err)
+		}
+		if _, err := q.DeleteDeadLetter(ctx, id); err != nil {
+			return fmt.Errorf("requeue dead letter %s: %w", id, err)
+		}
+		requeued = true
+		return nil
+	})
+	return requeued, err
 }
 
 func toDeadLetter(row sqlcgen.DeadLetter) *deadletter.DeadLetter {

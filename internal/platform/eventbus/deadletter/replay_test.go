@@ -5,14 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
 type recordingPublisher struct {
@@ -86,4 +92,51 @@ func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 	dl, gerr := a.Get(ctx, "dl-1")
 	require.NoError(t, gerr)
 	assert.Equal(t, "dl-1", dl.ID)
+}
+
+// watchedDeadLetters counts dead-letter writes; Delete waits for the second, the replayed event failing again.
+type watchedDeadLetters struct {
+	*storage.DeadLettersRepo
+	puts atomic.Int32
+}
+
+func (w *watchedDeadLetters) Put(ctx context.Context, dl deadletter.DeadLetter) error {
+	defer w.puts.Add(1)
+	return w.DeadLettersRepo.Put(ctx, dl)
+}
+
+func (w *watchedDeadLetters) Delete(ctx context.Context, id string) error {
+	deadline := time.Now().Add(2 * time.Second)
+	for w.puts.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	return w.DeadLettersRepo.Delete(ctx, id)
+}
+
+func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
+	st := testutil.NewStore(t)
+	dls := &watchedDeadLetters{DeadLettersRepo: st.DeadLetters}
+	ctx := context.Background()
+	bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents, DeadLetterStore: dls})
+	t.Cleanup(func() { _ = bus.Close() })
+	var attempts atomic.Int32
+	require.NoError(t, bus.SubscribeWithConsumer(ctx, "failing", "ticket.created", func(context.Context, eventbus.Event) error {
+		attempts.Add(1)
+		return apperrs.Fatal(errors.New("still broken"))
+	}))
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
+	}()
+	require.NoError(t, st.Outbox.Record(ctx, "", eventbus.OutboxEvent{ID: "ev-1", Topic: "ticket.created", Payload: map[string]string{}}))
+	require.Eventually(t, func() bool { return dls.puts.Load() == 1 }, 2*time.Second, time.Millisecond)
+
+	require.NoError(t, deadletter.Replay(ctx, dls, bus, "ev-1"))
+	require.Eventually(t, func() bool { return dls.puts.Load() == 2 }, 2*time.Second, time.Millisecond)
+
+	dl, err := dls.Get(ctx, "ev-1")
+	require.NoError(t, err, "the replayed event failed again, so its dead letter must stay")
+	assert.Equal(t, "ev-1", dl.ID)
+	assert.Equal(t, int32(2), attempts.Load())
 }

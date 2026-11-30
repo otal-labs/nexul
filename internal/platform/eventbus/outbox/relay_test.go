@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
@@ -46,6 +48,12 @@ func (f *fakePublisher) Publish(ctx context.Context, topic string, payload any) 
 
 func (f *fakePublisher) PublishWithID(ctx context.Context, id, topic string, payload any) error {
 	return f.publish(id, topic)
+}
+
+func (f *fakePublisher) PublishTracked(ctx context.Context, id, topic string, payload any, settled func(error)) error {
+	err := f.publish(id, topic)
+	settled(err)
+	return err
 }
 
 func (f *fakePublisher) publish(id, topic string) error {
@@ -326,4 +334,92 @@ func TestRelay_Run_AFailedReadIsRetriedAtTheFallbackInterval(t *testing.T) {
 		assert.Equal(t, atStart+2, store.readCount(), "each fallback interval reads again")
 		assert.Empty(t, pub.topics())
 	})
+}
+
+func isPublished(t *testing.T, db *sql.DB, id string) bool {
+	var n int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM outbox WHERE id = ? AND published = 1`, id).Scan(&n))
+	return n == 1
+}
+
+// A crash while the handler still has the event must leave the row for the next boot to deliver.
+func TestRelay_ARowStaysUnpublishedUntilItsHandlerReturns(t *testing.T) {
+	db := migrated.DB(t)
+	st := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	ctx := context.Background()
+	opts := inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents}
+
+	before := inprocess.New(opts)
+	started, release := make(chan struct{}), make(chan struct{})
+	require.NoError(t, before.SubscribeWithConsumer(ctx, "slow", "ticket.created", func(context.Context, eventbus.Event) error {
+		close(started)
+		<-release
+		return nil
+	}))
+	t.Cleanup(func() { _ = before.Close() })
+	t.Cleanup(func() { close(release) })
+	insertRow(t, db, "row-1", "ticket.created", 0, 1000)
+
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		done <- outbox.NewRelay(st.Outbox, before, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx)
+	}()
+	<-started
+	require.Never(t, func() bool { return isPublished(t, db, "row-1") }, 200*time.Millisecond, 10*time.Millisecond,
+		"the row is marked while its handler has not returned")
+	cancel()
+	require.NoError(t, <-done)
+
+	after := inprocess.New(opts)
+	t.Cleanup(func() { _ = after.Close() })
+	var handled atomic.Int32
+	require.NoError(t, after.SubscribeWithConsumer(ctx, "slow", "ticket.created", func(context.Context, eventbus.Event) error {
+		handled.Add(1)
+		return nil
+	}))
+	runCtx2, cancel2 := context.WithCancel(ctx)
+	defer cancel2()
+	go func() {
+		_ = outbox.NewRelay(st.Outbox, after, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx2)
+	}()
+	require.Eventually(t, func() bool { return handled.Load() == 1 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return isPublished(t, db, "row-1") }, 2*time.Second, 5*time.Millisecond)
+}
+
+type refusingDeadLetters struct {
+	*storage.DeadLettersRepo
+	refused atomic.Bool
+}
+
+func (r *refusingDeadLetters) Put(ctx context.Context, dl deadletter.DeadLetter) error {
+	if r.refused.CompareAndSwap(false, true) {
+		return errors.New("disk full")
+	}
+	return r.DeadLettersRepo.Put(ctx, dl)
+}
+
+func TestRelay_AnEventWhoseDeadLetterWriteFailsIsDeliveredAgain(t *testing.T) {
+	db := migrated.DB(t)
+	st := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	ctx := context.Background()
+	bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents,
+		DeadLetterStore: &refusingDeadLetters{DeadLettersRepo: st.DeadLetters}})
+	t.Cleanup(func() { _ = bus.Close() })
+	var attempts atomic.Int32
+	require.NoError(t, bus.SubscribeWithConsumer(ctx, "flaky", "ticket.created", func(context.Context, eventbus.Event) error {
+		if attempts.Add(1) == 1 {
+			return apperrs.Fatal(errors.New("first try fails"))
+		}
+		return nil
+	}))
+	insertRow(t, db, "row-1", "ticket.created", 0, 1000)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
+	}()
+	require.Eventually(t, func() bool { return attempts.Load() == 2 }, 2*time.Second, 5*time.Millisecond,
+		"an event neither handled nor dead-lettered must come again")
+	require.Eventually(t, func() bool { return isPublished(t, db, "row-1") }, 2*time.Second, 5*time.Millisecond)
 }

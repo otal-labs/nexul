@@ -30,6 +30,12 @@ func (b *recvBus) PublishWithID(_ context.Context, _ string, topic string, _ any
 	return b.Publish(context.TODO(), topic, nil)
 }
 
+func (b *recvBus) PublishTracked(_ context.Context, _ string, topic string, _ any, settled func(error)) error {
+	b.ch <- topic
+	settled(nil)
+	return nil
+}
+
 // fakeProvider is the minimal provider needed for a hostname association.
 type fakeProvider struct{}
 

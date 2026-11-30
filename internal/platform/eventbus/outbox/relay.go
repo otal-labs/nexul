@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 )
 
-// Publisher delivers an entry onto the bus; the relay uses PublishWithID so a redelivered row keeps its ID.
+// Publisher delivers an entry onto the bus under the row's ID, so a redelivered row dedupes, and calls settled once
+// every subscriber's handler returned for it, or with the error when the publish fails.
 type Publisher interface {
-	Publish(ctx context.Context, topic string, payload any) error
-	PublishWithID(ctx context.Context, id, topic string, payload any) error
+	PublishTracked(ctx context.Context, id, topic string, payload any, settled func(error)) error
 }
 
 // Relay polls the outbox store and publishes unpublished entries. It is a
@@ -23,6 +24,11 @@ type Relay struct {
 	batchSize int
 	wake      func() <-chan struct{}
 	log       *slog.Logger
+
+	mu sync.Mutex
+	// inflight holds the rows handed to the bus whose handlers have not all returned; settled, those that since have.
+	inflight map[string]bool
+	settled  []string
 }
 
 // RelayConfig tunes the outbox relay. Zero values get the documented
@@ -60,6 +66,7 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		batchSize: cfg.BatchSize,
 		wake:      cfg.Wake,
 		log:       cfg.Logger,
+		inflight:  map[string]bool{},
 	}
 }
 
@@ -82,19 +89,50 @@ func (r *Relay) Run(ctx context.Context) error {
 	}
 }
 
-// flush marks entries published only after the publish succeeds, preserving at-least-once delivery.
+// flush hands each unpublished row to the bus once; the row is marked published only after every handler returned
+// for it, so a crash or a failed handler chain leaves it for the next flush. Rows settled since the last flush are
+// forgotten before the read, so a stale read cannot hand a row out twice.
 func (r *Relay) flush(ctx context.Context) error {
+	r.mu.Lock()
+	for _, id := range r.settled {
+		delete(r.inflight, id)
+	}
+	r.settled = r.settled[:0]
+	r.mu.Unlock()
+
 	batch, err := r.store.Unpublished(ctx, r.batchSize)
 	if err != nil {
 		return fmt.Errorf("outbox next batch: %w", err)
 	}
 	for _, e := range batch {
-		if err := r.publisher.PublishWithID(ctx, e.ID, e.Topic, json.RawMessage(e.Payload)); err != nil {
-			return fmt.Errorf("outbox publish %s: %w", e.ID, err)
+		r.mu.Lock()
+		busy := r.inflight[e.ID]
+		r.inflight[e.ID] = true
+		r.mu.Unlock()
+		if busy {
+			continue
 		}
-		if err := r.store.MarkPublished(ctx, e.ID); err != nil {
-			return fmt.Errorf("outbox mark %s: %w", e.ID, err)
+		if err := r.publisher.PublishTracked(ctx, e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
+			return fmt.Errorf("outbox publish %s: %w", e.ID, err)
 		}
 	}
 	return nil
+}
+
+// settle marks the row once its handlers all returned without error; either way the next flush may read it again.
+func (r *Relay) settle(ctx context.Context, id string) func(error) {
+	return func(err error) {
+		defer func() {
+			r.mu.Lock()
+			r.settled = append(r.settled, id)
+			r.mu.Unlock()
+		}()
+		if err != nil {
+			r.log.Warn("outbox delivery failed, the row is sent again", "id", id, "err", err)
+			return
+		}
+		if err := r.store.MarkPublished(ctx, id); err != nil {
+			r.log.Error("outbox mark", "id", id, "err", err)
+		}
+	}
 }

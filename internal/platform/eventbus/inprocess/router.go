@@ -8,7 +8,7 @@ import (
 // subscriber delivers events to its middleware-wrapped handler one at a time, so in-flight work drains under Close.
 type subscriber struct {
 	topic string
-	ch    chan eventbus.Event
+	ch    chan delivery
 	stop  chan struct{}
 	chain eventbus.Handler
 	bus   *Bus
@@ -22,16 +22,25 @@ func (s *subscriber) run() {
 			return
 		case <-s.bus.ctx.Done():
 			return
-		case ev := <-s.ch:
-			s.handle(ev)
+		case d := <-s.ch:
+			s.handle(d)
 		}
 	}
 }
 
-func (s *subscriber) handle(ev eventbus.Event) {
+// delivery is one event on a subscriber's channel and, for a tracked publish, the count it settles.
+type delivery struct {
+	ev  eventbus.Event
+	ack *settle
+}
+
+func (s *subscriber) handle(d delivery) {
+	ev := d.ev
 	ctx := logging.CtxWithTraceID(s.bus.ctx, ev.TraceID)
 	ctx = logging.CtxWithLogger(ctx, s.bus.log)
-	if err := s.chain(ctx, ev); err != nil {
+	err := s.chain(ctx, ev)
+	if err != nil {
 		s.bus.log.Error("event handler failed", "topic", ev.Topic, "id", ev.ID, "err", err)
 	}
+	d.ack.done(err)
 }

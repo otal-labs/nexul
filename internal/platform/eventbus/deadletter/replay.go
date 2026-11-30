@@ -3,6 +3,7 @@ package deadletter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -13,17 +14,26 @@ type Publisher interface {
 	PublishWithID(ctx context.Context, id, topic string, payload any) error
 }
 
-// Replay republishes a dead letter under its original ID/topic, then removes it from the store on success.
+// Replay republishes a dead letter under its original ID/topic. An event that came through the outbox goes back
+// through it, in the transaction that deletes the dead letter; any other event is deleted, then published, and put
+// back if the publish fails, so a replay that fails again can dead-letter it anew.
 func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
 	dl, err := store.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := p.PublishWithID(ctx, dl.ID, dl.Topic, json.RawMessage(dl.Payload)); err != nil {
+	requeued, err := store.Requeue(ctx, id)
+	if err != nil {
 		return fmt.Errorf("replay %s: %w", id, err)
+	}
+	if requeued {
+		return nil
 	}
 	if err := store.Delete(ctx, id); err != nil {
 		return fmt.Errorf("replay delete %s: %w", id, err)
+	}
+	if err := p.PublishWithID(ctx, dl.ID, dl.Topic, json.RawMessage(dl.Payload)); err != nil {
+		return errors.Join(fmt.Errorf("replay %s: %w", id, err), store.Put(ctx, *dl))
 	}
 	return nil
 }
