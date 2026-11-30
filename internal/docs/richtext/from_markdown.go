@@ -307,9 +307,32 @@ func inlineNodes(child ast.Node, source []byte, marks []Mark) ([]Node, error) {
 	}
 }
 
-// inlineTextNode drops backslash escapes, which goldmark leaves in the text for its HTML renderer to resolve.
+// decodeText resolves backslash escapes and entity references in one pass, as CommonMark reads text; goldmark leaves
+// both in the text for its HTML renderer.
+func decodeText(raw []byte) string {
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == '\\' && i+1 < len(raw) && util.IsPunct(raw[i+1]) {
+			b.WriteByte(raw[i+1])
+			i++
+			continue
+		}
+		ref := []byte(nil)
+		if raw[i] == '&' {
+			ref = entityRef.Find(raw[i:])
+		}
+		if ref != nil {
+			b.Write(util.ResolveEntityNames(util.ResolveNumericReferences(ref)))
+			i += len(ref) - 1
+			continue
+		}
+		b.WriteByte(raw[i])
+	}
+	return b.String()
+}
+
 func inlineTextNode(v *ast.Text, source []byte, marks []Mark) []Node {
-	text := string(util.UnescapePunctuations(v.Value(source)))
+	text := decodeText(v.Value(source))
 	if v.SoftLineBreak() && !v.HardLineBreak() {
 		text += " "
 	}
