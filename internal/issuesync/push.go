@@ -32,6 +32,8 @@ type Outbound struct {
 	// Fields are the title, the body as markdown for GitHub, done as closed, the labels, and the developer's GitHub
 	// login as the one assignee, none when they have no GitHub login.
 	Fields TicketFields
+	// Changed is the ticket's updated time, which can be newer than the last change event the sync has handled.
+	Changed time.Time
 }
 
 // Mirror is a ticket-thread message as its issue's comment takes it.
@@ -221,16 +223,16 @@ func (s *Service) retryCommentLater(ctx context.Context, p CommentPush) error {
 	return s.deferComment(ctx, p, s.d.Retry, false)
 }
 
-// outbound is the ticket as sy's issue takes it, labels sorted and without the trigger label.
-func (s *Service) outbound(ctx context.Context, ticketID string, sy Sync) (TicketFields, error) {
+// outbound is the ticket as sy's issue takes it, labels sorted and without the trigger label, and when it last changed.
+func (s *Service) outbound(ctx context.Context, ticketID string, sy Sync) (TicketFields, time.Time, error) {
 	out, err := s.d.Source.Ticket(ctx, ticketID)
 	if err != nil {
-		return TicketFields{}, err
+		return TicketFields{}, time.Time{}, err
 	}
 	f := out.Fields
 	f.Labels = slices.DeleteFunc(slices.Clone(f.Labels), func(l string) bool { return sy.trigger() != "" && strings.EqualFold(l, sy.trigger()) })
 	slices.Sort(f.Labels)
-	return f, nil
+	return f, out.Changed, nil
 }
 
 // issueWrite is f as sy writes it: labels in full plus the trigger label, and the hidden marker of the ticket.
@@ -260,12 +262,16 @@ func (s *Service) pushTicket(ctx context.Context, p TicketPush) error {
 	if !on || (linked && link.Paused) || (!linked && !p.Create) {
 		return s.d.Repo.DoneTicketPush(ctx, p)
 	}
-	f, err := s.outbound(ctx, p.TicketID, sy)
+	f, changed, err := s.outbound(ctx, p.TicketID, sy)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return s.d.Repo.DoneTicketPush(ctx, p)
 	}
 	if err != nil {
 		return err
+	}
+	// A change whose event has not queued the push yet still gets its quiet spell, so a lagging outbox splits no burst.
+	if rest := changed.Add(s.d.Quiet).Sub(s.d.Now()); rest > 0 {
+		return s.deferTicket(ctx, p, rest, false)
 	}
 	if !linked {
 		return s.createIssue(ctx, sy, p, f)

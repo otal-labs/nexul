@@ -29,6 +29,8 @@ which consumes `git.issue` and `git.issue_comment` and reaches tickets and chat 
 - **Writing back.** A change to a linked ticket's title, body, labels, developer or stage queues a push, and every
   further change moves it to ten quiet seconds after the last; a loop woken by the commit that queues it, and by the
   next due push, writes it as one issue update, as the App's installation so the inbound bot check knows its echo.
+  The push also waits until ten seconds after the ticket's updated time, which every change but a label's stamps,
+  since that change's event can still be in the outbox, and a burst cut short there would be written twice.
   The body is markdown whose instance links are absolute and whose person mentions are `@<github login>`, or the
   person's name, linked to their page, for someone without one; a Nexul login never reaches GitHub, since it can be
   an email. A body mentions people only through links, so a plain `@handle` in it, often written on GitHub, stays as

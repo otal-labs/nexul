@@ -365,7 +365,7 @@ func (s issueSource) Ticket(ctx context.Context, ticketID string) (issuesync.Out
 	if dev, _ := s.person(ctx, t.DeveloperID, ""); dev.Login != "" {
 		f.Assignees = []string{dev.Login}
 	}
-	return issuesync.Outbound{ProjectID: t.ProjectID, Fields: f}, nil
+	return issuesync.Outbound{ProjectID: t.ProjectID, Fields: f, Changed: t.UpdatedAt}, nil
 }
 
 func (s issueSource) Message(ctx context.Context, messageID string) (issuesync.Mirror, error) {

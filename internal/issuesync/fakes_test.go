@@ -290,6 +290,7 @@ type fakeTicket struct {
 	Developer string
 	Reporter  string
 	Stage     Stage
+	Changed   time.Time
 }
 
 // fakeDesk is the tickets side: Desk, Board, Notes, Comments and Source in one.
@@ -328,7 +329,7 @@ func (d *fakeDesk) Ticket(_ context.Context, id string) (Outbound, error) {
 	if gh := githubLogins[t.Developer]; gh != "" {
 		f.Assignees = []string{gh}
 	}
-	return Outbound{ProjectID: "p-1", Fields: f}, nil
+	return Outbound{ProjectID: "p-1", Fields: f, Changed: t.Changed}, nil
 }
 
 func (d *fakeDesk) Message(_ context.Context, id string) (Mirror, error) {
