@@ -70,3 +70,6 @@ __debug_bin*
 /node_modules
 .scratch/*.log
 
+
+# A local server run's pid file
+*.pid
