@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ticketsOnYou } from "@/components/home/homeTickets";
+import { byStage, isOnYou } from "@/components/home/homeTickets";
 import { StatusKind, type BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
@@ -15,7 +15,7 @@ const ticket = (id: string, overrides: Partial<Ticket> = {}): Ticket => ({
 
 const me = { id: "u-sam", login: "sam" };
 
-describe("ticketsOnYou", () => {
+describe("the tickets on the account", () => {
   it("keeps the tickets whose next move is the account's and drops done ones", () => {
     const list = [
       ticket("mine", { developer_id: "u-sam", developer: "sam" }),
@@ -26,7 +26,7 @@ describe("ticketsOnYou", () => {
       ticket("by-login", { developer: "sam" }),
     ];
 
-    expect(ticketsOnYou(list, statuses, me).map((t) => t.ticket.id).sort()).toEqual(["by-login", "mine", "testing-mine"]);
+    expect(list.filter((t) => isOnYou(t, statuses, me)).map((t) => t.id).sort()).toEqual(["by-login", "mine", "testing-mine"]);
   });
 
   it("puts work in motion before the backlog, newest first within a stage", () => {
@@ -37,6 +37,6 @@ describe("ticketsOnYou", () => {
       ticket("newer", { developer_id: "u-sam", updated_at: "2026-11-05T00:00:00Z" }),
     ];
 
-    expect(ticketsOnYou(list, statuses, me).map((t) => t.ticket.id)).toEqual(["newer", "older", "testing", "backlog"]);
+    expect(list.sort(byStage(statuses)).map((t) => t.id)).toEqual(["newer", "older", "testing", "backlog"]);
   });
 });

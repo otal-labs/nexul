@@ -25,7 +25,7 @@ export const WorkspaceOverviewHeader = ({ project }: { project: Project | undefi
         <HeaderFacts
           parts={[
             project?.name,
-            mine && <Count n={mine.length} label={mine.length === 1 ? "ticket on you" : "tickets on you"} />,
+            mine && <Count n={mine.total} label={mine.total === 1 ? "ticket on you" : "tickets on you"} />,
             unread && unread.count > 0 && <Count n={unread.count} label="unread" />,
           ]}
         />

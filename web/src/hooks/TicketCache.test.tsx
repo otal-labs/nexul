@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { ticketChanged, ticketCreated, ticketRemoved } from "@/hooks/TicketCache";
-import type { Ticket } from "@/models/Ticket";
+import type { Ticket, TicketRow, TicketRowPage } from "@/models/Ticket";
 
 const ticket = {
   id: "t-1",
@@ -64,5 +64,64 @@ describe("the ticket cache", () => {
     await ticketRemoved(client, ticket.id);
     for (const key of [["getTicketsByDoc", "doc-1"], ["getTicketsByProject", "p-1"]]) expect(client.getQueryData(key)).toEqual([]);
     expect(stale(client, ["getTicket", ticket.id])).toBe(true);
+  });
+});
+
+describe("the home's rows", () => {
+  const statuses = [
+    { id: "st-doing", name: "Doing", position: 0, kind: "progress", icon: "", created_at: "", updated_at: "" },
+    { id: "st-done", name: "Done", position: 1, kind: "done", icon: "", created_at: "", updated_at: "" },
+  ];
+  const mine = (id: string, updated_at: string, overrides: Partial<Ticket> = {}) =>
+    ({ id, project_id: "p-1", number: 1, title: id, status: "st-doing", developer: "sam", developer_id: "u-sam", tester: "", tester_id: "", updated_at, ...overrides }) as Ticket;
+  const row = ({ id, project_id, number, title, status, updated_at }: Ticket): TicketRow => ({ id, project_id, number, title, status, updated_at });
+  const onYou = (...tickets: Ticket[]): TicketRowPage => ({ items: tickets.map(row), total: tickets.length });
+  const home = (page: TicketRowPage) => {
+    const client = new QueryClient();
+    client.setQueryData(["getMe"], { user: { id: "u-sam", login: "sam" } });
+    client.setQueryData(["getProjectStatuses", "p-1"], statuses);
+    client.setQueryData(["getTicketsOnYou", "p-1"], page);
+    client.setQueryData(["getTicketRows", "p-1", ["t-1"]], [row(mine("t-1", "2026-10-01T10:00:00Z"))]);
+    return client;
+  };
+  const newer = mine("t-1", "2026-10-01T10:00:00Z");
+  const older = mine("t-2", "2026-10-01T09:00:00Z");
+
+  it("patches a row that stays on the viewer in its place, here and in the rows named", async () => {
+    const client = home(onYou(newer, older));
+    await ticketChanged(client, { ...newer, title: "Renamed", updated_at: "2026-10-01T10:00:05Z" });
+    expect(client.getQueryData<TicketRowPage>(["getTicketsOnYou", "p-1"])?.items[0]?.title).toBe("Renamed");
+    expect(client.getQueryData<TicketRow[]>(["getTicketRows", "p-1", ["t-1"]])?.[0]?.title).toBe("Renamed");
+    expect(stale(client, ["getTicketsOnYou", "p-1"])).toBe(false);
+  });
+
+  it("refetches for the server's order when a change moves a row up", async () => {
+    const client = home(onYou(newer, older));
+    await ticketChanged(client, { ...older, updated_at: "2026-10-01T11:00:00Z" });
+    expect(stale(client, ["getTicketsOnYou", "p-1"])).toBe(true);
+  });
+
+  it("refetches when a ticket leaves the viewer, by finishing or passing to someone else, or joins them", async () => {
+    for (const change of [{ ...newer, status: "st-done" }, { ...newer, developer: "lena", developer_id: "u-lena" }, mine("t-3", "2026-10-01T08:00:00Z")]) {
+      const client = home(onYou(newer, older));
+      await ticketChanged(client, { ...change, updated_at: "2026-10-01T10:00:05Z" });
+      expect(stale(client, ["getTicketsOnYou", "p-1"])).toBe(true);
+    }
+  });
+
+  it("reads nothing for a ticket that is not on the viewer and never was", async () => {
+    for (const change of [mine("t-3", "2026-10-01T08:00:00Z", { developer: "lena", developer_id: "u-lena" }), mine("t-4", "2026-10-01T08:00:00Z", { project_id: "p-2" })]) {
+      const client = home(onYou(newer, older));
+      await ticketChanged(client, change);
+      await ticketCreated(client, { ...change, id: "t-5" });
+      expect(stale(client, ["getTicketsOnYou", "p-1"])).toBe(false);
+    }
+  });
+
+  it("drops a deleted ticket's named row and refetches the page on the viewer that held it", async () => {
+    const client = home(onYou(newer, older));
+    await ticketRemoved(client, "t-1");
+    expect(client.getQueryData(["getTicketRows", "p-1", ["t-1"]])).toEqual([]);
+    expect(stale(client, ["getTicketsOnYou", "p-1"])).toBe(true);
   });
 });

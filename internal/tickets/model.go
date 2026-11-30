@@ -210,6 +210,11 @@ type TicketFilter struct {
 	StatusID   string
 	// Developer keeps the tickets of the developer with this login, or when empty the unassigned ones; nil keeps all.
 	Developer *string
+	// WaitingOn keeps the open tickets whose next move is this login's (Me for the caller): the tester's while testing,
+	// else the developer's. They come work in motion first, then review, testing and the backlog, newest first in each.
+	WaitingOn string
+	// IDs keeps the tickets with these ids.
+	IDs []string
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.

@@ -1,12 +1,20 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
+import { byStage, isOnYou } from "@/components/home/homeTickets";
+import { getMeKey } from "@/hooks/AuthHooks";
+import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getBlockersKey, getTicketLinkSetKey, linkedTickets } from "@/hooks/TicketLinkHooks";
-import type { Ticket } from "@/models/Ticket";
+import type { BoardStatus } from "@/models/Status";
+import type { Ticket, TicketRow, TicketRowPage } from "@/models/Ticket";
+import type { MeResponse } from "@/models/User";
 import type { BlockersByTicket, TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketKey = "getTicket";
 export const getTicketsByDocKey = "getTicketsByDoc";
 export const getTicketsByProjectKey = "getTicketsByProject";
+// The home's short lists of rows: [key, projectId] for the tickets on the viewer, [key, projectId, ids] for those named.
+export const getTicketsOnYouKey = "getTicketsOnYou";
+export const getTicketRowsKey = "getTicketRows";
 
 // The two list views and which tickets each holds; the key's second element is the doc or project it filters on.
 const listViews: { key: string; holds: (ticket: Ticket, param: unknown) => boolean }[] = [
@@ -47,12 +55,13 @@ const settle = async (work: Promise<unknown>[]) => {
 export const ticketChanged = (client: QueryClient, ticket: Ticket | string, previous = cachedTicket(client, typeof ticket === "string" ? ticket : ticket.id)): Promise<void> => {
   if (typeof ticket === "string") {
     const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === ticket));
-    return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...refetchMentions(client, ticket, false)]);
+    const rows = rowViewsHolding(client, ticket).map((key) => refetch(client, key));
+    return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, false)]);
   }
   // A frame can trail a newer copy the viewer's own save already wrote.
   if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle([]);
   client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
-  const work: Promise<unknown>[] = [];
+  const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
     if (!list) continue;
     const belongs = view.holds(ticket, key[1]);
@@ -65,6 +74,45 @@ export const ticketChanged = (client: QueryClient, ticket: Ticket | string, prev
   if (cleared || previous?.title !== ticket.title) work.push(...refetchMentions(client, ticket.id, cleared));
   return settle(work);
 };
+
+const asRow = ({ id, project_id, number, title, status, updated_at }: TicketRow): TicketRow => ({ id, project_id, number, title, status, updated_at });
+
+const onYouPages = (client: QueryClient) => client.getQueriesData<TicketRowPage>({ queryKey: [getTicketsOnYouKey] });
+
+const namedRows = (client: QueryClient) => client.getQueriesData<TicketRow[]>({ queryKey: [getTicketRowsKey] });
+
+// A row on the viewer takes the change in place while it stays on them in the same order; joining, leaving or moving
+// refetches for the server's rows and count. Without the viewer or the columns cached, any row it may touch refetches.
+const onYouChanged = (client: QueryClient, key: QueryKey, page: TicketRowPage, ticket: Ticket): Promise<unknown> | undefined => {
+  const projectId = key[1] as string;
+  const present = page.items.some((t) => t.id === ticket.id);
+  if (!present && ticket.project_id !== projectId) return undefined;
+  const statuses = client.getQueryData<BoardStatus[]>([getProjectStatusesKey, projectId]);
+  const me = client.getQueryData<MeResponse>([getMeKey])?.user;
+  if (!statuses || !me) return refetch(client, key);
+  const belongs = ticket.project_id === projectId && isOnYou(ticket, statuses, me);
+  if (!present && !belongs) return undefined;
+  const items = page.items.map((t) => (t.id === ticket.id ? asRow(ticket) : t));
+  const kept = present && belongs && [...items].sort(byStage(statuses)).every((t, i) => t === items[i]);
+  if (!kept) return refetch(client, key);
+  client.setQueryData<TicketRowPage>(key, { ...page, items });
+  return undefined;
+};
+
+const rowViewsChanged = (client: QueryClient, ticket: Ticket): Promise<unknown>[] => {
+  for (const [key, rows] of namedRows(client)) {
+    if (rows?.some((t) => t.id === ticket.id)) client.setQueryData<TicketRow[]>(key, rows.map((t) => (t.id === ticket.id ? asRow(ticket) : t)));
+  }
+  return onYouPages(client).flatMap(([key, page]) => (page ? [onYouChanged(client, key, page, ticket)] : [])).filter((work) => work !== undefined);
+};
+
+const rowViewsHolding = (client: QueryClient, id: string): QueryKey[] => [
+  ...onYouPages(client).filter(([, page]) => page?.items.some((t) => t.id === id)).map(([key]) => key),
+  ...namedRows(client).filter(([, rows]) => rows?.some((t) => t.id === id)).map(([key]) => key),
+];
+
+// A column's stage moved or the column went, so the project's list on the viewer may gain, lose or reorder rows.
+export const ticketStagesMoved = (client: QueryClient, projectId: string) => refetch(client, [getTicketsOnYouKey, projectId]);
 
 const patchViews = (client: QueryClient, id: string, fields: Partial<Ticket>) => {
   client.setQueryData<Ticket>([getTicketKey, id], (old) => old && { ...old, ...fields });
@@ -105,7 +153,8 @@ export const ticketCategoryMoved = (client: QueryClient, id: string, categoryId:
 // every other list holding it and its link views refetch for the server's copy.
 export const ticketProjectMoved = (client: QueryClient, id: string, projectId: string, previousProjectId: string): Promise<void> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id)).map(({ key }) => key);
-  const keys = [[getTicketKey, id], [getTicketsByProjectKey, projectId], [getTicketsByProjectKey, previousProjectId], ...holders];
+  const onYou = [projectId, previousProjectId].map((project) => [getTicketsOnYouKey, project]);
+  const keys = [[getTicketKey, id], [getTicketsByProjectKey, projectId], [getTicketsByProjectKey, previousProjectId], ...onYou, ...holders, ...rowViewsHolding(client, id)];
   const unique = new Map(keys.map((key) => [JSON.stringify(key), key]));
   return settle([...[...unique.values()].map((key) => refetch(client, key)), ...refetchMentions(client, id, false)]);
 };
@@ -116,7 +165,7 @@ export const ticketFetched = (client: QueryClient, ticket: Ticket) => client.set
 // A new ticket: the lists that hold it refetch for the server's order, and its own view starts from the server's copy.
 export const ticketCreated = (client: QueryClient, ticket: Ticket): Promise<void> => {
   client.setQueryData<Ticket>([getTicketKey, ticket.id], ticket);
-  return settle(cachedLists(client).filter(({ view, key }) => view.holds(ticket, key[1])).map(({ key }) => refetch(client, key)));
+  return settle([...cachedLists(client).filter(({ view, key }) => view.holds(ticket, key[1])).map(({ key }) => refetch(client, key)), ...rowViewsChanged(client, ticket)]);
 };
 
 // A deleted ticket leaves every list, and an open page of it refetches into its not-found state.
@@ -124,7 +173,11 @@ export const ticketRemoved = (client: QueryClient, id: string): Promise<void> =>
   for (const { key, list } of cachedLists(client)) {
     if (list?.some((t) => t.id === id)) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== id));
   }
-  return settle([refetch(client, [getTicketKey, id]), ...refetchMentions(client, id, true)]);
+  for (const [key, rows] of namedRows(client)) {
+    if (rows?.some((t) => t.id === id)) client.setQueryData<TicketRow[]>(key, rows.filter((t) => t.id !== id));
+  }
+  const onYou = onYouPages(client).filter(([, page]) => page?.items.some((t) => t.id === id)).map(([key]) => refetch(client, key));
+  return settle([refetch(client, [getTicketKey, id]), ...onYou, ...refetchMentions(client, id, true)]);
 };
 
 // A deleted column's tickets move to another one server-side, so every view holding one of them refetches.

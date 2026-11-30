@@ -144,6 +144,28 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 	}
 }
 
+// TestRows_HomeTicketsReadOnlyTheirPage: a project of 3,000 tickets, a third of them waiting on the viewer, hands the
+// home's list back its eight rows and a count, where filtering the board's list read every ticket of the project.
+func TestRows_HomeTicketsReadOnlyTheirPage(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+		INSERT INTO tickets (id, title, body, status, project_id, developer, created_at, updated_at, number, position)
+		SELECT printf('t-%05d', i), 'Login times out ' || i, 'steps to reproduce', CASE i % 2 WHEN 0 THEN 'open' ELSE 'in_progress' END,
+		'project-general', CASE i % 3 WHEN 0 THEN ? ELSE 'u-reader' END, 1700000000 + i, 1700000000 + i, 100 + i, i FROM n`, uOwner)
+	require.NoError(t, err)
+	ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+
+	st.Reset()
+	ts, total, err := f.svc.ticketsSvc.PageTickets(ctx, tickets.TicketFilter{ProjectID: pGeneral, WaitingOn: tickets.Me}, paging.Window{Limit: 8})
+	require.NoError(t, err)
+
+	assert.Len(t, ts, 8)
+	assert.Equal(t, 1000, total)
+	assert.Equal(t, "t-02997", ts[0].ID, "work in progress first, the newest first")
+	assert.Less(t, st.Rows(), int64(60), "rows handed back for the home's list")
+}
+
 // TestRows_DocListReadsNoneOfTheReadersDocRules: a reader's doc rules, thousands in the listed project and thousands
 // in another, cost doc_list no statement and no row handed back, since the page decides them in SQL.
 func TestRows_DocListReadsNoneOfTheReadersDocRules(t *testing.T) {
@@ -497,6 +519,73 @@ func TestListTools_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 			assert.ElementsMatch(t, wantRunners, seenRunners, "the runners on the machines seen")
 		})
 	}
+}
+
+// TestTicketRows_ShowWhatTheRowByRowCheckShowed holds the home's lists, filtered in SQL, to what each viewer may read
+// ticket by ticket: those waiting on a person across projects and in one, and those named by id.
+func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
+	t.Parallel()
+	f := listParityFixture(t)
+	_, err := f.db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
+    ('t-alice-general', 'Checkout', '', 'in_progress', 'project-general', 'alice', '', 1, 30, 900, 0),
+    ('t-alice-client', 'Portal', '', 'in_progress', 'p-client', 'alice', '', 2, 20, 901, 0),
+    ('t-alice-backlog', 'Invoices', '', 'open', 'p-client', 'alice', '', 3, 40, 902, 0),
+    ('t-alice-done', 'Shipped', '', 'done', 'project-general', 'alice', '', 4, 50, 903, 0),
+    ('t-client-own', 'Portal copy', '', 'open', 'p-client', 'u-client', '', 5, 10, 904, 0)`)
+	require.NoError(t, err)
+	waiting := []string{"t-alice-general", "t-alice-client", "t-alice-backlog"}
+	named := []string{"t-alice-general", "t-alice-client", "t-alice-backlog", "t-alice-done", "t-client-own"}
+	page := func(user string, filter tickets.TicketFilter) ([]string, error) {
+		var ids []string
+		for offset := 0; ; offset += 2 {
+			ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), f.svc.accessSvc.NewMemo())
+			ts, total, err := f.svc.ticketsSvc.PageTickets(ctx, filter, paging.Window{Offset: offset, Limit: 2})
+			if err != nil {
+				return nil, err
+			}
+			ids = append(ids, ticketIDs(ts)...)
+			if offset+2 >= total {
+				return ids, nil
+			}
+		}
+	}
+
+	for _, user := range []string{uOwner, uReader, uWriter, uPlain, uOverwrite, uOutsider, uClient, uUnlisted, uNoRole} {
+		t.Run(user, func(t *testing.T) {
+			ts, err := f.svc.ticketsSvc.List(as(user))
+			require.NoError(t, err)
+			readable := ticketIDs(ts)
+			readableOf := func(ids []string, project string) []string {
+				var out []string
+				for _, id := range ids {
+					tk, err := f.store.Tickets.GetByID(context.Background(), id)
+					require.NoError(t, err)
+					if slices.Contains(readable, id) && (project == "" || tk.ProjectID == project) {
+						out = append(out, id)
+					}
+				}
+				return out
+			}
+
+			got, err := page(user, tickets.TicketFilter{WaitingOn: "alice"})
+			require.NoError(t, err)
+			assert.Equal(t, readableOf(waiting, ""), got, "waiting on alice anywhere")
+
+			got, err = page(user, tickets.TicketFilter{ProjectID: pClient, WaitingOn: "alice"})
+			if err != nil {
+				assert.Empty(t, readableOf(waiting, pClient), "refused only a viewer who reads none of the project")
+			}
+			assert.Equal(t, readableOf(waiting, pClient), got, "waiting on alice in one project")
+
+			got, err = page(user, tickets.TicketFilter{IDs: named})
+			require.NoError(t, err)
+			assert.Equal(t, readableOf(named, ""), got, "named by id")
+		})
+	}
+
+	got, err := page(uClient, tickets.TicketFilter{WaitingOn: tickets.Me})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-client-own"}, got, "me is the viewer")
 }
 
 // rowByRowTickets is what the tickets use-cases that check each row show user: every ticket, a search, the blocked, and

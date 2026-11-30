@@ -27,6 +27,7 @@ import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
 import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useFetchBlockers, useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
+import { useFetchTicketRows, useFetchTicketsOnYou } from "@/hooks/TicketRowHooks";
 import { useFetchActiveTrails } from "@/hooks/TrailHooks";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { useFetchMyRole, useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
@@ -299,6 +300,24 @@ describe("requests a live frame sends", () => {
       "/api/tickets/t-1",
       "/api/tickets?project_id=p-1&without=body",
       "/api/tickets?project_id=p-2&without=body",
+    ]);
+  });
+
+  it("patches the home's rows on a body commit and refetches only its short list on the viewer when a ticket leaves them", async () => {
+    const mine = { id: "t-1", project_id: "p-1", number: 1, title: "Login", status: "st-1", developer: "me", developer_id: "u-me", tester: "", tester_id: "", updated_at: "2026-10-01T10:00:00Z" };
+    const rows = { items: [mine], total: 1 };
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchMe();
+        useFetchProjectStatuses("p-1");
+        useFetchTicketsOnYou("p-1");
+        useFetchTicketRows("p-1", ["t-1"]);
+      }),
+      (url, params) => (params?.waiting_on || params?.ids ? rows : respond(url)),
+    );
+    expect(await requestsAfter("ticket.updated", { ticket: { ...mine, body: "Steps", updated_at: "2026-10-01T10:00:05Z" } })).toEqual([]);
+    expect(await requestsAfter("ticket.developer_changed", { ticket: { ...mine, developer: "lena", developer_id: "u-2", updated_at: "2026-10-01T10:00:09Z" } })).toEqual([
+      "/api/tickets?project_id=p-1&waiting_on=me&limit=8",
     ]);
   });
 

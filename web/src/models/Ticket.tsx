@@ -34,6 +34,14 @@ export interface TicketReporter {
   source?: string;
 }
 
+// What a row of a short list holds of a ticket: GET /api/tickets with waiting_on or ids (internal/tickets/handler.go).
+export type TicketRow = Pick<Ticket, "id" | "project_id" | "number" | "title" | "status" | "updated_at">;
+
+export interface TicketRowPage {
+  items: TicketRow[];
+  total: number;
+}
+
 export const TicketRole = {
   Developer: "developer",
   Tester: "tester",
@@ -98,7 +106,7 @@ export const cardPerson = (ticket: Ticket, stage: StatusKind | undefined): Ticke
     : { role: TicketRole.Developer, ...ticketDeveloper(ticket) };
 
 // Links use the human-readable PREFIX-NUMBER key, falling back to the UUID when the prefix isn't at hand.
-export const ticketPath = (ticket: Ticket, prefix?: string): string =>
+export const ticketPath = (ticket: Pick<Ticket, "id" | "number">, prefix?: string): string =>
   `/tickets/${prefix ? `${prefix}-${ticket.number}` : ticket.id}`;
 
 // A UUID can't false-match here: its first segment is 8 hex chars, longer than any prefix.

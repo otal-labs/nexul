@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts tickets use-cases to HTTP/JSON, since the browser never talks to MCP directly.
@@ -209,6 +212,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" {
+		h.rows(w, r)
+		return
+	}
 	ts, err := h.listFiltered(r)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -221,6 +228,43 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// ticketRow is what a row of a short list shows of a ticket: its key, title, column and last change.
+type ticketRow struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	Number    int       `json:"number"`
+	Title     string    `json:"title"`
+	Status    Status    `json:"status"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type ticketRowsPage struct {
+	Items []ticketRow `json:"items"`
+	Total int         `json:"total"`
+}
+
+// rows serves one page of the tickets waiting_on (a login, or me) or ids (comma separated) keep, as rows, and how
+// many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
+func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on")}
+	if ids := q.Get("ids"); ids != "" {
+		f.IDs = strings.Split(ids, ",")
+	}
+	ts, total, err := h.svc.PageTickets(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	items := make([]ticketRow, len(ts))
+	for i, t := range ts {
+		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, UpdatedAt: t.UpdatedAt}
+	}
+	httpx.WriteJSON(w, http.StatusOK, ticketRowsPage{Items: items, Total: total})
 }
 
 func (h *Handler) listFiltered(r *http.Request) ([]*Ticket, error) {

@@ -568,6 +568,13 @@ func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Wind
 	if err := checkDueRange(f.DueFrom, f.DueTo); err != nil {
 		return nil, 0, err
 	}
+	if f.WaitingOn == Me {
+		login, err := s.CallerLogin(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		f.WaitingOn = login
+	}
 	if f.ProjectID != "" {
 		if err := s.require(ctx, f.ProjectID, permissions.TicketsRead); err != nil {
 			return nil, 0, fmt.Errorf("list tickets for project %s: %w", f.ProjectID, err)

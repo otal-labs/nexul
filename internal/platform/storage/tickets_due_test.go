@@ -234,6 +234,56 @@ func TestTicketsRepo_Page_DeveloperFilter(t *testing.T) {
 	}
 }
 
+func TestTicketsRepo_Page_WaitingOnFilter(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedProject(t, s, "p-other", "workspace-default", "OTH")
+	_, err := s.db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-lena', 'lena', 1, 1);
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES
+    ('st-review', 'project-general', 'Review', 4, 'review', '', 0, 0), ('st-qa', 'project-general', 'QA', 5, 'testing', '', 0, 0),
+    ('st-foreign', 'p-other', 'QA', 0, 'testing', '', 0, 0)`)
+	require.NoError(t, err)
+	for i, tk := range []struct{ id, status, developer, tester string }{
+		{"t-backlog", "open", "u-lena", ""},
+		{"t-doing-old", "in_progress", "lena", ""},
+		{"t-doing-new", "in_progress", "u-lena", ""},
+		{"t-review", "st-review", "u-lena", ""},
+		{"t-testing-mine", "st-qa", "sam", "u-lena"},
+		{"t-testing-dev", "st-qa", "u-lena", "sam"},
+		{"t-done", "done", "u-lena", ""},
+		{"t-closed", "closed", "u-lena", ""},
+		{"t-theirs", "in_progress", "sam", "u-lena"},
+		{"t-unknown-status", "gone", "u-lena", ""},
+		{"t-foreign-status", "st-foreign", "u-lena", "sam"},
+	} {
+		ticket := newTestTicket(tk.id, "")
+		ticket.Status, ticket.Developer, ticket.Tester = tickets.Status(tk.status), tk.developer, tk.tester
+		ticket.UpdatedAt = ticket.UpdatedAt.Add(time.Duration(i) * time.Minute)
+		require.NoError(t, s.Tickets.Create(t.Context(), ticket))
+	}
+	all := tickets.TicketScope{All: true}
+
+	ts, total, err := s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, all, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-doing-new", "t-doing-old", "t-review", "t-testing-mine", "t-backlog", "t-foreign-status", "t-unknown-status"}, dueIDs(ts),
+		"work in motion first and the newest first in a stage; a column of another project counts as no column")
+	assert.Equal(t, 7, total)
+
+	page, total, err := s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, all, paging.Window{Limit: 2, Offset: 2})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-review", "t-testing-mine"}, dueIDs(page))
+	assert.Equal(t, 7, total)
+
+	ts, total, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{WaitingOn: "lena"}, tickets.TicketScope{ProjectIDs: []string{"p-other"}}, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Empty(t, ts, "access narrows the list in the same query")
+	assert.Zero(t, total)
+
+	ts, _, err = s.Tickets.Page(t.Context(), tickets.TicketFilter{IDs: []string{"t-done", "t-theirs", "t-missing"}}, all, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"t-done", "t-theirs"}, dueIDs(ts))
+}
+
 func TestTicketsRepo_ListDue_UsesTheDueIndex(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

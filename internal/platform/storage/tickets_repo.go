@@ -149,12 +149,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 		q.from, q.fromArgs, q.order = ticketHits, []any{match, match}, "h.tier, h.rank, t.id"
 		q.countFrom, q.countFromArgs = ticketMatches, []any{match, match}
 	}
-	if f.ProjectID != "" {
-		q.where("t.project_id = ?", f.ProjectID)
-	}
-	if f.DocID != "" {
-		q.where("t.doc_id = ?", f.DocID)
-	}
+	q.within(f)
 	q.onBoard(f)
 	q.developedBy(f.Developer)
 	if f.DueFrom != "" || f.DueTo != "" {
@@ -170,6 +165,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if f.DueTo != "" {
 		q.where("t.due_on <= ?", f.DueTo)
 	}
+	q.waitingOn(f.WaitingOn, f.Query == "")
 	readable := idsJSON(scope.ProjectIDs)
 	if !scope.All {
 		q.where("t.project_id IN (SELECT value FROM json_each(?))", readable)
@@ -198,6 +194,19 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
 }
 
+// within narrows the page to the filter's project, source doc and named tickets.
+func (q *pageQuery) within(f tickets.TicketFilter) {
+	if f.ProjectID != "" {
+		q.where("t.project_id = ?", f.ProjectID)
+	}
+	if f.DocID != "" {
+		q.where("t.doc_id = ?", f.DocID)
+	}
+	if len(f.IDs) > 0 {
+		q.where("t.id IN (SELECT value FROM json_each(?))", idsJSON(f.IDs))
+	}
+}
+
 // developedBy narrows the page to one developer's tickets, matched by login as ticket people are named (ADR 0170).
 func (q *pageQuery) developedBy(login *string) {
 	if login == nil {
@@ -208,6 +217,23 @@ func (q *pageQuery) developedBy(login *string) {
 		return
 	}
 	q.where("(t.developer = ? OR t.developer IN (SELECT id FROM users WHERE login = ?))", *login, *login)
+}
+
+// ticketStage is a ticket's column's stage in its own project, or a legacy status's stage (web/src/hooks/StatusHooks.tsx).
+const ticketStage = `COALESCE((SELECT st.kind FROM statuses st WHERE st.id = t.status AND st.project_id = t.project_id),
+	CASE t.status WHEN 'open' THEN 'backlog' WHEN 'closed' THEN 'backlog' WHEN 'in_progress' THEN 'progress' WHEN 'done' THEN 'done' ELSE '' END)`
+
+// waitingOn narrows the page to the open tickets whose next move is login's, the tester's while testing and else the
+// developer's, matched as developedBy matches; ordered, without a query, by stage and then the newest change.
+func (q *pageQuery) waitingOn(login string, ordered bool) {
+	if login == "" {
+		return
+	}
+	q.where(ticketStage + " != 'done'")
+	q.where("(CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) IN (SELECT id FROM users WHERE login = ? UNION SELECT ?)", login, login)
+	if ordered {
+		q.order = "CASE " + ticketStage + " WHEN 'progress' THEN 0 WHEN 'review' THEN 1 WHEN 'testing' THEN 2 WHEN 'backlog' THEN 3 ELSE 4 END, t.updated_at DESC, t.id"
+	}
 }
 
 // onBoard narrows the page to the filter's column and category.

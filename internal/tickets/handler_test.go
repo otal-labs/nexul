@@ -101,6 +101,29 @@ func TestTicketsHandler_List_WithoutBody_LeavesBodiesOut(t *testing.T) {
 	assert.Equal(t, []string{"a long spec"}, bodies("/api/tickets"), "leaving a body out never reaches the ticket the service holds")
 }
 
+func TestTicketsHandler_List_RowsPageAndCountWhatARowShows(t *testing.T) {
+	h := newTicketsHandler()
+	serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","body":"a long spec","developer":"lena","project_id":"p-1"}`)
+
+	rec := serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&ids=t-any", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	var page struct {
+		Items []map[string]any `json:"items"`
+		Total int              `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, 1, page.Total)
+	var fields []string
+	for field := range page.Items[0] {
+		fields = append(fields, field)
+	}
+	assert.ElementsMatch(t, []string{"id", "project_id", "number", "title", "status", "updated_at"}, fields)
+
+	rec = serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&waiting_on=me", "")
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "me names a signed-in person")
+}
+
 func TestTicketsHandler_Get(t *testing.T) {
 	h := newTicketsHandler()
 	created := decodeTicket(t, serve(t, h, http.MethodPost, "/api/tickets", `{"title":"A","project_id":"p-1"}`))
