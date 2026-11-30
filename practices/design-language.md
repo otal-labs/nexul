@@ -485,7 +485,7 @@ only in one: it is words on the screen, or a tap opens it in a popover. A
 count that stands for hidden items ("+2", "3 of 8 down") is `OverflowCount`
 (`web/src/components/OverflowCount.tsx`): a button named by the items that
 lists them in a popover on a tap or a click, and lint fails a DOM `title`
-that joins a list.
+or a `TooltipContent` that joins a list.
 
 Prose links. The web app's prose links are `brand` text: on the page
 panel they hold contrast. The site, whose text sits on the canvas, uses
@@ -1405,7 +1405,8 @@ count in mono ("nobody" at none). The last column takes the grid's spare
 width, so it starts right after the last role and no empty band runs between
 the roles and it: People on Projects, the faces over one name or a count
 ("3 people"), and Seen by on Public channels, "Everyone" muted or "Everyone
-but Client, QA" in ink. Rows are one 44px line, the project's 24px mark and name.
+but Client, QA" in ink; both are `OverflowCount` buttons that list the names
+or roles on a tap or click. Rows are one 44px line, the project's 24px mark and name.
 The whole 72x44 cell is the box: on Projects a tick is a plain `foreground`
 check with no fill, and an empty cell is unticked; on Public channels only the
 exception is marked, a role the channel is hidden from as an ink eye-off on a
@@ -1418,7 +1419,7 @@ lead row on the muted strip sets a role on every row shown and says how many
 have it, in every state ("9/15", "15/15", "0/15"), in muted mono so it never
 outweighs the rows' marks; on Public channels how
 many see it, after a muted eye while all do and an ink eye-off once one is hidden. The last column is pinned right, never under 176px, casting its edge while
-columns lie under it; People's add button shows on the row's hover or focus. The bottom of every scroller fades over 24px while rows lie past it.
+columns lie under it; People's add button shows on the row's hover or focus where the device can hover, always on touch. The bottom of every scroller fades over 24px while rows lie past it.
 `AccessGridTable` and `AccessGridCell` in `web/src/components/accessgrid/` are
 the reference.
 

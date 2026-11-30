@@ -20,4 +20,15 @@ describe("the title-list lint rule", () => {
 
     expect(await lint(code)).toEqual([1, 2]);
   });
+
+  it("fails a tooltip that holds a joined list, and passes one that holds a single fact", async () => {
+    const code = [
+      'import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";',
+      'export const Joined = ({ names }: { names: string[] }) => <Tooltip><TooltipTrigger>+{names.length}</TooltipTrigger><TooltipContent>{names.join(", ")}</TooltipContent></Tooltip>;',
+      'export const Sentence = ({ names }: { names: string[] }) => <Tooltip><TooltipTrigger>x</TooltipTrigger><TooltipContent>{`Everyone but ${names.join(", ")}`}</TooltipContent></Tooltip>;',
+      'export const Single = ({ name }: { name: string }) => <Tooltip><TooltipTrigger>x</TooltipTrigger><TooltipContent>{name}</TooltipContent></Tooltip>;',
+    ].join("\n");
+
+    expect(await lint(code)).toEqual([2, 3]);
+  });
 });
