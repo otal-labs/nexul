@@ -34,6 +34,11 @@ const titleList = {
   selector: String.raw`JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name="title"] CallExpression[callee.property.name="join"]`,
   message: "A touch screen shows no title, so a list never lives only in one: show it, or put it behind OverflowCount (components/OverflowCount.tsx).",
 };
+// A tooltip opens on hover and keyboard focus only, so it is a title by another name.
+const tooltipList = {
+  selector: String.raw`JSXElement[openingElement.name.name="TooltipContent"] > JSXExpressionContainer CallExpression[callee.property.name="join"]`,
+  message: "A touch screen never opens a tooltip, so a list never lives only in one: show it, or put it behind OverflowCount (components/OverflowCount.tsx).",
+};
 
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
@@ -70,7 +75,7 @@ export default tseslint.config(
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": ["error", noElse, titleList, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+      "no-restricted-syntax": ["error", noElse, titleList, tooltipList, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
         { selector: `Literal[value=${pattern}]`, message },
         { selector: `TemplateElement[value.raw=${pattern}]`, message },
       ])],
