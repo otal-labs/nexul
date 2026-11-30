@@ -7,6 +7,20 @@ const DEV_PROXY_HOST = process.env.VITE_PROXY_HOST || "localhost";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // One shell file plus its packages (cached across releases) instead of ~80 shared chunks; icons per page set, not per icon.
+          groups: [
+            { name: "vendor", tags: ["$initial"], test: /node_modules[\\/].*\.[cm]?js$/, priority: 30 },
+            { name: "shell", tags: ["$initial"], priority: 20 },
+            { name: "icons", test: /lucide-react/, entriesAware: true, entriesAwareMergeThreshold: 4096, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
