@@ -522,7 +522,7 @@ func TestListTools_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 }
 
 // TestTicketRows_ShowWhatTheRowByRowCheckShowed holds the home's lists, filtered in SQL, to what each viewer may read
-// ticket by ticket: those waiting on a person across projects and in one, and those named by id.
+// ticket by ticket: those waiting on a person across projects and in one, and those named by id; ticket_list's next_move too.
 func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 	t.Parallel()
 	f := listParityFixture(t)
@@ -534,6 +534,7 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
     ('t-client-own', 'Portal copy', '', 'open', 'p-client', 'u-client', '', 5, 10, 904, 0)`)
 	require.NoError(t, err)
 	waiting := []string{"t-alice-general", "t-alice-client", "t-alice-backlog"}
+	ticketList := tool(t, composite.TicketTools(f.svc.ticketsSvc, f.svc.workspaceSvc, f.svc.reviewSvc), "ticket_list")
 	named := []string{"t-alice-general", "t-alice-client", "t-alice-backlog", "t-alice-done", "t-client-own"}
 	page := func(user string, filter tickets.TicketFilter) ([]string, error) {
 		var ids []string
@@ -570,6 +571,7 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 			got, err := page(user, tickets.TicketFilter{WaitingOn: "alice"})
 			require.NoError(t, err)
 			assert.Equal(t, readableOf(waiting, ""), got, "waiting on alice anywhere")
+			assert.Equal(t, readableOf(waiting, ""), pageThrough(t, f.svc.accessSvc, ticketList, user, `"next_move":"alice",`), "ticket_list next_move")
 
 			got, err = page(user, tickets.TicketFilter{ProjectID: pClient, WaitingOn: "alice"})
 			if err != nil {
@@ -586,6 +588,7 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 	got, err := page(uClient, tickets.TicketFilter{WaitingOn: tickets.Me})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"t-client-own"}, got, "me is the viewer")
+	assert.Equal(t, got, pageThrough(t, f.svc.accessSvc, ticketList, uClient, `"next_move":"me",`), "ticket_list next_move me")
 }
 
 // rowByRowTickets is what the tickets use-cases that check each row show user: every ticket, a search, the blocked, and
