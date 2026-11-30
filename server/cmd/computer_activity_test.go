@@ -43,7 +43,9 @@ VALUES ('instance_area', 'audit', 'person', 'u-dave', '["audit:read"]', '[]', 1,
 	require.NoError(t, err)
 	dave, _, err := c.svc.authSvc.MintPAT(ctx, "u-dave", "activity test")
 	require.NoError(t, err)
-	_, err = c.db.Exec(`INSERT INTO audit_log (id, actor_type, actor_id, action, created_at) VALUES ('a-plain', 'user', 'u-bob', 'PATCH /api/workspaces/workspace-default', 1)`)
+	_, err = c.db.Exec(`INSERT INTO audit_log (id, actor_type, actor_id, action, created_at) VALUES ('a-plain', 'user', 'u-bob', 'PATCH /api/workspaces/workspace-default', ?)`, time.Now().Unix())
+	require.NoError(t, err)
+	_, err = c.svc.integrationsSvc.PurgeAudit(ctx, nil)
 	require.NoError(t, err)
 
 	rec := callAPI(t, c.h, http.MethodGet, "/api/audit?limit=100", dave, "")
