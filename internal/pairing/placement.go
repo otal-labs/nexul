@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -619,30 +620,26 @@ func (s *Service) SetComputerPlacement(ctx context.Context, userID, computerID s
 
 // SetPlaysOff switches one of the caller's own computers off or back on for runs; either way its waiting runs look again.
 func (s *Service) SetPlaysOff(ctx context.Context, userID, computerID string, off bool) (*Computer, error) {
-	c, err := s.ownComputer(ctx, userID, computerID)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.repo.SetComputerPlaysOff(ctx, userID, c.ID, off, s.now().UTC()); err != nil {
-		return nil, err
-	}
-	s.placementChanged(ctx, userID)
-	c.PlaysOff = off
-	c.BearerToken = ""
-	return c, nil
+	return s.setSwitch(ctx, userID, computerID, s.repo.SetComputerPlaysOff, off, func(c *Computer) { c.PlaysOff = off })
 }
 
 // SetAutoPlaysOff switches one of the caller's own computers off or back on for the runs auto plays start; its waiting runs look again.
 func (s *Service) SetAutoPlaysOff(ctx context.Context, userID, computerID string, off bool) (*Computer, error) {
+	return s.setSwitch(ctx, userID, computerID, s.repo.SetComputerAutoPlaysOff, off, func(c *Computer) { c.AutoPlaysOff = off })
+}
+
+func (s *Service) setSwitch(
+	ctx context.Context, userID, computerID string, save func(context.Context, string, string, bool, time.Time) error, off bool, apply func(*Computer),
+) (*Computer, error) {
 	c, err := s.ownComputer(ctx, userID, computerID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.SetComputerAutoPlaysOff(ctx, userID, c.ID, off, s.now().UTC()); err != nil {
+	if err := save(ctx, userID, c.ID, off, s.now().UTC()); err != nil {
 		return nil, err
 	}
 	s.placementChanged(ctx, userID)
-	c.AutoPlaysOff = off
+	apply(c)
 	c.BearerToken = ""
 	return c, nil
 }
@@ -702,8 +699,15 @@ func (s *Service) UpdateComputer(ctx context.Context, userID, computerID string,
 			return nil, err
 		}
 	}
-	if c, err = s.applyPlaySwitches(ctx, userID, c, patch); err != nil {
-		return nil, err
+	if patch.PlaysOff != nil {
+		if c, err = s.SetPlaysOff(ctx, userID, computerID, *patch.PlaysOff); err != nil {
+			return nil, err
+		}
+	}
+	if patch.AutoPlaysOff != nil {
+		if c, err = s.SetAutoPlaysOff(ctx, userID, computerID, *patch.AutoPlaysOff); err != nil {
+			return nil, err
+		}
 	}
 	if patch.Labels != nil {
 		if c, err = s.SetLabels(ctx, userID, computerID, *patch.Labels); err != nil {
@@ -714,28 +718,14 @@ func (s *Service) UpdateComputer(ctx context.Context, userID, computerID string,
 		c.BearerToken = ""
 		return c, nil
 	}
-	runs, chat := runsAtOnce(*c), c.ChatProjectID
-	if patch.RunsAtOnce != nil {
-		runs = *patch.RunsAtOnce
-	}
-	if patch.ChatProjectID != nil {
-		chat = *patch.ChatProjectID
-	}
-	return s.SetComputerPlacement(ctx, userID, computerID, runs, chat)
+	return s.SetComputerPlacement(ctx, userID, computerID, deref(patch.RunsAtOnce, runsAtOnce(*c)), deref(patch.ChatProjectID, c.ChatProjectID))
 }
 
-// applyPlaySwitches sets the plays and auto plays switches a patch gives, each only when given.
-func (s *Service) applyPlaySwitches(ctx context.Context, userID string, c *Computer, patch ComputerPatch) (*Computer, error) {
-	var err error
-	if patch.PlaysOff != nil {
-		if c, err = s.SetPlaysOff(ctx, userID, c.ID, *patch.PlaysOff); err != nil {
-			return nil, err
-		}
+func deref[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
 	}
-	if patch.AutoPlaysOff != nil {
-		return s.SetAutoPlaysOff(ctx, userID, c.ID, *patch.AutoPlaysOff)
-	}
-	return c, nil
+	return *p
 }
 
 // MoveComputer puts a computer in the caller's order at position, 0 first, clamped to the order's ends.

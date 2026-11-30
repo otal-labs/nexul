@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
-import { NoComputersDisplay } from "@/components/play/NoComputersDisplay";
+import { NoComputersDisplay } from "@/components/play/RunWhereSection";
 
 describe("NoComputersDisplay", () => {
   it("offers anyone adding a computer as a link to the Agent page", () => {

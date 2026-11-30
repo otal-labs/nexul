@@ -252,8 +252,6 @@ export const openSetupRow = (rows: SetupRunRow[]): SetupRunRow | undefined => {
   return (running.length === 1 ? running[0] : undefined) ?? rows.find((r) => r.state === "failed");
 };
 
-export const setupRunning = (rows: SetupRunRow[]) => rows.some((r) => r.state === "running" || r.state === "queued");
-
 // One provider in the Set up step: its switch, its model, and where its setup stands; unset has never been confirmed.
 export interface SetupProviderRow {
   provider: string;
@@ -397,8 +395,6 @@ export const START_IN_OPTIONS = [
   { value: StartIn.Folder, label: "Project folder" },
   { value: StartIn.Worktree, label: "New worktree per thread" },
 ];
-
-export const START_IN_SHORT_LABELS: Record<StartIn, string> = { [StartIn.Folder]: "Project folder", [StartIn.Worktree]: "New worktree" };
 
 // How a run picks among the person's ready computers: the first with room, or the least busy for its size (ADR 0165).
 export const Placement = { InOrder: "in_order", Spread: "spread" } as const;
@@ -581,7 +577,6 @@ export interface ReadinessLink {
 // Workspace-relative: the Computers dialog holds your computers and each project's run settings, opened over the Agent page.
 export const COMPUTERS_PATH = `${AGENT_PATH}${computersSearch()}`;
 export const ADD_COMPUTER_LINK: ReadinessLink = { to: COMPUTERS_PATH, label: "Add a computer" };
-export const COMPUTER_PROJECTS_PATH = `${AGENT_PATH}${computersSearch()}`;
 
 // The computers a run passed over for the project's checkout there, which the run itself fixes (spec decision 6).
 export const checkoutPasses = (passes: PassOver[]): PassOver[] =>
@@ -596,7 +591,7 @@ export const HARNESS_READINESS_COPY: Record<Exclude<HarnessReadiness["state"], "
   },
   needs_location: {
     message: "None of your computers has this project yet.",
-    link: { to: COMPUTER_PROJECTS_PATH, label: "Add it to a computer" },
+    link: { to: COMPUTERS_PATH, label: "Add it to a computer" },
   },
   no_computer_ready: {
     message: "None of your computers can take a run right now.",

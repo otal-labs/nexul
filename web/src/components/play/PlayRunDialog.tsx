@@ -1,13 +1,36 @@
+import { CircleAlert } from "lucide-react";
+
+import { unansweredInNewestRound } from "@nexul/client-core/clarification";
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PlayRunForm } from "@/components/play/PlayRunForm";
-import { UnansweredQuestionsSignal } from "@/components/play/UnansweredQuestionsSignal";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchMemoriesByProject } from "@/hooks/MemoryHooks";
 import { useHarnessReadiness } from "@/hooks/PairingHooks";
 import { useFetchLatestChoices } from "@/hooks/TrailHooks";
+import { useFetchDocClarification } from "@/hooks/DocHooks";
 import type { Play, PlayType } from "@/models/Play";
+
+interface UnansweredQuestionsSignalProps {
+  docId: string;
+}
+
+// Says the doc's newest round still waits on answers before another round starts; a signal, never a block.
+const UnansweredQuestionsSignal = ({ docId }: UnansweredQuestionsSignalProps) => {
+  const { data } = useFetchDocClarification(docId);
+  const unanswered = data && unansweredInNewestRound(data);
+  if (!unanswered || unanswered.count === 0) return null;
+  const noun = unanswered.count === 1 ? "question" : "questions";
+  const verb = unanswered.count === 1 ? "is" : "are";
+  return (
+    <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+      {unanswered.count} {noun} in Round {unanswered.round} {verb} still unanswered
+    </p>
+  );
+};
 
 interface PlayRunDialogProps {
   play: Play;

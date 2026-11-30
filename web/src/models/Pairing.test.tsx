@@ -8,7 +8,6 @@ import {
   setupProviderLine,
   setupProviderRows,
   setupRunRows,
-  setupRunning,
   setupSummary,
   type ComputerSetup,
   type HarnessProvider,
@@ -34,7 +33,6 @@ describe("setupRunRows", () => {
       ["Codex", "confirmed"],
       ["opencode", "failed"],
     ]);
-    expect(setupRunning(rows)).toBe(false);
   });
 
   it("lists the run's providers in order, queued until their turn in this run starts", () => {
@@ -51,7 +49,6 @@ describe("setupRunRows", () => {
       ["claudeagent", "running", "t2"],
       ["codex", "queued", undefined],
     ]);
-    expect(setupRunning(rows)).toBe(true);
   });
 
   it("carries the model each turn ran on, or the one the run just picked, empty for the provider default", () => {

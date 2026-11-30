@@ -1,17 +1,35 @@
 import { ChevronDown, LoaderCircle, Sparkles, Square } from "lucide-react";
 import { useState } from "react";
 
-import { ReadinessFixLink } from "@/components/pairing/ReadinessFixLink";
-import { PlayMenuRow } from "@/components/play/PlayMenuRow";
-import { PlayRunDialog } from "@/components/play/PlayRunDialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ReadinessFixLink } from "@/components/pairing/ReadinessFixLink";
+import { PlayRunDialog } from "@/components/play/PlayRunDialog";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useActiveTrail, useStopTrail } from "@/hooks/TrailHooks";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
 import { useRunBlock } from "@/hooks/PairingProjectHooks";
 import type { Play } from "@/models/Play";
+
+interface PlayMenuRowProps {
+  play: Play;
+  disabled: boolean;
+  onChoose: (play: Play) => void;
+}
+
+// One row in the Plays menu: label and description, disabled together with the reason shown above the list.
+const PlayMenuRow = ({ play, disabled, onChoose }: PlayMenuRowProps) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={() => onChoose(play)}
+    className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent disabled:opacity-50"
+  >
+    <span className="text-sm font-medium">{play.label}</span>
+    {play.description !== "" && <span className="font-mono text-xs text-muted-foreground">{play.description}</span>}
+  </button>
+);
 
 const disabledReason = (running: boolean, blocked: string | undefined): string => {
   if (running) return "a run is in progress";

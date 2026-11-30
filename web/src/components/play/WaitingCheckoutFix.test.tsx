@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { QueuedRunRow } from "@/components/play/QueuedRunRow";
+import { QueuedRunRow } from "@/components/play/AutoPlaySignals";
 import type { ProjectLink } from "@/models/Pairing";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { queueItem } from "@/test/playQueueItem";

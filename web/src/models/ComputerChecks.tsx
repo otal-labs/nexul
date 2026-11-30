@@ -65,9 +65,6 @@ export const computerChecks = (computer: Computer): Check[] => [connectedCheck(c
 
 const staleSince = (lastSeen: string) => daysAgo(lastSeen) >= STALE_OFFLINE_DAYS;
 
-// "3h ago", "15d ago": short units, so a state line never wraps.
-export const seenAgo = (lastSeen: string) => formatRelativeTime(lastSeen);
-
 export { computerReadiness, STALE_OFFLINE_DAYS };
 
 export interface Lane {
@@ -96,7 +93,7 @@ const t3Lane = (computer: Computer, presence: string | undefined): Lane => {
 export const computerLanes = (computer: Computer, presence: string | undefined, repairing = false): Lane[] => {
   if (!computer.runner) return [{ tone: "muted", text: "Nexul app not installed" }];
   if (computer.runner.reconnecting) return [{ tone: "muted", text: "Reconnecting", detail: `dropped ${formatRelativeTime(computer.runner.last_seen)}` }];
-  if (!computer.runner.connected) return [{ ...runnerPresence(computer.runner), detail: `seen ${seenAgo(computer.runner.last_seen)}` }];
+  if (!computer.runner.connected) return [{ ...runnerPresence(computer.runner), detail: `seen ${formatRelativeTime(computer.runner.last_seen)}` }];
   if (repairing) return [{ tone: "success", text: "Online" }, { tone: "info", text: "Re-pairing" }];
   return [{ tone: "success", text: "Online" }, t3Lane(computer, presence)];
 };
@@ -149,11 +146,11 @@ export const computerStateLine = (computer: Computer, presence: string | undefin
   if (state === "ready") return { ...dot, text: `Online · ${computer.running > 0 ? `${computer.running} of ${computer.runs_at_once} running` : "idle"}` };
   if (state === "degraded") return { ...dot, text: words === "Reconnecting" ? words : `Online · ${words}` };
   if (!computer.runner) return { ...dot, text: words };
-  return { ...dot, text: "Offline · ", seen: `seen ${seenAgo(computer.runner.last_seen)}` };
+  return { ...dot, text: "Offline · ", seen: `seen ${formatRelativeTime(computer.runner.last_seen)}` };
 };
 
 // The muted words after a computer's name in a ranked list: nothing while online, "seen 3h ago" once offline.
 export const offlineNote = (computer: Computer): string | undefined => {
   if (!computer.runner || computer.runner.connected || computer.runner.reconnecting) return undefined;
-  return `seen ${seenAgo(computer.runner.last_seen)}`;
+  return `seen ${formatRelativeTime(computer.runner.last_seen)}`;
 };

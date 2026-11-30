@@ -119,87 +119,59 @@ func (in workspaceUpdateIn) changesSettings() bool {
 	return in.Name != nil || in.Slug != nil || len(in.RemoveGitHubAccounts) > 0 || in.FinishAccessSetup
 }
 
-// changeSettings applies every field but archived, in the order the tool's description gives.
+// changeSettings applies every field but archived, in the order the tool's description gives: name and slug, then the
+// GitHub accounts, then the access setup, saying which earlier parts applied when a later one fails.
 func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, userID string, in workspaceUpdateIn) (workspaceUpdateResult, error) {
-	out, applied, err := updateWorkspace(ctx, w, userID, in)
-	if err != nil {
-		return out, err
-	}
-	res, err := changeGitHubAccounts(ctx, w, accounts, userID, in, out, applied)
-	if err != nil {
-		return out, err
-	}
-	if !in.FinishAccessSetup {
-		return res.(workspaceUpdateResult), nil
-	}
-	res, err = finishAccessSetup(ctx, w, setup, userID, in, res.(workspaceUpdateResult))
-	if err != nil {
-		return out, err
-	}
-	return res.(workspaceUpdateResult), nil
-}
-
-// finishAccessSetup ends the one-time access setup last, saying which earlier parts applied when it fails.
-func finishAccessSetup(ctx context.Context, w WorkspaceService, setup AccessSetup, userID string, in workspaceUpdateIn, out workspaceUpdateResult) (any, error) {
-	if out.ID == "" {
-		ws, err := memberWorkspace(ctx, w, userID, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = workspaceUpdateResult{ID: ws.ID, Name: ws.Name, Slug: ws.Slug, GitHubAccountsChanged: out.GitHubAccountsChanged}
-	}
-	if err := setup.SaveGrid(ctx, userID, in.ID, access.GridSave{Finish: true}); err != nil {
-		if in.Name != nil || in.Slug != nil || len(in.RemoveGitHubAccounts) > 0 {
-			return nil, &mcptool.PartialError{Applied: []string{"everything but finish_access_setup"}, Err: fmt.Errorf("finish_access_setup: %w", err)}
-		}
-		return nil, err
-	}
-	out.AccessSetupFinished = true
-	return out, nil
-}
-
-// changeGitHubAccounts detaches accounts last, saying which earlier parts applied when one fails.
-func changeGitHubAccounts(ctx context.Context, w WorkspaceService, accounts GitHubAccounts, userID string, in workspaceUpdateIn, out workspaceUpdateResult, applied []string) (any, error) {
-	if len(in.RemoveGitHubAccounts) == 0 {
-		return out, nil
-	}
-	fail := func(err error) (any, error) {
-		if len(applied) > 0 {
-			return nil, &mcptool.PartialError{Applied: applied, Err: err}
-		}
-		return nil, err
-	}
-	if out.ID == "" {
-		ws, err := memberWorkspace(ctx, w, userID, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = workspaceUpdateResult{ID: ws.ID, Name: ws.Name, Slug: ws.Slug}
-	}
-	for _, account := range in.RemoveGitHubAccounts {
-		if err := accounts.UnassignInstallation(ctx, account, in.ID); err != nil {
-			return fail(fmt.Errorf("remove_github_accounts %s: %w", account, err))
-		}
-		applied = append(applied, "remove "+account)
-	}
-	out.GitHubAccountsChanged = in.RemoveGitHubAccounts
-	return out, nil
-}
-
-func updateWorkspace(ctx context.Context, w WorkspaceService, userID string, in workspaceUpdateIn) (workspaceUpdateResult, []string, error) {
 	var out workspaceUpdateResult
 	var applied []string
 	if in.Name != nil || in.Slug != nil {
 		updated, err := w.Rename(ctx, userID, in.ID, in.Name, in.Slug)
 		if err != nil {
-			return out, nil, err
+			return out, err
 		}
 		out = workspaceUpdateResult{ID: updated.ID, Name: updated.Name, Slug: updated.Slug}
 		applied = append(applied, "name and slug")
 	}
-	return out, applied, nil
+	if len(in.RemoveGitHubAccounts) == 0 && !in.FinishAccessSetup {
+		return out, nil
+	}
+	if out.ID == "" {
+		ws, err := memberWorkspace(ctx, w, userID, in.ID)
+		if err != nil {
+			return out, err
+		}
+		out = workspaceUpdateResult{ID: ws.ID, Name: ws.Name, Slug: ws.Slug}
+	}
+	for _, account := range in.RemoveGitHubAccounts {
+		if err := accounts.UnassignInstallation(ctx, account, in.ID); err != nil {
+			return out, partial(applied, fmt.Errorf("remove_github_accounts %s: %w", account, err))
+		}
+		applied = append(applied, "remove "+account)
+	}
+	if len(in.RemoveGitHubAccounts) > 0 {
+		out.GitHubAccountsChanged = in.RemoveGitHubAccounts
+	}
+	if !in.FinishAccessSetup {
+		return out, nil
+	}
+	err := setup.SaveGrid(ctx, userID, in.ID, access.GridSave{Finish: true})
+	if err != nil && len(applied) > 0 {
+		return out, &mcptool.PartialError{Applied: []string{"everything but finish_access_setup"}, Err: fmt.Errorf("finish_access_setup: %w", err)}
+	}
+	if err != nil {
+		return out, err
+	}
+	out.AccessSetupFinished = true
+	return out, nil
 }
 
+// partial says which parts applied before err, when any did.
+func partial(applied []string, err error) error {
+	if len(applied) == 0 {
+		return err
+	}
+	return &mcptool.PartialError{Applied: applied, Err: err}
+}
 func memberWorkspace(ctx context.Context, w WorkspaceService, userID, id string) (*tenancy.Workspace, error) {
 	ws, err := w.ListForUser(ctx, userID)
 	if err != nil {

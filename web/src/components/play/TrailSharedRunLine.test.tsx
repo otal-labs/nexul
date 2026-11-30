@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TrailSharedRunLine } from "@/components/play/TrailSharedRunLine";
+import { TrailSharedRunLine } from "@/components/play/TrailFacts";
 import type { Computer } from "@/models/Pairing";
 import type { Trail } from "@/models/Trail";
 

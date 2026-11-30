@@ -4,9 +4,41 @@ import { groupHeadline, isFailedStep, stepAct, stepPhrase, type ListedAct } from
 
 import { TrailStepDetail } from "@/components/play/TrailStepDetail";
 import { TurnStepIcon } from "@/components/play/TurnStepIcon";
-import { TurnStepName } from "@/components/play/TurnStepName";
+import { StepStatusMark } from "@/components/play/StepStatusMark";
 import type { ActivityEntry } from "@/models/Trail";
 import { cn } from "@/lib/utils";
+
+interface TurnStepNameProps {
+  label: string;
+  live: boolean;
+  failed: boolean;
+  open: boolean;
+  // onToggle is absent for a step with no detail to show.
+  onToggle: (() => void) | undefined;
+}
+
+// One file, search or command of a listed group, a button when its step has detail to open.
+const TurnStepName = ({ label, live, failed, open, onToggle }: TurnStepNameProps) => (
+  <li className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+    {!onToggle && <span className={cn("truncate", failed && "text-destructive")}>{label}</span>}
+    {onToggle && (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        title={label}
+        className={cn(
+          "truncate rounded-sm text-left transition-colors duration-150 ease-standard hover:text-foreground",
+          open && "text-foreground",
+          failed && "text-destructive",
+        )}
+      >
+        {label}
+      </button>
+    )}
+    <StepStatusMark live={live} failed={failed} />
+  </li>
+);
 
 interface TurnStepListProps {
   act: ListedAct;

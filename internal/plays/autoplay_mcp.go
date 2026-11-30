@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -56,18 +57,11 @@ type autoPlayIn struct {
 }
 
 func (in autoPlayIn) input() AutoPlayInput {
-	out := AutoPlayInput{
+	return AutoPlayInput{
 		Moment: in.Moment, MomentStage: optionalStage(in.MomentStage), Schedule: in.Schedule, OnceWithinMinutes: in.OnceWithinMinutes, RunOn: in.RunOn,
-		MemoryIDs: in.MemoryIDs, OneAtATime: in.OneAtATime, Resource: in.Resource,
+		MemoryIDs: in.MemoryIDs, OneAtATime: in.OneAtATime, Resource: in.Resource, ComputerRule: in.ComputerRule,
+		Conditions: deref(in.Conditions, Conditions{}), Priority: deref(in.Priority, Priority{}),
 	}
-	out.ComputerRule = in.ComputerRule
-	if in.Conditions != nil {
-		out.Conditions = *in.Conditions
-	}
-	if in.Priority != nil {
-		out.Priority = *in.Priority
-	}
-	return out
 }
 
 type autoPlayChangeIn struct {
@@ -89,50 +83,20 @@ type autoPlayChangeIn struct {
 
 // overlay keeps every field the change left out.
 func (in autoPlayChangeIn) overlay(a *AutoPlay) (bool, AutoPlayInput) {
-	enabled := a.Enabled
-	out := AutoPlayInput{
-		Moment: a.Moment, MomentStage: a.MomentStage, Schedule: a.Schedule, Conditions: a.Conditions, Priority: a.Priority,
-		OnceWithinMinutes: a.OnceWithinMinutes, RunOn: a.RunOn, MemoryIDs: a.MemoryIDs, OneAtATime: a.OneAtATime, Resource: a.Resource,
-		ComputerRule: &a.ComputerRule,
+	return deref(in.Enabled, a.Enabled), AutoPlayInput{
+		Moment: deref(in.Moment, a.Moment), MomentStage: cmp.Or(in.MomentStage, a.MomentStage), Schedule: cmp.Or(in.Schedule, a.Schedule),
+		Conditions: deref(in.Conditions, a.Conditions), Priority: deref(in.Priority, a.Priority),
+		OnceWithinMinutes: deref(in.OnceWithinMinutes, a.OnceWithinMinutes), RunOn: deref(in.RunOn, a.RunOn), RunAsMe: in.RunAsMe,
+		MemoryIDs: deref(in.MemoryIDs, a.MemoryIDs), OneAtATime: deref(in.OneAtATime, a.OneAtATime), Resource: deref(in.Resource, a.Resource),
+		ComputerRule: cmp.Or(in.ComputerRule, &a.ComputerRule),
 	}
-	if in.Enabled != nil {
-		enabled = *in.Enabled
+}
+
+func deref[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
 	}
-	if in.Moment != nil {
-		out.Moment = *in.Moment
-	}
-	if in.MomentStage != nil {
-		out.MomentStage = in.MomentStage
-	}
-	if in.Schedule != nil {
-		out.Schedule = in.Schedule
-	}
-	if in.OneAtATime != nil {
-		out.OneAtATime = *in.OneAtATime
-	}
-	if in.Resource != nil {
-		out.Resource = *in.Resource
-	}
-	if in.Conditions != nil {
-		out.Conditions = *in.Conditions
-	}
-	if in.Priority != nil {
-		out.Priority = *in.Priority
-	}
-	if in.OnceWithinMinutes != nil {
-		out.OnceWithinMinutes = *in.OnceWithinMinutes
-	}
-	if in.RunOn != nil {
-		out.RunOn = *in.RunOn
-	}
-	if in.ComputerRule != nil {
-		out.ComputerRule = in.ComputerRule
-	}
-	out.RunAsMe = in.RunAsMe
-	if in.MemoryIDs != nil {
-		out.MemoryIDs = *in.MemoryIDs
-	}
-	return enabled, out
+	return *p
 }
 
 // changeAutoPlays applies adds, then updates, then removes, stopping at the first failure with what already took effect.

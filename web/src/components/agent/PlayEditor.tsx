@@ -1,25 +1,70 @@
-import { HistoryIcon } from "lucide-react";
+import { HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
 import { PLAY_STAGE_LABELS, PLAY_STAGES } from "@nexul/client-core/plays";
 
-import { ActionButton } from "@/components/action/ActionButton";
-import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
-import { EditorFooter } from "@/components/agent/EditorFooter";
-import { PlayProjectsPicker } from "@/components/agent/PlayProjectsPicker";
-import { UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
-import { PlayNeedsField } from "@/components/play/PlayNeedsField";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ActionButton } from "@/components/action/ActionButton";
+import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
+import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
+import { PlayNeedsField } from "@/components/play/PlayNeedsField";
+import { menuItemClass } from "@/components/MenuItem";
 import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
 import { useActionState } from "@/hooks/useActionState";
-import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
+import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, playToFormData, SavePlayFormSchema, type Play, type SavePlayFormData } from "@/models/Play";
+
+interface PlayProjectsPickerProps {
+  excluded: string[];
+  onChange: (excluded: string[]) => void;
+  disabled: boolean;
+}
+
+const summary = (shown: number, total: number) => {
+  if (total === 0) return "No projects yet";
+  if (shown === total) return `All ${total} projects`;
+  if (shown === 0) return "No projects";
+  return `${shown} of ${total} projects`;
+};
+
+// The projects the play's button shows in; the play stores the ones left out.
+const PlayProjectsPicker = ({ excluded, onChange, disabled }: PlayProjectsPickerProps) => {
+  const { data: projects } = useFetchProjects();
+  const all = projects ?? [];
+  const shown = all.filter((project) => !excluded.includes(project.id));
+  const toggle = (id: string) => onChange(excluded.includes(id) ? excluded.filter((value) => value !== id) : [...excluded, id]);
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Projects"
+          disabled={disabled}
+          className="flex h-8 w-full max-w-xs items-center justify-between gap-1.5 rounded-md border border-input px-2.5 text-left text-sm shadow-xs transition-[border-color] duration-150 ease-standard hover:border-foreground/25 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/20"
+        >
+          <span className="truncate">{summary(shown.length, all.length)}</span>
+          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-72 w-64 overflow-y-auto p-1">
+        {all.map((project) => (
+          <label key={project.id} className={`${menuItemClass} cursor-pointer`}>
+            <Checkbox checked={!excluded.includes(project.id)} onCheckedChange={() => toggle(project.id)} />
+            <span className="truncate">{project.name}</span>
+          </label>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+};
 
 const STAGE_OPTIONS = PLAY_STAGES.map((stage) => ({ value: stage, label: PLAY_STAGE_LABELS[stage] }));
 const REPOSITORY_OPTIONS = PLAY_REPOSITORIES.map((repository) => ({ value: repository, label: PLAY_REPOSITORY_LABELS[repository] }));
@@ -38,15 +83,10 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
   const { control, register, setValue, setError, watch, formState } = form;
   const update = useUpdatePlay(play.workspace_id);
   const confirmRename = useConfirmPlayRename(play.workspace_id);
-  const { open: confirm } = useConfirmationDialog();
   const { onDelete } = usePlayMenu(play);
   const stage = watch("show_when_stage");
   const repository = watch("repository");
   const excluded = watch("excluded_project_ids");
-
-  const back = async () => {
-    if (!formState.isDirty || (await confirm({ title: "Discard changes?", message: "Your changes to this play will be lost.", confirmLabel: "Discard changes" }))) onClose();
-  };
 
   const save = form.handleSubmit(async (input) => {
     if (!(await confirmRename(play, input.label))) {
@@ -90,7 +130,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       <ComposerSection title="Needs">
         <PlayNeedsField control={control} bare />
       </ComposerSection>
-      <EditorFooter>
+      <EditorFooter dirty={formState.isDirty} discard="Your changes to this play will be lost." onClose={onClose} saving={update.isPending} onSave={write.state === "live" ? () => void save() : undefined}>
         {onDelete && (
           <ActionButton permission="plays:delete" verb="delete plays" type="button" variant="ghost" liveClassName="text-destructive hover:text-destructive" onClick={onDelete}>
             Delete
@@ -99,15 +139,6 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
         <ActionButton permission="plays:read" verb="read play history" icon={HistoryIcon} type="button" variant="outline" onClick={onHistory}>
           History
         </ActionButton>
-        <span className="flex-1" />
-        <Button type="button" variant="outline" onClick={() => void back()}>
-          Cancel
-        </Button>
-        {write.state === "live" && (
-          <Button type="button" loading={update.isPending} onClick={() => void save()}>
-            Save
-          </Button>
-        )}
       </EditorFooter>
     </UnfoldedEditor>
   );
