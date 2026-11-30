@@ -329,5 +329,3 @@ export interface StackDeployRef {
 }
 
 export type CreateStackResponse = Stack & { deploy?: StackDeployRef };
-
-export const ContainerStatuses = ["pending", "running", "healthy", "exited", "stopped"] as const;

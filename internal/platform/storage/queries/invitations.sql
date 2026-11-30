@@ -15,17 +15,6 @@ SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed
 FROM invitations
 WHERE id = ?;
 
--- name: ListInvitationsByActor :many
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-WHERE invited_by = ?
-ORDER BY created_at, id;
-
--- name: ListAllInvitations :many
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-ORDER BY created_at, id;
-
 -- name: ListManageableInvitationHeaders :many
 SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
 FROM invitations i
@@ -87,9 +76,6 @@ ORDER BY workspace_id, role_id;
 UPDATE invitations SET expires_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND redeemed_at IS NULL AND expires_at > sqlc.arg(now);
 
--- name: DeleteExpiredInvitations :exec
-DELETE FROM invitations WHERE expires_at <= ?;
-
 -- name: GetWorkspaceForInvitationGrant :one
 SELECT w.id, w.name
 FROM workspaces w
@@ -111,10 +97,6 @@ WHERE m.workspace_id = ? AND m.user_id = ?;
 INSERT INTO workspace_members (user_id, workspace_id, created_at)
 VALUES (?, ?, ?)
 ON CONFLICT(user_id, workspace_id) DO NOTHING;
-
--- name: DeleteInvitationBeforeRedeem :execrows
-DELETE FROM invitations
-WHERE id = ? AND token_hash = ? AND expires_at > ?;
 
 -- name: MarkInvitationRedeemed :execrows
 UPDATE invitations
