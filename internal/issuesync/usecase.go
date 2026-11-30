@@ -298,7 +298,7 @@ func (s *Service) keepTrigger(ctx context.Context, sy Sync, ticketID string, f T
 
 // inStep stores link with the ticket as it stands, so the changes just applied to it are never written back.
 func (s *Service) inStep(ctx context.Context, sy Sync, link Link) error {
-	f, err := s.outbound(ctx, link.TicketID, sy)
+	f, _, err := s.outbound(ctx, link.TicketID, sy)
 	if err != nil {
 		return err
 	}

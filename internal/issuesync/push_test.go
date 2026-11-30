@@ -58,6 +58,27 @@ func TestPush_ABurstOfEdits_MakesOneWriteOnceQuiet(t *testing.T) {
 	assert.Nil(t, got.Assignees, "a ticket with no developer leaves the issue's assignees alone")
 }
 
+func TestPush_ABurstWhoseEventsLag_StillMakesOneWrite(t *testing.T) {
+	f := linkedFixture(t)
+	f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Steps, take 1"; tk.Changed = f.now })
+	f.changed(t)
+	f.now = f.now.Add(Quiet - time.Second)
+	f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Steps, take 2"; tk.Changed = f.now })
+	f.now = f.now.Add(time.Second)
+
+	wait := f.push(t)
+	assert.Zero(t, f.github.writes(), "the second edit, whose event is still in the outbox, has not rested yet")
+	assert.Equal(t, Quiet-time.Second, wait, "the push waits out the second edit's quiet spell")
+
+	f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Steps, take 3"; tk.Changed = f.now })
+	f.changed(t)
+	f.changed(t)
+	f.now = f.now.Add(Quiet)
+	f.push(t)
+	require.Len(t, f.github.updates, 1, "one burst is one write however late its events arrive")
+	assert.Equal(t, "Steps, take 3\n\n<!-- nexul:ticket:t-1 -->", f.github.updates[0].Body)
+}
+
 func TestPush_WritesNothing(t *testing.T) {
 	tests := []struct {
 		name  string

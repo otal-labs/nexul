@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,6 +135,13 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	writer := issueWriter{forRepo: func(context.Context, string, string) (gitprovider.GitProvider, error) { return client, nil }}
 	deps.Issues, deps.IssueWriter, deps.CommentWriter = issueReader{git: stubIssueGit{client}}, writer, writer
 	deps.Quiet, deps.Retry = 200*time.Millisecond, 50*time.Millisecond
+	var held atomic.Pointer[time.Time]
+	deps.Now = func() time.Time {
+		if at := held.Load(); at != nil {
+			return *at
+		}
+		return time.Now()
+	}
 	svc.issueSyncSvc = issuesync.New(deps)
 
 	wireDomainEventSubscriptions(ctx, bus, svc, logger)
@@ -206,10 +214,14 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	settled("the filed ticket's own events are handled")
 	assert.Empty(t, stub.wrote(), "a ticket filed from GitHub writes nothing back")
 
+	// The sync's clock stands still through the burst, so a stall between two edits never ends their quiet spell.
+	burst := time.Now()
+	held.Store(&burst)
 	for n := range 20 {
 		_, err := svc.ticketsSvc.UpdateTicket(as(uOwner), ticket.ID, "Login fails on Safari 18", fmt.Sprintf("Steps to reproduce, take %d", n))
 		require.NoError(t, err)
 	}
+	held.Store(nil)
 	settled("the burst of edits is written")
 	require.Equal(t, []string{"PATCH /repos/acme/tracker/issues/12"}, stub.wrote(), "twenty fast edits are one write")
 	stub.mu.Lock()
