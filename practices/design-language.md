@@ -1712,7 +1712,7 @@ of the name in 13px semibold and the mono clock time (the full time on hover),
 boxes. A new author starts 12px under the last message; a run of one person's messages drops the avatar and header after the
 first and keeps 6px between messages, each grouped one with its mono clock time beside it. Once a run's header has scrolled above the stream's top edge, a pill pinned there over the body indent names it, the sender in semibold `foreground` and the day muted ("Deploy Notifier · Thu 8 Oct", `bg-card`, `shadow-card`, a ring), until a row with its own header reaches the edge. A row's actions pill
 sits at the row's top-right, beside the header line and clear of the 72ch text;
-your own bubble keeps it on the bubble's corner. The pill and a grouped message's time show on the row's hover or focus; on a touch screen a tap on the message shows them. Each day opens with a divider: the
+your own bubble keeps it on the bubble's corner. The pill and a grouped message's time show on the row's hover or focus; on a touch screen a tap on the message shows them, and the pill's 24px buttons sit 20px apart, the pill flush with the bubble's edge, so their 44px hit areas never overlap or leave the stream. Each day opens with a divider: the
 microheader label ("Today", "Yesterday", "Mon 21 Sept", the year only when it
 is not this one) between two hairlines. The composer is one framed field
 (`bg-card`, `rounded-lg`, the `input` ring turning to the focus ring) holding

@@ -318,4 +318,13 @@ describe("MessageRow on a touch screen", () => {
     if (continuation) expect(hidden).toContain(container.querySelector("time")?.closest(".opacity-0"));
     for (const el of hidden) expect(el.className).toContain("[@media(hover:none)]:group-focus:opacity-100");
   });
+
+  it("spaces the actions so their 44px hit areas don't overlap", () => {
+    renderRow(<MessageRow message={message({})} author={unknownPerson("lena")} isOwn onEdit={noop} onDelete={noop} />);
+
+    const react = screen.getByRole("button", { name: "Add reaction" });
+    expect(react.parentElement?.className).toContain("pointer-coarse:gap-5");
+    // The picker's trigger replaces the button's data-slot, so only the class gives it the hit area.
+    expect(react.className).toContain("hit-area");
+  });
 });
