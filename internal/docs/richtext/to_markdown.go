@@ -27,7 +27,7 @@ func JSONToMarkdown(body string) (string, error) {
 func renderBlock(n Node) (string, error) {
 	switch n.Type {
 	case "paragraph":
-		return renderInline(n.Content), nil
+		return escapeBlockStart(renderInline(n.Content)), nil
 	case "heading":
 		return renderHeading(n), nil
 	case "blockquote":
@@ -218,7 +218,7 @@ func renderListItem(item Node, marker string) (string, error) {
 	first, rest := item.Content[0], item.Content[1:]
 	firstMD := renderInline([]Node{first})
 	if first.Type == "paragraph" {
-		firstMD = renderInline(first.Content)
+		firstMD = escapeBlockStart(renderInline(first.Content))
 	}
 	lines := []string{marker + firstMD}
 	// Nested blocks sit at the item's content column: "1. " is three wide, while "[ ]" of a task is content.
@@ -358,6 +358,20 @@ func markDelimiter(m Mark, open bool) string {
 		return "](" + href + ")"
 	}
 	return ""
+}
+
+var orderedMarkerStart = regexp.MustCompile(`^(\d{1,9})([.)])`)
+
+// escapeBlockStart keeps a paragraph's own text from opening another block: a leading ">", "-", "+" or "<", or a number
+// and its dot or bracket, would read back as a quote, list or HTML. Marks begin with another character.
+func escapeBlockStart(s string) string {
+	if s == "" {
+		return s
+	}
+	if strings.ContainsRune(">-+<", rune(s[0])) {
+		return "\\" + s
+	}
+	return orderedMarkerStart.ReplaceAllString(s, `$1\$2`)
 }
 
 func escapeMarkdownText(s string) string {

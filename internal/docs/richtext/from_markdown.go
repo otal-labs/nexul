@@ -310,6 +310,9 @@ func inlineNodes(child ast.Node, source []byte, marks []Mark) ([]Node, error) {
 // inlineTextNode drops backslash escapes, which goldmark leaves in the text for its HTML renderer to resolve.
 func inlineTextNode(v *ast.Text, source []byte, marks []Mark) []Node {
 	text := string(util.UnescapePunctuations(v.Value(source)))
+	if v.SoftLineBreak() && !v.HardLineBreak() {
+		text += " "
+	}
 	if v.HardLineBreak() {
 		var out []Node
 		if text != "" {
