@@ -38,3 +38,15 @@ UPDATE deploys SET address = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetDeployCommit :execrows
 UPDATE deploys SET commit_sha = ?, updated_at = ? WHERE id = ?;
+
+-- name: ListOrphanedDeploys :many
+SELECT * FROM deploys AS d
+WHERE d.status IN ('pending', 'running')
+  AND (NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.published = 0 AND o.topic = 'deploy.requested' AND json_extract(o.payload, '$.id') = d.id)
+    OR EXISTS (SELECT 1 FROM outbox AS o WHERE o.topic = 'deploy.cancel_requested' AND json_extract(o.payload, '$.id') = d.id))
+ORDER BY d.created_at, d.id;
+
+-- name: DropEndedDeployRequests :exec
+UPDATE outbox SET published = 1
+WHERE published = 0 AND topic IN ('deploy.requested', 'deploy.cancel_requested')
+  AND json_extract(payload, '$.id') IN (SELECT id FROM deploys WHERE status NOT IN ('pending', 'running'));

@@ -154,7 +154,9 @@ the outbox so a crash between commit and publish cannot lose them:
    event ID (ADR 0018). That is what makes a redelivered row dedupeable. The
    storage serializer's commit broadcast wakes it after every commit that
    writes the outbox (`practices/go.md`, section 7), so a row goes out at
-   once; its 5-second poll is the retry path for a publish that failed.
+   once; its 5-second poll is the retry path for a publish that failed. It
+   starts last at boot, after every subscription, since a row relayed to a
+   topic nobody listens to yet is marked published and lost.
 3. The relay marks a row published only once every subscriber's chain has
    returned for it: handled, skipped as already seen, or dead-lettered. A
    crash, a shutdown or a failed dead-letter write before that leaves the row

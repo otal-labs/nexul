@@ -109,6 +109,7 @@ func serve() {
 	svc.deploySvc.SetSecretReaders(runnerSvc)
 	svc.deploySvc.SetMachineDiscoverer(deployMachineDiscovererAdapter{runner: runnerSvc})
 	liveHub, agentHandler := wireLiveHubAndAgent(ctx, bus, store, svc, logger)
+	startOutboxRelay(ctx, store, bus, svc, logger)
 
 	httpServer := buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger)
 

@@ -36,6 +36,11 @@ type Repo interface {
 	ListLogTail(ctx context.Context, id string, limit int) ([]LogLine, int, error)
 	// CancelRequested enqueues a cancel_requested row; no local row, so this just makes the enqueue transactional.
 	CancelRequested(ctx context.Context, evt eventbus.OutboxEvent) error
+	// Orphaned lists the active deploys a restart left with nothing to finish them: their request was already handed out
+	// of the outbox, or someone cancelled them.
+	Orphaned(ctx context.Context) ([]*Deploy, error)
+	// DropEndedRequests marks published the request and cancel rows still waiting for a deploy that has ended.
+	DropEndedRequests(ctx context.Context) error
 }
 
 // StackRepo is the persistence contract for stacks; mutations write events atomically.

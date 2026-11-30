@@ -637,3 +637,7 @@ func (f *fakeBus) Publish(_ context.Context, topic string, payload any) error {
 	f.published = append(f.published, eventbus.Event{Topic: topic, Payload: b})
 	return nil
 }
+
+func (f *fakeRepo) Orphaned(context.Context) ([]*Deploy, error) { return nil, nil }
+
+func (f *fakeRepo) DropEndedRequests(context.Context) error { return nil }

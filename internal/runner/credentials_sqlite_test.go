@@ -136,6 +136,7 @@ func newInstance(t *testing.T) *instance {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	require.NoError(t, h.Subscribe(ctx))
 	go func() { _ = h.Run(ctx) }()
 	svc := runner.NewService(store.Runners, h).WithMachines(store.Machines).
 		WithInstall(runner.InstallConfig{Settings: settings{url: "https://nexul.example.com"}}).

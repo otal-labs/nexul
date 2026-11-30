@@ -1,0 +1,61 @@
+---
+title: "One deploy from its request to the status it ends in"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks FailedNeverLeftRunning
+    lg1: Breaks CancelledBeforeStartNeverRuns or FailedNeverLeftRunning or NoDeadlock or NoStuckPending in some cases
+    lg2: Path to the CancelledBeforeStartNeverRuns or FailedNeverLeftRunning or NoDeadlock or NoStuckPending bug
+  }
+  class lg0 breaks
+  class lg1 mayBreak
+  class lg2 bugPath
+  state "At the same time" as all {
+    state "Deploy" as r0 {
+      s0: Pending
+      s1: Failed
+      [*] --> s0
+      s0 --> s1: the status is saved [when Server side is On the runner's connection and Runner is Running]
+    }
+    --
+    state "Server side" as r1 {
+      s2: Request waiting in the outbox
+      s3: Being handed to the runner
+      s4: Nowhere
+      s5: On the runner's connection
+      s6: In the server's queue
+      s7: Server down
+      [*] --> s2
+      s2 --> s3: the server takes the request
+      s3 --> s4: the build's clone credential is refused
+      s3 --> s5: the server gives the runner the job
+      s3 --> s6: the server queues it or the job goes to the runner
+      s5 --> s3: the runner disconnects [when Deploy is Pending and Runner is Not started]
+      s6 --> s7: the server crashes
+      s7 --> s4: the server boots
+      s6 --> s3: the queue hands it to the runner
+    }
+    --
+    state "Runner" as r2 {
+      s8: Not started
+      s9: Running
+      [*] --> s8
+      s8 --> s9: the runner reads a frame [when Server side is On the runner's connection]
+    }
+  }
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  class s0 bugPath
+  class s1 breaks
+  class s1 bugPath
+  class s2 bugPath
+  class s3 bugPath
+  class s4 mayBreak
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 mayBreak
+  class s9 bugPath

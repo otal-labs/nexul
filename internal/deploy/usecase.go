@@ -1272,3 +1272,23 @@ func applyStackDefaults(stack Stack) Stack {
 	}
 	return stack
 }
+
+// RecoverAfterRestart fails each deploy the last process was carrying, since its queue, its cancel and its runner's
+// job died with that process, then drops the requests still waiting for deploys that have ended. It runs at boot,
+// before the outbox relay starts.
+func (s *Service) RecoverAfterRestart(ctx context.Context) error {
+	orphans, err := s.repo.Orphaned(ctx)
+	if err != nil {
+		return err
+	}
+	for _, d := range orphans {
+		line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: the server restarted before it finished"}
+		if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}); err != nil {
+			return fmt.Errorf("recover deploy %s: %w", d.ID, err)
+		}
+		if err := s.transition(ctx, d.ID, StatusFailed); err != nil {
+			return fmt.Errorf("recover deploy %s: %w", d.ID, err)
+		}
+	}
+	return s.repo.DropEndedRequests(ctx)
+}

@@ -1109,3 +1109,39 @@ func TestHandler_registerRunner_ANotificationFollowsEachChangeIntoTokenRejected(
 	connect("p-1", true, rejected)
 	assert.Len(t, repo.outbox, 2)
 }
+
+func statusEvents(t *testing.T, bus *fakeBus) []DeployStatusChangedEvent {
+	var out []DeployStatusChangedEvent
+	for _, ev := range bus.topicEvents(TopicDeployStatusChanged) {
+		out = append(out, decodeEvent[DeployStatusChangedEvent](t, ev))
+	}
+	return out
+}
+
+func TestHandler_ADeniedBuildReportsItsDeployFailed(t *testing.T) {
+	bus := newFakeBus()
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: apperrs.ErrForbidden} })
+	h.conns["r-1"] = newTestConn()
+
+	req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "acme/api", Ref: "main"}
+	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
+
+	got := statusEvents(t, bus)
+	require.Len(t, got, 1, "nothing else ever ends the deploy, so the stack would keep it active for good")
+	assert.Equal(t, "b1", got[0].ID)
+	assert.Equal(t, DeployStatusFailed, got[0].Status)
+}
+
+func TestHandler_ACancelThatArrivesBeforeItsRequestKeepsTheDeployFromRunning(t *testing.T) {
+	bus := newFakeBus()
+	h := newTestHandler(bus, newFakeRunnerRepo())
+
+	require.NoError(t, h.Cancel(t.Context(), "d1"))
+	req := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "api", Image: "api:1"}
+	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
+
+	assert.Empty(t, h.Queue(), "the cancelled deploy must not wait for a runner")
+	got := statusEvents(t, bus)
+	require.Len(t, got, 1)
+	assert.Equal(t, DeployStatusFailed, got[0].Status)
+}
