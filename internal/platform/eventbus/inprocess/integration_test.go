@@ -237,9 +237,9 @@ func TestDuplicateEvent_ProcessedOnce(t *testing.T) {
 	}
 	next := ev
 	next.ID = "dup-event-2"
-	require.NoError(t, bus.publish(ctx, ev))
-	require.NoError(t, bus.publish(ctx, ev))
-	require.NoError(t, bus.publish(ctx, next))
+	require.NoError(t, bus.publish(ctx, ev, nil))
+	require.NoError(t, bus.publish(ctx, ev, nil))
+	require.NoError(t, bus.publish(ctx, next, nil))
 
 	for _, want := range []string{"dup-event-1", "dup-event-2"} {
 		select {

@@ -45,9 +45,6 @@ func TestRepos_ADuplicateOrADanglingReferenceIsAConflict(t *testing.T) {
 		{"a message in a conversation nobody stored", func(ctx context.Context) error {
 			return s.Chat.CreateMessage(ctx, &chat.Message{ID: "msg-1", ConversationID: "does-not-exist", AuthorID: "u-1", Body: "hi", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow})
 		}},
-		{"a dead letter with a stored id", func(ctx context.Context) error {
-			return twice(s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")), s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")))
-		}},
 		{"a deploy with a stored id", func(ctx context.Context) error {
 			return twice(s.Deploys.Create(ctx, newTestDeploy("dep-1")), s.Deploys.Create(ctx, newTestDeploy("dep-1")))
 		}},

@@ -6,3 +6,9 @@ SELECT id, topic, payload, created_at FROM outbox WHERE published = 0 ORDER BY c
 
 -- name: MarkOutboxPublished :execrows
 UPDATE outbox SET published = 1 WHERE id = ?;
+
+-- name: OutboxPublished :one
+SELECT published FROM outbox WHERE id = ?;
+
+-- name: RepublishOutbox :execrows
+UPDATE outbox SET published = 0 WHERE id = ? AND published = 1;

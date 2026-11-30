@@ -93,40 +93,92 @@ func (b *Bus) Publish(ctx context.Context, topic string, payload any) error {
 	if err != nil {
 		return err
 	}
-	return b.publish(ctx, ev)
+	return b.publish(ctx, ev, nil)
 }
 
 // PublishWithID publishes under a caller-supplied ID so a crash-redelivered outbox/dead-letter row still dedupes.
 func (b *Bus) PublishWithID(ctx context.Context, id, topic string, payload any) error {
+	return b.PublishTracked(ctx, id, topic, payload, nil)
+}
+
+// PublishTracked is PublishWithID that calls settled once every subscriber's chain has returned, with the first
+// error one returned, so the outbox marks a row only after its handlers ran; a publish that fails settles with its
+// error. A subscriber that Close stops before it takes the event never settles it.
+func (b *Bus) PublishTracked(ctx context.Context, id, topic string, payload any, settled func(error)) error {
 	if id == "" {
-		return errors.New("eventbus: publish with empty id")
+		return settleAll(1, settled).fail(errors.New("eventbus: publish with empty id"))
 	}
 	ev, err := b.buildEvent(ctx, topic, payload)
 	if err != nil {
-		return err
+		return settleAll(1, settled).fail(err)
 	}
 	ev.ID = id
-	return b.publish(ctx, ev)
+	return b.publish(ctx, ev, settled)
 }
 
 // publish delivers a pre-built envelope to every subscriber of ev.Topic. It is
 // the single fan-out path used by Publish and by replay/relay-style producers.
-func (b *Bus) publish(ctx context.Context, ev eventbus.Event) error {
+func (b *Bus) publish(ctx context.Context, ev eventbus.Event, settled func(error)) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
-		return eventbus.ErrClosed
+		return settleAll(1, settled).fail(eventbus.ErrClosed)
 	}
 	subs := make([]*subscriber, 0, len(b.topics[ev.Topic]))
 	subs = append(subs, b.topics[ev.Topic]...)
 	b.mu.Unlock()
 
-	for _, s := range subs {
-		if err := b.deliver(ctx, s, ev); err != nil {
+	ack := settleAll(len(subs), settled)
+	for i, s := range subs {
+		if err := b.deliver(ctx, s, delivery{ev: ev, ack: ack}); err != nil {
+			for range subs[i:] {
+				ack.done(err)
+			}
 			return err
 		}
 	}
 	return nil
+}
+
+// settle counts down the subscribers of one delivery; the last to finish calls settled with the first error.
+type settle struct {
+	mu      sync.Mutex
+	left    int
+	first   error
+	settled func(error)
+}
+
+func settleAll(n int, settled func(error)) *settle {
+	if settled == nil {
+		return nil
+	}
+	if n == 0 {
+		settled(nil)
+		return nil
+	}
+	return &settle{left: n, settled: settled}
+}
+
+// fail settles a one-subscriber count with err and returns it.
+func (s *settle) fail(err error) error {
+	s.done(err)
+	return err
+}
+
+func (s *settle) done(err error) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.first == nil {
+		s.first = err
+	}
+	s.left--
+	last := s.left == 0
+	s.mu.Unlock()
+	if last {
+		s.settled(s.first)
+	}
 }
 
 // SubscribeOption tunes one subscription.
@@ -205,7 +257,7 @@ func (b *Bus) addSubscriber(topic, consumer string, h eventbus.Handler, cfg subs
 	b.wg.Add(1)
 	return &subscriber{
 		topic: topic,
-		ch:    make(chan eventbus.Event, defaultChannelBuffer),
+		ch:    make(chan delivery, defaultChannelBuffer),
 		stop:  make(chan struct{}),
 		chain: b.buildChain(h, consumer, cfg),
 		bus:   b,
@@ -253,9 +305,9 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 
 // deliver sends ev to one subscriber, honoring ctx cancellation and the
 // subscriber's stop signal so a concurrent Close never deadlocks a publish.
-func (b *Bus) deliver(ctx context.Context, s *subscriber, ev eventbus.Event) error {
+func (b *Bus) deliver(ctx context.Context, s *subscriber, d delivery) error {
 	select {
-	case s.ch <- ev:
+	case s.ch <- d:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()

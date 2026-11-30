@@ -155,7 +155,11 @@ the outbox so a crash between commit and publish cannot lose them:
    storage serializer's commit broadcast wakes it after every commit that
    writes the outbox (`practices/go.md`, section 7), so a row goes out at
    once; its 5-second poll is the retry path for a publish that failed.
-3. After a crash between commit and publish, the relay re-emits on restart.
+3. The relay marks a row published only once every subscriber's chain has
+   returned for it: handled, skipped as already seen, or dead-lettered. A
+   crash, a shutdown or a failed dead-letter write before that leaves the row
+   unpublished, and the relay sends it again; until then it skips a row it
+   has handed out. `docs/verification/outbox/` models this.
 4. Consumers are idempotent: they check the processed-events store before
    acting.
 
@@ -188,7 +192,8 @@ redelivery dedupe survive a crash (ADR 0018).
 ## 4. Dead-letter queue
 
 A message that exhausts its retries, or whose handler returns `ErrFatal`, is
-written to `dead_letters` and acknowledged:
+written to `dead_letters` and acknowledged. The row is keyed by the event ID,
+so a second failure of the same event updates it:
 
 ```sql
 CREATE TABLE dead_letters (
@@ -202,7 +207,11 @@ CREATE TABLE dead_letters (
 ```
 
 The MCP server exposes `dead_letter_list` and `dead_letter_replay`, so an
-agent can inspect and replay failures without a database shell.
+agent can inspect and replay failures without a database shell. A replayed
+event that came through the outbox goes back through it: one transaction
+deletes the dead letter and marks the outbox row unpublished, and a replay
+while that row is still being delivered is refused. Any other event is
+deleted and published again on the bus.
 
 ## 5. Resilience middleware
 

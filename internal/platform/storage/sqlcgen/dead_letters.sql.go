@@ -91,6 +91,7 @@ func (q *Queries) ListDeadLetters(ctx context.Context, arg ListDeadLettersParams
 
 const putDeadLetter = `-- name: PutDeadLetter :exec
 INSERT INTO dead_letters (id, topic, payload, error, attempts) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET topic = excluded.topic, payload = excluded.payload, error = excluded.error, attempts = excluded.attempts
 `
 
 type PutDeadLetterParams struct {

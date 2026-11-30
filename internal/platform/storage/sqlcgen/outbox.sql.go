@@ -74,3 +74,26 @@ func (q *Queries) MarkOutboxPublished(ctx context.Context, id string) (int64, er
 	}
 	return result.RowsAffected()
 }
+
+const outboxPublished = `-- name: OutboxPublished :one
+SELECT published FROM outbox WHERE id = ?
+`
+
+func (q *Queries) OutboxPublished(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, outboxPublished, id)
+	var published int64
+	err := row.Scan(&published)
+	return published, err
+}
+
+const republishOutbox = `-- name: RepublishOutbox :execrows
+UPDATE outbox SET published = 0 WHERE id = ? AND published = 1
+`
+
+func (q *Queries) RepublishOutbox(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, republishOutbox, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

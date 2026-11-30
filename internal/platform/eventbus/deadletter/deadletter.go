@@ -23,4 +23,6 @@ type Storer interface {
 	List(ctx context.Context, limit, offset int) ([]DeadLetter, error)
 	Get(ctx context.Context, id string) (*DeadLetter, error)
 	Delete(ctx context.Context, id string) error
+	// Requeue moves a dead letter back to its outbox row in one transaction; false means the event has none.
+	Requeue(ctx context.Context, id string) (bool, error)
 }

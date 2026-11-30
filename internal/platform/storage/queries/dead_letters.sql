@@ -1,5 +1,6 @@
 -- name: PutDeadLetter :exec
-INSERT INTO dead_letters (id, topic, payload, error, attempts) VALUES (?, ?, ?, ?, ?);
+INSERT INTO dead_letters (id, topic, payload, error, attempts) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET topic = excluded.topic, payload = excluded.payload, error = excluded.error, attempts = excluded.attempts;
 
 -- name: GetDeadLetter :one
 SELECT * FROM dead_letters WHERE id = ?;

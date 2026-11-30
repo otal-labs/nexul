@@ -54,6 +54,8 @@ func (f *fakeDeadLetters) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeDeadLetters) Requeue(context.Context, string) (bool, error) { return false, nil }
+
 type fakePublisher struct{ topics []string }
 
 func (p *fakePublisher) Publish(_ context.Context, topic string, _ any) error {

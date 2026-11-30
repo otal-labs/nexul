@@ -64,3 +64,65 @@ func TestDeadLettersRepo_Delete_RemovesLetter(t *testing.T) {
 	_, err := s.DeadLetters.Get(context.Background(), "dl-1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
+
+func TestDeadLettersRepo_Put_ASecondFailureOfTheSameEventKeepsOneLetter(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	require.NoError(t, s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")))
+	again := newTestDeadLetter("dl-1")
+	again.Error = "still failing"
+	require.NoError(t, s.DeadLetters.Put(ctx, again))
+
+	got, err := s.DeadLetters.Get(ctx, "dl-1")
+	require.NoError(t, err)
+	assert.Equal(t, "still failing", got.Error)
+}
+
+func TestDeadLettersRepo_Requeue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	published := func(t *testing.T, s *Store, id string) int {
+		var p int
+		require.NoError(t, s.db.QueryRow(`SELECT published FROM outbox WHERE id = ?`, id).Scan(&p))
+		return p
+	}
+	t.Run("a relayed event goes back to its outbox row", func(t *testing.T) {
+		s := newTestStore(t)
+		_, err := s.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('dl-1', 'doc.created', '{}', 1, 1)`)
+		require.NoError(t, err)
+		require.NoError(t, s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")))
+
+		requeued, err := s.DeadLetters.Requeue(ctx, "dl-1")
+		require.NoError(t, err)
+		assert.True(t, requeued)
+		assert.Equal(t, 0, published(t, s, "dl-1"))
+		_, err = s.DeadLetters.Get(ctx, "dl-1")
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+	})
+	t.Run("a row still being delivered refuses", func(t *testing.T) {
+		s := newTestStore(t)
+		_, err := s.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('dl-1', 'doc.created', '{}', 1, 0)`)
+		require.NoError(t, err)
+		require.NoError(t, s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")))
+
+		_, err = s.DeadLetters.Requeue(ctx, "dl-1")
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		_, err = s.DeadLetters.Get(ctx, "dl-1")
+		require.NoError(t, err)
+	})
+	t.Run("an event without an outbox row is left alone", func(t *testing.T) {
+		s := newTestStore(t)
+		require.NoError(t, s.DeadLetters.Put(ctx, newTestDeadLetter("dl-1")))
+
+		requeued, err := s.DeadLetters.Requeue(ctx, "dl-1")
+		require.NoError(t, err)
+		assert.False(t, requeued)
+		_, err = s.DeadLetters.Get(ctx, "dl-1")
+		require.NoError(t, err)
+	})
+	t.Run("a missing letter is not found", func(t *testing.T) {
+		_, err := newTestStore(t).DeadLetters.Requeue(ctx, "nope")
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+	})
+}

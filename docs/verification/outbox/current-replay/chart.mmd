@@ -1,0 +1,59 @@
+---
+title: "One event from its outbox row to each subscriber's handler"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks NoLostEvent in some cases
+    lg1: Path to the NoLostEvent bug
+  }
+  class lg0 mayBreak
+  class lg1 bugPath
+  state "At the same time" as all {
+    state "Outbox row" as r0 {
+      s0: Not written
+      s1: Waiting for the relay
+      s2: Marked published
+      [*] --> s0
+      s0 --> s1: a write commits with its row
+      s1 --> s2: the relay marks the row published [when Deduped subscriber is Has the event and Subscriber without dedupe is Has the event]
+    }
+    --
+    state "Dead letter" as r1 {
+      s3: None
+      s4: Kept
+      [*] --> s3
+      s3 --> s4: the event is dead-lettered [when Outbox row is Marked published and Deduped subscriber is Has the event and Subscriber without dedupe is Has the event]
+      s4 --> s3: the replay deletes the dead letter [when Subscriber without dedupe is Does not have it]
+    }
+    --
+    state "Deduped subscriber" as r2 {
+      s5: Does not have it
+      s6: Has the event
+      [*] --> s5
+      s5 --> s6: the relay hands the event to the subscribers [when Outbox row is Waiting for the relay]
+    }
+    --
+    state "Subscriber without dedupe" as r3 {
+      s7: Does not have it
+      s8: Has the event
+      [*] --> s7
+      s7 --> s8: the relay hands the event to the subscribers [when Outbox row is Waiting for the relay and Dead letter is None and Deduped subscriber is Does not have it]
+      s8 --> s7: the event is dead-lettered [when Outbox row is Marked published]
+      s7 --> s8: the replay republishes the event [when Outbox row is Marked published and Dead letter is Kept and Deduped subscriber is Has the event]
+    }
+  }
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  class s0 bugPath
+  class s1 bugPath
+  class s2 mayBreak
+  class s2 bugPath
+  class s3 mayBreak
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 mayBreak
+  class s6 bugPath
+  class s7 mayBreak
+  class s7 bugPath
+  class s8 bugPath
