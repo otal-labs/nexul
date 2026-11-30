@@ -1,18 +1,57 @@
-import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
-import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-
+import { Button } from "@/components/ui/button";
 import { ComputerListRow } from "@/components/computers/ComputerListRow";
+import { SortableComputerOrder } from "@/components/computers/DefaultsOrderList";
 import { RunSettingsGroup } from "@/components/computers/RunSettingsGroup";
-import { UnfinishedSetupsRow } from "@/components/computers/UnfinishedSetupsRow";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ListPaneGroup } from "@/components/listpane/ListPaneGroup";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { OpenComputerCodes } from "@/components/settings/OpenComputerCodes";
 import { useListSharedComputers } from "@/hooks/ComputerHooks";
-import { useListOrderComputers, useReorderComputers } from "@/hooks/PairingHooks";
-import { useRowSortSensors } from "@/hooks/useRowSortSensors";
-import { sharedOutOfOrder } from "@/models/SharedComputer";
+import { useListOrderComputers, useClearUnfinishedComputers, useListComputers } from "@/hooks/PairingHooks";
+import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { sharedOutOfOrder, unfinishedComputers } from "@/models/SharedComputer";
+import { formatRelativeTime } from "@/utils/TimeUtility";
+
+// Add a computer saved a blank row before its install ran; the ones that never enrolled sit here until cleared.
+const UnfinishedSetupsRow = () => {
+  const { data: computers } = useListComputers();
+  const clear = useClearUnfinishedComputers();
+  const { open: confirm } = useConfirmationDialog();
+  const unfinished = unfinishedComputers(computers ?? []);
+  if (unfinished.length === 0) return null;
+
+  const count = unfinished.length;
+  const newest = unfinished.map((c) => c.created_at).sort().at(-1);
+  const clearAll = async () => {
+    const ok = await confirm({
+      title: count === 1 ? "Remove this setup?" : `Remove these ${count} setups?`,
+      message: "Each was started and never finished installing, so nothing is paired. Add a computer starts a new one.",
+      confirmLabel: "Remove",
+    });
+    if (ok) clear.mutate(unfinished);
+  };
+
+  return (
+    <div className="mx-3 mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+      <p className="min-w-0">
+        {count === 1 ? "1 unfinished setup" : `${count} unfinished setups`}
+        {newest && ` · started ${formatRelativeTime(newest)}`}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-7 shrink-0 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+        title="Removes the half-added computers; nothing ran on them"
+        loading={clear.isPending}
+        onClick={() => void clearAll()}
+      >
+        {count === 1 ? "Remove setup" : `Remove ${count} setups`}
+      </Button>
+    </div>
+  );
+};
 
 interface ComputersListProps {
   current: string;
@@ -22,32 +61,20 @@ interface ComputersListProps {
 export const ComputersList = ({ current }: ComputersListProps) => {
   const { data: computers, isPending, error } = useListOrderComputers();
   const { data: sharedAll } = useListSharedComputers();
-  const { mutate: reorder } = useReorderComputers();
-  const sensors = useRowSortSensors();
-  const ids = computers?.map((c) => c.id) ?? [];
   const shared = sharedOutOfOrder(sharedAll ?? []);
-
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    const from = ids.indexOf(String(active.id));
-    const to = over ? ids.indexOf(String(over.id)) : -1;
-    if (from < 0 || to < 0 || from === to) return;
-    reorder(arrayMove(ids, from, to));
-  };
 
   return (
     <div className="pb-8">
       {isPending && <LoadingDisplay label="Loading computers…" />}
       {error && <ErrorDisplay error={error} title="Couldn't load your computers." />}
       {computers && computers.length > 0 && (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ListPaneGroup plain label="Your computers" caption="Your computers · run order" count={computers.length}>
-              {computers.map((computer) => (
-                <ComputerListRow key={computer.id} computer={computer} rank={ids.indexOf(computer.id) + 1} sortable={ids.length > 1} selected={computer.id === current} />
-              ))}
-            </ListPaneGroup>
-          </SortableContext>
-        </DndContext>
+        <SortableComputerOrder>
+          <ListPaneGroup plain label="Your computers" caption="Your computers · run order" count={computers.length}>
+            {computers.map((computer, i) => (
+              <ComputerListRow key={computer.id} computer={computer} rank={i + 1} sortable={computers.length > 1} selected={computer.id === current} />
+            ))}
+          </ListPaneGroup>
+        </SortableComputerOrder>
       )}
       {computers && computers.length === 0 && (
         <ListPaneGroup plain label="Your computers" count={0}>

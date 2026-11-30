@@ -1,14 +1,24 @@
 import { SparklesIcon } from "lucide-react";
 
-import { PlayTreeHeader } from "@/components/agent/PlayTreeHeader";
 import { PlayTreeSection } from "@/components/agent/PlayTreeSection";
-import { NewPlayButton } from "@/components/agent/NewPlayButton";
+import { treeGridClass } from "@/components/agent/treeRow";
+import { NewPlayButton } from "@/components/agent/AgentHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
+import { cn } from "@/lib/utils";
 import { AGENT_TAB_LABELS, type AgentTab } from "@/models/Agent";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+
+const PlayTreeHeader = () => (
+  <div className={cn(treeGridClass, "px-4 py-2 text-xs text-muted-foreground")}>
+    <span>Play · auto plays</span>
+    <span className="hidden text-right lg:block">Runs · 7d</span>
+    <span className="hidden text-right sm:block">Last run</span>
+    <span className="text-right">On</span>
+  </div>
+);
 
 // The plays of one type as a tree; the page's count and this list read the same query.
 export const PlayTabFeed = ({ tab }: { tab: AgentTab }) => {

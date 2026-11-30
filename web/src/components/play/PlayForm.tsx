@@ -1,5 +1,3 @@
-import { LockIcon } from "lucide-react";
-import { useEffect } from "react";
 import { Controller } from "react-hook-form";
 
 import { PLAY_STAGE_LABELS, PLAY_STAGES } from "@nexul/client-core/plays";
@@ -11,12 +9,9 @@ import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { playLabelError, useCreatePlay, useUpdatePlay } from "@/hooks/PlayHooks";
+import { playLabelError, useCreatePlay } from "@/hooks/PlayHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { useActionState } from "@/hooks/useActionState";
-import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
-import { useEntityActions } from "@/hooks/useEntityActions";
-import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TYPE_LABELS, PLAY_TYPES, type Play, type SavePlayFormData } from "@/models/Play";
+import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TYPE_LABELS, PLAY_TYPES, type SavePlayFormData } from "@/models/Play";
 
 const TYPE_OPTIONS = PLAY_TYPES.map((type) => ({ value: type, label: PLAY_TYPE_LABELS[type] }));
 
@@ -24,35 +19,16 @@ const STAGE_OPTIONS = PLAY_STAGES.map((stage) => ({ value: stage, label: PLAY_ST
 
 const REPOSITORY_OPTIONS = PLAY_REPOSITORIES.map((repository) => ({ value: repository, label: PLAY_REPOSITORY_LABELS[repository] }));
 
-interface PlayFormProps {
-  workspaceId: string;
-  // Present when editing; type is immutable after create (ticket 20), so the field renders as text, not a select.
-  editing?: Play;
-}
-
-export const PlayForm = ({ workspaceId, editing }: PlayFormProps) => {
-  const { control, watch, setValue, setError, onSubmit, setStayOpen, setBlocked } = useFormDialogContext<SavePlayFormData>();
+// New play and Clone: a play's settings before it exists; an existing play is edited in its unfolded row.
+export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
+  const { control, watch, setValue, setError, onSubmit } = useFormDialogContext<SavePlayFormData>();
   const { data: projects } = useFetchProjects();
   const createPlay = useCreatePlay(workspaceId);
-  const updatePlay = useUpdatePlay(workspaceId);
-  const confirmRename = useConfirmPlayRename(workspaceId);
-  const answer = useEntityActions("play", editing?.id ?? "", !!editing);
-  const write = useActionState({ permission: "plays:write", answer: answer("plays:write"), verb: "edit plays" });
-  // An existing play's own rules can refuse what the role allows; Save then waits, with the rule's sentence above.
-  const refused = !!editing && write.state !== "live";
-  useEffect(() => setBlocked(refused), [refused, setBlocked]);
   const type = watch("type");
   const excludedProjectIds = watch("excluded_project_ids");
 
   onSubmit(async (input) => {
-    setStayOpen(false);
-    if (editing && !(await confirmRename(editing, input.label))) {
-      setValue("label", editing.label);
-      setStayOpen(true);
-      return input;
-    }
-    const save = editing ? updatePlay.mutateAsync({ playId: editing.id, input }) : createPlay.mutateAsync(input);
-    const play = await save.catch((error: unknown) => {
+    const play = await createPlay.mutateAsync(input).catch((error: unknown) => {
       const taken = playLabelError(error);
       if (taken) setError("label", { type: "server", message: taken }, { shouldFocus: true });
       throw error;
@@ -69,30 +45,16 @@ export const PlayForm = ({ workspaceId, editing }: PlayFormProps) => {
 
   return (
     <div className="space-y-4">
-      {write.state === "locked" && refused && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LockIcon className="size-3.5 shrink-0" aria-hidden />
-          {write.reason}
-        </p>
-      )}
       <FormInput control={control} name="label" label="Label" placeholder="e.g. Fix with AI" autoFocus />
 
-      {!editing && (
-        <FormSelect
-          control={control}
-          name="type"
-          label="Type"
-          options={TYPE_OPTIONS}
-          // Only a ticket play carries a stage, and it always needs one; switching type keeps that in sync.
-          onChangeValue={(value) => setValue("show_when_stage", value === "ticket" ? "progress" : "")}
-        />
-      )}
-      {editing && (
-        <p className="text-sm text-muted-foreground">
-          Type: <span className="font-medium text-foreground">{PLAY_TYPE_LABELS[editing.type]}</span>
-          {". It can't change once created."}
-        </p>
-      )}
+      <FormSelect
+        control={control}
+        name="type"
+        label="Type"
+        options={TYPE_OPTIONS}
+        // Only a ticket play carries a stage, and it always needs one; switching type keeps that in sync.
+        onChangeValue={(value) => setValue("show_when_stage", value === "ticket" ? "progress" : "")}
+      />
 
       {type === "ticket" && (
         <FormSelect

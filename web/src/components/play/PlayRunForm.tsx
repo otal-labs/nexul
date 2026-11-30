@@ -1,20 +1,36 @@
 import { useCallback, useState } from "react";
 
-import { microheaderClass } from "@/components/Microheader";
-import { HarnessPickerPill, type HarnessPick } from "@/components/play/HarnessPickerPill";
-import { MemoryPickSection } from "@/components/play/MemoryPickSection";
-import { PlayRunError } from "@/components/play/PlayRunError";
-import { RunWhereForm, RunWhereSection, type RunWhere } from "@/components/play/RunWhereSection";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { microheaderClass } from "@/components/Microheader";
+import { HarnessPickerPill, type HarnessPick } from "@/components/play/HarnessPickerPill";
+import { MemoryPickSection } from "@/components/play/MemoryPickSection";
+import { RunWhereForm, RunWhereSection, type RunWhere } from "@/components/play/RunWhereSection";
+import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { useFetchHarnessProjects } from "@/hooks/PairingHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
 import { useConfirmBlockedRun } from "@/hooks/useConfirmBlockedRun";
 import type { Memory } from "@/models/Memory";
-import { isNeedsLocationRefusal, type PassOver } from "@/models/Pairing";
+import { isNeedsLocationRefusal, type PassOver, setupRefusalComputerId } from "@/models/Pairing";
 import type { Play, PlayType } from "@/models/Play";
 import type { LatestChoices } from "@/models/Trail";
+import { errorMessage } from "@/api/client";
+
+interface PlayRunErrorProps {
+  error: unknown;
+}
+
+// Why a press was refused, with the way to fix it when the refusal names a computer to set up.
+const PlayRunError = ({ error }: PlayRunErrorProps) => {
+  const setupComputerId = setupRefusalComputerId(error);
+  return (
+    <div role="alert" className="space-y-2">
+      <p className="text-sm text-destructive">{errorMessage(error)}</p>
+      {setupComputerId && <SetupRefusalLink computerId={setupComputerId} />}
+    </div>
+  );
+};
 
 interface PlayRunFormProps {
   play: Play;

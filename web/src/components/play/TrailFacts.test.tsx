@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TrailFacts } from "@/components/play/TrailFacts";
-import { TrailHeadline } from "@/components/play/TrailHeadline";
+import { TrailHeadline } from "@/components/play/TrailDetail";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Computer } from "@/models/Pairing";
 import type { Trail } from "@/models/Trail";

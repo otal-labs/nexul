@@ -1,7 +1,6 @@
 import { PlusIcon, XIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { EditorRow } from "@/components/agent/EditorRow";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -65,4 +64,10 @@ export const RemoveIcon = ({ label, onClick }: { label: string; onClick: () => v
 // The muted text button that adds a row in an editor: "+ Add a condition", "+ Add a priority rule", "+ Add auto play".
 export const inlineActionClass = "rounded-sm text-row text-muted-foreground hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline";
 
-export const ComposerSection = ({ title, children }: { title: string; children: ReactNode }) => <EditorRow label={title}>{children}</EditorRow>;
+// One label-column row of an unfolded editor: the label at the left, its controls beside it (stacked in a narrow pane).
+export const ComposerSection = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title} className="grid gap-x-6 gap-y-2 border-t border-border py-4 first:border-t-0 @xl:grid-cols-[8rem_minmax(0,1fr)]">
+    <h3 className="text-sm font-medium @xl:pt-1.5">{title}</h3>
+    <div className="min-w-0 space-y-2">{children}</div>
+  </section>
+);

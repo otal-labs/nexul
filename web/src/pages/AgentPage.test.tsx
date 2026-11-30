@@ -86,15 +86,16 @@ interface World {
   plays: unknown[];
   autoPlays?: Record<string, unknown[]>;
   computers?: unknown[];
+  renameImpact?: { count: number; automations: string[] };
 }
 
-const rest = ({ plays, autoPlays = {}, computers = [] }: World) => (url: string) => {
+const rest = ({ plays, autoPlays = {}, computers = [], renameImpact = { count: 0, automations: [] } }: World) => (url: string) => {
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: {} };
   if (url === "/api/workspaces/ws-1/plays") return plays;
   if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme", slug: "acme" }];
   if (url === "/api/projects") return [{ id: "p-1", name: "Website" }];
-  if (url.endsWith("/rename-impact")) return { count: 0, automations: [] };
+  if (url.endsWith("/rename-impact")) return renameImpact;
   const auto = /\/plays\/([^/]+)\/auto-plays$/.exec(url);
   if (auto) return autoPlays[auto[1] ?? ""] ?? [];
   return [];
@@ -348,6 +349,33 @@ describe("a row unfolded in place", () => {
     await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/play-fix", expect.objectContaining({ label: "Fix it", excluded_project_ids: ["p-1"] })));
     await waitFor(() => expect(router.state.location.search).toBe(""));
     expect(screen.queryByRole("group", { name: "Edit Fix with AI" })).not.toBeInTheDocument();
+  });
+
+  it("asks before a rename that breaks automations calling the old name: Cancel keeps the old name, Rename anyway saves", async () => {
+    const user = userEvent.setup();
+    serve({ plays: [play()], renameImpact: { count: 2, automations: ["Deploy notifier", "Nightly triage"] } });
+    mocks.patch.mockResolvedValue({ data: play({ label: "Fix it" }) });
+    renderAgentPage("/acme/agent/ticket?open=play-fix");
+
+    const editor = await screen.findByRole("group", { name: "Edit Fix with AI" });
+    const name = within(editor).getByRole("textbox", { name: "Name" });
+    const rename = async () => {
+      await user.clear(name);
+      await user.type(name, "Fix it");
+      await user.click(within(editor).getByRole("button", { name: "Save" }));
+      expect(
+        await screen.findByText("2 automations call this play by its old name: Deploy notifier, Nightly triage. They'll fail until their code uses the new name."),
+      ).toBeInTheDocument();
+    };
+    await rename();
+    expect(mocks.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/play-fix/rename-impact", { params: { label: "Fix it" } });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.patch).not.toHaveBeenCalled();
+    await waitFor(() => expect(name).toHaveValue("Fix with AI"));
+
+    await rename();
+    await user.click(screen.getByRole("button", { name: "Rename anyway" }));
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/play-fix", expect.objectContaining({ label: "Fix it" })));
   });
 
   it("lands on a linked row already open, with its History one click away", async () => {

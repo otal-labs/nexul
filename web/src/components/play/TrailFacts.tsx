@@ -2,23 +2,45 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { isTrailActive } from "@nexul/client-core/trail";
+import { personLabel } from "@nexul/client-core/person";
 
 import { microheaderClass } from "@/components/Microheader";
 import { TrailFoundMemories } from "@/components/play/TrailFoundMemories";
-import { TrailSharedRunLine } from "@/components/play/TrailSharedRunLine";
 import { TrailVersion } from "@/components/play/TrailVersion";
 import { WaitingCheckoutFix } from "@/components/play/WaitingCheckoutFix";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useFetchMemoriesByProject } from "@/hooks/MemoryHooks";
 import { computersQuery, useFetchHarnessProviders } from "@/hooks/PairingHooks";
 import { useLiveTrailState } from "@/hooks/TrailHooks";
-import { cn } from "@/lib/utils";
+import { useFetchMe } from "@/hooks/AuthHooks";
+import { usePersonLookup } from "@/hooks/PeopleHooks";
+import { useIsViewingAs } from "@/stores/viewAsStore";
 import { runnerPresence } from "@/models/ComputerChecks";
 import { findModel, slugName } from "@/models/ModelPick";
-import { checkoutPasses, passOverLines } from "@/models/Pairing";
+import { checkoutPasses, passOverLines, type Computer } from "@/models/Pairing";
 import { sharedComputerName } from "@/models/SharedComputer";
-import { type Trail } from "@/models/Trail";
-import { useIsViewingAs } from "@/stores/viewAsStore";
+import type { Trail } from "@/models/Trail";
+import { cn } from "@/lib/utils";
+
+interface TrailSharedRunLineProps {
+  trail: Trail;
+  computer: Computer;
+}
+
+// Who ran it on whose computer, when they are two people: the run used a share of someone else's computer.
+export const TrailSharedRunLine = ({ trail, computer }: TrailSharedRunLineProps) => {
+  const { data: me } = useFetchMe();
+  const lookup = usePersonLookup(trail.workspace_id);
+  const myID = me?.user?.id;
+  const ownComputerOthersRun = !computer.shared && !!myID && trail.starter_id !== myID;
+  const owner = computer.shared?.owner_name ?? (ownComputerOthersRun && myID ? personLabel(lookup(myID)) : "");
+  if (!owner) return null;
+  return (
+    <span className="text-xs text-muted-foreground">
+      Run by {personLabel(lookup(trail.starter_id))} using {owner}'s {computer.name}
+    </span>
+  );
+};
 
 interface TrailFactsProps {
   trail: Trail;

@@ -1,15 +1,72 @@
 import { ChevronLeftIcon } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 
+import { Button } from "@/components/ui/button";
 import { ComputerPane } from "@/components/computers/ComputerPane";
 import { ComputersList } from "@/components/computers/ComputersList";
-import { DefaultsRunPane } from "@/components/computers/DefaultsRunPane";
-import { ProjectRunPane } from "@/components/computers/ProjectRunPane";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
-import { Button } from "@/components/ui/button";
-import { useListOrderComputers } from "@/hooks/PairingHooks";
-import { cn } from "@/lib/utils";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { PaneHeader } from "@/components/computers/PaneHeader";
+import { HarnessReadinessLine } from "@/components/settings/HarnessReadinessLine";
+import { PairingDefaultsForm } from "@/components/settings/PairingDefaultsForm";
+import { ProjectLinkForm } from "@/components/settings/ProjectLinkForm";
+import { useListOrderComputers, useFetchPairingDefaults } from "@/hooks/PairingHooks";
+import { useFlash } from "@/hooks/useFlash";
+import { useFetchProjectLinks, useProjectLinkSummary } from "@/hooks/PairingProjectHooks";
+import { useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { DEFAULTS_ID, PROJECT_TARGET_PREFIX } from "@/models/Agent";
+import { cn } from "@/lib/utils";
+
+interface ProjectRunPaneProps {
+  projectId: string;
+}
+
+// Waits for the links too, so the form never seeds "Uses your defaults" before the project's own link has loaded.
+const ProjectRunPane = ({ projectId }: ProjectRunPaneProps) => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: projects, error: projectsError, isPending: projectsPending } = useFetchWorkspaceProjects(workspaceId);
+  const { data: links, error: linksError, isPending: linksPending } = useFetchProjectLinks();
+  const project = projects?.find((p) => p.id === projectId);
+  const link = links?.find((l) => l.project_id === projectId);
+  const summary = useProjectLinkSummary(link);
+  const [saved, flash] = useFlash();
+  const error = projectsError || linksError;
+
+  return (
+    <div className="space-y-6">
+      {(projectsPending || linksPending) && <LoadingDisplay />}
+      {error && <ErrorDisplay error={error} />}
+      {projects && links && !project && <NoDataDisplay message="That project isn't here" />}
+      {project && links && <PaneHeader title={project.name} meta={summary} note={saved ? "Saved" : "Changes save as you go"} />}
+      {project && links && (
+        <div className="@container max-w-2xl">
+          <ProjectLinkForm projectId={project.id} projectName={project.name} link={link ?? { project_id: project.id, computers: [], checkouts: [] }} onSaved={flash} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+// What @Agent and every project's runs use until a project changes it, and where a chat outside a project starts now.
+const DefaultsRunPane = () => {
+  const { data: defaults, error, isPending } = useFetchPairingDefaults();
+  const [saved, flash] = useFlash();
+
+  return (
+    <div className="space-y-6">
+      <PaneHeader title="Defaults" meta={<HarnessReadinessLine />} note={saved ? "Saved" : "Changes save as you go"} />
+      {isPending && <LoadingDisplay />}
+      {error && <ErrorDisplay error={error} />}
+      {defaults && (
+        <div className="@container max-w-2xl">
+          <PairingDefaultsForm defaults={defaults} onSaved={flash} />
+        </div>
+      )}
+    </div>
+  );
+};
 
 // With only the list on screen no row is "open", so the current fill and edge wait until a record is.
 const SINGLE_PANE_PLAIN =

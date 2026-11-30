@@ -5,7 +5,6 @@ import { useSearchParams } from "react-router";
 import { ComputerSettingsCard } from "@/components/computers/ComputerSettingsCard";
 import { ComputerTerminalButton } from "@/components/computers/ComputerTerminalButton";
 import { PaneHeader } from "@/components/computers/PaneHeader";
-import { StaleComputerNote } from "@/components/computers/StaleComputerNote";
 import { AddComputerDialog } from "@/components/pairing/AddComputerDialog";
 import { SetupComputerDialog } from "@/components/pairing/SetupComputerDialog";
 import { ComputerDetails } from "@/components/settings/ComputerDetails";
@@ -175,7 +174,15 @@ export const RunnerComputerPane = ({ computer, presence }: RunnerComputerPanePro
           </>
         }
       />
-      {staleDays > 0 && <StaleComputerNote rank={rank} onRemove={() => void removeComputer()} />}
+      {/* Unseen for a week, it keeps its place and is skipped while offline; the button lets it go, after the confirm. */}
+      {staleDays > 0 && (
+        <div role="note" className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-xs text-warning">Skipped while offline.{rank > 0 && ` Stays at #${rank} in your order.`}</p>
+          <Button type="button" variant="outline" size="sm" className="shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Removing it takes it out of Nexul" onClick={() => void removeComputer()}>
+            Remove computer
+          </Button>
+        </div>
+      )}
       {!pairing && <ComputerSettingsCard computer={computer} setup={setup} />}
       <ComputerDetails computer={computer} setup={setup} />
       {!pairing && <SetupComputerDialog computer={computer} open={setupOpen} onOpenChange={setSetupOpen} onClosed={forgetLink} />}

@@ -1,15 +1,43 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDashed, Loader2, TriangleAlert } from "lucide-react";
 
-import { formatElapsed, runDirectory, segmentSteps, turnOutcome, turnPhrase, turnSpanSeconds, turnStartMs } from "@nexul/client-core/agentSteps";
+import { formatElapsed, runDirectory, segmentSteps, turnOutcome, turnPhrase, turnSpanSeconds, turnStartMs, type TurnOutcome, type StepSegment } from "@nexul/client-core/agentSteps";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-
-import { TurnFeedItem } from "@/components/play/TurnFeedItem";
-import { TurnOutcomeMark } from "@/components/play/TurnOutcomeMark";
 import { TurnRunLine } from "@/components/play/TurnRunLine";
 import { TurnStepRail } from "@/components/play/TurnStepRail";
+import { TrailReplyProse } from "@/components/play/TrailReplyProse";
+import { TurnThoughtLine } from "@/components/play/TurnThoughtLine";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import type { ActivityEntry } from "@/models/Trail";
+
+interface TurnFeedItemProps {
+  segment: StepSegment<ActivityEntry>;
+  root: string | null;
+}
+
+// One entry of a turn's feed: a sentence the Agent said, a thought it had, or the tools it ran before the next one.
+const TurnFeedItem = ({ segment, root }: TurnFeedItemProps) => (
+  <>
+    {segment.kind === "reply" && <TrailReplyProse text={segment.entry.detail || segment.entry.summary} />}
+    {segment.kind === "thought" && <TurnThoughtLine entry={segment.entry} />}
+    {segment.kind === "turn" && <TurnRunLine entries={segment.entries} running={segment.running} root={root} />}
+  </>
+);
+
+interface TurnOutcomeMarkProps {
+  outcome: TurnOutcome;
+}
+
+// The 16px mark that leads a turn's header and tops its rule; only a failed step takes a status hue. The header's
+// words carry the state, so the mark is decoration.
+const TurnOutcomeMark = ({ outcome }: TurnOutcomeMarkProps) => (
+  <>
+    {outcome === "running" && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden />}
+    {outcome === "failed" && <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />}
+    {outcome === "unfinished" && <CircleDashed className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+    {outcome === "done" && <CircleCheck className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+  </>
+);
 
 interface TrailTurnGroupProps {
   entries: ActivityEntry[];

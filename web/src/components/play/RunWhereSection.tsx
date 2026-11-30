@@ -4,14 +4,20 @@ import { useForm, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import { NoComputersDisplay } from "@/components/play/NoComputersDisplay";
 import { microheaderClass } from "@/components/Microheader";
 import { HarnessComputerField } from "@/components/settings/HarnessComputerField";
 import { HarnessProjectField } from "@/components/settings/HarnessProjectField";
+import { EmptyState } from "@/components/EmptyState";
+import { ReadinessFixLink } from "@/components/pairing/ReadinessFixLink";
 import { useFetchPresence, useListComputers } from "@/hooks/PairingHooks";
 import { useHarnessPlaceNames } from "@/hooks/PairingProjectHooks";
+import { passOverLines, type PassOver, ADD_COMPUTER_LINK, HARNESS_READINESS_COPY } from "@/models/Pairing";
 import { cn } from "@/lib/utils";
-import { passOverLines, type PassOver } from "@/models/Pairing";
+
+// A person with no computer can't pick one; anyone signed in may add theirs.
+export const NoComputersDisplay = () => (
+  <EmptyState role="status" size="compact" title={HARNESS_READINESS_COPY.unpaired.message} action={<ReadinessFixLink {...ADD_COMPUTER_LINK} />} />
+);
 
 // Where a run goes: one of the person's computers and a T3 project on it (ADR 0165).
 export interface RunWhere {

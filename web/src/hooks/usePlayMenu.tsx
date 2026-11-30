@@ -22,7 +22,7 @@ export const usePlayMenu = (play: Play, onHistory?: () => void): RowMenu => {
   const openPermissions = usePermissionsDialog();
   const { open: confirm } = useConfirmationDialog();
   const openClone = useCloneTemplateDialog();
-  const { edit, duplicate } = usePlayDialogs();
+  const { duplicate } = usePlayDialogs();
 
   const remove = async () => {
     const ok = await confirm({
@@ -43,7 +43,6 @@ export const usePlayMenu = (play: Play, onHistory?: () => void): RowMenu => {
   return {
     gates,
     deleteGate,
-    onEdit: offered("onEdit") ? () => void edit(play) : undefined,
     onClone: play.builtin_key || offered("onClone") ? clone : undefined,
     onHistory: onHistory && offered("onHistory") ? onHistory : undefined,
     permissions: canWrite ? { entity, onOpen: () => void openPermissions(entity) } : undefined,

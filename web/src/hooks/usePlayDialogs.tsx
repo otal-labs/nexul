@@ -7,7 +7,7 @@ import { agentPlayPath } from "@/models/Agent";
 import { emptyPlayForm, playToFormData, SavePlayFormSchema, type Play, type PlayType, type SavePlayFormData } from "@/models/Play";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-// New play, Clone and Edit play, each opening the one form; the control that calls them gates itself.
+// New play and Clone, each opening the one form; the control that calls them gates itself.
 export const usePlayDialogs = () => {
   const { open } = useFormDialog();
   const navigate = useNavigate();
@@ -31,14 +31,5 @@ export const usePlayDialogs = () => {
 
   const duplicate = (play: Play) => createFrom(`Clone ${play.label}`, { ...playToFormData(play), label: `${play.label} copy` });
 
-  const edit = (play: Play) =>
-    open<SavePlayFormData>({
-      title: `Edit ${play.label}`,
-      schema: SavePlayFormSchema,
-      okLabel: "Save",
-      form: <PlayForm workspaceId={workspaceId} editing={play} />,
-      formOptions: { defaultValues: playToFormData(play) },
-    });
-
-  return { create, duplicate, edit };
+  return { create, duplicate };
 };
