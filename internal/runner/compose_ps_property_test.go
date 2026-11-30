@@ -1,0 +1,57 @@
+package runner
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+)
+
+// TestContainerRefs_ReadEveryComposePSShape renders the same containers the ways compose versions print them: an
+// object per line, one array, one array per line, indented objects, blank lines and CRLF. Each must list them all.
+func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 13))
+	for range 200 {
+		want := make([]containerRef, 1+rng.IntN(5))
+		entries := make([]composePSEntry, len(want))
+		for i := range want {
+			svc := fmt.Sprintf("svc%d", i)
+			name := fmt.Sprintf("x-%s-%d", svc, 1+rng.IntN(3))
+			want[i] = containerRef{name: svc, containerName: name}
+			entries[i] = composePSEntry{Name: name, Service: svc}
+		}
+		line := func(v any) string {
+			b, _ := json.Marshal(v)
+			return string(b)
+		}
+		var objects []string
+		var indented []string
+		for _, e := range entries {
+			objects = append(objects, line(e))
+			b, _ := json.MarshalIndent(e, "", "  ")
+			indented = append(indented, string(b))
+		}
+		var arrays []string
+		for _, e := range entries {
+			arrays = append(arrays, line([]composePSEntry{e}))
+		}
+		shapes := map[string]string{
+			"object per line":       strings.Join(objects, "\n") + "\n",
+			"crlf and blank lines":  strings.Join(objects, "\r\n\r\n") + "\r\n",
+			"one array":             line(entries),
+			"array per line":        strings.Join(arrays, "\n"),
+			"indented objects":      strings.Join(indented, "\n"),
+			"array then objects":    line(entries[:1]) + "\n" + strings.Join(objects[1:], "\n"),
+			"padded single array":   "\n  " + line(entries) + "  \n",
+			"objects with no break": strings.Join(objects, ""),
+		}
+		for name, out := range shapes {
+			cmd := &fakeCmd{composePSOut: out}
+			got := newTestExecutor(cmd.run).containerRefs(t.Context(), DeployRequestedEvent{StackSlug: "x", Strategy: "compose"})
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatalf("%s: %q read as %v, want %v", name, out, got, want)
+			}
+		}
+	}
+}
