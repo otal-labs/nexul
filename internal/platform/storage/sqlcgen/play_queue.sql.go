@@ -654,7 +654,7 @@ func (q *Queries) RepointPlayQueueItem(ctx context.Context, arg RepointPlayQueue
 
 const updatePlayQueueItem = `-- name: UpdatePlayQueueItem :execrows
 UPDATE play_queue SET status = ?, reason = ?, waiting_on = ?, trail_id = ?, decided_at = ?, not_before = ?
-WHERE id = ? AND status = ?8
+WHERE id = ? AND status = ?8 AND person_id = ?9
 `
 
 type UpdatePlayQueueItemParams struct {
@@ -666,6 +666,7 @@ type UpdatePlayQueueItemParams struct {
 	NotBefore  int64
 	ID         string
 	FromStatus string
+	PersonID   string
 }
 
 func (q *Queries) UpdatePlayQueueItem(ctx context.Context, arg UpdatePlayQueueItemParams) (int64, error) {
@@ -678,6 +679,7 @@ func (q *Queries) UpdatePlayQueueItem(ctx context.Context, arg UpdatePlayQueueIt
 		arg.NotBefore,
 		arg.ID,
 		arg.FromStatus,
+		arg.PersonID,
 	)
 	if err != nil {
 		return 0, err

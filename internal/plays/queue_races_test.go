@@ -1,0 +1,175 @@
+package plays_test
+
+import (
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/plays"
+)
+
+// These replay the counterexamples of docs/verification/run-queue/RunQueue.tla against real SQLite, one step per action.
+
+func (r *rig) activeOn(t *testing.T, ticketID string) []*plays.Trail {
+	t.Helper()
+	trails, err := r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, ticketID)
+	require.NoError(t, err)
+	var out []*plays.Trail
+	for _, tr := range trails {
+		if tr.State.Active() {
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
+func inProgress(f *plays.Facts) { f.Stage = plays.StageProgress }
+
+// OneRunPerTicket: another person presses Run on the ticket while the queue's start is between its busy check and its trail.
+func TestLaunch_AnotherPersonPressesDuringAQueuedStart_OneRunOnTheTicket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRigOn(&rig{clock: time.Now().UTC()}, openStore(t), time.Now)
+		fix := r.play(t, "Fix it")
+		r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+		review := r.play(t, "Review it")
+		r.ticket("t-1", inProgress)
+		r.unblock(t, "t-1")
+
+		pressed := make(chan error, 1)
+		r.OnNextThread(func() {
+			go func() {
+				_, err := r.Runner.Run(as(t.Context(), tester), plays.RunInput{PlayID: review.ID, TargetType: plays.TargetTicket, TargetID: "t-1", Via: plays.ViaWeb})
+				pressed <- err
+			}()
+			synctest.Wait()
+		})
+		r.dispatch(t)
+		synctest.Wait()
+
+		assert.Len(t, r.activeOn(t, "t-1"), 1, "a ticket has one run going")
+		assert.ErrorIs(t, <-pressed, apperrs.ErrConflict, "the press finds the queued run going")
+		assert.Equal(t, plays.QueueStarted, r.only(t, "t-1").Status)
+	})
+}
+
+// QueuedRunWaitsForRoom: a person a computer is shared with starts a run on it while the queue's start already counted its room.
+func TestLaunch_SharedComputerFillsDuringAQueuedStart_TheQueuedRunWaits(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+	review := r.play(t, "Review it")
+	r.ticket("t-1")
+	r.ticket("t-2", inProgress)
+	r.unblock(t, "t-1")
+
+	r.OnNextThread(func() {
+		_, err := r.Runner.Run(as(t.Context(), tester), plays.RunInput{
+			PlayID: review.ID, TargetType: plays.TargetTicket, TargetID: "t-2", ComputerID: "c-" + dev, Via: plays.ViaWeb,
+		})
+		require.NoError(t, err)
+	})
+	r.dispatch(t)
+
+	running, err := r.store.Pairing.CountRunning(t.Context(), []string{"c-" + dev})
+	require.NoError(t, err)
+	assert.Equal(t, 1, running["c-"+dev], "a computer that runs one at once runs one")
+	it := r.only(t, "t-1")
+	assert.Equal(t, []any{plays.QueueQueued, "no_computer_ready"}, []any{it.Status, it.Reason}, "the queued run waits for room")
+}
+
+func personMoveRig(t *testing.T) (*rig, *plays.AutoPlay) {
+	t.Helper()
+	r := newRig(t, openStore(t))
+	r.Grant(alice)
+	r.Grant("u-bob")
+	a := r.autoPlay(t, r.play(t, "Fix it").ID, plays.MomentTicketUnblocked, asPerson)
+	r.ticket("t-1")
+	r.unblock(t, "t-1")
+	require.Equal(t, alice, r.only(t, "t-1").PersonID)
+	return r, a
+}
+
+func (r *rig) startedAs(t *testing.T, ticketID, personID string) {
+	t.Helper()
+	it := r.only(t, ticketID)
+	require.Equal(t, []any{plays.QueueStarted, personID}, []any{it.Status, it.PersonID})
+	trail, err := r.store.PlayTrails.GetTrail(t.Context(), it.TrailID)
+	require.NoError(t, err)
+	assert.Equal(t, personID, trail.StarterID, "the run goes as the person on its queue row")
+}
+
+// RunsAsItsPerson: the auto play's person changes, and its handler moves the run, after the dispatcher read the run.
+func TestDispatch_RunMovedToAnotherPersonMidCheck_StartsAsTheNewPerson(t *testing.T) {
+	r, a := personMoveRig(t)
+	r.OnNextFacts(func() {
+		a.RunAs = "u-bob"
+		r.editAutoPlay(t, a)
+	})
+
+	r.dispatch(t)
+	r.dispatch(t)
+
+	r.startedAs(t, "t-1", "u-bob")
+}
+
+// PersonChangeDropsNoRun: the dispatcher reaches the run after the auto play's person changed but before the handler moved it.
+func TestDispatch_AutoPlayPersonChangedBeforeTheMove_MovesTheRunInsteadOfSkippingIt(t *testing.T) {
+	r, a := personMoveRig(t)
+	a.RunAs = "u-bob"
+	require.NoError(t, r.store.Plays.UpdateAutoPlay(t.Context(), a))
+
+	r.dispatch(t)
+	r.dispatch(t)
+
+	r.startedAs(t, "t-1", "u-bob")
+}
+
+// DecidedNeverRuns, which holds: a cancel that lands while the dispatcher checks the run wins over its start.
+func TestDispatch_CancelledWhileChecked_NeverStarts(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.autoPlay(t, r.play(t, "Fix it").ID, plays.MomentTicketUnblocked)
+	r.ticket("t-1")
+	r.unblock(t, "t-1")
+	id := r.only(t, "t-1").ID
+	r.OnNextFacts(func() {
+		_, err := r.Runner.CancelQueued(as(t.Context(), dev), id)
+		require.NoError(t, err)
+	})
+
+	r.dispatch(t)
+
+	assert.Equal(t, plays.QueueCancelled, r.only(t, "t-1").Status)
+	assert.Empty(t, r.activeOn(t, "t-1"), "no run starts for a cancelled item")
+}
+
+// OneRunPerTicket, the model's shortest path: someone continues the ticket's ended run while a queued start is between
+// its busy check and its trail.
+func TestLaunch_ContinueDuringAQueuedStart_OneRunOnTheTicket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRigOn(&rig{clock: time.Now().UTC()}, openStore(t), time.Now)
+		fix := r.play(t, "Fix it")
+		r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+		r.ticket("t-1")
+		earlier := r.press(t, r.play(t, "Review it").ID, "t-1", tester)
+		r.endRuns(t, "t-1")
+		r.unblock(t, "t-1")
+
+		continued := make(chan error, 1)
+		r.OnNextThread(func() {
+			go func() {
+				_, err := r.Runner.Continue(as(t.Context(), tester), earlier, "once more", plays.ViaWeb)
+				continued <- err
+			}()
+			synctest.Wait()
+		})
+		r.dispatch(t)
+		synctest.Wait()
+
+		assert.Len(t, r.activeOn(t, "t-1"), 1, "a ticket has one run going")
+		assert.ErrorIs(t, <-continued, apperrs.ErrConflict, "the continue finds the queued run going")
+	})
+}

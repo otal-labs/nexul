@@ -564,9 +564,17 @@ type fakeThreads struct {
 	postErr      error
 	posts        []fakePost
 	notes        []fakePost
+	next         func()
 }
 
 func (f *fakeThreads) GetOrCreateTicketThread(_ context.Context, _, ticketID, _ string) (string, error) {
+	f.mu.Lock()
+	next := f.next
+	f.next = nil
+	f.mu.Unlock()
+	if next != nil {
+		next()
+	}
 	if f.ticketErr != nil {
 		return "", f.ticketErr
 	}

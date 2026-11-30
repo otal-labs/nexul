@@ -66,13 +66,13 @@ func (r *PlayQueueRepo) MoveQueueItem(ctx context.Context, it *plays.QueueItem, 
 		}
 		n, err := r.q.WithTx(tx).UpdatePlayQueueItem(ctx, sqlcgen.UpdatePlayQueueItemParams{
 			Status: string(it.Status), Reason: it.Reason, WaitingOn: string(waitingOn), TrailID: it.TrailID, DecidedAt: nullUnixPtr(it.DecidedAt),
-			NotBefore: it.NotBefore.Unix(), ID: it.ID, FromStatus: string(from),
+			NotBefore: it.NotBefore.Unix(), ID: it.ID, FromStatus: string(from), PersonID: it.PersonID,
 		})
 		if err != nil {
 			return fmt.Errorf("update queue item %s: %w", it.ID, classifyWriteErr(err))
 		}
 		if n == 0 {
-			return fmt.Errorf("update queue item %s: no longer %s: %w", it.ID, from, apperrs.ErrConflict)
+			return fmt.Errorf("update queue item %s: no longer %s on %s: %w", it.ID, from, it.PersonID, apperrs.ErrConflict)
 		}
 		return enqueuePlaysOutbox(ctx, tx, evts)
 	})

@@ -47,6 +47,9 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 		return fmt.Errorf("encode the computers trail %s passed over: %w", t.ID, err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.requireRoom(ctx, tx, t); err != nil {
+			return err
+		}
 		version, err := r.q.WithTx(tx).CreatePlayTrail(ctx, sqlcgen.CreatePlayTrailParams{
 			ID: t.ID, WorkspaceID: t.WorkspaceID, PlayID: t.PlayID, PlayLabel: t.PlayLabel,
 			TargetType: string(t.TargetType), TargetID: t.TargetID, ProjectID: t.ProjectID, ConversationID: t.ConversationID,
@@ -63,6 +66,24 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 		t.InstructionsVersion = optionalIntPtr(version)
 		return enqueuePlaysOutbox(ctx, tx, evts)
 	})
+}
+
+// requireRoom refuses a trail held to RoomFor once its computer already has that many runs going, counted in the
+// insert's own transaction so no other start can fill the computer between the count and the insert.
+func (r *PlayTrailsRepo) requireRoom(ctx context.Context, tx *sql.Tx, t *plays.Trail) error {
+	if t.RoomFor <= 0 {
+		return nil
+	}
+	rows, err := r.q.WithTx(tx).CountPairingComputerRuns(ctx, idsJSON([]string{t.ComputerID}))
+	if err != nil {
+		return fmt.Errorf("count the runs on computer %s: %w", t.ComputerID, err)
+	}
+	for _, row := range rows {
+		if row.Running >= int64(t.RoomFor) {
+			return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrComputerFull)
+		}
+	}
+	return nil
 }
 
 func (r *PlayTrailsRepo) GetTrail(ctx context.Context, id string) (*plays.Trail, error) {

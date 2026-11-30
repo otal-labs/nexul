@@ -134,15 +134,12 @@ func (r *Runner) HandleAutoPlayPersonChanged(ctx context.Context, ev eventbus.Ev
 	if err != nil {
 		return apperrs.Retryable(fmt.Errorf("list the queued runs of play %s: %w", a.PlayID, err))
 	}
-	now := r.now().UTC()
 	moved := false
 	for _, it := range items {
 		if it.AutoPlayID != a.ID || it.PersonID == a.RunAs {
 			continue
 		}
-		it.PersonID = a.RunAs
-		it.Reason, it.WaitingOn, it.NotBefore = "", nil, now
-		err := r.queue.RepointQueueItem(ctx, it, r.queueEvent(TopicQueueUpdated, it))
+		err := r.repoint(ctx, it, a.RunAs)
 		if errors.Is(err, apperrs.ErrConflict) {
 			continue
 		}
@@ -155,6 +152,13 @@ func (r *Runner) HandleAutoPlayPersonChanged(ctx context.Context, ev eventbus.Ev
 		r.Kick()
 	}
 	return nil
+}
+
+// repoint moves a queued run onto personID, due now; ErrConflict once it is no longer queued.
+func (r *Runner) repoint(ctx context.Context, it *QueueItem, personID string) error {
+	it.PersonID = personID
+	it.Reason, it.WaitingOn, it.NotBefore = "", nil, r.now().UTC()
+	return r.queue.RepointQueueItem(ctx, it, r.queueEvent(TopicQueueUpdated, it))
 }
 
 // RunQueue starts queued auto runs until ctx ends. It passes once at boot, then on every kick, and on a timer to the
@@ -278,6 +282,10 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.log.Error("plays: check a queued run again", "item", it.ID, "error", err)
 		return
 	}
+	if v.moveTo != "" {
+		r.moveTo(ctx, it, v.moveTo)
+		return
+	}
 	if v.status == QueueDidntRun {
 		r.failedTrail(ctx, it, v.reason)
 	}
@@ -286,6 +294,15 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		return
 	}
 	r.startQueued(ctx, it, play, tgt, pass.now)
+}
+
+// moveTo puts it on its auto play's new person, as HandleAutoPlayPersonChanged would, and passes again for them.
+func (r *Runner) moveTo(ctx context.Context, it *QueueItem, personID string) {
+	if err := r.repoint(ctx, it, personID); err != nil && !errors.Is(err, apperrs.ErrConflict) {
+		r.log.Error("plays: move a queued run onto its new person", "item", it.ID, "error", err)
+		return
+	}
+	r.Kick()
 }
 
 // hold keeps it queued with reason, writing only when the reason changed so a pass over a busy ticket costs no write.
@@ -364,10 +381,12 @@ func (r *Runner) requeue(ctx context.Context, it *QueueItem, reason string, held
 	}
 }
 
-// verdict is what the check at the front of the queue decided: queued to go ahead, else skipped or didn't run, and why.
+// verdict is what the check at the front of the queue decided: queued to go ahead, else skipped or didn't run, and why;
+// moveTo names the person a run-as-person auto play now runs as, whose order the run moves to before it goes.
 type verdict struct {
 	status QueueStatus
 	reason string
+	moveTo string
 }
 
 var goAhead = verdict{status: QueueQueued}
@@ -432,6 +451,9 @@ func (r *Runner) recheckRecords(ctx context.Context, it *QueueItem) (*AutoPlay, 
 	if a.Moment != it.Moment {
 		return nil, nil, skip("its auto play now waits for another moment"), nil
 	}
+	if a.RunOn == RunOnPerson && a.RunAs != it.PersonID {
+		return nil, nil, verdict{status: QueueQueued, moveTo: a.RunAs}, nil
+	}
 	play, v, err := r.recheckPlay(ctx, it)
 	return a, play, v, err
 }
@@ -461,9 +483,6 @@ func stillMatches(a *AutoPlay, it *QueueItem, f Facts) verdict {
 	}
 	if !a.Conditions.holds(f) {
 		return skip("its conditions no longer hold")
-	}
-	if a.RunOn == RunOnPerson && a.RunAs != it.PersonID {
-		return skip("it runs as someone else now")
 	}
 	return samePerson(a.RunOn, it.PersonID, f)
 }
