@@ -31,7 +31,7 @@ export const SwitcherMenu = ({ children, createLabel, onCreate, createGate, coll
     side={collapsed ? "right" : "bottom"}
     align="start"
     sideOffset={collapsed ? 8 : 6}
-    className="w-[max(var(--radix-popover-trigger-width),14rem)] p-1"
+    className={cn("p-1", collapsed ? "w-56" : "w-(--radix-popover-trigger-width)")}
   >
     <div className="flex max-h-80 flex-col overflow-y-auto">{children}</div>
     {onCreate && (
