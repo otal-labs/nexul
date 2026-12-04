@@ -45,5 +45,5 @@ If your output contradicts an ADR or a tracker spec, surface it explicitly:
 
 > _Contradicts ADR 0003 — but worth reopening because…_
 
-The hard rules in `AGENTS.md` win over everything, including these docs. If a
+The hard rules in `practices/README.md` win over everything, including these docs. If a
 practice doc disagrees with a hard rule, the hard rule is right.

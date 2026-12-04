@@ -64,7 +64,7 @@ How code is written, as opposed to what was decided, lives in
 [`practices/`](https://github.com/otal-labs/nexul/tree/master/practices): one
 file per language or surface (`architecture.md`, `go.md`, `mcp.md`,
 `react-guide.md`, `native.md`, `typescript.md`, `design-language.md`,
-`testing.md`). `AGENTS.md`
-routes every task to the file it needs, and a change is reviewed against
+`testing.md`). Its `README.md`
+maps every task to the file it needs, and a change is reviewed against
 those files. The [Coding standards](/docs/contributing/coding-standards/)
 page is a digest of them.

@@ -193,7 +193,7 @@ sends. On the phone, a query cached until pushed with no topic fails
 typecheck, and a lint rule keeps icons imported by path and the SDK's event
 types imported as types only.
 
-## Hard rules from AGENTS.md
+## Hard rules
 
 These apply everywhere, regardless of surface:
 

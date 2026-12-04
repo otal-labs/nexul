@@ -9,7 +9,7 @@ in `practices/react-guide.md`.
 - A one-way door is a bug. Every way in needs a way out and a way to see it:
   archive needs restore, close needs reopen, and a soft delete names the rows
   it affects in its warning. Users do not read the code to learn what a
-  button undid. `AGENTS.md`, Hit every surface, checks this per feature.
+  button undid. `practices/README.md`, Hit every surface, checks this per feature.
 - Build the smallest model that makes correct behavior unsurprising.
   Complexity is never preserved because it already exists, and machinery is
   never added because it looks impressive. Understand the real constraint
