@@ -4,7 +4,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { AutomationRunDaySection } from "@/components/automation/AutomationRunDaySection";
-import { AutomationRunDetailSheet } from "@/components/automation/AutomationRunDetailSheet";
+import { AutomationRunDetailDialog } from "@/components/automation/AutomationRunDetailDialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchAutomationRuns } from "@/hooks/AutomationRunHooks";
 import type { Automation } from "@/models/Automation";
@@ -50,7 +50,7 @@ export const AutomationRunsFeed = ({ automation }: AutomationRunsFeedProps) => {
           ))}
         </div>
       )}
-      <AutomationRunDetailSheet automationId={automation.id} runId={selectedRunId} onOpenChange={(open) => !open && setSelectedRunId(null)} />
+      <AutomationRunDetailDialog automationId={automation.id} runId={selectedRunId} onOpenChange={(open) => !open && setSelectedRunId(null)} />
     </div>
   );
 };

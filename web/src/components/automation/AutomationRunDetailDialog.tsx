@@ -2,37 +2,31 @@ import { AutomationRunLogView } from "@/components/automation/AutomationRunLogVi
 import { AutomationRunOutcomeBadge } from "@/components/automation/AutomationRunOutcomeBadge";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useFetchAutomationRun } from "@/hooks/AutomationRunHooks";
 import { formatDurationMs, formatVersionTime } from "@/utils/TimeUtility";
 
-interface AutomationRunDetailSheetProps {
+interface AutomationRunDetailDialogProps {
   automationId: string;
   runId: string | null;
   onOpenChange: (open: boolean) => void;
 }
 
-export const AutomationRunDetailSheet = ({ automationId, runId, onOpenChange }: AutomationRunDetailSheetProps) => {
+export const AutomationRunDetailDialog = ({ automationId, runId, onOpenChange }: AutomationRunDetailDialogProps) => {
   const { data: run, error, isPending } = useFetchAutomationRun(automationId, runId ?? undefined);
 
   return (
-    <Sheet open={runId != null} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-2 overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle className="font-mono text-base break-all">{run?.event_topic ?? "Run"}</SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-3 text-sm">
+    <Dialog open={runId != null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-mono text-base break-all">{run?.event_topic ?? "Run"}</DialogTitle>
+          <DialogDescription className="flex flex-wrap items-center gap-3 text-sm">
             {run && <AutomationRunOutcomeBadge outcome={run.outcome} />}
             {run && <span className="font-mono text-xs tabular-nums">{formatDurationMs(run.duration_ms)}</span>}
             {run && <span className="font-mono text-xs">{formatVersionTime(run.started_at)}</span>}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="space-y-4 px-4 pb-4">
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
           {isPending && <LoadingDisplay />}
           {error && <ErrorDisplay error={error} />}
           {run && (
@@ -43,8 +37,8 @@ export const AutomationRunDetailSheet = ({ automationId, runId, onOpenChange }: 
               <AutomationRunLogView logs={run.logs} />
             </div>
           )}
-        </div>
-      </SheetContent>
-    </Sheet>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 };

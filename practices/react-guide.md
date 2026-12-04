@@ -1066,8 +1066,8 @@ index health, owning ticket, live deploy status).
   shadcn, so nodes, edges, and the controls follow light and dark for free;
   a selected node takes the shadcn `ring`. The canvas has no minimap and
   hides the library's attribution (`proOptions`). Node detail (logs, env,
-  deploy history, SSH and docker config) opens in a shadcn `Sheet` on click:
-  canvas is overview, sheet is depth.
+  deploy history, SSH and docker config) opens in a dialog on click:
+  canvas is overview, the dialog is depth.
 
 ---
 
@@ -1106,9 +1106,9 @@ export const Button = ({ className, variant, size, ref, ...props }: ButtonProps)
 - Icons from `lucide-react`: `<Plus className="h-4 w-4" />`.
 - Named-export custom components; shadcn primitives follow whatever the CLI
   emits (it now generates React-19-compatible code).
-- Enter/exit motion on overlay primitives (dialog, sheet, popover, menu,
+- Enter/exit motion on overlay primitives (dialog, popover, menu,
   select, hover card, tooltip) is the surface's class (`dialog-surface`,
-  `sheet-surface`, `float-surface`, `tooltip-surface`, `overlay-scrim`) and
+  `float-surface`, `tooltip-surface`, `overlay-scrim`) and
   its transitions in `index.css`; a new overlay takes one of them, never
   `animate-in`/`animate-out` keyframes, which restart on a reopen. Page, list
   and highlight motion goes through the shared primitives (`EnterList`, `ActiveIndicator`,

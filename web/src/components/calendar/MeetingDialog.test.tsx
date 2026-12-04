@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Meeting } from "@nexul/client-core/calendar";
 
-import { MeetingSheet } from "@/components/calendar/MeetingSheet";
+import { MeetingDialog } from "@/components/calendar/MeetingDialog";
 import { api } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { at, calendarReads, meetingOf, VIEWER } from "@/test/calendarApi";
@@ -29,7 +29,7 @@ const Where = () => {
   return <output aria-label="where">{search}</output>;
 };
 
-const renderSheet = (holds: string[], open: Meeting, slot = "") => {
+const renderDialog = (holds: string[], open: Meeting, slot = "") => {
   vi.mocked(api.get).mockImplementation(
     calendarReads(holds, { range: { meetings: [], occurrences: [] }, due: [], meetings: [weekly, theirs, cancelled, mine] }) as never,
   );
@@ -38,7 +38,7 @@ const renderSheet = (holds: string[], open: Meeting, slot = "") => {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ContextAwareConfirmation.ConfirmationRoot />
       <MemoryRouter initialEntries={[`/acme/calendar?meeting=${open.id}${query}`]}>
-        <MeetingSheet />
+        <MeetingDialog />
         <Where />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe("the meeting panel", () => {
   it("shows what, when, where, the notes and who is coming, declined and silent", async () => {
-    renderSheet([], weekly, SLOT);
+    renderDialog([], weekly, SLOT);
     expect(await screen.findByRole("heading", { name: "Standup" })).toBeInTheDocument();
     expect(screen.getByText(/10:00–10:30|10:00 AM–10:30 AM/)).toBeInTheDocument();
     expect(screen.getByText("Weekly")).toBeInTheDocument();
@@ -67,13 +67,13 @@ describe("the meeting panel", () => {
   });
 
   it("opens an external link in a new tab", async () => {
-    renderSheet([], theirs);
+    renderDialog([], theirs);
     expect(await screen.findByRole("link", { name: "Open link" })).toHaveAttribute("target", "_blank");
   });
 
   it("closes into the calendar's own address", async () => {
     const user = userEvent.setup();
-    renderSheet([], mine);
+    renderDialog([], mine);
     await screen.findByRole("heading", { name: "Planning" });
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.getByLabelText("where")).toHaveTextContent(/^$/));
@@ -83,7 +83,7 @@ describe("the meeting panel", () => {
 describe("answering an invitation", () => {
   it("shows the answer given and sends a new one", async () => {
     const user = userEvent.setup();
-    renderSheet([], theirs);
+    renderDialog([], theirs);
     expect(await screen.findByRole("radio", { name: "Accept" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Decline" })).not.toBeChecked();
 
@@ -94,7 +94,7 @@ describe("answering an invitation", () => {
   });
 
   it("offers no answer to the organiser", async () => {
-    renderSheet(["calendar:write"], mine);
+    renderDialog(["calendar:write"], mine);
     await screen.findByRole("heading", { name: "Planning" });
     expect(screen.queryByRole("radio", { name: "Accept" })).not.toBeInTheDocument();
   });
@@ -107,7 +107,7 @@ describe("who may change a meeting", () => {
     ["an invitee with calendar:write only", ["calendar:write"], theirs, false],
     ["an invitee with calendar:delete", ["calendar:delete"], theirs, true],
   ])("%s", async (_who, holds, meeting, may) => {
-    renderSheet(holds, meeting);
+    renderDialog(holds, meeting);
     await screen.findByRole("heading", { name: meeting.title });
     await settle();
     expect(!!screen.queryByRole("button", { name: "Edit" })).toBe(may);
@@ -116,7 +116,7 @@ describe("who may change a meeting", () => {
 
   it("offers Restore, not Cancel, on a cancelled meeting, and restores it", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], cancelled);
+    renderDialog(["calendar:write"], cancelled);
     vi.mocked(api.patch).mockResolvedValue({ data: { ...cancelled, cancelled_at: undefined } });
     const restore = await screen.findByRole("button", { name: "Restore" });
     expect(screen.queryByRole("button", { name: "Cancel meeting" })).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("who may change a meeting", () => {
 describe("cancelling", () => {
   it("confirms a meeting that doesn't repeat, then cancels it whole", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], mine);
+    renderDialog(["calendar:write"], mine);
     vi.mocked(api.patch).mockResolvedValue({ data: { ...mine, cancelled_at: at(3, 9) } });
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
     expect(await screen.findByText(/Cancel this meeting\? Everyone invited is told/)).toBeInTheDocument();
@@ -139,7 +139,7 @@ describe("cancelling", () => {
 
   it("keeps the meeting when the confirmation is declined", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], mine);
+    renderDialog(["calendar:write"], mine);
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
     await user.click(await screen.findByRole("button", { name: "Keep" }));
     expect(api.patch).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe("cancelling", () => {
 
   it("asks which meetings of a series, then sends the slot and the scope, and follows the change", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], weekly, SLOT);
+    renderDialog(["calendar:write"], weekly, SLOT);
     const rest = { ...weekly, id: "m-rest", starts_at: SLOT, cancelled_at: at(3, 9) };
     vi.mocked(api.patch).mockResolvedValue({ data: rest });
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
@@ -162,7 +162,7 @@ describe("cancelling", () => {
 
   it("cancels one occurrence on its own and moves to the copy that stands in for it", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], weekly, SLOT);
+    renderDialog(["calendar:write"], weekly, SLOT);
     vi.mocked(api.patch).mockResolvedValue({ data: { ...weekly, id: "m-one", repeats: "none", series_id: "m-w", replaces_at: SLOT, cancelled_at: at(3, 9) } });
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
@@ -172,7 +172,7 @@ describe("cancelling", () => {
 
   it("goes back to the panel when the scope question is dismissed", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], weekly, SLOT);
+    renderDialog(["calendar:write"], weekly, SLOT);
     await user.click(await screen.findByRole("button", { name: "Cancel meeting" }));
     await user.click(await screen.findByRole("button", { name: "Keep" }));
     await waitFor(() => expect(screen.queryByRole("radio", { name: "This meeting" })).not.toBeInTheDocument());
@@ -185,7 +185,7 @@ describe("cancelling", () => {
 describe("editing", () => {
   it("asks which meetings of a series, then sends only what the occurrence can take", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], weekly, SLOT);
+    renderDialog(["calendar:write"], weekly, SLOT);
     vi.mocked(api.patch).mockResolvedValue({ data: { ...weekly, id: "m-one", repeats: "none", title: "Standup (moved)" } });
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.click(await screen.findByRole("button", { name: "Continue" }));
@@ -207,7 +207,7 @@ describe("editing", () => {
 
   it("keeps the repeat fields for this and the following meetings", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], weekly, SLOT);
+    renderDialog(["calendar:write"], weekly, SLOT);
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.click(await screen.findByRole("radio", { name: "This and following meetings" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -217,7 +217,7 @@ describe("editing", () => {
 
   it("edits a meeting that doesn't repeat with no slot", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], mine);
+    renderDialog(["calendar:write"], mine);
     vi.mocked(api.patch).mockResolvedValue({ data: mine });
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.click(await screen.findByRole("button", { name: "Save" }));
@@ -230,7 +230,7 @@ describe("editing", () => {
 
   it("shows the server's refusal in the dialog", async () => {
     const user = userEvent.setup();
-    renderSheet(["calendar:write"], mine);
+    renderDialog(["calendar:write"], mine);
     vi.mocked(api.patch).mockRejectedValue(new Error("a private channel needs everyone invited"));
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.click(await screen.findByRole("button", { name: "Save" }));

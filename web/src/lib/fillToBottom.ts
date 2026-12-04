@@ -3,7 +3,7 @@ const MIN_HEIGHT = 320;
 const BOTTOM_PAD = 32;
 
 // A ref callback: sizes a block down to the panel's bottom, however tall the header above it, never shorter than 20rem;
-// outside the page panel (a sheet) the window's bottom stands in for it. Measured again whenever the page above it settles
+// outside the page panel (a dialog) the window's bottom stands in for it. Measured again whenever the page above it settles
 // or the window resizes.
 export const fillToBottom = (el: HTMLDivElement | null) => {
   if (!el) return;

@@ -4,7 +4,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ComputerFact } from "@/components/settings/ComputerFact";
-import { ComputerContainerLogsSheet } from "@/components/settings/ComputerContainerLogsSheet";
+import { ComputerContainerLogsDialog } from "@/components/settings/ComputerContainerLogsDialog";
 import { ComputerContainerRow } from "@/components/settings/ComputerContainerRow";
 import { useFetchComputerContainers } from "@/hooks/ComputerContainerHooks";
 
@@ -34,7 +34,7 @@ export const ComputerContainers = ({ computerId, dockerVersion }: ComputerContai
         )}
       </div>
       {shown.name && (
-        <ComputerContainerLogsSheet
+        <ComputerContainerLogsDialog
           computerId={computerId}
           container={shown.name}
           open={shown.open}

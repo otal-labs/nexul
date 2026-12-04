@@ -8,7 +8,7 @@ import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { RowActionItems } from "@/components/listpane/RowActionItems";
 import { dropdownParts, offersMenu, type RowMenu } from "@/components/listpane/rowMenu";
 import { AddRunnerDialog } from "@/components/runner/AddRunnerDialog";
-import { MachineCommandsSheet } from "@/components/runner/MachineCommandsSheet";
+import { MachineCommandsDialog } from "@/components/runner/MachineCommandsDialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useActionState } from "@/hooks/useActionState";
@@ -74,7 +74,7 @@ export const MachineMenu = ({ machine, menu, manages, addsRunners }: MachineMenu
           {offersMenu(menu, manages) && <RowActionItems ui={dropdownParts} {...menu} />}
         </DropdownMenuContent>
       </DropdownMenu>
-      <MachineCommandsSheet machine={machine} open={commandsOpen} onOpenChange={setCommandsOpen} />
+      <MachineCommandsDialog machine={machine} open={commandsOpen} onOpenChange={setCommandsOpen} />
       <AddRunnerDialog machine={machine} open={addOpen} onOpenChange={setAddOpen} />
     </>
   );
