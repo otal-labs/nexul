@@ -20,6 +20,7 @@ const classRules = [
 ];
 
 const noElse = { selector: "IfStatement[alternate]", message: "Early return, no else." };
+const noBarrel = { selector: "ExportAllDeclaration", message: "No barrels. Import by full path." };
 
 const buttonClassName = String.raw`JSXOpeningElement[name.name=/^(Button|ActionButton|LockedActionButton)$/] > JSXAttribute[name.name="className"]`;
 const disabledOpacity = String.raw`/(^|[\s"'\x60:])disabled:opacity-/`;
@@ -64,7 +65,7 @@ export default tseslint.config(
     files: ["**/*.{ts,tsx}"],
     rules: {
       "no-console": ["error", { allow: ["warn", "error"] }],
-      "no-restricted-syntax": ["error", noElse],
+      "no-restricted-syntax": ["error", noElse, noBarrel],
     },
   },
   {
@@ -75,7 +76,7 @@ export default tseslint.config(
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": ["error", noElse, titleList, tooltipList, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+      "no-restricted-syntax": ["error", noElse, noBarrel, titleList, tooltipList, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
         { selector: `Literal[value=${pattern}]`, message },
         { selector: `TemplateElement[value.raw=${pattern}]`, message },
       ])],
