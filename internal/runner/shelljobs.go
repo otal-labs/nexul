@@ -51,6 +51,12 @@ type ShellSink interface {
 	Done(result ShellResult)
 }
 
+// The states a runner reports for its own commands switch on connect.
+const (
+	ShellOn  = "on"
+	ShellOff = "off"
+)
+
 // ShellFacts is whether the computer itself lets its runner run shell jobs.
 type ShellFacts struct {
 	Enabled bool `json:"enabled" jsonschema:"Whether the computer lets its Nexul app run commands; nexul shell on or off, run there, sets it."`

@@ -128,6 +128,18 @@ describe("MachineCommands", () => {
     expect(mocks.put).toHaveBeenCalledWith("/api/machines/m-1/shell", { enabled: true });
   });
 
+  it("names the command that turns on a runner whose own switch is off, and offers it no terminal", async () => {
+    const user = userEvent.setup();
+    mocks.get.mockImplementation((path: string) =>
+      path === "/api/runners" ? Promise.resolve({ data: [{ ...runners[0], shell: "off" }] }) : routeGet(path),
+    );
+    renderMenu(prod());
+    await openCommands(user);
+
+    expect(await screen.findByText("sudo nexul shell on edge")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open terminal" })).not.toBeInTheDocument();
+  });
+
   it("follows a command's changes on its machine's list alone", async () => {
     const client = new QueryClient();
     client.setQueryData([getMachineCommandsKey, "m-1"], [command()]);

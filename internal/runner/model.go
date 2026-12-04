@@ -48,6 +48,9 @@ type RunnerView struct {
 	Connected  bool        `json:"connected"`
 	LastSeen   time.Time   `json:"last_seen"`
 	RunningJob *RunningJob `json:"running_job"`
+	// Shell is whether the connected runner's own switch lets it run commands: ShellOn or ShellOff; empty while it is
+	// offline or from a runner older than the report.
+	Shell string `json:"shell,omitempty"`
 	// Machine is the name of the machine this runner belongs to (issue 05); empty if unresolved.
 	Machine string `json:"machine,omitempty"`
 	// Managers is the secrets managers the runner reported, each with its state; empty when it holds no token.

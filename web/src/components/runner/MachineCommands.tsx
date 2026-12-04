@@ -1,6 +1,6 @@
 import { Suspense, useState } from "react";
 
-import { SquareTerminalIcon } from "lucide-react";
+import { SquareTerminalIcon, TriangleAlert } from "lucide-react";
 
 import { machineAnswer } from "@nexul/client-core/actionState";
 
@@ -44,7 +44,9 @@ export const MachineCommands = ({ machine }: MachineCommandsProps) => {
     verb: "run commands on this machine",
   } as const;
 
-  const runnerName = runners.find((r) => r.id === runnerId)?.name ?? machine.name;
+  const runner = runners.find((r) => r.id === runnerId);
+  const runnerName = runner?.name ?? machine.name;
+  const runnerOff = runner?.shell === "off";
 
   return (
     <div className="space-y-3 text-sm">
@@ -63,7 +65,16 @@ export const MachineCommands = ({ machine }: MachineCommandsProps) => {
         A runner takes them only once it was installed with <span className="font-mono">--allow-shell</span>, or{" "}
         <span className="font-mono">nexul shell on &lt;runner&gt;</span> ran on the machine. Every command is recorded.
       </p>
-      {on && runners.length > 0 && (
+      {on && runnerOff && (
+        <p className="flex items-start gap-2 rounded-md border border-input px-3 py-2.5 text-xs text-muted-foreground">
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+          <span className="text-pretty">
+            <span className="font-medium text-foreground">Commands are off on {runnerName} itself.</span> Run{" "}
+            <code className="font-mono text-foreground">sudo nexul shell on {runnerName}</code> on the machine to turn them on.
+          </span>
+        </p>
+      )}
+      {on && (runners.length > 1 || (runners.length === 1 && !runnerOff)) && (
         <div className="flex items-center gap-2">
           {runners.length > 1 && (
             <Select value={runnerId} onValueChange={setPicked}>
@@ -79,16 +90,18 @@ export const MachineCommands = ({ machine }: MachineCommandsProps) => {
               </SelectContent>
             </Select>
           )}
-          <ActionButton
-            {...gate}
-            type="button"
-            variant="outline"
-            size="sm"
-            loading={openTerminal.isPending}
-            onClick={() => openTerminal.mutate(runnerId, { onSuccess: setTerminal })}
-          >
-            <SquareTerminalIcon aria-hidden /> Open terminal
-          </ActionButton>
+          {!runnerOff && (
+            <ActionButton
+              {...gate}
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={openTerminal.isPending}
+              onClick={() => openTerminal.mutate(runnerId, { onSuccess: setTerminal })}
+            >
+              <SquareTerminalIcon aria-hidden /> Open terminal
+            </ActionButton>
+          )}
         </div>
       )}
       {isPending && <LoadingDisplay label="Loading commands" className="justify-start p-0" />}

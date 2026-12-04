@@ -521,6 +521,10 @@ func (c *Client) wsURL() string {
 	}
 	q.Set("os", runtime.GOOS)
 	q.Set("arch", runtime.GOARCH)
+	q.Set("shell", ShellOff)
+	if c.cfg.ShellEnabled {
+		q.Set("shell", ShellOn)
+	}
 	if m := c.managers(); m != nil {
 		if raw := encodeManagers(m.States()); raw != "" {
 			q.Set("managers", raw)
