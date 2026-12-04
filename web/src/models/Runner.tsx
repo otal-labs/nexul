@@ -36,6 +36,8 @@ export const RunnerSchema = z.object({
   machine: z.string().optional(),
   // The secrets managers it reported on its last connect; none when it holds no token.
   managers: z.array(ManagerStateSchema).optional(),
+  // Its own commands switch as it reported on connect; absent while offline or from an older runner.
+  shell: z.enum(["on", "off"]).optional(),
 });
 
 export type Runner =z.infer<typeof RunnerSchema>;

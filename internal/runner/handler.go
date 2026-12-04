@@ -142,7 +142,9 @@ type runnerConn struct {
 	// version is the build the runner reported when it connected.
 	version string
 	// managers is the secrets managers' states it reported on connect; none for a personal runner.
-	managers      []ManagerState
+	managers []ManagerState
+	// shell is ShellOn or ShellOff as the runner's own switch reported it on connect; empty from a runner older than it.
+	shell         string
 	record        *Runner
 	ws            *websocket.Conn
 	ctx           context.Context
@@ -247,7 +249,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(h.cfg.ReadLimit)
 	q := r.URL.Query()
 	c := &runnerConn{id: rn.ID, name: rn.Name, machine: machine, machineID: rn.MachineID, personal: rn.Personal(), version: q.Get("version"), record: rn, ws: conn}
-	h.handleConn(r.Context(), c, connectInfo{version: q.Get("version"), os: q.Get("os"), arch: q.Get("arch"), managers: parseManagers(q.Get("managers"))})
+	h.handleConn(r.Context(), c, connectInfo{version: q.Get("version"), os: q.Get("os"), arch: q.Get("arch"), managers: parseManagers(q.Get("managers")), shell: parseShell(q.Get("shell"))})
 }
 
 // admit resolves the bearer credential to its runner and machine, writing the refusal itself when it fails: a
@@ -297,8 +299,16 @@ func bearerToken(r *http.Request) string {
 
 // connectInfo is what a runner reports about its build in its connection URL.
 type connectInfo struct {
-	version, os, arch string
-	managers          []ManagerState
+	version, os, arch, shell string
+	managers                 []ManagerState
+}
+
+// parseShell keeps a connect query's shell only when it is a state the runner can report.
+func parseShell(raw string) string {
+	if raw == ShellOn || raw == ShellOff {
+		return raw
+	}
+	return ""
 }
 
 func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInfo) {
@@ -309,6 +319,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 		info.managers = nil
 	}
 	c.managers = info.managers
+	c.shell = info.shell
 
 	h.mu.Lock()
 	if old, ok := h.conns[c.id]; ok {
@@ -994,7 +1005,7 @@ func (h *Handler) Runners() []RunnerStatus {
 	defer h.mu.Unlock()
 	out := make([]RunnerStatus, 0, len(h.conns))
 	for id, c := range h.conns {
-		out = append(out, RunnerStatus{RunnerID: id, Name: c.name, RunningJob: c.runningJob()})
+		out = append(out, RunnerStatus{RunnerID: id, Name: c.name, RunningJob: c.runningJob(), Shell: c.shell})
 	}
 	return out
 }

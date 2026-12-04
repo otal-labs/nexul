@@ -34,6 +34,8 @@ type RunnerStatus struct {
 	RunnerID   string
 	Name       string
 	RunningJob *RunningJob
+	// Shell is what the connected runner's own switch reported: ShellOn, ShellOff, or empty from an older runner.
+	Shell string
 }
 
 // SettingsReader is the consumer-side view of the instance settings the install use-case needs (ADR 0017).
@@ -253,8 +255,10 @@ func (s *Service) ListRunners(ctx context.Context) ([]RunnerView, error) {
 		return nil, fmt.Errorf("list runners: %w", err)
 	}
 	running := make(map[string]*RunningJob, len(rs))
+	shell := make(map[string]string, len(rs))
 	for _, st := range s.live.Runners() {
 		running[st.RunnerID] = st.RunningJob
+		shell[st.RunnerID] = st.Shell
 	}
 	machineNames, err := s.machineNames(ctx, r)
 	if err != nil {
@@ -269,6 +273,7 @@ func (s *Service) ListRunners(ctx context.Context) ([]RunnerView, error) {
 			Connected:  rn.Connected,
 			LastSeen:   rn.LastSeen,
 			RunningJob: running[rn.ID],
+			Shell:      shell[rn.ID],
 			Machine:    machineNames[rn.MachineID],
 			Managers:   rn.Managers,
 		})

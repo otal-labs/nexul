@@ -651,6 +651,31 @@ func TestHandler_ServeHTTP_StoresAndPublishesTheManagersARunnerReports_NeverAPer
 	assert.Empty(t, personal.Managers)
 }
 
+func TestHandler_ServeHTTP_HoldsTheShellSwitchARunnerReports(t *testing.T) {
+	repo := newFakeRunnerRepo()
+	h := newTestHandler(newFakeBus(), repo)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, tt := range []struct{ id, query, want string }{
+		{"r-off", "?shell=off", ShellOff},
+		{"r-on", "?shell=on", ShellOn},
+		{"r-old", "", ""},
+		{"r-junk", "?shell=maybe", ""},
+	} {
+		conn, _, err := dialRunner(ctx, srv, repo.enrolled(tt.id, tt.id, "prod"), tt.query)
+		require.NoError(t, err)
+		defer func() { _ = conn.CloseNow() }() // closed by the server at cleanup; a second close errors
+	}
+	eventually(t, 2*time.Second, func() bool { return len(h.Runners()) == 4 })
+	got := map[string]string{}
+	for _, st := range h.Runners() {
+		got[st.RunnerID] = st.Shell
+	}
+	assert.Equal(t, map[string]string{"r-off": ShellOff, "r-on": ShellOn, "r-old": "", "r-junk": ""}, got)
+}
+
 func TestHandler_dispatchFrame_JoinNetworksResultDoesNotError(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
 	err := h.dispatchFrame(context.Background(), newTestConn(), Frame{

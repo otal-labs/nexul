@@ -72,6 +72,8 @@ type runnerResult struct {
 	Connected  bool       `json:"connected"`
 	LastSeen   time.Time  `json:"last_seen"`
 	RunningJob *jobResult `json:"running_job"`
+	// Shell is "off" when the runner's own switch refuses commands whatever the machine's says; "on", or absent offline.
+	Shell string `json:"shell,omitempty"`
 	// Managers is each secrets manager the runner can name, with its state ("ready", "token rejected" or "unreachable").
 	Managers []ManagerState `json:"managers"`
 }
@@ -222,7 +224,7 @@ func groupAutomationsHosts(machines []machineResult, hosts []AutomationsHost) ([
 }
 
 func toRunnerResult(r RunnerView) runnerResult {
-	out := runnerResult{ID: r.ID, Name: r.Name, Version: r.Version, Connected: r.Connected, LastSeen: r.LastSeen, Managers: r.Managers}
+	out := runnerResult{ID: r.ID, Name: r.Name, Version: r.Version, Connected: r.Connected, LastSeen: r.LastSeen, Shell: r.Shell, Managers: r.Managers}
 	if out.Managers == nil {
 		out.Managers = []ManagerState{}
 	}

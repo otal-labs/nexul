@@ -84,6 +84,12 @@ func TestClient_wsURL(t *testing.T) {
 	assert.Empty(t, q.Get("version"), "no version configured means no query param")
 	assert.Equal(t, runtime.GOOS, q.Get("os"))
 	assert.Equal(t, runtime.GOARCH, q.Get("arch"))
+	assert.Equal(t, ShellOff, q.Get("shell"))
+
+	c.cfg.ShellEnabled = true
+	u, err = url.Parse(c.wsURL())
+	require.NoError(t, err)
+	assert.Equal(t, ShellOn, u.Query().Get("shell"))
 }
 
 func TestClient_wsURL_Version(t *testing.T) {
