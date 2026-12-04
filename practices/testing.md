@@ -253,7 +253,7 @@ bug: reproduce it before deciding anything.
 These are scored like any other test, but never deleted without the owner
 agreeing in the pull request:
 
-- every guard in the table under "What enforces the rules" in `AGENTS.md`;
+- every guard in the table under "What enforces the rules" at the end of this file;
 - `internal/auth`, `internal/platform/permissions`, and the audit
   classification in `server/cmd/audit_integration_test.go`;
 - `internal/platform/storage` and its migrations;
@@ -277,3 +277,47 @@ agreeing in the pull request:
 - End-to-end specs stay few: the pull request that keeps a spec in
   `web/e2e/specs/` gives the critical path it guards in one line. A deleted
   unit test is never replaced by an end-to-end one.
+
+## What enforces the rules
+
+A rule a linter can check is checked by a linter, because prose rules get
+skipped and lint errors do not.
+
+| Rule | Gate |
+|---|---|
+| Early return after a return, no `else if` chains, no `fmt.Print` outside `cmd/` (Go) | `revive` (`indent-error-flow`, `superfluous-else`, `early-return`), `gocritic` (`ifElseChain`, `elseif`) and `forbidigo` in `.golangci.yml`; an `else` after a branch that does not return is not caught, so review it |
+| No `else` and no `console.log` in TypeScript | `no-restricted-syntax` (`IfStatement[alternate]`) and `no-console` (`warn` and `error` allowed; tests exempt) in `web/eslint.config.js` (covers `client-core/`) and `native/eslint.config.js` |
+| Go static analysis, formatting, imports, complexity | `golangci-lint` with `.golangci.yml`, in CI and `make lint` |
+| Known-vulnerable Go dependencies | `govulncheck`, in CI and `make vuln` |
+| Go coverage floor | `make coverage`, in CI and locally |
+| Generated SQL code matches the queries | `sqlc vet` and `sqlc diff`, in CI and `make sqlc-check` |
+| Web lint, types, tests, coverage | `bun run lint`, `typecheck`, `test` in `web/`, in CI |
+| Native lint, types, tests | `bun run lint`, `typecheck`, `test` in `native/`, in CI |
+| SDK and automations host types and tests | `bun run typecheck` and `bun run test` in each package, in CI |
+| Desktop types, tests, build | the desktop CI job |
+| Every pushed topic has an audience rule, and the topics the server pushes match the ones the web followers follow | `make live-topics`, `TestLiveRules_BridgedTopicsArePublished`, `TestLiveTopicsFile_MatchesTheRules` and `web/src/hooks/liveTopics.test.tsx` |
+| The clients' typed permission list matches the server's catalog | `make permission-catalog` and `TestPermissionActionsFile_MatchesTheCatalog` in `internal/platform/permissions` |
+| Every writing route names the permission it checks, and every web and phone write declares one the route accepts | `make permission-catalog`, `TestRoutePermissions_NameEveryWritingRouteAndOnlyCatalogActions` and `TestRoutePermissionsFile_MatchesTheRoutes` in `server/cmd`, and `client-core/routePermissions.test.ts` |
+| Event schemas match the payload types and the published contract only grows | `make event-schemas`, `TestSchemas_MatchThePublishedContract` in `internal/eventcatalog/contract_test.go` |
+| HTTP bodies through `jsonx` match the encoder it replaced | `server/cmd/json_parity_test.go` |
+| An event payload's empty list is `[]`, never `null` | the contract test above, and `TestInsertOutboxRow_WritesAnEmptyListAsAnArray` |
+| A memoised access check answers what an unmemoised one does, and a commit clears it | `TestIntegration_PermissionSuitesAnswerTheSameWithAMemo` and `TestIntegration_LiveAudienceMemo_FollowsEveryChange` in `server/cmd/access_memo_test.go` |
+| A list path's access reads stay the same at any length | the `TestStatements_*` guards in `server/cmd/access_memo_test.go` |
+| A background loop wakes on a write to every table its pass reads, and on no other | `TestLoopWrites_CoverEveryTableTheLoopsPassReads` and `TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo` in `internal/platform/storage` |
+| A paged list tool shows each viewer what the row-by-row check showed, and reads about one page of rows | `TestListTools_ShowWhatTheRowByRowCheckShowed` and the `TestRows_*` guards in `server/cmd/list_paging_test.go` |
+| Every non-GET route writes an audit row unless it is listed as read-only | `TestAudited_EveryRouteOfTheRouter_IsClassifiedByMethod` in `server/cmd/audit_integration_test.go` |
+| A tool whose result has a field named like a token, secret, link or code is marked `MintsCredential`, so a sign-in grant cannot call it | `TestToolResults_CredentialsComeOnlyFromToolsMarkedMintsCredential` in `internal/mcp/credential_guard_test.go` |
+| No goroutine outlives a package's tests | `goleak.VerifyTestMain` in each goroutine-owning package's `main_test.go` |
+| The web shell loads no page, editor, canvas, voice or shader | `web/src/pageChunks.test.tsx` |
+| A gated page's chunk loads only for a viewer who may open it | the gated page chunks cases in `web/src/RouterPermissions.test.tsx` |
+| Requests one live frame or one phone session sends | `web/src/hooks/liveRequests.test.tsx`, `native/src/hooks/requestCounts.test.tsx` |
+| `client-core/` lint, tests and coverage | the web job: `bun run lint` covers the folder, and vitest runs its tests and counts its code toward the 80% gate; each app's typecheck compiles what it imports |
+| A phone query cached until pushed names a topic, and its topics and payload fields exist in the catalog | `bun run typecheck` in `native/`, through the `@ts-expect-error` cases in `native/src/lib/liveQuery.test.ts` |
+| A catalog topic reaches exactly the phone queries that declare it | the per-topic table test in `native/src/hooks/useLiveEvents.test.tsx` |
+| Phone icons import by path; the SDK's event types import as types only | `no-restricted-imports` in `native/eslint.config.js` |
+| Web text sizes come from the type scale, no component writes its own focus ring, and no `Button` takes a `disabled:opacity-` class | `no-restricted-syntax` in `web/eslint.config.js` |
+| Phone text sizes come from the type scale, and no `Button` takes an `opacity-` class | `no-restricted-syntax` in `native/eslint.config.js` |
+| Dependency freshness | Dependabot, weekly, grouped per directory |
+| Domains import no other domain beyond the listed edges | `TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges` in `internal/platform/boundaries` |
+| A list tool input named like a row field filters on that field | `TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField` in `server/cmd/list_paging_test.go` |
+| No barrel re-exports in TypeScript | `no-restricted-syntax` (`ExportAllDeclaration`) in `web/eslint.config.js` and `native/eslint.config.js` |

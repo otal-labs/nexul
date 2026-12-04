@@ -1,4 +1,4 @@
-// Structured logs only (AGENTS.md hard rule 8): one JSON line per event on
+// Structured logs only (hard rule 8 in practices/README.md): one JSON line per event on
 // stdout, no console.log in the rest of the codebase.
 export type Level = "info" | "warn" | "error";
 

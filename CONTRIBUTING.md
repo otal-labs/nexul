@@ -32,7 +32,7 @@ file for your language before writing code; the
 [coding standards](https://nexul.io/docs/contributing/coding-standards/) page
 is a digest of them.
 
-- Read `AGENTS.md` and `CONTEXT.md` first. `CONTEXT.md` is the vocabulary, and
+- Read `practices/README.md` and `CONTEXT.md` first. `CONTEXT.md` is the vocabulary, and
   it wins any naming argument.
 - Durable decisions get an ADR in `docs/adr/`. Open work lives in `.scratch/`.
 - Go changes keep `make coverage` green. Web changes pass

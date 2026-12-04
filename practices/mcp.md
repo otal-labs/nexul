@@ -2,7 +2,7 @@
 
 The binding standard for the MCP server: the adapter in `internal/mcp/`, the
 tool contract in `internal/platform/mcptool/`, and every domain's `mcp.go`.
-`AGENTS.md` routes MCP work here; read it before the first edit. Each rule
+Read it before the first MCP edit. Each rule
 carries the failure it prevents, so it extends to cases this file does not
 list.
 
@@ -182,7 +182,7 @@ decide whether an agent picks the right tool.
 - **Every capability stays reachable.** Parity with the web app (ADR 0019)
   means every capability the UI offers is reachable through some tool, not
   that each one has a dedicated tool. Adding a UI capability without a way
-  to reach it over MCP is half shipped (`AGENTS.md`, Hit every surface).
+  to reach it over MCP is half shipped (`practices/README.md`, Hit every surface).
 
 ---
 

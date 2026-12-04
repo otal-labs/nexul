@@ -1,7 +1,7 @@
 # Go practices (Nexul)
 
-The binding Go standard for this repository. `AGENTS.md` routes every Go
-task here; read it before the first edit. Each rule carries the failure it
+The binding Go standard for this repository. Every Go
+task starts here; read it before the first edit. Each rule carries the failure it
 prevents, so it can be extended to cases this file does not list.
 
 ---
@@ -420,7 +420,7 @@ blank imports except for driver registration (`_ "modernc.org/sqlite"`).
 
 - Exported symbols get a doc comment starting with the symbol name. One
   line.
-- Everything else follows `AGENTS.md` hard rule 9. A TODO names its
+- Everything else follows the hard rule 9 in `practices/README.md`. A TODO names its
   tracking issue: `// TODO(#42): ...`.
 
 ---

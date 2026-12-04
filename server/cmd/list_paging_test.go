@@ -666,3 +666,55 @@ func ticketIDs(ts []*tickets.Ticket) []string {
 	}
 	return out
 }
+
+// An input named like a field the fixture's rows carry reads as a filter on that field, so an agent sends the field's value.
+// These are the overlaps that do filter on their field; a new one means picking a name the rows don't use, or adding
+// it here once it filters on that field (ticket_list's next_move was nearly waiting_on, the rows' blocker keys).
+var inputsThatFilterOnTheirField = map[string][]string{
+	"ticket_list":       {"project_id", "status_id"},
+	"doc_list":          {"folder_id", "project_id"},
+	"deploy_list":       {"id", "stack_id", "status"},
+	"stack_list":        {"project_id"},
+	"notification_list": {"workspace_id"},
+	"machine_list":      {"id"},
+	"meeting_list":      {"workspace_id"},
+}
+
+func TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField(t *testing.T) {
+	t.Parallel()
+	f := listParityFixture(t)
+	s := f.svc
+	runners := runner.NewService(f.store.Runners, fakeUpgradeDispatch{}).WithMachines(f.store.Machines).WithGate(s.accessSvc)
+	cases := []struct {
+		tool mcptool.Tool
+		args string
+	}{
+		{tool(t, composite.TicketTools(s.ticketsSvc, s.workspaceSvc, s.reviewSvc), "ticket_list"), `{}`},
+		{tool(t, docs.MCPTools(s.docsSvc), "doc_list"), `{}`},
+		{tool(t, deploy.MCPTools(s.deploySvc), "deploy_list"), `{}`},
+		{tool(t, deploy.MCPTools(s.deploySvc), "stack_list"), `{}`},
+		{tool(t, workspace.NotificationMCPTools(s.notifSvc), "notification_list"), `{}`},
+		{tool(t, runner.MCPTools(runners), "machine_list"), `{}`},
+		{tool(t, calendar.MCPTools(s.calendarSvc), "meeting_list"), `{"workspace_id":"` + wsDefault + `"}`},
+	}
+	for _, c := range cases {
+		_, page := callPage(t, s.accessSvc, c.tool, uOwner, c.args)
+		require.NotEmpty(t, page.Items, "%s needs a row in the fixture to read its fields", c.tool.Name)
+		fields := map[string]bool{}
+		for _, item := range page.Items {
+			var row map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(item, &row))
+			for k := range row {
+				fields[k] = true
+			}
+		}
+		var overlap []string
+		for name := range c.tool.InputSchema.Properties {
+			if fields[name] {
+				overlap = append(overlap, name)
+			}
+		}
+		slices.Sort(overlap)
+		assert.ElementsMatch(t, inputsThatFilterOnTheirField[c.tool.Name], overlap, "%s: inputs named like a row field", c.tool.Name)
+	}
+}
