@@ -334,7 +334,7 @@ Curves, the same numbers on every surface:
 | `--ease-standard` | `cubic-bezier(0.25, 0.1, 0.25, 1)` | state changes: hover, colour, a status |
 | `--ease-spring` | a bounce-free spring written as a `linear()` curve, paired with 200ms | anything that slides from one place to another |
 | `--ease-spring-pop` | the one small-bounce spring (0.2), written as `linear()`, paired with 350ms | a mark that pops in: the checkbox mark, the check of a copy, a save or a picked tile, a finished deploy step |
-| `--ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` | sheets, 300ms in |
+| `--ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` | the website's menu sheet, 300ms in |
 
 Never `ease-in`, never from `scale(0)`. The web app keeps them in
 `web/src/index.css` and, for JavaScript motion, `web/src/lib/motion.ts`; the
@@ -961,10 +961,9 @@ above) that stays in view. A dialog that stacks its fields without a body
 scrolls as one with the footer pinned. A form dialog wider than its fields
 (New automation's scope rows) takes 36rem rather than truncating them.
 
-Sheet. A solid panel (`glass-menu`, the menus' surface) floating 8px from its
-edge at 12px: a sheet holds dense content (a run's log, a form) over the page,
-and a frosted one let the page read through its empty lower half. Its header is the grip, and dragging it toward the edge moves
-the sheet 1:1 with the scrim fading in step (Motion baseline).
+No side sheets. Dense content over the page (a run's log, a meeting, a
+machine's commands) opens in a dialog, sized to what it holds, never in a panel
+pinned to the screen's edge.
 
 Tooltip. A small `glass-menu` label (`text-xs`, `px-2 py-1`, 6px) for an
 icon-only control; the first waits 500ms, the next shows at once
@@ -1007,11 +1006,11 @@ past midnight; a due ticket's icon and "Due"), the title capped at 40rem with a
 due ticket's key after it in mono, and from 1100px of grid the meeting's place
 and how many are coming, muted, at the right; an empty day says "Nothing
 scheduled". A cancelled meeting is muted, its title struck through, and opens
-like any other. A meeting opens in the right sheet, its address
+like any other. A meeting opens in a dialog at 28rem, its address
 `?meeting=<id>&slot=<occurrence>` so a notice can link to it: title and time in
 the header, facts, the people grouped Coming, Declined and No reply, the notes
 held to eight lines behind Show all, and what the viewer can do at the foot
-(Cancel meeting, never a bare Cancel beside the sheet's close). The grid stands
+(Cancel meeting, never a bare Cancel beside the dialog's close). The grid stands
 while the next period loads, so stepping never swaps it for a spinner. New
 meeting and Edit are one form dialog at 36rem.
 
@@ -1160,7 +1159,7 @@ inherently positive or negative (health counts). Only a page with a fleet or
 health rollup worth reading at a glance gets one; a page with nothing to
 summarise does not invent one.
 
-Runners. The header's meta line is the fleet's health, each clause led by its mark and set in the UI sans with tabular figures: `● 6 of 11 online`, `● 4 busy` (the one `status-pulse`), `○ 5 offline`, a dashed ring and `1 unused code`, a muted dot and `4 waiting`; a clause whose count is zero is left out. While a job waits, a Waiting for a runner list sits under the header: one 40px row per job on the runner list's tracks: its queue place in mono and the job where a runner's name sits, the kind where its version trails, and where it says what it is doing, why it waits in plain words (`no runner online`, `all runners busy`, `next in line`) on its machine in mono, then how long it has waited and, where the cell is 22rem wide, who started it, wrapping rather than cut; three rows below 44rem and five from there, then Show N more. Then every machine is one list with no column head (a mono version and a state in words name themselves), per machine a band of `well-shade` over `card`, pinned to the top while its rows scroll (a muted server mark where a runner row has its dot, so the dots on the page are runners alone and agree with the header's count, in `warning` while only some runners are connected; a server-off mark on the No machine band; the name in 14px semibold, never cut; the state in muted words, "online", "4 of 6 online · 1 unused code", "offline · seen 3d ago"; a mono facts line with the hostname and the editable stack root; trailing, a chevron that folds the machine to its band and then shows how many rows it hides (a machine whose runners are all offline starts folded), who the machine's rules reach in words as a muted ghost button for whoever manages it, and the `⋯` with Add runner… (left out while the machine has no rows, whose empty row offers it, so the page's primary Add runner is the one button by that name), Import, Commands… for a holder of Run commands, Permissions… and Delete). Commands… opens a right sheet titled "Commands on <machine>": the machine's switch, Run commands from Nexul, over one muted line naming `--allow-shell` in mono; while it is on, a command field in mono (behind a runner select in mono when the machine has several) with an outline Run; then the newest ten commands as the computer row's command rows, each naming its runner in mono and who ran it, opening its output in the log sheet over it. Under each band its runners as one-line 40px rows on tracks the whole list shares, stepped in so each name sits under the band's name: the mono name, cut by measured width so the ellipsis touches the last dash segments (10 characters at most), the whole name in a tooltip; what it is doing, set right against the version so a short `idle` and the version read as one group (a pulsing 8px `info` dot before the job in the UI sans cut on whole words, then muted how long it has run and, where the cell is 22rem wide, who started it, a `success` dot and `idle`, or a hollow ring and `offline · seen 6h ago`, worded as the band words it and the only place a runner's last seen shows; the row's one dot always sits beside the word it answers); the version in mono, starting 16px after what it is doing, in a fixed column before the `⋯`, with a muted `↑` and the release it moves to in the tooltip when it is behind; a `⋯` with Remove runner. A code made for the machine and not used yet is a row there too, a dashed hollow dot and `unused code · until 11:47`, Revoke in its `⋯`; runners and codes no machine holds come last, under a No machine band two lines tall like the others. A status phrase is set in one face, its figures tabular; mono is kept for values that stand alone (names, versions, queue places, paths). Every row sets its texts on one baseline and its dots on the text's cap height. `FleetFeed`, `MachineBand` and `FleetRunnerRow` in `web/src/components/runner/` are the
+Runners. The header's meta line is the fleet's health, each clause led by its mark and set in the UI sans with tabular figures: `● 6 of 11 online`, `● 4 busy` (the one `status-pulse`), `○ 5 offline`, a dashed ring and `1 unused code`, a muted dot and `4 waiting`; a clause whose count is zero is left out. While a job waits, a Waiting for a runner list sits under the header: one 40px row per job on the runner list's tracks: its queue place in mono and the job where a runner's name sits, the kind where its version trails, and where it says what it is doing, why it waits in plain words (`no runner online`, `all runners busy`, `next in line`) on its machine in mono, then how long it has waited and, where the cell is 22rem wide, who started it, wrapping rather than cut; three rows below 44rem and five from there, then Show N more. Then every machine is one list with no column head (a mono version and a state in words name themselves), per machine a band of `well-shade` over `card`, pinned to the top while its rows scroll (a muted server mark where a runner row has its dot, so the dots on the page are runners alone and agree with the header's count, in `warning` while only some runners are connected; a server-off mark on the No machine band; the name in 14px semibold, never cut; the state in muted words, "online", "4 of 6 online · 1 unused code", "offline · seen 3d ago"; a mono facts line with the hostname and the editable stack root; trailing, a chevron that folds the machine to its band and then shows how many rows it hides (a machine whose runners are all offline starts folded), who the machine's rules reach in words as a muted ghost button for whoever manages it, and the `⋯` with Add runner… (left out while the machine has no rows, whose empty row offers it, so the page's primary Add runner is the one button by that name), Import, Commands… for a holder of Run commands, Permissions… and Delete). Commands… opens a dialog titled "Commands on <machine>": the machine's switch, Run commands from Nexul, over one muted line naming `--allow-shell` in mono; while it is on, a command field in mono (behind a runner select in mono when the machine has several) with an outline Run; then the newest ten commands as the computer row's command rows, each naming its runner in mono and who ran it, opening its output in the log dialog over it. Under each band its runners as one-line 40px rows on tracks the whole list shares, stepped in so each name sits under the band's name: the mono name, cut by measured width so the ellipsis touches the last dash segments (10 characters at most), the whole name in a tooltip; what it is doing, set right against the version so a short `idle` and the version read as one group (a pulsing 8px `info` dot before the job in the UI sans cut on whole words, then muted how long it has run and, where the cell is 22rem wide, who started it, a `success` dot and `idle`, or a hollow ring and `offline · seen 6h ago`, worded as the band words it and the only place a runner's last seen shows; the row's one dot always sits beside the word it answers); the version in mono, starting 16px after what it is doing, in a fixed column before the `⋯`, with a muted `↑` and the release it moves to in the tooltip when it is behind; a `⋯` with Remove runner. A code made for the machine and not used yet is a row there too, a dashed hollow dot and `unused code · until 11:47`, Revoke in its `⋯`; runners and codes no machine holds come last, under a No machine band two lines tall like the others. A status phrase is set in one face, its figures tabular; mono is kept for values that stand alone (names, versions, queue places, paths). Every row sets its texts on one baseline and its dots on the text's cap height. `FleetFeed`, `MachineBand` and `FleetRunnerRow` in `web/src/components/runner/` are the
 reference.
 
 Wizard frame. Every wizard (Welcome, the project wizard and its import door,
@@ -2201,7 +2200,8 @@ The web app's pattern decisions, each with what it was picked over.
 | The Agent page is a tab per play type over one tree, rows unfolding in place, and no list pane (2026-11-27) | The owner picked it from prototypes. One left list mixed four play groups, the computers, the ones shared with you and the projects, so a play and an auto play were two clicks and a page apart and nothing said where a run would land; a tab per type with each play's auto plays beneath it shows the whole of what starts by itself at once, the pills name the computers, and an unfolding row keeps the list in view while it is edited. Against a filter tab strip (All, Starts by itself, Only when pressed: a play is one of several, never one of them), a side sheet or dialog per auto play, and a separate play page |
 | Runners: what a runner is doing set right against its version; an unused code's line ends where the versions end (2026-11-26) | With doing left in a wide column a short `idle` and the version sat about 450px apart, each aligned to nothing, and a column head was already rejected; set against each other they read as one group at every width. |
 | Runners: a runner's dot moved from before its name to beside its state word, and a code's dashed dot with it (2026-11-26) | A green dot before the name answered "connected" while the word at the row's end said `idle`, so one row spoke two state grammars beside the band's one dot-and-word; with the dot beside its word every state on the page reads as a dot and the word it means, and a busy runner no longer shows two dots |
-| A machine's commands are Commands… in its band's `⋯`, opening a right sheet (2026-11-25) | A root shell on a server is rare and held by few; a band button for it would sit on every machine for everyone who sees one. Against a section folded under the band: it pushed the runner rows down the page and the band is pinned while they scroll. The sheet reuses the computer row's command rows and log sheet, so a command reads the same wherever it ran |
+| A machine's commands are Commands… in its band's `⋯`, opening a dialog (2026-11-25) | A root shell on a server is rare and held by few; a band button for it would sit on every machine for everyone who sees one. Against a section folded under the band: it pushed the runner rows down the page and the band is pinned while they scroll. The dialog reuses the computer row's command rows and log dialog, so a command reads the same wherever it ran |
+| No side sheets in the web app: a run's log, a meeting, a machine's commands and a container's logs open in a dialog (2026-12-04) | The owner ruled side sheets out. A panel pinned to the right edge ran the full screen height for a few rows, left most of it empty, and was a second overlay shape beside the dialog that every other record already used. Against keeping the sheet for logs alone: a log dialog at 64rem already reads a command's output |
 | Topology in lanes, read at a legible zoom (2026-10-29) | The fitted canvas sat near 0.5, where the mono route rows rendered at 6 to 8px, and its automatic layout scattered the hostnames, gateways and services so the left-to-right sentence only held inside each gateway card; at its worst the fit still cut hostnames and drawn nodes off both sides. Fixed lanes, pills level with their rows and a 0.8 floor keep the sentence whole. Against a docked route index listing every hostname (hostnames shown twice, which the hub rows were chosen to avoid) and against anchoring the camera on one lane (the whole sentence fits at 1440). The gateway, service, pill, drawn-node and frame shapes were picked from screenshot variants |
 | Topology at a narrow pane: the floor holds, the camera follows the lanes in view (2026-11-26) | At 768 all three lanes need about 0.6 (a 1,050px drawing in a 680px pane), where the 12px route rows render near 7px, the size the lanes decision rejected; so Services stays a pan away, and the camera and header row top-align to the lanes shown instead of the tallest lane, which had left a 300px empty band above the gateway. Pills left-aligned and boxes snapped to one lane edge, because right-aligned pills and boxes 24px apart read as ragged columns |
 | Topology service cards: the name on its own line, status and strategy under it, the machine under a rule (2026-10-29) | Replaced the icon tile with the status trailing the name, which squeezed long names at a fixed lane width; the tile stays on the gateway card, the one card whose icon says something |
@@ -2285,8 +2285,7 @@ writing its own.
   and close in 120ms from 0.97 and 4px toward their trigger, from the
   trigger's corner; their opacity lands in 90ms, before the scale settles,
   so the sidebar text never reads through a switcher. A dialog rises 6px from 0.97 over 220ms and leaves in
-  150ms to 0.98; its scrim fades on the same clock. A sheet slides in 300ms
-  on `--ease-drawer` and out in 220ms, its scrim with it. A tooltip that
+  150ms to 0.98; its scrim fades on the same clock. A tooltip that
   waited fades in from 0.97 over 125ms; one shown at once beside another
   does not animate; it fades out in 100ms. Toasts keep the library's
   choreography at 250ms `--ease-out` (a stacked toast leaves in 200ms). A
@@ -2544,7 +2543,7 @@ twelve 67ms frames under 4x) and a crossfade through the same view transition
 changes took the instant swap from about ten frames over budget to one under
 a 4x throttle.
 
-Toasts, dialogs, sheets, popovers, menus: on the baseline's clocks, moving as
+Toasts, dialogs, popovers, menus: on the baseline's clocks, moving as
 Motion locks: overlays sets out; no overlay carries an unnamed transition
 list.
 
@@ -2574,11 +2573,6 @@ Menus: 0.97 and 4px toward the trigger, kept. Rejected: 0.9 from the trigger
 (read as a zoom on something opened tens of times a day), a clip reveal (a
 curtain with no origin point, and the clip cut the shadow) and a spring
 (half transparent at 50ms).
-
-Sheet: `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`) at 300ms in, 220ms
-out. Rejected: `--ease-out` at 260ms (arrived before it read as a slide) and
-the bounce-free spring at 320ms (slow first 50ms). Tuning: 400, 340 and 300ms
-on the drawer curve; 300 front-loads as much and settles sooner.
 
 Toasts: unchanged at 250ms `--ease-out`. Rejected: the library's 400ms
 `ease` (a stack shuffle that lingered) and the drawer curve at 350ms (slower

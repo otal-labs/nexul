@@ -11,10 +11,10 @@ import type { LiveFollower } from "@/lib/live";
 
 export const getMachineCommandsKey = "getMachineCommands";
 
-// The newest commands the sheet shows; machine_list with commands reads the rest of the record.
+// The newest commands the dialog shows; machine_list with commands reads the rest of the record.
 const COMMANDS_SHOWN = 10;
 
-// Read when the sheet opens; each command's start and end arrive as runner.shell_job_changed.
+// Read when the dialog opens; each command's start and end arrive as runner.shell_job_changed.
 export const useFetchMachineCommands = (machineId: string, enabled: boolean) =>
   useQuery({
     queryKey: [getMachineCommandsKey, machineId],

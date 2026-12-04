@@ -87,7 +87,7 @@ export const automationLogLine = (raw: string): AutomationLogLine => {
   };
 };
 
-// What a run reported last, for its row: the final log line's message and its short scalar fields, ids left to the run sheet.
+// What a run reported last, for its row: the final log line's message and its short scalar fields, ids left to the run dialog.
 export const automationRunSummary = (logs: string): { message: string; fields: string } | null => {
   const last = logs.trimEnd().split("\n").at(-1);
   if (!last) return null;

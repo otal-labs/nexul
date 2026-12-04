@@ -1,7 +1,7 @@
 import { CalendarMonth } from "@/components/calendar/CalendarMonth";
 import { CalendarToolbar } from "@/components/calendar/CalendarToolbar";
 import { CalendarWeek } from "@/components/calendar/CalendarWeek";
-import { MeetingSheet } from "@/components/calendar/MeetingSheet";
+import { MeetingDialog } from "@/components/calendar/MeetingDialog";
 import { NewMeetingButton } from "@/components/calendar/NewMeetingButton";
 import { Container } from "@/components/Container";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -20,7 +20,7 @@ export const CalendarPage = () => {
       {error && <ErrorDisplay error={error} title="Couldn't load the calendar." />}
       {view === "month" && <CalendarMonth days={days} byDay={byDay} />}
       {view === "week" && <CalendarWeek days={days} byDay={byDay} />}
-      <MeetingSheet />
+      <MeetingDialog />
     </Container>
   );
 };
