@@ -196,16 +196,14 @@ func (s *Service) SetShellEnabled(ctx context.Context, userID, computerID string
 	c.ShellEnabled = enabled
 	c.BearerToken = ""
 	if !enabled {
-		s.cancelComputerJobs(ctx, c.ID, "", "commands from Nexul were turned off for this computer")
+		s.cancelComputerJobs(ctx, c.ID, "commands from Nexul were turned off for this computer")
 	}
 	return c, nil
 }
 
-// cancelComputerJobs stops every live job and terminal on computerID, or only requesterID's when it is set, saying why.
-func (s *Service) cancelComputerJobs(ctx context.Context, computerID, requesterID, why string) {
-	match := func(job shelljob.Job) bool {
-		return job.ComputerID == computerID && (requesterID == "" || job.RequesterID == requesterID)
-	}
+// cancelComputerJobs stops every live job and terminal on computerID, saying why.
+func (s *Service) cancelComputerJobs(ctx context.Context, computerID, why string) {
+	match := func(job shelljob.Job) bool { return job.ComputerID == computerID }
 	s.shellQueue.CancelWhere(ctx, match, why)
 	s.terminals.CancelWhere(match, why)
 }
@@ -232,7 +230,9 @@ func (s *Service) HandleComputerGrantChanged(ctx context.Context, ev eventbus.Ev
 	if slices.Contains(p.Permissions, string(permissions.ComputersCommands)) {
 		return nil
 	}
-	// The event can arrive after a newer rule gave Run commands back, so the rule as it stands decides.
+	// A late event obeys the rule as read now, and only for jobs from before that read, which a newer rule may allow.
+	theirs := func(job shelljob.Job) bool { return job.ComputerID == p.ComputerID && job.RequesterID == p.UserID }
+	jobs, terminals := s.shellQueue.Matching(theirs), s.terminals.Matching(theirs)
 	_, err := s.computerWith(ctx, p.UserID, p.ComputerID, permissions.ComputersCommands)
 	if err == nil {
 		return nil
@@ -240,7 +240,12 @@ func (s *Service) HandleComputerGrantChanged(ctx context.Context, ev eventbus.Ev
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		return apperrs.Retryable(err)
 	}
-	s.cancelComputerJobs(ctx, p.ComputerID, p.UserID, "access revoked")
+	for _, id := range jobs {
+		s.shellQueue.Cancel(ctx, id, "access revoked")
+	}
+	for _, id := range terminals {
+		s.terminals.Cancel(id, "access revoked")
+	}
 	return nil
 }
 

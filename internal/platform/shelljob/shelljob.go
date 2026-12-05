@@ -452,9 +452,10 @@ func (q *Queue) stop(ctx context.Context, l *live) {
 	}
 }
 
-// CancelWhere cancels every live job match picks, saying why.
-func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why string) {
+// Matching lists the live jobs match picks, each runner's oldest first.
+func (q *Queue) Matching(match func(Job) bool) []string {
 	q.mu.Lock()
+	defer q.mu.Unlock()
 	var ids []string
 	for _, order := range q.order {
 		for _, id := range order {
@@ -463,8 +464,12 @@ func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why strin
 			}
 		}
 	}
-	q.mu.Unlock()
-	for _, id := range ids {
+	return ids
+}
+
+// CancelWhere cancels every live job match picks, saying why.
+func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why string) {
+	for _, id := range q.Matching(match) {
 		q.Cancel(ctx, id, why)
 	}
 }

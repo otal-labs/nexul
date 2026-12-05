@@ -219,6 +219,37 @@ func TestHandleComputerGrantChanged_StopsOnlyWhatTheRuleAsItStandsNoLongerAllows
 	assert.Equal(t, "access revoked", repo.shellJob(job.ID).Error)
 }
 
+// gateFunc answers who holds what on a computer with a function, for a rule that changes mid-call.
+type gateFunc func(ctx context.Context, userID string) (string, permissions.Set, error)
+
+func (g gateFunc) ComputerPermissions(ctx context.Context, userID, _ string) (string, permissions.Set, error) {
+	return g(ctx, userID)
+}
+
+func TestHandleComputerGrantChanged_LeavesWhatANewerRuleStartedWhileItRead(t *testing.T) {
+	s, repo, shells := newShellService(t)
+	var newer *shelljob.Job
+	read := false
+	s.computerAccess = gateFunc(func(ctx context.Context, _ string) (string, permissions.Set, error) {
+		if read {
+			return "alice", permissions.SetOf(permissions.ComputersSee, permissions.ComputersCommands), nil
+		}
+		read = true
+		job, err := s.RunCommand(ctx, "dave", "c-laptop", shelljob.Input{Command: "sleep 9"})
+		require.NoError(t, err)
+		newer = job
+		return "alice", permissions.SetOf(permissions.ComputersSee), nil
+	})
+	noCommands, err := json.Marshal(map[string]any{"computer_id": "c-laptop", "user_id": "dave", "permissions": []string{"computers:see", "computers:run_agents"}})
+	require.NoError(t, err)
+
+	require.NoError(t, s.HandleComputerGrantChanged(t.Context(), eventbus.Event{Topic: "computer.grant_changed", Payload: noCommands}))
+
+	require.NotNil(t, newer)
+	assert.Equal(t, newer.ID, waitStarted(t, shells))
+	assert.Equal(t, shelljob.Running, repo.shellJob(newer.ID).Status, "dave started it under the newer rule")
+}
+
 func TestRunCommand_AComputerThatCannotRunItFailsTheJob(t *testing.T) {
 	s, repo, shells := newShellService(t)
 	shells.runErr = apperrs.ErrRetryable
