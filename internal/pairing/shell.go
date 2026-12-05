@@ -232,6 +232,14 @@ func (s *Service) HandleComputerGrantChanged(ctx context.Context, ev eventbus.Ev
 	if slices.Contains(p.Permissions, string(permissions.ComputersCommands)) {
 		return nil
 	}
+	// The event can arrive after a newer rule gave Run commands back, so the rule as it stands decides.
+	_, err := s.computerWith(ctx, p.UserID, p.ComputerID, permissions.ComputersCommands)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, apperrs.ErrNotFound) {
+		return apperrs.Retryable(err)
+	}
 	s.cancelComputerJobs(ctx, p.ComputerID, p.UserID, "access revoked")
 	return nil
 }

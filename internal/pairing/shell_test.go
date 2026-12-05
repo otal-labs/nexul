@@ -17,7 +17,9 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
@@ -192,6 +194,29 @@ func TestRunCommand_TheSwitchRefusesNewOnesAndStopsTheRest(t *testing.T) {
 	assert.Len(t, shells.cancelled, 4)
 	_, err = s.RunCommand(t.Context(), "alice", "c-laptop", shelljob.Input{Command: "ls"})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
+}
+
+func TestHandleComputerGrantChanged_StopsOnlyWhatTheRuleAsItStandsNoLongerAllows(t *testing.T) {
+	s, repo, shells := newShellService(t)
+	commands := permissions.SetOf(permissions.ComputersSee, permissions.ComputersCommands)
+	s.computerAccess = fakeGate{owner: "alice", held: map[string]permissions.Set{"dave": commands}}
+	job, err := s.RunCommand(t.Context(), "dave", "c-laptop", shelljob.Input{Command: "sleep 9"})
+	require.NoError(t, err)
+	waitStarted(t, shells)
+	noCommands, err := json.Marshal(map[string]any{"computer_id": "c-laptop", "user_id": "dave", "permissions": []string{"computers:see", "computers:run_agents"}})
+	require.NoError(t, err)
+	late := eventbus.Event{Topic: "computer.grant_changed", Payload: noCommands}
+
+	s.computerAccess = fakeGate{err: errors.New("database is busy")}
+	require.ErrorIs(t, s.HandleComputerGrantChanged(t.Context(), late), apperrs.ErrRetryable)
+	s.computerAccess = fakeGate{owner: "alice", held: map[string]permissions.Set{"dave": commands}}
+	require.NoError(t, s.HandleComputerGrantChanged(t.Context(), late))
+	assert.Equal(t, shelljob.Running, repo.shellJob(job.ID).Status, "a newer rule gave dave Run commands back")
+
+	s.computerAccess = fakeGate{owner: "alice", held: map[string]permissions.Set{"dave": permissions.SetOf(permissions.ComputersSee)}}
+	require.NoError(t, s.HandleComputerGrantChanged(t.Context(), late))
+	assert.Equal(t, shelljob.Cancelled, repo.shellJob(job.ID).Status)
+	assert.Equal(t, "access revoked", repo.shellJob(job.ID).Error)
 }
 
 func TestRunCommand_AComputerThatCannotRunItFailsTheJob(t *testing.T) {
