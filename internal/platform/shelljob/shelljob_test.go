@@ -64,7 +64,8 @@ func (f *fakeStore) job(id string) Job {
 	return f.jobs[id]
 }
 
-// fakeRunners keeps each started job's sink until the test ends it.
+// fakeRunners keeps each started job's sink until the test ends it; like a real runner, it answers a stop at once with
+// its own end unless quiet, and can only stop a job it was handed.
 type fakeRunners struct {
 	mu        sync.Mutex
 	sinks     map[string]Sink
@@ -72,9 +73,16 @@ type fakeRunners struct {
 	startErr  error
 	cancelErr error
 	refuse    map[string]End
+	stopped   []string
+	quiet     bool
+	// handing runs as a job is handed over, before the runner holds it.
+	handing func(Job)
 }
 
 func (f *fakeRunners) Start(_ context.Context, job Job, _ Run, sink Sink) error {
+	if f.handing != nil {
+		f.handing(job)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.startErr != nil {
@@ -86,7 +94,19 @@ func (f *fakeRunners) Start(_ context.Context, job Job, _ Run, sink Sink) error 
 }
 
 func (f *fakeRunners) Cancel(_ context.Context, jobID string) error {
-	return f.cancelErr
+	if f.cancelErr != nil {
+		return f.cancelErr
+	}
+	f.mu.Lock()
+	sink, ok := f.sinks[jobID]
+	if ok {
+		f.stopped = append(f.stopped, jobID)
+	}
+	f.mu.Unlock()
+	if ok && !f.quiet {
+		sink.Done(End{Status: Cancelled})
+	}
+	return nil
 }
 
 func (f *fakeRunners) StillAllowed(_ context.Context, job Job) (End, bool) {
@@ -278,6 +298,39 @@ func TestQueue_Cancel(t *testing.T) {
 		runners.sink(id).Done(End{Status: Succeeded})
 		q.Wait(t.Context(), id)
 	}
+}
+
+func TestQueue_AStoppedJobKeepsItsPlaceUntilItsRunnerAnswers(t *testing.T) {
+	q, store, runners := newTestQueue(t)
+	for _, id := range []string{"run-a", "run-b", "run-c", "run-d"} {
+		add(t, q, id, "r-1", "sleep")
+		waitStarted(t, runners)
+	}
+	add(t, q, "next", "r-1", "sleep")
+	runners.quiet = true
+
+	q.Cancel(t.Context(), "run-a", "access revoked")
+	q.mu.Lock()
+	claimed := q.jobs["next"].claimed
+	q.mu.Unlock()
+	assert.False(t, claimed, "the runner still runs four")
+	assert.Equal(t, Running, store.job("run-a").Status)
+
+	runners.sink("run-a").Done(End{Status: Cancelled})
+	assert.Equal(t, "next", waitStarted(t, runners))
+	assert.Equal(t, "access revoked", store.job("run-a").Error)
+	for _, id := range []string{"run-b", "run-c", "run-d", "next"} {
+		runners.sink(id).Done(End{Status: Succeeded})
+	}
+}
+
+func TestQueue_ACancelWhileTheRunnerIsHandedTheJobStillStopsIt(t *testing.T) {
+	q, store, runners := newTestQueue(t)
+	runners.handing = func(job Job) { q.Cancel(t.Context(), job.ID, "access revoked") }
+	job := add(t, q, "j", "r-1", "sleep")
+	q.Drain()
+	assert.Equal(t, []string{job.ID}, runners.stopped, "the runner is told to stop what it was just handed")
+	assert.Equal(t, "access revoked", store.job(job.ID).Error)
 }
 
 func TestQueue_AJobThatCannotStartEndsWithTheReason(t *testing.T) {

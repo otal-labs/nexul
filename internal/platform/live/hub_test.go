@@ -170,20 +170,30 @@ func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 
 	const frames = 400
 	received := make(chan struct{})
+	read := make(chan struct{})
+	got := 0
 	go func() {
 		defer close(received)
 		for range frames {
 			if _, _, err := reader.Read(ctx); err != nil {
 				return
 			}
+			got++
+			read <- struct{}{}
 		}
 	}()
 	payload := map[string]string{"text": strings.Repeat("x", 64<<10)}
 	published := make(chan struct{})
+	// Each frame waits for the reader, so only the socket that never reads can fall behind, however loaded the machine.
 	go func() {
 		defer close(published)
 		for range frames {
 			_ = hub.Publish(ctx, "chat.agent.stream", payload)
+			select {
+			case <-read:
+			case <-received:
+				return
+			}
 		}
 	}()
 
@@ -194,6 +204,7 @@ func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 			t.Fatal("the reader waited on the stalled socket")
 		}
 	}
+	assert.Equal(t, frames, got, "the reader got every frame")
 	// Publish drops a full client before it returns, so the last Publish returning is the signal that it is gone.
 	hub.mu.Lock()
 	defer hub.mu.Unlock()

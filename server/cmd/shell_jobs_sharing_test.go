@@ -77,38 +77,47 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 	c := sharedShellCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
 	require.Equal(t, http.StatusNoContent, code, body)
-	var ids []string
-	for range 5 {
-		rec := c.runCommand(t, c.dave, "sleep 60")
+	start := func(token string) string {
+		rec := c.runCommand(t, token, "sleep 60")
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		var job struct {
 			ID string `json:"id"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &job))
-		ids = append(ids, job.ID)
+		return job.ID
 	}
-	alice := c.runCommand(t, c.alice, "sleep 60")
-	require.Equal(t, http.StatusAccepted, alice.Code)
+	var ids []string
+	for range 5 {
+		ids = append(ids, start(c.dave))
+	}
+	alice := start(c.alice)
+	job := func(id string) (status, why string) {
+		rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/commands/"+id, c.alice, "")
+		var job struct {
+			Status string `json:"status"`
+			Error  string `json:"error"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &job)
+		return job.Status, job.Error
+	}
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"fallback"`)
 	require.Equal(t, http.StatusNoContent, code, body)
 
-	start := time.Now()
+	revoked := time.Now()
 	for _, id := range ids {
 		require.Eventually(t, func() bool {
-			rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/commands/"+id, c.alice, "")
-			var job struct {
-				Status string `json:"status"`
-				Error  string `json:"error"`
-			}
-			_ = json.Unmarshal(rec.Body.Bytes(), &job)
-			return job.Status == "cancelled" && job.Error == "access revoked"
+			status, why := job(id)
+			return status == "cancelled" && why == "access revoked"
 		}, 10*time.Second, 50*time.Millisecond, id)
 	}
-	assert.Less(t, time.Since(start), 10*time.Second, "no restart or cache wait")
+	assert.Less(t, time.Since(revoked), 10*time.Second, "no restart or cache wait")
 	assert.Equal(t, http.StatusNotFound, c.runCommand(t, c.dave, "id").Code, "the next start is refused")
-	rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers/"+c.laptop+"/commands", c.alice, "")
-	assert.Contains(t, rec.Body.String(), `"status":"running"`, "alice's own command keeps running")
+	// Alice's command waited behind dave's four, so it starts once the runner has stopped them.
+	assert.Eventually(t, func() bool {
+		status, _ := job(alice)
+		return status == "running"
+	}, 10*time.Second, 50*time.Millisecond, "alice's own command keeps running")
 }
 
 func TestGrantee_SeesNoFactsOrOtherPeoplesJobs(t *testing.T) {

@@ -288,6 +288,19 @@ func (t *Terminals) Live(jobID string) bool {
 	return t.open[jobID] != nil
 }
 
+// Matching lists the open terminals match picks that nobody has closed yet.
+func (t *Terminals) Matching(match func(Job) bool) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var ids []string
+	for _, term := range t.open {
+		if match(term.job) && term.why == "" {
+			ids = append(ids, term.job.ID)
+		}
+	}
+	return ids
+}
+
 // Cancel closes the terminal jobID, saying why, and returns once it is recorded; an unknown id is a no-op.
 func (t *Terminals) Cancel(jobID, why string) {
 	t.CancelWhere(func(j Job) bool { return j.ID == jobID }, why)

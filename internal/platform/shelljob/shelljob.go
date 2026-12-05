@@ -243,6 +243,9 @@ type live struct {
 	truncated bool
 	watchers  map[*feed]struct{}
 	ended     bool
+	// stopping is set once its runner was asked to stop it; why, when set, is the reason its cancelled end carries.
+	stopping bool
+	why      string
 }
 
 // startDue starts the queued jobs on key's runner that now fit in its AtOnce.
@@ -298,12 +301,18 @@ func (q *Queue) start(l *live) {
 		l.Done(End{Status: Failed, Error: q.cfg.StartError(err)})
 		return
 	}
-	timer := time.AfterFunc(run.Timeout+AnswerGrace, func() {
-		l.Done(End{Status: Failed, Error: q.cfg.Silent})
-	})
 	l.mu.Lock()
-	l.timer = timer
+	if !l.ended {
+		l.timer = time.AfterFunc(run.Timeout+AnswerGrace, func() {
+			l.Done(End{Status: Failed, Error: q.cfg.Silent})
+		})
+	}
+	stop := l.stopping
 	l.mu.Unlock()
+	// A stop asked for while the runner was being handed the job found nothing there to stop.
+	if stop {
+		q.stop(ctx, l)
+	}
 }
 
 // Output keeps the last MaxOutput bytes of what the job printed and passes the lines to its watchers.
@@ -336,6 +345,9 @@ func (l *live) Done(end End) {
 	l.ended = true
 	if l.timer != nil {
 		l.timer.Stop()
+	}
+	if end.Status == Cancelled && l.why != "" {
+		end.Error = l.why
 	}
 	job := l.job
 	job.Status, job.Error = end.Status, end.Error
@@ -414,7 +426,8 @@ func (q *Queue) Wait(ctx context.Context, jobID string) {
 	}
 }
 
-// Cancel ends a queued job here, or asks its runner to stop a running one; why, when set, replaces the runner's reason.
+// Cancel ends a queued job here, or asks its runner to stop a running one, which keeps its place until the runner
+// answers; why, when set, replaces the runner's reason.
 func (q *Queue) Cancel(ctx context.Context, jobID, why string) {
 	l := q.live(jobID)
 	if l == nil {
@@ -422,23 +435,27 @@ func (q *Queue) Cancel(ctx context.Context, jobID, why string) {
 	}
 	l.mu.Lock()
 	started := l.job.StartedAt != nil
+	if started {
+		l.stopping, l.why = true, cmp.Or(why, l.why)
+	}
 	l.mu.Unlock()
 	if !started {
 		l.Done(End{Status: Cancelled, Error: why})
 		return
 	}
-	if err := q.cfg.Runners.Cancel(ctx, jobID); err != nil {
-		l.Done(End{Status: Cancelled, Error: cmp.Or(why, "the stop could not reach the runner")})
-		return
-	}
-	if why != "" {
-		l.Done(End{Status: Cancelled, Error: why})
+	q.stop(ctx, l)
+}
+
+func (q *Queue) stop(ctx context.Context, l *live) {
+	if err := q.cfg.Runners.Cancel(ctx, l.asked.ID); err != nil {
+		l.Done(End{Status: Cancelled, Error: "the stop could not reach the runner"})
 	}
 }
 
-// CancelWhere cancels every live job match picks, saying why.
-func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why string) {
+// Matching lists the live jobs match picks, each runner's oldest first.
+func (q *Queue) Matching(match func(Job) bool) []string {
 	q.mu.Lock()
+	defer q.mu.Unlock()
 	var ids []string
 	for _, order := range q.order {
 		for _, id := range order {
@@ -447,8 +464,12 @@ func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why strin
 			}
 		}
 	}
-	q.mu.Unlock()
-	for _, id := range ids {
+	return ids
+}
+
+// CancelWhere cancels every live job match picks, saying why.
+func (q *Queue) CancelWhere(ctx context.Context, match func(Job) bool, why string) {
+	for _, id := range q.Matching(match) {
 		q.Cancel(ctx, id, why)
 	}
 }

@@ -253,8 +253,10 @@ func TestTerminalCancelWhere_ClosesOpenTerminals_SayingWhy(t *testing.T) {
 		f.open(t, "other", "c2")
 		viewer, done := f.attach("relayed", "alice")
 		synctest.Wait()
+		onC1 := func(j Job) bool { return j.ComputerID == "c1" }
+		assert.ElementsMatch(t, []string{"relayed", "waiting"}, f.t.Matching(onC1))
 
-		f.t.CancelWhere(func(j Job) bool { return j.ComputerID == "c1" }, "commands from Nexul were turned off")
+		f.t.CancelWhere(onC1, "commands from Nexul were turned off")
 		require.NoError(t, <-done)
 		assert.True(t, viewer.isClosed())
 		assert.True(t, f.runners["waiting"].isClosed())
