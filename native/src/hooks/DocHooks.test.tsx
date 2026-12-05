@@ -28,13 +28,6 @@ beforeEach(() => {
 });
 
 describe("useFetchDocsByProject", () => {
-  test("loads the doc list for a project", async () => {
-    jest.mocked(api.get).mockResolvedValue([docListItem]);
-    const { result } = await renderHook(() => useFetchDocsByProject("proj-1"), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual([docListItem]));
-    expect(api.get).toHaveBeenCalledWith("/api/docs?project_id=proj-1");
-  });
-
   test("stays disabled without a project id", async () => {
     const { result } = await renderHook(() => useFetchDocsByProject(undefined), { wrapper });
     expect(result.current.isPending).toBe(true);

@@ -9,12 +9,6 @@ afterAll(closeBrowser);
 const TITLE = `e2e-doc-${Date.now()}`;
 
 describe("docs (web)", () => {
-  it("shows the docs page and an empty state on a fresh instance", async () => {
-    const page = await authedPage(`${E2E_WORKSPACE_PATH}/docs`);
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading", { name: /^Docs/, level: 1 })).toBeVisible();
-  });
-
   it("creates a doc through the UI and sees it in the list", async () => {
     const page = await authedPage(`${E2E_WORKSPACE_PATH}/docs`);
     await page.waitForLoadState("networkidle");

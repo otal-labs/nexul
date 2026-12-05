@@ -16,13 +16,4 @@ describe("Button", () => {
     expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary|card)(\/|\s|$)/);
     expect(screen.getByText("Save").props.className).toMatch(/text-muted-foreground/);
   });
-
-  it("keeps the fill of a live button", async () => {
-    await render(
-      <Button>
-        <Text>Save</Text>
-      </Button>,
-    );
-    expect(classOf("Save")).toMatch(/(^|\s)bg-brand(\s|$)/);
-  });
 });

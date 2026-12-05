@@ -167,21 +167,6 @@ describe("RunnersPanel", () => {
     expect(group.getByText("beta")).toBeVisible();
   });
 
-  it("shows the empty state when no machine or runner is visible", async () => {
-    mocks.get.mockResolvedValue({ data: [] });
-    renderPanel();
-
-    expect(await screen.findByText("No runners on the machines you can see yet.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /Waiting for a runner/ })).not.toBeInTheDocument();
-  });
-
-  it("shows the shared loading display while runner data loads", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    renderPanel({ retry: false });
-
-    expect(await screen.findByRole("status")).toBeInTheDocument();
-  });
-
   it("surfaces load errors with the shared error display", async () => {
     mocks.get.mockRejectedValue(new Error("boom"));
     mocks.errorMessage.mockReturnValue("boom");

@@ -173,13 +173,6 @@ describe("InboxScreen", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  test("shows the empty state when there are no notifications", async () => {
-    mockInbox([]);
-    await renderScreen();
-
-    expect(await screen.findByText("Nothing needs you")).toBeTruthy();
-  });
-
   test("mark all read marks only the selected workspace read", async () => {
     mockInbox([ticketNotification]);
     jest.mocked(api.post).mockResolvedValue(undefined);

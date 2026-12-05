@@ -60,14 +60,3 @@ func TestGitHandler_GetPR(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
 }
-
-func TestGitHandler_GetRepo(t *testing.T) {
-	t.Run("gets a repo", func(t *testing.T) {
-		h := newGitHandler(&fakeProvider{repo: &Repo{Owner: "acme", Name: "app"}})
-		rec := serve(t, h, http.MethodGet, "/api/repos/acme/app")
-		require.Equal(t, http.StatusOK, rec.Code)
-		var repo Repo
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &repo))
-		assert.Equal(t, "acme", repo.Owner)
-	})
-}

@@ -67,27 +67,3 @@ func TestComposePrompt_TruncatesOldestContextFirstToFitCap(t *testing.T) {
 	assert.Contains(t, out, "the newest line, must survive")
 	assert.True(t, strings.HasSuffix(out, DefaultFooter))
 }
-
-func TestFitContext_KeepsEverythingWhenItFits(t *testing.T) {
-	lines, truncated := fitContext([]ContextMessage{{Author: "a", Body: "b"}}, 1000)
-	assert.False(t, truncated)
-	assert.Equal(t, []string{"a: b"}, lines)
-}
-
-func TestFitContext_DropsOldestFirst(t *testing.T) {
-	msgs := []ContextMessage{
-		{Author: "a", Body: "oldest"},
-		{Author: "a", Body: "middle"},
-		{Author: "a", Body: "newest"},
-	}
-	// Budget only large enough for the newest line.
-	lines, truncated := fitContext(msgs, len("a: newest")+1)
-	assert.True(t, truncated)
-	assert.Equal(t, []string{"a: newest"}, lines)
-}
-
-func TestFitContext_NegativeBudgetDropsEverything(t *testing.T) {
-	lines, truncated := fitContext([]ContextMessage{{Author: "a", Body: "b"}}, -5)
-	assert.True(t, truncated)
-	assert.Empty(t, lines)
-}

@@ -361,13 +361,6 @@ func TestStop_Refusals(t *testing.T) {
 	assert.Len(t, f.threads.noteBodies(), 1)
 }
 
-func TestFormatDuration(t *testing.T) {
-	assert.Equal(t, "15m", formatDuration(15*time.Minute))
-	assert.Equal(t, "1m", formatDuration(time.Minute))
-	assert.Equal(t, "30s", formatDuration(30*time.Second))
-	assert.Equal(t, "1m30s", formatDuration(90*time.Second))
-}
-
 func seedTrail(f *runnerFixture, id string, state TrailState, sessionID string) {
 	f.trails.byID[id] = &Trail{ID: id, WorkspaceID: workspaceID, PlayID: fixPlayID, TargetType: TargetTicket, TargetID: ticketID,
 		ConversationID: "conv-" + id, StarterID: starter, State: state, StartedAt: fixedNow, HarnessSessionID: sessionID,

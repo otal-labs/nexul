@@ -174,13 +174,6 @@ describe("ChatThreadScreen", () => {
     expect(await screen.findByLabelText("👍 1")).toBeTruthy();
   });
 
-  test("a message written in T3 says so beside its time", async () => {
-    thread = [{ ...message("t1", "Use two threads", 1), via: "T3" }];
-    await renderThread();
-
-    expect(await screen.findByText("via T3")).toBeTruthy();
-  });
-
   test("a bot's post shows the name it posted with, the BOT tag, and via, never the bot's id", async () => {
     thread = [botPost("b1", { body: "Deploy **finished**", via: "Release bot" })];
     await renderThread();

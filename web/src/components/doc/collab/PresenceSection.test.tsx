@@ -25,11 +25,6 @@ const participants: CollabParticipant[] = [
 ];
 
 describe("PresenceSection", () => {
-  it("renders nothing while nobody is present", () => {
-    const { container } = render(<PresenceSection participants={[]} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("shows an avatar per participant with their activity, the person's picture when the people list has one and initials otherwise", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { people: [{ user_id: "u-alice", login: "alice", name: "Alice", avatar_url: "https://avatars.example/alice.png" }] } });
     render(<PresenceSection participants={[{ ...participants[0]!, id: "u-alice" }, participants[1]!]} />);

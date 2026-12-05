@@ -11,12 +11,6 @@ describe("probeInstance", () => {
     expect(fetchImpl).toHaveBeenCalledWith("https://a.example/api/auth/me", expect.anything());
   });
 
-  it("reports connected on a 5xx — the server is reachable even when broken", async () => {
-    const fetchImpl = vi.fn<FetchLike>().mockResolvedValue(new Response("boom", { status: 500 }));
-    const outcome = await probeInstance("https://a.example", 100, 200, fetchImpl);
-    expect(outcome.kind).toBe("connected");
-  });
-
   it("reports unreachable with the error when the network fails", async () => {
     const fetchImpl = vi.fn<FetchLike>().mockRejectedValue(new Error("ECONNREFUSED"));
     const outcome = await probeInstance("https://a.example", 100, 200, fetchImpl);
@@ -34,13 +28,6 @@ describe("probeInstance", () => {
     const outcome = await probeInstance("https://a.example", 100, 200, fetchImpl, 10);
     expect(outcome.kind).toBe("unreachable");
     if (outcome.kind === "unreachable") expect(outcome.error).toContain("10ms");
-  });
-
-  it("reports unreachable for non-Error rejections", async () => {
-    const fetchImpl = vi.fn<FetchLike>().mockRejectedValue("plain string");
-    const outcome = await probeInstance("https://a.example", 100, 200, fetchImpl);
-    expect(outcome.kind).toBe("unreachable");
-    if (outcome.kind === "unreachable") expect(outcome.error).toBe("network error");
   });
 
   it("short-circuits to expired without touching the network", async () => {

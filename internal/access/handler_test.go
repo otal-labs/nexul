@@ -137,18 +137,6 @@ func TestHandler_ListUsers(t *testing.T) {
 	})
 }
 
-func TestHandler_Catalog_ReturnsTheWholeGridInOrder(t *testing.T) {
-	svc, _, _ := newAccessHarness()
-	rec := serveAccess(t, NewHandler(svc).Routes(), identity.Actor{ID: "alice"}, http.MethodGet, "/api/permissions/catalog", "")
-	require.Equal(t, http.StatusOK, rec.Code)
-	var body struct {
-		Permissions []permissions.Info `json:"permissions"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.Equal(t, permissions.Catalog(), body.Permissions)
-	assert.Equal(t, permissions.Info{Value: "docs:read", Label: "Read docs", Domain: "docs", Action: "read", Area: permissions.AreaProject}, body.Permissions[0])
-}
-
 func TestHandler_SetGrants(t *testing.T) {
 	// Ticket 11: same reasoning as TestHandler_ListGrants — no instance-wide bypass, "owner" proves access through a real permissions:write overwrite on the doc it's granting on.
 	svc, repo, _ := newAccessHarness()

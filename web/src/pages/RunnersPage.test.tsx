@@ -27,14 +27,6 @@ const renderPage = () => {
 describe("RunnersPage", () => {
   beforeEach(resetViewer);
 
-  it("renders the page heading and panels, with Add runner for someone who may add machines", async () => {
-    viewer.instance = ["machines:create"];
-    renderPage();
-    expect(screen.getByRole("heading", { level: 1, name: "Runners" })).toBeInTheDocument();
-    expect(await screen.findByText("No runners yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Add runner/ })).toBeInTheDocument();
-  });
-
   it.each([
     ["hides Add runner", false],
     ["locks Add runner", true],

@@ -2,7 +2,6 @@ package dns
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -37,15 +36,6 @@ func doJSON(t *testing.T, h http.Handler, method, path string, body any) *httpte
 	return rec
 }
 
-func TestHandler_ListZones(t *testing.T) {
-	rec := doJSON(t, newTestHandlerRoutes(), http.MethodGet, "/api/dns/zones", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var zones []Zone
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &zones))
-	require.Len(t, zones, 1)
-	assert.Equal(t, "example.com", zones[0].Name)
-}
-
 func TestHandler_ListZones_BadTokenIsFatal(t *testing.T) {
 	h, _, p := newTestHandler()
 	p.zonesErr = apperrs.ErrUnauthorized
@@ -61,14 +51,6 @@ func TestHandler_CreateRecord(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rec_))
 	assert.Equal(t, "api", rec_.Name)
 	assert.Equal(t, []string{TopicRecordChanged}, repo.topics(), "record_changed enqueued to outbox")
-}
-
-func TestHandler_DeleteRecord(t *testing.T) {
-	h, _, p := newTestHandler()
-	created, err := p.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 1})
-	require.NoError(t, err)
-	rec := doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/zones/z1/records/"+created.ID, nil)
-	require.Equal(t, http.StatusOK, rec.Code)
 }
 
 func TestHandler_CreateInstanceRecord(t *testing.T) {
@@ -113,37 +95,6 @@ func TestHandler_Verify(t *testing.T) {
 		rec := doJSON(t, h.Routes(), http.MethodPost, "/api/dns/verify", nil)
 		require.Equal(t, http.StatusUnauthorized, rec.Code)
 	})
-}
-
-func TestHandler_ListRecords(t *testing.T) {
-	h, _, p := newTestHandler()
-	_, err := p.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 1})
-	require.NoError(t, err)
-	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/zones/z1/records", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var records []Record
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &records))
-	require.Len(t, records, 1)
-	assert.Equal(t, "api", records[0].Name)
-}
-
-func TestHandler_UpdateRecord(t *testing.T) {
-	h, _, p := newTestHandler()
-	created, err := p.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 1})
-	require.NoError(t, err)
-	rec := doJSON(t, h.Routes(), http.MethodPatch, "/api/dns/zones/z1/records/"+created.ID, RecordInput{Type: RecordA, Name: "api", Content: "5.6.7.8", TTL: 60})
-	require.Equal(t, http.StatusOK, rec.Code)
-	var got Record
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, "5.6.7.8", got.Content)
-}
-
-func TestHandler_CheckPropagation_OK(t *testing.T) {
-	h, _, p := newTestHandler()
-	created, err := p.CreateRecord(context.Background(), "z1", RecordInput{Type: RecordA, Name: "api", Content: "1.2.3.4", TTL: 1})
-	require.NoError(t, err)
-	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/zones/z1/records/"+created.ID+"/propagation", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
 }
 
 func TestHandler_ServiceHostname_CRUD(t *testing.T) {

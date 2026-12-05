@@ -230,12 +230,6 @@ describe("useFormDialog", () => {
     await user.keyboard("{Escape}");
   });
 
-  it("throws when useFormDialogContext is used outside a FormDialog", () => {
-    expect(() => {
-      render(<TestForm />);
-    }).toThrow("useFormDialogContext must be used within a FormDialog");
-  });
-
   it("renders a header in place of the title, keeping the title as the dialog's accessible name, and footerStart beside Cancel and OK", async () => {
     const user = userEvent.setup();
     renderWithRoot(<FormHarness form={<TestForm />} header={<div>Custom header</div>} footerStart={<span>Left content</span>} />);

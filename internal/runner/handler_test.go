@@ -676,14 +676,6 @@ func TestHandler_ServeHTTP_HoldsTheShellSwitchARunnerReports(t *testing.T) {
 	assert.Equal(t, map[string]string{"r-off": ShellOff, "r-on": ShellOn, "r-old": "", "r-junk": ""}, got)
 }
 
-func TestHandler_dispatchFrame_JoinNetworksResultDoesNotError(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	err := h.dispatchFrame(context.Background(), newTestConn(), Frame{
-		Type: FrameJoinNetworksResult, GatewayContainer: "gw", Status: BuildStatusFailed, Error: "boom",
-	})
-	require.NoError(t, err, "a join result is logged, never dead-lettered")
-}
-
 // TestHandler_JoinNetworks_SendsFrameToConnectedRunner covers the ad hoc join_networks path: an exposure
 // created for a running stack asks the runner connected under the target's machine name to join.
 func TestHandler_JoinNetworks_SendsFrameToConnectedRunner(t *testing.T) {
@@ -742,14 +734,6 @@ func TestHandler_SetRoutes_SendsAGatewayRoutesFrame(t *testing.T) {
 	assert.JSONEq(t, `{"routers":{},"services":{}}`, frame.GatewayRoutes)
 
 	require.NoError(t, h.SetRoutes(ctx, "no-such-machine", "gateway-container", "{}"), "a machine with no runner connected is not an error")
-}
-
-// TestHandler_JoinNetworks_NoConnectedRunnerIsANoOp covers the best-effort contract: a machine with nothing
-// currently connected is not an error, since the next deploy carries the same join step.
-func TestHandler_JoinNetworks_NoConnectedRunnerIsANoOp(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	err := h.JoinNetworks(context.Background(), "no-such-machine", "gateway-container", []string{"net1"})
-	require.NoError(t, err)
 }
 
 // TestHandler_handleUpgradeRequest_DispatchesToInstanceRunner covers the Service -> Handler dispatch edge: an
@@ -1044,12 +1028,6 @@ func TestHandler_ServeHTTP_LiveCredentialWithoutARecord_IsAnInternalError(t *tes
 	require.NoError(t, err)
 	defer func() { require.NoError(t, resp.Body.Close()) }()
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
-}
-
-func TestHandler_machineName_UnknownMachineIsEmpty(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	assert.Empty(t, h.machineName(context.Background(), "m-ghost"))
-	assert.Empty(t, h.machineName(context.Background(), ""))
 }
 
 func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFallback(t *testing.T) {

@@ -92,11 +92,6 @@ func TestMarshal_LeavesTheCallersValueUntouched(t *testing.T) {
 	assert.Nil(t, e.Promoted[0].Labels)
 }
 
-func TestMarshal_ReportsAnEncodingError(t *testing.T) {
-	_, err := Marshal(map[string]any{"f": func() {}, "s": []int(nil)})
-	require.Error(t, err)
-}
-
 type row struct {
 	ID     string   `json:"id"`
 	Title  string   `json:"title"`

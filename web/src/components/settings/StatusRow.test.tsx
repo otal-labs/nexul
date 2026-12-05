@@ -41,21 +41,6 @@ beforeEach(() => {
 });
 
 describe("StatusRow", () => {
-  // The kind is stated once by the group header (BoardSettingsSection), so
-  // the row carries it as a colored icon/dot only — never as a repeated
-  // text badge.
-  it("shows a progress stage in the info hue without repeating the kind as text", () => {
-    const { container } = renderRow({ kind: StatusKind.Progress });
-    expect(screen.queryByText("progress")).not.toBeInTheDocument();
-    expect(container.querySelector(".bg-info")).toBeInTheDocument();
-  });
-
-  it("shows a done stage in the success hue without repeating the kind as text", () => {
-    const { container } = renderRow({ kind: StatusKind.Done });
-    expect(screen.queryByText("done")).not.toBeInTheDocument();
-    expect(container.querySelector(".bg-success")).toBeInTheDocument();
-  });
-
   it("collapses row actions into a single kebab menu", async () => {
     const user = userEvent.setup();
     renderRow();

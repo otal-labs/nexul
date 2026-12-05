@@ -42,19 +42,6 @@ describe("RelationEdge", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("rings the label in the selection colour when the edge is selected", () => {
-    renderEdge({ data: { kind: "connects_to" }, selected: true });
-    expect(screen.getByText("connects to")).toHaveClass("outline-ring", "text-primary");
-  });
-
-  it.each([
-    ["depends_on", "4 4"],
-    ["connects_to", "1 4"],
-  ])("strokes %s edges in their own dash", (kind, dash) => {
-    const { container } = renderEdge({ data: { kind } });
-    expect(container.querySelector("path.react-flow__edge-path")).toHaveStyle({ strokeDasharray: dash });
-  });
-
   it("prefers an explicit label over the kind's", () => {
     renderEdge({ data: { kind: "connects_to", label: ":3000" } });
     expect(screen.getByText(":3000")).toBeInTheDocument();

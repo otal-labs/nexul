@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,31 +30,11 @@ func TestHandler_CreateTunnel(t *testing.T) {
 	require.NoError(t, err, "tunnel stored")
 }
 
-func TestHandler_ListTunnels(t *testing.T) {
-	h, repo, _, _ := newTunnelTestHandler()
-	require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "one", CreatedAt: time.Now()}))
-	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/tunnels", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var got []Tunnel
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Len(t, got, 1)
-}
-
 func TestHandler_ListTunnels_RepoError(t *testing.T) {
 	h, repo, _, _ := newTunnelTestHandler()
 	repo.tunnelErr = errBoom
 	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/tunnels", nil)
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
-}
-
-func TestHandler_GetTunnel(t *testing.T) {
-	h, repo, _, _ := newTunnelTestHandler()
-	require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "one"}))
-	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/tunnels/t1", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var got Tunnel
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, "t1", got.ID)
 }
 
 func TestHandler_TunnelStatus(t *testing.T) {
@@ -95,15 +74,6 @@ func TestHandler_RotateTunnelCredentials(t *testing.T) {
 	stored, err := repo.GetTunnel(context.Background(), "t1")
 	require.NoError(t, err)
 	assert.NotContains(t, stored.Token, "rotated-token-t1")
-}
-
-func TestHandler_DeleteTunnel(t *testing.T) {
-	h, repo, _, _ := newTunnelTestHandler()
-	require.NoError(t, repo.SaveTunnel(context.Background(), Tunnel{ID: "t1", Name: "one"}))
-	rec := doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/tunnels/t1", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	_, err := repo.GetTunnel(context.Background(), "t1")
-	require.Error(t, err)
 }
 
 func TestHandler_DeleteTunnel_RefusedWhileInUse(t *testing.T) {

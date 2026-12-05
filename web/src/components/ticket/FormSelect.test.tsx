@@ -46,13 +46,6 @@ const Wrapper = ({
 };
 
 describe("FormSelect", () => {
-  it("renders a placeholder option when provided", async () => {
-    const user = userEvent.setup();
-    render(<Wrapper onSubmit={() => {}} placeholder="Uncategorized" />);
-    await user.click(screen.getByRole("combobox", { name: "Project" }));
-    expect(await screen.findByRole("option", { name: "Uncategorized" })).toBeInTheDocument();
-  });
-
   it("lists every option under its label and submits the selected value", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

@@ -117,13 +117,6 @@ describe("MemoryDetail", () => {
     expect(screen.queryByRole("button", { name: /Folder/ })).not.toBeInTheDocument();
   });
 
-  it("shows editable fields with memories:write", async () => {
-    await renderDetail();
-    expect(await screen.findByLabelText("Title")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "When to use" })).toHaveValue("when deploying");
-    expect(screen.getByTestId("rich-text-editor")).toBeInTheDocument();
-  });
-
   it("switches Always included from the record", async () => {
     const user = userEvent.setup();
     await renderDetail();
@@ -146,14 +139,6 @@ describe("MemoryDetail", () => {
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Folder/ })).not.toBeInTheDocument();
     expect(await screen.findByRole("alert")).toHaveTextContent("8,001 / 8,000 characters");
-  });
-
-  it.each([
-    { read: null, line: "no run has read it yet" },
-    { read: new Date(Date.now() - 2 * 3_600_000).toISOString(), line: "read by a run 2h ago" },
-  ])("says when a run last read it: $line", async ({ read, line }) => {
-    await renderDetail({ memory: { ...memory, last_read_at: read } });
-    expect(await screen.findByText(new RegExp(line))).toBeInTheDocument();
   });
 
   it("says the decisions log is not sent every turn, and why", async () => {

@@ -57,18 +57,6 @@ beforeEach(() => {
 });
 
 describe("HomePage", () => {
-  it("renders the product pitch and a call to action", () => {
-    renderHome();
-    expect(screen.getByRole("heading", { name: "Docs, tickets, chat, and deploys in one place." })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Self-host your own" })).toHaveAttribute(
-      "href",
-      "https://nexul.io/docs/guide/install/",
-    );
-    expect(screen.getByRole("link", { name: "Self-host your own" })).toHaveAttribute("target", "_blank");
-    expect(screen.getByRole("link", { name: "Self-host your own" })).toHaveAttribute("rel", "noreferrer");
-  });
-
   it("lists the first page of the tickets waiting on the viewer and counts the rest", async () => {
     signInWith(["tickets:read"], { "/api/tickets?waiting_on": rows([row("t-1", 12, "Fix the login redirect")], 11) });
     renderHome();

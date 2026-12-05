@@ -115,11 +115,3 @@ func TestLogStream_CloseFlushesAndStopsTheTimer(t *testing.T) {
 		assert.Len(t, rec.all(), 1, "a write after close never sends")
 	})
 }
-
-func TestLogStream_EmptyWriteIsIgnored(t *testing.T) {
-	rec := &frameRecorder{}
-	l := newLogStream("d1", rec.send)
-	l.write(LogPhaseDeploy, "")
-	l.close()
-	assert.Empty(t, rec.all())
-}

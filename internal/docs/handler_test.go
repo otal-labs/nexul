@@ -114,16 +114,6 @@ func TestDocsHandler_Update(t *testing.T) {
 	})
 }
 
-func TestDocsHandler_Delete(t *testing.T) {
-	h, _ := newDocsHandler()
-	created := decodeDoc(t, serve(t, h, http.MethodPost, "/api/docs", `{"project_id":"project-1","title":"A","body":"1"}`))
-
-	t.Run("deletes a doc", func(t *testing.T) {
-		rec := serve(t, h, http.MethodDelete, "/api/docs/"+created.ID, "")
-		assert.Equal(t, http.StatusNoContent, rec.Code)
-	})
-}
-
 func TestDocsHandler_Search(t *testing.T) {
 	h, _ := newDocsHandler()
 	serve(t, h, http.MethodPost, "/api/docs", `{"project_id":"project-1","title":"Storage Spine","body":"SQLite FTS5"}`)

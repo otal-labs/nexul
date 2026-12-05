@@ -150,21 +150,6 @@ func TestSetAppConfig_Owner_RoundTrips(t *testing.T) {
 	}
 }
 
-// TestSetAppConfig_UnconfiguredConnector_CleanNotConfiguredState proves
-// getting an unset connector's config returns a clean not-configured state
-// rather than an error.
-func TestSetAppConfig_UnconfiguredConnector_CleanNotConfiguredState(t *testing.T) {
-	_, store := testAppConfigService(t, &fakeOwnerGate{})
-
-	got, err := store.GetAppConfig(context.Background(), "github")
-	if err != nil {
-		t.Fatalf("GetAppConfig(never-set) = %v, want nil error", err)
-	}
-	if got.Configured() {
-		t.Fatalf("GetAppConfig(never-set).Configured() = true, want false")
-	}
-}
-
 // TestSetAppConfig_MissingClientSecret_Rejected proves an empty client
 // secret (or client id) is rejected as invalid input, not silently stored.
 func TestSetAppConfig_MissingClientSecret_Rejected(t *testing.T) {

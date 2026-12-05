@@ -2,7 +2,7 @@ import { SettingsSectionNav, type SettingsSectionNavItem } from "@/components/se
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import type { InstanceSection } from "@/models/Access";
 
-export const SETTINGS_SECTIONS = [
+const SETTINGS_SECTIONS = [
   "general",
   "import",
   "interview",

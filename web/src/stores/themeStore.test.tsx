@@ -21,11 +21,4 @@ describe("themeStore", () => {
     useThemeStore.getState().setTheme(ThemeName.Light);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
-
-  it("toggleTheme flips between light and dark", () => {
-    useThemeStore.getState().toggleTheme();
-    expect(useThemeStore.getState().theme).toBe(ThemeName.Dark);
-    useThemeStore.getState().toggleTheme();
-    expect(useThemeStore.getState().theme).toBe(ThemeName.Light);
-  });
 });

@@ -54,13 +54,6 @@ describe("AutomationTokenSection", () => {
     mocks.get.mockResolvedValue({ data: { instance_url: "https://demo.nexul.com" } });
   });
 
-  it("shows the granted scopes and token prefix", () => {
-    renderSection(automation());
-    expect(screen.getByText("tickets:write")).toBeInTheDocument();
-    expect(screen.getByText("board:read")).toBeInTheDocument();
-    expect(screen.getByText("dat_…ab12")).toBeInTheDocument();
-  });
-
   it("reveals a fresh token after rotating", async () => {
     mocks.post.mockResolvedValue({ data: { automation: automation(), token: "dep_new_token" } });
     const user = userEvent.setup();

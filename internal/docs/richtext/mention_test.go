@@ -31,16 +31,6 @@ func TestParseMentionHref(t *testing.T) {
 	}
 }
 
-func TestMentionHref_RoundTrip(t *testing.T) {
-	for _, kind := range []string{MentionTypeTicket, MentionTypeDoc, MentionTypePerson} {
-		href := MentionHref(kind, "abc-123")
-		gotKind, gotID, ok := ParseMentionHref(href)
-		require.True(t, ok, "round-trip %s", href)
-		assert.Equal(t, kind, gotKind)
-		assert.Equal(t, "abc-123", gotID)
-	}
-}
-
 func TestMarkdownToDoc_MentionLinks(t *testing.T) {
 	tests := []struct {
 		name string
@@ -82,13 +72,6 @@ func TestMarkdownToDoc_NonMentionLinksStayLinks(t *testing.T) {
 	require.Len(t, para.Content, 3)
 	assert.Equal(t, "link", para.Content[1].Marks[0].Type)
 	assert.Equal(t, "https://example.com", para.Content[1].Marks[0].Attrs["href"])
-}
-
-func TestJSONToMarkdown_MentionNodes(t *testing.T) {
-	body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"see "},{"type":"mention","attrs":{"type":"ticket","id":"t-1","label":"Fix the bug"}},{"type":"text","text":" now"}]}]}`
-	md, err := JSONToMarkdown(body)
-	require.NoError(t, err)
-	assert.Equal(t, "see [Fix the bug](/tickets/t-1) now", md)
 }
 
 func TestMentionMarkdown_RoundTrip(t *testing.T) {

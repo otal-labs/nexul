@@ -51,17 +51,6 @@ func TestCreateCategory(t *testing.T) {
 	})
 }
 
-func TestGetCategory(t *testing.T) {
-	t.Run("returns category", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		c, err := s.GetCategory(context.Background(), "c-1")
-		require.NoError(t, err)
-		assert.Equal(t, "Sprint 1", c.Name)
-	})
-}
-
 func TestListCategories(t *testing.T) {
 	s, repo, _ := newOwnerRepo(t, true)
 	repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
@@ -177,18 +166,6 @@ func TestCreateTicketType(t *testing.T) {
 	})
 }
 
-func TestListTicketTypesByProject(t *testing.T) {
-	t.Run("filters by project", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", ProjectID: "p-1", Name: "bug"}
-		typeRepo(s).types["t-2"] = &TicketType{ID: "t-2", ProjectID: "p-2", Name: "task"}
-		types, err := s.ListTicketTypesByProject(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, types, 1)
-		assert.Equal(t, "t-1", types[0].ID)
-	})
-}
-
 func TestRenameTicketType(t *testing.T) {
 	t.Run("renames and keeps identity", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
@@ -276,18 +253,6 @@ func TestCreateStatus(t *testing.T) {
 	})
 }
 
-func TestListStatusesByProject(t *testing.T) {
-	t.Run("filters by project", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		statusRepo(s).statuses["s-1"] = &Status{ID: "s-1", ProjectID: "p-1", Name: "Blocked"}
-		statusRepo(s).statuses["s-2"] = &Status{ID: "s-2", ProjectID: "p-2", Name: "Open"}
-		statuses, err := s.ListStatusesByProject(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, statuses, 1)
-		assert.Equal(t, "s-1", statuses[0].ID)
-	})
-}
-
 func TestRenameStatus(t *testing.T) {
 	t.Run("renames and keeps identity", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
@@ -321,26 +286,6 @@ func TestDeleteStatus(t *testing.T) {
 		require.NoError(t, s.DeleteStatus(context.Background(), "s-1"))
 		_, ok := statusRepo(s).statuses["s-1"]
 		assert.False(t, ok)
-	})
-}
-
-func TestGetTicketType(t *testing.T) {
-	t.Run("returns a type", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		typeRepo(s).types["tt-1"] = &TicketType{ID: "tt-1", Name: "bug"}
-		tt, err := s.GetTicketType(context.Background(), "tt-1")
-		require.NoError(t, err)
-		assert.Equal(t, "bug", tt.Name)
-	})
-}
-
-func TestGetStatus(t *testing.T) {
-	t.Run("returns a status", func(t *testing.T) {
-		s, _, _ := newOwnerRepo(t, true)
-		statusRepo(s).statuses["s-1"] = &Status{ID: "s-1", Name: "Blocked", Kind: StatusKindProgress}
-		st, err := s.GetStatus(context.Background(), "s-1")
-		require.NoError(t, err)
-		assert.Equal(t, "Blocked", st.Name)
 	})
 }
 

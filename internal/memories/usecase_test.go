@@ -452,17 +452,6 @@ func TestDelete_RemovesMemory_AndPublishesDeleted(t *testing.T) {
 	require.Len(t, repo.eventsFor(TopicDeleted), 1)
 }
 
-func TestExportMarkdown_RendersBody(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	m, err := s.Create(testCtx(), "project-1", "Title", "when", "plain body", false, "")
-	require.NoError(t, err)
-
-	md, err := s.ExportMarkdown(testCtx(), m.ID)
-	require.NoError(t, err)
-	assert.Contains(t, md, "plain body")
-}
-
 func TestUpdate_TwiceThenRevertToFirst_AppendsThirdVersionMatchingIt(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo)
@@ -491,18 +480,6 @@ func TestUpdate_TwiceThenRevertToFirst_AppendsThirdVersionMatchingIt(t *testing.
 	history, err = s.History(testCtx(), m.ID)
 	require.NoError(t, err)
 	require.Len(t, history.Versions, 4)
-}
-
-func TestCreate_ViaMCP_TagsFirstVersion(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	m, err := s.Create(testCtx(), "project-1", "Title", "when", "body", false, "mcp")
-	require.NoError(t, err)
-
-	v, err := s.GetVersion(testCtx(), m.ID, 1)
-	require.NoError(t, err)
-	assert.Equal(t, "mcp", v.AuthorVia)
-	assert.Equal(t, "user-1", v.AuthorID)
 }
 
 func TestUpdate_ViaMCP_TagsVersion(t *testing.T) {

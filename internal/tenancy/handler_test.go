@@ -68,9 +68,6 @@ func TestHandler_WorkspaceRoutes_Refusals(t *testing.T) {
 	}
 }
 
-func TestHandler_Create(t *testing.T) {
-}
-
 func TestHandler_List(t *testing.T) {
 	t.Run("lists the caller's workspaces", func(t *testing.T) {
 		h, _ := newTestHandler(t)

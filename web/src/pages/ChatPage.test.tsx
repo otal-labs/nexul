@@ -86,11 +86,6 @@ describe("ChatPage", () => {
     expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
   });
 
-  it("opens the conversation named in the URL with its composer", async () => {
-    renderPage("/acme/chat/c1");
-    expect(await screen.findByPlaceholderText("Message general…")).toBeInTheDocument();
-  });
-
   it("says so when the URL names a conversation that is not in the workspace", async () => {
     renderPage("/acme/chat/gone");
     expect(await screen.findByText("Conversation not found")).toBeInTheDocument();

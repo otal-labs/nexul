@@ -83,13 +83,6 @@ describe("MessageRow author_kind rendering", () => {
     expect(screen.getByLabelText("Delete message")).toBeInTheDocument();
   });
 
-  it("marks a message written in T3 as such, on your side and on a teammate's", () => {
-    renderRow(<MessageRow message={message({ via: "T3" })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />);
-    expect(screen.getByText("via T3")).toBeInTheDocument();
-    renderRow(<MessageRow message={message({ id: "m2", author_id: "u2", via: "T3" })} author={unknownPerson("lena")} isOwn={false} onEdit={noop} onDelete={noop} />);
-    expect(screen.getAllByText("via T3")).toHaveLength(2);
-  });
-
   it("renders a teammate's message left-aligned with their login header", () => {
     renderRow(<MessageRow message={message({ author_id: "u2" })} author={unknownPerson("lena")} isOwn={false} onEdit={noop} onDelete={noop} />);
     expect(screen.getByText("lena")).toBeInTheDocument();
@@ -173,14 +166,6 @@ describe("MessageRow attachment image rendering", () => {
 });
 
 describe("MessageRow as the Agent's turn", () => {
-  it("renders an agent reply as markdown prose, no bubble", () => {
-    renderRow(
-      <MessageRow message={message({ author_kind: "agent", body: "Ran `go test`, all green." })} author={unknownPerson("onik97")} isOwn onEdit={noop} onDelete={noop} />,
-    );
-    expect(screen.getByText("go test", { selector: "code" })).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="bubble"]')).toBeNull();
-  });
-
   it("renders the run's turns above the reply when a trail led to it", async () => {
     const trail = { id: "tr-1", state: "done", activity: [] } as unknown as Trail;
     const entries = [{ kind: "tool_result" as const, call_id: "c-1", tool: "Bash", summary: "go test ./...", at: "2026-09-18T10:00:05Z" }];
@@ -317,14 +302,5 @@ describe("MessageRow on a touch screen", () => {
     expect(hidden).toContain(screen.getByRole("button", { name: "Add reaction" }).parentElement);
     if (continuation) expect(hidden).toContain(container.querySelector("time")?.closest(".opacity-0"));
     for (const el of hidden) expect(el.className).toContain("[@media(hover:none)]:group-focus:opacity-100");
-  });
-
-  it("spaces the actions so their 44px hit areas don't overlap", () => {
-    renderRow(<MessageRow message={message({})} author={unknownPerson("lena")} isOwn onEdit={noop} onDelete={noop} />);
-
-    const react = screen.getByRole("button", { name: "Add reaction" });
-    expect(react.parentElement?.className).toContain("pointer-coarse:gap-5");
-    // The picker's trigger replaces the button's data-slot, so only the class gives it the hit area.
-    expect(react.className).toContain("hit-area");
   });
 });

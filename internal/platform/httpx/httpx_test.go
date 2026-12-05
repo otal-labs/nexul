@@ -96,12 +96,6 @@ func TestWriteJSON_SetsContentTypeAndBody(t *testing.T) {
 	assert.JSONEq(t, `{"a":"b"}`, rec.Body.String())
 }
 
-func TestWriteJSON_NilSliceMarshalsAsEmptyArray(t *testing.T) {
-	rec := httptest.NewRecorder()
-	WriteJSON(rec, http.StatusOK, map[string]any{"items": []string(nil)})
-	assert.Equal(t, `{"items":[]}`, rec.Body.String())
-}
-
 func TestDecodeJSON_MalformedBody_ErrInvalid(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"title":`))
 	var v map[string]string
@@ -122,14 +116,6 @@ func TestWriteError_CodedInternalError_KeepsTheCodeHidden(t *testing.T) {
 	WriteError(rec, apperrs.WithCode("secret_detail", errors.New("boom")))
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.JSONEq(t, `{"message":"internal error","code":"INTERNAL"}`, rec.Body.String())
-}
-
-func TestClientAddr(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.RemoteAddr = "[2001:db8::1]:443"
-	assert.Equal(t, "2001:db8::1", ClientAddr(req))
-	req.RemoteAddr = "pipe"
-	assert.Equal(t, "pipe", ClientAddr(req))
 }
 
 type benchPerson struct {

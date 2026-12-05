@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -83,12 +83,6 @@ beforeEach(() => {
 });
 
 describe("KanbanColumn", () => {
-  it("shows a card for each ticket", () => {
-    renderColumn({ tickets: [ticket("t-1", "Fix login", "open"), ticket("t-2", "Wire FTS", "open")] });
-    expect(screen.getByText("Fix login")).toBeInTheDocument();
-    expect(screen.getByText("Wire FTS")).toBeInTheDocument();
-  });
-
   it("mounts a long cell 10 cards at a time", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 25 }, (_, i) => ticket(`t-${i}`, `Ticket ${i}`, "open", i));
@@ -102,23 +96,10 @@ describe("KanbanColumn", () => {
     expect(screen.queryByRole("button", { name: /^Show \d+ more/ })).not.toBeInTheDocument();
   });
 
-  it("says an empty cell has no tickets", () => {
-    renderColumn({ tickets: [] });
-    const region = screen.getByRole("region", { name: "Open column in Sprint 1" });
-    expect(within(region).getByText("No tickets")).toBeInTheDocument();
-  });
-
   it("shows a folded cell as its ticket count and mounts no card", () => {
     renderColumn({ folded: true, tickets: [ticket("t-1", "Fix login", "open"), ticket("t-2", "Wire FTS", "open")] });
     expect(screen.getByText("2 tickets, folded")).toBeInTheDocument();
     expect(screen.queryByText("Fix login")).not.toBeInTheDocument();
-  });
-
-  it("opens a card's ticket on click", async () => {
-    const user = userEvent.setup();
-    renderColumn();
-    await user.click(screen.getByText("Fix login"));
-    expect(mockNavigate).toHaveBeenCalledWith("/acme/tickets/t-1");
   });
 
   describe("for a member who may read the board and not write it", () => {

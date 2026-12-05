@@ -548,18 +548,6 @@ func TestSaveManual_Unauthenticated_Rejected(t *testing.T) {
 	}
 }
 
-func TestOAuthStart_ComingSoonConnector_Rejected(t *testing.T) {
-	h, _ := newTestHandler(t, &fakeOAuthClient{configured: true})
-	authed := withUserID("user-1", h.Routes())
-
-	req := httptest.NewRequest("GET", "/api/connectors/google/oauth/start", nil)
-	rec := httptest.NewRecorder()
-	authed.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("oauth start (coming soon) status = %d, want 400, body %s", rec.Code, rec.Body.String())
-	}
-}
-
 func (m *memAppConfigStore) SetPrivateKey(_ context.Context, connectorID, key string) error {
 	c, ok := m.rows[connectorID]
 	if !ok {

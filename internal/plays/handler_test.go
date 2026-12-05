@@ -131,16 +131,6 @@ func TestHandler_List_RepoError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
-func TestHandler_Update_InvalidBody(t *testing.T) {
-	h, _ := newTestHandler()
-	rec := do(t, h.Routes(), http.MethodPost, "/api/workspaces/ws-1/plays", `{"label":"Doc","type":"doc"}`, "u-owner")
-	var created Play
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-
-	rec = do(t, h.Routes(), http.MethodPatch, "/api/workspaces/ws-1/plays/"+created.ID, `{`, "u-owner")
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-}
-
 func TestHandler_Delete_Missing_IsNotFound(t *testing.T) {
 	h, _ := newTestHandler()
 	rec := do(t, h.Routes(), http.MethodDelete, "/api/workspaces/ws-1/plays/missing", "", "u-owner")

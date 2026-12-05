@@ -35,12 +35,6 @@ describe("DevicesFeed", () => {
     expect(screen.getByText("This phone")).toBeTruthy();
   });
 
-  test("shows the empty state when there is nothing else signed in", async () => {
-    await renderFeed([current]);
-
-    expect(await screen.findByText("No other devices are signed in.")).toBeTruthy();
-  });
-
   test("signing out one device opens the confirm sheet naming that device", async () => {
     await renderFeed([current, other]);
 

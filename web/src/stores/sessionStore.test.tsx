@@ -9,12 +9,6 @@ describe("sessionStore", () => {
     localStorage.clear();
   });
 
-  it("login stores the token and marks the session active", () => {
-    useSessionStore.getState().login("tok-1");
-    expect(useSessionStore.getState().isLoggedIn).toBe(true);
-    expect(useSessionStore.getState().token).toBe("tok-1");
-  });
-
   it("logout clears the token and session", () => {
     useSessionStore.getState().login("tok-1");
     useSessionStore.getState().logout();

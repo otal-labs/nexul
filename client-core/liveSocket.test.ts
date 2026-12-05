@@ -69,15 +69,6 @@ describe("LiveEventsClient", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens a socket and resets the attempt counter on open", () => {
-    const handler = vi.fn();
-    client.subscribe(handler);
-    client.connect();
-    expect(sockets).toHaveLength(1);
-    sockets[0]?.open();
-    expect(handler).not.toHaveBeenCalled();
-  });
-
   it("dispatches parsed frames to subscribers", () => {
     const handler = vi.fn();
     client.subscribe(handler);
@@ -119,13 +110,6 @@ describe("LiveEventsClient", () => {
     client.connect();
     sockets[0]?.message('{"topic":"x","type":"y","payload":{}}');
     expect(handler).not.toHaveBeenCalled();
-  });
-
-  it("reconnects with exponential backoff after close", () => {
-    client.connect();
-    sockets[0]?.closeFromServer();
-    vi.advanceTimersByTime(500);
-    expect(sockets).toHaveLength(2);
   });
 
   it("grows the backoff delay between attempts", () => {

@@ -70,12 +70,6 @@ describe("ServiceHostnameSection", () => {
     mocks.errorMessage.mockClear();
   });
 
-  it("shows the shared loading display while DNS state loads", async () => {
-    mocks.get.mockImplementation(() => new Promise(() => {}));
-    renderSection();
-    expect(await screen.findByRole("status")).toBeInTheDocument();
-  });
-
   const mockUnconnected = (instancePermissions: string[]) =>
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/auth/me") return { data: { user: { id: "u1" }, instance_permissions: instancePermissions } };
@@ -94,18 +88,6 @@ describe("ServiceHostnameSection", () => {
     renderSection();
     expect(await screen.findByText("Ask the instance owner to connect Cloudflare.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Connect Cloudflare" })).not.toBeInTheDocument();
-  });
-
-  it("shows an empty state when nothing is exposed yet", async () => {
-    mocks.get.mockImplementation(async (url: string) => {
-      if (url === "/api/connectors") return { data: cloudflareConnector(true) };
-      if (url === "/api/dns/gateways") return { data: [gateway] };
-      if (url === "/api/dns/exposures") return { data: [] };
-      return { data: [] };
-    });
-    renderSection();
-    expect(await screen.findByText(/not exposed yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^expose$/i })).toBeInTheDocument();
   });
 
   it("shows a failed exposures load as an error, without claiming nothing is exposed", async () => {

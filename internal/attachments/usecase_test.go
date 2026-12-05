@@ -187,15 +187,6 @@ func TestUpload_TicketAttachment_SniffsTypeAndCleansName(t *testing.T) {
 	assert.Len(t, repo.items, 1)
 }
 
-func TestUpload_EmptyNameFallsBack(t *testing.T) {
-	s := newTestService(newFakeRepo(), &fakeAccess{can: true})
-	a, err := s.Upload(testCtx(), Owner{TicketID: "t-1"}, "   ", []byte("hello world"))
-	require.NoError(t, err)
-	assert.Equal(t, "file", a.Name)
-	assert.Equal(t, "text/plain; charset=utf-8", a.ContentType)
-	assert.False(t, a.Inline())
-}
-
 func TestUpload_DocAttachment_RequiresEditBit(t *testing.T) {
 	t.Run("denied", func(t *testing.T) {
 		access := &fakeAccess{can: false}

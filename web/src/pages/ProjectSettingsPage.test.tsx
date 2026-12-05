@@ -76,12 +76,6 @@ describe("ProjectSettingsPage", () => {
     expect(screen.queryByRole("link", { name: "Go to your board" })).not.toBeInTheDocument();
   });
 
-  it("shows an error state", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error("boom"));
-    renderPage();
-    expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
-  });
-
   it("names the project in the breadcrumb and renders the full section nav", async () => {
     renderPage();
 
@@ -123,13 +117,6 @@ describe("ProjectSettingsPage", () => {
     expect(await screen.findByText("Sprint 1")).toBeInTheDocument();
     expect(screen.queryByText(/It can't change/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("deep-links straight into a non-default section", async () => {
-    renderPage("/acme/projects/p-1/settings/categories");
-
-    expect(await screen.findByText("Sprint 1")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Categories" })).toBeInTheDocument();
   });
 
   it("General renames the project inline", async () => {

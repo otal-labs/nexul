@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,23 +17,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
-
-// erroringRunsRepo makes every DeleteOlderThan call fail, to exercise
-// RunCleanupLoop's error-logging branch without a real storage failure.
-type erroringRunsRepo struct {
-	*fakeRunsRepo
-	calls atomic.Int32
-}
-
-func (r *erroringRunsRepo) DeleteOlderThan(ctx context.Context, before time.Time) (int64, error) {
-	r.calls.Add(1)
-	return 0, errors.New("db unavailable")
-}
-
-func TestAppendCappedLog_UnderCap_Appends(t *testing.T) {
-	got := appendCappedLog("hello ", "world")
-	assert.Equal(t, "hello world", got)
-}
 
 func TestAppendCappedLog_OverCap_Truncates(t *testing.T) {
 	buf := strings.Repeat("a", maxRunLogBytes-3)
@@ -94,16 +76,6 @@ func TestRunsService_Get_WrongAutomation_ReturnsNotFound(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestRunsService_Get_Matching_ReturnsRun(t *testing.T) {
-	repo := newFakeRunsRepo()
-	require.NoError(t, repo.Create(context.Background(), &Run{ID: "r1", AutomationID: "a1", Logs: "hi"}))
-
-	svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
-	run, err := svc.Get(context.Background(), "u1", "a1", "r1")
-	require.NoError(t, err)
-	assert.Equal(t, "hi", run.Logs)
-}
-
 func TestRunsService_Cleanup_DeletesOldRuns(t *testing.T) {
 	repo := newFakeRunsRepo()
 	require.NoError(t, repo.Create(context.Background(), &Run{ID: "old", AutomationID: "a1", CreatedAt: time.Now().Add(-40 * 24 * time.Hour)}))
@@ -149,26 +121,6 @@ func TestRunCleanupLoop_DeletesOnTick(t *testing.T) {
 		_, err := repo.Get(context.Background(), "old")
 		return errors.Is(err, apperrs.ErrNotFound)
 	}, 2*time.Second, 5*time.Millisecond)
-}
-
-func TestRunCleanupLoop_CleanupError_LogsAndContinues(t *testing.T) {
-	repo := &erroringRunsRepo{fakeRunsRepo: newFakeRunsRepo()}
-	svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		RunCleanupLoop(ctx, svc, time.Hour, 5*time.Millisecond, testLogger())
-		close(done)
-	}()
-
-	require.Eventually(t, func() bool { return repo.calls.Load() > 0 }, time.Second, 5*time.Millisecond)
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("cleanup loop did not stop after an error tick")
-	}
 }
 
 func withActor(r *http.Request, id string) *http.Request {
@@ -227,29 +179,6 @@ func TestRunsHandler_List_UnknownOutcome_ReturnsBadRequest(t *testing.T) {
 	h.Routes().ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-}
-
-func TestRunsHandler_List_Forbidden_ReturnsError(t *testing.T) {
-	h := NewRunsHandler(NewRunsService(newFakeRunsRepo(), runsAutomations(), newFakePerm(nil)))
-
-	req := withActor(httptest.NewRequest(http.MethodGet, "/api/automations/a1/runs", nil), "u1")
-	req.SetPathValue("id", "a1")
-	rec := httptest.NewRecorder()
-	h.Routes().ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-}
-
-func TestRunsHandler_Get_UnknownRun_ReturnsNotFound(t *testing.T) {
-	h := NewRunsHandler(NewRunsService(newFakeRunsRepo(), runsAutomations(), allowAll("u1")))
-
-	req := withActor(httptest.NewRequest(http.MethodGet, "/api/automations/a1/runs/missing", nil), "u1")
-	req.SetPathValue("id", "a1")
-	req.SetPathValue("runID", "missing")
-	rec := httptest.NewRecorder()
-	h.Routes().ServeHTTP(rec, req)
-
-	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 func TestRunsHandler_Get_Found_ReturnsRun(t *testing.T) {

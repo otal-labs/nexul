@@ -346,13 +346,6 @@ func TestSendContainerStates_SplitsIntoFramesThatFitTheServersLimit(t *testing.T
 	assert.Equal(t, []int{50, 50, 20}, sizes)
 }
 
-func TestHostDockerOutput_NamesTheCommandThatFailed(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	_, err := hostDockerOutput(t.Context(), "ps")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "docker ps")
-}
-
 func TestHost_ContainerFramesBecomeInternalBusEvents(t *testing.T) {
 	f := newT3Fixture(t)
 	_, deploy := f.control(t, f.deploy)

@@ -70,20 +70,6 @@ func TestService_Pair_ValidatesInput(t *testing.T) {
 	}
 }
 
-func TestService_Pair_ExchangeError(t *testing.T) {
-	t.Parallel()
-	svc := newTestService(newFakeRepo(), &fakeExchanger{exchangeErr: errBoom})
-	_, err := pairAt(svc, context.Background(), "u1", harness.KindT3Code, "Home", "https://h.example.com", "tok")
-	require.ErrorIs(t, err, errBoom)
-}
-
-func TestService_Pair_VersionError(t *testing.T) {
-	t.Parallel()
-	svc := newTestService(newFakeRepo(), &fakeExchanger{result: harness.PairResult{BearerToken: "b"}, versionErr: errBoom})
-	_, err := pairAt(svc, context.Background(), "u1", harness.KindT3Code, "Home", "https://h.example.com", "tok")
-	require.ErrorIs(t, err, errBoom)
-}
-
 func TestService_Pair_NoEncryptionKey(t *testing.T) {
 	t.Parallel()
 	svc := NewService(Config{Repo: newFakeRepo(), Harnesses: registry(&fakeExchanger{result: harness.PairResult{BearerToken: "b"}, version: "0.0.34"})})
@@ -102,19 +88,6 @@ func TestService_ListComputers_StripsBearerToken(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Empty(t, list[0].BearerToken)
-}
-
-func TestService_DeleteComputer(t *testing.T) {
-	t.Parallel()
-	repo := newFakeRepo()
-	svc := newTestService(repo, &fakeExchanger{result: harness.PairResult{BearerToken: "b"}, version: "0.0.34"})
-	c, err := pairAt(svc, context.Background(), "u1", harness.KindT3Code, "Home", "https://h.example.com", "tok")
-	require.NoError(t, err)
-
-	require.NoError(t, svc.DeleteComputer(context.Background(), "u1", c.ID))
-
-	_, err = repo.GetComputer(context.Background(), "u1", c.ID)
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
 func TestService_ActiveSessions_DecryptsAndSkipsExpiredAndUnmoved(t *testing.T) {

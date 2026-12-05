@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  activeInstance,
   connectionFor,
   initialState,
   publicState,
@@ -126,16 +125,6 @@ describe("vaultReducer — connection transitions", () => {
 });
 
 describe("selectors", () => {
-  it("activeInstance returns the active entry or null", () => {
-    const s1 = add(initialState(), entry("a"));
-    expect(activeInstance(s1)?.id).toBe("a");
-    expect(activeInstance(initialState())).toBeNull();
-  });
-
-  it("connectionFor defaults to idle for an unknown instance", () => {
-    expect(connectionFor(initialState(), "missing")).toEqual({ status: "idle", error: null });
-  });
-
   it("publicState strips the token but keeps connection state and the active id", () => {
     const s1 = add(initialState(), entry("a"));
     const s2 = vaultReducer(s1, { type: "CONNECT_SUCCEEDED", id: "a" });

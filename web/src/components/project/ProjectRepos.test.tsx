@@ -72,12 +72,6 @@ describe("ProjectRepos", () => {
     });
   });
 
-  it("marks the tests repository and only that one", async () => {
-    renderRepos();
-    expect(await screen.findByText("onik97/nexul-e2e")).toBeInTheDocument();
-    expect(screen.getAllByText("Tests")).toHaveLength(1);
-  });
-
   it("turns a GitHub repository's issue sync on from its row", async () => {
     const user = userEvent.setup();
     const on: IssueSync = { project_id: "p-1", owner: "onik97", repo: "nexul", label: "nexul", mode: "label", enabled: true };

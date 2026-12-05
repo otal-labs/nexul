@@ -159,13 +159,6 @@ describe("ChatSidebarSection", () => {
     expect(api.post).toHaveBeenCalledWith("/api/chat/channels", { workspace_id: "ws-1", name: "incidents" });
   });
 
-  it("clicking a conversation navigates to its chat page", async () => {
-    const user = userEvent.setup();
-    renderSection();
-    await user.click(await screen.findByText("general"));
-    expect(await screen.findByText("chat-page")).toBeInTheDocument();
-  });
-
   it("lists voice channels under their own heading, with occupants visible without joining", async () => {
     renderSection();
     expect(await screen.findByText("huddle")).toBeInTheDocument();

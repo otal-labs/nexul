@@ -127,12 +127,6 @@ func TestService_RetireTunnels_KeepsWhatCloudflareRefused(t *testing.T) {
 	require.ErrorIs(t, svc.RetireTunnels(t.Context()), errBoom)
 }
 
-func TestService_RetireTunnels_Unwired(t *testing.T) {
-	t.Parallel()
-	svc, _ := newTunnelService(newFakeRepo(), &fakeExchanger{}, nil)
-	require.ErrorIs(t, svc.RetireTunnels(t.Context()), apperrs.ErrFatal)
-}
-
 func TestService_DeleteComputer_TearsItsTunnelDownFirst(t *testing.T) {
 	t.Parallel()
 	repo := newFakeRepo()

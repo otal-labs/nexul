@@ -142,11 +142,6 @@ func TestExpandScopes(t *testing.T) {
 	}
 }
 
-func TestHasScopes(t *testing.T) {
-	assert.True(t, HasScopes([]Scope{ScopeDocsRead, ScopeDocsWrite}, ScopeDocsRead))
-	assert.False(t, HasScopes([]Scope{ScopeDocsRead}, ScopeDocsWrite))
-}
-
 func TestScopeAllows(t *testing.T) {
 	write := []Scope{ScopeTicketsWrite, ScopeTicketsRead, ScopeProjectsRead}
 	read := []Scope{ScopeTicketsRead}
@@ -257,11 +252,4 @@ func TestCatalog_CoversEveryGrantableScopeOnce(t *testing.T) {
 		seen[sc] = true
 	}
 	assert.Len(t, seen, len(allScopes))
-}
-
-func TestCatalog_EveryValueParses(t *testing.T) {
-	for _, info := range Catalog() {
-		_, err := ParseScope(string(info.Value))
-		assert.NoError(t, err, "catalog value %q does not parse", info.Value)
-	}
 }

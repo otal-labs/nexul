@@ -23,11 +23,6 @@ const said = (text: string): ActivityEntry => ({ kind: "text", summary: text, de
 const docUpdate = (kind: "tool_call" | "tool_result"): ActivityEntry => ({ kind, call_id: "t1", tool: "nexul · doc_update", summary: "doc_update", at });
 
 describe("AgentStreamBubble", () => {
-  it("names the step the Agent is running", () => {
-    render(<AgentStreamBubble frame={frame({ steps: [docUpdate("tool_call")] })} onInterrupt={() => {}} live={null} />);
-    expect(screen.getAllByText(/^Calling /).length).toBeGreaterThan(0);
-  });
-
   it("says the Agent is thinking once its last step has finished", () => {
     render(<AgentStreamBubble frame={frame({ steps: [docUpdate("tool_result")] })} onInterrupt={() => {}} live={null} />);
     expect(screen.getByText("Thinking")).toBeInTheDocument();

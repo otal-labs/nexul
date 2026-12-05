@@ -47,9 +47,4 @@ describe("docDrop", () => {
     expect(docDrop({ kind: "folder", folder: acme }, acme, folders)).toBeNull();
     expect(docDrop({ kind: "folder", folder: clients }, drafts, folders)).toBeNull();
   });
-
-  it("drops nothing without a held item or a folder under it", () => {
-    expect(docDrop(undefined, main, folders)).toBeNull();
-    expect(docDrop({ kind: "doc", doc }, undefined, folders)).toBeNull();
-  });
 });

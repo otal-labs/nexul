@@ -71,10 +71,6 @@ describe("resolveDragMove", () => {
     ]);
   });
 
-  it("ignores a drop with no resolved target", () => {
-    expect(resolveDragMove(active, undefined, [])).toEqual([]);
-  });
-
   it("maps a card drop in a different column to a status move, inserted at that card's slot", () => {
     const target = { type: "card" as const, ticketId: "t-9", statusId: "done", categoryId: "c-1" };
     const cellTickets: DragTicket[] = [

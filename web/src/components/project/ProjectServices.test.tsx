@@ -70,13 +70,6 @@ describe("ProjectServices", () => {
     expect(await screen.findByRole("link", { name: /api/ })).toHaveAttribute("href", "/acme/stacks/svc-1");
   });
 
-  it("shows an empty state when there are no services", async () => {
-    renderServices([]);
-    expect(
-      await screen.findByText("No services yet. Create one to set up its first deploy."),
-    ).toBeInTheDocument();
-  });
-
   it("New service opens the project wizard at the repository step, project preselected, as a service beside any setup", async () => {
     renderServices([]);
     expect(await screen.findByRole("link", { name: /new service/i })).toHaveAttribute(

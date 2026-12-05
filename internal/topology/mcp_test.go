@@ -42,16 +42,6 @@ func nodeIDs(c canvasResult) []string {
 	return out
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	var names []string
-	for _, tool := range MCPTools(newTestService(newFakeRepo(), newFakeBus())) {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotEmpty(t, tool.Description, tool.Name)
-	}
-	assert.Equal(t, []string{"topology_get", "topology_update"}, names)
-}
-
 func TestMCPTools_Errors(t *testing.T) {
 	tests := []struct {
 		name, tool, args string

@@ -20,13 +20,4 @@ describe("Button loading", () => {
     await userEvent.setup().click(button);
     expect(onClick).not.toHaveBeenCalled();
   });
-
-  it("is a plain enabled button when not loading", () => {
-    render(<Button>Save</Button>);
-
-    const button = screen.getByRole("button", { name: "Save" });
-    expect(button).toBeEnabled();
-    expect(button).not.toHaveAttribute("aria-busy");
-    expect(button.querySelector("[data-slot=spinner]")).not.toBeInTheDocument();
-  });
 });

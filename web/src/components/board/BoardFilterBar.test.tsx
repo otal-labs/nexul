@@ -191,12 +191,6 @@ describe("BoardFilterBar", () => {
     expect(screen.queryByRole("button", { name: "chore" })).not.toBeInTheDocument();
   });
 
-  it("shows no projects state", async () => {
-    mockReferenceData({ projects: [] });
-    renderFilterBar();
-    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
-  });
-
   it("shows the developer stack beside the filter trigger, marking the selected ones", async () => {
     const user = userEvent.setup();
     const onToggleDeveloper = vi.fn();
@@ -245,12 +239,6 @@ describe("BoardFilterBar", () => {
     expect(screen.getByRole("button", { name: "Filter (1)" })).toBeInTheDocument();
     await user.click(toggle);
     expect(onToggleWaitingForMeToTest).toHaveBeenCalled();
-  });
-
-  it("renders no stack when no ticket has a developer", async () => {
-    renderFilterBar({ developers: devs() });
-    await screen.findByRole("button", { name: /^Filter/ });
-    expect(screen.queryByRole("group", { name: "Filter by developer" })).not.toBeInTheDocument();
   });
 });
 

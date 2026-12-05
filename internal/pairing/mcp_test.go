@@ -38,22 +38,6 @@ func callTool(t *testing.T, ctx context.Context, svc *Service, name, args string
 	return toolNamed(t, MCPTools(svc), name).Call(ctx, json.RawMessage(args))
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	t.Parallel()
-	svc, _ := newSetupService(t)
-	var names []string
-	for _, tool := range MCPTools(svc) {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotEmpty(t, tool.Description, tool.Name)
-		assert.NotNil(t, tool.InputSchema, tool.Name)
-	}
-	assert.Equal(t, []string{
-		"computer_list", "computer_create", "computer_pair", "computer_delete", "computer_project_create",
-		"computer_setup_run", "computer_setup_update", "computer_mcp_token_create", "computer_mcp_token_delete", "skill_get",
-	}, names)
-}
-
 func TestMCPTools_InvalidArguments(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

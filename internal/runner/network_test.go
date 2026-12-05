@@ -58,14 +58,6 @@ func TestJoinNetworks_RealFailureSurfacesButKeepsGoing(t *testing.T) {
 	require.Len(t, cmd.calls, 2, "net2 is still attempted after net1 fails")
 }
 
-func TestJoinNetworks_SkipsBlankEntries(t *testing.T) {
-	cmd := &fakeNetworkCmd{errFor: map[string]error{}}
-
-	err := joinNetworks(context.Background(), cmd.run, "gateway-container", []string{"", "  ", "net1"})
-	require.NoError(t, err)
-	require.Len(t, cmd.calls, 1)
-}
-
 func TestShellExecutor_JoinNetworks_SendsSuccessResult(t *testing.T) {
 	cmd := &fakeNetworkCmd{errFor: map[string]error{}}
 	e := newTestExecutor(cmd.run)

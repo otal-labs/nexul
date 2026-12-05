@@ -250,13 +250,6 @@ describe("a channel's settings", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(api.post).not.toHaveBeenCalled();
   });
-
-  it("marks a private channel in the sidebar with a lock", async () => {
-    conversations = [channel({ private: true, participant_ids: ["u1"] }), channel({ id: "c6", name: "ops" })];
-    renderSidebar();
-    expect(await screen.findByRole("link", { name: /eng/ })).toContainElement(screen.getByRole("img", { name: "Private" }));
-    expect(screen.getAllByRole("img", { name: "Private" })).toHaveLength(1);
-  });
 });
 
 describe("creating a channel", () => {

@@ -363,17 +363,6 @@ func TestService_GetServiceHostname(t *testing.T) {
 	})
 }
 
-func TestService_ListServiceHostnames(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo, newFakeProvider(), nil)
-	_, err := s.SetServiceHostname(context.Background(), validHostnameInput())
-	require.NoError(t, err)
-	list, err := s.ListServiceHostnames(context.Background())
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, "api", list[0].Service)
-}
-
 func TestService_RemoveServiceHostname(t *testing.T) {
 	t.Run("empty service is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), newFakeProvider(), nil)

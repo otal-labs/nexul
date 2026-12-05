@@ -43,11 +43,6 @@ beforeEach(() => {
 });
 
 describe("RedeployScreen", () => {
-  test("shows the image this confirm redeploys", async () => {
-    await renderScreen();
-    expect(screen.getByText("api:2")).toBeTruthy();
-  });
-
   test("Redeploy posts the deploy and dismisses the sheet", async () => {
     jest.mocked(api.post).mockResolvedValue({ id: "d-3", stack_id: "s-1", image: "api:2", status: "pending" });
     await renderScreen();

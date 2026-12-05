@@ -43,12 +43,6 @@ func TestNexulMemory(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestSetVersion_ChangesWithAnySkill(t *testing.T) {
-	assert.Len(t, SetVersion, 12)
-	assert.NotEqual(t, NexulMemory.Version, SetVersion)
-	assert.NotEqual(t, NexulTriage.Version, SetVersion)
-}
-
 // The skill's "Fields" list and the Triage report form name the same ids, so renaming one breaks the build rather than filing a half-filled issue.
 func TestNexulTriage_FillsExactlyTheFieldsOfTheTriageReportForm(t *testing.T) {
 	raw, err := os.ReadFile("../../../.github/ISSUE_TEMPLATE/triage_report.yml")

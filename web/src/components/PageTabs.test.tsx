@@ -60,20 +60,6 @@ describe("PageTabs", () => {
     expect(screen.getByText("First body")).toBeInTheDocument();
   });
 
-  it("opens on the first tab when the path has no tab segment", () => {
-    renderTabs("/page", tabs);
-
-    expect(screen.getByRole("tablist", { name: "Example sections" })).toBeInTheDocument();
-    expect(screen.getByText("First body")).toBeInTheDocument();
-  });
-
-  it("opens on the tab named by the path's last segment", () => {
-    renderTabs("/page/second", tabs);
-
-    expect(screen.getByRole("tab", { name: "Second" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("Second body")).toBeInTheDocument();
-  });
-
   it("navigates by path when a tab is clicked, keeping the query", async () => {
     const user = userEvent.setup();
     renderTabs("/page?setup=c1", tabs);

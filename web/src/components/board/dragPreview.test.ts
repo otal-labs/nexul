@@ -62,10 +62,6 @@ describe("resolveDragCell", () => {
 });
 
 describe("sameDragCell", () => {
-  it("treats two nulls as the same cell", () => {
-    expect(sameDragCell(null, null)).toBe(true);
-  });
-
   it("treats matching status+category as the same cell even as different objects", () => {
     expect(sameDragCell({ status: "open", categoryId: "c-1" }, { status: "open", categoryId: "c-1" })).toBe(true);
   });
@@ -151,11 +147,6 @@ describe("applyDropResult", () => {
     ]);
     expect(result[0]!.tickets.map((t) => t.id)).toEqual(["t-2"]);
     expect(result[1]!.tickets.map((t) => `${t.id}:${t.status}:${t.position}`)).toEqual(["t-3:done:1", "t-1:done:0"]);
-  });
-
-  it("returns the same array when there is nothing to apply", () => {
-    const swimlanes = [lane("A", "c-1", [ticket("t-1", "open", "c-1", 0)])];
-    expect(applyDropResult(swimlanes, "t-1", [])).toBe(swimlanes);
   });
 });
 

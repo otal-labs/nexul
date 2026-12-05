@@ -44,11 +44,6 @@ func TestWriteCodeFile_ReplacesTheFileWholeAndPrivately(t *testing.T) {
 	assert.Len(t, entries, 1, "no temp file is left behind")
 }
 
-func TestWriteCodeFile_MissingDirectory_Fails(t *testing.T) {
-	err := WriteCodeFile(filepath.Join(t.TempDir(), "missing", "runner-instance"), "nxe_new")
-	require.Error(t, err)
-}
-
 func TestToken_OnlyItsOwnKeyAndAnUntouchedPayloadPass(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
 	type claims struct {

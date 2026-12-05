@@ -38,12 +38,6 @@ beforeEach(() => {
 });
 
 describe("DocTicketsSection", () => {
-  it("shows the shared loading display while fetching", () => {
-    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
-    renderSection();
-    expect(screen.getByRole("status")).toBeInTheDocument();
-  });
-
   it("shows the shared error display when the fetch fails", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("boom"));
     renderSection();

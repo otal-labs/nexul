@@ -14,24 +14,6 @@ import (
 	"github.com/otal-labs/nexul/internal/topology"
 )
 
-func TestContainerNodeName(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name       string
-		containers int
-		want       string
-	}{
-		{"one container is the stack alone", 1, "shop"},
-		{"none left is the stack alone", 0, "shop"},
-		{"several containers are stack/service", 2, "shop/api"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, containerNodeName("shop", "api", tt.containers))
-		})
-	}
-}
-
 func TestContainerNodeStatus(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

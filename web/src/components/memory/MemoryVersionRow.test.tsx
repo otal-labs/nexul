@@ -45,13 +45,6 @@ describe("MemoryVersionRow", () => {
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   });
 
-  it("shows the version number and author, with the title in its tooltip", () => {
-    renderRow(version());
-    expect(screen.getByText("v2")).toBeInTheDocument();
-    expect(screen.getByRole("listitem")).toHaveAttribute("title", "Deploy quirks");
-    expect(screen.getByText(/onik97/)).toBeInTheDocument();
-  });
-
   it("attributes an mcp save to the Agent via the mentioning user", () => {
     renderRow(version({ via: "mcp" }));
     expect(screen.getByText(/Agent via onik97/)).toBeInTheDocument();

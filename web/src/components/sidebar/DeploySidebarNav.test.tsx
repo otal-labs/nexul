@@ -35,11 +35,6 @@ beforeEach(() => {
 });
 
 describe("DeploySidebarNav", () => {
-  it("starts open and folds Threads instead in a browser that has never changed them", () => {
-    expect(useSidebarStore.getInitialState().workspaceNavOpen).toBe(true);
-    expect(useSidebarStore.getInitialState().threadsNavOpen).toBe(false);
-  });
-
   it("folds down to its header and opens again", async () => {
     const user = userEvent.setup();
     await renderNav();

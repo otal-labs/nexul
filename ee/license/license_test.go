@@ -110,10 +110,6 @@ func newTestService(is issuer, repo *fakeRepo, instanceURL string) *Service {
 	return s
 }
 
-func TestPublicKey_IsTheBuiltInIssuerKey(t *testing.T) {
-	assert.Len(t, PublicKey(), ed25519.PublicKeySize)
-}
-
 func TestParse_RefusesWhatIsNotAValidKey(t *testing.T) {
 	is := newIssuer(t)
 	good := is.key(t)

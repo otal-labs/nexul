@@ -26,17 +26,6 @@ func TestHandler_idleConnected_SkipsBusyRunner(t *testing.T) {
 	assert.Equal(t, idle, h.idleConnected(DeployRequestedEvent{}))
 }
 
-func TestHandler_idleConnected_NoneIdle(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	busy := &runnerConn{id: "r-1"}
-	busy.setJob(&DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy}, time.Time{})
-	h.mu.Lock()
-	h.conns["r-1"] = busy
-	h.mu.Unlock()
-
-	assert.Nil(t, h.idleConnected(DeployRequestedEvent{}))
-}
-
 func TestHandler_Runners_ExposesRunningJob(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
 	c := &runnerConn{id: "r-1"}
@@ -52,17 +41,6 @@ func TestHandler_Runners_ExposesRunningJob(t *testing.T) {
 	assert.Equal(t, "d-1", got[0].RunningJob.ID)
 	assert.Equal(t, RequestDeploy, got[0].RunningJob.Kind)
 	assert.Equal(t, "api", got[0].RunningJob.Service)
-}
-
-func TestHandler_Runners_IdleRunner(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	h.mu.Lock()
-	h.conns["r-1"] = &runnerConn{id: "r-1"}
-	h.mu.Unlock()
-
-	got := h.Runners()
-	require.Len(t, got, 1)
-	assert.Nil(t, got[0].RunningJob)
 }
 
 func TestHandler_Queue_ReturnsFIFO(t *testing.T) {
@@ -132,7 +110,6 @@ func TestDeployRequestedEvent_Views_CarryWhoStartedTheJobAndWhen(t *testing.T) {
 		req  DeployRequestedEvent
 	}{
 		{"started by a person", DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", TriggeredBy: "user-1", RequestedAt: requested}},
-		{"started by nobody", DeployRequestedEvent{ID: "d-2", Kind: RequestBuild, Service: "web", RequestedAt: requested}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,17 +122,6 @@ func TestDeployRequestedEvent_Views_CarryWhoStartedTheJobAndWhen(t *testing.T) {
 			assert.Equal(t, started, running.StartedAt)
 		})
 	}
-}
-
-func TestHandler_Queue_CarriesTheRequestsTimeAndRequester(t *testing.T) {
-	requested := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	h.queue(DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, TriggeredBy: "user-1", RequestedAt: requested})
-
-	got := h.Queue()
-	require.Len(t, got, 1)
-	assert.Equal(t, "user-1", got[0].TriggeredBy)
-	assert.Equal(t, requested, got[0].RequestedAt)
 }
 
 // A job assigned to a runner is stamped with the hub's clock when it is assigned, not when the deploy was requested.

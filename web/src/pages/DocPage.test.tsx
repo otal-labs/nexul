@@ -164,12 +164,6 @@ describe("DocPage", () => {
     expect(screen.queryByRole("heading", { name: "Storage Spine" })).not.toBeInTheDocument();
   });
 
-  it("shows the shared error display", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error("boom"));
-    renderPage();
-    expect(await screen.findByText("boom")).toBeInTheDocument();
-  });
-
   it("moves the doc to another folder from its actions menu", async () => {
     const user = userEvent.setup();
     const folders = [

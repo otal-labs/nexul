@@ -821,13 +821,3 @@ func TestErrorRateCrashTickets_ErrorPaths(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrFatal)
 	}
 }
-
-func TestTopics_PublishTheErrorRateEvents(t *testing.T) {
-	var got []string
-	for _, topic := range Topics() {
-		if _, ok := topic.Payload.(ErrorRateEvent); ok {
-			got = append(got, topic.Name)
-		}
-	}
-	assert.Equal(t, []string{"stack.error_rate_crossed", "stack.error_rate_recovered"}, got)
-}

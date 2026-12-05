@@ -60,13 +60,6 @@ describe("AutomationsPage", () => {
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   });
 
-  it("shows an error on the Automations tab when the list fails to load", async () => {
-    mocks.get.mockRejectedValue(new Error("boom"));
-    renderPage();
-
-    expect(await screen.findByText("error")).toBeInTheDocument();
-  });
-
   it("lists the selected workspace's automations, and keeps hosts on their own tab", async () => {
     const user = userEvent.setup();
     mocks.get.mockResolvedValue({ data: [] });

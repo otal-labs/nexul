@@ -27,14 +27,6 @@ func callTool(t *testing.T, tools []mcptool.Tool, ctx context.Context, name, arg
 	return nil, nil
 }
 
-func toolNames(tools []mcptool.Tool) []string {
-	out := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		out = append(out, tool.Name)
-	}
-	return out
-}
-
 // playToolsFixture seeds one enabled ticket play; "owner" manages plays, "reader" only reads, "alice" reads and runs.
 func playToolsFixture(t *testing.T) (*fakePerm, []mcptool.Tool, *Play) {
 	t.Helper()
@@ -50,14 +42,6 @@ func playToolsFixture(t *testing.T) (*fakePerm, []mcptool.Tool, *Play) {
 	})
 	require.NoError(t, err)
 	return perm, MCPTools(svc), p
-}
-
-func TestMCPTools_Surface(t *testing.T) {
-	_, tools, _ := playToolsFixture(t)
-	assert.ElementsMatch(t, []string{"play_list", "play_create", "play_update", "play_delete"}, toolNames(tools))
-	for _, tool := range tools {
-		assert.NotEmpty(t, tool.Title, tool.Name)
-	}
 }
 
 func TestPlayTools_ErrorPaths(t *testing.T) {

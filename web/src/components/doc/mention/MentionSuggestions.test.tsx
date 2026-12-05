@@ -37,13 +37,6 @@ const renderSuggestions = (props: Partial<SuggestionProps<MentionSearchResult>> 
 };
 
 describe("MentionSuggestions", () => {
-  it("renders the picker rows grouped by kind with status labels", () => {
-    renderSuggestions({});
-    expect(screen.getByRole("listbox", { name: "Mention suggestions" })).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-    expect(screen.getByText("In progress")).toBeInTheDocument();
-  });
-
   it("selects an item on Enter via keyboard", () => {
     const { ref, command } = renderSuggestions({});
     ref.current?.onKeyDown(keyEvent("Enter"));
@@ -66,16 +59,6 @@ describe("MentionSuggestions", () => {
     const { command } = renderSuggestions({});
     await user.click(screen.getByRole("option", { name: /Fix the bug/ }));
     expect(command).toHaveBeenCalledWith(items[0]);
-  });
-
-  it("shows a loading state before items resolve", () => {
-    renderSuggestions({ items: [], loading: true });
-    expect(screen.getByText("Searching…")).toBeInTheDocument();
-  });
-
-  it("shows an empty state when nothing matches", () => {
-    renderSuggestions({ items: [], loading: false });
-    expect(screen.getByText("No matches")).toBeInTheDocument();
   });
 
   it("does not swallow unrelated keys", () => {

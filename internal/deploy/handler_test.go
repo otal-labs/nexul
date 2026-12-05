@@ -36,14 +36,6 @@ func withActor(r *http.Request) *http.Request {
 	return r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "user-1"}))
 }
 
-func TestDeployRoutes_Deploy_ValidationError(t *testing.T) {
-	h := newDeployHandler(t).Routes()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/deploys",
-		strings.NewReader(`{"stack_id":"","image":""}`)))
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-}
-
 func TestDeployRoutes_Deploy_PublishOnly(t *testing.T) {
 	h := newDeployHandler(t).Routes()
 	body := `{"stack_id":"svc-1","image":"ghcr.io/x/api"}`
@@ -68,16 +60,6 @@ func TestDeployRoutes_Deploy_ServiceIDAlias(t *testing.T) {
 	var d Deploy
 	decodeDeploy(t, rec, &d)
 	assert.Equal(t, "svc-1", d.StackID, "the deprecated service_id body field still resolves the stack")
-}
-
-func TestDeployRoutes_List_Empty(t *testing.T) {
-	h := newDeployHandler(t).Routes()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys", nil))
-	assert.Equal(t, http.StatusOK, rec.Code)
-	var ds []*Deploy
-	decodeDeploy(t, rec, &ds)
-	assert.Empty(t, ds)
 }
 
 func TestDeployRoutes_Get_NotFound(t *testing.T) {

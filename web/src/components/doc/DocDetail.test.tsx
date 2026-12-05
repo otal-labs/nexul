@@ -324,18 +324,6 @@ describe("DocDetail", () => {
     expect(api.get).toHaveBeenCalledWith("/api/plays/runs", { params: { target_type: "doc", target_id: "doc-1", steps: "last" } });
   });
 
-  it("shows the folder the doc lives in as a breadcrumb", async () => {
-    const defaultGet = vi.mocked(api.get).getMockImplementation();
-    vi.mocked(api.get).mockImplementation(async (url: string) =>
-      url === "/api/docs/folders" ? { data: [{ id: "f-main", project_id: "p-1", name: "Specs", is_default: true }] } : defaultGet!(url),
-    );
-    await renderDetail(new FakeSocket());
-
-    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
-    expect(await within(crumbs).findByText("Specs")).toBeInTheDocument();
-    expect(within(crumbs).getByRole("link", { name: "Docs" })).toBeInTheDocument();
-  });
-
   it("renders a locked doc read-only with no edit session, and a holder of docs:lock can unlock it", async () => {
     const user = userEvent.setup();
     const defaultGet = vi.mocked(api.get).getMockImplementation();

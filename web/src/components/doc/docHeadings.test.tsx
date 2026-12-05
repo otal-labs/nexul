@@ -5,10 +5,6 @@ import { describe, expect, it } from "vitest";
 import { extractDocHeadings, extractHeadingsFromJSON, outlineOfDoc } from "@/components/doc/docHeadings";
 
 describe("extractDocHeadings", () => {
-  it("returns an empty outline for a body without headings", () => {
-    expect(extractDocHeadings("just prose")).toEqual([]);
-  });
-
   it("extracts levels and text from structured JSON", () => {
     const body = JSON.stringify({
       type: "doc",

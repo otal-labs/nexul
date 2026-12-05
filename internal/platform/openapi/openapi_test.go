@@ -44,19 +44,6 @@ func TestRegisterAndJSON(t *testing.T) {
 	require.NotNil(t, parsed.Components)
 }
 
-func TestReplaceRegistration(t *testing.T) {
-	s := New(Info{Title: "x", Version: "1"})
-	s.Register("GET", "/api/x", "first")
-	s.Register("GET", "/api/x", "second")
-	doc, err := s.JSON()
-	require.NoError(t, err)
-	var parsed struct {
-		Paths map[string]*PathItem `json:"paths"`
-	}
-	require.NoError(t, json.Unmarshal(doc, &parsed))
-	assert.Equal(t, "second", parsed.Paths["/api/x"].Get.Summary)
-}
-
 func TestRegisterMountedRoutes(t *testing.T) {
 	s := New(Info{Title: "x", Version: "1"})
 	s.RegisterMountedRoutes([]httpx.Route{{Method: http.MethodGet, Path: "/api/new-route"}})

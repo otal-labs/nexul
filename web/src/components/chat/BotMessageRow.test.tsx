@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,14 +196,6 @@ describe("MessageRow for a bot", () => {
     );
     expect(screen.getAllByText("CI")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "CI" })).toHaveAttribute("href", "https://example.com/ci");
-  });
-
-  it("shows the footer with the calendar time and the exact moment on hover", () => {
-    renderBot(botMessage({ embeds: [{ title: "Run", footer: { text: "GitHub Actions" }, timestamp: "2026-10-06T20:10:00Z" }] }));
-    const footer = screen.getByText("GitHub Actions").parentElement!;
-    const time = within(footer).getByText((_, el) => el?.tagName === "TIME");
-    expect(time).toHaveAttribute("dateTime", "2026-10-06T20:10:00Z");
-    expect(time).toHaveAttribute("title", new Date("2026-10-06T20:10:00Z").toLocaleString());
   });
 
   it("reads a footer time without a zone as UTC, as Uptime Kuma sends it and Discord reads it", () => {

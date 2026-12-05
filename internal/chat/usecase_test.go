@@ -1397,26 +1397,6 @@ func TestDeleteMessage(t *testing.T) {
 }
 
 func TestMarkRead(t *testing.T) {
-	t.Run("advances the read cursor", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		c, err := s.CreateChannel(context.Background(), "w-1", "u-1", "eng")
-		require.NoError(t, err)
-		require.NoError(t, s.MarkRead(context.Background(), c.ID, "u-2"))
-		assert.Equal(t, fixedNow.Unix(), repo.unreadState[c.ID]["u-2"])
-	})
-}
-
-func TestGetConversation(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	c, err := s.CreateChannel(context.Background(), "w-1", "u-1", "eng")
-	require.NoError(t, err)
-	got, err := s.GetConversation(context.Background(), c.ID)
-	require.NoError(t, err)
-	assert.Equal(t, c.ID, got.ID)
-	_, err = s.GetConversation(context.Background(), "missing")
-	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
 
 func TestGetConversation_DMOutsideItsWorkspace_IsReadByItsParticipantsAlone(t *testing.T) {

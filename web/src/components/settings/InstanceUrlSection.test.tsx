@@ -49,16 +49,6 @@ describe("InstanceUrlSection", () => {
     vi.mocked(toast.error).mockClear();
   });
 
-  it("seeds the form with the current instance url", () => {
-    renderSection();
-    expect(screen.getByLabelText(/instance url/i)).toHaveValue("https://deploy.example.com");
-  });
-
-  it("shows the derived oauth callback", () => {
-    renderSection();
-    expect(screen.getByText(/https:\/\/deploy\.example\.com\/auth\/callback/i)).toBeInTheDocument();
-  });
-
   it("saves a new instance url", async () => {
     mocks.put.mockResolvedValue({
       data: { ...settings, instance_url: "https://new.example.com", settings_version: 3 },

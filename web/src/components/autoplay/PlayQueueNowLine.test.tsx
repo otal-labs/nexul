@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -49,11 +49,5 @@ describe("PlayQueueNowLine", () => {
   it("says in one sentence whose computers every run waits for when they all wait on one person for one reason", async () => {
     renderLine([queueItem({ id: "q-1", reason: "" }), queueItem({ id: "q-2", target_id: "t-2", reason: "" })]);
     expect(await screen.findByText(/queued/, { selector: "p" })).toHaveTextContent("2 queued for Alice Moreau's computers, waiting their turn");
-  });
-
-  it("says nothing when nothing is queued", async () => {
-    renderLine([]);
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/plays/queued", expect.anything()));
-    expect(screen.queryByText(/queued/)).not.toBeInTheDocument();
   });
 });

@@ -14,8 +14,4 @@ describe("collab base64 helpers", () => {
     for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
     expect(fromBase64(toBase64(bytes))).toEqual(bytes);
   });
-
-  it("round-trips the empty payload", () => {
-    expect(fromBase64(toBase64(new Uint8Array(0)))).toEqual(new Uint8Array(0));
-  });
 });

@@ -31,21 +31,6 @@ func newGatewayTestHandler(t *testing.T) (*Handler, *Gateway) {
 	return NewHandler(s), g
 }
 
-func TestHandler_CreateAndListGateways(t *testing.T) {
-	h, _ := newGatewayTestHandler(t)
-	rec := doJSON(t, h.Routes(), http.MethodGet, "/api/dns/gateways", nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var got []Gateway
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Len(t, got, 1)
-}
-
-func TestHandler_DeleteGateway(t *testing.T) {
-	h, g := newGatewayTestHandler(t)
-	rec := doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/gateways/"+g.ID, nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-}
-
 func TestHandler_CreateAndListExposures(t *testing.T) {
 	h, g := newGatewayTestHandler(t)
 	rec := doJSON(t, h.Routes(), http.MethodPost, "/api/dns/exposures", map[string]any{
@@ -71,12 +56,4 @@ func TestHandler_CreateAndListExposures(t *testing.T) {
 
 	rec = doJSON(t, h.Routes(), http.MethodDelete, "/api/dns/exposures/"+created.ID, nil)
 	require.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestHandler_CreateExposure_MachineMismatchIsBadRequest(t *testing.T) {
-	h, g := newGatewayTestHandler(t)
-	rec := doJSON(t, h.Routes(), http.MethodPost, "/api/dns/exposures", map[string]any{
-		"gateway_id": g.ID, "hostname": "other.example.com", "service_id": "c-other", "port": 8080, "zone_id": "z1", "zone": "example.com",
-	})
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }

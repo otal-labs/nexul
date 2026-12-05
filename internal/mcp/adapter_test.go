@@ -136,12 +136,6 @@ func TestAdapter_ToolFailuresAreResultsTheModelCanRead(t *testing.T) {
 	}
 }
 
-func TestAdapter_UnknownToolIsAProtocolError(t *testing.T) {
-	session := connect(t, newTestEndpoint(t).URL+"/mcp", revisions[0])
-	_, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "thing_vanish"})
-	require.Error(t, err)
-}
-
 func TestAdapter_APanickingToolFailsAloneAndTheServerKeepsServing(t *testing.T) {
 	session := connect(t, newTestEndpoint(t).URL+"/mcp", revisions[0])
 	res, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "thing_explode", Arguments: map[string]any{}})

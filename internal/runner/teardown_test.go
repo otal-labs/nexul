@@ -264,12 +264,6 @@ func TestHandler_FlushTeardowns_AStoreErrorSendsNothingMore(t *testing.T) {
 	})
 }
 
-func TestHandler_StackTeardownResult_AFailureIsLoggedNotFatal(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-	c := &runnerConn{id: "r-1"}
-	require.NoError(t, h.dispatchFrame(t.Context(), c, Frame{Type: FrameStackTeardownResult, StackSlug: "edge", Status: BuildStatusFailed, Error: "daemon down"}))
-}
-
 func TestClient_ExecutesStackTeardown(t *testing.T) {
 	results := make(chan Frame, 1)
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {

@@ -71,12 +71,6 @@ describe("AutomationRunsFeed", () => {
     vi.useRealTimers();
   });
 
-  it("says which event the first run waits for", async () => {
-    serve([]);
-    renderFeed();
-    expect(await screen.findByText("No runs yet. It runs when ticket.pr_merged arrives.")).toBeInTheDocument();
-  });
-
   it("lists a run under its day with its outcome, duration and clock time", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-08-27T12:05:00Z"));

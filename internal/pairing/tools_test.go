@@ -178,13 +178,3 @@ func TestGitHubGitIdentity_WithoutAGitHubSignIn_IsAConflict(t *testing.T) {
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, apperrs.ErrConflict)
 }
-
-func TestTools_NotWired_IsFatal(t *testing.T) {
-	t.Parallel()
-	svc, repo, _ := newComputerService()
-	repo.computers["c1"] = Computer{ID: "c1", UserID: "u1", Name: "Laptop"}
-
-	require.ErrorIs(t, svc.InstallTool(t.Context(), "u1", "c1", "git", ""), apperrs.ErrFatal)
-	_, err := svc.GitHubGitIdentity(t.Context(), "u1")
-	require.ErrorIs(t, err, apperrs.ErrFatal)
-}

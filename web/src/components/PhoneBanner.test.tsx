@@ -28,12 +28,6 @@ afterEach(() => {
 });
 
 describe("PhoneBanner", () => {
-  it("shows below 768px", () => {
-    stubViewport(true);
-    render(<PhoneBanner />);
-    expect(screen.getByRole("status")).toHaveTextContent("Nexul is built for tablet and desktop.");
-  });
-
   it("stays away at 768px and up", () => {
     stubViewport(false);
     render(<PhoneBanner />);

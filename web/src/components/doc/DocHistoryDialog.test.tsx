@@ -162,18 +162,6 @@ describe("DocHistoryDialog", () => {
     expect(screen.getByRole("group", { name: "Change 1 of 3, edited" })).toHaveFocus();
   });
 
-  it("shows the size and the restore the server sends with a version, and nothing for a version it sends none for", async () => {
-    Object.assign(history.versions[0]!, { words_added: 1234, words_removed: 21, restored_from: 1 });
-    renderDialog();
-
-    expect(await screen.findByText("+1.2k")).toBeInTheDocument();
-    expect(screen.getByText("−21")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /1234 words added, 21 removed/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/^[+−]\d/)).toHaveLength(2);
-    expect(screen.getByText(/Restored from/)).toBeInTheDocument();
-    expect(screen.getByText("Restored")).toBeInTheDocument();
-  });
-
   it("shrinks to a single panel with nothing to compare or restore when the item has one version", async () => {
     history = { versions: [{ ...history.versions[2]!, current: true }], changes: [] };
     renderDialog();

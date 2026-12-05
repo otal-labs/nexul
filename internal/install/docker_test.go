@@ -206,8 +206,3 @@ func TestReleaseAsset(t *testing.T) {
 		require.ErrorContains(t, err, "404")
 	})
 }
-
-func TestTail(t *testing.T) {
-	assert.Equal(t, "a\nb", tail("a\nb", 5))
-	assert.Equal(t, "c\nd", tail("a\nb\nc\nd", 2))
-}

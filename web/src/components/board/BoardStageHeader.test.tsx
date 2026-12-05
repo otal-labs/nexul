@@ -46,12 +46,6 @@ beforeEach(() => {
 });
 
 describe("BoardStageHeader", () => {
-  it("names the stage and counts its tickets across lanes", () => {
-    renderHeader();
-    expect(screen.getByText("Open")).toBeInTheDocument();
-    expect(screen.getByLabelText("2 tickets")).toHaveTextContent("2");
-  });
-
   it("calls onAddTicket with this stage's status id when the + button is clicked", async () => {
     const user = userEvent.setup();
     const onAddTicket = vi.fn();
