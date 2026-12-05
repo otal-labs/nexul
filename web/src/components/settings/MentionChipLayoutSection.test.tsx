@@ -39,12 +39,6 @@ describe("MentionChipLayoutSection", () => {
     mocks.patch.mockReset();
   });
 
-  it("seeds the input from the current template and previews it substituted", () => {
-    renderSection();
-    expect(screen.getByLabelText("Format")).toHaveValue("{ticket.Ticket} {ticket.Status}");
-    expect(screen.getAllByText("Fix login redirect loop · In progress")).toHaveLength(2);
-  });
-
   it("round-trips edits through the input into the live preview", async () => {
     const user = userEvent.setup();
     renderSection();

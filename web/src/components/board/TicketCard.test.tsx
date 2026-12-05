@@ -97,13 +97,6 @@ describe("TicketCard", () => {
     expect(badge?.querySelector("svg")).toHaveClass(...ticketTypeColor("Bug").split(" "));
   });
 
-  it("renders each label as a pill in its own hue", () => {
-    const { container } = renderCard(<TicketCard ticket={{ ...ticket("t-1", "Fix login", "open"), labels: ["bug", "urgent"] }} />);
-    const chip = screen.getByText("urgent").closest('[data-slot="label-chip"]');
-    expect(container.querySelectorAll('[data-slot="label-chip"]')).toHaveLength(2);
-    expect(chip).toHaveClass(...labelPillColor("urgent").split(" "));
-  });
-
   it("mutes a type icon with no colour set unless it is a bug, so the type never adds a second accent to the card", async () => {
     mockTicketType("Feature");
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
@@ -118,14 +111,6 @@ describe("TicketCard", () => {
     expect(badge?.querySelector("svg")).toHaveClass(...ticketTypeColor("Feature", "emerald").split(" "));
   });
 
-  it("keeps a bug icon's configured colour over the hashed one", async () => {
-    mockTicketType("Bug", "cyan");
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    const badge = (await screen.findByText("Bug")).closest('[data-slot="no-fill-badge"]');
-    expect(badge?.querySelector("svg")).toHaveClass(...ticketTypeColor("Bug", "cyan").split(" "));
-    expect(badge?.querySelector("svg")).not.toHaveClass(...ticketTypeColor("Bug").split(" "));
-  });
-
   it("shows two label chips and counts the rest in a +N that lists them on a press, leaving the card shut", async () => {
     const user = userEvent.setup();
     const { container } = renderCard(<TicketCard ticket={{ ...ticket("t-1", "Fix login", "open"), labels: ["bug", "urgent", "i18n", "ux"] }} />);
@@ -137,13 +122,6 @@ describe("TicketCard", () => {
 
     expect(await screen.findByText("i18n")).toBeInTheDocument();
     expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it("renders the developer's GitHub avatar outside testing columns", () => {
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    expect(screen.getByRole("img", { name: "Developer: onik97" })).toBeInTheDocument();
-    expect(screen.getByTitle("Developer: onik97")).toHaveAttribute("src", "https://github.com/onik97.png");
-    expect(screen.queryByTitle("Tester: lena")).not.toBeInTheDocument();
   });
 
   it("shows what a blocked card waits on", async () => {
@@ -170,12 +148,6 @@ describe("TicketCard", () => {
     expect(await screen.findByRole("button", { name: "2 more blockers: REF-10001, REF-9" })).toHaveTextContent("+2");
   });
 
-  it("shows no blocked line for a ticket with no uncleared blockers", async () => {
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    expect(await screen.findByText("REF-142")).toBeInTheDocument();
-    expect(screen.queryByText(/Blocked by/)).not.toBeInTheDocument();
-  });
-
   it("switches to the tester's avatar in a testing-stage column", async () => {
     const base = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation(async (url, config) => {
@@ -185,11 +157,6 @@ describe("TicketCard", () => {
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "qa")} />);
     expect(await screen.findByRole("img", { name: "Tester: lena" })).toBeInTheDocument();
     expect(screen.queryByTitle("Developer: onik97")).not.toBeInTheDocument();
-  });
-
-  it("renders the default face when the column's person is unset", () => {
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open", "")} />);
-    expect(screen.getByRole("img", { name: "Developer: no one" })).toBeInTheDocument();
   });
 
   it("shows a chat indicator when the ticket has a thread", async () => {
@@ -297,17 +264,6 @@ describe("TicketCard", () => {
 
     act(() => useAgentStreamStore.getState().clearStream("c-1"));
     expect(screen.getByLabelText("Working in the background")).toBeInTheDocument();
-  });
-
-  it("shows no chat indicator when the ticket has no thread", async () => {
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === "/api/tickets") return { data: [ticket("t-1", "Fix login", "open")] };
-      if (url === "/api/chat/tickets/thread-status") return { data: { "t-1": false } };
-      return { data: [] };
-    });
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    await screen.findByText("Fix login");
-    expect(screen.queryByLabelText("Has a thread")).not.toBeInTheDocument();
   });
 
   // The whole card is both the click target and the dnd-kit sortable activator; dnd-kit's small

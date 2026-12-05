@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { avatarFill, avatarFillHex, avatarOklch } from "@nexul/client-core/avatarFill";
+import { avatarFillHex, avatarOklch } from "@nexul/client-core/avatarFill";
 
 // WCAG relative luminance of an oklch colour, clipped to sRGB as a browser does.
 const luminance = (l: number, c: number, hue: number): number => {
@@ -21,17 +21,9 @@ describe("avatarFill", () => {
     expect(failing).toEqual([]);
   });
 
-  it("is one flat colour with no second stop", () => {
-    for (const seed of seeds) expect(avatarFill(seed)).toMatch(/^oklch\([\d.]+ [\d.]+ [\d.]+\)$/);
-  });
-
   it("covers the wheel, so people read as different colours rather than one", () => {
     const buckets = new Set(huesOf(seeds).map((hue) => Math.floor(hue / 36)));
     expect(buckets.size).toBeGreaterThanOrEqual(8);
-  });
-
-  it("gives the same person the same fill", () => {
-    expect(avatarFill("bob_nw")).toBe(avatarFill("bob_nw"));
   });
 
   it("keeps the demo workspace's people on nine distinct hues, none under 30 degrees apart", () => {

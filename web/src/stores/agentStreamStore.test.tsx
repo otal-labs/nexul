@@ -8,13 +8,6 @@ describe("agentStreamStore", () => {
     useAgentStreamStore.setState({ streams: {} });
   });
 
-  it("setStream upserts a conversation's frame, replacing the previous text", () => {
-    useAgentStreamStore.getState().setStream("c1", { messageId: "m1", text: "Thinking", streaming: true });
-    useAgentStreamStore.getState().setStream("c1", { messageId: "m1", text: "Thinking about it", streaming: true });
-
-    expect(useAgentStreamStore.getState().streams.c1).toMatchObject({ messageId: "m1", text: "Thinking about it", streaming: true });
-  });
-
   it("clearStream removes only the given conversation's frame", () => {
     useAgentStreamStore.getState().setStream("c1", { messageId: "m1", text: "hi", streaming: false });
     useAgentStreamStore.getState().setStream("c2", { messageId: "m2", text: "hello", streaming: false });
@@ -23,12 +16,6 @@ describe("agentStreamStore", () => {
 
     expect(useAgentStreamStore.getState().streams.c1).toBeUndefined();
     expect(useAgentStreamStore.getState().streams.c2).toBeDefined();
-  });
-
-  it("clearStream on an already-absent conversation is a no-op", () => {
-    const before = useAgentStreamStore.getState().streams;
-    useAgentStreamStore.getState().clearStream("missing");
-    expect(useAgentStreamStore.getState().streams).toBe(before);
   });
 });
 

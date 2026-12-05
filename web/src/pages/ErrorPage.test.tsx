@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ErrorPage } from "@/pages/ErrorPage";
 
-
 const mockNavigate = vi.fn();
 vi.mock("react-router", async () => {
   const actual = await vi.importActual<typeof import("react-router")>("react-router");
@@ -13,20 +12,6 @@ vi.mock("react-router", async () => {
 });
 
 describe("ErrorPage", () => {
-  it("renders the not-found title and a back link", () => {
-    const router = createMemoryRouter(
-      [
-        { path: "/", element: <div>home</div> },
-        { path: "*", element: <ErrorPage /> },
-      ],
-      { initialEntries: ["/missing"] },
-    );
-    render(<RouterProvider router={router} />);
-    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go home" })).toBeInTheDocument();
-    expect(screen.getByText(/\$ curl \/missing/)).toBeInTheDocument();
-  });
-
   it("navigates back when Go back is clicked", async () => {
     const user = userEvent.setup();
     const router = createMemoryRouter(

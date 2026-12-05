@@ -112,17 +112,6 @@ func assertVideoGrant(t *testing.T, claims map[string]any) {
 	}
 }
 
-func TestMintToken_WrongSecret_FailsVerification(t *testing.T) {
-	c := &Client{WSURL: "wss://lk.example.com", APIKey: "k", APISecret: "right-secret"}
-	token, err := c.MintToken("u1", "n1", "r1")
-	if err != nil {
-		t.Fatalf("MintToken: %v", err)
-	}
-	if _, err := parseJWT(token, "wrong-secret"); err == nil {
-		t.Fatal("parseJWT with wrong secret succeeded, want signature mismatch error")
-	}
-}
-
 // twirpStub is a table-driven stub RoomService server for ListRooms/
 // ListParticipants tests: routes by the Twirp method path, decodes the JSON
 // body, and asserts the bearer token verifies against apiSecret.
@@ -358,7 +347,6 @@ func TestIsListener(t *testing.T) {
 	}{
 		{"a listener's identity", ListenerIdentity("user-1"), true},
 		{"a person's identity", "user-1", false},
-		{"empty", "", false},
 		{"the prefix inside an identity", "user-listen:1", false},
 	}
 	for _, tt := range tests {

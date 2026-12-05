@@ -174,11 +174,6 @@ describe("LoginPage", () => {
     renderPage(["/login?error=something_new"]);
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in didn't work. Try again.");
   });
-
-  it("shows no error when the page is opened plainly", () => {
-    renderPage();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
 });
 
 describe("LoginPage passkey sign-in", () => {

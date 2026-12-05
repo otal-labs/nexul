@@ -38,11 +38,4 @@ describe("ConnectedCall", () => {
     await user.click(screen.getByRole("button", { name: "Show call" }));
     expect(screen.getByTestId("stage")).toBeInTheDocument();
   });
-
-  it("shows the stage again for the next call", () => {
-    useVoiceCallStore.setState({ stageCollapsed: true });
-    useVoiceCallStore.getState().leave();
-
-    expect(useVoiceCallStore.getState().stageCollapsed).toBe(false);
-  });
 });

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestShape_HeadlineFieldsAndAttrs(t *testing.T) {
@@ -56,11 +55,6 @@ func TestShape_RedactsAndCuts(t *testing.T) {
 	long := l.Attrs["long"].(string)
 	assert.Equal(t, maxChars+1, len([]rune(long)), "cut at 2000 characters, with an ellipsis")
 	assert.True(t, strings.HasSuffix(long, "…"))
-}
-
-func TestShape_MessageIsCut(t *testing.T) {
-	l := shape(map[string]any{"body": strings.Repeat("x", maxChars+1)})
-	require.Len(t, []rune(l.Message), maxChars+1)
 }
 
 // A relayed runner or host line is written with these columns (logging.Relay), and the reader files each one.

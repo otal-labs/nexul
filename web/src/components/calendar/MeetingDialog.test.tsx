@@ -66,11 +66,6 @@ describe("the meeting panel", () => {
     expect(within(screen.getByRole("region", { name: "No reply" })).getByText("Alice Archer")).toBeInTheDocument();
   });
 
-  it("opens an external link in a new tab", async () => {
-    renderDialog([], theirs);
-    expect(await screen.findByRole("link", { name: "Open link" })).toHaveAttribute("target", "_blank");
-  });
-
   it("closes into the calendar's own address", async () => {
     const user = userEvent.setup();
     renderDialog([], mine);

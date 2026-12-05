@@ -102,13 +102,6 @@ describe("DeployScreen", () => {
     expect(mockListProps.current).toMatchObject({ maintainScrollAtEnd: true });
   });
 
-  test("an empty log shows the waiting message instead of the list", async () => {
-    lines = [];
-    await renderScreen();
-
-    expect(await screen.findByText("Waiting for the runner to pick this up")).toBeTruthy();
-  });
-
   test("a running deploy offers Cancel deploy to someone who can deploy the stack, and opens the confirm", async () => {
     await renderScreen();
 

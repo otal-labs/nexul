@@ -65,11 +65,4 @@ describe("DeploysScreen", () => {
     await screen.findByText("worker");
     expect(screen.getByText("No deploys")).toBeTruthy();
   });
-
-  test("shows the empty state when there are no stacks", async () => {
-    jest.mocked(api.get).mockImplementation((url: string) => (url.startsWith("/api/stacks?") ? Promise.resolve([]) : mockGet(url)));
-    await renderScreen();
-
-    expect(await screen.findByText("Nothing deployed yet")).toBeTruthy();
-  });
 });

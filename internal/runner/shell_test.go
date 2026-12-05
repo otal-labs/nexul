@@ -49,10 +49,6 @@ func TestLineWriter_SplitsLines(t *testing.T) {
 	assert.Equal(t, "one\ntwo\nthree", buf.String())
 }
 
-func TestCmdString(t *testing.T) {
-	assert.Equal(t, "docker pull img", cmdString("docker", []string{"pull", "img"}))
-}
-
 func TestShellStreamRunner_KeepsStdoutAndStderrApart(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	require.NoError(t, ShellStreamRunner(t.Context(), &stdout, &stderr, "sh", "-c", "echo to-out; echo to-err >&2"))

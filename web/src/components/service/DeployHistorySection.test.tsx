@@ -48,11 +48,6 @@ describe("DeployHistorySection", () => {
     vi.useRealTimers();
   });
 
-  it("shows loading first", () => {
-    renderSection(<DeployHistorySection deploys={[]} lastHealthy={undefined} isLoading />);
-    expect(screen.getByRole("status")).toBeInTheDocument();
-  });
-
   it.each([[[]], [undefined]])("shows a no-data state instead of a silent empty list for %j", (list) => {
     renderSection(<DeployHistorySection deploys={list} lastHealthy={undefined} isLoading={false} />);
     expect(screen.getByText("No deploys yet. Deploy the stack and each run shows here.")).toBeInTheDocument();

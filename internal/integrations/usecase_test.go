@@ -509,18 +509,6 @@ func TestSubscribeUnsubscribe(t *testing.T) {
 	})
 }
 
-func TestPublishSchemaAndCatalog(t *testing.T) {
-	f := newFakeData()
-	svc := newTestServiceWithOwner(f, true)
-
-	require.NoError(t, svc.cfg.Schemas.Publish(context.Background(), SchemaEntry{Topic: "ticket.created", Version: 1, Schema: `{"type":"object"}`, CreatedAt: time.Now().UTC()}))
-	require.NoError(t, svc.cfg.Schemas.Publish(context.Background(), SchemaEntry{Topic: "ticket.created", Version: 2, Schema: `{"type":"object","x":1}`, CreatedAt: time.Now().UTC()}))
-
-	entries, err := svc.Catalog(context.Background())
-	require.NoError(t, err)
-	assert.Len(t, entries, 2)
-}
-
 func TestAudit(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)

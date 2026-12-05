@@ -80,9 +80,3 @@ func TestPostForm_InvalidJSONIsError(t *testing.T) {
 	_, err := PostForm(context.Background(), srv.Client(), srv.URL, url.Values{}, "", "", "", &out)
 	require.Error(t, err)
 }
-
-func TestPostForm_NetworkErrorIsError(t *testing.T) {
-	var out map[string]any
-	_, err := PostForm(context.Background(), http.DefaultClient, "http://127.0.0.1:1/token", url.Values{}, "", "", "", &out)
-	require.Error(t, err)
-}

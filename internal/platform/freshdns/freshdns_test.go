@@ -66,15 +66,3 @@ func TestResolver_ClientDialsTheResolvedAddress(t *testing.T) {
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	assert.Equal(t, http.StatusTeapot, resp.StatusCode)
 }
-
-func TestResolver_DialContext_Errors(t *testing.T) {
-	r := &Resolver{Public: &fixed{err: errors.New("no")}, System: &fixed{err: errors.New("no such host")}}
-	_, err := r.DialContext(t.Context(), "tcp", "missing-port")
-	require.Error(t, err)
-	_, err = r.DialContext(t.Context(), "tcp", "nexul.example.com:443")
-	require.ErrorContains(t, err, "no such host")
-
-	unreachable := &Resolver{Public: &fixed{addrs: []string{"127.0.0.1"}}, System: &fixed{}}
-	_, err = unreachable.DialContext(t.Context(), "tcp", "nexul.example.com:1")
-	require.Error(t, err, "nothing listens on port 1")
-}

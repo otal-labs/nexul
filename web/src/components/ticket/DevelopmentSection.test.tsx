@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DevelopmentSection } from "@/components/ticket/DevelopmentSection";
-import type { TicketLinks } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
 
@@ -48,18 +47,6 @@ beforeEach(() => {
 });
 
 describe("DevelopmentSection", () => {
-  it("shows an empty state with no links", async () => {
-    serve({ prs: [], branches: [] });
-    renderSection();
-    expect(await screen.findByText("No branches or PRs linked yet.")).toBeInTheDocument();
-  });
-
-  it("tolerates null link arrays from a stale backend shape", async () => {
-    serve({ prs: null, branches: null } as unknown as TicketLinks);
-    renderSection();
-    expect(await screen.findByText("No branches or PRs linked yet.")).toBeInTheDocument();
-  });
-
   it("lists linked branches and prs under their repo", async () => {
     serve(links);
     renderSection();

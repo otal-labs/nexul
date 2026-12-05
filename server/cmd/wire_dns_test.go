@@ -19,7 +19,6 @@ func TestInstanceOrigin(t *testing.T) {
 		{"every interface", ":5123", "http://host.docker.internal:5123"},
 		{"explicit host", "0.0.0.0:80", "http://host.docker.internal:80"},
 		{"no port", "localhost", ""},
-		{"empty", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

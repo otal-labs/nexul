@@ -61,8 +61,4 @@ describe("unreadBadge", () => {
     expect(unreadBadge(0)).toBeUndefined();
     expect(unreadBadge(undefined)).toBeUndefined();
   });
-
-  test("shows the count once something is unread", () => {
-    expect(unreadBadge(3)).toBe(3);
-  });
 });

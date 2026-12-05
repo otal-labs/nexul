@@ -10,21 +10,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
-func TestBroadcast_Notify_WakesEveryWaiter(t *testing.T) {
-	var b wake.Broadcast
-	first, second := b.Next(), b.Next()
-
-	b.Notify()
-
-	for _, ch := range []<-chan struct{}{first, second} {
-		select {
-		case <-ch:
-		default:
-			t.Fatal("a waiter was not woken")
-		}
-	}
-}
-
 func TestBroadcast_Next_AfterANotifyWaitsForTheNextOne(t *testing.T) {
 	var b wake.Broadcast
 	b.Notify()

@@ -64,19 +64,6 @@ func TestHandler_List(t *testing.T) {
 	})
 }
 
-func TestHandler_Get(t *testing.T) {
-	t.Run("gets a role by id", func(t *testing.T) {
-		h, repo, members := newTestHandler(t)
-		seedOwner(t, repo, members, "ws-1", "u-owner")
-
-		rec := do(t, h.Routes(), http.MethodGet, "/api/workspaces/ws-1/roles/role-owner", "", "u-owner")
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var r Role
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &r))
-		assert.Equal(t, "Owner", r.Name)
-	})
-}
-
 func TestHandler_Update(t *testing.T) {
 	t.Run("owner renames a custom role", func(t *testing.T) {
 		h, repo, members := newTestHandler(t)

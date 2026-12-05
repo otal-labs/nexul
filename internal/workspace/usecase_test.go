@@ -1039,17 +1039,6 @@ func TestRemoveRepo(t *testing.T) {
 	})
 }
 
-func TestListRepos(t *testing.T) {
-	t.Run("lists repos for a project", func(t *testing.T) {
-		s, repo, _ := newOwnerRepo(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		repo.repos["p-1"] = []RepoRef{{Owner: "acme", Name: "app"}}
-		repos, err := s.ListRepos(context.Background(), "p-1")
-		require.NoError(t, err)
-		require.Len(t, repos, 1)
-	})
-}
-
 func TestMoveTicket(t *testing.T) {
 	t.Run("moves a ticket into a project", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)

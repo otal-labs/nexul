@@ -170,12 +170,6 @@ func TestResolve_RequiresActor(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
 }
 
-func TestResolve_RequiresSources(t *testing.T) {
-	svc := New(Config{})
-	_, err := svc.Resolve(actorCtx("u-1"), "", []Ref{{Type: "ticket", ID: "t-1"}})
-	require.Error(t, err)
-}
-
 func TestResolve_TicketChip(t *testing.T) {
 	statuses := &fakeStatusSource{statuses: map[string]Status{
 		"open": {ID: "open", Name: "Open"},

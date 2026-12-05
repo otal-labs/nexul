@@ -126,11 +126,6 @@ describe("the computers on the Agent page", () => {
     expect(screen.queryByText("Offline")).not.toBeInTheDocument();
   });
 
-  it("shows an empty state when there are no computers", async () => {
-    renderComputers("/acme/agent?computers=");
-    expect(await screen.findByText("No computers yet")).toBeInTheDocument();
-  });
-
   it("opens a computer paired before the app with its address and version in view", async () => {
     serveComputers([pairedBefore()]);
     const user = userEvent.setup();

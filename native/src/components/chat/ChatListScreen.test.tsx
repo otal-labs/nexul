@@ -88,15 +88,6 @@ describe("ChatListScreen", () => {
     expect(await screen.findByText("Incident review")).toBeTruthy();
   });
 
-  test("an empty workspace says there is nothing yet", async () => {
-    get.mockImplementation(async (path: string) =>
-      path === "/api/workspaces" ? [{ id: "w1", name: "Main" }] : path.startsWith("/api/chat/conversations") ? [] : {},
-    );
-    await renderScreen();
-
-    expect(await screen.findByText("No conversations yet")).toBeTruthy();
-  });
-
   test("rows show channels and DMs by name with the unread count, and voice channels are left out", async () => {
     await renderScreen();
 

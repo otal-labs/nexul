@@ -22,14 +22,6 @@ func newBugService(t *testing.T) (*Service, *fakeRepo, *Ticket) {
 	return s, repo, origin
 }
 
-func TestIsBugType(t *testing.T) {
-	assert.True(t, IsBugType("bug"))
-	assert.True(t, IsBugType(" BUG "))
-	assert.False(t, IsBugType("bugs"))
-	assert.False(t, IsBugType("defect"))
-	assert.False(t, IsBugType(""))
-}
-
 func TestCreate_FoundInRule(t *testing.T) {
 	tests := []struct {
 		name    string

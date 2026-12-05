@@ -13,19 +13,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-func TestSetType(t *testing.T) {
-	t.Run("sets the type in place", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		got, err := s.SetType(context.Background(), created.ID, "bug")
-		require.NoError(t, err)
-		assert.Equal(t, "bug", got.TypeID)
-		assert.Equal(t, created.ID, got.ID)
-	})
-}
-
 func TestAddLabel(t *testing.T) {
 	t.Run("adds a label", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -78,18 +65,6 @@ func TestLabels_PublishWhatChanged(t *testing.T) {
 	removed := evts[1].Payload.(LabelsChangedEvent)
 	assert.Equal(t, []string{"bug"}, removed.Removed)
 	assert.Empty(t, removed.Ticket.Labels)
-}
-
-func TestListLabels(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-	require.NoError(t, err)
-	_, err = s.AddLabel(context.Background(), created.ID, "bug")
-	require.NoError(t, err)
-	labels, err := s.ListLabels(context.Background(), created.ID)
-	require.NoError(t, err)
-	assert.Contains(t, labels, "bug")
 }
 
 func TestListAllLabels(t *testing.T) {

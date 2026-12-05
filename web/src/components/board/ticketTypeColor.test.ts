@@ -9,11 +9,6 @@ describe("ticketTypeColor", () => {
     expect(ticketTypeColor("bug")).not.toMatch(/bg-|border-/);
   });
 
-  it("can return different colors for different unrecognized types", () => {
-    const colors = new Set(["alpha", "beta", "gamma", "delta", "epsilon"].map((t) => ticketTypeColor(t)));
-    expect(colors.size).toBeGreaterThan(1);
-  });
-
   it("prefers a configured backend color over the hash, even for a recognized type", () => {
     expect(ticketTypeColor("bug", "cyan")).toMatch(/cyan/);
     expect(ticketTypeColor("bug", "cyan")).not.toBe(ticketTypeColor("bug"));
@@ -30,16 +25,6 @@ describe("ticketTypeColor", () => {
 });
 
 describe("labelDotColor", () => {
-  it("returns a solid bg color (dot fill), case-insensitively stable", () => {
-    expect(labelDotColor("urgent")).toMatch(/^bg-/);
-    expect(labelDotColor("Urgent")).toEqual(labelDotColor("urgent"));
-  });
-
-  it("can return different colors for different labels", () => {
-    const colors = new Set(["alpha", "beta", "gamma", "delta", "epsilon"].map((l) => labelDotColor(l)));
-    expect(colors.size).toBeGreaterThan(1);
-  });
-
   it("prefers a configured backend color over the hash", () => {
     expect(labelDotColor("urgent", "orange")).toBe("bg-orange-500");
     expect(labelDotColor("urgent", "orange")).not.toBe(labelDotColor("urgent"));

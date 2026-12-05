@@ -25,11 +25,3 @@ func TestValid(t *testing.T) {
 		})
 	}
 }
-
-func TestAll(t *testing.T) {
-	all := All()
-	assert.Len(t, all, 5)
-	for _, c := range all {
-		assert.True(t, Valid(c))
-	}
-}

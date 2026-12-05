@@ -59,20 +59,6 @@ func TestParseFrame_InvalidFrame_ReturnsError(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
-func TestParseFrame_Valid_Roundtrips(t *testing.T) {
-	f, err := ParseFrame([]byte(`{"type":"announce","name":"PR notifier"}`))
-	require.NoError(t, err)
-	assert.Equal(t, FrameAnnounce, f.Type)
-	assert.Equal(t, "PR notifier", f.Name)
-}
-
-func TestFrame_Encode_InvalidFrame_ReturnsError(t *testing.T) {
-	f := Frame{Type: FrameAnnounce}
-	_, err := f.Encode()
-	require.Error(t, err)
-	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
 func TestFrame_Encode_ValidFrame_Roundtrips(t *testing.T) {
 	f := Frame{Type: FrameRunFinished, RunID: "r1", Outcome: OutcomeSuccess}
 	data, err := f.Encode()

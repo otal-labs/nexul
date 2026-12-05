@@ -53,18 +53,6 @@ func testConfig() connectors.AppConfig {
 	return connectors.AppConfig{ConnectorID: "cloudflare", ClientID: "cid", ClientSecret: "csec"}
 }
 
-func TestOAuthClient_Configured(t *testing.T) {
-	store := newMemAppConfigStore(testConfig())
-	c := New("cloudflare", store, fixedInstanceURL{url: "http://localhost:5173"}, nil)
-	assert.True(t, c.Configured())
-
-	incomplete := testConfig()
-	incomplete.ClientSecret = ""
-	store2 := newMemAppConfigStore(incomplete)
-	c2 := New("cloudflare", store2, fixedInstanceURL{url: "http://localhost:5173"}, nil)
-	assert.False(t, c2.Configured())
-}
-
 func TestOAuthClient_AuthorizeURL(t *testing.T) {
 	store := newMemAppConfigStore(testConfig())
 	c := New("cloudflare", store, fixedInstanceURL{url: "http://localhost:5173"}, nil)

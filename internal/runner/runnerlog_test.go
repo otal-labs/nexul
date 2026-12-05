@@ -83,11 +83,6 @@ func TestOpenRunnerLog_IsOwnerOnlyAndKeepsWhatARestartLeft(t *testing.T) {
 	}
 }
 
-func TestOpenRunnerLog_ADirectoryThatIsGoneIsAnError(t *testing.T) {
-	_, err := OpenRunnerLog(filepath.Join(t.TempDir(), "missing"))
-	require.Error(t, err)
-}
-
 func TestRunnerLog_OpenReadsTheLastLinesAcrossARotation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 100)

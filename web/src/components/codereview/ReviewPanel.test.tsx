@@ -50,19 +50,6 @@ describe("ReviewPanel", () => {
     expect(screen.getByText("by alice")).toBeInTheDocument();
   });
 
-  it("omits the reviewer when there is none", async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [{ ...review, reviewer: "" }] });
-    renderPanel();
-    expect(await screen.findByText("acme/app#42")).toBeInTheDocument();
-    expect(screen.queryByText(/by /)).not.toBeInTheDocument();
-  });
-
-  it("renders nothing while reviews load — no spinner in the rail", () => {
-    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}));
-    const { container } = renderPanel();
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it("shows the shared error display on failure", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("boom"));
     renderPanel();

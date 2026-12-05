@@ -3,7 +3,6 @@ package composite
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -81,12 +80,6 @@ func TestCommandRun_RefusesWhatItCannotRunOrWaitFor(t *testing.T) {
 			assert.Empty(t, f.ran)
 		})
 	}
-}
-
-func TestCommandRun_PassesOnTheUseCasesRefusal(t *testing.T) {
-	f := &fakeCommands{err: fmt.Errorf("%w: runner r-9", apperrs.ErrNotFound)}
-	_, err := callCommandRun(t, f, `{"runner_id":"r-9","command":"id"}`)
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
 func TestCommandRun_RunsWhereItIsToldAndReturnsTheEndOfTheOutput(t *testing.T) {

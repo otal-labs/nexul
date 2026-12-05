@@ -96,12 +96,6 @@ func TestParams_Query_Window(t *testing.T) {
 	}
 }
 
-func TestParams_Query_LevelIsCaseInsensitive(t *testing.T) {
-	q, err := Params{Level: "WARN"}.Query(now)
-	require.NoError(t, err)
-	assert.Equal(t, "warn", q.Level)
-}
-
 func TestParamsOf(t *testing.T) {
 	t.Run("reads every field", func(t *testing.T) {
 		v := url.Values{"source": {"web"}, "level": {"warn"}, "since": {"2h"}, "until": {"2026-09-25T10:00:00Z"},

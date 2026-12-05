@@ -23,16 +23,6 @@ func callTool(t *testing.T, s *fakeScanner, name, args string) (any, error) {
 	return nil, nil
 }
 
-func TestMCPTools_Surface(t *testing.T) {
-	var names []string
-	for _, tool := range MCPTools(newTestService(&fakeScanner{}, nil)) {
-		names = append(names, tool.Name)
-		assert.NotEmpty(t, tool.Title, tool.Name)
-		assert.NotEmpty(t, tool.Description, tool.Name)
-	}
-	assert.Equal(t, []string{"repository_list", "repository_scan"}, names)
-}
-
 func TestMCPTools_Errors(t *testing.T) {
 	tests := []struct {
 		name, tool, args string

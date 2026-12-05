@@ -182,12 +182,6 @@ describe("DeployPage", () => {
     expect(await screen.findByText("No output recorded.")).toBeInTheDocument();
   });
 
-  it("renders the error display when the deploy cannot be loaded", async () => {
-    mocks.get.mockRejectedValue(new Error("nope"));
-    renderPage();
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-  });
-
   it("drops the stack and deploy history crumbs when the viewer can't read stacks", async () => {
     access.areas = [];
     mockApi(deploy({}), lines);

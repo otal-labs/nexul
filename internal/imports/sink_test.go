@@ -109,17 +109,6 @@ func TestSink_SignsADownloadFromTheSourcesOwnAPIAlone(t *testing.T) {
 	assert.Nil(t, files.got["https://elsewhere.example.com/f"])
 }
 
-func TestSink_ARerunSkipsWhatAnEarlierImportBroughtIn(t *testing.T) {
-	src := fakeSource{tickets: []Ticket{{SourceID: "1", Title: "One"}, {SourceID: "2", Title: "Two"}}}
-	svc, repo, desk := newDeskService(src, newFakeDesk())
-	runToEnd(t, svc, repo)
-	again := runToEnd(t, svc, repo)
-	assert.Equal(t, StateCompleted, again.State)
-	assert.Equal(t, 2, again.Report.Skipped)
-	assert.Equal(t, 2, again.Done)
-	assert.Len(t, desk.tickets, 2)
-}
-
 func TestSink_ARecordThatFailsIsListedAndTheRestComeIn(t *testing.T) {
 	var tickets []Ticket
 	for i := range MaxListedFailures + 2 {

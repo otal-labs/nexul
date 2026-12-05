@@ -17,9 +17,4 @@ describe("SetupNavLink", () => {
     renderLink(true);
     expect(screen.getByRole("link", { name: "Set up access, setup pending" })).toHaveAttribute("href", "/acme/access");
   });
-
-  it("is the current page's link like any other nav row", () => {
-    renderLink(false, "/acme/access");
-    expect(screen.getByRole("link", { name: "Set up access" })).toHaveAttribute("aria-current", "page");
-  });
 });

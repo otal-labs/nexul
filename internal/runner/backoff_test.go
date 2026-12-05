@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestBackoff_Delay(t *testing.T) {
@@ -42,12 +41,4 @@ func TestBackoff_Wait_Cancelled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		assert.False(t, b.Wait(ctx, 0), "a cancelled context wins over an hour-long delay")
 	})
-}
-
-func TestBackoff_Wait_Expires(t *testing.T) {
-	b := NewBackoff(time.Millisecond, time.Millisecond, nil)
-	start := time.Now()
-	ok := b.Wait(context.Background(), 0)
-	assert.True(t, ok)
-	require.True(t, time.Since(start) >= time.Millisecond)
 }

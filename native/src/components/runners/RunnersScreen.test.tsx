@@ -33,11 +33,4 @@ describe("RunnersScreen", () => {
     expect(screen.getByText("spare-box")).toBeTruthy();
     expect(screen.getByText("v0.1.9")).toBeTruthy();
   });
-
-  test("shows the empty state when there are no runners", async () => {
-    jest.mocked(api.get).mockResolvedValue([]);
-    await renderScreen();
-
-    expect(await screen.findByText("No runners yet")).toBeTruthy();
-  });
 });

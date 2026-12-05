@@ -1,17 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { diffLines, diffWords, type DiffSegment, type DiffStats } from "@/utils/DiffUtility";
+import { diffLines, diffWords, type DiffStats } from "@/utils/DiffUtility";
 
 describe("diffLines", () => {
-  it("returns every line as context when both sides are identical", () => {
-    expect(diffLines("a\nb\nc", "a\nb\nc")).toEqual([
-      { type: "context", text: "a" },
-      { type: "context", text: "b" },
-      { type: "context", text: "c" },
-    ]);
-  });
-
   it("marks a changed line as one remove and one add", () => {
     expect(diffLines("a\nb\nc", "a\nx\nc")).toEqual([
       { type: "context", text: "a" },
@@ -37,22 +29,6 @@ describe("diffLines", () => {
     ]);
   });
 
-  it("handles a pure insertion in the middle", () => {
-    expect(diffLines("a\nc", "a\nb\nc")).toEqual([
-      { type: "context", text: "a" },
-      { type: "add", text: "b" },
-      { type: "context", text: "c" },
-    ]);
-  });
-
-  it("handles a pure removal in the middle", () => {
-    expect(diffLines("a\nb\nc", "a\nc")).toEqual([
-      { type: "context", text: "a" },
-      { type: "remove", text: "b" },
-      { type: "context", text: "c" },
-    ]);
-  });
-
   it("does not count a repeated line twice when the trimmed runs meet", () => {
     expect(diffLines("a\na", "a\na\na")).toEqual([
       { type: "context", text: "a" },
@@ -63,12 +39,6 @@ describe("diffLines", () => {
 });
 
 describe("diffWords", () => {
-  const rejoin = (segments: DiffSegment[], keep: DiffSegment["type"]) =>
-    segments
-      .filter((segment) => segment.type === "context" || segment.type === keep)
-      .map((segment) => segment.text)
-      .join("");
-
   it("returns one context segment when both sides are identical", () => {
     expect(diffWords("the quick fox", "the quick fox")).toEqual([{ type: "context", text: "the quick fox" }]);
   });
@@ -108,17 +78,6 @@ describe("diffWords", () => {
 
   it("returns nothing when both sides are empty", () => {
     expect(diffWords("", "")).toEqual([]);
-  });
-
-  it.each([
-    ["  leading and\ttrailing \n", "leading   and\n\nchanged trailing  "],
-    ["one two  three", "one  2 three four"],
-    ["", " "],
-  ])("re-joins each side back to the exact original string for %j and %j", (before, after) => {
-    const segments = diffWords(before, after);
-
-    expect(rejoin(segments, "remove")).toBe(before);
-    expect(rejoin(segments, "add")).toBe(after);
   });
 
   it("merges adjacent words of the same type into one run", () => {

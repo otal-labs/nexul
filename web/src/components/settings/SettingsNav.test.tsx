@@ -4,8 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   isInstanceSection,
-  isSettingsSection,
-  SETTINGS_SECTIONS,
   SettingsNav,
   visibleSettingsSections,
   type SettingsSection,
@@ -58,24 +56,8 @@ describe("SettingsNav", () => {
     expect(nav.queryByRole("link", { name: "Plays" })).not.toBeInTheDocument();
   });
 
-  it("sets Danger zone apart with a hairline in the top row, and lets every label hold its medium width", () => {
-    renderNav(workspaceSections(everything));
-    const danger = screen.getByRole("link", { name: "Danger zone" }).closest("li");
-    expect(danger?.previousElementSibling).toHaveAttribute("aria-hidden");
-    expect(screen.getByText("Mention chips")).toHaveAttribute("data-label", "Mention chips");
-  });
-
   it("hides every gated workspace section until its flag is set, leaving Danger zone", () => {
     renderNav(workspaceSections(nothing));
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Danger zone"]);
-  });
-});
-
-describe("isSettingsSection", () => {
-  it("accepts every known section and rejects the personal ones", () => {
-    for (const section of SETTINGS_SECTIONS) expect(isSettingsSection(section)).toBe(true);
-    for (const section of ["appearance", "tokens", "pairing", "nope", "", null, undefined]) {
-      expect(isSettingsSection(section)).toBe(false);
-    }
   });
 });

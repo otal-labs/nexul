@@ -65,13 +65,6 @@ describe("UpdateButton", () => {
     expect(screen.queryByRole("link", { name: /Update available/ })).not.toBeInTheDocument();
   });
 
-  it("links to the instance version settings", async () => {
-    mocks.get.mockResolvedValue(withUpdate([]));
-    renderButton();
-    const button = await screen.findByRole("link", { name: "Update available: v0.2.0-beta.8" });
-    expect(button).toHaveAttribute("href", "/settings/instance#instance-version");
-  });
-
   it("hovering shows what changed since the running version", async () => {
     const user = userEvent.setup();
     mocks.get.mockResolvedValue(

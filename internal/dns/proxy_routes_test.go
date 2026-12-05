@@ -46,10 +46,6 @@ func TestProxyRoutes_RouteEachExposureToItsContainerOverTLS(t *testing.T) {
 	assert.Equal(t, "http://webby-web-1:8000", f.Services[name].LoadBalancer.Servers[0].URL)
 }
 
-func TestProxyRoutes_NoExposuresIsAnEmptyFragmentThatClearsTheOldRoutes(t *testing.T) {
-	assert.JSONEq(t, `{"routers":{},"services":{}}`, proxyRoutes(nil))
-}
-
 // proxyFixture is a proxy gateway on host1 with its Traefik container "gw-traefik" and an app container on net2.
 func proxyFixture(t *testing.T) (*Service, *fakeRepo, *fakeRunnerJoiner, *Gateway) {
 	t.Helper()

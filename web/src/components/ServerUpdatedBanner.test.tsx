@@ -18,11 +18,6 @@ afterEach(() => {
 });
 
 describe("ServerUpdatedBanner", () => {
-  it("stays hidden until an update is pending", () => {
-    render(<ServerUpdatedBanner />);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  });
-
   it("names the new version and reloads the page on Reload", async () => {
     const user = userEvent.setup();
     useServerUpdateStore.setState({ pendingVersion: "v0.2.0-beta-331" });

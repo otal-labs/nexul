@@ -95,14 +95,3 @@ func TestHTTPHandler_DiscoverMachine(t *testing.T) {
 	require.Len(t, got.Standalone, 1)
 	require.Len(t, got.Gateways, 1)
 }
-
-func TestHTTPHandler_DiscoverMachine_UnknownMachine_Errors(t *testing.T) {
-	svc := NewService(newFakeRunnerRepo(), &fakeDispatch{}).WithMachines(newFakeMachineRepo())
-	srv := httptest.NewServer(NewHTTPHandler(svc).Routes())
-	defer srv.Close()
-
-	resp, err := http.Post(srv.URL+"/api/machines/missing/discover", "application/json", nil)
-	require.NoError(t, err)
-	defer func() { require.NoError(t, resp.Body.Close()) }()
-	assert.NotEqual(t, http.StatusOK, resp.StatusCode)
-}

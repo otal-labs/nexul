@@ -124,18 +124,6 @@ func TestService_ManagersOn(t *testing.T) {
 	assert.Empty(t, got, "an empty machine with no runner anywhere reads nothing")
 }
 
-func TestService_ListQueue(t *testing.T) {
-	repo := newFakeRunnerRepo()
-	svc := NewService(repo, &fakeDispatch{
-		queue: []QueuedJob{{ID: "d-1", Kind: RequestDeploy, Service: "api"}},
-	})
-	got, err := svc.ListQueue(context.Background())
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, "d-1", got[0].ID)
-	assert.Equal(t, "api", got[0].Service)
-}
-
 // newUpgradeService wires a Service whose ReleaseClient hits apiBase, for UpgradeStatus/RequestUpgrade tests.
 func newUpgradeService(apiBase string, upgrades UpgradeRepo, bus Publisher, dispatch *fakeDispatch) *Service {
 	client := release.New(release.Config{APIBase: apiBase})

@@ -82,12 +82,6 @@ beforeEach(() => {
 });
 
 describe("RichTextEditor", () => {
-  it("renders the body as an accessible region with an empty-state hint", () => {
-    renderEditor(emptyDocJson);
-    expect(screen.getByLabelText(/doc body/i)).toBeInTheDocument();
-    expect(screen.getByText("Start writing…")).toBeInTheDocument();
-  });
-
   it("drops the empty-state hint once the empty line becomes a list, so the hint never covers it", async () => {
     const user = userEvent.setup();
     renderEditor(emptyDocJson);

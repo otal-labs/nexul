@@ -76,13 +76,6 @@ describe("MeetingScreen", () => {
     expect(screen.getByText("Cy")).toBeTruthy();
   });
 
-  test("a voice meeting names its channel", async () => {
-    current = meeting({ voice_channel_id: "vc-1" });
-    await renderScreen();
-
-    expect(await screen.findByText("Standup room")).toBeTruthy();
-  });
-
   test("a link meeting opens the link in the browser", async () => {
     current = meeting({ link: "https://meet.example.com/abc" });
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);

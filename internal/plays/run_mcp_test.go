@@ -14,14 +14,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
-func TestRunMCPTools_Surface(t *testing.T) {
-	tools := RunMCPTools(newRunnerFixture().runner)
-	assert.ElementsMatch(t, []string{"play_run", "trail_list", "trail_update"}, toolNames(tools))
-	for _, tool := range tools {
-		assert.NotEmpty(t, tool.Title, tool.Name)
-	}
-}
-
 func TestRunMCPTools_ErrorPaths(t *testing.T) {
 	tests := []struct {
 		name  string

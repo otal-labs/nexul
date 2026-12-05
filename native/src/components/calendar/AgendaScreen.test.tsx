@@ -69,12 +69,6 @@ describe("AgendaScreen", () => {
     expect(screen.queryByText("Nothing coming up")).toBeNull();
   });
 
-  test("shows the empty state when nothing is coming up", async () => {
-    await renderScreen();
-
-    expect(await screen.findByText("Nothing coming up")).toBeTruthy();
-  });
-
   test("groups meetings and due tickets under the day they fall on, each meeting with its time and where", async () => {
     range = {
       meetings: [

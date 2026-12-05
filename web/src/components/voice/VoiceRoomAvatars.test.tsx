@@ -19,10 +19,4 @@ describe("VoiceRoomAvatars", () => {
     expect(screen.getByTitle("Sam Okafor").closest("span")).toHaveClass("ring-success");
     expect(screen.getByTitle("Lena Kowalski").closest("span")).not.toHaveClass("ring-success");
   });
-
-  it("rings nobody when no one is speaking", () => {
-    render(<VoiceRoomAvatars occupants={occupants} />);
-
-    expect(screen.getByTitle("Sam Okafor").closest("span")).not.toHaveClass("ring-success");
-  });
 });

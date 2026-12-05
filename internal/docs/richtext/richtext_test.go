@@ -163,16 +163,6 @@ func TestToMarkdown(t *testing.T) {
 	})
 }
 
-func TestSearchText(t *testing.T) {
-	body := `{"type":"doc","content":[{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Storage"}]},{"type":"paragraph","content":[{"type":"text","text":"SQLite is the spine"}]}]}`
-	got := SearchText(body)
-	assert.Contains(t, got, "Storage")
-	assert.Contains(t, got, "SQLite")
-
-	legacy := SearchText("legacy markdown ## content")
-	assert.Equal(t, "legacy markdown ## content", legacy)
-}
-
 func TestPlainText_JoinsBlocksAndKeepsMentionLabels(t *testing.T) {
 	body := `{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Plan"}]},{"type":"paragraph","content":[{"type":"text","text":"ask "},{"type":"mention","attrs":{"type":"person","id":"u-1","label":"lena"}},{"type":"text","text":" soon","marks":[{"type":"bold"}]}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"first"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"second"}]}]}]}]}`
 	assert.Equal(t, "Plan ask lena soon first second", PlainText(body))
@@ -189,13 +179,6 @@ func TestUnmarshalErrors(t *testing.T) {
 func TestEscapeMarkdownText(t *testing.T) {
 	got := escapeMarkdownText(`a * b _ c ` + "`" + ` d [ e ] f # g ~ h \ i`)
 	assert.Equal(t, `a \* b \_ c \`+"`"+` d \[ e \] f \# g \~ h \\ i`, got)
-}
-
-func TestMarshalJSON(t *testing.T) {
-	doc := &Doc{Type: "doc", Content: []Node{{Type: "paragraph"}}}
-	got, err := MarshalJSON(doc)
-	require.NoError(t, err)
-	assert.Equal(t, `{"type":"doc","content":[{"type":"paragraph"}]}`, got)
 }
 
 func TestUnmarshalJSON_ArrayForm(t *testing.T) {

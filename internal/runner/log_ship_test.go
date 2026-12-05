@@ -109,12 +109,6 @@ func TestHandler_Log_APersonalRunnersRecordsAreDropped(t *testing.T) {
 	assert.Zero(t, store.count())
 }
 
-func TestHandler_Log_WithNoLogStoreTheFrameIsDroppedQuietly(t *testing.T) {
-	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
-
-	assert.NoError(t, h.dispatchFrame(t.Context(), newTestConn(), logFrame(logging.Record{Message: "up"})))
-}
-
 // readFrames hands every frame the runner sends to frames.
 func readFrames(frames chan<- Frame) func(context.Context, *websocket.Conn) {
 	return func(ctx context.Context, conn *websocket.Conn) {

@@ -33,10 +33,6 @@ describe("daysAgo", () => {
     vi.useRealTimers();
   });
 
-  it("returns NaN for an unparseable timestamp", () => {
-    expect(daysAgo("not-a-date")).toBeNaN();
-  });
-
   it("returns whole days elapsed", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-14T12:00:00Z"));

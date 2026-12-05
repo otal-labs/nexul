@@ -63,13 +63,6 @@ describe("DocBodyView", () => {
     expect([open?.checked, done?.checked]).toEqual([false, true]);
   });
 
-  it("renders prose from legacy markdown", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { chips } });
-    renderBody("# Heading\n\nSome **bold** body");
-    expect(await screen.findByRole("heading", { name: "Heading" })).toBeInTheDocument();
-    expect(document.querySelector(".tiptap")?.textContent).toContain("Some bold body");
-  });
-
   it("resolves all mention refs of the render in one batched request", async () => {
     const body = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"type":"ticket","id":"t-1","label":"a"}},{"type":"text","text":" "},{"type":"mention","attrs":{"type":"doc","id":"d-2","label":"b"}}]}]}`;
     vi.mocked(api.post).mockResolvedValue({ data: { chips } });

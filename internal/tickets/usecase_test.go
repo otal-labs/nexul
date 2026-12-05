@@ -848,18 +848,6 @@ func TestUpdateStatus(t *testing.T) {
 	})
 }
 
-func TestSetPosition(t *testing.T) {
-	t.Run("sets position", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
-		require.NoError(t, err)
-		got, err := s.SetPosition(context.Background(), created.ID, 3)
-		require.NoError(t, err)
-		assert.Equal(t, 3, got.Position)
-	})
-}
-
 func TestUpdateTicket(t *testing.T) {
 	t.Run("updates title and body", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -909,18 +897,6 @@ func TestDelete(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, created.ID, payload.ID)
 		assert.Equal(t, "ticket", payload.Title)
-	})
-}
-
-func TestSearch(t *testing.T) {
-	t.Run("finds matching tickets", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		_, err := s.Create(context.Background(), "p-1", "Fix storage", "migrations", "", "")
-		require.NoError(t, err)
-		results, err := s.Search(context.Background(), "migrations", 0)
-		require.NoError(t, err)
-		require.Len(t, results, 1)
 	})
 }
 

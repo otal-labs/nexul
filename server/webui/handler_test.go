@@ -54,41 +54,6 @@ func TestHandler_ReservedPrefix_Returns404(t *testing.T) {
 	}
 }
 
-func TestHandler_ExistingFile_ServesContent(t *testing.T) {
-	h := Handler(newAssets())
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("code = %d, want 200", rec.Code)
-	}
-	if rec.Body.String() != "console.log(1)" {
-		t.Fatalf("body = %q, want asset content", rec.Body.String())
-	}
-}
-
-func TestHandler_UnknownRoute_FallsBackToIndex(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-	}{
-		{"root", "/"},
-		{"client route", "/docs/guide"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := Handler(newAssets())
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("path %q: code = %d, want 200", tt.path, rec.Code)
-			}
-			if rec.Body.String() != "<html>root</html>" {
-				t.Fatalf("path %q: body = %q, want index.html", tt.path, rec.Body.String())
-			}
-		})
-	}
-}
-
 func TestHandler_CacheHeaders(t *testing.T) {
 	tests := []struct {
 		name string

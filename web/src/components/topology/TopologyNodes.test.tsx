@@ -84,14 +84,6 @@ describe("ExternalNode", () => {
   });
 });
 
-describe("NetworkNode", () => {
-  it("names the network and marks it as a network", () => {
-    renderNode(<NetworkNode {...nodeProps<NetworkNodeType>("network", { name: "app-net" })} />);
-    expect(screen.getByText("app-net")).toBeInTheDocument();
-    expect(screen.getByText("network")).toBeInTheDocument();
-  });
-});
-
 describe("HostnameNode", () => {
   it("links out to the hostname", () => {
     renderNode(

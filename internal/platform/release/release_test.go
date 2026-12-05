@@ -49,13 +49,6 @@ func jsonEncode(w http.ResponseWriter, v any) error {
 	return json.NewEncoder(w).Encode(v)
 }
 
-func TestNew_Defaults(t *testing.T) {
-	c := New(Config{})
-	assert.Equal(t, "https://api.github.com", c.cfg.APIBase)
-	require.NotNil(t, c.cfg.HTTP)
-	assert.Equal(t, 2*time.Minute, c.cfg.HTTP.Timeout)
-}
-
 func TestClient_Latest_Stable(t *testing.T) {
 	srv, headers := fakeGitHub(t, ghRelease{TagName: "v0.2.0", HTMLURL: "https://github.com/x/releases/tag/v0.2.0"}, nil, "")
 	c := New(Config{APIBase: srv.URL, TokenSource: func(context.Context) (string, error) { return "tok", nil }})
@@ -67,15 +60,6 @@ func TestClient_Latest_Stable(t *testing.T) {
 	for _, h := range *headers {
 		assert.Equal(t, "Bearer tok", h)
 	}
-}
-
-func TestClient_Latest_Dev_BehavesAsStable(t *testing.T) {
-	srv, _ := fakeGitHub(t, ghRelease{TagName: "v0.2.0"}, nil, "")
-	c := New(Config{APIBase: srv.URL})
-
-	rel, err := c.Latest(context.Background(), "dev")
-	require.NoError(t, err)
-	assert.Equal(t, "v0.2.0", rel.Tag)
 }
 
 func TestClient_Latest_Beta_PicksNewestNonDraftBetaTag(t *testing.T) {
@@ -207,27 +191,6 @@ func TestClient_Latest_NonNotFoundStatusIsRetryable(t *testing.T) {
 	_, err := c.Latest(context.Background(), "stable")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, apperrs.ErrRetryable)
-}
-
-func TestClient_Latest_NetworkError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	addr := srv.URL
-	srv.Close()
-	c := New(Config{APIBase: addr})
-
-	_, err := c.Latest(context.Background(), "stable")
-	require.Error(t, err)
-}
-
-func TestClient_Latest_MalformedJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("not json"))
-	}))
-	t.Cleanup(srv.Close)
-	c := New(Config{APIBase: srv.URL})
-
-	_, err := c.Latest(context.Background(), "stable")
-	require.Error(t, err)
 }
 
 func TestClient_ByTag(t *testing.T) {

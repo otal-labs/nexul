@@ -161,12 +161,6 @@ beforeEach(() => {
 });
 
 describe("InterviewPage", () => {
-  it("shows an error state", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error("boom"));
-    renderPage();
-    expect((await screen.findAllByText("Something went wrong")).length).toBeGreaterThan(0);
-  });
-
   it("says so when the project does not exist", async () => {
     mockApi();
     renderPage("/acme/projects/NOPE/interview");

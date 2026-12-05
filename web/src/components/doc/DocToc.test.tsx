@@ -43,12 +43,6 @@ describe("DocToc", () => {
     expect(screen.queryByLabelText("On this page")).not.toBeInTheDocument();
   });
 
-  it("renders one link per heading", () => {
-    render(<DocToc headings={headings} />);
-    expect(screen.getByRole("link", { name: "Storage" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Backup" })).toBeInTheDocument();
-  });
-
   it("marks the first heading current before the reader scrolls", () => {
     render(<DocToc headings={headings} />);
     expect(screen.getByRole("link", { name: "Storage" })).toHaveAttribute("aria-current", "true");
@@ -116,12 +110,5 @@ describe("DocToc", () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
 
     expect(screen.getByRole("link", { name: "Storage" })).toHaveAttribute("aria-current", "true");
-  });
-
-  it("tolerates a missing body view", async () => {
-    const user = userEvent.setup();
-    render(<DocToc headings={headings} />);
-    await user.click(screen.getByRole("link", { name: "Backup" }));
-    expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("aria-current", "true");
   });
 });

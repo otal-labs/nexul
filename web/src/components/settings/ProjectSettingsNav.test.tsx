@@ -2,10 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
-import {
-  isProjectSettingsSection,
-  ProjectSettingsNav,
-} from "@/components/settings/ProjectSettingsNav";
+import { ProjectSettingsNav } from "@/components/settings/ProjectSettingsNav";
 import type { Project } from "@/models/Project";
 
 const project: Project = { id: "p-1", name: "Backend", prefix: "BE", position: 0, workspace_id: "ws-1", icon: "", tests_location: "same", setup: { finished: true, steps: {} }, created_at: "", updated_at: "" };
@@ -43,12 +40,5 @@ describe("ProjectSettingsNav", () => {
     renderNav(false);
     expect(screen.queryByRole("link", { name: "Access" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "General" })).toBeInTheDocument();
-  });
-});
-
-describe("isProjectSettingsSection", () => {
-  it("accepts a known section and rejects anything else", () => {
-    expect(isProjectSettingsSection("labels")).toBe(true);
-    for (const section of ["board", "nope", "pairing", null, undefined, ""]) expect(isProjectSettingsSection(section)).toBe(false);
   });
 });

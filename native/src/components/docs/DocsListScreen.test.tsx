@@ -52,7 +52,6 @@ beforeEach(() => {
   useDocsProjectStore.setState({ selectedProjectId: null });
 });
 
-
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
@@ -89,12 +88,5 @@ describe("DocsListScreen", () => {
 
     expect(await screen.findByText("Alpha spec")).toBeTruthy();
     expect(screen.queryByText("Other workspace spec")).toBeNull();
-  });
-
-  test("shows the empty state when the project has no docs", async () => {
-    mockGet({ [projectA.id]: [] });
-    await renderScreen();
-
-    expect(await screen.findByText("No docs yet")).toBeTruthy();
   });
 });

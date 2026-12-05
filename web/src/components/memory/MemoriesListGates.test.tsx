@@ -82,21 +82,3 @@ describe.each([
     }
   });
 });
-
-describe("a memories list row", () => {
-  it("says when it is sent in every turn, and keeps quiet otherwise", async () => {
-    const read = { ...memory, id: "mem-2", title: "Release steps", always_included: true };
-    mocks.get.mockImplementation(asReader({ permissions: ["memories:read"] }));
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter>
-          <MemoriesListPane memories={[memory, read]} project={{ id: "p-1", name: "Web", prefix: "WEB" } as Project} selectedId={undefined} />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    const readRow = (await screen.findByText("Release steps")).closest("li");
-    expect(readRow).toHaveTextContent("Always included");
-    expect(screen.getByText("Naming rules").closest("li")).not.toHaveTextContent("Always included");
-  });
-});

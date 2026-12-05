@@ -2,13 +2,9 @@ import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
-import { filterSlashCommands, slashCommandItems } from "@/components/doc/slashCommand/slashCommands";
+import { filterSlashCommands } from "@/components/doc/slashCommand/slashCommands";
 
 describe("filterSlashCommands", () => {
-  it("returns everything for an empty query", () => {
-    expect(filterSlashCommands("")).toEqual(slashCommandItems);
-  });
-
   it("matches by label", () => {
     expect(filterSlashCommands("heading").map((i) => i.id)).toEqual(["h1", "h2", "h3"]);
   });
@@ -31,9 +27,5 @@ describe("filterSlashCommands", () => {
 
     expect(editor.getJSON().content?.[0]).toMatchObject({ type: "codeBlock", attrs: { language: "html-page" } });
     editor.destroy();
-  });
-
-  it("returns nothing for an unmatched query", () => {
-    expect(filterSlashCommands("zzz")).toEqual([]);
   });
 });

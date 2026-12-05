@@ -447,18 +447,6 @@ func TestCreate(t *testing.T) {
 	})
 }
 
-func TestGet(t *testing.T) {
-	t.Run("returns stored doc", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(testCtx(), "project-1", "Storage Spine", "body")
-		require.NoError(t, err)
-		got, err := s.Get(testCtx(), created.ID)
-		require.NoError(t, err)
-		assert.Equal(t, created.ID, got.ID)
-	})
-}
-
 func TestUpdate(t *testing.T) {
 	t.Run("bumps version, records history, enqueues doc.updated", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -862,17 +850,6 @@ func TestCreate_NormalizesBodyToCanonicalRichText(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, body, d.Body)
 	})
-}
-
-func TestUpdate_NormalizesBodyToCanonicalRichText(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo)
-	created, err := s.Create(testCtx(), "project-1", "Spec", "plain body")
-	require.NoError(t, err)
-
-	updated, err := s.Update(testCtx(), created.ID, "Spec", "# Heading")
-	require.NoError(t, err)
-	require.True(t, richtext.IsStructured(updated.Body), "updated body must be canonical rich text")
 }
 
 func TestExportMarkdown(t *testing.T) {

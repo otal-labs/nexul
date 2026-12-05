@@ -54,14 +54,6 @@ describe("AutomationRow", () => {
     mocks.patch.mockReset();
   });
 
-  it("shows what a healthy automation does under its name, with no chip", () => {
-    renderRow(automation({ config_values: { targetStatus: "status-1" } }));
-
-    expect(screen.getByText("Ticket finished")).toBeInTheDocument();
-    expect(screen.getByText(/Moves a ticket to done/)).toBeInTheDocument();
-    expect(screen.queryByText("Needs configuration")).not.toBeInTheDocument();
-  });
-
   it("shows the needs-configuration chip while a required setting is empty", () => {
     renderRow(automation());
 

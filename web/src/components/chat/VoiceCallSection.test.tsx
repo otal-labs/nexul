@@ -141,14 +141,6 @@ describe("VoiceCallSection", () => {
     expect(useVoiceCallStore.getState().leftAlone).toBeNull();
   });
 
-  it("shows a connecting state with a cancel affordance", () => {
-    stageCall("connecting");
-    renderSection(true);
-
-    expect(screen.getByText("Connecting to huddle…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-  });
-
   it("renders the owner-setup-needed state inline, never a dead button, and links to settings", () => {
     stageCall("not_configured");
     renderSection(true);

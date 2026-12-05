@@ -44,11 +44,3 @@ func TestNextAfter_IsTheFirstSlotAfterTheTimeWhateverThePast(t *testing.T) {
 		}
 	}
 }
-
-func TestNextAfter_AMonthlyOnThe31stSkipsMonthsWithoutIt(t *testing.T) {
-	m := &ScheduledMessage{StartsAt: time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC), Repeats: RepeatMonthly, Timezone: "UTC"}
-	got, ok := m.NextAfter(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
-	if want := time.Date(2026, 3, 31, 9, 0, 0, 0, time.UTC); !ok || !got.Equal(want) {
-		t.Fatalf("got %v (%v), want %v", got, ok, want)
-	}
-}

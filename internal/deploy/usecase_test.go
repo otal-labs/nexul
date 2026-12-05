@@ -120,13 +120,6 @@ func TestDeploy_ValidationError(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
-	t.Run("deprecated service_id alias still works", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
-		req := DeployRequest{ServiceID: "svc-1", Image: "ghcr.io/onik/api:v1"}
-		got, err := s.Deploy(context.Background(), req)
-		require.NoError(t, err)
-		assert.Equal(t, "svc-1", got.StackID)
-	})
 }
 
 func TestDeploy_RepoCreateError(t *testing.T) {

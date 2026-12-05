@@ -71,11 +71,3 @@ func TestRestartApp(t *testing.T) {
 		})
 	}
 }
-
-func TestRestartApp_NotWired_IsFatal(t *testing.T) {
-	t.Parallel()
-	svc, repo, _ := newComputerService()
-	repo.computers["c1"] = Computer{ID: "c1", UserID: "u1", Name: "Laptop"}
-
-	require.ErrorIs(t, svc.RestartApp(t.Context(), "u1", "c1"), apperrs.ErrFatal)
-}

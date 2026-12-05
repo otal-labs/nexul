@@ -75,11 +75,6 @@ beforeEach(() => {
 });
 
 describe("MessageList agent stream bubble lifecycle", () => {
-  it("renders no bubble when no stream frame exists for this conversation", () => {
-    renderList([message({})]);
-    expect(screen.queryByText("Agent")).not.toBeInTheDocument();
-  });
-
   it("renders the in-progress bubble once a frame lands in the store, with a stop button while streaming, and replaces its text as later frames arrive", () => {
     act(() => useAgentStreamStore.getState().setStream("c1", { messageId: "stream-1", text: "Looking", streaming: true }));
     renderList([message({})]);

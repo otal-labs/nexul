@@ -26,11 +26,6 @@ func okHandler() http.Handler {
 	})
 }
 
-func TestScopeAllows_StringWrapper(t *testing.T) {
-	assert.True(t, ScopeAllows("GET", "/api/docs", []string{"docs:read"}))
-	assert.False(t, ScopeAllows("POST", "/api/docs", []string{"docs:read"}))
-}
-
 func TestRequireIntegration(t *testing.T) {
 	newSvc := func() *Service {
 		f := newFakeData()

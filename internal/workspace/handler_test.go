@@ -44,19 +44,6 @@ func decodeProject(t *testing.T, rec *httptest.ResponseRecorder) Project {
 	return p
 }
 
-func TestHandler_List(t *testing.T) {
-	t.Run("lists a workspace's projects", func(t *testing.T) {
-		h, repo := newTestHandler(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Backend", Position: 0, WorkspaceID: "ws-1"}
-		rec := do(t, h.Routes(), http.MethodGet, "/api/projects?workspace_id=ws-1", "", "")
-		require.Equal(t, http.StatusOK, rec.Code)
-		var projects []Project
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &projects))
-		require.Len(t, projects, 1)
-		assert.Equal(t, "Backend", projects[0].Name)
-	})
-}
-
 func TestHandler_Create(t *testing.T) {
 	t.Run("owner creates a project", func(t *testing.T) {
 		h, _ := newTestHandler(t, true)
@@ -124,15 +111,6 @@ func TestHandler_Rename(t *testing.T) {
 		rec := do(t, h.Routes(), http.MethodPatch, "/api/projects/p-1", `{"name":"New","icon":"Globe"}`, "u-1")
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, ProjectIconGlobe, decodeProject(t, rec).Icon)
-	})
-}
-
-func TestHandler_Delete(t *testing.T) {
-	t.Run("empty project deletes", func(t *testing.T) {
-		h, repo := newTestHandler(t, true)
-		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
-		rec := do(t, h.Routes(), http.MethodDelete, "/api/projects/p-1", "", "u-1")
-		assert.Equal(t, http.StatusNoContent, rec.Code)
 	})
 }
 

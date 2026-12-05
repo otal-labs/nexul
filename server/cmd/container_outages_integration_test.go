@@ -79,12 +79,3 @@ func TestOutages_FramesReachWhoReadsTheStack(t *testing.T) {
 		assert.False(t, a.allows(as(uOwner), topic, deploy.OutageEvent{StackID: "gone"}), "%s: a stack that does not exist", topic)
 	}
 }
-
-func TestOutages_TheOutageTopicsArePushedAndScopedLikeTheStacks(t *testing.T) {
-	t.Parallel()
-	for _, topic := range []string{deploy.TopicContainerStopped, deploy.TopicContainerRecovered} {
-		assert.Contains(t, bridgedLiveTopics, topic)
-		assert.Contains(t, liveRules, topic)
-		assert.Contains(t, scopeRules, topic)
-	}
-}

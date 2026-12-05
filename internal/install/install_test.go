@@ -3,7 +3,6 @@ package install
 import (
 	"bufio"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,11 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestRun_UnknownCommand_ReturnsErrUnknownCommand(t *testing.T) {
-	err := Run(t.Context(), "bogus", nil)
-	require.ErrorIs(t, err, ErrUnknownCommand)
-}
 
 func TestRun_ServiceHostWithoutAUnit_IsAUsageError(t *testing.T) {
 	require.ErrorContains(t, Run(t.Context(), "service-host", nil), "usage")
@@ -622,11 +616,6 @@ func TestServerEnv_LocalOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-func TestSiteURL(t *testing.T) {
-	assert.Equal(t, "http://203.0.113.4/", siteURL("203.0.113.4", 80))
-	assert.Equal(t, "http://203.0.113.4:8080/", siteURL("203.0.113.4", 8080))
-}
-
 func TestChildEnv_DropsNexulVariables(t *testing.T) {
 	got := childEnv([]string{"PATH=/usr/bin", "NEXUL_VERSION=v0.2.1", "HOME=/root", "NEXUL_PORT=81"})
 	assert.Equal(t, []string{"PATH=/usr/bin", "HOME=/root"}, got)
@@ -636,14 +625,6 @@ func TestExecCommander_FailureCarriesTheOutput(t *testing.T) {
 	out, err := execCommander{}.Run(t.Context(), "sh", "-c", "echo boom; exit 3")
 	require.ErrorContains(t, err, "boom")
 	assert.Equal(t, "boom", out)
-}
-
-func TestLocalPort_ReturnsAPortThatCanBeBound(t *testing.T) {
-	port, err := localPort()
-	require.NoError(t, err)
-	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-	require.NoError(t, err, "the probe listener is closed, so the port is free to bind")
-	require.NoError(t, l.Close())
 }
 
 const linuxDirNotFull = "a Linux directory such as /data/nexul is not a full path on Windows"

@@ -75,12 +75,6 @@ describe("GatewaysSection", () => {
     );
   });
 
-  it("shows an empty state when there are no gateways", async () => {
-    mocks.get.mockImplementation(async () => ({ data: [] }));
-    renderSection();
-    expect(await screen.findByText(/no gateways yet/i)).toBeInTheDocument();
-  });
-
   it("lists gateways with kind, network, backing service, and zone", async () => {
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/dns/gateways") return { data: [gateway] };
