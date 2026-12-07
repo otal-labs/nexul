@@ -926,8 +926,10 @@ blockquote is a 2px rule in `foreground` at 25%.
 
 Page width. `Container` is `max-w-7xl` for lists and grids (Runners,
 Automations, Topology) and the records they open (Stack, Deploy, Automation),
-so the content's edge holds from a list to its record, and `size="page"`
-(`max-w-5xl`) for settings (Configuration, Your settings, Project settings); every page pads `py-8` inside its panel. A page taller than its
+so the content's edge holds from a list to its record. Settings (Configuration,
+Your settings, Project settings) take `size="page"`: the same box and left edge,
+with each child held to `max-w-5xl` from that edge, so the title and the section
+nav stay put moving from Access to Configuration; every page pads `py-8` inside its panel. A page taller than its
 panel fades over its last 40px at the panel's bottom edge rather than stopping
 on a flat line. Pages built
 from panes (Docs, Memories, Inbox, Ticket) run the full width with no
@@ -2224,6 +2226,7 @@ The web app's pattern decisions, each with what it was picked over.
 | Access grid marks are bare: a tick is a plain check, a channel marks only its hidden roles, and every head is one style (2026-11-26) | A filled tint behind every tick and an eye in every seen channel cell made the grid read as rows of identical buttons, the heaviest marks on the page for a yes-or-no state, and a hidden cell differed from a seen one only by its glyph. Plain checks and exception-only eye-offs leave the few marks that say something; mono caps over the name column beside sans role names put two styles on two baselines in one row |
 | The Access grids fill the panel and scroll in one box (2026-10-29) | The card used to scroll inside the page, two scrollbars, the save strip below the fold and the names scrolling away with the boxes. A sticky head inside a box that scrolls sideways sticks to that box, so the box became the only scroller rather than syncing a separate head; it is paint-contained, because its sticky cells otherwise widened the page by 210px at 768 |
 | Danger zones are rows of action, consequence and an outline button | Against the solid red button in the card (the loudest thing on the page for the rarest action, and the confirm dialog repeated it); the red fill is the dialog's, where deleting is the one thing left to do |
+| Settings start on the list pages' left edge, held to a 64rem column (2026-11-26) | Replaces settings centred in a `max-w-5xl` page: at 1440 their title and nav started at x≈339 against x≈257 on Access, Automations and Runners, so the content edge jumped between top-level pages and every design review round flagged it. The column keeps its readable width rather than spanning the panel |
 | Project settings lead with the project mark | The sidebar and the board already show the seeded mark; a plain initial on a square in General made the settings look like another project |
 | Project settings: one nav level, the section as the title, one list row (2026-10-29) | Against the Board section with its own tab strip (two navigation levels, two at 768 stacked as scrolling rows), a "Settings" title over a card named like the nav row, and each list in its own bordered box inside the card with its colour dot left on some lists and right on others, "no colour" drawn three ways and a count only on Categories. One row with a named count on every list says what a column or type holds and why it can't be removed; its `⋯` waits for hover so a dense list reads as names. The project mark stays on General's first row, the crumb names the project |
 | Settings cards: a quiet header, settings as rows | Against the old header band (an 18px title over a full-width rule, so every section read as the same generic form) and the title outside the card (heading on the glass, content in the card: two surfaces for one unit, and a paired card's heading wrapped out of line with its neighbour's); a title flowing into its rows keeps the unit whole and saves the rule |
