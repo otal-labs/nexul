@@ -484,3 +484,45 @@ func TestShellExecutor_Build_ComposeSwap_ARebuiltImageIsSwappedEvenWithTheSameCo
 			"a stopped leftover of an earlier swap is removed before compose could restart it as the second container")
 	})
 }
+
+const composeProjectPS = "docker compose -p api ps -a --format json"
+
+// A compose deploy with nothing to swap still waits on its healthchecks, so a container that crash-loops fails it.
+func TestShellExecutor_Build_ComposeUp_WaitsOnHealthchecks(t *testing.T) {
+	tests := []struct {
+		name      string
+		states    []string
+		wantErr   string
+		wantState string
+	}{
+		{name: "a container that turns healthy passes", states: []string{stateStarting, stateHealthy}, wantState: DeployStatusHealthy},
+		{name: "a container that exits fails", states: []string{stateExited}, wantState: DeployStatusFailed, wantErr: "api-web-1 stopped (exited)"},
+		{name: "a container that turns unhealthy fails", states: []string{stateUnhealthy}, wantState: DeployStatusFailed, wantErr: "api-web-1 turned unhealthy"},
+		{name: "a crash-looping container without a healthcheck fails", states: []string{`{"Status":"restarting"}`}, wantState: DeployStatusFailed, wantErr: "api-web-1 keeps restarting"},
+		{name: "a running container without a healthcheck passes", states: []string{`{"Status":"running"}`}, wantState: DeployStatusHealthy},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				looks := make([]scripted, 0, len(tt.states))
+				for _, s := range tt.states {
+					looks = append(looks, scripted{out: s})
+				}
+				cmd := &scriptCmd{answers: map[string][]scripted{
+					composeProjectPS: {{out: `{"Name":"api-web-1","Service":"web"}` + "\n"}},
+					"docker inspect --format {{json .State}} api-web-1": looks,
+				}}
+				req := composeSwapRequest(t)
+				req.SwapServices = nil
+				rec := &frameRecorder{}
+				newTestExecutor(cmd.run).Build(t.Context(), req, rec.send)
+
+				require.Equal(t, tt.wantState, rec.last().Status, rec.last().Error)
+				if tt.wantErr != "" {
+					assert.Contains(t, rec.last().Error, tt.wantErr)
+					assert.NotContains(t, rec.last().Error, "the old one goes on serving", "there is no old one")
+				}
+			})
+		})
+	}
+}
