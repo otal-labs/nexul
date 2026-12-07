@@ -40,7 +40,7 @@ export const SignOutSheet = () => {
       <SheetTitle title={title} className="px-0 pb-0" />
       <Text className="text-body leading-[22px] text-muted-foreground">{body}</Text>
       {action.error && <ErrorDisplay error={action.error} />}
-      <Button variant="destructive" disabled={action.isPending} onPress={run}>
+      <Button variant="destructive" aria-busy={action.isPending} onPress={run}>
         <Text>{action.isPending ? "Signing out…" : "Sign out"}</Text>
       </Button>
       <Button variant="outline" disabled={action.isPending} onPress={() => router.back()}>

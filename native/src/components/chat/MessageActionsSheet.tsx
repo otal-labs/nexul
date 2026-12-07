@@ -54,7 +54,7 @@ export const MessageActionsSheet = () => {
       )}
       {message && confirming && (
         <>
-          <Button variant="destructive" disabled={remove.isPending} onPress={() => remove.mutate(messageId, { onSuccess: () => router.back() })}>
+          <Button variant="destructive" aria-busy={remove.isPending} onPress={() => remove.mutate(messageId, { onSuccess: () => router.back() })}>
             <Text>{remove.isPending ? "Deleting…" : "Delete message"}</Text>
           </Button>
           <Button variant="outline" disabled={remove.isPending} onPress={() => router.back()}>

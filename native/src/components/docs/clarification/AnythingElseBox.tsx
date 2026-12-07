@@ -33,7 +33,7 @@ const AnythingElseField = ({ round }: AnythingElseBoxProps) => {
       />
       {save.error && <Text role="alert" className="mt-2 text-sm leading-snug text-destructive">{errorMessage(save.error)}</Text>}
       {changed && (
-        <Button variant="outline" size="sm" disabled={save.isPending} onPress={submit} className="mt-2 self-end">
+        <Button variant="outline" size="sm" aria-busy={save.isPending} onPress={submit} className="mt-2 self-end">
           <Text>Save</Text>
         </Button>
       )}

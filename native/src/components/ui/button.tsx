@@ -107,14 +107,17 @@ type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'ref'> &
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // A labelled button presses to 0.97 on the finger's touch and lets go over 150ms, as on the web; never under reduced motion.
-function Button({ className, variant, size, onPressIn, onPressOut, ...props }: ButtonProps) {
+function Button({ className, variant, size, onPressIn, onPressOut, disabled, ...props }: ButtonProps) {
+  // A busy button blocks presses but keeps its fill and text: grey would read as not allowed.
+  const busy = props['aria-busy'] === true;
+  const greyed = !!disabled && !busy;
   const reduced = useReducedMotion();
   const pressed = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pressed.get() }] }));
   return (
-    <TextClassContext.Provider value={cn(buttonTextVariants({ variant, size }), props.disabled && 'text-muted-foreground')}>
+    <TextClassContext.Provider value={cn(buttonTextVariants({ variant, size }), greyed && 'text-muted-foreground')}>
       <AnimatedPressable
-        className={cn(buttonVariants({ variant, size }), className, props.disabled && disabledFill[variant ?? 'default'])}
+        className={cn(buttonVariants({ variant, size }), className, greyed && disabledFill[variant ?? 'default'])}
         role="button"
         style={style}
         onPressIn={(e) => {
@@ -126,6 +129,7 @@ function Button({ className, variant, size, onPressIn, onPressOut, ...props }: B
           onPressOut?.(e);
         }}
         {...props}
+        disabled={disabled || busy || undefined}
       />
     </TextClassContext.Provider>
   );

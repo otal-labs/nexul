@@ -50,7 +50,7 @@ export const RunPlaySheet = () => {
       {isNeedsLocation(run.error) && (
         <Text className="text-row text-muted-foreground">Pick the computer on the web once, then runs from here go there too.</Text>
       )}
-      <ActionButton permission="plays:run" projectId={projectId} verb="run plays" name={`Run ${label}`} disabled={run.isPending} onPress={start}>
+      <ActionButton permission="plays:run" projectId={projectId} verb="run plays" name={`Run ${label}`} aria-busy={run.isPending} onPress={start}>
         <Text>{run.isPending ? "Starting…" : "Run"}</Text>
       </ActionButton>
     </SheetBody>

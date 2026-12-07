@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -15,5 +15,22 @@ describe("Button", () => {
     expect(classOf("Save")).not.toMatch(/(^|\s)opacity-/);
     expect(classOf("Save")).not.toMatch(/(^|\s)bg-(brand|destructive-fill|secondary|card)(\/|\s|$)/);
     expect(screen.getByText("Save").props.className).toMatch(/text-muted-foreground/);
+  });
+
+  it.each([
+    ["default", /(^|\s)bg-brand(\s|$)/],
+    ["destructive", /(^|\s)bg-destructive-fill(\s|$)/],
+  ] as const)("keeps a busy %s button's fill and text and blocks its press", async (variant, fill) => {
+    const onPress = jest.fn();
+    await render(
+      <Button variant={variant} aria-busy onPress={onPress}>
+        <Text>Run</Text>
+      </Button>,
+    );
+    expect(classOf("Run")).toMatch(fill);
+    expect(classOf("Run")).not.toMatch(/bg-transparent/);
+    expect(screen.getByText("Run").props.className).not.toMatch(/text-muted-foreground/);
+    fireEvent.press(screen.getByRole("button", { name: "Run" }));
+    expect(onPress).not.toHaveBeenCalled();
   });
 });

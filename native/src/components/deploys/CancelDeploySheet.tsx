@@ -31,7 +31,7 @@ export const CancelDeploySheet = () => {
         verb="cancel deploys"
         name="Cancel deploy"
         variant="destructive"
-        disabled={cancel.isPending}
+        aria-busy={cancel.isPending}
         onPress={() => cancel.mutate(deployId, { onSuccess: () => router.back() })}
       >
         <Text>{cancel.isPending ? "Cancelling…" : "Cancel deploy"}</Text>
