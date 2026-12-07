@@ -1,6 +1,6 @@
 # An online instance can opt in to fetching its next license key
 
-Status: proposed.
+Status: accepted.
 
 Amends ADR 0184 for opted-in instances only: the server never contacts anyone, except that an owner can turn on key auto-refresh, and
 then the instance asks the license portal at cloud.nexul.io for its next key. Everything else in ADR 0184 holds: the key is still
@@ -34,4 +34,4 @@ it cannot end with a cancelled subscription without a check, and one key valid f
 
 To be built after the portal launches: `.scratch/key-auto-refresh/issues/01-fetch-the-next-key-when-opted-in.md`.
 
-Proposed: 2026-11-18.
+Proposed: 2026-11-18. Accepted: 2026-12-07.
