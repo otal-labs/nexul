@@ -24,3 +24,6 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase() ?? "")
     .join("");
+
+// A 64px still of a served picture covers a 32px box at 2x; an animated upload can weigh megabytes.
+export const stillPath = (src: string) => `${src}${src.includes("?") ? "&" : "?"}size=64`;

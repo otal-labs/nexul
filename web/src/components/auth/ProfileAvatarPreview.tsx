@@ -13,7 +13,7 @@ interface ProfileAvatarPreviewProps {
 // a served picture loads with the session through PersonAvatar, painting that fill until it arrives.
 export const ProfileAvatarPreview = ({ src, login, name, className = "size-16 text-xl" }: ProfileAvatarPreviewProps) => (
   <>
-    {src && <PersonAvatar src={src} login={login} name={name.trim()} label={name.trim() || login} className={className} />}
+    {src && <PersonAvatar src={src} login={login} name={name.trim()} label={name.trim() || login} className={className} original />}
     {!src && (
       <span
         aria-hidden

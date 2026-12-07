@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useAttachmentBlob } from "@/hooks/AttachmentHooks";
 import { avatarFill } from "@nexul/client-core/avatarFill";
-import { cn, initials } from "@/lib/utils";
+import { cn, initials, stillPath } from "@/lib/utils";
 
 interface PersonAvatarProps {
   login: string;
@@ -13,6 +13,8 @@ interface PersonAvatarProps {
   label?: string | undefined;
   /** The display name, whose initials stand in for a missing picture; the login's when empty. Required, so no caller forgets it. */
   name: string;
+  /** Draw the upload as it is, animated if it is; for avatars bigger than 32px. */
+  original?: boolean | undefined;
 }
 
 // The flat fill shows until the picture has loaded, so a slow one never paints a broken image, and takes the initials
@@ -55,16 +57,16 @@ const AvatarImage = ({ login, src, className, label = login, name }: PersonAvata
 };
 
 // An uploaded picture is served under /api/ and needs the session, so it loads through the blob cache, keyed by its versioned URL.
-const ServedAvatar = ({ login, src, className, label, name }: PersonAvatarProps) => {
-  const { data: blobUrl } = useAttachmentBlob(src ?? null);
+const ServedAvatar = ({ login, src = "", className, label, name, original }: PersonAvatarProps) => {
+  const { data: blobUrl } = useAttachmentBlob(original ? src : stillPath(src));
   return <AvatarImage login={login} src={blobUrl} className={className} label={label} name={name} />;
 };
 
-export const PersonAvatar = ({ login, src, className, label, name }: PersonAvatarProps) => {
+export const PersonAvatar = ({ login, src, className, label, name, original }: PersonAvatarProps) => {
   const served = src?.startsWith("/api/") === true;
   return (
     <>
-      {served && <ServedAvatar login={login} src={src} className={className} label={label} name={name} />}
+      {served && <ServedAvatar login={login} src={src} className={className} label={label} name={name} original={original} />}
       {!served && (
         <AvatarImage login={login} src={src || `https://github.com/${login}.png`} className={className} label={label} name={name} />
       )}
