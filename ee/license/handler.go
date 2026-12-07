@@ -18,12 +18,13 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Routes returns the license endpoints: read it, paste a key, remove it.
+// Routes returns the license endpoints: read it, paste a key, remove it, and turn on fetching the next key.
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/instance/license", h.get)
 	mux.HandleFunc("PUT /api/instance/license", h.set)
 	mux.HandleFunc("DELETE /api/instance/license", h.remove)
+	mux.HandleFunc("PUT /api/instance/license/auto-refresh", h.setAutoRefresh)
 	return mux
 }
 
@@ -60,6 +61,24 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Remove(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, st)
+}
+
+type autoRefreshRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (h *Handler) setAutoRefresh(w http.ResponseWriter, r *http.Request) {
+	var req autoRefreshRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	st, err := h.svc.SetAutoRefresh(r.Context(), req.Enabled)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

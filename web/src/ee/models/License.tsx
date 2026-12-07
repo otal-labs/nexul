@@ -17,6 +17,7 @@ export const LicenseSchema = z.object({
   features: z.array(z.string()),
   expires_at: z.string().optional(),
   problem: z.string().optional(),
+  auto_refresh: z.boolean(),
 });
 
 export type License = z.infer<typeof LicenseSchema>;

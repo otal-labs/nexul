@@ -19,6 +19,7 @@ type LicenseKeeper interface {
 	Status(ctx context.Context) (license.Status, error)
 	Set(ctx context.Context, key string) (license.Status, error)
 	Remove(ctx context.Context) (license.Status, error)
+	SetAutoRefresh(ctx context.Context, on bool) (license.Status, error)
 }
 
 // SSOSettings is the slice of the single sign-on use-cases instance_update calls.
@@ -70,11 +71,12 @@ type instanceSettingsOf struct {
 }
 
 type instanceUpdateIn struct {
-	LicenseKey *string     `json:"license_key,omitempty" jsonschema:"A license key's text; an empty string removes the key."`
-	SSO        *ssoIn      `json:"sso,omitempty" jsonschema:"The single sign-on provider; needs a key unlocking sso."`
-	SAML       *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
-	Branding   *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
-	Audit      *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
+	LicenseKey         *string     `json:"license_key,omitempty" jsonschema:"A license key's text; an empty string removes the key."`
+	LicenseAutoRefresh *bool       `json:"license_auto_refresh,omitempty" jsonschema:"True fetches the next key from cloud.nexul.io before expiry, sending the key only."`
+	SSO                *ssoIn      `json:"sso,omitempty" jsonschema:"The single sign-on provider; needs a key unlocking sso."`
+	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
+	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
+	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
 }
 
 type auditIn struct {
@@ -152,6 +154,12 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 					return err
 				}})
 			}
+			if in.LicenseAutoRefresh != nil {
+				steps = append(steps, step{field: "license_auto_refresh", run: func(ctx context.Context) (err error) {
+					out.License, err = d.l.SetAutoRefresh(ctx, *in.LicenseAutoRefresh)
+					return err
+				}})
+			}
 			if in.SSO != nil {
 				steps = append(steps, step{field: "sso", run: func(ctx context.Context) (err error) {
 					if in.SSO.Remove != nil && *in.SSO.Remove {
@@ -193,7 +201,7 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 // readBack fills what the call did not change, so every answer carries both settings.
 func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, out instanceSettings) (any, error) {
 	var err error
-	if in.LicenseKey == nil {
+	if in.LicenseKey == nil && in.LicenseAutoRefresh == nil {
 		if out.License, err = d.l.Status(ctx); err != nil {
 			return nil, fmt.Errorf("read the license: %w", err)
 		}

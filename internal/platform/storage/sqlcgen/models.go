@@ -836,6 +836,13 @@ type LicenseKey struct {
 	SetAt int64
 }
 
+type LicenseSetting struct {
+	ID          int64
+	AutoRefresh int64
+	UpdatedBy   string
+	UpdatedAt   int64
+}
+
 type Machine struct {
 	ID               string
 	Name             string

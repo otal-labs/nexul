@@ -18,13 +18,16 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
-type fakeLicenseKeeper struct{ key string }
+type fakeLicenseKeeper struct {
+	key  string
+	auto bool
+}
 
 func (f *fakeLicenseKeeper) status() license.Status {
 	if f.key == "" {
 		return license.Status{State: license.StateNone}
 	}
-	return license.Status{State: license.StateActive, Licensee: "Acme"}
+	return license.Status{State: license.StateActive, Licensee: "Acme", AutoRefresh: f.auto}
 }
 func (f *fakeLicenseKeeper) Status(context.Context) (license.Status, error) { return f.status(), nil }
 func (f *fakeLicenseKeeper) Set(_ context.Context, key string) (license.Status, error) {
@@ -32,6 +35,10 @@ func (f *fakeLicenseKeeper) Set(_ context.Context, key string) (license.Status, 
 		return license.Status{}, apperrs.ErrInvalid
 	}
 	f.key = key
+	return f.status(), nil
+}
+func (f *fakeLicenseKeeper) SetAutoRefresh(_ context.Context, on bool) (license.Status, error) {
+	f.auto = on
 	return f.status(), nil
 }
 func (f *fakeLicenseKeeper) Remove(context.Context) (license.Status, error) {
@@ -173,6 +180,20 @@ func TestInstanceUpdate_ReadsBothSettingsBackWhateverItChanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, license.StateNone, got.License.State)
 	assert.Empty(t, l.key)
+}
+
+func TestInstanceUpdate_LicenseAutoRefreshIsSetAndShown(t *testing.T) {
+	t.Parallel()
+	l, s := &fakeLicenseKeeper{key: "k"}, &fakeSSOSettings{}
+
+	got, err := instanceCall(t, l, s, `{"license_auto_refresh":true}`)
+	require.NoError(t, err)
+	assert.True(t, got.License.AutoRefresh)
+	assert.True(t, l.auto)
+
+	got, err = instanceCall(t, l, s, `{}`)
+	require.NoError(t, err)
+	assert.True(t, got.License.AutoRefresh, "read back when nothing changes it")
 }
 
 func TestInstanceUpdate_SSOFieldsPassThroughAsAPatch(t *testing.T) {

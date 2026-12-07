@@ -9,9 +9,19 @@ import (
 // TopicChanged is published when the instance's license key is pasted, replaced or removed.
 const TopicChanged = "instance.license_changed"
 
+// TopicAutoRefreshChanged is published when the owner turns the fetching of the next key on or off.
+const TopicAutoRefreshChanged = "instance.license_auto_refresh_changed"
+
 // Topics lists every topic this package publishes.
 func Topics() []eventbus.Topic {
-	return []eventbus.Topic{{Name: TopicChanged, Payload: ChangedEvent{}}}
+	return []eventbus.Topic{{Name: TopicChanged, Payload: ChangedEvent{}}, {Name: TopicAutoRefreshChanged, Payload: AutoRefreshChangedEvent{}}}
+}
+
+// AutoRefreshChangedEvent is the instance.license_auto_refresh_changed payload.
+type AutoRefreshChangedEvent struct {
+	Enabled   bool      `json:"enabled" jsonschema:"True when the instance now fetches its next key before this one expires."`
+	ChangedBy string    `json:"changed_by" jsonschema:"The account that changed the setting."`
+	ChangedAt time.Time `json:"changed_at"`
 }
 
 // ChangedEvent is the instance.license_changed payload; the key's text stays out.
