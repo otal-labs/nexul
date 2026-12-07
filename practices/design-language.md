@@ -954,7 +954,7 @@ text reads through it or its fields) at 12px over a
 scrim in the canvas colour, not black, at the Appearance slider's opacity
 with a 4px blur, so a light page dims to a soft wash instead of grey. Up to
 `100dvh - 4rem` tall and 32rem wide by default; it is a header (the 16px
-semibold title, a muted line, a 28px ghost close top right), a body that
+semibold title, a muted line, a 28px ghost close top right, with the 44px touch hit area (`hit-area`) that a header action beside it keeps 8px clear of on touch), a body that
 scrolls on its own (`DialogBody`), and a footer: Cancel then the primary
 action on the right, on a tray (`surface-2` 60% into `popover`, a hairline
 above) that stays in view. A dialog that stacks its fields without a body

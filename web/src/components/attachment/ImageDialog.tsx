@@ -31,7 +31,7 @@ export const ImageDialog = ({ src, alt, link, className, onCloseAutoFocus }: Ima
       </button>
     </DialogTrigger>
     <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} className="gap-3 p-4 sm:max-w-[min(64rem,calc(100%-2rem))]">
-      <DialogHeader className="flex-row items-center gap-3 pr-8">
+      <DialogHeader className="flex-row items-center gap-3 pr-8 pointer-coarse:pr-11">
         <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{alt || "Image"}</DialogTitle>
         <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(link)}>
           <LinkIcon aria-hidden />
