@@ -42,14 +42,14 @@ export const ComputersDialog = () => {
           content.current?.querySelector<HTMLElement>("nav")?.focus({ focusVisible: false } as FocusOptions);
         }}
       >
-        <DialogHeader className="flex-row items-center justify-between gap-3 border-b border-border py-3 pr-14 pl-4 sm:pl-6">
+        <DialogHeader className="flex-row items-center justify-between gap-3 border-b border-border py-3 pr-14 pl-4 pointer-coarse:pr-16 sm:pl-6">
           <DialogTitle className="type-display text-xl">Computers</DialogTitle>
           <DialogDescription className="sr-only">Your computers in run order, and where runs go</DialogDescription>
           <AddComputerDialog
             trigger={
               <Button type="button" size="sm">
                 <PlusIcon aria-hidden />
-                Add a computer
+                <span className="max-[22rem]:sr-only">Add a computer</span>
               </Button>
             }
           />
