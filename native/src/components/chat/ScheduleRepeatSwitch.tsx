@@ -22,7 +22,7 @@ export const ScheduleRepeatSwitch = ({ value, onChange }: { value: Repeat; onCha
     className="w-full"
   >
     {REPEATS.map((r, i) => (
-      <ToggleGroupItem key={r.value} value={r.value} isFirst={i === 0} isLast={i === REPEATS.length - 1} className="h-11 flex-1" aria-label={r.label}>
+      <ToggleGroupItem key={r.value} value={r.value} isFirst={i === 0} isLast={i === REPEATS.length - 1} className="min-h-11 flex-1" aria-label={r.label}>
         <Text>{r.label}</Text>
       </ToggleGroupItem>
     ))}
