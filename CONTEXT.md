@@ -120,6 +120,14 @@ repeating meeting's are worked out from its start and its repeat, and its slot
 names one when a change covers it alone or it and the following ones.
 _Avoid_: Instance (that is the install), recurrence
 
+**Booking page**:
+A member's public page at `/book/<slug>` where someone without an account books
+a call with them: a free slot from the member's weekly hours, less their
+meetings in every workspace, then a name, company, email and note. Each booking
+is a meeting the member organises in the page's workspace; the visitor cancels
+or moves it from the link in their confirmation (ADR 0216).
+_Avoid_: Scheduling link, calendar link, appointment page
+
 **Instance**:
 One self-hosted install of Nexul, owned by one person or group.
 Single-tenant by design.

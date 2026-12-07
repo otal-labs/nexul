@@ -483,6 +483,7 @@ type meetingEvent struct {
 	UserIDs    []string  `json:"user_ids"`
 	InvitedIDs []string  `json:"invited_ids"`
 	StartsAt   time.Time `json:"occurrence_starts_at"`
+	BookedBy   string    `json:"booked_by"`
 }
 
 func parseMeetingEvent(ev eventbus.Event) (meetingEvent, error) {
@@ -496,11 +497,22 @@ func parseMeetingEvent(ev eventbus.Event) (meetingEvent, error) {
 	return e, nil
 }
 
-// HandleMeetingInvited tells the people a new or changed meeting invites for the first time.
+// HandleMeetingInvited tells the people a new or changed meeting invites for the first time, and a meeting's organiser
+// that a visitor booked or moved a call on their booking page.
 func HandleMeetingInvited(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	e, err := parseMeetingEvent(ev)
-	if err != nil || len(e.InvitedIDs) == 0 {
+	if err != nil {
 		return err
+	}
+	if e.BookedBy != "" {
+		title := e.BookedBy + " booked a call"
+		if ev.Topic != "meeting.created" {
+			title = e.BookedBy + " moved their call"
+		}
+		return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingBooked, title, []string{e.Meeting.OrganiserID})
+	}
+	if len(e.InvitedIDs) == 0 {
+		return nil
 	}
 	return svc.onMeeting(CtxWithEventKey(ctx, ev.ID), e, KindMeetingInvited, "Invited to "+e.Meeting.Title, e.InvitedIDs)
 }

@@ -44,6 +44,24 @@ A ticket with a due date shows on the calendar on that day. Its developer gets a
 
 The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day. Open a meeting to see its details and accept or decline it. Planning and editing meetings stays on the web.
 
+## Booking page
+
+A booking page lets people outside Nexul book a call with you without an account. Open **Settings → Booking page**.
+
+- **Online** puts the page at its **Address**, such as `https://nexul.example.com/book/alice`. Share that link or link it from your website; one page per person, so a team with two regions links each person's page. Offline, the address finds nothing and calls already booked stay booked.
+- **Calls land in** is the workspace whose calendar gets each call. It needs **Create meetings** (`calendar:write`) there.
+- **Video link** is where every booked call takes place, such as your own video meeting room. Voice channels need an account, so a booked call never uses one.
+- **Your invites** is the address your own copy of each invite goes to.
+- **Availability** sets your **Timezone**, **Call length**, a **Buffer** kept free before and after every meeting, the **Notice** needed before a call, and the **Weekly hours** for each day. Your meetings in every workspace are taken out of those hours, except ones you declined. Visitors see the next 30 days, in their own timezone.
+
+A visitor picks a day and a time, then gives their name, company, email and a short note. The call becomes a meeting you organise, with their details in its notes, and you get an inbox notice. Moving or cancelling it on your calendar emails them.
+
+**Emails.** Both sides get an email with a calendar invite once someone who manages connectors adds **Email** under **Settings → Connectors**: your SMTP server's host, port, username, password and the From address. Nexul signs in to it before saving. Without it, calls are still booked but nobody gets an email, and the booking page says so.
+
+**The visitor's link.** Their confirmation and email carry a link to cancel the call or pick another free time. It needs no account; anyone holding the link can use it.
+
+**Spam.** The form solves a small puzzle in the visitor's browser before it sends, one address books at most 5 calls an hour, and one page takes at most 20 bookings a day.
+
 ## For agents
 
-An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).
+An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).

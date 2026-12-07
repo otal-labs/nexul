@@ -27,6 +27,8 @@ interface FormComboboxProps<T extends FieldValues> {
   placeholder?: string;
   /** Side-effects on selection (e.g. clearing a dependent field). */
   onChangeValue?: (value: string) => void;
+  /** Keeps the accessible name but hides it, for a field a settings row already labels. */
+  hideLabel?: boolean;
 }
 
 // A FormSelect that filters as you type; the list narrows client-side since options are already loaded.
@@ -37,6 +39,7 @@ export const FormCombobox = <T extends FieldValues>({
   options,
   placeholder,
   onChangeValue,
+  hideLabel = false,
 }: FormComboboxProps<T>) => {
   const { errors } = useFormState({ control });
   const message = (errors[name]?.message as string | undefined) ?? undefined;
@@ -66,7 +69,7 @@ export const FormCombobox = <T extends FieldValues>({
 
   return (
     <div className="space-y-2">
-      <label id={labelId} className="text-sm font-medium">
+      <label id={labelId} className={hideLabel ? "sr-only" : "text-sm font-medium"}>
         {label}
       </label>
       <Controller

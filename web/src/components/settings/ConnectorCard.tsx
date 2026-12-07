@@ -1,4 +1,4 @@
-import { Blocks, Cloud, Mic } from "lucide-react";
+import { Blocks, Cloud, Mail, Mic } from "lucide-react";
 import type { ComponentType } from "react";
 
 import { personLabel } from "@nexul/client-core/person";
@@ -21,6 +21,7 @@ const iconById: Record<string, ComponentType<{ className?: string }>> = {
   github: GithubMark,
   cloudflare: Cloud,
   livekit: Mic,
+  email: Mail,
 };
 
 interface ConnectorCardProps {

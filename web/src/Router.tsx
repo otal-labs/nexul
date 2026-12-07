@@ -19,6 +19,8 @@ import {
   AutomationPage,
   AutomationsPage,
   BoardPage,
+  BookingManagePage,
+  BookingPage,
   CalendarPage,
   ChatPage,
   ConfigurationPage,
@@ -132,6 +134,9 @@ const buildRoutes = (loggedIn: boolean): RouteObject[] => [
       { path: "/login", element: <LoginPage /> },
       { path: "/invite", element: <InvitePreviewPage /> },
       { path: "/oauth/authorize", element: <OAuthAuthorizePage /> },
+      // Visitors book without an account, so the booking pages sit beside sign-in, signed in or not.
+      { path: "/book/:slug", element: <BookingPage /> },
+      { path: "/book/:slug/manage/:id", element: <BookingManagePage /> },
       // The handoff link's landing and re-entry for a wrong GitHub App; the API only accepts either while no user exists.
       { path: "/setup", element: <SetupPage /> },
       ...(loggedIn

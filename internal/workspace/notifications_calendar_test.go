@@ -35,6 +35,12 @@ func TestHandleMeetingEvents(t *testing.T) {
 		{"an invite tells only who was just invited", "meeting.updated", func(t *testing.T, s *NotificationService, p map[string]any) error {
 			return HandleMeetingInvited(t.Context(), s, notifEvFor(t, "meeting.updated", p))
 		}, meetingPayload(map[string]any{"invited_ids": []string{"u3"}}), KindMeetingInvited, "Invited to Standup", []string{"u3"}},
+		{"a visitor's booking tells the organiser who booked", "meeting.created", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingInvited(t.Context(), s, notifEvFor(t, "meeting.created", p))
+		}, meetingPayload(map[string]any{"actor_id": "", "user_ids": []string{"u1"}, "booked_by": "Dana Fox"}), KindMeetingBooked, "Dana Fox booked a call", []string{"u1"}},
+		{"a visitor moving their call tells the organiser", "meeting.updated", func(t *testing.T, s *NotificationService, p map[string]any) error {
+			return HandleMeetingInvited(t.Context(), s, notifEvFor(t, "meeting.updated", p))
+		}, meetingPayload(map[string]any{"actor_id": "", "user_ids": []string{"u1"}, "booked_by": "Dana Fox"}), KindMeetingBooked, "Dana Fox moved their call", []string{"u1"}},
 		{"a cancellation tells everyone but who cancelled", "meeting.cancelled", func(t *testing.T, s *NotificationService, p map[string]any) error {
 			return HandleMeetingCancelled(t.Context(), s, notifEvFor(t, "meeting.cancelled", p))
 		}, meetingPayload(nil), KindMeetingCancelled, "Standup was cancelled", []string{"u2", "u3"}},

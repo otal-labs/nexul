@@ -5972,6 +5972,10 @@
         "items": {
           "type": "string"
         }
+      },
+      "booked_by": {
+        "type": "string",
+        "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6060,6 +6064,10 @@
         "items": {
           "type": "string"
         }
+      },
+      "booked_by": {
+        "type": "string",
+        "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6266,6 +6274,10 @@
         "items": {
           "type": "string"
         }
+      },
+      "booked_by": {
+        "type": "string",
+        "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6354,6 +6366,10 @@
         "items": {
           "type": "string"
         }
+      },
+      "booked_by": {
+        "type": "string",
+        "description": "The visitor's name when they booked, moved or cancelled this call on a booking page."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

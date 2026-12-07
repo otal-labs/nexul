@@ -21,15 +21,19 @@ var credentialField = regexp.MustCompile(`(^|_)(token|secret|password|passphrase
 // notCredentials lists the fields credentialField matches that hold no credential, with why: a bare field name
 // covers it in every tool, "tool path" covers one tool's field.
 var notCredentials = map[string]string{
-	"avatar_url":         "a profile picture's address",
-	"account_avatar_url": "a profile picture's address",
-	"html_url":           "a GitHub page's address",
-	"issuer_url":         "the SSO provider's public issuer",
-	"origin_url":         "the local service a tunnel forwards to",
-	"instance_url":       "this instance's own address",
-	"server_url":         "a computer's harness address, which takes a token of its own",
-	"secrets_changed":    "the names of variables whose secret changed, never a value",
-	"stream_url":         "where the audit stream posts, refused with a user or password in it; its signing secret is never returned",
+	"avatar_url":               "a profile picture's address",
+	"booking_page_get url":     "a booking page's public address",
+	"booking_page_get link":    "the video call address booked calls take place at",
+	"booking_page_update url":  "a booking page's public address",
+	"booking_page_update link": "the video call address booked calls take place at",
+	"account_avatar_url":       "a profile picture's address",
+	"html_url":                 "a GitHub page's address",
+	"issuer_url":               "the SSO provider's public issuer",
+	"origin_url":               "the local service a tunnel forwards to",
+	"instance_url":             "this instance's own address",
+	"server_url":               "a computer's harness address, which takes a token of its own",
+	"secrets_changed":          "the names of variables whose secret changed, never a value",
+	"stream_url":               "where the audit stream posts, refused with a user or password in it; its signing secret is never returned",
 
 	"attachment_create url":                "the attachment's path, which needs the reader's own sign-in",
 	"ticket_get test_target.url":           "a preview or test environment's address",

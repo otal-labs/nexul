@@ -185,6 +185,34 @@ type AutomationVersion struct {
 	Source       string
 }
 
+type Booking struct {
+	ID        string
+	MeetingID string
+	UserID    string
+	Name      string
+	Company   string
+	Email     string
+	Note      string
+	Timezone  string
+	CreatedAt int64
+}
+
+type BookingPage struct {
+	UserID          string
+	WorkspaceID     string
+	Slug            string
+	Enabled         int64
+	Timezone        string
+	Hours           string
+	DurationMinutes int64
+	BufferMinutes   int64
+	NoticeMinutes   int64
+	Link            string
+	Email           string
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
 type Botwebhook struct {
 	ID             string
 	ConversationID string

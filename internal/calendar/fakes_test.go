@@ -26,10 +26,104 @@ type fakeRepo struct {
 	reminded  map[string]string
 	saveErr   error
 	saveCalls int
+	pages     map[string]*BookingPage
+	bookings  map[string]*Booking
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{meetings: map[string]*Meeting{}, reminded: map[string]string{}}
+	return &fakeRepo{meetings: map[string]*Meeting{}, reminded: map[string]string{}, pages: map[string]*BookingPage{}, bookings: map[string]*Booking{}}
+}
+
+func (f *fakeRepo) BookingPage(_ context.Context, userID string) (*BookingPage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.pages[userID]
+	if !ok {
+		return nil, apperrs.ErrNotFound
+	}
+	c := *p
+	c.Hours = slices.Clone(p.Hours)
+	return &c, nil
+}
+
+func (f *fakeRepo) BookingPageBySlug(ctx context.Context, slug string) (*BookingPage, error) {
+	f.mu.Lock()
+	var owner string
+	for id, p := range f.pages {
+		if p.Slug == slug {
+			owner = id
+		}
+	}
+	f.mu.Unlock()
+	return f.BookingPage(ctx, owner)
+}
+
+func (f *fakeRepo) SaveBookingPage(_ context.Context, p *BookingPage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, other := range f.pages {
+		if id != p.UserID && other.Slug == p.Slug {
+			return apperrs.ErrConflict
+		}
+	}
+	c := *p
+	f.pages[p.UserID] = &c
+	return nil
+}
+
+func (f *fakeRepo) Busy(_ context.Context, userID string, r RangeFilter) ([]*Meeting, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sorted(func(m *Meeting) bool {
+		declined := slices.ContainsFunc(m.Invitees, func(i Invitee) bool { return i.UserID == userID && i.Reply == ReplyDeclined })
+		return !m.Cancelled() && m.Sees(userID) && !declined && m.StartsAt.Before(r.To) && (m.EndsAt.After(r.From) || m.Repeating())
+	}), nil
+}
+
+func (f *fakeRepo) Booking(_ context.Context, id string) (*Booking, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.bookings[id]
+	if !ok {
+		return nil, apperrs.ErrNotFound
+	}
+	c := *b
+	return &c, nil
+}
+
+func (f *fakeRepo) BookingOfMeeting(ctx context.Context, meetingID string) (*Booking, error) {
+	f.mu.Lock()
+	var id string
+	for _, b := range f.bookings {
+		if b.MeetingID == meetingID {
+			id = b.ID
+		}
+	}
+	f.mu.Unlock()
+	return f.Booking(ctx, id)
+}
+
+func (f *fakeRepo) SaveBooking(ctx context.Context, m *Meeting, b *Booking, evts ...eventbus.OutboxEvent) error {
+	if err := f.Save(ctx, []*Meeting{m}, evts...); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := *b
+	f.bookings[b.ID] = &c
+	return nil
+}
+
+func (f *fakeRepo) CountBookingsSince(_ context.Context, userID string, since time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, b := range f.bookings {
+		if b.UserID == userID && !b.CreatedAt.Before(since) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (f *fakeRepo) Get(_ context.Context, id string) (*Meeting, error) {
@@ -225,15 +319,45 @@ type fakeMembers []string
 
 func (f fakeMembers) ListMemberUserIDs(context.Context, string) ([]string, error) { return f, nil }
 
+type fakePeople map[string]Person
+
+func (f fakePeople) Person(_ context.Context, userID string) (Person, error) {
+	p, ok := f[userID]
+	if !ok {
+		return Person{}, apperrs.ErrNotFound
+	}
+	return p, nil
+}
+
+// fakeMailer keeps every mail it was asked to send, failing with err when it is set.
+type fakeMailer struct {
+	mu   sync.Mutex
+	sent []Mail
+	err  error
+}
+
+func (f *fakeMailer) Ready(context.Context) bool { return f.err == nil }
+
+func (f *fakeMailer) Send(_ context.Context, m Mail) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.sent = append(f.sent, m)
+	return nil
+}
+
 type harness struct {
-	svc  *Service
-	repo *fakeRepo
-	now  time.Time
+	svc    *Service
+	repo   *fakeRepo
+	mailer *fakeMailer
+	now    time.Time
 }
 
 // newHarness wires a Service where alice and dave hold calendar:write, carol calendar:delete, and bob, erin nothing.
 func newHarness() *harness {
-	h := &harness{repo: newFakeRepo(), now: fixedNow}
+	h := &harness{repo: newFakeRepo(), mailer: &fakeMailer{}, now: fixedNow}
 	people := []string{"alice", "bob", "carol", "dave", "erin"}
 	h.svc = NewService(Config{
 		Repo: h.repo,
@@ -247,6 +371,14 @@ func newHarness() *harness {
 			"vc-other":   {ID: "vc-other", WorkspaceID: "ws-2", Name: "elsewhere", Voice: true},
 		},
 		Members: fakeMembers(people),
+		People: fakePeople{
+			"alice": {Name: "Alice Smith", Login: "alice", Timezone: "Europe/London"},
+			"bob":   {Name: "Bob Jones", Login: "b"},
+			"dave":  {Name: "Dave Lee", Login: "dave"},
+		},
+		Mailer:      h.mailer,
+		InstanceURL: func(context.Context) (string, error) { return "https://nexul.example.com", nil },
+		BookingKey:  []byte("test-key"),
 	})
 	h.svc.now = func() time.Time { return h.now }
 	return h

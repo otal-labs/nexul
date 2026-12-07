@@ -52,6 +52,21 @@ var registry = map[string]Connector{
 			{Key: "api_secret", Label: "API secret", Secret: true},
 		},
 	},
+	// Manual credential: any SMTP server, so booking pages can email visitors their calendar invites.
+	"email": {
+		ID:          "email",
+		Name:        "Email",
+		Description: "Sends booking confirmations and calendar invites from your SMTP server",
+		Category:    "communication",
+		Icon:        "email",
+		Manual: []CredentialField{
+			{Key: "host", Label: "SMTP host", Hint: "Such as smtp.example.com."},
+			{Key: "port", Label: "Port", Hint: "587 for STARTTLS or 465 for TLS."},
+			{Key: "username", Label: "Username"},
+			{Key: "password", Label: "Password", Secret: true},
+			{Key: "from", Label: "From", Hint: "The sender people see, such as Acme <calls@example.com>."},
+		},
+	},
 }
 
 // Registry returns every connector, sorted by ID for a stable order.

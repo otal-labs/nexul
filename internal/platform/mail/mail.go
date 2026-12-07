@@ -1,0 +1,216 @@
+// Package mail sends email through an SMTP server with the standard library: a text body and a calendar invite.
+package mail
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net"
+	netmail "net/mail"
+	"net/smtp"
+	"net/textproto"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Server is an SMTP server and the account mail is sent from.
+type Server struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	// From is the sender as a mail header writes it, such as "Acme calls <calls@example.com>".
+	From string
+}
+
+// Message is one email; Invite, when set, is attached as an iCalendar file with its iTIP Method.
+type Message struct {
+	To      string
+	Subject string
+	Text    string
+	Invite  []byte
+	Method  string
+}
+
+// ParseServer reads the email connector's fields: host, port, username, password and from.
+func ParseServer(fields map[string]string) (Server, error) {
+	port, err := strconv.Atoi(strings.TrimSpace(fields["port"]))
+	if err != nil || port < 1 || port > 65535 {
+		return Server{}, fmt.Errorf("port %q is not a port such as 587", fields["port"])
+	}
+	s := Server{Host: strings.TrimSpace(fields["host"]), Port: port, Username: fields["username"], Password: fields["password"], From: strings.TrimSpace(fields["from"])}
+	if s.Host == "" {
+		return Server{}, errors.New("a host is required, such as smtp.example.com")
+	}
+	if _, err := netmail.ParseAddress(s.From); err != nil {
+		return Server{}, fmt.Errorf("from %q is not an address such as Acme <calls@example.com>", s.From)
+	}
+	return s, nil
+}
+
+// Check signs in to the server and leaves, sending nothing.
+func (s Server) Check(ctx context.Context) error {
+	c, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeQuietly(c)
+	return c.Quit()
+}
+
+// Send delivers one message.
+func (s Server) Send(ctx context.Context, m Message) error {
+	from, err := netmail.ParseAddress(s.From)
+	if err != nil {
+		return fmt.Errorf("parse from: %w", err)
+	}
+	to, err := netmail.ParseAddress(m.To)
+	if err != nil {
+		return fmt.Errorf("parse to: %w", err)
+	}
+	body, err := Compose(from, to, m, time.Now())
+	if err != nil {
+		return err
+	}
+	c, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeQuietly(c)
+	if err := c.Mail(from.Address); err != nil {
+		return fmt.Errorf("smtp mail from: %w", err)
+	}
+	if err := c.Rcpt(to.Address); err != nil {
+		return fmt.Errorf("smtp rcpt to: %w", err)
+	}
+	w, err := c.Data()
+	if err != nil {
+		return fmt.Errorf("smtp data: %w", err)
+	}
+	if _, err := w.Write(body); err != nil {
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("smtp end data: %w", err)
+	}
+	return c.Quit()
+}
+
+// open connects, with TLS from the start on port 465 and through STARTTLS otherwise, and signs in.
+func (s Server) open(ctx context.Context) (*smtp.Client, error) {
+	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
+	d := net.Dialer{Timeout: 15 * time.Second}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("connect to %s: %w", addr, err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	if err := conn.SetDeadline(deadline); err != nil {
+		return nil, errors.Join(fmt.Errorf("set deadline: %w", err), conn.Close())
+	}
+	tlsConfig := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
+	if s.Port == 465 {
+		conn = tls.Client(conn, tlsConfig)
+	}
+	c, err := smtp.NewClient(conn, s.Host)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("smtp hello from %s: %w", addr, err), conn.Close())
+	}
+	if ok, _ := c.Extension("STARTTLS"); ok && s.Port != 465 {
+		if err := c.StartTLS(tlsConfig); err != nil {
+			return nil, errors.Join(fmt.Errorf("starttls with %s: %w", addr, err), c.Close())
+		}
+	}
+	if s.Username == "" {
+		return c, nil
+	}
+	// PlainAuth refuses to send the password over a connection without TLS, except to localhost.
+	if err := c.Auth(smtp.PlainAuth("", s.Username, s.Password, s.Host)); err != nil {
+		return nil, errors.Join(fmt.Errorf("sign in to %s: %w", addr, err), c.Close())
+	}
+	return c, nil
+}
+
+func closeQuietly(c *smtp.Client) {
+	// The message is already sent or refused by now; a failed close changes neither.
+	_ = c.Close()
+}
+
+// Compose writes m as a MIME message: the text, and the invite as a text/calendar attachment mail clients offer to add.
+func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error) {
+	if strings.ContainsAny(m.Subject, "\r\n") {
+		return nil, errors.New("a subject is one line")
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	id := make([]byte, 12)
+	if _, err := rand.Read(id); err != nil {
+		return nil, fmt.Errorf("make message id: %w", err)
+	}
+	domain := from.Address[strings.LastIndex(from.Address, "@")+1:]
+	head := []string{
+		"From: " + from.String(),
+		"To: " + to.String(),
+		"Subject: " + mime.QEncoding.Encode("utf-8", m.Subject),
+		"Date: " + now.Format(time.RFC1123Z),
+		"Message-ID: <" + hex.EncodeToString(id) + "@" + domain + ">",
+		"MIME-Version: 1.0",
+		"Content-Type: multipart/mixed; boundary=" + mw.Boundary(),
+	}
+	out := bytes.NewBufferString(strings.Join(head, "\r\n") + "\r\n\r\n")
+
+	text, err := mw.CreatePart(textproto.MIMEHeader{
+		"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	qp := quotedprintable.NewWriter(text)
+	if _, err := qp.Write([]byte(strings.ReplaceAll(m.Text, "\n", "\r\n"))); err != nil {
+		return nil, err
+	}
+	if err := qp.Close(); err != nil {
+		return nil, err
+	}
+	if len(m.Invite) > 0 {
+		cal, err := mw.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {"text/calendar; charset=utf-8; method=" + m.Method},
+			"Content-Transfer-Encoding": {"base64"},
+			"Content-Disposition":       {`attachment; filename="invite.ics"`},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := cal.Write([]byte(wrapped(base64.StdEncoding.EncodeToString(m.Invite)))); err != nil {
+			return nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+	out.Write(buf.Bytes())
+	return out.Bytes(), nil
+}
+
+// wrapped breaks base64 into the 76 character lines MIME asks for.
+func wrapped(s string) string {
+	var b strings.Builder
+	for len(s) > 76 {
+		b.WriteString(s[:76] + "\r\n")
+		s = s[76:]
+	}
+	b.WriteString(s + "\r\n")
+	return b.String()
+}
