@@ -407,19 +407,15 @@
 	}
 }
 
-/* The home page floats the header over its hero as a dark glass pill, the same in both modes. */
+/* The home page lays the header over its dark hero, transparent, and it scrolls away with it. */
 .site-cta {
 	display: none;
 }
 
 [data-page='home'] .site-header {
-	position: fixed;
-	top: 12px;
-	left: 50%;
-	width: max-content;
-	max-width: calc(100vw - 20px);
-	height: auto;
-	translate: -50% 0;
+	position: absolute;
+	inset: 0 0 auto;
+	height: 72px;
 	border: 0;
 	background: none;
 	color-scheme: dark;
@@ -427,94 +423,66 @@
 }
 
 [data-page='home'] .site-header-inner {
-	position: relative;
-	height: 44px;
-	gap: 2px;
-	padding: 0 4px 0 14px;
-	border-radius: 999px;
-	background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.016) 48%, transparent), rgb(6 8 15 / 0.72);
-	box-shadow: 0 10px 30px rgb(1 5 16 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.035);
-	backdrop-filter: blur(16px) saturate(1.14);
-}
-
-[data-page='home'] .site-header-inner::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	padding: 1px;
-	border-radius: inherit;
-	background: var(--night-ring);
-	mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-	pointer-events: none;
+	max-width: 1280px;
+	margin-inline: auto;
+	padding-inline: 16px 8px;
 }
 
 [data-page='home'] .site-wordmark {
-	margin-right: 8px;
-	font-size: 15px;
+	margin-right: 40px;
+	font-size: 18px;
 }
 
 [data-page='home'] .site-nav {
-	align-self: center;
-	margin-right: 4px;
+	margin-right: auto;
 }
 
 [data-page='home'] .site-nav a {
-	height: 30px;
-	padding-inline: 11px;
-	border-radius: 999px;
-	font-size: 13px;
-	color: var(--night-muted);
+	font-size: 14px;
+	color: var(--night-text);
 }
 
-/* An icon fills the pill's 44px height to hit, its hover circle drawn 4px inside. */
 [data-page='home'] .site-icon-button {
-	width: 44px;
-	height: 44px;
-	padding: 4px;
-	border-radius: 999px;
-	background-clip: content-box;
-	color: var(--night-muted);
-}
-
-[data-page='home'] .site-cta::after,
-[data-page='home'] .site-nav a::after {
-	content: '';
-	position: absolute;
-	inset: -7px 0;
+	color: var(--night-text);
 }
 
 [data-page='home'] .site-cta {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
-	height: 32px;
-	margin-left: 4px;
-	padding: 0 14px;
-	border: 1px solid transparent;
-	border-radius: 999px;
-	background: linear-gradient(var(--night-glass), var(--night-glass)) padding-box, var(--night-ring) border-box;
-	box-shadow: 0 8px 20px rgb(0 0 0 / 0.25);
-	font-size: 13px;
-	font-weight: 500;
+	height: 44px;
+	margin-left: 8px;
+	padding: 0 16px;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	text-transform: uppercase;
 	color: var(--night-ink);
-	transition: transform 0.25s var(--ease-out), background 0.22s ease;
+}
+
+/* The pill is drawn 32px tall inside the link's 44px. */
+[data-page='home'] .site-cta::before {
+	content: '';
+	position: absolute;
+	inset: 6px 0;
+	border: 1px solid rgb(255 255 255 / 0.28);
+	border-radius: 999px;
+	transition: border-color 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
-	[data-page='home'] .site-nav a:hover,
-	[data-page='home'] .site-icon-button:hover {
-		background: rgb(255 255 255 / 0.075);
-		color: var(--night-ink);
-	}
-
-	[data-page='home'] .site-cta:hover {
-		transform: translateY(-1px);
-		background: linear-gradient(var(--night-glass-hover), var(--night-glass-hover)) padding-box, var(--night-ring-hover) border-box;
+	[data-page='home'] .site-cta:hover::before {
+		border-color: rgb(255 255 255 / 0.6);
+		background: rgb(255 255 255 / 0.06);
 	}
 }
 
 @media (min-width: 768px) {
-	[data-page='home'] .site-header {
-		top: 20px;
+	[data-page='home'] .site-header-inner {
+		padding-inline: 32px 24px;
+	}
+
+	[data-page='home'] .site-wordmark {
+		margin-right: 48px;
 	}
 }

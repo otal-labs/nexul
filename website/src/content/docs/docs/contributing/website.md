@@ -101,28 +101,25 @@ preset and the overrides) and their components in `src/components/docs/`;
 code blocks use the console theme in `src/lib/shiki-mono.ts`. The homepage
 and changelog use `src/styles/landing.css`; the homepage adds
 `src/styles/home.css`, and the changelog adds `src/styles/pages.css`. The 404
-page carries its own styles. On the home page the header floats over the hero
-as a glass pill with an Install link (`page="home"` on `SiteLayout`).
+page carries its own styles. On the home page the header lies over the dark
+hero, transparent, with an Install link, and scrolls away with it
+(`page="home"` on `SiteLayout`).
 
-The home page's night bands (the hero, the story, the agents band and the
-close) and the footer stay dark in both schemes: they set `color-scheme: dark`,
-so every token inside them resolves to its dark value, and the `--night-*`
+The home page's dark bands (the hero, your servers and the close) and the
+footer stay near-black in both schemes: they set `color-scheme: dark`, so
+every token inside them resolves to its dark value, and the `--night-*`
 tokens in `tokens.css` carry their own colours. The paper bands follow the
 theme.
 
-The hero is a WebGL scene, `src/lib/loom.ts`: bundles of fine strands curving
-into one bright core over a drifting field, with plain WebGL and no 3D
-library. A few strands carry labels of records from the example workspace into
-the core. It pauses off screen and in a hidden tab, and is never started under
-reduced motion. Its still, `src/assets/home/hero-still.webp` (1440x900) and
-`hero-still-narrow.webp` (the raised phone box), is the scene's own frame:
-the hero's background before the canvas draws, without WebGL and under reduced
-motion. Recapture both when the scene changes: build, preview, hide
-`.hero-in`, `.loom-labels` and `.site-header`, wait six seconds, then shoot
-`.hero` at 1440x900 and `.hero-canvas` at 414x896, both at 1.5x, and save them
-as WebP. The marquee's tool names live in `src/lib/home-tools.ts`, and `bun
-run test` fails if one is not a registered MCP tool. The scroll reveals are in
-`src/lib/home-motion.ts`.
+The hero's beam is one fragment shader, `src/lib/beam.ts`, with plain WebGL:
+a shaft of light that falls onto the board's frame, flares above it and runs
+along its top edge and down its right side, in drifting ember haze. The canvas
+is screen-blended over the hero, so it only adds light. Below 1024px the shaft
+lands further right and starts under the header, so it stays clear of the
+copy. It pauses off screen and in a hidden tab and is never started under
+reduced motion; before it draws, without WebGL and under reduced motion, a CSS
+beam drawn off the frame itself (`.hero-frame::before` and `::after`) stands
+in. The scroll reveals are in `src/lib/home-motion.ts`.
 
 Fonts are bundled locally. Inter and JetBrains Mono come from their
 `@fontsource-variable` packages. The display face is one file,
@@ -147,7 +144,8 @@ feature, passkey sign-in, in its Accounts project, and the step copy narrates
 the same feature, so change both together. The sources are
 `src/assets/home/<name>-<dark|light>.webp`, captured at 1440x900 and 2x in each
 mode, then cropped; `src/components/ProductShot.astro` turns each pair into
-AVIF and WebP at several widths and lets the page's theme pick one. Seeded
+AVIF and WebP at several widths. The home page shows the dark ones in both
+schemes, since each sits on a dark stage. Seeded
 people have logins no GitHub account can have (`bob_nw`), so they show their
 seeded avatar fills; never capture people whose login could be a real GitHub
 account, because the app shows `github.com/<login>.png` for anyone without a
@@ -161,7 +159,6 @@ the board's interview banner, and keep the crops, given in CSS pixels on the
 | Shot | Page | Crop (x, y, width, height) |
 |---|---|---|
 | `board` | the Accounts board | the whole page |
-| `board-narrow` | the same board, for phones | 256, 24, 480, 600 |
 | `doc` | the Passkey sign-in doc | 790, 176, 640, 480 (the Doc tab and the text) |
 | `ticket` | ticket ACC-3 | 580, 25, 640, 480 |
 | `deploy` | the latest accounts-api deploy | 345, 30, 640, 480 |

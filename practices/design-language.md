@@ -2702,8 +2702,9 @@ each for a reason recorded below:
 - Code blocks are a console in both modes.
 - Each docs page is a full page load, so the docs sidebar's active row stays
   still.
-- The home page and the footer have night bands that stay dark in both
-  schemes, and the home page alone runs scroll motion (Home page, Site motion).
+- The home page and the footer have dark bands that stay near-black in both
+  schemes, and the home page alone runs a scene and scroll reveals (Home page,
+  Site motion).
 
 ### Site tokens and type
 
@@ -2722,8 +2723,8 @@ first paint. Selection is `brand` at 32%, as in the app. The ember holds the
 app's roles here too: the primary action (the home page's copy button, the
 404's Open the docs), the active nav marker (header and docs sidebar),
 selection, and the link underline. Pages add no tokens of their own: the
-home page's `--night-*` set (its night bands, the hero's field, the glass ring)
-lives in `tokens.css` with the rest. A night band sets `color-scheme: dark`, so
+home page's `--night-*` and `--paper-*` sets (its dark and paper bands) live in
+`tokens.css` with the rest. A dark band sets `color-scheme: dark`, so
 the shared tokens inside it resolve to their dark values in either scheme.
 
 Fraunces. Docs titles, the changelog and the 404 use `.type-display` (the
@@ -2764,12 +2765,10 @@ ink with a 2px `brand` edge along the header's foot. Rejected: the section
 nav's `bg-accent` block (read as a button) and ink text alone (the current
 page barely differed from the rest). The header is the canvas colour with a
 hairline foot, not frosted: text scrolls under it all the time, and nothing
-may move behind a blur. The home page is the one exception: its header
-floats 12px (20px from 768) below the top as a dark glass pill, the same in
-both schemes, with the night ring and an Install link beside the icons that
-jumps to the closing install; every control in it takes the pill's 44px to
-hit. Its hero fills the first screen, so there is no canvas for a bar to sit
-on, and the pill keeps the bands below readable as they pass under it.
+may move behind a blur. The home page is the one exception: its header lies
+over the near-black hero, transparent and dark in both schemes, and scrolls
+away with it; beside the icons sits an Install link, an uppercase outline
+pill that jumps to the closing install and takes the header's 44px to hit.
 
 Header icons, per [Icons over words](#icons-over-words). GitHub, theme,
 search and menu are each a 44px ghost icon button, muted until hovered, with
@@ -2942,68 +2941,56 @@ grouped under a page row (fewer hits fit) and one-line rows without an excerpt
 
 The home page (`website/src/pages/index.astro`, `website/src/styles/home.css`)
 was rebuilt on 2026-12-07 from one finished landing page adopted whole (its
-type, colour, lines, texture, layout and motion together), made Nexul's own
-with its words, its screenshots and one signature piece. The values below are
-the build's.
+type, layout, effects and motion together) and kept in the site's own
+near-black and ember, made Nexul's own with its words and its screenshots.
+The values below are the build's.
 
 System.
-- Type: Inter at 400 for every headline, tracking -0.03 to -0.04em; the hero
-  headline 36px at 320 rising to 88px at 1440 (`clamp(46px, 6.05vw, 88px)`
-  from 1024), its two lines clipped to gradients from white to `night-tint-deep`.
-  Fraunces left the home page: beside the strand field its soft serif read as a
-  second voice. A bolder face was not added; Inter 400 at display sizes is the
-  installed face closest to the system adopted.
-- Colour: night bands (`--night`, `--night-raised`) with blue glows, paper
-  bands (`--paper`) that follow the theme, the footer `--night-blue-bright`.
-  The ember keeps the primary action only (the copy button) and the warm
-  cloud at the loom's core.
-- Lines: controls on night bands are glass pills, a dark fill under a 1px
-  gradient ring (`--night-ring`); cards are 22px; dividers 1px `--night-line`.
+- Type: Inter at 600 for every headline, tight: the hero 44px at 320, 64 from
+  768, 84 from 1024 (line-height 0.9, tracking -0.04em), clipped to a gradient
+  from white into a warm tint of the ember; section titles 40, 56 and 80px
+  (0.9, -0.05em). Body 16 to 18px. Fraunces stays off the home page.
+- Colour: the hero, your servers and the close are near-black (`--night`,
+  `--night-raised`) in both schemes; the paper bands (`--paper`) are light
+  grey in light mode and the canvas in dark. The ember is the primary action
+  (the Install pill's glow and the copy button), the beam, the icon tiles and
+  the lit frames.
+- Lines: an uppercase outline pill in the header; a light pill whose right end
+  burns ember for the hero's action; 14px dark tiles; frames lit along their
+  edges.
 
 Sections, in order.
-- The hero, full screen: the loom behind; the headline top right (top left
-  below 1024); the lede and the install block bottom left, the block in the
-  glass pill style; three facts bottom right, 1 port, 0 SSH keys and 3
-  platforms, each a number over its line. Below 768px the scene's box rises
-  30% so the core sits between the headline and the copy, and a scrim from
-  44% down keeps the copy above 4.5:1.
-- Two rows of MCP tool names drifting in opposite directions, mono, on paper.
-  Each name is a registered tool (`src/lib/home-tools.ts`, tested).
-- The statement, centred at up to 884px, its words lighting as it crosses the
-  screen, with the Nexul mark set in a blue disc mid-sentence; then the board
-  as one wide 22px card.
-- The story: "One feature, from spec to rollout", the passkey feature's four
-  screens as 732px cards on a night band, each captioned under it with its
-  index, title, line and a ghost pill to its guide page.
-- Agents: the example transcript as a glass panel at the centre of a night
-  band, "Agents work in it / as you." on the top left and "with your
-  permissions, / nothing more." on the bottom right, the note and its link
-  under them.
-- Your servers, on paper: the title and an ink pill to the install guide, then
-  four cards at 2.05 : 1 : 1 : 1 from 1024 (the instance and its two runners on
-  a night card, then One port, No SSH keys and AGPL core), then the guide's six
-  areas as ruled links on three columns.
-- The close: the install block again under "One command / on your server." on
-  a night band that brightens into the footer's blue.
+- The hero: the headline, lede and Install pill top left; under them the
+  Accounts board in a frame the beam lands on; then a row naming Nexul's
+  areas, each a link to its guide page.
+- One feature, from spec to rollout (paper): the passkey feature's four
+  screens as a bento of dark tiles, 4 + 8 and 7 + 5 of twelve columns from
+  1024, each shot fading into its caption.
+- Agents work in it. As you. (paper): the example transcript on a lit stage,
+  then three points with ember icon tiles.
+- Keep your work. Own where it runs. (darker band): the deploy in a frame lit
+  ember along its top over a halftone halo, then the guide's six areas as a
+  three-by-two grid of icon points.
+- One command on your server (dark): an ember-ringed orb with the Nexul mark
+  beside the install block, two streaks of light crossing behind it.
 
-The hero moment, the loom (`src/lib/loom.ts`). 34 bundles of five strands
-curve clockwise into a white-hot core over a drifting blue field with fine
-grain and 900 stars; each strand is drawn three times (a 13px halo, a 3.7px
-core, a 1.9px filament) and added, so a hairline reads as lit from inside.
-Plain WebGL, no 3D library, at most 1.5x device pixels. The signature: six
-labels of real records from the example workspace (the Passkey sign-in doc,
-ACC-3, accounts-api 1.4.0, #engineering, ticket_list, stack_deploy; three on a
-phone) ride strands inward and dissolve into the core, fading at the screen's
-edges. The scene pauses off screen and in a hidden tab, is not started under
-reduced motion, and its still (the scene's own frame) is the hero's background
-until it draws and in its place without WebGL. Rejected: a literal model of
-the product (a computer or a server rack drawn from primitives read as a toy)
-and a screenshot as the hero (the board is right below, at full width).
+The hero moment, the beam (`src/lib/beam.ts`). A shaft of light falls onto the
+board's frame: a hairline core in a soft column that flares into a white-hot
+tent over its last couple of hundred pixels, fringed in ember, over a dotted
+skirt, in drifting ember smoke that leans away from the copy; where it lands
+a bright line runs along the frame's top edge toward its right corner and a
+rim lights down the right side. One fragment shader, plain WebGL, at most 1.5x
+device pixels, screen-blended so it only adds light. The flare and cloud
+narrow with the screen, and below 1024px the shaft lands further right
+(0.78, then 0.86, then 0.94 of the frame) and starts under the header, so it
+never crosses the copy. Rejected: a pre-rendered video (bytes, and no way to
+keep it on the frame's edge at every width).
 
-Showing the product. The screenshots keep their rules: 2x shots of the seeded
-Northwind workspace, one per scheme, picked by the page's theme class; every
-shot follows passkey sign-in in the Accounts project; seeded people show their
-avatar fills.
+Showing the product. 2x shots of the seeded Northwind workspace; every shot
+follows passkey sign-in in the Accounts project; seeded people show their
+avatar fills. Each one sits on a dark stage (the hero frame, the bento tiles,
+the agents room, the lit frame), so the page shows the app's dark screens in
+both schemes: a light screen fading into a dark stage read as a grey band.
 
 ### Changelog
 
@@ -3067,20 +3054,13 @@ Shared layer: the header, menu, docs and 404.
   first frame, not from the slide.
 
 Home page.
-- The hero: its headline lines wipe up out of their masks over 1.15s
-  (`cubic-bezier(.16, .86, .28, 1)`, 110ms apart) as the page paints, by CSS,
-  so they never wait on script; the lede and facts fade up 26px over 0.8s
-  after them. The loom grows in from 30% over 1.25s and then keeps one slow
-  turn and sway. As the page scrolls the hero draws in to a card, its sides
-  inset up to 30px and its foot rounded at 44px, on a scroll timeline.
-- Below the hero, each heading line wipes up once as it enters, each block
-  fades up 26px (cards from a 14px blur), the statement's words go from grey
-  and blurred to ink as it crosses the screen, the story cards rise from a 17°
-  tilt on a view timeline, and the tool rows drift at one row width per 70s.
-  Text never moves after it has landed, and nothing moves on hover but the
-  controls.
-- Reduced motion: no scene (the still stays), every reveal at its end state,
-  the marquee still, the card shrink off.
+- The beam drops from the top of the page to the frame over 1.1s and its
+  light runs along the frame's edge over 0.9s after it, both easing out; then
+  the smoke drifts and the core flickers faintly. The orb's ring turns once
+  every 18s. The text never moves.
+- Each block below the hero fades up 24px over 0.8s once as it enters.
+- Reduced motion: no scene (the CSS beam stands in), every block at its end
+  state, the ring still.
 - Platform switch and copy keep the app's clocks: the sliding highlight
   (200ms `--ease-spring`), the command's 6px tab swap (160ms `--ease-out`),
   the copy icon swap held 1.4s and announced as Copied; a key acts at once.
