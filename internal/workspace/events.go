@@ -245,7 +245,7 @@ type memoryRef struct {
 	Version     int    `json:"version"`
 }
 
-// playRunFinishedEvent mirrors the plays domain's play.run_finished payload.
+// playRunFinishedEvent mirrors the plays domain's run payloads; Was is play.run_resumed's alone.
 type playRunFinishedEvent struct {
 	TrailID     string `json:"trail_id"`
 	PlayLabel   string `json:"play_label"`
@@ -255,6 +255,7 @@ type playRunFinishedEvent struct {
 	StarterID   string `json:"starter_id"`
 	WorkspaceID string `json:"workspace_id"`
 	Outcome     string `json:"outcome"`
+	Was         string `json:"was"`
 }
 
 // HandlePlayRunFinished notifies the run's starter once per terminal outcome, linking to the target.
@@ -267,6 +268,18 @@ func HandlePlayRunFinished(ctx context.Context, svc *NotificationService, ev eve
 		return apperrs.Fatal(fmt.Errorf("play.run_finished missing trail id or starter"))
 	}
 	return svc.onPlayRunFinished(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// HandlePlayRunResumed rewords the starter's failed or interrupted notice once the run is going again.
+func HandlePlayRunResumed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e playRunFinishedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse play.run_resumed: %w", err))
+	}
+	if e.TrailID == "" || e.StarterID == "" {
+		return apperrs.Fatal(fmt.Errorf("play.run_resumed missing trail id or starter"))
+	}
+	return svc.onPlayRunResumed(ctx, e)
 }
 
 // HandlePlayRunWaiting tells the starter their run stopped on a question, linking to the target.

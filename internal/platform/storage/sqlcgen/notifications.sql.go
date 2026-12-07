@@ -349,3 +349,37 @@ func (q *Queries) MarkNotificationUnread(ctx context.Context, arg MarkNotificati
 	}
 	return result.RowsAffected()
 }
+
+const rewordNewestNotification = `-- name: RewordNewestNotification :execrows
+UPDATE notifications SET subject_title = ?1
+WHERE id = (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = ?2 AND n.kind = ?3 AND n.subject_type = ?4 AND n.subject_id = ?5
+  ORDER BY n.created_at DESC, n.id DESC LIMIT 1
+) AND notifications.subject_title = ?6
+`
+
+type RewordNewestNotificationParams struct {
+	ToTitle     string
+	UserID      string
+	Kind        string
+	SubjectType string
+	SubjectID   string
+	FromTitle   string
+}
+
+// Only the newest notice of the kind on the subject, so an older one never takes a later run's wording.
+func (q *Queries) RewordNewestNotification(ctx context.Context, arg RewordNewestNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rewordNewestNotification,
+		arg.ToTitle,
+		arg.UserID,
+		arg.Kind,
+		arg.SubjectType,
+		arg.SubjectID,
+		arg.FromTitle,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

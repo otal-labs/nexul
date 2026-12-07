@@ -133,6 +133,27 @@ func (r *NotificationsRepo) MarkAllRead(ctx context.Context, userID, workspaceID
 	})
 }
 
+// Reword writes evts only when it retitled a row, so a redelivered event changes nothing and pushes nothing.
+func (r *NotificationsRepo) Reword(ctx context.Context, userID string, kind workspace.Kind, subjectType workspace.SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).RewordNewestNotification(ctx, sqlcgen.RewordNewestNotificationParams{
+			ToTitle: to, UserID: userID, Kind: string(kind), SubjectType: string(subjectType), SubjectID: subjectID, FromTitle: from,
+		})
+		if err != nil {
+			return fmt.Errorf("reword notification on %s: %w", subjectID, err)
+		}
+		if n == 0 {
+			return nil
+		}
+		for _, evt := range evts {
+			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // DeleteExpired deletes every notification created before createdBefore, then every one read before readBefore.
 func (r *NotificationsRepo) DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error) {
 	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {

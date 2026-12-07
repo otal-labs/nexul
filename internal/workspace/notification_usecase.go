@@ -435,8 +435,27 @@ func (s *NotificationService) onPlayRunWaiting(ctx context.Context, e playRunFin
 	return s.notifyPlayStarter(ctx, e, "needs your answer", KindPlayRunWaiting)
 }
 
+// onPlayRunResumed rewords the newest run notice on the target from how the run ended to resumed, in place: a later
+// notice on the target, or a redelivery that finds it reworded already, changes nothing.
+func (s *NotificationService) onPlayRunResumed(ctx context.Context, e playRunFinishedEvent) error {
+	if e.Was != "failed" && e.Was != "interrupted" {
+		return nil
+	}
+	ended := playNotice(e, e.Was)
+	live := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationCreated, Payload: NotificationCreatedEvent{UserIDs: []string{e.StarterID}, WorkspaceID: ended.workspaceID, ProjectID: ended.projectID}}
+	if err := s.repo.Reword(ctx, e.StarterID, KindPlayRunFinished, ended.subjectType, ended.subjectID, ended.subjectTitle, playNotice(e, "resumed").subjectTitle, live); err != nil {
+		return fmt.Errorf("reword resumed run notice: %w", err)
+	}
+	return nil
+}
+
 // notifyPlayStarter has no actor to exclude: the run, not the starter, is what finished or asked.
 func (s *NotificationService) notifyPlayStarter(ctx context.Context, e playRunFinishedEvent, outcome string, kind Kind) error {
+	return s.fanOutByUserID(ctx, evtKey(ctx), playNotice(e, outcome), kind, []string{e.StarterID})
+}
+
+// playNotice words a run's notice as "<play> <outcome> on <target>", about the target so the inbox opens it.
+func playNotice(e playRunFinishedEvent, outcome string) notice {
 	subjectType := SubjectTicket
 	if slices.Contains([]SubjectType{SubjectDoc, SubjectStack, SubjectInterview}, SubjectType(e.TargetType)) {
 		subjectType = SubjectType(e.TargetType)
@@ -449,7 +468,7 @@ func (s *NotificationService) notifyPlayStarter(ctx context.Context, e playRunFi
 	if subjectType == SubjectInterview {
 		n.projectID = e.TargetID
 	}
-	return s.fanOutByUserID(ctx, evtKey(ctx), n, kind, []string{e.StarterID})
+	return n
 }
 
 // stackNotice is the stack a notice is about and where it lives.

@@ -443,6 +443,10 @@ func TestFollowThread_NewsOnAnEndedRunsThread_ReopensItsTrailAndCatchesUpFromSin
 	assert.Nil(t, reopened.EndedAt)
 	assert.Empty(t, reopened.LastError)
 	assert.Contains(t, f.threads.noteBodies(), followedAgainNote, "the thread says why the run moved again")
+	resumed := f.trails.eventsFor(TopicRunResumed)
+	require.Len(t, resumed, 1, "its failed notice must not stand while it works again")
+	assert.Equal(t, TrailFailed, resumed[0].Payload.(RunResumedEvent).Was)
+	assert.Equal(t, "NEX-1", resumed[0].Payload.(RunResumedEvent).TargetTitle)
 
 	req.Observer.OnStarted("th-1")
 	req.Observer.OnFinished(harness.TurnResult{State: harness.TurnDone}, "reply-2")
@@ -468,6 +472,7 @@ func TestFollowThread_NamesTheTargetAsTheStarter(t *testing.T) {
 	finished := f.trails.eventsFor(TopicRunFinished)
 	require.Len(t, finished, 1)
 	assert.Equal(t, "NEX-1", finished[0].Payload.(RunFinishedEvent).TargetTitle, "thread news has no signed-in actor, so the target is read as the run's starter")
+	assert.Empty(t, f.trails.eventsFor(TopicRunResumed), "a finished notice has nothing to take back")
 }
 
 func TestFollowThread_RunsUnreadable_LeavesItToAPlainTurn(t *testing.T) {

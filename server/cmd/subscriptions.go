@@ -235,6 +235,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", plays.TopicRunFinished, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandlePlayRunFinished(ctx, svc.notifSvc, ev)
 	})
+	mustSubscribe(ctx, bus, "notifications", plays.TopicRunResumed, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandlePlayRunResumed(ctx, svc.notifSvc, ev)
+	})
 	mustSubscribe(ctx, bus, "notifications", plays.TopicRunWaiting, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandlePlayRunWaiting(ctx, svc.notifSvc, ev)
 	})

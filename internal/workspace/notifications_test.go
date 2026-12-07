@@ -65,6 +65,23 @@ func (f *fakeNotifRepo) CreateMany(_ context.Context, ns []*Notification, evts .
 	return nil
 }
 
+func (f *fakeNotifRepo) Reword(_ context.Context, userID string, kind Kind, subjectType SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var newest *Notification
+	for _, n := range f.byUser[userID] {
+		if n.Kind == kind && n.SubjectType == subjectType && n.SubjectID == subjectID && (newest == nil || !n.CreatedAt.Before(newest.CreatedAt)) {
+			newest = n
+		}
+	}
+	if newest == nil || newest.SubjectTitle != from {
+		return nil
+	}
+	newest.SubjectTitle = to
+	f.outbox = append(f.outbox, evts...)
+	return nil
+}
+
 // create is a test-only convenience for seeding a single notification row outside of a fan-out.
 func (f *fakeNotifRepo) create(t *testing.T, n *Notification) {
 	t.Helper()
@@ -895,6 +912,46 @@ func TestHandlePlayRunFinished(t *testing.T) {
 		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
 		err := HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", map[string]any{"trail_id": "tr-1"}))
 		require.ErrorIs(t, err, apperrs.ErrFatal)
+	})
+}
+
+func TestHandlePlayRunResumed(t *testing.T) {
+	payload := func(was string) map[string]any {
+		return map[string]any{
+			"trail_id": "tr-1", "play_label": "Fix with AI", "target_type": "ticket", "target_id": "t-1",
+			"target_title": "NEX-12", "starter_id": "u1", "workspace_id": "ws-1", "outcome": was, "was": was,
+		}
+	}
+	setup := func(t *testing.T, ended string) (*fakeNotifRepo, *NotificationService) {
+		repo := newFakeNotifRepo()
+		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
+		require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", payload(ended))))
+		return repo, s
+	}
+
+	t.Run("missing starter is fatal", func(t *testing.T) {
+		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
+		err := HandlePlayRunResumed(context.Background(), s, notifEvFor(t, "play.run_resumed", map[string]any{"trail_id": "tr-1"}))
+		require.ErrorIs(t, err, apperrs.ErrFatal)
+	})
+
+	for _, was := range []string{"failed", "interrupted"} {
+		t.Run(was+" notice reads resumed", func(t *testing.T) {
+			repo, s := setup(t, was)
+			before := len(repo.topics())
+
+			require.NoError(t, HandlePlayRunResumed(context.Background(), s, notifEvFor(t, "play.run_resumed", payload(was))))
+
+			require.Len(t, repo.notifsFor("u1"), 1, "the notice is edited, not joined by another")
+			assert.Equal(t, "Fix with AI resumed on NEX-12", repo.notifsFor("u1")[0].SubjectTitle)
+			assert.Equal(t, []string{TopicNotificationCreated}, repo.topics()[before:], "the inbox refetches, and nothing pushes to the phone again")
+		})
+	}
+
+	t.Run("a finished notice stays", func(t *testing.T) {
+		repo, s := setup(t, "done")
+		require.NoError(t, HandlePlayRunResumed(context.Background(), s, notifEvFor(t, "play.run_resumed", payload("done"))))
+		assert.Equal(t, "Fix with AI finished on NEX-12", repo.notifsFor("u1")[0].SubjectTitle)
 	})
 }
 

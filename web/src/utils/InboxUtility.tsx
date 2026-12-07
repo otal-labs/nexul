@@ -71,11 +71,11 @@ const docSummary = (ns: Notification[]) => {
   return parts.filter(Boolean).join(" · ");
 };
 
-export type PlayRunOutcome = "finished" | "failed" | "interrupted";
+export type PlayRunOutcome = "finished" | "failed" | "interrupted" | "resumed";
 
 // The server words the outcome into the title ("Fix with AI failed on CLTCH-12") and carries no field for it.
 export const playRunOutcome = (n: Notification): PlayRunOutcome => {
-  const match = / (failed|interrupted) on /.exec(n.subject_title);
+  const match = / (failed|interrupted|resumed) on /.exec(n.subject_title);
   return (match?.[1] as PlayRunOutcome | undefined) ?? "finished";
 };
 

@@ -77,6 +77,15 @@ GROUP BY n.workspace_id, 2;
 -- Reading an already read row keeps its first read time, so marking it again never extends its retention.
 UPDATE notifications SET read = 1, read_at = COALESCE(read_at, sqlc.arg(read_at)) WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
 
+-- name: RewordNewestNotification :execrows
+-- Only the newest notice of the kind on the subject, so an older one never takes a later run's wording.
+UPDATE notifications SET subject_title = sqlc.arg(to_title)
+WHERE id = (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = sqlc.arg(user_id) AND n.kind = sqlc.arg(kind) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id)
+  ORDER BY n.created_at DESC, n.id DESC LIMIT 1
+) AND notifications.subject_title = sqlc.arg(from_title);
+
 -- name: MarkNotificationUnread :execrows
 -- Clearing read_at takes the row out of the read-retention sweep until it is read again.
 UPDATE notifications SET read = 0, read_at = NULL WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);

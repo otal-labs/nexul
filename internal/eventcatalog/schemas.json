@@ -7378,6 +7378,67 @@
       "outcome"
     ]
   },
+  "play.run_resumed": {
+    "type": "object",
+    "properties": {
+      "trail_id": {
+        "type": "string"
+      },
+      "play_id": {
+        "type": "string"
+      },
+      "play_label": {
+        "type": "string"
+      },
+      "target_type": {
+        "type": "string",
+        "enum": [
+          "ticket",
+          "doc",
+          "interview"
+        ]
+      },
+      "target_id": {
+        "type": "string"
+      },
+      "target_title": {
+        "type": "string"
+      },
+      "starter_id": {
+        "type": "string"
+      },
+      "via": {
+        "type": "string",
+        "enum": [
+          "web",
+          "mcp"
+        ]
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "was": {
+        "type": "string",
+        "enum": [
+          "failed",
+          "interrupted"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A run that had failed or been interrupted is going again: new activity on its thread in T3 Code reopened it.",
+    "required": [
+      "trail_id",
+      "play_id",
+      "play_label",
+      "target_type",
+      "target_id",
+      "target_title",
+      "starter_id",
+      "via",
+      "was"
+    ]
+  },
   "play.run_started": {
     "type": "object",
     "properties": {
