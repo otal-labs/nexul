@@ -18,6 +18,17 @@ func (q *Queries) DeleteLicenseKey(ctx context.Context) error {
 	return err
 }
 
+const getLicenseAutoRefresh = `-- name: GetLicenseAutoRefresh :one
+SELECT auto_refresh FROM license_settings WHERE id = 1
+`
+
+func (q *Queries) GetLicenseAutoRefresh(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getLicenseAutoRefresh)
+	var auto_refresh int64
+	err := row.Scan(&auto_refresh)
+	return auto_refresh, err
+}
+
 const getLicenseKey = `-- name: GetLicenseKey :one
 SELECT key FROM license_key WHERE id = 1
 `
@@ -27,6 +38,22 @@ func (q *Queries) GetLicenseKey(ctx context.Context) (string, error) {
 	var key string
 	err := row.Scan(&key)
 	return key, err
+}
+
+const setLicenseAutoRefresh = `-- name: SetLicenseAutoRefresh :exec
+INSERT INTO license_settings (id, auto_refresh, updated_by, updated_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET auto_refresh = excluded.auto_refresh, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+`
+
+type SetLicenseAutoRefreshParams struct {
+	AutoRefresh int64
+	UpdatedBy   string
+	UpdatedAt   int64
+}
+
+func (q *Queries) SetLicenseAutoRefresh(ctx context.Context, arg SetLicenseAutoRefreshParams) error {
+	_, err := q.db.ExecContext(ctx, setLicenseAutoRefresh, arg.AutoRefresh, arg.UpdatedBy, arg.UpdatedAt)
+	return err
 }
 
 const setLicenseKey = `-- name: SetLicenseKey :exec

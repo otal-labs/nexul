@@ -63,6 +63,8 @@ type Status struct {
 	Features    []Feature  `json:"features"`
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 	Problem     string     `json:"problem,omitempty"`
+	// AutoRefresh is true when the owner lets the instance fetch its next key from the license portal (ADR 0216).
+	AutoRefresh bool `json:"auto_refresh"`
 }
 
 // Unlocks reports whether the status lets feature f run.

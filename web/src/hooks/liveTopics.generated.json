@@ -73,6 +73,7 @@
   "import.progress",
   "instance.audit_settings_changed",
   "instance.branding_changed",
+  "instance.license_auto_refresh_changed",
   "instance.license_changed",
   "instance.saml_changed",
   "instance.sso_changed",

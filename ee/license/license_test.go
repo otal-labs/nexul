@@ -31,6 +31,7 @@ type fakeRepo struct {
 	mu     sync.Mutex
 	key    string
 	setBy  string
+	auto   bool
 	events []eventbus.OutboxEvent
 	err    error
 }
@@ -53,6 +54,20 @@ func (f *fakeRepo) DeleteKey(_ context.Context, evts ...eventbus.OutboxEvent) er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.key = ""
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) AutoRefresh(context.Context) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.auto, f.err
+}
+
+func (f *fakeRepo) SetAutoRefresh(_ context.Context, on bool, _ string, _ time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auto = on
 	f.events = append(f.events, evts...)
 	return nil
 }
@@ -381,7 +396,7 @@ func TestHandler_Routes(t *testing.T) {
 
 	rec = do(asOwner(t), http.MethodDelete, "")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"state":"none","licensee":"","instance_url":"","features":[]}`, rec.Body.String())
+	assert.JSONEq(t, `{"state":"none","licensee":"","instance_url":"","features":[],"auto_refresh":false}`, rec.Body.String())
 
 	s := newTestService(is, &fakeRepo{err: errors.New("disk")}, testURL)
 	rec = httptest.NewRecorder()

@@ -5188,6 +5188,29 @@
       "changed_at"
     ]
   },
+  "instance.license_auto_refresh_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "True when the instance now fetches its next key before this one expires."
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that changed the setting."
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "enabled",
+      "changed_by",
+      "changed_at"
+    ]
+  },
   "instance.license_changed": {
     "type": "object",
     "properties": {

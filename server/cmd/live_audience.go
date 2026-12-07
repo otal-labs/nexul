@@ -218,6 +218,7 @@ var liveRules = map[string]liveRule{
 	runner.TopicMachineDeleted:         recipientFrame,
 	runner.TopicInstanceUpgradeChanged: anywhere(permissions.InstanceRead),
 	license.TopicChanged:               anywhere(permissions.InstanceRead),
+	license.TopicAutoRefreshChanged:    anywhere(permissions.InstanceRead),
 	sso.TopicChanged:                   anywhere(permissions.InstanceRead),
 	sso.TopicSAMLChanged:               anywhere(permissions.InstanceRead),
 	sso.TopicExpectedChanged:           anywhere(permissions.SignInsMove),

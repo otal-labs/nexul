@@ -7,12 +7,14 @@ import { Fact } from "@/components/Fact";
 import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ConfirmDestroyButton } from "@/components/settings/ConfirmDestroyButton";
+import { Switch } from "@/components/ui/switch";
 import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
 import { LicenseKeyDialog } from "@/ee/components/LicenseKeyDialog";
-import { useLicense, useRemoveLicense } from "@/ee/hooks/LicenseHooks";
+import { useLicense, useRemoveLicense, useSetLicenseAutoRefresh } from "@/ee/hooks/LicenseHooks";
 import { featureDescription, featureLabel, featureLink, formatExpiry, LicenseState, type License } from "@/ee/models/License";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { daysUntil } from "@/utils/TimeUtility";
 
 const statusOf = (license: License): { headline: string; tone: SettingsStatusTone } => {
@@ -69,19 +71,41 @@ const LicenseFeatures = ({ license }: { license: License }) => (
   </SettingsRows>
 );
 
-const LicenseBody = ({ license }: { license: License }) => (
-  <div className="space-y-4">
-    {license.state === LicenseState.None && <EmptyRow flush>This instance runs without enterprise features.</EmptyRow>}
-    {license.licensee !== "" && <LicenseFacts license={license} />}
-    {license.licensee !== "" && license.features.length > 0 && <LicenseFeatures license={license} />}
-    {license.state === LicenseState.Expired && (
-      <InlineNotice title="The enterprise features are off" tone="warning">
-        Everything they made is kept. Paste a renewed key to turn them back on.
-      </InlineNotice>
-    )}
-    {license.problem && <InlineNotice title="This key unlocks nothing here">{license.problem}</InlineNotice>}
-  </div>
-);
+// Off until an owner turns it on, since it is the one request this instance makes to anyone; the text says what it sends.
+const AutoRefreshRow = ({ on }: { on: boolean }) => {
+  const set = useSetLicenseAutoRefresh();
+  return (
+    <SettingsRow
+      label="Fetch the next key automatically"
+      htmlFor="license-auto-refresh"
+      description="About 7 days before this key expires, ask cloud.nexul.io for the next one, sending this key and nothing else. Only keys bought at cloud.nexul.io renew this way."
+    >
+      <Switch id="license-auto-refresh" checked={on} disabled={set.isPending} onCheckedChange={(next) => set.mutate(next)} />
+    </SettingsRow>
+  );
+};
+
+const LicenseBody = ({ license }: { license: License }) => {
+  const canChange = useHasInstancePermission("instance:write");
+  return (
+    <div className="space-y-4">
+      {license.state === LicenseState.None && <EmptyRow flush>This instance runs without enterprise features.</EmptyRow>}
+      {license.licensee !== "" && <LicenseFacts license={license} />}
+      {license.licensee !== "" && license.features.length > 0 && <LicenseFeatures license={license} />}
+      {license.state === LicenseState.Expired && (
+        <InlineNotice title="The enterprise features are off" tone="warning">
+          Everything they made is kept. Paste a renewed key to turn them back on.
+        </InlineNotice>
+      )}
+      {license.problem && <InlineNotice title="This key unlocks nothing here">{license.problem}</InlineNotice>}
+      {canChange && license.state !== LicenseState.None && (
+        <SettingsRows>
+          <AutoRefreshRow on={license.auto_refresh} />
+        </SettingsRows>
+      )}
+    </div>
+  );
+};
 
 const RemoveLicenseButton = () => {
   const remove = useRemoveLicense();

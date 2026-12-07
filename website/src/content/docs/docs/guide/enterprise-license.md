@@ -51,6 +51,14 @@ A key stops working at 00:00 UTC on its expiry date, the date the License sectio
 
 When a key expires, its features stop. Everything they made stays: nothing is deleted, and nobody is locked out of the instance. The notice stays until a new key is pasted, and the features come back as they were.
 
+## Automatic renewal
+
+Instead of pasting each renewal, an instance with internet access can fetch it. The switch **Fetch the next key automatically** in the License section is off by default, and only someone who can change the key can turn it on.
+
+With it on, about 7 days before the key expires the instance sends the key it holds to cloud.nexul.io and asks for the next one. The request carries that key and nothing else: no people, content, usage or version. The answer is checked the way a pasted key is, and a key that fails a check is thrown away. A plan you cancelled gets no next key, so the key simply runs to its date.
+
+If the request fails, nothing changes: the instance keeps its key, tries again later, and the 14-day notice shows as usual. Only keys bought at cloud.nexul.io can refresh; a key sent to you by email is unknown there, so keep pasting those. An instance with no internet access keeps pasting keys too.
+
 ## Remove a key
 
 Click **Remove key**, then **Remove**. The features stop the same way they do at expiry, and their data stays.
@@ -65,4 +73,4 @@ A key that includes **Audit log** keeps the audit log up to 1,095 days instead o
 
 ## From an agent
 
-`instance_get` returns the license with the rest of the instance's state. `instance_update` with `license_key` set to a key's text replaces the key, and an empty `license_key` removes it. Both need the same permissions as the web page, and the change shows on every open Settings page at once.
+`instance_get` returns the license with the rest of the instance's state. `instance_update` with `license_key` set to a key's text replaces the key, and an empty `license_key` removes it. `license_auto_refresh` set to true or false turns automatic renewal on or off. Both need the same permissions as the web page, and the change shows on every open Settings page at once.

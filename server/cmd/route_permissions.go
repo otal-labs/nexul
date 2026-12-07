@@ -184,6 +184,7 @@ var routePermissions = map[string][]string{
 	"PUT /api/instance/branding/logo":                     {"instance:write"},
 	"DELETE /api/instance/license":                        {"instance:write"},
 	"PUT /api/instance/license":                           {"instance:write"},
+	"PUT /api/instance/license/auto-refresh":              {"instance:write"},
 	"DELETE /api/instance/sso":                            {"instance:write"},
 	"PUT /api/instance/sso":                               {"instance:write"},
 	"POST /api/instance/sso/verify":                       {"instance:write"},

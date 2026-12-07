@@ -38,10 +38,11 @@ const license = (over: Partial<License> = {}): License => ({
   instance_url: "https://nexul.example.com",
   features: ["sso", "branding"],
   expires_at: inDays(200),
+  auto_refresh: false,
   ...over,
 });
 
-const none: License = { state: "none", licensee: "", instance_url: "", features: [] };
+const none: License = { state: "none", licensee: "", instance_url: "", features: [], auto_refresh: false };
 
 const renderWith = (ui: React.ReactNode) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -148,6 +149,42 @@ describe("LicenseSection", () => {
   });
 });
 
+describe("auto-refresh switch", () => {
+  it("says what is sent and saves the choice", async () => {
+    mocks.get.mockResolvedValue({ data: license() });
+    mocks.put.mockResolvedValue({ data: license({ auto_refresh: true }) });
+    renderWith(<LicenseSection />);
+
+    const toggle = await screen.findByRole("switch", { name: "Fetch the next key automatically" });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/sending this key and nothing else/)).toBeInTheDocument();
+    await userEvent.click(toggle);
+
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(mocks.put).toHaveBeenCalledWith("/api/instance/license/auto-refresh", { enabled: true });
+  });
+
+  it("is not offered to someone who cannot change the key", async () => {
+    mocks.canChange = false;
+    mocks.get.mockResolvedValue({ data: license() });
+    renderWith(<LicenseSection />);
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+  });
+
+  it("keeps the old choice and says why when the save is refused", async () => {
+    mocks.get.mockResolvedValue({ data: license({ auto_refresh: true }) });
+    mocks.put.mockRejectedValue(new Error("boom"));
+    renderWith(<LicenseSection />);
+
+    const toggle = await screen.findByRole("switch", { name: "Fetch the next key automatically" });
+    await userEvent.click(toggle);
+
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("boom"));
+    expect(toggle).toBeChecked();
+  });
+});
+
 describe("LicenseNotice", () => {
   it("tells the Owner the key runs out, with the date", async () => {
     mocks.get.mockResolvedValue({ data: license({ state: "expiring", expires_at: inDays(5) }) });
@@ -186,6 +223,12 @@ describe("licenseFollower", () => {
   it("refetches the license when it changes anywhere", async () => {
     const client = seeded([[[getLicenseKey], none]]);
     await followFrame(licenseFollower, "instance.license_changed", {}, client);
+    expect(isStale(client, [getLicenseKey])).toBe(true);
+  });
+
+  it("refetches it when the auto-refresh setting changes", async () => {
+    const client = seeded([[[getLicenseKey], none]]);
+    await followFrame(licenseFollower, "instance.license_auto_refresh_changed", {}, client);
     expect(isStale(client, [getLicenseKey])).toBe(true);
   });
 });
