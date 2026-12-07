@@ -85,6 +85,10 @@ export const sameActions = (a: string[], b: string[]): boolean => a.length === b
 export const changedIn = (catalog: PermissionInfo[], area: PermissionArea, actions: string[], loaded: string[]): boolean =>
   catalog.some((entry) => entry.area === area && actions.includes(entry.value) !== loaded.includes(entry.value));
 
+// Whether one area's level or any of its extras differs from what was loaded, for its row's unsaved mark.
+export const areaChanged = (domain: PermissionDomain, actions: string[], loaded: string[]): boolean =>
+  levelOf(domain, actions) !== levelOf(domain, loaded) || domain.extras.some((extra) => actions.includes(extra.value) !== loaded.includes(extra.value));
+
 const SHORT: Record<string, string> = { thread: "Threads" };
 
 // Plays' first rung is seeing them: each play carries its own See.

@@ -12,10 +12,18 @@ vi.mock("@/components/accessgrid/PersonPicker", () => ({ PersonPicker: () => <p>
 describe("PeopleCell", () => {
   it("lists every named person on a press, past the faces it shows", async () => {
     const user = userEvent.setup();
-    render(<PeopleCell projectName="Acme" userIds={["alice", "bob", "lena", "sam"]} onToggle={() => {}} />);
+    render(<PeopleCell projectName="Acme" userIds={["alice", "bob", "lena", "sam"]} ownersOnly={false} onToggle={() => {}} />);
 
     await user.click(screen.getByRole("button", { name: "4 people: alice, bob, lena, sam" }));
 
     expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["alice", "bob", "lena", "sam"]);
+  });
+
+  it("says only Owners see a project that lists nobody", () => {
+    const { rerender } = render(<PeopleCell projectName="Acme" userIds={[]} ownersOnly onToggle={() => {}} />);
+    expect(screen.getByText("Only Owners")).toBeTruthy();
+
+    rerender(<PeopleCell projectName="Acme" userIds={[]} ownersOnly={false} onToggle={() => {}} />);
+    expect(screen.queryByText("Only Owners")).toBeNull();
   });
 });

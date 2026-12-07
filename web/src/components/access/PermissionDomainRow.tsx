@@ -1,3 +1,4 @@
+import { UnsavedMark } from "@/components/UnsavedMark";
 import { PermissionLevelControl } from "@/components/access/PermissionLevelControl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { usePermissionLock } from "@/hooks/usePermissionLock";
@@ -10,10 +11,12 @@ interface PermissionDomainRowProps {
   value: string[];
   onChange: (value: string[]) => void;
   className?: string;
+  // Differs from what was loaded, in the role editor.
+  changed?: boolean;
 }
 
 // One area: its name and level strip, and its extra verbs on a line of their own so they never squeeze the name.
-export const PermissionDomainRow = ({ domain, value, onChange, className }: PermissionDomainRowProps) => {
+export const PermissionDomainRow = ({ domain, value, onChange, className, changed = false }: PermissionDomainRowProps) => {
   const locked = usePermissionLock();
   const level = levelOf(domain, value);
   const firstRung = readName(domain.domain);
@@ -21,8 +24,11 @@ export const PermissionDomainRow = ({ domain, value, onChange, className }: Perm
   return (
     <li className={cn("px-3 py-2", className)}>
       <div className="flex min-h-7 items-center gap-3">
-        <span className={cn("min-w-0 flex-1 truncate text-sm", level === 0 && "text-muted-foreground")} title={domain.name}>
-          {domain.name}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className={cn("min-w-0 truncate text-sm", level === 0 && "text-muted-foreground")} title={domain.name}>
+            {domain.name}
+          </span>
+          {changed && <UnsavedMark />}
         </span>
         <PermissionLevelControl
           label={`${domain.name} access`}

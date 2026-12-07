@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
-
-import { Input } from "@/components/ui/input";
 import { AccessGridTable } from "@/components/accessgrid/AccessGridTable";
+import { FILTER_FROM, GridFilter } from "@/components/accessgrid/GridFilter";
 import { PeopleCell } from "@/components/accessgrid/PeopleCell";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ProjectMark } from "@/components/project/ProjectMark";
@@ -17,8 +15,6 @@ interface ProjectsCardProps {
   fill?: boolean;
 }
 
-const SEARCH_FROM = 10;
-
 // Projects by roles, with the people a project names beyond its roles in a trailing column.
 export const ProjectsCard = ({ grid, footer, aside, fill = false }: ProjectsCardProps) => {
   const [query, setQuery] = useState("");
@@ -27,12 +23,12 @@ export const ProjectsCard = ({ grid, footer, aside, fill = false }: ProjectsCard
   const rows = grid.projects
     .filter((project) => !needle || project.name.toLowerCase().includes(needle))
     .map((project) => {
-      const { userIds } = draft.listing(project.id);
+      const { roleIds, userIds } = draft.listing(project.id);
       return {
         id: project.id,
         name: project.name,
         mark: <ProjectMark project={project} className="size-6 rounded-md text-micro" />,
-        trailing: <PeopleCell projectName={project.name} userIds={userIds} onToggle={(userId) => draft.togglePerson(project.id, userId)} />,
+        trailing: <PeopleCell projectName={project.name} userIds={userIds} ownersOnly={roleIds.length + userIds.length === 0} onToggle={(userId) => draft.togglePerson(project.id, userId)} />,
       };
     });
 
@@ -45,12 +41,7 @@ export const ProjectsCard = ({ grid, footer, aside, fill = false }: ProjectsCard
       footer={footer}
       fill={fill}
     >
-      {grid.projects.length > SEARCH_FROM && (
-        <label className="relative mb-4 block max-w-xs shrink-0">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Filter ${grid.projects.length} projects`} aria-label="Filter projects" className="h-8 pl-8" />
-        </label>
-      )}
+      {grid.projects.length > FILTER_FROM && <GridFilter noun="projects" count={grid.projects.length} query={query} onQuery={setQuery} />}
       {grid.projects.length === 0 && <EmptyRow flush>No projects yet.</EmptyRow>}
       {grid.projects.length > 0 && rows.length === 0 && <EmptyRow flush>No project matches “{query}”.</EmptyRow>}
       {rows.length > 0 && (
