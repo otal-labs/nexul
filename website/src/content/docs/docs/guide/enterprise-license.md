@@ -13,18 +13,16 @@ A key is a short block of text naming who it is for, the address of the one inst
 
 A key covers one instance and every enterprise feature, with no limit on people. It runs monthly or yearly, and a key fits one address, so each instance you run needs its own.
 
-To get one, write to [sales@nexul.io](mailto:sales@nexul.io) with the instance's full public address, as it appears under **Instance URL** in Settings → Instance, and the name the key should carry. We reply within 2 business days. The key arrives as one block of text starting with `nexul-license-1.`.
-
-[//]: # "TODO(pre-release/07-launch-copy): the license portal at cloud.nexul.io, once it is live"
+Buy one at [cloud.nexul.io](https://cloud.nexul.io). Sign in with GitHub or Google, add the instance by its full public address, as it appears under **Instance URL** in Settings → Instance, with the name the key should carry, and pay monthly or yearly by card. The key shows there once the payment goes through, as one block of text starting with `nexul-license-1.`. The same page cancels the plan or changes the card.
 
 ### Plans
 
 | Plan | Covers |
 | --- | --- |
-| Simple | [Single sign-on](/docs/guide/single-sign-on/) over OpenID Connect or SAML, [branding](/docs/guide/branding/), and the [audit log](/docs/guide/audit-log/) kept longer and streamed |
+| Business | [Single sign-on](/docs/guide/single-sign-on/) over OpenID Connect or SAML, [branding](/docs/guide/branding/), and the [audit log](/docs/guide/audit-log/) kept longer and streamed |
 | Enterprise | Arranged on a call |
 
-For a price, a pilot (an 8 to 12 week paid trial), a hosting partner agreement or a done-for-you install, write to the same address.
+For Enterprise, a pilot (an 8 to 12 week paid trial), a hosting partner agreement or a done-for-you install, write to [sales@nexul.io](mailto:sales@nexul.io). We reply within 2 business days.
 
 ### What to know before you buy
 
@@ -45,11 +43,11 @@ A key is refused, with the reason under the field, when:
 - its signature doesn't check out, because the text was changed or it wasn't issued for Nexul.
 - it has already expired.
 
-If you change the instance's address after adding a key, the key stops fitting: the section says **Not valid here** and the features stop until you paste a key for the new address. Ask for a key with the new address before you move.
+If you change the instance's address after adding a key, the key stops fitting: the section says **Not valid here** and the features stop until you paste a key for the new address. Change the address on cloud.nexul.io before you move, and it issues a key for the new one.
 
 ## Expiry and renewal
 
-A key stops working at 00:00 UTC on its expiry date, the date the License section shows. Fourteen days before then, everyone who can change it sees a notice at the top of every page, with the date. Each renewal is a new key; paste it with **Replace key** and the notice goes. Replacing a key changes nothing else, so there is no gap while you do it.
+A key stops working at 00:00 UTC on its expiry date, the date the License section shows. Fourteen days before then, everyone who can change it sees a notice at the top of every page, with the date. Each renewal is a new key, shown on cloud.nexul.io; paste it with **Replace key** and the notice goes. Replacing a key changes nothing else, so there is no gap while you do it.
 
 When a key expires, its features stop. Everything they made stays: nothing is deleted, and nobody is locked out of the instance. The notice stays until a new key is pasted, and the features come back as they were.
 
