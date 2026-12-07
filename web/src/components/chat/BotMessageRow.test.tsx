@@ -121,10 +121,10 @@ describe("MessageRow for a bot", () => {
     expect(imageSources(container)).toEqual([]);
   });
 
-  it("loads the bot's own served avatar through the authenticated client", async () => {
+  it("loads a 64px still of the bot's own served avatar through the authenticated client", async () => {
     const { container } = renderBot(botMessage({ author_avatar_url: "/api/botwebhooks/b-ci/avatar?v=2", body: "hi" }));
     await vi.waitFor(() => expect(container.querySelector("img")).toHaveAttribute("src", "blob:media"));
-    expect(api.get).toHaveBeenCalledWith("/api/botwebhooks/b-ci/avatar?v=2", { responseType: "blob" });
+    expect(api.get).toHaveBeenCalledWith("/api/botwebhooks/b-ci/avatar?v=2&size=64", { responseType: "blob" });
   });
 
   it("folds the worst-case post: the short facts on a line, six long ones, two of ten embeds, the long name truncated not dropped", async () => {

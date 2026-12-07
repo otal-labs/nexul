@@ -19,7 +19,7 @@ export const ConversationStart = ({ conversation, label, icon: Icon }: Conversat
   const sentence = peer ? `This is the start of your conversation with ${label}.` : `This is the start of ${subject}.`;
   return (
     <div className="mt-auto flex flex-col items-start gap-3 px-3 pt-8 pb-2">
-      {peer && <PersonAvatar login={peer.login} name={peer.display_name} src={peer.avatar_url} label={label} className="size-12" />}
+      {peer && <PersonAvatar login={peer.login} name={peer.display_name} src={peer.avatar_url} label={label} className="size-12" original />}
       {!peer && (
         <span className="flex size-12 items-center justify-center rounded-xl bg-foreground/5 text-muted-foreground">
           <Icon className="size-5" aria-hidden />

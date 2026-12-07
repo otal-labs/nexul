@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Logo } from "@/components/Logo";
 import { useAttachmentBlob } from "@/hooks/AttachmentHooks";
 import { useBotMediaPath } from "@/hooks/BotMediaHooks";
+import { stillPath } from "@/lib/utils";
 
 // A picture that is missing or fails to load shows the Nexul glyph, the default every bot starts with, toned like a person's fill.
 const BotAvatarImage = ({ src }: { src: string | undefined }) => {
@@ -23,7 +24,7 @@ const BlobBotAvatar = ({ path }: { path: string }) => {
 
 export const BotAvatar = ({ src }: { src: string | undefined }) => {
   const proxied = useBotMediaPath(src);
-  const path = src?.startsWith("/api/") ? src : proxied;
+  const path = src?.startsWith("/api/") ? stillPath(src) : proxied;
   return (
     <>
       {path && <BlobBotAvatar path={path} />}
