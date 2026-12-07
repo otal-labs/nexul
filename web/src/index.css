@@ -1688,7 +1688,8 @@ button.mention-chip:hover {
 :root[data-input="key"] :is(.overlay-scrim, .dialog-surface, .float-surface, .tooltip-surface),
 :is(.overlay-scrim, .dialog-surface)[data-instant] {
   transition: none;
-  animation: none;
+  /* Ends the exit hold instead of removing it: Radix ignores a hold cancelled mid-exit, leaving the overlay mounted and the app aria-hidden. */
+  animation-duration: 0s;
 }
 
 /* An empty state's own entrance, the orbit turning into place (design-language.md, Motion baseline). */
@@ -1968,7 +1969,7 @@ button.mention-chip:hover {
   :root[data-input="key"] :is(.overlay-scrim, .dialog-surface, .float-surface, .tooltip-surface),
   :is(.overlay-scrim, .dialog-surface)[data-instant] {
     transition: none !important;
-    animation: none !important;
+    animation-duration: 0s !important;
   }
 }
 
