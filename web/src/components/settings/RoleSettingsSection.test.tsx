@@ -311,6 +311,9 @@ describe("RoleSettingsSection", () => {
     expect(tab("Workspace")).toHaveAccessibleName(/unsaved changes/);
     expect(tab("Instance")).not.toHaveAccessibleName(/unsaved changes/);
     expect(screen.getByText("2 changes")).toBeInTheDocument();
+    const row = (domain: string) => screen.getByRole("radiogroup", { name: `${domain} access` }).closest("li")!;
+    expect(row("Roles")).toHaveTextContent(/, unsaved/);
+    expect(row("Members")).not.toHaveTextContent(/, unsaved/);
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1/roles/role-editor", {
@@ -466,6 +469,7 @@ describe("RoleSettingsSection", () => {
     expect(ability("Show locked actions")).not.toBeChecked();
     await user.click(ability("Show locked actions"));
     expect(tab("Workspace")).toHaveAccessibleName(/unsaved changes/);
+    expect(ability("Show locked actions")).toHaveAccessibleName(/, unsaved/);
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1/roles/role-editor", {
@@ -500,6 +504,8 @@ describe("RoleSettingsSection", () => {
     expect(ability("Connect GitHub")).not.toBeChecked();
     await user.click(ability("Connect GitHub"));
     expect(tab("Welcome")).toHaveAccessibleName(/^Welcome, 2 of 5 steps, unsaved changes/);
+    expect(ability("Connect GitHub")).toHaveAccessibleName(/, unsaved/);
+    expect(ability("Get the phone app")).not.toHaveAccessibleName(/, unsaved/);
     expect(tab("Instance")).not.toHaveAccessibleName(/unsaved changes/);
     await user.click(screen.getByRole("button", { name: "Save" }));
 

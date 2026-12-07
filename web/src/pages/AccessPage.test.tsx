@@ -211,6 +211,33 @@ describe("AccessPage", () => {
     expect(screen.getByText(/No project matches/)).toBeInTheDocument();
   });
 
+  it("filters a long list of public channels from the same length as projects", async () => {
+    const channels = Array.from({ length: 11 }, (_, i) => ({ id: `c-${i}`, name: `room-${i}`, kind: "channel" as const, hidden_role_ids: [] }));
+    serve(grid({ setup: { finished: true }, channels }));
+    const user = userEvent.setup();
+    renderPage("/acme/access/channels");
+
+    await user.type(await screen.findByRole("textbox", { name: "Filter channels" }), "room-1");
+    expect(screen.getByText("Every channel shown")).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox", { name: /^Developer in/ })).toHaveLength(2);
+    await user.clear(screen.getByRole("textbox", { name: "Filter channels" }));
+    await user.type(screen.getByRole("textbox", { name: "Filter channels" }), "nothing");
+    expect(screen.getByText(/No channel matches/)).toBeInTheDocument();
+  });
+
+  it("says only Owners see a project that lists nobody, until a role is ticked", async () => {
+    serve(grid({ setup: { finished: true } }));
+    const user = userEvent.setup();
+    renderPage();
+
+    const row = (name: string) => screen.getByRole("rowheader", { name }).closest("tr")!;
+    await screen.findByRole("heading", { name: "Access" });
+    expect(within(row("Marketing site")).getByText("Only Owners")).toBeInTheDocument();
+    expect(within(row("Storefront")).queryByText("Only Owners")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Client in Marketing site" }));
+    expect(within(row("Marketing site")).queryByText("Only Owners")).not.toBeInTheDocument();
+  });
+
   it("puts Roles and people between the grids for a role editor, at its own path", async () => {
     serve(grid({ setup: { finished: true } }));
     const user = userEvent.setup();

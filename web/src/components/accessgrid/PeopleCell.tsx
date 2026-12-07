@@ -16,13 +16,15 @@ import { cn } from "@/lib/utils";
 interface PeopleCellProps {
   projectName: string;
   userIds: string[];
+  // No role ticked and nobody named, so the row says who still sees the project.
+  ownersOnly: boolean;
   onToggle: (userId: string) => void;
 }
 
 const SHOWN = 3;
 
 // The people a project names beyond its roles, listed on a tap or click, and the add button, revealed on hover only where the device can hover.
-export const PeopleCell = ({ projectName, userIds, onToggle }: PeopleCellProps) => {
+export const PeopleCell = ({ projectName, userIds, ownersOnly, onToggle }: PeopleCellProps) => {
   const lookup = usePersonLookup(useWorkspaceStore((s) => s.selectedWorkspaceId));
   const people = userIds.map(lookup);
   const names = people.map(personLabel);
@@ -42,6 +44,7 @@ export const PeopleCell = ({ projectName, userIds, onToggle }: PeopleCellProps) 
           </span>
         </OverflowCount>
       )}
+      {ownersOnly && <span className="text-sm text-muted-foreground">Only Owners</span>}
       <Popover>
         <Tooltip>
           <TooltipTrigger asChild>
