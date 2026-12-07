@@ -1,4 +1,4 @@
-import { CheckIcon, LoaderCircle, PlusIcon } from "lucide-react";
+import { LoaderCircle, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ActionGate } from "@nexul/client-core/actionState";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 // At the sidebar row's metrics, so each name starts where the trigger's does: 28px tall, 13px, the mark centred in a 32px column.
 const switcherRowClass = cn(
   menuItemClass,
-  "min-h-7 px-1.5 py-0.5 text-row text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground",
+  "min-h-7 px-1.5 py-0.5 text-row text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground aria-[current=true]:ring-1 aria-[current=true]:ring-primary aria-[current=true]:ring-inset",
 );
 
 interface SwitcherMenuProps {
@@ -85,6 +85,5 @@ export const SwitcherMenuItem = ({ tile, mark, name, selected, onSelect, unreadC
       </span>
     )}
     <UnreadBadge count={unreadCount} />
-    {selected && <CheckIcon className="text-primary" aria-hidden />}
   </button>
 );

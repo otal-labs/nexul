@@ -82,7 +82,7 @@ describe("WorkspaceSwitcher", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("shows the current workspace and lists every workspace with a checkmark on the selected one", async () => {
+  it("shows the current workspace and lists every workspace with the selected one marked current", async () => {
     // Selection repair lives in Layout now (useEnsureWorkspaceSelected), so the switcher is handed a selected id.
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
     mockApi(workspaces);
@@ -96,8 +96,8 @@ describe("WorkspaceSwitcher", () => {
     const rows = within(popover).getAllByRole("button");
     const selectedRow = rows.find((row) => within(row).queryByText("Globex"));
     const otherRow = rows.find((row) => within(row).queryByText("Arena's Hub"));
-    expect(selectedRow?.querySelector("svg.lucide-check")).not.toBeNull();
-    expect(otherRow?.querySelector("svg.lucide-check")).toBeNull();
+    expect(selectedRow).toHaveAttribute("aria-current", "true");
+    expect(otherRow).not.toHaveAttribute("aria-current");
   });
 
   it("shows each workspace's unread inbox count, and none where the inbox is read", async () => {
