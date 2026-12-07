@@ -31,4 +31,39 @@ describe("the title-list lint rule", () => {
 
     expect(await lint(code)).toEqual([2, 3]);
   });
+
+  it("fails a tooltip that holds a list joined into a variable first", async () => {
+    const code = [
+      'import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";',
+      'export const Seen = ({ names }: { names: string[] }) => {',
+      '  const text = `Everyone but ${names.join(", ")}`;',
+      '  return <Tooltip><TooltipTrigger>x</TooltipTrigger><TooltipContent>{text}</TooltipContent></Tooltip>;',
+      '};',
+    ].join("\n");
+
+    expect(await lint(code)).toEqual([4]);
+  });
+
+  it("fails a hand-written count of hidden items, and passes one drawn inside OverflowCount", async () => {
+    const code = [
+      'import { OverflowCount } from "@/components/OverflowCount";',
+      'export const Raw = ({ ids }: { ids: string[] }) => <span>+{ids.length - 3}</span>;',
+      'export const Spaced = ({ ids }: { ids: string[] }) => <span>+ {ids.length - 3}</span>;',
+      'export const Inside = ({ ids }: { ids: string[] }) => <OverflowCount label="people" items={ids}><span>+{ids.length - 3}</span></OverflowCount>;',
+    ].join("\n");
+
+    expect(await lint(code)).toEqual([2, 3]);
+  });
+
+  it("passes a tooltip that holds a single fact from a variable", async () => {
+    const code = [
+      'import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";',
+      'export const Count = ({ ids }: { ids: string[] }) => {',
+      '  const label = `${ids.length} members`;',
+      '  return <Tooltip><TooltipTrigger>x</TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>;',
+      '};',
+    ].join("\n");
+
+    expect(await lint(code)).toEqual([]);
+  });
 });

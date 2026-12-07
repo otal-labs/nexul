@@ -40,6 +40,27 @@ const tooltipList = {
   selector: String.raw`JSXElement[openingElement.name.name="TooltipContent"] > JSXExpressionContainer CallExpression[callee.property.name="join"]`,
   message: "A touch screen never opens a tooltip, so a list never lives only in one: show it, or put it behind OverflowCount (components/OverflowCount.tsx).",
 };
+// A "+" before a subtraction is a count of what did not fit; inside OverflowCount it is that count's own face.
+const rawOverflowCount = {
+  selector: String.raw`JSXText[value=/\+\s*$/]:not(JSXElement[openingElement.name.name="OverflowCount"] JSXText) + JSXExpressionContainer[expression.type="BinaryExpression"][expression.operator="-"]`,
+  message: "A count of hidden items is OverflowCount (components/OverflowCount.tsx): it lists them in a popover on a tap.",
+};
+
+const containsJoin = (node) =>
+  node?.type === "CallExpression" && node.callee.property?.name === "join"
+  || Object.entries(node ?? {}).some(([key, value]) => key !== "parent" && (Array.isArray(value) ? value : [value]).some((child) => typeof child?.type === "string" && containsJoin(child)));
+
+// The selector above sees only a join written in the tooltip; this one follows a variable to where it was joined.
+const tooltipJoinedVariable = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    [`JSXElement[openingElement.name.name="TooltipContent"] > JSXExpressionContainer Identifier`]: (node) => {
+      const variable = context.sourceCode.getScope(node).references.find((ref) => ref.identifier === node)?.resolved;
+      if (!variable?.defs.some((def) => def.node.type === "VariableDeclarator" && containsJoin(def.node.init))) return;
+      context.report({ node, message: tooltipList.message });
+    },
+  }),
+};
 
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
@@ -75,8 +96,10 @@ export default tseslint.config(
   // Sizes come from the type scale in index.css, the global :focus-visible outline is the one indicator, and no list hides in a title.
   {
     files: ["src/**/*.{ts,tsx}"],
+    plugins: { touch: { rules: { "tooltip-joined-variable": tooltipJoinedVariable } } },
     rules: {
-      "no-restricted-syntax": ["error", noElse, noBarrel, titleList, tooltipList, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+      "touch/tooltip-joined-variable": "error",
+      "no-restricted-syntax": ["error", noElse, noBarrel, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
         { selector: `Literal[value=${pattern}]`, message },
         { selector: `TemplateElement[value.raw=${pattern}]`, message },
       ])],
