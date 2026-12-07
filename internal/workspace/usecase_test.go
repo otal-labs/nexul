@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -142,6 +143,18 @@ func (f *fakeRepo) List(_ context.Context, workspaceID string) ([]*Project, erro
 		out = append(out, p)
 	}
 	slices.SortFunc(out, func(a, b *Project) int { return cmp.Or(cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID)) })
+	return out, nil
+}
+
+func (f *fakeRepo) ListByPrefix(_ context.Context, prefix string) ([]*Project, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Project
+	for _, p := range f.projects {
+		if p.Prefix == prefix {
+			out = append(out, p)
+		}
+	}
 	return out, nil
 }
 
@@ -1156,6 +1169,38 @@ func TestProjectUsecases_Refusals(t *testing.T) {
 				tt.seed(s, repo, owner)
 			}
 			require.ErrorIs(t, tt.call(s), tt.want)
+		})
+	}
+}
+
+func TestService_ResolveID(t *testing.T) {
+	seed := func(prefixes ...string) *fakeRepo {
+		repo := newFakeRepo()
+		for i, prefix := range prefixes {
+			id := fmt.Sprintf("p-%d", i)
+			repo.projects[id] = &Project{ID: id, Prefix: prefix, WorkspaceID: fmt.Sprintf("ws-%d", i)}
+		}
+		return repo
+	}
+	tests := []struct {
+		name    string
+		repo    *fakeRepo
+		gate    *fakeGate
+		in      string
+		want    string
+		wantErr error
+	}{
+		{"a key in two workspaces is refused", seed("WEB", "WEB"), &fakeGate{allow: true}, "web", "", apperrs.ErrConflict},
+		{"a key the caller cannot open is not found", seed("WEB"), &fakeGate{err: apperrs.ErrForbidden}, "WEB", "", apperrs.ErrNotFound},
+		{"an unknown key is not found", seed("WEB"), &fakeGate{allow: true}, "API", "", apperrs.ErrNotFound},
+		{"a key resolves to its project, any case", seed("WEB"), &fakeGate{allow: true}, " web ", "p-0", nil},
+		{"an id passes through untouched", seed("WEB"), &fakeGate{allow: true}, "01a25195-0b5a-77fd", "01a25195-0b5a-77fd", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := newTestService(tt.repo, tt.gate).ResolveID(context.Background(), tt.in)
+			require.ErrorIs(t, err, tt.wantErr)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

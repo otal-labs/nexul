@@ -150,6 +150,15 @@ func (r *ProjectsRepo) List(ctx context.Context, workspaceID string) ([]*workspa
 	return toProjects(rows)
 }
 
+// ListByPrefix returns the projects with this prefix in every workspace; a prefix is unique only within one.
+func (r *ProjectsRepo) ListByPrefix(ctx context.Context, prefix string) ([]*workspace.Project, error) {
+	rows, err := r.q.ListProjectsByPrefix(ctx, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("list projects with prefix %s: %w", prefix, err)
+	}
+	return toProjects(rows)
+}
+
 func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateProject(ctx, sqlcgen.UpdateProjectParams{

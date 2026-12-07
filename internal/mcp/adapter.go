@@ -3,7 +3,9 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -50,6 +52,8 @@ type server struct {
 	memo func(context.Context) context.Context
 	// audit records a call to a tool that changes state (ADR 0138); nil records nothing.
 	audit func(ctx context.Context, tool string)
+	// projectID resolves a project key such as REF to its id for any tool's project_id; nil takes ids only.
+	projectID func(ctx context.Context, idOrKey string) (string, error)
 }
 
 // handler builds the SDK server and wraps its stateless handler in the origin check.
@@ -70,6 +74,9 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo))
 	limits := &limiters{byActor: map[string]*rate.Limiter{}}
 	for _, t := range s.tools {
+		if s.projectID != nil {
+			t.Call = projectKeys(t.Call, s.projectID)
+		}
 		srv.AddTool(sdkTool(t), toolHandler(t, limits, s.audit, logger))
 	}
 	for _, r := range s.resources {
@@ -213,6 +220,34 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 		}
 		log.Info("mcp tool call", "duration", time.Since(start))
 		return &sdk.CallToolResult{Content: content}, nil
+	}
+}
+
+// projectKeys lets a tool's top-level project_id name a project by its key, swapped for the id before the tool decodes
+// its arguments, so every tool takes a key without each one resolving it.
+func projectKeys(call func(context.Context, json.RawMessage) (any, error), resolve func(context.Context, string) (string, error)) func(context.Context, json.RawMessage) (any, error) {
+	return func(ctx context.Context, args json.RawMessage) (any, error) {
+		var fields map[string]json.RawMessage
+		var named string
+		if !bytes.Contains(args, []byte(`"project_id"`)) || json.Unmarshal(args, &fields) != nil || json.Unmarshal(fields["project_id"], &named) != nil {
+			return call(ctx, args)
+		}
+		id, err := resolve(ctx, named)
+		if err != nil {
+			return nil, err
+		}
+		if id == named {
+			return call(ctx, args)
+		}
+		fields["project_id"], err = json.Marshal(id)
+		if err != nil {
+			return nil, fmt.Errorf("encode project id: %w", err)
+		}
+		args, err = json.Marshal(fields)
+		if err != nil {
+			return nil, fmt.Errorf("encode arguments: %w", err)
+		}
+		return call(ctx, args)
 	}
 }
 

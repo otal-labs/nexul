@@ -45,8 +45,9 @@ Route by purpose, never by format or length. Ask who the content is for and
 what it is meant to do:
 
 - A doc (`doc_create`) is for people deciding what to build: requirements,
-  product scope, acceptance criteria, business processes, and
-  project-management deliverables such as a plan or a status report.
+  product scope, acceptance criteria, business processes,
+  project-management deliverables such as a plan or a status report, and
+  research into what to build next, such as a survey of competing products.
 - A memory (`memory_create`) is for agents building it: reusable technical
   research, architecture guidance, coding standards, dependency and library
   recommendations, and practices within a library.

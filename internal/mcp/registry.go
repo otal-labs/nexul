@@ -103,7 +103,16 @@ func New(opts RegistryOptions) http.Handler {
 		logger:       opts.Logger,
 		memo:         accessMemo(opts.Access),
 		audit:        opts.Audit,
+		projectID:    projectResolver(opts.Workspace),
 	}.handler(opts.InstanceURL)
+}
+
+// projectResolver turns a project key into its id; with no workspace service wired, tools take ids only.
+func projectResolver(w *workspace.Service) func(context.Context, string) (string, error) {
+	if w == nil {
+		return nil
+	}
+	return w.ResolveID
 }
 
 // accessMemo starts a fresh access memo per request; with no access service wired there is nothing to remember.

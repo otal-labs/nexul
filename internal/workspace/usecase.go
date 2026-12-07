@@ -159,6 +159,32 @@ func (s *Service) Get(ctx context.Context, id string) (*Project, error) {
 	return s.forViewer(ctx, p), nil
 }
 
+// ResolveID returns the id of the project named by idOrKey: an id comes back as given, and a project key such as REF
+// resolves among the projects the caller may open. A key in several of the caller's workspaces is refused, not guessed.
+func (s *Service) ResolveID(ctx context.Context, idOrKey string) (string, error) {
+	key := strings.ToUpper(strings.TrimSpace(idOrKey))
+	if !projectPrefixPattern.MatchString(key) {
+		return idOrKey, nil
+	}
+	projects, err := s.repo.ListByPrefix(ctx, key)
+	if err != nil {
+		return "", fmt.Errorf("resolve project %s: %w", key, err)
+	}
+	var found []string
+	for _, p := range projects {
+		if s.requireOn(ctx, p.ID, permissions.Member) == nil {
+			found = append(found, p.ID)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return "", fmt.Errorf("%w: no project with key %s that you can open", apperrs.ErrNotFound, key)
+	}
+	return "", fmt.Errorf("%w: project key %s is in more than one of your workspaces; pass the project's id from project_list", apperrs.ErrConflict, key)
+}
+
 // List returns the workspace's projects the caller may open, ordered by position (ADR 0097).
 func (s *Service) List(ctx context.Context, workspaceID string) ([]*Project, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
