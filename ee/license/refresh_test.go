@@ -68,9 +68,10 @@ func TestRefresh_ChangesNothingWhenTheAnswerCannotBeUsed(t *testing.T) {
 			c.InstanceURL = "https://other.example.com"
 			c.ExpiresAt = testNow.Add(400 * 24 * time.Hour)
 		}))},
-		"a bad signature": {http.StatusOK, answer(other.key(t, expiresIn(400*24*time.Hour)))},
-		"an expired key":  {http.StatusOK, answer(is.key(t, expiresIn(-time.Hour)))},
-		"not a key":       {http.StatusOK, answer("nope")},
+		"a bad signature":                  {http.StatusOK, answer(other.key(t, expiresIn(400*24*time.Hour)))},
+		"an expired key":                   {http.StatusOK, answer(is.key(t, expiresIn(-time.Hour)))},
+		"not a key":                        {http.StatusOK, answer("nope")},
+		"a key no later than the held one": {http.StatusOK, answer(is.key(t, expiresIn(2*24*time.Hour)))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPortal(t, tc.status, tc.body)

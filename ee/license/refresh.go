@@ -80,6 +80,11 @@ func (s *Service) refresh(ctx context.Context, log *slog.Logger) error {
 		log.Info("license portal has no newer key for this instance")
 		return nil
 	}
+	// A key that runs out no later than the held one is no renewal, and storing it would repeat every tick.
+	if nc, err := Parse(next, s.pub); err == nil && !nc.ExpiresAt.After(claims.ExpiresAt) {
+		log.Info("license portal sent no newer key for this instance")
+		return nil
+	}
 	if _, err := s.store(ctx, next, ""); err != nil {
 		return fmt.Errorf("discarded the key the portal sent: %w", err)
 	}

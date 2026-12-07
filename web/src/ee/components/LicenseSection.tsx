@@ -78,7 +78,7 @@ const AutoRefreshRow = ({ on }: { on: boolean }) => {
     <SettingsRow
       label="Fetch the next key automatically"
       htmlFor="license-auto-refresh"
-      description="Fetch the next key from cloud.nexul.io about 7 days before this one expires. The request sends this key and nothing else. Keys bought at cloud.nexul.io can refresh; keys sent by email can't."
+      description="About 7 days before this key expires, ask cloud.nexul.io for the next one, sending this key and nothing else. Only keys bought at cloud.nexul.io renew this way."
     >
       <Switch id="license-auto-refresh" checked={on} disabled={set.isPending} onCheckedChange={(next) => set.mutate(next)} />
     </SettingsRow>

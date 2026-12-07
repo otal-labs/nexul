@@ -157,7 +157,7 @@ describe("auto-refresh switch", () => {
 
     const toggle = await screen.findByRole("switch", { name: "Fetch the next key automatically" });
     expect(toggle).not.toBeChecked();
-    expect(screen.getByText(/The request sends this key and nothing else/)).toBeInTheDocument();
+    expect(screen.getByText(/sending this key and nothing else/)).toBeInTheDocument();
     await userEvent.click(toggle);
 
     await waitFor(() => expect(toggle).toBeChecked());
