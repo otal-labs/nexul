@@ -23,7 +23,7 @@ one MCP server exposes all of it, so an agent uses the same tools people do.
 | Project management | Linear, Jira |
 | Docs | Notion, Confluence |
 | Chat and calls | Slack, Discord |
-| Deploys | Heroku, Vercel, Netlify, Render, Coolify |
+| Deploys | Heroku, Vercel, Netlify, Render, Coolify, Openship |
 | CI runners | GitHub Actions self-hosted runners |
 | Tickets, docs and chat in one app | Orbit |
 | The agent layer | One MCP server over everything above, not an agent bolted onto each tool |
