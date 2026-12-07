@@ -27,3 +27,9 @@
 ## Contributor License Agreement
 
 - [ ] I have read [CLA.md](../blob/master/CLA.md) and agree to it for this contribution.
+
+## Checked at
+
+<!-- UI changes only; needs a touch entry and a light entry -->
+
+Checked at: <!-- widths, e.g. 768 / 1024 / 1440 --> · <!-- themes, e.g. dark / light --> · <!-- mouse / touch at 768 -->
