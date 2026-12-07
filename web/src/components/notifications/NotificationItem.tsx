@@ -22,7 +22,7 @@ export const NotificationItem = ({ row }: NotificationItemProps) => {
   const markUnread = useMarkNotificationUnread();
   const unread = row.unreadIds.length > 0;
   // A row still waiting on the viewer leads with the question mark, whatever its newest notice was.
-  const { icon: MarkIcon, tone, label } = row.needsAnswer ? waitingMark : notificationMark(row.notification);
+  const { icon: MarkIcon, tone, label } = row.answer === "waiting" ? waitingMark : notificationMark(row.notification);
   const { subject_type, subject_id, kind } = row.notification;
   const playWorded = row.title === row.notification.subject_title && (kind === NotificationKind.PlayRunFinished || kind === NotificationKind.PlayRunWaiting);
   // The detail pane reads a ticket or a doc by its id; the other subjects load nothing worth fetching early.
@@ -66,12 +66,13 @@ export const NotificationItem = ({ row }: NotificationItemProps) => {
             >
               <KeyedTitle title={row.title} quiet={playWorded} />
             </span>
-            {row.needsAnswer && (
+            {row.answer === "waiting" && (
               <span className="inline-flex shrink-0 items-center gap-1.5 text-xs leading-5 text-foreground">
                 <span className="size-1.5 rounded-full bg-warning-mark" aria-hidden />
                 Needs your answer
               </span>
             )}
+            {row.answer === "answered" && <span className="shrink-0 text-xs leading-5 text-muted-foreground">Answered</span>}
             <span className="shrink-0 font-mono text-micro leading-5 text-muted-foreground tabular-nums">{formatShortAgo(row.notification.created_at)}</span>
           </span>
           {row.summary && (

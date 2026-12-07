@@ -182,7 +182,7 @@ describe("groupInbox", () => {
       note({ id: "t1", subject_type: "ticket", kind: "ticket.assigned", subject_id: "t-1", subject_title: "Fix it", created_at: at(11) }),
     ]) as InboxRow[];
 
-    expect(entries.map((e) => [e.key, e.title, e.summary, e.needsAnswer])).toEqual([["ticket:t-1", "Fix it", "assigned to you", true]]);
+    expect(entries.map((e) => [e.key, e.title, e.summary, e.answer])).toEqual([["ticket:t-1", "Fix it", "assigned to you", "waiting"]]);
   });
 
   it("names what happened to a memory or a play run", () => {
@@ -191,7 +191,21 @@ describe("groupInbox", () => {
       note({ subject_type: "ticket", kind: "play.run_finished", subject_id: "t-1", created_at: at(11) }),
       note({ subject_type: "ticket", kind: "play.run_waiting", subject_id: "t-2", created_at: at(10) }),
     ]) as InboxRow[];
-    expect(entries.map((e) => [e.summary, e.needsAnswer ?? false])).toEqual([["memory updated", false], ["", false], ["", true]]);
+    expect(entries.map((e) => [e.summary, e.answer])).toEqual([["memory updated", undefined], ["", undefined], ["", "waiting"]]);
+  });
+
+  it("marks a question answered once its run finishes after it, and drops the mark when the run fails instead", () => {
+    const asked = (id: string, subject_id: string) =>
+      note({ id, subject_type: "ticket", kind: "play.run_waiting", subject_id, subject_title: "Fix with AI needs your answer on ATL-1", created_at: at(10) });
+    const entries = groupInbox([
+      note({ subject_type: "ticket", kind: "play.run_finished", subject_id: "t-1", subject_title: "Fix with AI finished on ATL-1", created_at: at(12) }),
+      note({ subject_type: "ticket", kind: "play.run_finished", subject_id: "t-2", subject_title: "Fix with AI interrupted on ATL-2", created_at: at(11) }),
+      asked("w1", "t-1"),
+      asked("w2", "t-2"),
+      note({ id: "w3", subject_type: "ticket", kind: "play.run_waiting", subject_id: "t-3", subject_title: "Fix with AI needs your answer on ATL-3", created_at: at(9) }),
+      note({ subject_type: "ticket", kind: "play.run_finished", subject_id: "t-3", subject_title: "Fix with AI finished on ATL-3", created_at: at(8) }),
+    ]) as InboxRow[];
+    expect(Object.fromEntries(entries.map((e) => [e.key, e.answer]))).toEqual({ "ticket:t-1": "answered", "ticket:t-2": undefined, "ticket:t-3": "waiting" });
   });
 
   it("leaves a ticket's play runs no summary of their own and words the newest outcome beside its other news", () => {

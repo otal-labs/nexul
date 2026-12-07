@@ -36,8 +36,8 @@ export interface InboxRow {
   unreadIds: string[];
   /** Every notification the row holds, a doc or ticket row counting each of its own. */
   count: number;
-  /** A play on the row's ticket asked something; it marks the title's line instead of a summary. */
-  needsAnswer?: boolean;
+  /** A play on the row's ticket asked something, and whether its run went on since; it marks the title's line instead of a summary. */
+  answer?: "waiting" | "answered" | undefined;
 }
 
 /** The doc rows of one non-default folder, placed by the newest of them. */
@@ -121,13 +121,21 @@ const subjectKey = (n: Notification) => {
   return undefined;
 };
 
+// A run that finished after its question went on with an answer; one that failed or was stopped since drops the mark.
+const answerOf = (ns: Notification[]): InboxRow["answer"] => {
+  const asked = ns.findIndex((n) => n.kind === NotificationKind.PlayRunWaiting);
+  if (asked === -1) return undefined;
+  const after = ns.slice(0, asked).find((n) => n.kind === NotificationKind.PlayRunFinished);
+  if (!after) return "waiting";
+  return playRunOutcome(after) === "finished" ? "answered" : undefined;
+};
+
 const rowOf = (ns: Notification[], folderName: string | undefined): InboxRow => {
   const newest = ns[0] as Notification;
   const unreadIds = ns.filter((n) => !n.read).map((n) => n.id);
   const title = (ns.find((n) => !titleWorded.includes(n.kind)) ?? newest).subject_title;
   if (newest.subject_type === SubjectType.Ticket) {
-    const needsAnswer = ns.some((n) => n.kind === NotificationKind.PlayRunWaiting);
-    return { type: "ticket", key: `ticket:${newest.subject_id}`, notification: newest, title, summary: ticketSummary(ns), unreadIds, count: ns.length, needsAnswer };
+    return { type: "ticket", key: `ticket:${newest.subject_id}`, notification: newest, title, summary: ticketSummary(ns), unreadIds, count: ns.length, answer: answerOf(ns) };
   }
   if (newest.subject_type !== SubjectType.Doc) {
     return { type: "notification", key: `n:${newest.id}`, notification: newest, title: newest.subject_title, summary: newest.kind === NotificationKind.PlayRunFinished ? "" : kindLabels[newest.kind], unreadIds, count: ns.length };
