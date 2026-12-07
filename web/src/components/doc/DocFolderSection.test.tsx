@@ -28,7 +28,7 @@ describe("DocFolderSection", () => {
   });
 
   it("collapses on its label, kept per project in the browser, and a search shows its docs anyway", async () => {
-    const { rerender } = render(<DocFolderSection group={group("p-1")} projectToken="p" selectedId={undefined} forceOpen={false} />);
+    const { rerender } = render(<DocFolderSection group={group("p-1")} projectToken="p" selectedId={undefined} forceOpen={false} sortable={false} />);
     const toggle = screen.getByRole("button", { name: /GetSource/ });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -37,10 +37,10 @@ describe("DocFolderSection", () => {
     expect(screen.queryByText("EP01")).not.toBeInTheDocument();
     expect(savedCollapsed()).toEqual({ "p-1": ["f-gs"] });
 
-    rerender(<DocFolderSection group={group("p-2")} projectToken="p" selectedId={undefined} forceOpen={false} />);
+    rerender(<DocFolderSection group={group("p-2")} projectToken="p" selectedId={undefined} forceOpen={false} sortable={false} />);
     expect(screen.getByText("EP01")).toBeInTheDocument();
 
-    rerender(<DocFolderSection group={group("p-1")} projectToken="p" selectedId={undefined} forceOpen />);
+    rerender(<DocFolderSection group={group("p-1")} projectToken="p" selectedId={undefined} forceOpen sortable={false} />);
     expect(screen.getByText("EP01")).toBeInTheDocument();
   });
 });
@@ -58,7 +58,7 @@ describe("DocFolderSection inside another", () => {
       total: 1,
       folders: [],
     };
-    render(<DocFolderSection group={{ ...group("p-1"), total: 2, folders: [inner] }} projectToken="p" selectedId={undefined} forceOpen={false} />);
+    render(<DocFolderSection group={{ ...group("p-1"), total: 2, folders: [inner] }} projectToken="p" selectedId={undefined} forceOpen={false} sortable={false} />);
     const acme = screen.getByRole("region", { name: "Acme" });
     expect(acme.compareDocumentPosition(screen.getByText("EP01")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("Brief")).toBeInTheDocument();

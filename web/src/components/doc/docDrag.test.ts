@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { docDrop } from "@/components/doc/docDrag";
+import type { Active, Over } from "@dnd-kit/core";
+
+import { docDrop, docReorder } from "@/components/doc/docDrag";
 import type { DocListItem } from "@/models/Doc";
 import type { DocFolder } from "@/models/DocFolder";
 
@@ -46,5 +48,22 @@ describe("docDrop", () => {
     expect(docDrop({ kind: "folder", folder: acme }, clients, folders)).toBeNull();
     expect(docDrop({ kind: "folder", folder: acme }, acme, folders)).toBeNull();
     expect(docDrop({ kind: "folder", folder: clients }, drafts, folders)).toBeNull();
+  });
+});
+
+describe("docReorder", () => {
+  const row = (id: string, containerId: string, items: string[]) => ({ id, rect: null, data: { current: { kind: "doc", sortable: { containerId, index: items.indexOf(id), items } } } }) as unknown as Active & Over;
+  const list = ["a", "b", "c"];
+
+  it("moves the dragged doc to the row it drops on", () => {
+    expect(docReorder(row("a", "f-1", list), row("c", "f-1", list))).toEqual(["b", "c", "a"]);
+    expect(docReorder(row("c", "f-1", list), row("a", "f-1", list))).toEqual(["c", "a", "b"]);
+  });
+
+  it("ignores a drop on itself, on another folder's row, on no row, or from a pinned row", () => {
+    expect(docReorder(row("b", "f-1", list), row("b", "f-1", list))).toBeNull();
+    expect(docReorder(row("a", "f-1", list), row("x", "f-2", ["x"]))).toBeNull();
+    expect(docReorder(row("a", "f-1", list), null)).toBeNull();
+    expect(docReorder(row("pin", "f-1", list), row("b", "f-1", list))).toBeNull();
   });
 });
