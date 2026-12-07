@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -906,9 +907,15 @@ func (r *Runner) FollowThread(ctx context.Context, conversationID, threadID, use
 	if err != nil {
 		r.log.Warn("plays: follow again could not read the target", "trail", trail.ID, "error", err)
 	}
+	was := trail.State
 	trail.State, trail.EndedAt, trail.LastError = TrailRunning, nil, ""
 	r.note(ctx, trail, followedAgainNote)
-	r.save(ctx, trail)
+	var evts []eventbus.OutboxEvent
+	// A failed or interrupted notice would otherwise stand while the run works again.
+	if was == TrailFailed || was == TrailInterrupted {
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunResumed, Payload: RunResumedEvent{RunRef: runRef(trail, tgt.title), Was: was}})
+	}
+	r.save(ctx, trail, evts...)
 	return r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
 		ConversationID: conversationID, ViaUserID: trail.StarterID, Watch: true, Since: since,
 		Target: trailTarget(trail),

@@ -127,6 +127,42 @@ func TestNotificationsRepo_CreateMany_RepeatWhileUnread_LiftsTheRow(t *testing.T
 	require.Len(t, ns, 2, "a read row stays as it was and the next one is new")
 }
 
+func TestNotificationsRepo_Reword_RetitlesOnlyTheNewestWhileItStillReadsFrom(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	mustCreateUser(t, s, "u1", "onik97")
+	run := func(id, title string, at time.Duration) *workspace.Notification {
+		n := newTestNotification(id, "u1", true)
+		n.Kind, n.SubjectType, n.SubjectID, n.SubjectTitle = workspace.KindPlayRunFinished, workspace.SubjectTicket, "t-1", title
+		n.CreatedAt = n.CreatedAt.Add(at)
+		return n
+	}
+	require.NoError(t, s.Notifications.CreateMany(ctx, []*workspace.Notification{run("old", "Fix failed on NEX-1", 0), run("new", "Fix failed on NEX-1", time.Minute)}))
+	title := func(id string) string {
+		var got string
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT subject_title FROM notifications WHERE id = ?`, id).Scan(&got))
+		return got
+	}
+	outboxRows := func(id string) int {
+		var n int
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE id = ?`, id).Scan(&n))
+		return n
+	}
+	evt := func(id string) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: id, Topic: workspace.TopicNotificationCreated, Payload: workspace.NotificationCreatedEvent{}}
+	}
+
+	require.NoError(t, s.Notifications.Reword(ctx, "u1", workspace.KindPlayRunFinished, workspace.SubjectTicket, "t-1", "Fix failed on NEX-1", "Fix resumed on NEX-1", evt("evt-1")))
+	assert.Equal(t, "Fix resumed on NEX-1", title("new"))
+	assert.Equal(t, "Fix failed on NEX-1", title("old"), "an older run's notice keeps its words")
+	assert.Equal(t, 1, outboxRows("evt-1"))
+
+	require.NoError(t, s.Notifications.Reword(ctx, "u1", workspace.KindPlayRunFinished, workspace.SubjectTicket, "t-1", "Fix failed on NEX-1", "Fix resumed on NEX-1", evt("evt-2")))
+	assert.Equal(t, "Fix failed on NEX-1", title("old"), "a redelivery never reaches past the newest notice")
+	assert.Equal(t, 0, outboxRows("evt-2"), "and writes no event")
+}
+
 func TestNotificationsRepo_CreateMany_EditRepeatWhileUnread_StaysCollapsed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

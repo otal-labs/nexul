@@ -1,4 +1,4 @@
-import { CircleCheckIcon, CircleIcon, CircleStopIcon, CircleXIcon, type LucideIcon } from "lucide-react";
+import { CircleCheckIcon, CircleIcon, CirclePlayIcon, CircleStopIcon, CircleXIcon, type LucideIcon } from "lucide-react";
 
 import { notificationKindIcon } from "@/components/notifications/notificationKindIcon";
 import { NotificationKind, type Notification } from "@/models/Notification";
@@ -18,6 +18,7 @@ const runMarks: Record<PlayRunOutcome, { icon: LucideIcon; tone: string; label: 
   finished: { icon: CircleCheckIcon, tone: "text-success", label: "Run finished" },
   failed: { icon: CircleXIcon, tone: "text-destructive", label: "Run failed" },
   interrupted: { icon: CircleStopIcon, tone: "text-warning", label: "Run interrupted" },
+  resumed: { icon: CirclePlayIcon, tone: "text-muted-foreground", label: "Run resumed" },
 };
 
 export const waitingMark = { icon: notificationKindIcon[NotificationKind.PlayRunWaiting] ?? CircleIcon, tone: "text-warning", label: undefined };

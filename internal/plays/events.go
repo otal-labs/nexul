@@ -14,6 +14,7 @@ const (
 	TopicRunStarted  = "play.run_started"
 	TopicRunWaiting  = "play.run_waiting"
 	TopicRunFinished = "play.run_finished"
+	TopicRunResumed  = "play.run_resumed"
 
 	TopicAutoPlayCreated = "auto_play.created"
 	TopicAutoPlayUpdated = "auto_play.updated"
@@ -40,6 +41,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicRunStarted, Payload: RunStartedEvent{}},
 		{Name: TopicRunWaiting, Payload: RunWaitingEvent{}},
 		{Name: TopicRunFinished, Payload: RunFinishedEvent{}},
+		{Name: TopicRunResumed, Payload: RunResumedEvent{}, Description: "A run that had failed or been interrupted is going again: new activity on its thread in T3 Code reopened it."},
 		{Name: TopicAutoPlayCreated, Payload: AutoPlayEvent{}},
 		{Name: TopicAutoPlayUpdated, Payload: AutoPlayEvent{}},
 		{Name: TopicAutoPlayDeleted, Payload: AutoPlayDeletedEvent{}},
@@ -110,6 +112,12 @@ type RunStartedEvent struct {
 // RunWaitingEvent is the play.run_waiting payload, written when the turn stops on a question to the starter.
 type RunWaitingEvent struct {
 	RunRef
+}
+
+// RunResumedEvent is the play.run_resumed payload; Was is how the run had ended before it went on.
+type RunResumedEvent struct {
+	RunRef
+	Was TrailState `json:"was" enum:"failed,interrupted"`
 }
 
 // RunFinishedEvent is the play.run_finished payload; Outcome is done, failed, or interrupted.

@@ -258,6 +258,7 @@ describe("playRunOutcome", () => {
     ["Review e2e PR failed on ATL-3", "failed"],
     ["Fix with AI interrupted on ATL-3", "interrupted"],
     ["Fix with AI finished on ATL-3", "finished"],
+    ["Implement Ticket with AI resumed on ATL-3", "resumed"],
     ["Fix the failed on-call page finished on ATL-3", "finished"],
   ])("reads %s as %s", (subject_title, outcome) => {
     expect(playRunOutcome(note({ kind: "play.run_finished", subject_title }))).toBe(outcome);

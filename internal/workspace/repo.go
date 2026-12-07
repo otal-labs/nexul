@@ -64,6 +64,8 @@ type NotificationRepo interface {
 	// MarkUnread puts one of the user's notifications back to unread; an unknown id is apperrs.ErrNotFound.
 	MarkUnread(ctx context.Context, userID, id string) error
 	MarkAllRead(ctx context.Context, userID, workspaceID string, at time.Time) error
+	// Reword retitles userID's newest notice of kind on the subject, and writes evts, only while its title is still from.
+	Reword(ctx context.Context, userID string, kind Kind, subjectType SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error
 	// DeleteExpired returns how many read notifications and how many old ones it deleted.
 	DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error)
 }
