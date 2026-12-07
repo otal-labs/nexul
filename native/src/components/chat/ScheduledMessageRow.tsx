@@ -31,7 +31,7 @@ export const ScheduledMessageRow = ({ scheduled }: { scheduled: ScheduledMessage
           <Button size="sm" variant="outline" className="flex-1" onPress={edit}>
             <Text>Edit</Text>
           </Button>
-          <Button size="sm" variant="outline" className="flex-1" disabled={sendNow.isPending} onPress={() => sendNow.mutate(scheduled)}>
+          <Button size="sm" variant="outline" className="flex-1" aria-busy={sendNow.isPending} onPress={() => sendNow.mutate(scheduled)}>
             <Text>{sendNow.isPending ? "Sending…" : "Send now"}</Text>
           </Button>
           <Button size="sm" variant="outline" className="flex-1" onPress={() => setConfirming(true)}>
@@ -41,7 +41,7 @@ export const ScheduledMessageRow = ({ scheduled }: { scheduled: ScheduledMessage
       )}
       {confirming && (
         <View className="flex-row gap-2">
-          <Button size="sm" variant="destructive" className="flex-1" disabled={cancel.isPending} onPress={() => cancel.mutate(scheduled)}>
+          <Button size="sm" variant="destructive" className="flex-1" aria-busy={cancel.isPending} onPress={() => cancel.mutate(scheduled)}>
             <Text>{cancel.isPending ? "Cancelling…" : "Cancel message"}</Text>
           </Button>
           <Button size="sm" variant="outline" className="flex-1" disabled={cancel.isPending} onPress={() => setConfirming(false)}>

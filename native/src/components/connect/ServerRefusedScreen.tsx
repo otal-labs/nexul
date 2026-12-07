@@ -23,7 +23,7 @@ export const ServerRefusedScreen = ({ host, version, retrying, onRetry, children
       <Text className="font-mono">{host}</Text> runs <Text className="font-mono">{version}</Text>. This app needs{" "}
       <Text className="font-mono">{MIN_SERVER_VERSION}</Text> or newer. Ask whoever runs it to upgrade.
     </Text>
-    <Button variant="outline" disabled={retrying} onPress={onRetry}>
+    <Button variant="outline" aria-busy={retrying} onPress={onRetry}>
       <Text>Retry</Text>
     </Button>
     {children}

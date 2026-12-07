@@ -31,7 +31,7 @@ export const RedeployScreen = () => {
         answer={answer("deploys:write")}
         verb="deploy"
         name="Redeploy"
-        disabled={deploy.isPending}
+        aria-busy={deploy.isPending}
         onPress={() => deploy.mutate({ stackId, image }, { onSuccess: () => router.back() })}
       >
         <Text>{deploy.isPending ? "Redeploying…" : "Redeploy"}</Text>

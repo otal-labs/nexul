@@ -42,7 +42,7 @@ export const QueuedRunRow = ({ item, title, first }: QueuedRunRowProps) => {
           aria-label={`Cancel ${item.play_label}`}
           variant="ghost"
           size="sm"
-          disabled={cancel.isPending}
+          aria-busy={cancel.isPending}
           onPress={() => cancel.mutate(item.id)}
         >
           <Text>Cancel</Text>

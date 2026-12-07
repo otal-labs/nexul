@@ -24,19 +24,21 @@ interface ReplyButtonProps {
   label: string;
   icon: typeof Check;
   chosen: boolean;
+  pending: boolean;
   busy: boolean;
   onPress: () => void;
 }
 
 // The answer already given is the filled button, and pressing it again does nothing.
-const ReplyButton = ({ label, icon: Icon, chosen, busy, onPress }: ReplyButtonProps) => {
+const ReplyButton = ({ label, icon: Icon, chosen, pending, busy, onPress }: ReplyButtonProps) => {
   const [foreground, brandForeground] = useCSSVariable(["--color-foreground", "--color-brand-foreground"]);
   return (
     <Button
       variant={chosen ? "default" : "outline"}
       className="flex-1"
       accessibilityState={{ selected: chosen }}
-      disabled={busy}
+      disabled={pending}
+      aria-busy={busy}
       onPress={() => !chosen && onPress()}
     >
       <Icon size={16} color={String(chosen ? brandForeground : foreground)} />
@@ -48,7 +50,7 @@ const ReplyButton = ({ label, icon: Icon, chosen, busy, onPress }: ReplyButtonPr
 // Only an invitee replies; the reply covers every occurrence of a repeating meeting.
 export const MeetingReplyBar = ({ meeting }: { meeting: Meeting }) => {
   const { data: me } = useFetchMe(true);
-  const { mutate, isPending, error } = useReplyToMeeting();
+  const { mutate, isPending, variables, error } = useReplyToMeeting();
   const current = me && myReply(meeting, me.user.id);
   if (!current) return null;
   const status = STATUS[current];
@@ -60,8 +62,8 @@ export const MeetingReplyBar = ({ meeting }: { meeting: Meeting }) => {
         <Text className="text-sm">{status.text}</Text>
       </View>
       <View className="flex-row gap-2">
-        <ReplyButton label="Accept" icon={Check} chosen={current === "accepted"} busy={isPending} onPress={answer("accepted")} />
-        <ReplyButton label="Decline" icon={X} chosen={current === "declined"} busy={isPending} onPress={answer("declined")} />
+        <ReplyButton label="Accept" icon={Check} chosen={current === "accepted"} pending={isPending} busy={isPending && variables.reply === "accepted"} onPress={answer("accepted")} />
+        <ReplyButton label="Decline" icon={X} chosen={current === "declined"} pending={isPending} busy={isPending && variables.reply === "declined"} onPress={answer("declined")} />
       </View>
       {error && <ErrorDisplay error={error} className="px-0" />}
     </View>

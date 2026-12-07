@@ -39,7 +39,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
       {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
       <RunTranscript trail={trail} />
       {active && canAct && (
-        <Button variant="outline" size="sm" className="self-start" disabled={stop.isPending} onPress={() => stop.mutate(trail.id)}>
+        <Button variant="outline" size="sm" className="self-start" aria-busy={stop.isPending} onPress={() => stop.mutate(trail.id)}>
           <Text>{stop.isPending ? "Stopping…" : "Stop run"}</Text>
         </Button>
       )}

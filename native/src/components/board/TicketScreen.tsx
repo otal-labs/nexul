@@ -97,7 +97,7 @@ export const TicketScreen = () => {
                   variant="outline"
                   className="flex-1"
                   onPress={assignToMe}
-                  disabled={setPerson.isPending}
+                  aria-busy={setPerson.isPending}
                 >
                   <Text>Assign to me</Text>
                 </ActionButton>

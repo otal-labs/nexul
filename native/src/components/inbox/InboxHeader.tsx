@@ -22,7 +22,7 @@ export const InboxHeader = ({ notifications }: InboxHeaderProps) => {
       meta={notifications && notifications.length > 0 ? unreadLine(unread) : undefined}
       action={
         unread > 0 && (
-          <Button variant="ghost" size="sm" disabled={markAllRead.isPending} onPress={() => markAllRead.mutate()}>
+          <Button variant="ghost" size="sm" aria-busy={markAllRead.isPending} onPress={() => markAllRead.mutate()}>
             <Text className="text-sm text-muted-foreground">Mark all read</Text>
           </Button>
         )
