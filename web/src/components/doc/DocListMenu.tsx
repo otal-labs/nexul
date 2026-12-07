@@ -15,7 +15,7 @@ import { useDocArchiveStore } from "@/stores/docArchiveStore";
 import { useDocSortStore } from "@/stores/docSortStore";
 import type { DocSortField } from "@/models/Doc";
 
-const sortLabels: Record<DocSortField, string> = { updated_at: "Edited", created_at: "Created" };
+const sortLabels: Record<DocSortField, string> = { updated_at: "Edited", created_at: "Created", title: "Name", manual: "Custom" };
 
 // The sort and the archived view in one labelled control; the label names both, so an archived list never reads as empty.
 export const DocListMenu = () => {
@@ -37,6 +37,8 @@ export const DocListMenu = () => {
         <DropdownMenuRadioGroup value={sortBy} onValueChange={(value) => setSortBy(value as DocSortField)}>
           <DropdownMenuRadioItem value="updated_at">Last edited</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="created_at">Created</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="title">Name</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="manual">Custom</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem checked={showArchived} onCheckedChange={(checked) => setShowArchived(checked === true)}>

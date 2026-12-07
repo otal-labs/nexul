@@ -9,7 +9,7 @@ Work in Nexul usually starts with a doc: what you want and why. Tickets are the 
 
 ## Docs
 
-Open **Docs** under the project. The list groups docs by folder, newest first, one line each with the time it was made; the **Created** menu in its header sorts by last edited instead, and each row then shows its last edit. **Pin** a doc from its row menu to keep it at the top. Pins and collapsed folders are kept in your browser, so they're yours alone.
+Open **Docs** under the project. The list groups docs by folder, newest first, one line each with the time it was made; the **Created** menu in its header sorts by last edited or by name instead, or by **Custom**: drag a doc up or down its folder to put it where you want. Every sort but Created shows each row's last edit. **Pin** a doc from its row menu to keep it at the top. Pins, the custom order and collapsed folders are kept in your browser, so they're yours alone.
 
 Before you open a doc, the space beside the list shows what is moving: **Needs attention** lists the docs a play is writing or waiting on an answer for, and the newest edits follow under **Today**, **Last 7 days** and **Earlier**, each with its folder, who started it and its first line. **New doc** sits at its top. The list's search narrows it to one **Matching** list. On a narrow window the list fills the page, and the docs that need attention lead it.
 

@@ -54,7 +54,8 @@ export interface DocWatchers {
   watching: boolean;
 }
 
-export type DocSortField = "created_at" | "updated_at";
+/** "manual" is the order the viewer dragged the docs into, kept in their browser. */
+export type DocSortField = "created_at" | "updated_at" | "title" | "manual";
 
 export const SaveDocFormSchema = z.object({
   project_id: z.string().min(1, "A project is required"),

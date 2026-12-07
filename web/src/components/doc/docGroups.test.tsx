@@ -61,6 +61,18 @@ describe("groupDocs", () => {
     expect(groups.folders[1]?.docs.map((d) => d.id)).toEqual(["EP01", "EP02"]);
   });
 
+  it("sorts by name with numbered titles in number order", () => {
+    const named = ["10 - Later", "9 - Soon", "b note", "A note"].map((title, i) => ({ ...doc(`d${i}`, "f-main", "2026-01-01T09:00:00Z"), title }));
+    const groups = groupDocs({ docs: named, folders, sortBy: "title", pinnedIds: [] });
+    expect(groups.folders[0]?.docs.map((d) => d.title)).toEqual(["9 - Soon", "10 - Later", "A note", "b note"]);
+  });
+
+  it("in the manual sort, follows the dragged order and leads with docs never dragged, newest first", () => {
+    const more = [...docs, doc("EP03", "f-gs", "2026-01-05T09:00:00Z"), doc("EP04", "f-gs", "2026-01-04T09:00:00Z")];
+    const groups = groupDocs({ docs: more, folders, sortBy: "manual", order: ["EP02", "roadmap", "EP01"], pinnedIds: [] });
+    expect(groups.folders[1]?.docs.map((d) => d.id)).toEqual(["EP03", "EP04", "EP02", "EP01"]);
+  });
+
   it("lifts pinned docs into Pinned in pin order, still counting them in their folder", () => {
     expect(shape(groupDocs({ docs, folders, sortBy: "created_at", pinnedIds: ["gone", "EP01", "roadmap"] }))).toEqual({
       pinned: ["EP01", "roadmap"],

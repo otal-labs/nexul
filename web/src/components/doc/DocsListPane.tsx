@@ -34,6 +34,8 @@ interface DocsListPaneProps {
   onSearch: (value: string) => void;
 }
 
+const NONE: string[] = [];
+
 // A search lists the folders with a match; the archived view lists the folders holding something, so empty ones don't pile up.
 const folderFilter = (query: string, showArchived: boolean) => {
   if (query !== "") return docMatches(query);
@@ -44,6 +46,7 @@ const folderFilter = (query: string, showArchived: boolean) => {
 // Lists only the docs the viewer can open, by folder; the server still names the others, with can_open false.
 export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: DocsListPaneProps) => {
   const sortBy = useDocSortStore((s) => s.sortBy);
+  const order = useDocSortStore((s) => s.order[project.id] ?? NONE);
   const showArchived = useDocArchiveStore((s) => s.showArchived);
   const { pinnedIds } = useDocPins();
   const newDoc = useNewDoc(project);
@@ -53,7 +56,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
   const searching = query !== "";
   // A folder someone made shows before any doc does; only a project with just its default folder reads as empty.
   const bare = openable.length === 0 && (folders?.length ?? 0) < 2;
-  const groups = folders && groupDocs({ docs: openable, folders, sortBy, pinnedIds, match: folderFilter(query, showArchived) });
+  const groups = folders && groupDocs({ docs: openable, folders, sortBy, order, pinnedIds, match: folderFilter(query, showArchived) });
   const token = projectToken(project);
   // Below 1024 the list is the whole page, so the docs a play holds lead it, wherever their folder is.
   const states = useDocRunStates(project.id, openable.map((doc) => doc.id));
@@ -121,7 +124,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
             </div>
           )}
           {groups && (!bare || searching || showArchived) && groups.folders.map((group) => (
-            <DocFolderSection key={group.folder.id} group={group} projectToken={token} selectedId={selectedId} forceOpen={searching} />
+            <DocFolderSection key={group.folder.id} group={group} projectToken={token} selectedId={selectedId} forceOpen={searching} sortable={sortBy === "manual" && !searching} />
           ))}
         </div>
       </DocDragContext>
