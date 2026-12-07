@@ -1,0 +1,95 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { WorkspaceOverview } from "@/components/home/WorkspaceOverview";
+import type { DocListItem } from "@/models/Doc";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { asReader, settle } from "@/test/viewer";
+
+const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
+
+const doc = (title: string, updated: string, overrides: Partial<DocListItem> = {}): DocListItem => ({
+  id: title, project_id: "p-1", folder_id: "", title, version: 1, archived: false, locked: false, can_open: true,
+  created_at: "2026-01-01T00:00:00Z", updated_at: updated, ...overrides,
+});
+
+const docs = [
+  doc("Oldest", "2026-01-01T00:00:00Z"),
+  doc("Runbook", "2026-01-09T00:00:00Z"),
+  doc("Archived", "2026-01-10T00:00:00Z", { archived: true }),
+  doc("Hidden", "2026-01-10T00:00:00Z", { can_open: false }),
+  doc("Spec", "2026-01-08T00:00:00Z"),
+  doc("Notes", "2026-01-07T00:00:00Z"),
+  doc("Brief", "2026-01-06T00:00:00Z"),
+  doc("Plan", "2026-01-05T00:00:00Z"),
+  doc("Roadmap", "2026-01-04T00:00:00Z"),
+];
+
+const serving = (list: DocListItem[] | Error) => (url: string) => {
+  if (url === "/api/projects") return [{ id: "p-1", name: "Web", prefix: "WEB" }];
+  if (url === "/api/docs" && list instanceof Error) throw list;
+  if (url === "/api/docs") return list;
+  return [];
+};
+
+const renderHome = (permissions: string[], list: DocListItem[] | Error = docs) => {
+  mocks.get.mockImplementation(asReader({ permissions }, serving(list)));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <WorkspaceOverview />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+const docsRequested = () => mocks.get.mock.calls.some(([url]) => url === "/api/docs");
+
+beforeEach(() => {
+  mocks.get.mockReset();
+  useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedProjectId: "p-1" });
+});
+
+describe("the workspace home's recently edited docs", () => {
+  it("says so when the docs fail to load", async () => {
+    renderHome(["docs:read"], new Error("boom"));
+    const section = await screen.findByRole("region", { name: "Recently edited docs" });
+
+    expect(await within(section).findByRole("alert")).toBeTruthy();
+  });
+
+  it("says in one sentence that there is nothing to open when every doc is archived or closed to the member", async () => {
+    renderHome(["docs:read"], [doc("Archived", "2026-01-10T00:00:00Z", { archived: true }), doc("Hidden", "2026-01-10T00:00:00Z", { can_open: false })]);
+    const section = await screen.findByRole("region", { name: "Recently edited docs" });
+
+    expect(await within(section).findByText("No docs to open in Web yet.")).toBeTruthy();
+  });
+
+  it("leaves the section out and never reads the docs for a member without docs read", async () => {
+    renderHome(["projects:read"]);
+    await settle();
+
+    expect(screen.queryByRole("region", { name: "Recently edited docs" })).toBeNull();
+    expect(docsRequested()).toBe(false);
+  });
+
+  it("lists the six newest live docs the member can open, newest edit first, and counts the rest", async () => {
+    renderHome(["docs:read"]);
+    const section = await screen.findByRole("region", { name: "Recently edited docs" });
+    await within(section).findByText("Runbook");
+
+    expect(within(section).getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Open docs",
+      expect.stringContaining("Runbook"),
+      expect.stringContaining("Spec"),
+      expect.stringContaining("Notes"),
+      expect.stringContaining("Brief"),
+      expect.stringContaining("Plan"),
+      expect.stringContaining("Roadmap"),
+      "1 more in docs",
+    ]);
+  });
+});
