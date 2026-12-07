@@ -18,6 +18,7 @@ export const NotificationKind = {
   MeetingInvited: "meeting.invited",
   MeetingCancelled: "meeting.cancelled",
   MeetingReminder: "meeting.reminder",
+  MeetingBooked: "meeting.booked",
   TicketDueSoon: "ticket.due_soon",
   SweepFinished: "auto_play.sweep_finished",
   TokenRejected: "secret_manager.token_rejected",

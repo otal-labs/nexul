@@ -20,6 +20,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.MeetingInvited]: "invited",
   [NotificationKind.MeetingCancelled]: "cancelled",
   [NotificationKind.MeetingReminder]: "starting soon",
+  [NotificationKind.MeetingBooked]: "booked",
   [NotificationKind.TicketDueSoon]: "due tomorrow",
   [NotificationKind.SweepFinished]: "sweep finished",
   [NotificationKind.TokenRejected]: "token rejected",

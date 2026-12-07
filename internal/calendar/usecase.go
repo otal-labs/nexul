@@ -47,6 +47,12 @@ type Config struct {
 	Gate     Gate
 	Channels Channels
 	Members  Members
+	People   People
+	Mailer   Mailer
+	// InstanceURL is the instance's public address, which booking links and invites name.
+	InstanceURL func(ctx context.Context) (string, error)
+	// BookingKey signs booking challenges and the cancel and reschedule links.
+	BookingKey []byte
 }
 
 // Service is the calendar use-case layer; every change goes out through the outbox.
@@ -55,12 +61,20 @@ type Service struct {
 	gate     Gate
 	channels Channels
 	members  Members
+	people   People
+	mailer   Mailer
+	guard    *guard
 	now      func() time.Time
+
+	instanceURL func(ctx context.Context) (string, error)
 }
 
 // NewService wires the calendar use-cases.
 func NewService(cfg Config) *Service {
-	return &Service{repo: cfg.Repo, gate: cfg.Gate, channels: cfg.Channels, members: cfg.Members, now: time.Now}
+	return &Service{
+		repo: cfg.Repo, gate: cfg.Gate, channels: cfg.Channels, members: cfg.Members, people: cfg.People, mailer: cfg.Mailer,
+		guard: newGuard(cfg.BookingKey), now: time.Now, instanceURL: cfg.InstanceURL,
+	}
 }
 
 func actorID(ctx context.Context) string {

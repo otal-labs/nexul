@@ -63,6 +63,7 @@ type MeetingEvent struct {
 	UserIDs []string `json:"user_ids"`
 	// InvitedIDs is who the change invited for the first time.
 	InvitedIDs []string `json:"invited_ids"`
+	BookedBy   string   `json:"booked_by,omitempty" jsonschema:"The visitor's name when they booked, moved or cancelled this call on a booking page."`
 }
 
 // ReplyEvent is the payload for meeting.replied.

@@ -382,6 +382,17 @@ developer the day before it's due. Only the people invited see a meeting.
 Agents plan meetings over MCP, and the phone app lists the next 30 days.
 ADR 0168.
 
+### Booking pages
+
+Each member can put a booking page online at `/book/<name>`, where people
+without an account book a call into their calendar. The member sets weekly
+hours in a timezone, call length, buffer and notice, and their meetings in
+every workspace are taken out. A booking becomes a meeting with the member's
+video link, both sides get an email with a calendar invite through the Email
+connector, and the visitor cancels or moves the call from their own link. A
+challenge the browser solves and rate limits keep scripts out. Agents read and
+change availability over MCP. ADR 0217.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

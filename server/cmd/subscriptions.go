@@ -246,6 +246,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 			return workspace.HandleMeetingInvited(ctx, svc.notifSvc, ev)
 		})
 	}
+	for _, topic := range []string{calendar.TopicMeetingCreated, calendar.TopicMeetingUpdated, calendar.TopicMeetingCancelled, calendar.TopicMeetingRestored} {
+		mustSubscribe(ctx, bus, "booking-mail", topic, "", svc.calendarSvc.HandleBookingMail)
+	}
 	mustSubscribe(ctx, bus, "notifications", calendar.TopicMeetingCancelled, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleMeetingCancelled(ctx, svc.notifSvc, ev)
 	})

@@ -11,6 +11,7 @@ import (
 // Repo stores meetings with their invitees; every write carries its events for the outbox.
 type Repo interface {
 	ReminderRepo
+	BookingRepo
 	// Get returns one meeting with its invitees, or ErrNotFound.
 	Get(ctx context.Context, id string) (*Meeting, error)
 	// ListVisible returns the meetings in a workspace userID organises or is invited to that may take place in the
@@ -40,4 +41,25 @@ type ReminderRepo interface {
 	DueTickets(ctx context.Context, fromDate, toDate string) ([]DueTicket, error)
 	// MarkTicketReminded records that the ticket's developer heard of dueOn, with the reminder's event.
 	MarkTicketReminded(ctx context.Context, ticketID, dueOn string, at time.Time, evts ...eventbus.OutboxEvent) error
+}
+
+// BookingRepo stores booking pages and the bookings made on them.
+type BookingRepo interface {
+	// BookingPage returns a member's page, or ErrNotFound.
+	BookingPage(ctx context.Context, userID string) (*BookingPage, error)
+	// BookingPageBySlug returns the page at an address, or ErrNotFound.
+	BookingPageBySlug(ctx context.Context, slug string) (*BookingPage, error)
+	// SaveBookingPage inserts or updates a page; ErrConflict when another page holds its slug.
+	SaveBookingPage(ctx context.Context, p *BookingPage) error
+	// Busy returns the meetings in any workspace userID organises or has not declined that may fall in the range,
+	// leaving out cancelled ones.
+	Busy(ctx context.Context, userID string, f RangeFilter) ([]*Meeting, error)
+	// Booking returns one booking, or ErrNotFound.
+	Booking(ctx context.Context, id string) (*Booking, error)
+	// BookingOfMeeting returns the booking that made a meeting, or ErrNotFound.
+	BookingOfMeeting(ctx context.Context, meetingID string) (*Booking, error)
+	// SaveBooking stores a new booking with the meeting it made, in one transaction.
+	SaveBooking(ctx context.Context, m *Meeting, b *Booking, evts ...eventbus.OutboxEvent) error
+	// CountBookingsSince counts a page's bookings made at or after since.
+	CountBookingsSince(ctx context.Context, userID string, since time.Time) (int, error)
 }

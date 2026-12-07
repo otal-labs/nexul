@@ -83,9 +83,9 @@ type meetingUpdateIn struct {
 	Reply            string   `json:"reply,omitempty" jsonschema:"Your own answer as an invitee, accepted or declined; it takes no other field in the same call."`
 }
 
-// MCPTools returns the calendar tools.
+// MCPTools returns the calendar tools: meetings and the caller's booking page.
 func MCPTools(s *Service) []mcptool.Tool {
-	return []mcptool.Tool{meetingListTool(s), meetingCreateTool(s), meetingUpdateTool(s)}
+	return []mcptool.Tool{meetingListTool(s), meetingCreateTool(s), meetingUpdateTool(s), bookingPageGetTool(s), bookingPageUpdateTool(s)}
 }
 
 func meetingListTool(s *Service) mcptool.Tool {
