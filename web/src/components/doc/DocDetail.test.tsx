@@ -96,6 +96,16 @@ const renderDetail = async (socket: FakeSocket, shown: Doc = doc, permissions: s
   return result;
 };
 
+const initFrame = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] });
+
+// The editor mounts once the room's replay lands; before it the body shows read-only.
+const renderSynced = async (socket: FakeSocket = new FakeSocket(), shown: Doc = doc, permissions: string[] = writer, path = "/") => {
+  const result = await renderDetail(socket, shown, permissions, path);
+  socket.onopen?.({});
+  act(() => socket.dispatch(initFrame));
+  return result;
+};
+
 beforeEach(() => {
   useSessionStore.setState({ token: "token-1", isLoggedIn: true });
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -119,8 +129,7 @@ beforeEach(() => {
 
 describe("DocDetail", () => {
   it("is live by default: no edit toggle, the page is the editor", async () => {
-    const socket = new FakeSocket();
-    await renderDetail(socket);
+    await renderSynced();
 
     expect(screen.getByTestId("doc-title-input")).toHaveValue("Storage Spine");
     expect(await screen.findByLabelText("Body")).toBeInTheDocument();
@@ -403,7 +412,7 @@ describe("DocDetail", () => {
   });
 
   it("hides the Doc | Questions switch on a doc with no clarification for someone who can't start one", async () => {
-    await renderDetail(new FakeSocket());
+    await renderSynced();
 
     expect(await screen.findByLabelText("Body")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Doc views" })).not.toBeInTheDocument();
@@ -424,7 +433,7 @@ describe("DocDetail", () => {
     vi.mocked(api.get).mockImplementation(async (url: string) =>
       url === "/api/docs/doc-1/clarification" ? { data: clarification } : defaultGet!(url),
     );
-    await renderDetail(new FakeSocket());
+    await renderSynced();
 
     expect(await screen.findByRole("radio", { name: "Questions, 1 waiting" })).toBeChecked();
     expect(await screen.findByText("Who books the van?")).toBeInTheDocument();
@@ -465,7 +474,7 @@ describe("DocDetail", () => {
   it("opens the Tickets view the URL names, one link per ticket under the done count, and keeps the next pick in the URL", async () => {
     const user = userEvent.setup();
     withTickets();
-    await renderDetail(new FakeSocket(), doc, writer, "/?view=tickets");
+    await renderSynced(new FakeSocket(), doc, writer, "/?view=tickets");
 
     expect(await screen.findByRole("radio", { name: "Tickets, 2" })).toBeChecked();
     const view = screen.getByRole("region", { name: "Tickets" });

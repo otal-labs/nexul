@@ -28,6 +28,8 @@ export interface CollabProviderOptions {
   onRemoteTitle?: (title: string) => void;
   /** The server picked this client to load the doc's body into the empty room. */
   onSeed?: () => void;
+  /** The room's replay has landed, so the doc now holds the shared body. */
+  onSynced?: () => void;
   /** A server-side write replaced the room's state; this provider's state is stale and it should be replaced. */
   onReset?: () => void;
 }
@@ -208,6 +210,7 @@ export class RelayCollabProvider {
     for (const payload of stored) this.applyRemote(payload);
     for (const p of init.presence) applyAwarenessUpdate(this.awareness, fromBase64(p.payload), REMOTE);
     if (rejoin || this._dirty) this.resync(stored);
+    this.options.onSynced?.();
   }
 
   // Sends what this doc holds and the server lacks: edits made offline, or sent into a socket that had already died.
