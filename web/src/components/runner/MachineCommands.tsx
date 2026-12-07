@@ -1,6 +1,6 @@
 import { Suspense, useState } from "react";
 
-import { SquareTerminalIcon, TriangleAlert } from "lucide-react";
+import { SquareTerminalIcon } from "lucide-react";
 
 import { machineAnswer } from "@nexul/client-core/actionState";
 
@@ -8,7 +8,9 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { CommandRow } from "@/components/pairing/CommandRow";
 import { ComputerCommandRow } from "@/components/settings/ComputerCommandRow";
 import { ComputerCommandDialog } from "@/components/settings/ComputerCommandDialog";
 import { LazyTerminalDialog } from "@/components/terminal/LazyTerminal";
@@ -62,17 +64,13 @@ export const MachineCommands = ({ machine }: MachineCommandsProps) => {
         <span className="text-foreground">Run commands from Nexul</span>
       </label>
       <p className="text-xs text-muted-foreground">
-        A runner takes them only once it was installed with <span className="font-mono">--allow-shell</span>, or{" "}
-        <span className="font-mono">nexul shell on &lt;runner&gt;</span> ran on the machine. Every command is recorded.
+        A runner takes them only once its own switch is on too, at install or later on the machine. Every command is recorded.
       </p>
       {on && runnerOff && (
-        <p className="flex items-start gap-2 rounded-md border border-input px-3 py-2.5 text-xs text-muted-foreground">
-          <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
-          <span className="text-pretty">
-            <span className="font-medium text-foreground">Commands are off on {runnerName} itself.</span> Run{" "}
-            <code className="font-mono text-foreground">sudo nexul shell on {runnerName}</code> on the machine to turn them on.
-          </span>
-        </p>
+        <InlineNotice tone="warning" title={`Commands are off on ${runnerName} itself.`}>
+          <p>Run this on the machine to turn them on:</p>
+          <CommandRow lines={[`sudo nexul shell on ${runnerName}`]} ariaLabel="Command that turns commands on" copyLabel="command" quiet className="mt-2" />
+        </InlineNotice>
       )}
       {on && (runners.length > 1 || (runners.length === 1 && !runnerOff)) && (
         <div className="flex items-center gap-2">
