@@ -334,6 +334,32 @@ func TestComputerPair_WithCheckout_PicksOneRepositorysAndComputerListShowsEach(t
 	assert.Empty(t, f.exch.pairedURL, "picking a checkout pairs nothing")
 }
 
+func TestComputerList_WithProjectID_SaysWhereEachSetOfNeedsWouldLand(t *testing.T) {
+	t.Parallel()
+	f := newPlacementFixture(t)
+	f.add(t, "laptop", nil)
+	f.add(t, "desk", func(c *Computer) { c.Labels = []string{"gpu"} })
+	ctx := actorCtx(t, "u1")
+
+	_, err := callTool(t, ctx, f.svc, "computer_list", `{"project_id": "proj-1", "needs": [["bad need"]]}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	out, err := callTool(t, ctx, f.svc, "computer_list", `{"project_id": "proj-1", "needs": [[], ["gpu"], ["windows-vm"]]}`)
+	require.NoError(t, err)
+	answers := out.(map[string]any)["answers"].([]PlacementAnswer)
+	require.Len(t, answers, 3)
+	assert.Equal(t, []any{"laptop", []PassOver{}}, []any{answers[0].ComputerID, answers[0].PassedOver}, "no needs: the first computer")
+	assert.Equal(t, "desk", answers[1].ComputerID)
+	assert.Equal(t, []PassOver{{ComputerID: "laptop", Name: "laptop", Why: PassOverMissingNeed, Text: "laptop doesn't have gpu"}}, answers[1].PassedOver)
+	assert.Equal(t, []any{"", string(ReasonNoComputerReady), 2}, []any{answers[2].ComputerID, answers[2].Reason, len(answers[2].PassedOver)},
+		"a need nobody has names every computer passed over")
+
+	out, err = callTool(t, ctx, f.svc, "computer_list", `{"project_id": "proj-1"}`)
+	require.NoError(t, err)
+	assert.Equal(t, "laptop", out.(map[string]any)["answers"].([]PlacementAnswer)[0].ComputerID, "omitted needs ask once for a play needing none")
+	assert.Empty(t, f.exch.pairedURL, "asking touches no computer")
+}
+
 func TestComputerList_ShowsSetupAndTokenMetadata(t *testing.T) {
 	t.Parallel()
 	svc, _ := newTunnelService(newFakeRepo(), &fakeExchanger{}, &fakeTunnels{})
