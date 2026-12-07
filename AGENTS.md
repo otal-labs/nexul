@@ -19,8 +19,11 @@ contradicts an ADR, say so instead of quietly overriding it.
 - Test error paths first. Coverage (80%) is a floor, not a goal.
 - Comments say only a why, in one line. Knowledge that needs more is an ADR.
 - React: no `useState`/`useEffect` where derived values or the query layer do the job.
-- Web is built at 768px first and checked at 768, 1024 and 1440px; phones are the native app.
-  `website/` is mobile-first. Design tokens only, no one-off colours.
+- Web is built at 768px first and checked at 768, 1024 and 1440px with a mouse, plus once at 768
+  in a touch context (Playwright `hasTouch: true, isMobile: true`, asserting
+  `matchMedia('(pointer: coarse)').matches`) and once in light mode. Phones are the native app. A
+  UI PR's body ends with `Checked at: <widths> · <themes> · <mouse/touch>`, and one without a touch
+  and a light entry is not done. `website/` is mobile-first. Design tokens only, no one-off colours.
 - Before calling a feature done, check which surfaces it reaches: HTTP route, MCP tool, events
   (`make event-schemas`), live push (`make live-topics`), web and phone (`client-core/` for shared
   code), search, permissions, the way back out (archive/restore), and the user guide page under
