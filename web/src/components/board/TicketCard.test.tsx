@@ -256,7 +256,8 @@ describe("TicketCard", () => {
     });
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
     expect(await screen.findByLabelText("Working in the background")).toBeInTheDocument();
-    expect(screen.getByText("Waiting")).toHaveTextContent("Waiting 1m");
+    expect(screen.getByText("1m")).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting/)).not.toBeInTheDocument();
 
     act(() => useAgentStreamStore.getState().setStream("c-1", { messageId: "", text: "", streaming: true, ticketId: "t-1" }));
     expect(screen.getByLabelText("Agent working")).toBeInTheDocument();

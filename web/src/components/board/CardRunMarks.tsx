@@ -55,9 +55,11 @@ export const CardRunMarks = ({ ticketId }: { ticketId: string }) => {
           <LoaderCircle className="size-3 shrink-0 animate-spin motion-reduce:animate-none text-muted-foreground" role="img" aria-label="Working in the background">
             <title>Working in the background in T3 Code</title>
           </LoaderCircle>
-          <span className="-ml-0.5 whitespace-nowrap" aria-hidden>
-            Waiting{backgroundSince !== undefined && <> <RunTimer startedAt={backgroundSince} /></>}
-          </span>
+          {backgroundSince !== undefined && (
+            <span className="-ml-0.5">
+              <RunTimer startedAt={backgroundSince} />
+            </span>
+          )}
         </>
       )}
     </>
