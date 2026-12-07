@@ -51,6 +51,8 @@ export interface CollabSession {
   user: CollabUser;
   /** The server picked this session to load the doc's body into its empty room. */
   seed: boolean;
+  /** The room's replay has landed; before it the doc is empty, so an editor on it would look like a lost body. */
+  synced: boolean;
   connected: boolean;
   participants: CollabParticipant[];
   applyError: boolean;
@@ -106,6 +108,7 @@ export const useCollabSession = (
   const queryClient = useQueryClient();
   const viewing = useIsViewingAs();
   const [seededDoc, setSeededDoc] = useState<Y.Doc | null>(null);
+  const [syncedDoc, setSyncedDoc] = useState<Y.Doc | null>(null);
   const [connected, setConnected] = useState(false);
   const [applyError, setApplyError] = useState(false);
   const [participants, setParticipants] = useState<CollabParticipant[]>([]);
@@ -134,6 +137,7 @@ export const useCollabSession = (
       getState: () => getStateRef.current?.() ?? null,
       onRemoteTitle: (title) => remoteTitleRef.current?.(title),
       onSeed: () => setSeededDoc(doc),
+      onSynced: () => setSyncedDoc(doc),
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
       onReset: () => {
         const key = reloadKey();
@@ -193,6 +197,7 @@ export const useCollabSession = (
     provider: session.provider,
     user: session.user,
     seed: seededDoc === session.doc,
+    synced: syncedDoc === session.doc,
     connected,
     participants,
     applyError,

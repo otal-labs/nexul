@@ -36,9 +36,16 @@ const note: Message = {
 
 const sockets: string[] = [];
 
+// Answers each join with an empty room's replay, since the editor mounts only once it lands.
 class FakeWebSocket {
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
   constructor(url: string) {
     sockets.push(url);
+    setTimeout(() => {
+      this.onopen?.();
+      this.onmessage?.({ data: JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }) });
+    }, 0);
   }
   send() {}
   close() {}

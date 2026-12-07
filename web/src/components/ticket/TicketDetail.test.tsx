@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,6 +133,9 @@ describe("TicketDetail", () => {
   it("edits a writer's ticket live in its own room, with no Save button", async () => {
     const { urls, socket } = await renderDetail(ticket, { permissions: writer });
     socket.onopen?.({});
+    await act(async () => {
+      socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }));
+    });
     expect(urls[0]).toContain("/ws/collab/tickets/t-1?mode=edit");
     expect(screen.getByRole("textbox", { name: "Ticket title" })).toHaveValue("Write migrations");
     // The e2e suite finds tickets by heading name, so the <h1> takes its name from the input's value.
@@ -140,6 +143,21 @@ describe("TicketDetail", () => {
     expect(await screen.findByLabelText("Ticket description")).toBeInTheDocument();
     expect(await screen.findByText("live")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /save/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the saved body read-only until the room's replay lands, so nothing typed merges over it", async () => {
+    const { socket } = await renderDetail(ticket, { permissions: writer });
+    socket.onopen?.({});
+    expect(await screen.findByText("Add the migration runner.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ticket description")).not.toBeInTheDocument();
+
+    await act(async () => {
+      socket.dispatch(JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }));
+      socket.dispatch(JSON.stringify({ type: "seed" }));
+    });
+    const editor = await screen.findByLabelText("Ticket description");
+    expect(editor).toHaveAttribute("contenteditable", "true");
+    await waitFor(() => expect(editor).toHaveTextContent("Add the migration runner."));
   });
 
   it("Enter commits the rename as one line, carrying the typed title", async () => {
