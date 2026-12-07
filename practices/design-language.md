@@ -47,7 +47,7 @@ and the site's build in the contributing page `website.md`.
   - [Site chrome](#site-chrome)
   - [Docs pages](#docs-pages)
   - [Home page](#home-page)
-  - [Roadmap and changelog](#roadmap-and-changelog)
+  - [Changelog](#changelog)
   - [Site motion](#site-motion)
 - [Phone app](#phone-app)
   - [What the phone adapts](#what-the-phone-adapts)
@@ -369,7 +369,7 @@ site in `website/src/styles/tokens.css`; the phone in `native/src/lib/motion.ts`
 ### Icons over words
 
 A well-known destination or tool is an icon: GitHub, theme, search, menu. The
-product's own places (Docs, Board, Roadmap, Changelog) stay words, because no
+product's own places (Docs, Board, Changelog) stay words, because no
 icon says what they are. An icon-only control carries an `aria-label` and a
 tooltip of the same words. In a list of words, such as a menu, an icon gets
 its word beside it: an icon alone would be the one row nobody can read, and a
@@ -2676,7 +2676,7 @@ shared glide only for being a second vocabulary for the same act.
 
 ## Public site
 
-The public site in `website/`: the home page, the roadmap and changelog, the
+The public site in `website/`: the home page, the changelog, the
 docs pages and the 404. It is built mobile first at 320, 375 and 414px and
 verified at 320, 375, 414 and 768px, the docs pages at 1024 and 1440px too,
 in both schemes.
@@ -2702,6 +2702,8 @@ each for a reason recorded below:
 - Code blocks are a console in both modes.
 - Each docs page is a full page load, so the docs sidebar's active row stays
   still.
+- The home page and the footer have night bands that stay dark in both
+  schemes, and the home page alone runs scroll motion (Home page, Site motion).
 
 ### Site tokens and type
 
@@ -2719,18 +2721,18 @@ sets `.light` or `.dark` on `<html>`, which a head script restores before
 first paint. Selection is `brand` at 32%, as in the app. The ember holds the
 app's roles here too: the primary action (the home page's copy button, the
 404's Open the docs), the active nav marker (header and docs sidebar),
-selection, and the link underline. Pages add no tokens of their own.
+selection, and the link underline. Pages add no tokens of their own: the
+home page's `--night-*` set (its night bands, the hero's field, the glass ring)
+lives in `tokens.css` with the rest. A night band sets `color-scheme: dark`, so
+the shared tokens inside it resolve to their dark values in either scheme.
 
-Fraunces. Docs titles, the 404 and the landing headlines use `.type-display`
-(the app's settings).
+Fraunces. Docs titles, the changelog and the 404 use `.type-display` (the
+app's settings). The home page sets its headlines in Inter (Home page).
 
 - A docs title is 28px on a phone and 32px from 768px. Rejected: 28px
   everywhere (small against the 18px lede under it) and 40px (a showcase size
   on a page people read in sequence).
-- The home page's headline is 40px at 320, 44 from 414, 56 from 768, 68 from
-  1024 and 76 from 1280; its section titles are Fraunces at 30, 36 and 40px,
-  the closing install title 48px from 1024 and 52 from 1280.
-- A roadmap or changelog hero headline is 36px rising to 56px from 1100px.
+- A changelog hero headline is 36px rising to 56px from 1100px.
 - The 404's "Page not found" is 32px, 40px from 768px.
 
 The face ships as one file, `fraunces-display-latin.woff2`: the Latin build
@@ -2753,8 +2755,8 @@ type rule already forbids.
 
 ### Site chrome
 
-Header. One header on every page: the wordmark, then from 768px Docs, Roadmap
-and Changelog as words, docs search (an icon below 1024px, the field from
+Header. One header on every page: the wordmark, then from 768px Docs and
+Changelog as words, docs search (an icon below 1024px, the field from
 there), GitHub as an icon button and the theme toggle. No button in `brand`:
 the home page's install block is the call to action, and a header button
 repeated it on pages where nobody was about to install. The current page is
@@ -2762,7 +2764,12 @@ ink with a 2px `brand` edge along the header's foot. Rejected: the section
 nav's `bg-accent` block (read as a button) and ink text alone (the current
 page barely differed from the rest). The header is the canvas colour with a
 hairline foot, not frosted: text scrolls under it all the time, and nothing
-may move behind a blur.
+may move behind a blur. The home page is the one exception: its header
+floats 12px (20px from 768) below the top as a dark glass pill, the same in
+both schemes, with the night ring and an Install link beside the icons that
+jumps to the closing install; every control in it takes the pill's 44px to
+hit. Its hero fills the first screen, so there is no canvas for a bar to sit
+on, and the pill keeps the bands below readable as they pass under it.
 
 Header icons, per [Icons over words](#icons-over-words). GitHub, theme,
 search and menu are each a 44px ghost icon button, muted until hovered, with
@@ -2778,10 +2785,10 @@ Phone menu. Below 768px every page shows the wordmark, search on docs pages,
 the theme toggle and a menu button. The menu is one sheet everywhere: a solid
 `popover` sheet, 8px from the right edge at 12px, up to 320px wide (a fixed
 box's percentage, so a classic scrollbar never sits over it), over the dialog
-scrim. On the landing pages it is a `<dialog>` holding Docs, Roadmap,
+scrim. On the landing pages it is a `<dialog>` holding Docs,
 Changelog and GitHub, as tall as its links; on docs pages it is the sidebar
 drawer, one scroller holding the page tree and then, after a hairline,
-Roadmap, Changelog and GitHub. Its close mark sits on the first row and stays
+Changelog and GitHub. Its close mark sits on the first row and stays
 there as the tree scrolls, over a fade that shows once the tree has moved; the
 list fades into the sheet's foot over 40px while there is more below, and the
 hairline over the links is inset the same on both sides. Docs is left out
@@ -2934,109 +2941,77 @@ grouped under a page row (fewer hits fit) and one-line rows without an excerpt
 ### Home page
 
 The home page (`website/src/pages/index.astro`, `website/src/styles/home.css`)
-reads the site's tokens and adds none.
+was rebuilt on 2026-12-07 from one finished landing page adopted whole (its
+type, colour, lines, texture, layout and motion together), made Nexul's own
+with its words, its screenshots and one signature piece. The values below are
+the build's.
 
-Showing the product.
-- Real 2x screenshots of the seeded example workspace (Northwind), one per
-  scheme, served by `ProductShot.astro` through Astro's image pipeline as AVIF
-  and WebP with width and height set; the page's `.light` or `.dark` class
-  picks the scheme, so the header toggle swaps them.
-- Every shot follows one feature, passkey sign-in, in the Accounts project:
-  the hero is its board, and the four steps are its spec, ticket ACC-3, the
-  accounts-api 1.4.0 deploy and the deploy bot's card in #engineering with
-  the team's replies, each cropped to 640x480 so they show close to 1:1 on a
-  desktop. A sign-in feature needs no explaining, and its spec has the edge
-  cases (a lost device, rate limits, the email code fallback) that make the
-  tickets read like real work. Rejected: unrelated records from the busiest
-  project (a runbook, a retry bug, an older deploy, a failed health check),
-  which showed each screen but no thread between them. Passkeys won over
-  sign-in with an email code alone: here the code is the passkey flow's
-  fallback, so one feature carries both.
-- People show their seeded avatar fill. The seeded logins carry an underscore and
-  a two-letter suffix (`bob_nw`), which no GitHub account can have, so the
-  app's `github.com/<login>.png` fallback finds nothing and no real face
-  ships.
-- The hero shot sits on a field panel (`surface-2` with the light field's
-  three glows, the panel ring) and bleeds off its right and bottom edges, the
-  screenshot's top-left corner rounded at 8px. Below 768px it switches to a
-  480x600 crop of the board's top-left so cards stay legible.
-- Weight: the hero is about 16KB on a phone and 36KB on a 1x desktop; the four
-  lazy step shots add about 115KB (AVIF) on a 1x desktop, where their 768px
-  rows pick the 960w file (65KB at 640w in the old 560px grid), and the same
-  on a 2x phone.
-- Rejected: a muted loop of the app (board, palette, ticket; 85KB at 1x and
-  soft on a retina screen, about three times that at 2x, unreadable at 375px,
-  motion beside the headline, and the reduced-motion still is the same
-  screenshot anyway) and the old three-pane illustration re-skinned in the
-  tokens (no bytes and crisp, but it drew a layout the app does not have, and
-  at 375px it stacked into a 1300px column). Frames rejected: the shot bare on
-  the page (in dark mode its canvas met the page's and the frame vanished)
-  and inset on all four sides (smallest text, and read as a panel inside a
-  panel).
+System.
+- Type: Inter at 400 for every headline, tracking -0.03 to -0.04em; the hero
+  headline 36px at 320 rising to 88px at 1440 (`clamp(46px, 6.05vw, 88px)`
+  from 1024), its two lines clipped to gradients from white to `night-tint-deep`.
+  Fraunces left the home page: beside the strand field its soft serif read as a
+  second voice. A bolder face was not added; Inter 400 at display sizes is the
+  installed face closest to the system adopted.
+- Colour: night bands (`--night`, `--night-raised`) with blue glows, paper
+  bands (`--paper`) that follow the theme, the footer `--night-blue-bright`.
+  The ember keeps the primary action only (the copy button) and the warm
+  cloud at the loom's core.
+- Lines: controls on night bands are glass pills, a dark fill under a 1px
+  gradient ring (`--night-ring`); cards are 22px; dividers 1px `--night-line`.
 
-Accent. The ember is the copy button, the one primary action on the page;
-the platform switcher is the app's xs segmented control (well and raised
-thumb, 32px tall, a 44px hit area), links are ink with the prose links'
-`brand` underline (4px below, 2px on hover) and no arrow glued to the label,
-and status keeps its hues (the connection and beta dots).
+Sections, in order.
+- The hero, full screen: the loom behind; the headline top right (top left
+  below 1024); the lede and the install block bottom left, the block in the
+  glass pill style; three facts bottom right, 1 port, 0 SSH keys and 3
+  platforms, each a number over its line. Below 768px the scene's box rises
+  30% so the core sits between the headline and the copy, and a scrim from
+  44% down keeps the copy above 4.5:1.
+- Two rows of MCP tool names drifting in opposite directions, mono, on paper.
+  Each name is a registered tool (`src/lib/home-tools.ts`, tested).
+- The statement, centred at up to 884px, its words lighting as it crosses the
+  screen, with the Nexul mark set in a blue disc mid-sentence; then the board
+  as one wide 22px card.
+- The story: "One feature, from spec to rollout", the passkey feature's four
+  screens as 732px cards on a night band, each captioned under it with its
+  index, title, line and a ghost pill to its guide page.
+- Agents: the example transcript as a glass panel at the centre of a night
+  band, "Agents work in it / as you." on the top left and "with your
+  permissions, / nothing more." on the bottom right, the note and its link
+  under them.
+- Your servers, on paper: the title and an ink pill to the install guide, then
+  four cards at 2.05 : 1 : 1 : 1 from 1024 (the instance and its two runners on
+  a night card, then One port, No SSH keys and AGPL core), then the guide's six
+  areas as ruled links on three columns.
+- The close: the install block again under "One command / on your server." on
+  a night band that brightens into the footer's blue.
 
-Composition. No eyebrow over any heading: each section's title says what it
-is. The sections, in order:
-- The hero: from 1100px the headline holds seven of twelve columns and the
-  lede with the install block holds the other five, top-aligned with it, so
-  the board shot starts about 400px down at 1440x900 instead of 650px;
-  below 1100px they stack.
-- The four steps of the one feature, a ruled row each: from 1024px the copy
-  on four columns and its shot on eight (768px wide at 1440, against 560px in
-  a two-by-two grid, where the doc and log text read at 0.9x), numbered by
-  the list in the mono face beside the title.
-- The agents band (`surface-2`), the example transcript leading on seven
-  columns from 1024px and its copy on five.
-- Your servers: the title split over its copy, then the instance and its two
-  runners drawn across the page from 768px (instance, connector, the two
-  machines stacked), then the guide's six areas as full-width ruled rows,
-  name on four columns and line on seven.
-- The close: the install block again beside its title, on the canvas with
-  the light field's warm and cool glows at its corners and a hairline above.
-Rejected: the steps as a two-by-two grid of small shots, the infrastructure
-drawing squeezed into a half column at every width, and the closing install
-as a second `surface-2` band (it repeated the agents band's paper).
+The hero moment, the loom (`src/lib/loom.ts`). 34 bundles of five strands
+curve clockwise into a white-hot core over a drifting blue field with fine
+grain and 900 stars; each strand is drawn three times (a 13px halo, a 3.7px
+core, a 1.9px filament) and added, so a hairline reads as lit from inside.
+Plain WebGL, no 3D library, at most 1.5x device pixels. The signature: six
+labels of real records from the example workspace (the Passkey sign-in doc,
+ACC-3, accounts-api 1.4.0, #engineering, ticket_list, stack_deploy; three on a
+phone) ride strands inward and dissolve into the core, fading at the screen's
+edges. The scene pauses off screen and in a hidden tab, is not started under
+reduced motion, and its still (the scene's own frame) is the hero's background
+until it draws and in its place without WebGL. Rejected: a literal model of
+the product (a computer or a server rack drawn from primitives read as a toy)
+and a screenshot as the hero (the board is right below, at full width).
 
-Hero install block. It sits under the lede, left-aligned with it, at most
-480px wide, so the curl command fits on one line from 768px and the block
-reads as part of the copy. Rejected: the install block alone in a second
-column to the right of the lede (from 1024px it started 240px below the
-headline's top, the eye went from the lede into empty space, and the block
-floated away from the text it belongs to); the lede moving into that column
-with it fixes this, as the eye goes headline, lede, command.
+Showing the product. The screenshots keep their rules: 2x shots of the seeded
+Northwind workspace, one per scheme, picked by the page's theme class; every
+shot follows passkey sign-in in the Accounts project; seeded people show their
+avatar fills.
 
-Install command. One line always, the copy button inline. The command is mono
-12px under 414px, 12.5px to 768 and 13px above; when it is wider than its box
-it scrolls sideways with no scrollbar and its cut edge fades over 32px until
-the end is reached. Rejected: shrinking it to fit (about 8px at 320, below
-reading size) and wrapping it (breaks the one line people select and paste).
-
-### Roadmap and changelog
+### Changelog
 
 `website/src/styles/pages.css` holds the rules.
 
 Page hero. A microheader eyebrow, the headline in Fraunces, a muted lede whose
 links take the prose-link role (`--color-fd-primary`). The hero matches the
 width of the content under it, so both start on one edge.
-
-Roadmap.
-- Grouped by status, In progress, then Planned, then Shipped, each newest
-  first, under an Inter heading with its status dot and a mono count; a row of
-  the same three as jump links sits under the lede. Rejected: one interleaved
-  list (nothing said what was next).
-- Items are hairline rows: the name in 16px Inter medium (a feature name is
-  not technical data, so not mono), the summary muted under it at 62ch.
-  Shipped runs in two columns from 1024px, about 1700px shorter at 1440.
-  Rejected: one column at every width (5900px tall at 1440) and cards for In
-  progress and Planned (a box per item where rows already separate, and two
-  vocabularies on one page).
-- Status: `warning` dot for in progress, `success` for shipped, a hollow muted
-  ring for planned, the deploy steps' pending mark. No accent anywhere on it.
 
 Changelog.
 - One row per release: a leading chevron, the version in 15px mono, the date
@@ -3092,24 +3067,25 @@ Shared layer: the header, menu, docs and 404.
   first frame, not from the slide.
 
 Home page.
-- Hero arrival: the text never moves; the board shot waits until it has
-  decoded, then rises 12px and fades in over 400ms `--ease-out`, once per
-  session (a 150ms fade under reduced motion). Rejected: the page entrance
-  on the text (headline blank for the first 30 to 90ms, so reading waited),
-  no motion (the image popped in whenever it finished decoding, sometimes
-  after the text had been read) and a clip-path wipe (a curtain with no
-  origin, finished within 100ms on the ease-out so it read as a flash). It
-  cost about 0.1s of lab LCP on a throttled phone.
-- Platform switch: the app's sliding highlight for the thumb (200ms
-  `--ease-spring`) and its tab swap for the command (6px from the picked
-  tab's side, 160ms `--ease-out`); a key switch moves at once.
-- Copy: the app's icon swap (the copy icon shrinks to 0.6 and blurs out over
-  150ms as the check pops on `--ease-spring-pop`), held 1.4s, announced as
-  Copied; instant from a key, a 150ms fade under reduced motion.
-- No scroll-triggered reveals, no parallax: the step shots are lazy images
-  that simply appear.
+- The hero: its headline lines wipe up out of their masks over 1.15s
+  (`cubic-bezier(.16, .86, .28, 1)`, 110ms apart) as the page paints, by CSS,
+  so they never wait on script; the lede and facts fade up 26px over 0.8s
+  after them. The loom grows in from 30% over 1.25s and then keeps one slow
+  turn and sway. As the page scrolls the hero draws in to a card, its sides
+  inset up to 30px and its foot rounded at 44px, on a scroll timeline.
+- Below the hero, each heading line wipes up once as it enters, each block
+  fades up 26px (cards from a 14px blur), the statement's words go from grey
+  and blurred to ink as it crosses the screen, the story cards rise from a 17°
+  tilt on a view timeline, and the tool rows drift at one row width per 70s.
+  Text never moves after it has landed, and nothing moves on hover but the
+  controls.
+- Reduced motion: no scene (the still stays), every reveal at its end state,
+  the marquee still, the card shrink off.
+- Platform switch and copy keep the app's clocks: the sliding highlight
+  (200ms `--ease-spring`), the command's 6px tab swap (160ms `--ease-out`),
+  the copy icon swap held 1.4s and announced as Copied; a key acts at once.
 
-Roadmap and changelog.
+Changelog.
 - A release opening: the disclosure (the box snaps open, the content fades in
   as it settles 4px over 200ms `--ease-out`; closing, it fades out in 120ms and
   the box shuts after), built on `::details-content` with `content-visibility`
@@ -3121,15 +3097,11 @@ Roadmap and changelog.
   times the layout time, growing with the page; the app's rule is that a box
   changing size snaps). A grid-rows height animation was not built: it costs
   the same layout per frame.
-- A jump to a roadmap group or a release lands at once and its heading row
+- A jump to a release lands at once and its heading row
   takes a wash, `foreground` at 9% fading out over 900ms `--ease-out`.
   Rejected: native smooth scrolling (about 800ms to travel 1850px at 375px,
   its curve out of our hands, and it delays reading on every keyboard jump)
   and smooth scrolling plus the wash (slower still).
-- Status markers stay still. Rejected: the `status-pulse` loop on the in
-  progress dots (it says live, and a roadmap is not live; ambient motion on a
-  reading page) and a one-time ring on load (decoration with nothing behind
-  it).
 - Reduced motion: the release content fades in 150ms with no travel, and the
   wash shortens to 400ms.
 

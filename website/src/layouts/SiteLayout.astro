@@ -10,9 +10,11 @@ interface Props {
 	title: string;
 	description: string;
 	ogDescription?: string;
+	// The home page floats the header over its hero as a glass pill (site-header.css).
+	page?: 'home';
 }
 
-const { title, description, ogDescription = description } = Astro.props;
+const { title, description, ogDescription = description, page } = Astro.props;
 ---
 
 <!doctype html>
@@ -23,16 +25,22 @@ const { title, description, ogDescription = description } = Astro.props;
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<SiteHead title={title} description={description} shareDescription={ogDescription} type="website" />
 	</head>
-	<body>
+	<body data-page={page}>
 		<a class="skip-link" href="#main">Skip to content</a>
-		<SiteHeader pathname={Astro.url.pathname} />
+		<SiteHeader pathname={Astro.url.pathname} cta={page === 'home' ? { href: '#install', text: 'Install' } : undefined} />
 
 		<main id="main">
 			<slot />
 		</main>
 
 		<footer class="site-footer">
-			<div class="wrap"><div class="footer-top"><a class="wordmark" href="/" aria-label="Nexul home"><NexulIcon /> Nexul</a><p>One loop from docs to deploy.</p><nav aria-label="Footer navigation"><a href="/docs/">Documentation</a><a href="/roadmap/">Roadmap</a><a href="/changelog/">Changelog</a><a href={github}>GitHub <span aria-hidden="true">↗</span></a><a href="/docs/contributing/licensing/">License</a></nav></div><div class="footer-bottom"><span>Your work. Your servers.</span><p>AGPL-3.0 core. Commercial features live in <code>ee/</code>. <a href="/docs/contributing/licensing/">How licensing works <span aria-hidden="true">↗</span></a></p></div></div>
-		</footer>
+				<div class="footer-grid">
+					<div class="footer-brand"><a class="wordmark" href="/" aria-label="Nexul home"><NexulIcon /> Nexul</a><p>One loop from docs to deploy.</p></div>
+					<nav aria-label="Product"><h2>Product</h2><ul><li><a href="/docs/">Documentation</a></li><li><a href="/docs/guide/install/">Install guide</a></li><li><a href="/changelog/">Changelog</a></li></ul></nav>
+					<nav aria-label="Project"><h2>Project</h2><ul><li><a href={github}>GitHub <span aria-hidden="true">↗</span></a></li><li><a href="/docs/contributing/">Contributing</a></li><li><a href="/docs/contributing/licensing/">License</a></li></ul></nav>
+					<div class="footer-license"><h2>Licensing</h2><p>AGPL-3.0 core. Commercial features live in <code>ee/</code>.</p><a href="/docs/contributing/licensing/">How licensing works <span aria-hidden="true">↗</span></a></div>
+				</div>
+				<p class="footer-bottom">Your work. Your servers.</p>
+			</footer>
 	</body>
 </html>

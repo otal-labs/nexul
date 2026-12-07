@@ -3,9 +3,12 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import InstallSwitcher from '../components/InstallSwitcher.astro';
 import ProductShot from '../components/ProductShot.astro';
 import { NexulIcon } from '../components/NexulIcon';
+import heroStill from '../assets/home/hero-still.webp';
+import heroStillNarrow from '../assets/home/hero-still-narrow.webp';
+import { homeTools as tools } from '../lib/home-tools';
 import '../styles/home.css';
 
-const stepShot = { widths: [400, 640, 960, 1280], sizes: '(min-width: 1264px) 768px, (min-width: 1024px) calc(66vw - 64px), calc(100vw - 40px)' };
+const storyShot = { widths: [480, 640, 960, 1280], sizes: '(min-width: 800px) 732px, calc(100vw - 32px)' };
 const steps = [
 	{
 		title: 'Write the plan',
@@ -19,7 +22,7 @@ const steps = [
 		title: 'Cut it into tickets',
 		body: 'Ten tickets come from the spec. Each keeps it as the source, links its branch and pull request, and has a thread where agents post their runs.',
 		href: '/docs/guide/docs-tickets-and-board/#tickets',
-		link: 'Read about tickets and the board',
+		link: 'Read about tickets',
 		shot: 'ticket',
 		alt: 'Ticket ACC-3, Sign in with a passkey on the login page: what needs doing, its acceptance criteria and the ticket’s properties.',
 	},
@@ -27,7 +30,7 @@ const steps = [
 		title: 'Ship to your servers',
 		body: 'A runner on your machine builds accounts-api 1.4.0 and deploys it. Each step and its log stay on the deploy page.',
 		href: '/docs/guide/stacks-and-deploys/',
-		link: 'Read about stacks and deploys',
+		link: 'Read about deploys',
 		shot: 'deploy',
 		alt: 'A finished deploy of accounts-api 1.4.0: four completed steps beside the clone, build and deploy log.',
 	},
@@ -48,113 +51,152 @@ const capabilities = [
 	['Runners and logs', 'Build, deploy, and read what happened.', '/docs/guide/runners/'],
 	['API and access', 'Scoped tokens and one permission table.', '/docs/guide/api-and-tokens/'],
 ];
+const statement = 'One workspace on your server for docs, tickets, chat and deploys, {mark} where your coding agents work beside you.'.split(' ');
+// Real records from the example workspace ride the hero's strands into its core.
+const loomLabels = ['Passkey sign-in', 'ACC-3', 'accounts-api 1.4.0', '#engineering', 'ticket_list', 'stack_deploy'];
 ---
 
 <SiteLayout
 	title="Nexul · From docs to deploy, on your servers"
 	description="Docs, tickets, chat and deploys in one self-hosted workspace. One MCP server lets your coding agents work in it with your permissions."
 	ogDescription="Docs, tickets, chat and deploys in one self-hosted workspace."
+	page="home"
 >
+	<script is:inline>
+		document.documentElement.classList.add('reveals');
+		// The page's theme class picks each product shot's scheme, so the header toggle swaps them.
+		(() => {
+			const root = document.documentElement;
+			const sync = () => {
+				const scheme = root.classList.contains('light') ? 'light' : 'dark';
+				for (const source of document.querySelectorAll('picture[data-themed] source')) {
+					source.media = source.dataset.scheme === scheme ? source.dataset.base : 'not all';
+				}
+			};
+			document.addEventListener('DOMContentLoaded', sync);
+			new MutationObserver(sync).observe(root, { attributeFilter: ['class'] });
+		})();
+	</script>
 	<div class="home">
-		<section class="home-hero wrap" aria-labelledby="hero-title">
-			<div class="hero-head">
-				<h1 id="hero-title" class="type-display hero-title">From the first doc to deploy.</h1>
-				<div class="hero-lead">
-					<p class="hero-lede">A self-hosted workspace for software teams: docs, tickets, chat and deploys. Your coding agents work in it through one MCP server.</p>
-					<div class="hero-install"><InstallSwitcher id="hero" /></div>
-				</div>
+		<section class="hero" aria-labelledby="hero-title" style={`--still: url(${heroStill.src}); --still-narrow: url(${heroStillNarrow.src})`}>
+			<canvas class="hero-canvas" aria-hidden="true"></canvas>
+			<div class="loom-labels" aria-hidden="true">
+				{loomLabels.map((label) => <span class="loom-label">{label}</span>)}
 			</div>
-			<figure class="hero-shot">
+			<div class="hero-in">
+				<h1 id="hero-title" class="hero-title">
+					<span class="mask"><span class="line line-1">From the first doc</span></span>
+					<span class="mask"><span class="line line-2">to deploy.</span></span>
+				</h1>
+				<div class="hero-copy">
+					<p>A self-hosted workspace for software teams: docs, tickets, chat and deploys. Your coding agents work in it through one MCP server.</p>
+					<div class="glass-install"><InstallSwitcher id="hero" /></div>
+				</div>
+				<dl class="hero-facts">
+					<div><dt>port on your server</dt><dd>1</dd></div>
+					<div><dt>SSH keys it holds</dt><dd>0</dd></div>
+					<div><dt>platforms, one command</dt><dd>3</dd></div>
+				</dl>
+			</div>
+		</section>
+
+		<section class="tools" aria-label="Some of the tools your agents call">
+			{tools.map((row, i) => (
+				<div class="tools-row" data-direction={i ? 'right' : 'left'} aria-hidden={i ? 'true' : undefined}>
+					{[0, 1].map((copy) => (
+						<ul aria-hidden={copy ? 'true' : undefined}>
+							{row.map((tool) => <li><span class="tool-dot" aria-hidden="true"></span>{tool}</li>)}
+						</ul>
+					))}
+				</div>
+			))}
+		</section>
+
+		<section class="statement-band paper" aria-label="What Nexul is">
+			<p class="statement" data-paint>
+				{statement.map((word) => word === '{mark}'
+					? <><span class="w"><span class="statement-mark"><NexulIcon /></span></span>{' '}</>
+					: <><span class="w">{word}</span>{' '}</>)
+				}
+			</p>
+			<figure class="board-card up">
 				<ProductShot
 					name="board"
 					widths={[960, 1440, 1920, 2336]}
-					sizes="(min-width: 1264px) 1136px, calc(100vw - 72px)"
-					narrow={{ name: 'board-narrow', widths: [480, 720, 960], sizes: 'calc(100vw - 56px)' }}
+					sizes="(min-width: 1264px) 1168px, calc(100vw - 32px)"
+					narrow={{ name: 'board-narrow', widths: [480, 720, 960], sizes: 'calc(100vw - 32px)' }}
 					alt="The Accounts board in the Northwind example workspace: passkey sign-in tickets in Backlog, In progress, In review and Testing, split into Sign-in and Security lanes, the stage bar above them."
-					priority
 				/>
-				<script is:inline>
-					(() => {
-						const root = document.documentElement;
-						const sync = () => {
-							const scheme = root.classList.contains('light') ? 'light' : root.classList.contains('dark') ? 'dark' : '';
-							if (!scheme) return;
-							for (const source of document.querySelectorAll('picture[data-themed] source')) {
-								source.media = source.dataset.scheme === scheme ? source.dataset.base : 'not all';
-							}
-						};
-						sync();
-						document.addEventListener('DOMContentLoaded', sync);
-						new MutationObserver(sync).observe(root, { attributeFilter: ['class'] });
-						// The shot arrives once it has decoded, so it never paints half-drawn, and only on the first visit of a session.
-						const figure = document.currentScript.closest('figure');
-						if (sessionStorage.getItem('home-arrived')) return;
-						sessionStorage.setItem('home-arrived', '1');
-						figure.dataset.arrive = 'wait';
-						const go = () => (figure.dataset.arrive = 'go');
-						figure.querySelector('img').decode().then(go, go);
-					})();
-				</script>
 			</figure>
 		</section>
 
-		<section class="home-section wrap" id="product" aria-labelledby="product-title">
-			<div class="section-intro">
-				<h2 id="product-title">The plan, the work and what’s running, linked.</h2>
-				<p class="section-description">One feature, passkey sign-in, from its spec to the rollout. A ticket keeps the doc it came from, a deploy names its ticket and pull request, and nothing gets copied between tools.</p>
-			</div>
-			<ol class="steps">
-				{steps.map((step) => (
-					<li class="step">
-						<div class="step-copy">
-							<h3>{step.title}</h3>
-							<p>{step.body}</p>
-							<a class="detail-link" href={step.href}>{step.link}</a>
+		<section class="story night" id="product" aria-labelledby="story-title">
+			<h2 id="story-title" class="story-title"><span class="mask"><span class="line" data-rv style="--i: 1">One feature, from spec to rollout</span></span></h2>
+			<ol class="story-list">
+				{steps.map((step, i) => (
+					<li class="story-item">
+						<div class="story-card"><ProductShot name={step.shot} alt={step.alt} {...storyShot} /></div>
+						<div class="story-caption">
+							<span class="story-index">{String(i + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}</span>
+							<div>
+								<h3>{step.title}</h3>
+								<p>{step.body}</p>
+							</div>
+							<a class="pill-ghost" href={step.href}>{step.link}</a>
 						</div>
-						<div class="step-shot"><ProductShot name={step.shot} alt={step.alt} {...stepShot} /></div>
 					</li>
 				))}
 			</ol>
 		</section>
 
-		<section class="home-band" id="developers" aria-labelledby="developer-title">
-			<div class="wrap agent-grid">
-				<div class="band-copy">
-					<h2 id="developer-title">Agents work in it as you.</h2>
-					<p>Connect any MCP client to your instance. The agent reads docs, files tickets, posts in chat and deploys stacks as you, with your permissions and nothing more.</p>
-					<a class="text-link" href="/docs/guide/mcp-server/">Connect an agent</a>
-				</div>
-				<div class="tool-console" role="group" aria-label="Example of an agent using the Nexul MCP server">
+		<section class="agents night" id="developers" aria-labelledby="agents-title">
+			<div class="agents-in">
+				<h2 id="agents-title" class="agents-t1">
+					<span class="mask"><span class="line" data-rv style="--i: 1">Agents work in it</span></span>
+					<span class="mask tint"><span class="line" data-rv style="--i: 2">as you.</span></span>
+				</h2>
+				<div class="tool-console up" role="group" aria-label="Example of an agent using the Nexul MCP server">
 					<div class="console-header"><span class="connection-dot"></span><span>nexul / mcp</span><span class="console-label">Example</span></div>
 					<div class="console-prompt"><span aria-hidden="true">›</span><p>What is blocking the code rate limits?</p></div>
 					<div class="tool-call"><span class="tool-symbol" aria-hidden="true">↳</span><div><span class="tool-name">ticket_list</span><code>"rate limit"</code></div><span class="tool-check" aria-hidden="true">✓</span></div>
-					<div class="tool-result result-tickets"><span>ACC-5</span><span>Rate limit code requests and wrong codes</span></div>
+					<div class="tool-result"><span>ACC-5</span><span>Rate limit code requests and wrong codes</span></div>
 					<div class="tool-call"><span class="tool-symbol" aria-hidden="true">↳</span><div><span class="tool-name">ticket_get</span><code>"ACC-5"</code></div><span class="tool-check" aria-hidden="true">✓</span></div>
-					<div class="tool-result result-tickets"><span>Blocked by</span><span><span class="result-key">ACC-4</span> Email a one-time code when no passkey is available</span><span>Status</span><span>In progress</span></div>
+					<div class="tool-result"><span>Blocked by</span><span><span class="result-key">ACC-4</span> Email a one-time code when no passkey is available</span><span>Status</span><span>In progress</span></div>
 					<div class="console-footer"><NexulIcon /><span>One workspace. One set of permissions.</span></div>
+				</div>
+				<p class="agents-t2">
+					<span class="mask"><span class="line" data-rv style="--i: 1">with your permissions,</span></span>
+					<span class="mask"><span class="line" data-rv style="--i: 2">nothing more.</span></span>
+				</p>
+				<div class="agents-note up">
+					<p>Connect any MCP client to your instance. The agent reads docs, files tickets, posts in chat and deploys stacks as you.</p>
+					<a class="pill-ghost" href="/docs/guide/mcp-server/">Connect an agent</a>
 				</div>
 			</div>
 		</section>
 
-		<section class="home-section wrap" aria-labelledby="hosting-title">
-			<div class="hosting-head">
-				<h2 id="hosting-title">Keep your work. Own where it runs.</h2>
-				<div class="band-copy">
-					<p>Nexul runs as native services on one port of your server. A runner on each machine you deploy to connects out to it, so the instance never holds an SSH key.</p>
-					<a class="text-link" href="/docs/guide/install/">Read the install guide</a>
+		<section class="servers paper" aria-labelledby="servers-title">
+			<h2 id="servers-title" class="servers-title"><span class="mask"><span class="line" data-rv style="--i: 1">Keep your work. Own where it runs.</span></span></h2>
+			<a class="pill-ink" href="/docs/guide/install/">Read the install guide</a>
+			<div class="server-cards">
+				<div class="server-card big up">
+					<div class="infrastructure" role="img" aria-label="A Nexul instance with runners on two of your machines. The runners connect out to the instance; it holds no SSH keys.">
+						<div class="instance-node">
+							<span class="instance-title"><NexulIcon /><strong>Your Nexul instance</strong></span>
+							<ul class="instance-parts"><li>Docs</li><li>Tickets</li><li>Chat</li><li>MCP</li></ul>
+						</div>
+						<div class="network-lines"></div>
+						<div class="server-nodes">
+							<div><span class="node-label">prod-eu-west-01</span><strong>Any VPS</strong><span class="node-runner">Runner</span></div>
+							<div><span class="node-label">build-01</span><strong>Your hardware</strong><span class="node-runner">Runner</span></div>
+						</div>
+					</div>
+					<h3>Your instance, your machines</h3>
+					<p>A runner on each machine you deploy to connects out to the instance.</p>
 				</div>
-			</div>
-			<div class="infrastructure" role="img" aria-label="A Nexul instance with runners on two of your machines. The runners connect out to the instance; it holds no SSH keys.">
-				<div class="instance-node">
-					<span class="instance-title"><span class="instance-icon"><NexulIcon /></span><strong>Your Nexul instance</strong></span>
-					<ul class="instance-parts"><li>Docs</li><li>Tickets</li><li>Chat</li><li>MCP</li></ul>
-				</div>
-				<div class="network-lines"></div>
-				<div class="server-nodes">
-					<div><span class="node-label">prod-eu-west-01</span><strong>Any VPS</strong><span class="node-runner">Runner</span></div>
-					<div><span class="node-label">build-01</span><strong>Your hardware</strong><span class="node-runner">Runner</span></div>
-				</div>
-				<p class="infrastructure-note">Runners connect out. No SSH keys to hand over.</p>
+				<div class="server-card up"><h3>One port</h3><p>Nexul runs as native services on one port of your server.</p></div>
+				<div class="server-card up"><h3>No SSH keys</h3><p>Runners connect out, so the instance never holds a key to your machines.</p></div>
+				<div class="server-card up"><h3>AGPL core</h3><p>The core is AGPL-3.0. Commercial features live in <code>ee/</code>.</p></div>
 			</div>
 			<ul class="capabilities">
 				{capabilities.map(([title, description, href]) => (
@@ -163,17 +205,30 @@ const capabilities = [
 			</ul>
 		</section>
 
-		<section class="home-close" id="install" aria-labelledby="install-title">
-			<div class="wrap close-grid">
-				<div class="band-copy">
-					<h2 id="install-title">One command on your server.</h2>
-					<p>The installer starts the server and its runner, then prints the setup page and a code to open it with.</p>
-				</div>
-				<div class="installation">
-					<InstallSwitcher id="closing" />
-					<p class="beta-note"><span class="beta-dot"></span><span>In beta: expect rough edges and breaking changes.</span></p>
-				</div>
-			</div>
+		<section class="close night" id="install" aria-labelledby="install-title">
+			<h2 id="install-title" class="close-title">
+				<span class="mask"><span class="line" data-rv style="--i: 1">One command</span></span>
+				<span class="mask tint"><span class="line" data-rv style="--i: 2">on your server.</span></span>
+			</h2>
+			<p class="close-lede up">The installer starts the server and its runner, then prints the setup page and a code to open it with.</p>
+			<div class="glass-install close-install up"><InstallSwitcher id="closing" /></div>
+			<p class="beta-note"><span class="beta-dot"></span><span>In beta: expect rough edges and breaking changes.</span></p>
 		</section>
 	</div>
 </SiteLayout>
+
+<script>
+	import { startLoom } from '../lib/loom';
+	import { startReveals } from '../lib/home-motion';
+
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	startReveals(reduced);
+	const canvas = document.querySelector<HTMLCanvasElement>('.hero-canvas');
+	if (canvas && !reduced) {
+		try {
+			startLoom(canvas, [...document.querySelectorAll<HTMLElement>('.loom-label')]);
+		} catch {
+			// Without the scene the still stays as the hero's background.
+		}
+	}
+</script>

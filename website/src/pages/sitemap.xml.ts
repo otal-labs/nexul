@@ -4,7 +4,7 @@ import { sitemapXml } from '../lib/sitemap';
 
 export const GET: APIRoute = async ({ site }) => {
 	const docs = (await docEntries()).map((entry) => `/${entry.id}`);
-	return new Response(sitemapXml(site!, ['/', '/roadmap', '/changelog', ...docs]), {
+	return new Response(sitemapXml(site!, ['/', '/changelog', ...docs]), {
 		headers: { 'Content-Type': 'application/xml; charset=utf-8' },
 	});
 };

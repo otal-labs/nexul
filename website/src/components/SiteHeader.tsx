@@ -6,7 +6,6 @@ export const github = 'https://github.com/otal-labs/nexul';
 
 export const siteLinks = [
 	{ href: '/docs/', text: 'Docs' },
-	{ href: '/roadmap/', text: 'Roadmap' },
 	{ href: '/changelog/', text: 'Changelog' },
 ];
 
@@ -17,9 +16,11 @@ interface Props {
 	// Docs pages pass their search triggers and the trigger of their own phone menu, the docs sidebar drawer.
 	docsControls?: ReactNode;
 	menuTrigger?: ReactNode;
+	// The home page's one header action, beside the icons.
+	cta?: { href: string; text: string };
 }
 
-export function SiteHeader({ pathname, docsControls, menuTrigger }: Props) {
+export function SiteHeader({ pathname, docsControls, menuTrigger, cta }: Props) {
 	return (
 		<header className="site-header">
 			<div className="site-header-inner">
@@ -39,6 +40,11 @@ export function SiteHeader({ pathname, docsControls, menuTrigger }: Props) {
 						<GithubMark />
 					</a>
 					<ThemeToggle />
+					{cta && (
+						<a className="site-cta" href={cta.href}>
+							{cta.text}
+						</a>
+					)}
 					{menuTrigger ?? (
 						<button type="button" className="site-icon-button site-menu-trigger" data-site-menu-open aria-controls="site-menu" aria-expanded="false" aria-label="Open menu">
 							<Menu aria-hidden />
