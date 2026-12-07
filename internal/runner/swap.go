@@ -114,7 +114,7 @@ func (e *ShellExecutor) swapRun(ctx context.Context, req DeployRequestedEvent, l
 // swapIn waits for next to turn healthy, gives it old's name, then stops old; until the rename old serves alone.
 func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old string) error {
 	defer logs.flush()
-	if err := e.waitHealthy(ctx, logs, next); err != nil {
+	if err := e.waitHealthy(ctx, logs, next, oldServes); err != nil {
 		e.removeContainer(ctx, next)
 		return err
 	}
@@ -145,8 +145,12 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 	return nil
 }
 
-// waitHealthy polls container until it is healthy; unhealthy, stopped or timed out fails with the health log.
-func (e *ShellExecutor) waitHealthy(ctx context.Context, logs *logStream, container string) error {
+// oldServes ends a failed swap's error: the container it would have replaced is still up.
+const oldServes = "; the old one goes on serving"
+
+// waitHealthy polls container until it is healthy; unhealthy, stopped or timed out fails with the health log,
+// the error ending with after.
+func (e *ShellExecutor) waitHealthy(ctx context.Context, logs *logStream, container, after string) error {
 	defer logs.flush()
 	stream := logs.step(LogPhaseDeploy, "wait healthy: "+container)
 	timeout := time.NewTimer(e.healthyTimeout)
@@ -158,7 +162,7 @@ func (e *ShellExecutor) waitHealthy(ctx context.Context, logs *logStream, contai
 		if err != nil {
 			return fmt.Errorf("wait for %s to turn healthy: %w", container, err)
 		}
-		if done, err := healthVerdict(container, st); done {
+		if done, err := healthVerdict(container, st, after); done {
 			if err != nil {
 				stream(err.Error() + "\n")
 			}
@@ -168,7 +172,7 @@ func (e *ShellExecutor) waitHealthy(ctx context.Context, logs *logStream, contai
 		case <-ctx.Done():
 			return fmt.Errorf("cancelled: %w", ctx.Err())
 		case <-timeout.C:
-			err := fmt.Errorf("new container %s was not healthy after %s; the old one goes on serving%s", container, e.healthyTimeout, healthLog(st))
+			err := fmt.Errorf("new container %s was not healthy after %s%s%s", container, e.healthyTimeout, after, healthLog(st))
 			stream(err.Error() + "\n")
 			return err
 		case <-tick.C:
@@ -177,18 +181,18 @@ func (e *ShellExecutor) waitHealthy(ctx context.Context, logs *logStream, contai
 }
 
 // healthVerdict says whether a wait is over: healthy ends it with no error, unhealthy or stopped with one.
-func healthVerdict(container string, st containerHealth) (bool, error) {
+func healthVerdict(container string, st containerHealth, after string) (bool, error) {
 	if st.Status != "running" {
-		return true, fmt.Errorf("new container %s stopped (%s) before it turned healthy; the old one goes on serving%s", container, st.Status, healthLog(st))
+		return true, fmt.Errorf("new container %s stopped (%s) before it turned healthy%s%s", container, st.Status, after, healthLog(st))
 	}
 	if st.Health == nil {
-		return true, fmt.Errorf("new container %s has no healthcheck to wait on; the old one goes on serving", container)
+		return true, fmt.Errorf("new container %s has no healthcheck to wait on%s", container, after)
 	}
 	if st.Health.Status == "healthy" {
 		return true, nil
 	}
 	if st.Health.Status == "unhealthy" {
-		return true, fmt.Errorf("new container %s turned unhealthy; the old one goes on serving%s", container, healthLog(st))
+		return true, fmt.Errorf("new container %s turned unhealthy%s%s", container, after, healthLog(st))
 	}
 	return false, nil
 }
@@ -246,7 +250,10 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 	swaps, rest := e.composeSwaps(ctx, req, checkout, logs)
 	if len(swaps) == 0 {
 		args := composeArgs(req, "up", "-d", "--remove-orphans")
-		return e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...)
+		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
+			return err
+		}
+		return e.waitUp(ctx, req, logs)
 	}
 	if len(rest) > 0 {
 		args := composeArgs(req, append([]string{"up", "-d", "--no-deps"}, rest...)...)
@@ -260,7 +267,32 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 		}
 	}
 	args := composeArgs(req, "up", "-d", "--remove-orphans")
-	return e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...)
+	if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
+		return err
+	}
+	return e.waitUp(ctx, req, logs)
+}
+
+// waitUp waits on each of the project's containers that has a healthcheck, since `up -d` returns once they start;
+// one without a healthcheck fails only while it keeps restarting.
+func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
+	for _, ref := range e.containerRefs(ctx, req) {
+		container := ref.containerName
+		st, err := e.containerHealth(ctx, container)
+		if err != nil {
+			return fmt.Errorf("wait for %s: %w", container, err)
+		}
+		if st.Health != nil {
+			if err := e.waitHealthy(ctx, logs, container, ""); err != nil {
+				return err
+			}
+			continue
+		}
+		if st.Status == "restarting" {
+			return fmt.Errorf("container %s keeps restarting", container)
+		}
+	}
+	return nil
 }
 
 // composeSwap is one compose service a deploy swaps, and the container now serving it.
