@@ -30,3 +30,9 @@ const documentedToolNames = (): string[] => {
 test('MCP tool table matches production registrations', async () => {
   expect(documentedToolNames()).toEqual(await productionToolNames());
 });
+
+test('every tool on the home page marquee is a registered tool', async () => {
+  const { homeTools } = await import('../src/lib/home-tools');
+  const registered = new Set(await productionToolNames());
+  expect(homeTools.flat().filter((name) => !registered.has(name))).toEqual([]);
+});

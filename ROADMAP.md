@@ -2,8 +2,6 @@
 
 > Directional, not dated. Open work lives in `.scratch/`, the decisions behind
 > it in `docs/adr/`, and the vocabulary in `CONTEXT.md`.
-> The public roadmap on nexul.io is `website/src/pages/roadmap.astro`; move
-> an item there when it changes status here.
 
 ---
 

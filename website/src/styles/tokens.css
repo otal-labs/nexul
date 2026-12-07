@@ -75,6 +75,27 @@
 	--console-ink: #d4d4d4;
 	--console-control: #a3a3a3;
 
+	/* The home page's night bands, the hero's field and the footer: dark in both modes, as the console is. A night band
+	   also sets color-scheme: dark, so every token inside it resolves to its dark value. */
+	--night: #050b1a;
+	--night-raised: #070c1a;
+	--night-blue-deep: #10204a;
+	--night-blue: #1e3e86;
+	--night-blue-bright: #24499b;
+	--night-ink: #ffffff;
+	--night-muted: rgb(255 255 255 / 0.8);
+	--night-tint: #a7bfe3;
+	--night-tint-deep: #7d94b8;
+	--night-line: rgb(255 255 255 / 0.22);
+	--night-glow: rgb(70 110 200 / 0.38);
+	--night-scrim: rgb(3 7 20 / 0.7);
+	--night-glass: rgb(9 11 18 / 0.8);
+	--night-glass-hover: rgb(14 17 26 / 0.88);
+	--night-ring: linear-gradient(150deg, rgb(255 255 255 / 0.4), rgb(144 193 255 / 0.2) 48%, rgb(255 255 255 / 0.07));
+	--night-ring-hover: linear-gradient(150deg, rgb(255 255 255 / 0.58), rgb(144 193 255 / 0.3) 48%, rgb(255 255 255 / 0.1));
+	--paper: light-dark(oklch(0.995 0 0), oklch(0.15 0.025 262));
+	--paper-card: light-dark(oklch(0.94 0.008 262), oklch(0.21 0.035 262));
+
 	--field-warm: light-dark(color-mix(in oklab, oklch(0.565 0.19 35) 30%, transparent), color-mix(in oklab, oklch(0.68 0.2 35) 34%, transparent));
 	--field-pink: light-dark(oklch(0.75 0.14 350 / 0.2), oklch(0.6 0.17 350 / 0.12));
 	--field-cool: light-dark(oklch(0.72 0.12 250 / 0.3), oklch(0.55 0.16 255 / 0.3));

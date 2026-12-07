@@ -20,7 +20,7 @@ html { scroll-padding-top: 88px; overflow-x: clip; }
 body { margin: 0; overflow-x: clip; background: var(--page-bg); color: var(--page-fg); font-family: var(--page-sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
-button, a { -webkit-tap-highlight-color: transparent; }
+button, a, pre { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 code, .technical { font-family: var(--page-mono); }
 .technical { font-size: 10px; letter-spacing: .04em; }
 p { text-wrap: pretty; }
@@ -36,19 +36,20 @@ h1, h2, h3 { text-wrap: balance; }
 .skip-link:focus { transform: translateY(0); }
 h1 { margin: 0; font-size: 36px; font-weight: 500; line-height: 1.08; letter-spacing: -.055em; }
 h2 { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.12; letter-spacing: -.045em; }
-.site-footer { border-top: 1px solid var(--page-border); padding-block: 32px; }
-.footer-top { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
-.footer-top > p { font-size: 12px; color: var(--page-muted); margin: 0; }
-.footer-top nav { display: flex; flex-wrap: wrap; gap: 24px; width: 100%; }
-.footer-top nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--page-muted); font-size: 12px; }
-.footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-top: 24px; margin-top: 24px; border-top: 1px solid var(--page-border); color: var(--page-muted); font-size: 10px; }
-.footer-bottom > span { font-family: var(--page-mono); }
-.footer-bottom p { margin: 0; line-height: 1.8; max-width: 64ch; }
-.footer-bottom a { text-decoration: underline; text-underline-offset: 3px; }
+/* The footer is night blue on every page, the colour the home page's close brightens into. */
+.site-footer { color-scheme: dark; padding: 32px 20px 40px; background: var(--night-blue-bright); color: var(--night-ink); }
+.footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 20px; max-width: 1344px; margin-inline: auto; padding-top: 28px; border-top: 1px solid var(--night-line); }
+.footer-brand, .footer-license { grid-column: 1 / -1; }
+.footer-brand p, .footer-license p { margin: 4px 0 0; font-size: 14px; color: var(--night-muted); }
+.site-footer h2 { margin: 0 0 16px; font: 500 11.5px/1.4 var(--page-sans); letter-spacing: .16em; text-transform: uppercase; color: var(--night-muted); }
+.site-footer ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.site-footer nav a, .footer-license a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+.footer-license code { font-size: .92em; }
+.footer-bottom { max-width: 1344px; margin: 24px auto 0; font: 11px/1.6 var(--page-mono); color: var(--night-muted); }
 @media (hover: hover) and (pointer: fine) {
 	.button:hover { opacity: .85; }
 	.text-link:hover > span, .capability:hover .capability-arrow, .detail-link:hover > span { transform: translate(2px, -2px); }
-	.footer-top nav a:hover { color: var(--page-fg); }
+	.site-footer nav a:hover, .footer-license a:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
 @media (min-width: 414px) {
 	h1 { font-size: 40px; }
@@ -58,12 +59,15 @@ h2 { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.12; letter-spa
 	.eyebrow { font-size: 11px; margin-bottom: 24px; }
 	h1 { font-size: 60px; }
 	h2 { font-size: 40px; }
-	.footer-top nav { width: auto; margin-left: auto; }
+	.site-footer { padding-inline: 32px; }
+	.footer-grid { grid-template-columns: minmax(120px, .9fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+	.footer-brand, .footer-license { grid-column: auto; }
 }
 @media (min-width: 1100px) {
 	.wrap { padding-inline: 48px; }
 	h1 { font-size: clamp(60px, 5vw, 72px); }
 	h2 { font-size: 48px; }
+	.site-footer { padding-inline: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
