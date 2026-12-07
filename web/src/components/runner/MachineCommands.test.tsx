@@ -128,7 +128,7 @@ describe("MachineCommands", () => {
     expect(mocks.put).toHaveBeenCalledWith("/api/machines/m-1/shell", { enabled: true });
   });
 
-  it("names the command that turns on a runner whose own switch is off, and offers it no terminal", async () => {
+  it("warns when a runner's own switch is off, copies the exact command that turns it on, and offers it no terminal", async () => {
     const user = userEvent.setup();
     mocks.get.mockImplementation((path: string) =>
       path === "/api/runners" ? Promise.resolve({ data: [{ ...runners[0], shell: "off" }] }) : routeGet(path),
@@ -136,7 +136,9 @@ describe("MachineCommands", () => {
     renderMenu(prod());
     await openCommands(user);
 
-    expect(await screen.findByText("sudo nexul shell on edge")).toBeInTheDocument();
+    expect((await screen.findAllByRole("status")).some((s) => s.textContent?.includes("Commands are off on edge itself."))).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Copy command" }));
+    expect(await navigator.clipboard.readText()).toBe("sudo nexul shell on edge");
     expect(screen.queryByRole("button", { name: "Open terminal" })).not.toBeInTheDocument();
   });
 

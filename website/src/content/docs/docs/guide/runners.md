@@ -47,7 +47,7 @@ Nexul can run a command on one of a machine's runners and keep the record of it,
 
 So it takes three things, and all three start off:
 
-- **The runner's own opt-in, at the machine.** A runner installed with `--allow-shell` takes commands; without it the runner refuses every one, whatever Nexul's switch says, and Nexul can never turn this on. On the machine, `sudo nexul shell on build-box-1` turns it on for an installed runner (the instance's own is called `instance`) and `sudo nexul shell off build-box-1` turns it off again; each restarts the runner. A runner reports this switch when it connects, so the **Commands…** dialog says when it is off and shows the command to run there instead of **Open terminal**.
+- **The runner's own opt-in, at the machine.** A runner installed with `--allow-shell` takes commands; without it the runner refuses every one, whatever Nexul's switch says, and Nexul can never turn this on. On the machine, `sudo nexul shell on build-box-1` turns it on for an installed runner (the instance's own is called `instance`) and `sudo nexul shell off build-box-1` turns it off again; each restarts the runner. A runner reports this switch when it connects, so the **Commands…** dialog says when it is off and shows the command to run there, with a copy button, instead of **Open terminal**.
 
   ```sh
   sudo nexul install runner --server https://nexul.example.com --name build-box-1 --code nxe_… --allow-shell

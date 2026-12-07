@@ -23,7 +23,7 @@ export const InlineNotice = ({ title, children, tone = "error", className }: Inl
   return (
     <div role={role} className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-row leading-5", border, className)}>
       <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", icon)} />
-      <div className="min-w-0">
+      <div className="min-w-0 break-words">
         <p className="font-semibold">{title}</p>
         {children && <div className="text-pretty text-muted-foreground">{children}</div>}
       </div>
