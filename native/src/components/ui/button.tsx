@@ -43,9 +43,9 @@ const buttonVariants = cva(
         link: '',
       },
       size: {
-        default: cn('h-12 px-5', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('h-11 gap-1.5 rounded-md px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('h-12 rounded-md px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
+        default: cn('min-h-12 px-5 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
+        sm: cn('min-h-11 gap-1.5 rounded-md px-3 py-2', Platform.select({ web: 'has-[>svg]:px-2.5' })),
+        lg: cn('min-h-12 rounded-md px-6 py-2', Platform.select({ web: 'has-[>svg]:px-4' })),
         icon: 'h-11 w-11',
       },
     },

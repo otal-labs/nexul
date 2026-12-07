@@ -22,13 +22,13 @@ export const DocViewSwitch = ({ view, waiting, onChange }: DocViewSwitchProps) =
       aria-label="Doc or questions"
       className="w-full"
     >
-      <ToggleGroupItem value="doc" isFirst className="h-12 flex-1" aria-label="Doc">
+      <ToggleGroupItem value="doc" isFirst className="min-h-12 flex-1" aria-label="Doc">
         <Text>Doc</Text>
       </ToggleGroupItem>
       <ToggleGroupItem
         value="questions"
         isLast
-        className="h-12 flex-1"
+        className="min-h-12 flex-1"
         aria-label={waiting > 0 ? `Questions, ${waiting} waiting` : "Questions"}
       >
         <Text>Questions</Text>

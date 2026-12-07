@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { Toggle } from "@/components/ui/toggle";
 
 const classOf = (name: string) => String(screen.getByRole("button", { name }).props.className ?? "");
 
@@ -32,5 +33,27 @@ describe("Button", () => {
     expect(screen.getByText("Run").props.className).not.toMatch(/text-muted-foreground/);
     fireEvent.press(screen.getByRole("button", { name: "Run" }));
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  // A fixed height clips the label at the largest system text size; a minimum lets the button grow.
+  it.each(["default", "sm", "lg"] as const)("gives a %s button a minimum height, never a fixed one", async (size) => {
+    await render(
+      <Button size={size}>
+        <Text>Run</Text>
+      </Button>,
+    );
+    expect(classOf("Run")).toMatch(/(^|\s)min-h-\d+/);
+    expect(classOf("Run")).not.toMatch(/(^|\s)h-\d+/);
+  });
+
+  it.each(["default", "sm", "lg"] as const)("gives a %s toggle a minimum height, never a fixed one", async (size) => {
+    await render(
+      <Toggle size={size} pressed={false} onPressedChange={() => undefined} aria-label="Daily">
+        <Text>Daily</Text>
+      </Toggle>,
+    );
+    const className = String(screen.getByLabelText("Daily").props.className ?? "");
+    expect(className).toMatch(/(^|\s)min-h-\d+/);
+    expect(className).not.toMatch(/(^|\s)(sm:)?h-\d+/);
   });
 });
