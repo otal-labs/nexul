@@ -31,6 +31,8 @@ type computerListIn struct {
 	ContainerLogs *computerContainerLogsIn `json:"container_logs,omitzero" jsonschema:"With id only: also returns one Docker container's last log lines."`
 	RunnerLogs    *computerRunnerLogsIn    `json:"runner_logs,omitzero" jsonschema:"With id only: also returns the Nexul app's (the runner's) last log lines."`
 	Commands      *computerCommandsIn      `json:"commands,omitzero" jsonschema:"With id only: also returns the commands run on it."`
+	ProjectID     string                   `json:"project_id,omitempty" jsonschema:"Instead returns answers: where a run in this project would land now per set of needs, and computers passed_over, from stored facts."`
+	Needs         [][]string               `json:"needs,omitempty" jsonschema:"With project_id: up to 20 sets of labels, such as [[], [\"gpu\"]]. Omit for a play needing none."`
 	mcptool.PageArgs
 }
 
@@ -174,11 +176,11 @@ func toComputerResult(c Computer) computerResult {
 
 func computerListTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_list", "List paired computers",
-		"Lists the computers you own in your order (runs go to the first that can take them), each with its "+
-			"position, runs_at_once, running count, chat_project_id, setup confirmation (overall, per provider, newest "+
-			"setup turn) and its MCP token's metadata, never the token. Pass id to read one with its T3 projects, "+
-			"the t3_project_id play_run takes, and its picked checkouts. paired false means no harness session yet (pair_error says why); "+
-			"no runner means it predates the Nexul app and runs no agent work until computer_create with its id "+
+		"Lists the computers you own in your order, each with its "+
+			"position, runs_at_once, running, chat_project_id, setup confirmation (overall, per provider, newest "+
+			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts. "+
+			"paired false means no harness session yet (pair_error says why); "+
+			"no runner means it predates the Nexul app and runs no agent work until computer_create "+
 			"moves it; no setup.confirmed_at needs computer_setup_run first. A computer with a runner carries facts "+
 			"only you can read. With id and docker in its facts it also lists Docker containers; "+
 			"container_logs reads a container's last lines and runner_logs the Nexul app's own (each line cut at 2000 "+
@@ -190,6 +192,13 @@ func computerListTool(s *Service) mcptool.Tool {
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in computerListIn) (any, error) {
 			userID := mcpActorID(ctx)
+			if in.ProjectID != "" {
+				answers, err := s.PlacementAnswers(ctx, userID, in.ProjectID, in.Needs)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"answers": answers}, nil
+			}
 			computers, err := s.ListComputers(ctx, userID)
 			if err != nil {
 				return nil, err
