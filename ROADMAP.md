@@ -391,7 +391,7 @@ every workspace are taken out. A booking becomes a meeting with the member's
 video link, both sides get an email with a calendar invite through the Email
 connector, and the visitor cancels or moves the call from their own link. A
 challenge the browser solves and rate limits keep scripts out. Agents read and
-change availability over MCP. ADR 0216.
+change availability over MCP. ADR 0217.
 
 ### Change history
 

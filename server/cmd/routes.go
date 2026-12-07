@@ -286,7 +286,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.HandleFunc("GET /api/about", aboutHandler)
 	// A browser uploads a crash report without the page's credentials, so the route checks none (ADR 0198).
 	httpMux.Handle("POST /api/browser-reports", logging.CrashReportHandler(logger))
-	// Visitors book without an account; a booking's own link carries its token in the body, never the path (ADR 0216).
+	// Visitors book without an account; a booking's own link carries its token in the body, never the path (ADR 0217).
 	bookingPublic := calendar.NewHandler(svc.calendarSvc).PublicBookingRoutes()
 	httpMux.Handle("GET /api/booking-pages/{slug}", bookingPublic)
 	httpMux.Handle("POST /api/booking-pages/{slug}/bookings", bookingPublic)

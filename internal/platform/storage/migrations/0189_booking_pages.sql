@@ -1,4 +1,4 @@
--- Booking pages (ADR 0216): a member's public page outside people book a call on, and each booking made there. A
+-- Booking pages (ADR 0217): a member's public page outside people book a call on, and each booking made there. A
 -- booking's time and whether it is off live on the meeting it made.
 
 -- hours is a JSON array of {day, start, end}: day 0 is Sunday, start and end are HH:MM in the page's timezone.
