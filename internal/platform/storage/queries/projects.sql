@@ -19,6 +19,9 @@ SELECT * FROM projects WHERE id = ?;
 -- name: ListProjectsByWorkspace :many
 SELECT * FROM projects WHERE workspace_id = ? ORDER BY position, id;
 
+-- name: ListProjectsByPrefix :many
+SELECT * FROM projects WHERE prefix = ? ORDER BY workspace_id, id;
+
 -- name: UpdateProject :execrows
 UPDATE projects SET name = ?, prefix = ?, icon = ?, tests_location = ?, updated_at = ? WHERE id = ?;
 

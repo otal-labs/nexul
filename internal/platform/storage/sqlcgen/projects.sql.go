@@ -259,6 +259,47 @@ func (q *Queries) ListProjectRepos(ctx context.Context, projectID string) ([]Lis
 	return items, nil
 }
 
+const listProjectsByPrefix = `-- name: ListProjectsByPrefix :many
+SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE prefix = ? ORDER BY workspace_id, id
+`
+
+func (q *Queries) ListProjectsByPrefix(ctx context.Context, prefix string) ([]Project, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectsByPrefix, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Prefix,
+			&i.Position,
+			&i.WorkspaceID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Icon,
+			&i.TestsLocation,
+			&i.SetupFinished,
+			&i.SetupSteps,
+			&i.SetupStackID,
+			&i.SetupEnvKeys,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsByWorkspace = `-- name: ListProjectsByWorkspace :many
 SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE workspace_id = ? ORDER BY position, id
 `

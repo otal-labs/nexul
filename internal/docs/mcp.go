@@ -174,8 +174,8 @@ func withVersion(out docResult, v *DocVersion) (docResult, error) {
 func docCreateTool(s *Service) mcptool.Tool {
 	return mcptool.New("doc_create", "Create doc",
 		"Creates a doc in a project from a markdown title and body, or copies one with clone_from_id, and makes you its owner. "+
-			"Use it for what people read to decide what to build: requirements, product scope, acceptance criteria, business processes, and plans. "+
-			"Reusable technical guidance meant to steer implementation, such as research, architecture, coding standards, and library choices, belongs in memory_create instead, however long or cited it is, unless the person asked for a doc; a mixed deliverable splits into a doc and a memory that link each other. "+
+			"Use it for what people read to decide what to build: requirements, product scope, acceptance criteria, business processes, plans, reports, and product research, such as a market survey. "+
+			"Guidance that steers implementation, such as technical research, architecture, coding standards, and library choices, belongs in memory_create, unless the person asked for a doc; a mixed deliverable splits into a doc and a memory that link each other. "+
 			"A copy goes in the destination's default folder, or beside the original within its own project. "+
 			"project_get lists a project's folders and project_update creates them.",
 		mcptool.Hints{Additive: true, Local: true},

@@ -425,3 +425,35 @@ func TestToolHandler_ASignInGrant_MayNotCallAToolThatMintsACredential(t *testing
 	assert.False(t, res.IsError, "a pasted token may")
 	assert.Equal(t, 1, called)
 }
+
+func TestProjectKeys(t *testing.T) {
+	resolve := func(_ context.Context, idOrKey string) (string, error) {
+		switch idOrKey {
+		case "WEB":
+			return "p-web", nil
+		case "API":
+			return "", apperrs.ErrConflict
+		}
+		return idOrKey, nil
+	}
+	tests := []struct {
+		name     string
+		args     string
+		wantArgs string
+		wantErr  error
+	}{
+		{"an ambiguous key fails before the tool runs", `{"project_id":"API"}`, "", apperrs.ErrConflict},
+		{"a key becomes the id, other fields kept", `{"project_id":"WEB","title":"T"}`, `{"project_id":"p-web","title":"T"}`, nil},
+		{"an id is passed through as sent", `{"project_id": "p-1"}`, `{"project_id": "p-1"}`, nil},
+		{"arguments without project_id are untouched", `{"t3_project_id":"WEB"}`, `{"t3_project_id":"WEB"}`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got string
+			call := projectKeys(func(_ context.Context, args json.RawMessage) (any, error) { got = string(args); return nil, nil }, resolve)
+			_, err := call(t.Context(), json.RawMessage(tt.args))
+			require.ErrorIs(t, err, tt.wantErr)
+			assert.Equal(t, tt.wantArgs, got)
+		})
+	}
+}

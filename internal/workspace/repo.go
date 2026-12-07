@@ -33,6 +33,7 @@ type Repo interface {
 	Create(ctx context.Context, p *Project) error
 	Get(ctx context.Context, id string) (*Project, error)
 	List(ctx context.Context, workspaceID string) ([]*Project, error)
+	ListByPrefix(ctx context.Context, prefix string) ([]*Project, error)
 	Update(ctx context.Context, p *Project) error
 	// SaveSetup merges setup under the write transaction, so concurrent step marks cannot overwrite each other.
 	SaveSetup(ctx context.Context, id string, apply func(*Project) []eventbus.OutboxEvent) (*Project, error)
