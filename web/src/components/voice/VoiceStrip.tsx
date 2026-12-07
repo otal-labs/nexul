@@ -1,6 +1,6 @@
 import type { Participant } from "livekit-client";
 
-import { VoicePeoplePopover } from "@/components/voice/VoicePeoplePopover";
+import { OverflowCount } from "@/components/OverflowCount";
 import { VoiceStripAvatar } from "@/components/voice/VoiceStripAvatar";
 import { useElementSize } from "@/hooks/useElementSize";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ interface VoiceStripProps {
 const AVATAR = 28;
 const MORE = 40;
 
-// People as 24px avatars on one line; those who don't fit go behind a +N that opens the list of everyone.
+// People as 24px avatars on one line; those who don't fit go behind a +N that lists them.
 export const VoiceStrip = ({ participants, align = "end" }: VoiceStripProps) => {
   const [ref, { width }] = useElementSize<HTMLDivElement>();
   const fits = Math.max(1, Math.floor((width - MORE) / AVATAR));
@@ -25,15 +25,11 @@ export const VoiceStrip = ({ participants, align = "end" }: VoiceStripProps) => 
         <VoiceStripAvatar key={participant.identity} participant={participant} />
       ))}
       {shown < participants.length && (
-        <VoicePeoplePopover>
-          <button
-            type="button"
-            className="ml-1 flex h-6 items-center rounded-sm px-1.5 font-mono text-xs text-muted-foreground tabular-nums hover:bg-accent"
-            aria-label={`${participants.length - shown} more in the call`}
-          >
-            +{participants.length - shown}
-          </button>
-        </VoicePeoplePopover>
+        <OverflowCount
+          label={`${participants.length - shown} more in the call`}
+          items={participants.slice(shown).map((participant) => `${participant.name || participant.identity}${participant.isLocal ? " (you)" : ""}`)}
+          className="ml-1 flex h-6 items-center px-1.5 text-xs text-muted-foreground hover:bg-accent"
+        />
       )}
     </div>
   );

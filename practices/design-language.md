@@ -485,7 +485,8 @@ only in one: it is words on the screen, or a tap opens it in a popover. A
 count that stands for hidden items ("+2", "3 of 8 down") is `OverflowCount`
 (`web/src/components/OverflowCount.tsx`): a button named by the items that
 lists them in a popover on a tap or a click, and lint fails a DOM `title`
-or a `TooltipContent` that joins a list.
+or a `TooltipContent` that joins a list, directly or through a variable,
+and a hand-written `+{a - b}` outside `OverflowCount`.
 
 Prose links. The web app's prose links are `brand` text: on the page
 panel they hold contrast. The site, whose text sits on the canvas, uses
