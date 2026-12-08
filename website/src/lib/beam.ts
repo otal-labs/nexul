@@ -45,7 +45,8 @@ float spill(float off, float fall, float pour, float t){
   float edge = exp(-pow((off - lip)/(2.6 + 0.05*drop), 2.0));
   float rim = exp(-abs(off)/2.4);
   float spray = exp(-max(off - lip, 0.0)/(30.0 + 0.14*drop)) * step(0.0, off) * 0.4;
-  return ((sheet + spray)*grow + edge*1.4*smoothstep(0.0, 12.0, fall) + rim*1.1) * falling;
+  // The rim takes over from the outline's light over the 6px its crown fades out in, so the hand-off draws no seam.
+  return ((sheet + spray)*grow + edge*1.4*smoothstep(0.0, 12.0, fall) + rim*1.1*smoothstep(0.0, 6.0, fall)) * falling;
 }
 
 void main(){
