@@ -36,6 +36,7 @@ export interface PublicBookingPage {
   slots: string[];
   challenge: BookingChallenge;
   email_invites: boolean;
+  turnstile_site_key?: string;
 }
 
 export interface BookingRequest {
@@ -48,6 +49,7 @@ export interface BookingRequest {
   website: string;
   challenge: string;
   nonce: string;
+  turnstile: string;
 }
 
 export interface BookingReceipt {

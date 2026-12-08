@@ -348,16 +348,29 @@ func (f *fakeMailer) Send(_ context.Context, m Mail) error {
 	return nil
 }
 
+// fakeBotCheck passes only the token "solved" while siteKey is set, and every token while it is not.
+type fakeBotCheck struct{ siteKey string }
+
+func (f *fakeBotCheck) SiteKey(context.Context) string { return f.siteKey }
+
+func (f *fakeBotCheck) Verify(_ context.Context, token string) error {
+	if f.siteKey == "" || token == "solved" {
+		return nil
+	}
+	return fmt.Errorf("%w: the bot check failed", apperrs.ErrInvalid)
+}
+
 type harness struct {
 	svc    *Service
 	repo   *fakeRepo
 	mailer *fakeMailer
+	bots   *fakeBotCheck
 	now    time.Time
 }
 
 // newHarness wires a Service where alice and dave hold calendar:write, carol calendar:delete, and bob, erin nothing.
 func newHarness() *harness {
-	h := &harness{repo: newFakeRepo(), mailer: &fakeMailer{}, now: fixedNow}
+	h := &harness{repo: newFakeRepo(), mailer: &fakeMailer{}, bots: &fakeBotCheck{}, now: fixedNow}
 	people := []string{"alice", "bob", "carol", "dave", "erin"}
 	h.svc = NewService(Config{
 		Repo: h.repo,
@@ -377,6 +390,7 @@ func newHarness() *harness {
 			"dave":  {Name: "Dave Lee", Login: "dave"},
 		},
 		Mailer:      h.mailer,
+		BotCheck:    h.bots,
 		InstanceURL: func(context.Context) (string, error) { return "https://nexul.example.com", nil },
 		BookingKey:  []byte("test-key"),
 	})

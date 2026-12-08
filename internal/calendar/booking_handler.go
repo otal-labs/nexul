@@ -45,6 +45,7 @@ type bookRequest struct {
 	Website   string    `json:"website"`
 	Challenge string    `json:"challenge"`
 	Nonce     string    `json:"nonce"`
+	Turnstile string    `json:"turnstile"`
 }
 
 type manageRequest struct {

@@ -67,6 +67,19 @@ var registry = map[string]Connector{
 			{Key: "from", Label: "From", Hint: "The sender people see, such as Acme <calls@example.com>."},
 		},
 	},
+	// Manual credential: a Cloudflare Turnstile widget, so a booking form checks its visitor is a person before it sends.
+	"turnstile": {
+		ID:          "turnstile",
+		Name:        "Turnstile",
+		Description: "Stops bots booking calls on booking pages, with a Cloudflare Turnstile check",
+		Category:    "security",
+		Icon:        "turnstile",
+		DocsURL:     "https://developers.cloudflare.com/turnstile/get-started/",
+		Manual: []CredentialField{
+			{Key: "site_key", Label: "Site key", Hint: "Add a widget under Cloudflare → Turnstile, with this instance's hostname."},
+			{Key: "secret_key", Label: "Secret key", Secret: true},
+		},
+	},
 }
 
 // Registry returns every connector, sorted by ID for a stable order.
