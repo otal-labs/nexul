@@ -6,7 +6,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes;
 uniform float uDpr, uTime, uDrop, uSpread;
-uniform float uW, uBeamX, uTop, uBottom, uLeft, uRight, uStart, uScale;
+uniform float uW, uBeamX, uTop, uBottom, uLeft, uRight, uRadius, uStart, uScale;
 uniform vec3 uEmber;
 
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
@@ -30,8 +30,9 @@ vec3 haze(vec2 p, float dx, float t, vec3 rose){
   return (mix(uEmber, rose, 0.4)*mix(0.3, 0.75, smoke) + vec3(1.0, 0.97, 0.93)*wisp*0.2)*cloud*0.9;
 }
 
-// Light pouring off a corner of the frame: off is how far out past the edge, fall how far below its top. Water leaving
-// an edge falls on a parabola, so the sheet's reach out grows with the square root of how far it has dropped.
+// Light pouring off a corner of the frame: off is how far out past its side, fall how far below the end of its rounded
+// corner. Water leaving an edge falls on a parabola, so the sheet's reach out grows with the square root of how far it
+// has dropped; the sheet and its spray grow in over the first pixels, so nothing starts in a line.
 float spill(float off, float fall, float pour, float t){
   float drop = max(fall, 0.0);
   float lip = (7.0 + 8.0*sqrt(drop)) * mix(0.7, 1.0, uScale);
@@ -39,11 +40,12 @@ float spill(float off, float fall, float pour, float t){
   float front = 1.0 - smoothstep(pour*640.0 - 120.0, pour*640.0, fall);
   float falling = step(0.0, fall) * front * exp(-fall/380.0) * (1.0 - smoothstep(uBottom - uTop - 140.0, uBottom - uTop, fall)) * pour;
   float streaks = noise(vec2(across*8.0, fall*0.011 - t*1.7)) * noise(vec2(across*19.0 + 4.0, fall*0.02 - t*2.3));
+  float grow = smoothstep(0.0, 36.0, fall);
   float sheet = smoothstep(-0.02, 0.06, across) * (1.0 - smoothstep(0.85, 1.05, across)) * (0.45 + 1.9*streaks);
   float edge = exp(-pow((off - lip)/(2.6 + 0.05*drop), 2.0));
-  float rim = exp(-abs(off)/2.4) * step(0.0, fall);
+  float rim = exp(-abs(off)/2.4);
   float spray = exp(-max(off - lip, 0.0)/(30.0 + 0.14*drop)) * step(0.0, off) * 0.4;
-  return (sheet + edge*1.4 + rim*1.1 + spray) * falling;
+  return ((sheet + spray)*grow + edge*1.4*smoothstep(0.0, 12.0, fall) + rim*1.1) * falling;
 }
 
 void main(){
@@ -88,7 +90,6 @@ void main(){
     c += white*(core*1.4*stream + tent*1.3) + mix(uEmber, white, 0.55)*column*stream + mix(uEmber, white, 0.3)*halo*0.75*mix(1.0, stream, 0.5);
     c += mix(rose, white, 0.25)*fringe*1.3 + mix(rose, white, 0.5)*lines*0.9 + mix(white, rose, 0.3)*carried*0.9;
     c += uEmber*skirt*0.6;
-    c += haze(p, dx, t, rose);
     c += uEmber*base*0.35;
     // Glitter: sparse sparks in the flare, each twinkling on its own clock.
     vec2 cell = floor(p/6.0);
@@ -96,6 +97,10 @@ void main(){
     spark *= 0.5 + 0.5*sin(t*(2.0 + hash(cell + 3.1)*5.0) + hash(cell + 7.7)*40.0);
     spark *= smoothstep(0.35, 0.0, length(fract(p/6.0) - 0.5));
     c += mix(white, rose, 0.3)*spark*1.5;
+    // Past the frame's ends nothing rests on it, so the flare thins out above its edge instead of stopping at it.
+    float onTop = smoothstep(uLeft - 6.0, uLeft + 40.0, p.x) * (1.0 - smoothstep(uRight - 40.0, uRight + 6.0, p.x));
+    c *= mix(smoothstep(0.0, 60.0, above), 1.0, onTop);
+    c += haze(p, dx, t, rose);
     c *= reach;
   }
   // Beside the frame the smoke carries on below its top edge, thinning out, rather than stopping in a line.
@@ -107,20 +112,25 @@ void main(){
   // Where it lands: a film of light along the frame's top edge that streams away from the shaft, a bloom above it,
   // and at both corners a sheet that pours over the edge and falls away in streaks. uSpread grows from 0 once the shaft
   // arrives; each sheet starts falling when the film reaches its corner, the nearer one first.
-  float inside = smoothstep(uLeft - 1.0, uLeft + 1.0, p.x) * (1.0 - smoothstep(uRight - 1.0, uRight + 1.0, p.x));
+  // The frame's outline across its top and round its corners, as a distance: a rounded box open at the bottom.
+  float mid = (uLeft + uRight)*0.5;
+  vec2 q = vec2(abs(p.x - mid) - ((uRight - uLeft)*0.5 - uRadius), uTop + uRadius - p.y);
+  float outline = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+  float crown = 1.0 - smoothstep(uTop + uRadius, uTop + uRadius + 6.0, p.y);
   float ends = exp(-(uRight - p.x)/160.0) + exp(-(p.x - uLeft)/160.0);
   float along = exp(-abs(dx)/(30.0 + 520.0*uSpread)) + 0.45*uSpread*ends;
   float film = 0.55 + 0.9*noise(vec2(abs(dx)*0.012 - t*1.1, above*0.35));
-  float line = exp(-abs(p.y - uTop)/1.7) * inside * along * mix(1.0, film, 0.5);
+  float line = exp(-abs(outline)/1.7) * crown * along * mix(1.0, film, 0.5);
   float soft = smoothstep(uLeft - 10.0, uLeft + 90.0, p.x) * (1.0 - smoothstep(uRight - 90.0, uRight + 10.0, p.x));
   float ripple = 0.8 + 0.4*noise(vec2(abs(dx)*0.006 - t*0.8, above*0.03));
   float bloom = exp(-max(above, 0.0)/(50.0*ripple)) * step(0.0, above) * soft * (exp(-abs(dx)/(80.0 + 300.0*uSpread)) + 0.25*ends) * uSpread * ripple;
-  float dR = length(p - vec2(uRight, uTop)), dL = length(p - vec2(uLeft, uTop));
+  float bend = uRadius*0.29;
+  float dR = length(p - vec2(uRight - bend, uTop + bend)), dL = length(p - vec2(uLeft + bend, uTop + bend));
   float corner = (exp(-dR/22.0) + 0.5*exp(-dR/80.0) + exp(-dL/22.0) + 0.5*exp(-dL/80.0)) * uSpread;
   float nearRight = step(uRight - uBeamX, uBeamX - uLeft);
   float first = smoothstep(0.45, 1.0, uSpread), second = smoothstep(0.75, 1.0, uSpread);
   float fall = p.y - uTop;
-  float wet = spill(p.x - uRight, fall, mix(second, first, nearRight), t) + spill(uLeft - p.x, fall, mix(first, second, nearRight), t);
+  float wet = spill(p.x - uRight, fall - uRadius, mix(second, first, nearRight), t) + spill(uLeft - p.x, fall - uRadius, mix(first, second, nearRight), t);
   vec3 water = mix(mix(uEmber, white, 0.75), mix(uEmber, rose, 0.35), smoothstep(0.0, 260.0, fall));
 
   c += mix(uEmber, white, 0.7)*line*1.4 + mix(uEmber, rose, 0.3)*bloom*0.9 + mix(uEmber, white, 0.45)*corner*0.8;
@@ -130,6 +140,10 @@ void main(){
   gl_FragColor = vec4(max(c, 0.0), 1.0);
 }
 `;
+
+// Canvas pixels per CSS pixel. The light is soft, so three quarters of the screen's density looks the same and shades
+// little over half the pixels.
+export const beamScale = (devicePixelRatio: number) => Math.min(devicePixelRatio || 1, 1.5) * 0.75;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -180,7 +194,7 @@ export function startBeam(canvas: HTMLCanvasElement, frame: HTMLElement, { at = 
 	const place = () => {
 		const box = canvas.getBoundingClientRect();
 		const f = frame.getBoundingClientRect();
-		dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+		dpr = beamScale(window.devicePixelRatio);
 		canvas.width = Math.max(1, Math.round(box.width * dpr));
 		canvas.height = Math.max(1, Math.round(box.height * dpr));
 		gl.viewport(0, 0, canvas.width, canvas.height);
@@ -193,6 +207,7 @@ export function startBeam(canvas: HTMLCanvasElement, frame: HTMLElement, { at = 
 		gl.uniform1f(u('uLeft'), box.right - f.right);
 		gl.uniform1f(u('uRight'), box.right - f.left);
 		gl.uniform1f(u('uBeamX'), box.right - f.left - f.width * at);
+		gl.uniform1f(u('uRadius'), parseFloat(getComputedStyle(frame).borderTopLeftRadius) || 0);
 		gl.uniform1f(u('uStart'), start);
 		// A narrow screen gets a narrower flare and cloud, so they stay clear of the copy.
 		gl.uniform1f(u('uScale'), Math.min(1, Math.max(0.45, box.width / 1200)));

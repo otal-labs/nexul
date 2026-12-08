@@ -14,3 +14,12 @@ test('its light only runs along the frame once the shaft has nearly landed', () 
 	expect(landing.spread).toBeGreaterThan(0);
 	expect(landing.spread).toBeLessThan(1);
 });
+
+test('the hero canvases shade fewer pixels than the screen shows', async () => {
+	const { beamScale } = await import('../src/lib/beam');
+	const { smokeScale } = await import('../src/lib/smoke');
+	expect(beamScale(1)).toBe(0.75);
+	expect(beamScale(2)).toBe(1.125);
+	expect(smokeScale(1)).toBe(0.5);
+	expect(smokeScale(3)).toBe(0.75);
+});

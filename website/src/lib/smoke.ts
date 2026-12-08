@@ -86,6 +86,9 @@ function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram) {
 	return out;
 }
 
+// Canvas pixels per CSS pixel: the smoke is a blur, so half the screen's density looks the same at a quarter of the pixels.
+export const smokeScale = (devicePixelRatio: number) => Math.min(devicePixelRatio || 1, 1.5) * 0.5;
+
 type Fbo = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 type Pair = { read: Fbo; write: Fbo; swap(): void };
 
@@ -124,7 +127,7 @@ export function mountSmoke(box: HTMLElement, canvas: HTMLCanvasElement) {
 	let aspect = 1, vel!: Pair, dye!: Pair, prs!: Pair, div!: Fbo, crl!: Fbo;
 	const size = (short: number) => (aspect >= 1 ? [Math.round(short * aspect), short] : [short, Math.round(short / aspect)]);
 	const resize = () => {
-		const dpr = Math.min(devicePixelRatio || 1, 1.5);
+		const dpr = smokeScale(devicePixelRatio);
 		canvas.width = Math.max(1, Math.round(box.clientWidth * dpr));
 		canvas.height = Math.max(1, Math.round(box.clientHeight * dpr));
 		aspect = canvas.width / canvas.height;
@@ -242,7 +245,7 @@ export function mountSmoke(box: HTMLElement, canvas: HTMLCanvasElement) {
 	);
 	// Reallocating clears the smoke, so only a real change of size does it (the observer also fires once on observe()).
 	new ResizeObserver(() => {
-		const dpr = Math.min(devicePixelRatio || 1, 1.5);
+		const dpr = smokeScale(devicePixelRatio);
 		if (Math.max(1, Math.round(box.clientWidth * dpr)) === canvas.width && Math.max(1, Math.round(box.clientHeight * dpr)) === canvas.height) return;
 		resize();
 	}).observe(box);
