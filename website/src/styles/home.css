@@ -39,10 +39,14 @@
 .text-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; }
 .text-link span { transition: transform 150ms var(--ease-out); }
 
-/* Hero, the copy on the right and the light pouring down the left. The beam canvas sits over everything in screen
+/* Hero, the copy on the right over a centred frame that light pours off at both corners. The beam canvas sits over everything in screen
    blend, so it only adds light; until it draws, and without it, a CSS beam hangs off the frame itself, so it lands in
    the right place at any width. The smoke a mouse stirs sits under everything. */
 .hero { position: relative; isolation: isolate; overflow: hidden; padding-top: 104px; }
+/* The hero fades to the next band across its full width, the frame and the smoke under it alike. */
+.hero::after { content: ''; position: absolute; inset: auto 0 0; z-index: 1; height: 300px; pointer-events: none; background: linear-gradient(transparent, var(--night) 75%); }
+/* The copy and the row of areas line up with the frame's right edge. */
+.hero .hero-copy, .hero .hero-areas { max-width: calc(1024px + 32px); }
 .smoke { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .beam { position: absolute; inset: 0; z-index: 3; display: block; width: 100%; height: 100%; color: var(--brand); mix-blend-mode: screen; pointer-events: none; opacity: 0; transition: opacity 0.4s var(--ease-out); }
 .beam[data-ready] { opacity: 1; }
@@ -50,8 +54,7 @@
 .hero-lede { max-width: min(100% - 40px, 290px); margin-top: 24px; font-size: 17px; line-height: 1.38; letter-spacing: -0.02em; color: var(--night-text); }
 .glow-pill { margin-top: 40px; }
 .hero-shot { position: relative; z-index: 1; margin-top: 120px; }
-.hero-shot::after { content: ''; position: absolute; inset: auto 0 0; height: 60%; z-index: 1; pointer-events: none; background: linear-gradient(transparent, var(--night) 70%); }
-.hero-frame { position: relative; width: min(100%, 1024px); margin-left: auto; border: 1px solid var(--night-line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--night-card); }
+.hero-frame { position: relative; width: min(100%, 1024px); margin-inline: auto; border: 1px solid var(--night-line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--night-card); }
 .hero-frame picture, .hero-frame img { display: block; width: 100%; height: auto; border-radius: 10px 10px 0 0; }
 .hero-frame::before {
 	content: ''; position: absolute; bottom: 100%; left: 6%; width: 3px; height: 560px; translate: -50% 0; pointer-events: none;
@@ -66,7 +69,7 @@
 	transition: opacity 0.4s var(--ease-out);
 }
 .hero:has(.beam[data-ready]) .hero-frame::before, .hero:has(.beam[data-ready]) .hero-frame::after { opacity: 0; }
-.hero-areas { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; margin-top: -48px; padding-bottom: 72px; text-align: right; }
+.hero-areas { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; margin-top: -48px; padding-bottom: 48px; text-align: right; }
 .hero-areas p { font-size: 15px; color: var(--night-muted); }
 .hero-areas ul { display: flex; align-items: center; column-gap: 4px; max-width: 100%; margin-top: 4px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); }
 .hero-areas ul::-webkit-scrollbar { display: none; }
@@ -232,7 +235,7 @@
 	.hero-lede { max-width: 26em; }
 	.hero-frame::before { left: 22%; height: 900px; }
 	.hero-frame::after { background: radial-gradient(60% 100% at 22% 50%, #fff, color-mix(in oklab, var(--brand) 70%, transparent) 45%, transparent 90%); }
-	.hero-areas { margin-top: -64px; padding-bottom: 96px; }
+	.hero-areas { margin-top: -64px; padding-bottom: 56px; }
 	.band { padding: 128px 0; }
 	.band-title { font-size: 56px; }
 	.band-lede { font-size: 18px; }

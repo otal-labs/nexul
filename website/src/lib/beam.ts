@@ -1,5 +1,5 @@
 // The home hero's beam: a stream of light that falls onto the board's frame, flares into a dotted skirt just above it,
-// runs along the frame's top edge like water and pours off its far corner, in smoky ember haze. One fragment shader,
+// runs along the frame's top edge like water and pours off both its corners, in smoky ember haze. One fragment shader,
 // plain WebGL; the canvas is screen-blended over the hero, so it only ever adds light.
 
 const FRAG = `
@@ -17,9 +17,38 @@ float noise(vec2 p){
 }
 float fbm(vec2 p){ float v = 0.0, a = 0.55; for (int i = 0; i < 4; i++){ v += a*noise(p); p = p*2.07 + 13.1; a *= 0.5; } return v; }
 
+// Smoke around the shaft, lit from it and dim: widest near the frame, thinning toward the top. It leans away from the
+// copy, and is ridged so it reads as wisps rather than one soft mass.
+vec3 haze(vec2 p, float dx, float t, vec3 rose){
+  vec2 q = vec2(p.x*0.0032, p.y*0.0026 - t*0.016);
+  float smoke = fbm(q + fbm(q*1.7 + t*0.01));
+  float lean = dx > 0.0 ? dx*0.65 : -dx*2.8;
+  float lit = exp(-lean/((160.0 + 420.0*smoothstep(0.0, uTop, p.y))*uScale)) * (0.45 + 0.55*smoothstep(uTop*0.05, uTop*0.8, p.y));
+  float ridge = 1.0 - abs(fbm(q*2.3 + 7.0) - 0.5)*2.0;
+  float cloud = smoothstep(0.38, 0.92, smoke) * mix(0.35, 1.0, pow(ridge, 3.0)) * lit;
+  float wisp = smoothstep(0.55, 0.9, smoke);
+  return (mix(uEmber, rose, 0.4)*mix(0.3, 0.75, smoke) + vec3(1.0, 0.97, 0.93)*wisp*0.2)*cloud*0.9;
+}
+
+// Light pouring off a corner of the frame: off is how far out past the edge, fall how far below its top. Water leaving
+// an edge falls on a parabola, so the sheet's reach out grows with the square root of how far it has dropped.
+float spill(float off, float fall, float pour, float t){
+  float drop = max(fall, 0.0);
+  float lip = (7.0 + 8.0*sqrt(drop)) * mix(0.7, 1.0, uScale);
+  float across = off/lip;
+  float front = 1.0 - smoothstep(pour*640.0 - 120.0, pour*640.0, fall);
+  float falling = step(0.0, fall) * front * exp(-fall/380.0) * (1.0 - smoothstep(uBottom - uTop - 140.0, uBottom - uTop, fall)) * pour;
+  float streaks = noise(vec2(across*8.0, fall*0.011 - t*1.7)) * noise(vec2(across*19.0 + 4.0, fall*0.02 - t*2.3));
+  float sheet = smoothstep(-0.02, 0.06, across) * (1.0 - smoothstep(0.85, 1.05, across)) * (0.45 + 1.9*streaks);
+  float edge = exp(-pow((off - lip)/(2.6 + 0.05*drop), 2.0));
+  float rim = exp(-abs(off)/2.4) * step(0.0, fall);
+  float spray = exp(-max(off - lip, 0.0)/(30.0 + 0.14*drop)) * step(0.0, off) * 0.4;
+  return (sheet + edge*1.4 + rim*1.1 + spray) * falling;
+}
+
 void main(){
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr;
-  // Drawn running right and shown mirrored, so the light pours off the frame's left corner, away from the copy.
+  // Drawn mirrored, so the nearer corner and the smoke's lean fall on the left, away from the copy.
   p.x = uW - p.x;
   float dx = p.x - uBeamX;
   float above = uTop - p.y;
@@ -34,36 +63,32 @@ void main(){
     float near = 1.0/(1.0 + above*0.018);
     float flicker = 0.92 + 0.08*sin(t*7.3 + p.y*0.02) * sin(t*2.1);
     // Lengths of brighter and dimmer light slide down the shaft, so it streams like poured water.
-    float stream = mix(1.0, 0.6 + 0.8*noise(vec2(dx*0.3, p.y*0.018 - t*2.4)), 0.55*near + 0.2);
-    // The shaft: a hairline far up that flares into a white-hot tent over the last couple of hundred pixels,
-    // its sides fringed in ember.
-    float w = 1.3 + 2.4*near;
+    float stream = mix(1.0, 0.5 + 1.0*noise(vec2(dx*0.25, p.y*0.016 - t*2.6)), 0.6);
+    // The shaft: a bright stream that flares into a white-hot tent over the last couple of hundred pixels, its sides
+    // fringed in ember and traced with flow lines that curve out along the tent.
+    float w = 2.4 + 3.2*near;
     float core = exp(-pow(dx/w, 2.0)) * flicker;
-    float column = exp(-pow(dx/(w*3.0), 2.0)) * 0.28;
-    float hw = 5.0 + 105.0*uScale/(1.0 + above/18.0);
+    float column = exp(-pow(dx/(w*4.0), 2.0)) * 0.42;
+    float hw = 8.0 + 150.0*uScale/(1.0 + above/22.0);
     float ax = abs(dx);
-    float tent = exp(-pow(ax/hw, 2.0)) * smoothstep(260.0, 0.0, above);
-    float fringe = exp(-pow((ax - hw)/(hw*0.45 + 4.0), 2.0)) * smoothstep(320.0, 0.0, above);
-    float halo = exp(-ax/(w*6.0 + 18.0)) * (0.3 + 0.4*near);
+    float tent = exp(-pow(ax/hw, 2.0)) * smoothstep(300.0, 0.0, above);
+    float fringe = exp(-pow((ax - hw)/(hw*0.5 + 5.0), 2.0)) * smoothstep(360.0, 0.0, above);
+    float lines = smoothstep(0.45, 0.85, noise(vec2(ax/hw*11.0, above*0.022 + t*1.8))) * exp(-pow((ax/hw - 1.1)/0.8, 2.0)) * smoothstep(380.0, 20.0, above);
+    float halo = exp(-ax/(w*8.0 + 30.0)) * (0.45 + 0.45*near);
+    // Sparks carried down the stream.
+    vec2 fallAt = vec2(dx/4.0, (p.y - t*240.0)/16.0);
+    float carried = step(0.9, hash(floor(fallAt))) * smoothstep(0.5, 0.0, length(fract(fallAt) - 0.5)) * exp(-pow(dx/(w*6.0 + 8.0), 2.0));
     float skirtW = 10.0 + 320.0*uScale*near*near;
     float skirt = exp(-pow(dx/skirtW, 2.0)) * near*near;
     float dots = step(length(fract(p/2.5) - 0.5), 0.18);
-    skirt *= mix(0.35, 0.8, dots);
-    // Smoke around the shaft, lit from it and dim: widest near the frame, thinning toward the top.
-    vec2 q = vec2(p.x*0.0032, p.y*0.0026 - t*0.016);
-    float smoke = fbm(q + fbm(q*1.7 + t*0.01));
-    // The cloud leans away from the copy, toward the frame's right side.
-    float lean = dx > 0.0 ? dx*0.65 : -dx*2.8;
-    float lit = exp(-lean/((160.0 + 420.0*smoothstep(0.0, uTop, p.y))*uScale)) * (0.45 + 0.55*smoothstep(uTop*0.05, uTop*0.8, p.y));
-    // Ridged, so the smoke reads as wisps rather than one soft mass.
-    float ridge = 1.0 - abs(fbm(q*2.3 + 7.0) - 0.5)*2.0;
-    float cloud = smoothstep(0.38, 0.92, smoke) * mix(0.35, 1.0, pow(ridge, 3.0)) * lit;
-    float base = exp(-ax/(240.0*uScale)) * exp(-above/200.0);
-    c += white*(core*1.3*stream + tent*1.25) + mix(uEmber, white, 0.55)*column*stream + mix(uEmber, white, 0.3)*halo*0.55;
-    c += mix(rose, white, 0.25)*fringe*1.2;
+    // The skirt and the glow at its foot rest on the frame, so they thin out past its ends instead of stopping in a line.
+    float onFrame = smoothstep(uLeft - 140.0, uLeft + 20.0, p.x) * (1.0 - smoothstep(uRight - 20.0, uRight + 140.0, p.x));
+    skirt *= mix(0.35, 0.8, dots) * onFrame;
+    float base = exp(-ax/(240.0*uScale)) * exp(-above/200.0) * onFrame;
+    c += white*(core*1.4*stream + tent*1.3) + mix(uEmber, white, 0.55)*column*stream + mix(uEmber, white, 0.3)*halo*0.75*mix(1.0, stream, 0.5);
+    c += mix(rose, white, 0.25)*fringe*1.3 + mix(rose, white, 0.5)*lines*0.9 + mix(white, rose, 0.3)*carried*0.9;
     c += uEmber*skirt*0.6;
-    float wisp = smoothstep(0.55, 0.9, smoke);
-    c += (mix(uEmber, rose, 0.4)*mix(0.3, 0.75, smoke) + white*wisp*0.2)*cloud*0.9;
+    c += haze(p, dx, t, rose);
     c += uEmber*base*0.35;
     // Glitter: sparse sparks in the flare, each twinkling on its own clock.
     vec2 cell = floor(p/6.0);
@@ -73,34 +98,29 @@ void main(){
     c += mix(white, rose, 0.3)*spark*1.5;
     c *= reach;
   }
+  // Beside the frame the smoke carries on below its top edge, thinning out, rather than stopping in a line.
+  if (above <= 0.0) {
+    float beside = 1.0 - smoothstep(uLeft - 40.0, uLeft, p.x) * (1.0 - smoothstep(uRight, uRight + 40.0, p.x));
+    c += haze(p, dx, t, rose) * beside * exp(above/220.0) * uDrop;
+  }
 
   // Where it lands: a film of light along the frame's top edge that streams away from the shaft, a bloom above it,
-  // and at the far corner a sheet that pours over the edge and falls away in streaks. uSpread grows from 0 once the
-  // shaft arrives; the sheet starts falling when the film reaches the corner.
-  float inside = smoothstep(uLeft - 2.0, uLeft + 40.0, p.x) * (1.0 - smoothstep(uRight - 1.0, uRight + 1.0, p.x));
-  float along = exp(-abs(dx)/(30.0 + 520.0*uSpread)) + 0.45*uSpread*exp(-(uRight - p.x)/160.0);
+  // and at both corners a sheet that pours over the edge and falls away in streaks. uSpread grows from 0 once the shaft
+  // arrives; each sheet starts falling when the film reaches its corner, the nearer one first.
+  float inside = smoothstep(uLeft - 1.0, uLeft + 1.0, p.x) * (1.0 - smoothstep(uRight - 1.0, uRight + 1.0, p.x));
+  float ends = exp(-(uRight - p.x)/160.0) + exp(-(p.x - uLeft)/160.0);
+  float along = exp(-abs(dx)/(30.0 + 520.0*uSpread)) + 0.45*uSpread*ends;
   float film = 0.55 + 0.9*noise(vec2(abs(dx)*0.012 - t*1.1, above*0.35));
-  float line = exp(-abs(p.y - uTop)/1.1) * inside * along * mix(1.0, film, 0.5);
-  float soft = smoothstep(uLeft - 2.0, uLeft + 60.0, p.x) * (1.0 - smoothstep(uRight - 30.0, uRight + 2.0, p.x));
+  float line = exp(-abs(p.y - uTop)/1.7) * inside * along * mix(1.0, film, 0.5);
+  float soft = smoothstep(uLeft - 10.0, uLeft + 90.0, p.x) * (1.0 - smoothstep(uRight - 90.0, uRight + 10.0, p.x));
   float ripple = 0.8 + 0.4*noise(vec2(abs(dx)*0.006 - t*0.8, above*0.03));
-  float bloom = exp(-max(above, 0.0)/(60.0*ripple)) * step(0.0, above) * soft * (exp(-abs(dx)/(80.0 + 300.0*uSpread)) + 0.4*exp(-(uRight - p.x)/180.0)) * uSpread * ripple;
-  float corner = (exp(-length(p - vec2(uRight, uTop))/22.0) + 0.5*exp(-length(p - vec2(uRight, uTop))/80.0)) * uSpread;
-
-  float pour = smoothstep(0.45, 1.0, uSpread);
+  float bloom = exp(-max(above, 0.0)/(50.0*ripple)) * step(0.0, above) * soft * (exp(-abs(dx)/(80.0 + 300.0*uSpread)) + 0.25*ends) * uSpread * ripple;
+  float dR = length(p - vec2(uRight, uTop)), dL = length(p - vec2(uLeft, uTop));
+  float corner = (exp(-dR/22.0) + 0.5*exp(-dR/80.0) + exp(-dL/22.0) + 0.5*exp(-dL/80.0)) * uSpread;
+  float nearRight = step(uRight - uBeamX, uBeamX - uLeft);
+  float first = smoothstep(0.45, 1.0, uSpread), second = smoothstep(0.75, 1.0, uSpread);
   float fall = p.y - uTop;
-  float drop = max(fall, 0.0);
-  float off = p.x - uRight;
-  // Water leaving an edge falls on a parabola: its reach out grows with the square root of how far it has dropped.
-  float lip = (4.0 + 5.5*sqrt(drop)) * mix(0.7, 1.0, uScale);
-  float across = off/lip;
-  float front = 1.0 - smoothstep(pour*560.0 - 120.0, pour*560.0, fall);
-  float falling = step(0.0, fall) * front * exp(-fall/320.0) * (1.0 - smoothstep(uBottom - 140.0, uBottom, p.y)) * pour;
-  float streaks = noise(vec2(across*9.0, fall*0.011 - t*1.7)) * noise(vec2(across*23.0 + 4.0, fall*0.02 - t*2.3));
-  float sheet = smoothstep(-0.02, 0.06, across) * (1.0 - smoothstep(0.85, 1.05, across)) * (0.25 + 1.6*streaks);
-  float edge = exp(-pow((off - lip)/(1.6 + 0.03*drop), 2.0));
-  float rim = exp(-abs(off)/1.4) * step(0.0, fall);
-  float spray = exp(-max(off - lip, 0.0)/(26.0 + 0.12*drop)) * step(0.0, off) * 0.35;
-  float wet = (sheet + edge*1.3 + rim*0.9 + spray) * falling;
+  float wet = spill(p.x - uRight, fall, mix(second, first, nearRight), t) + spill(uLeft - p.x, fall, mix(first, second, nearRight), t);
   vec3 water = mix(mix(uEmber, white, 0.75), mix(uEmber, rose, 0.35), smoothstep(0.0, 260.0, fall));
 
   c += mix(uEmber, white, 0.7)*line*1.4 + mix(uEmber, rose, 0.3)*bloom*0.9 + mix(uEmber, white, 0.45)*corner*0.8;
