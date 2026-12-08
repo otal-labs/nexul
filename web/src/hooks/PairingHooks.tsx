@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient }
 import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { orderComputers } from "@nexul/client-core/computerOrder";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
@@ -25,7 +26,7 @@ import {
   passOverLines,
 } from "@/models/Pairing";
 import { missingToolOf } from "@/models/ComputerTools";
-import { orderComputers, ownComputers } from "@/models/SharedComputer";
+import { ownComputers } from "@/models/SharedComputer";
 import { notViewing } from "@/stores/viewAsStore";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { RunFrame } from "@/models/Trail";
@@ -77,7 +78,7 @@ export const computersQuery = queryOptions({
 export const useListComputers = () => useQuery({ ...computersQuery, select: ownComputers, enabled: notViewing });
 
 // The run order: your own computers and the shared ones you added (ADR 0211).
-export const useListOrderComputers = () => useQuery({ ...computersQuery, select: orderComputers, enabled: notViewing });
+export const useListOrderComputers = () => useQuery({ ...computersQuery, select: orderComputers<Computer>, enabled: notViewing });
 
 // The field each failure belongs to, from the error envelope's errors map; empty when the failure has no field.
 export const pairFieldErrors = (error: unknown): [PairField, string][] => {

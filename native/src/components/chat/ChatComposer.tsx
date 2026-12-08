@@ -1,6 +1,7 @@
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import Check from "lucide-react-native/icons/check";
+import Monitor from "lucide-react-native/icons/monitor";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
@@ -9,7 +10,9 @@ import { useCSSVariable } from "uniwind";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Text } from "@/components/ui/text";
 import { useEditMessage, usePostMessage } from "@/hooks/ChatHooks";
+import { useAgentComputer } from "@/hooks/useAgentComputer";
 import { cn } from "@/lib/utils";
+import { computerName } from "@/models/Computer";
 import { useMessageEditStore, type EditingMessage } from "@/stores/messageEditStore";
 
 interface ChatComposerProps {
@@ -27,7 +30,9 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
   const post = usePostMessage(conversationId);
   const edit = useEditMessage();
   const stopEditing = useMessageEditStore((s) => s.stop);
-  const [brandForeground, muted] = useCSSVariable(["--color-brand-foreground", "--color-muted-foreground"]);
+  const { computers, computerId } = useAgentComputer(conversationId);
+  const picked = computers.find((c) => c.id === computerId);
+  const [brandForeground, muted, foreground] = useCSSVariable(["--color-brand-foreground", "--color-muted-foreground", "--color-foreground"]);
   const error = post.error ?? edit.error;
   const canSend = draft.trim() !== "" && draft.trim() !== editing?.body;
 
@@ -40,7 +45,7 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
       return;
     }
     setDraft("");
-    post.mutate({ body, queue }, { onError: () => setDraft(body) });
+    post.mutate({ body, queue, computerId }, { onError: () => setDraft(body) });
   };
 
   return (
@@ -67,6 +72,21 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
           placeholderTextColorClassName="accent-muted-foreground"
           className="max-h-32 min-h-10 flex-1 py-2.5 font-sans text-base leading-5 text-foreground"
         />
+        {!editing && computers.length > 1 && (
+          <Pressable
+            role="button"
+            aria-label={picked ? `@Agent runs on ${computerName(picked)}` : "@Agent runs on your run order"}
+            onPress={() => router.push({ pathname: "/chat/agent-computer", params: { conversationId } })}
+            className="h-10 min-w-10 max-w-28 flex-row items-center justify-center gap-1.5 rounded-md px-2 active:bg-accent"
+          >
+            <Monitor color={String(picked ? foreground : muted)} size={20} />
+            {picked && (
+              <Text numberOfLines={1} className="shrink font-mono text-xs">
+                {computerName(picked)}
+              </Text>
+            )}
+          </Pressable>
+        )}
         {!editing && (
           <Pressable
             role="button"

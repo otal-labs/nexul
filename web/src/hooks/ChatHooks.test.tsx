@@ -92,6 +92,19 @@ describe("usePostMessage", () => {
     expect(vi.mocked(api.post).mock.calls.map((call) => call[1])).toEqual([{ body: "@Agent now" }, { body: "@Agent later", queue: true }]);
   });
 
+  it("sends the computer picked for the Agent's turn only when there is one", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapperWith = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "m1", conversation_id: "c1" } });
+
+    const { result } = renderHook(() => usePostMessage("c1"), { wrapper: wrapperWith });
+    await act(() => result.current.mutateAsync({ body: "@Agent here", computerId: "" }));
+    await act(() => result.current.mutateAsync({ body: "@Agent there", computerId: "c-desk" }));
+    expect(vi.mocked(api.post).mock.calls.map((call) => call[1])).toEqual([{ body: "@Agent here" }, { body: "@Agent there", computer_id: "c-desk" }]);
+  });
+
   it("drops the pending row when the post fails", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapperWith = ({ children }: { children: ReactNode }) => (

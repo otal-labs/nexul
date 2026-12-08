@@ -476,20 +476,23 @@ func (r *Runner) Continue(ctx context.Context, trailID, message string, via Via)
 	return r.resume(ctx, trail, message, via)
 }
 
-// ContinueThread implements agent.RunContinuer: an Agent mention by userID on a conversation whose newest run has ended
-// continues that run like Continue, its message already posted, so the target shows the work as a run; false leaves it
-// to a plain turn.
-func (r *Runner) ContinueThread(ctx context.Context, conversationID, userID, message string) bool {
-	message = strings.TrimSpace(message)
-	trail, err := r.trails.LatestTrailInConversation(ctx, conversationID)
+// ContinueThread implements agent.RunContinuer: an Agent mention on a conversation whose newest run has ended continues
+// that run like Continue, its message already posted, so the target shows the work as a run; false leaves it to a plain
+// turn, as it does when the conversation's thread moved past the run or the poster picked another computer.
+func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
+	message := strings.TrimSpace(m.Message)
+	trail, err := r.trails.LatestTrailInConversation(ctx, m.ConversationID)
 	if errors.Is(err, apperrs.ErrNotFound) || message == "" {
 		return false
 	}
 	if err != nil {
-		r.log.Warn("plays: read the run a mention would continue failed", "conversation", conversationID, "error", err)
+		r.log.Warn("plays: read the run a mention would continue failed", "conversation", m.ConversationID, "error", err)
 		return false
 	}
-	ctx = identity.WithActor(ctx, identity.Actor{ID: userID})
+	if trail.HarnessSessionID != m.ThreadID || (m.ComputerID != "" && m.ComputerID != trail.ComputerID) {
+		return false
+	}
+	ctx = identity.WithActor(ctx, identity.Actor{ID: m.UserID})
 	if err := r.mayContinue(ctx, trail); err != nil {
 		return false
 	}

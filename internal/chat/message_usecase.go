@@ -71,21 +71,28 @@ func (s *Service) ListMessagesSince(ctx context.Context, conversationID string, 
 // PostMessage posts a markdown message to a conversation, parsing @user/@Agent mentions; a doc thread
 // gates the post behind docs:thread so the gateway and MCP tools agree (ADR 0057), and a channel behind channels:post.
 func (s *Service) PostMessage(ctx context.Context, conversationID, authorID, body string) (*Message, error) {
-	return s.postUserMessage(ctx, conversationID, authorID, body, false)
+	return s.postUserMessage(ctx, conversationID, authorID, body, AgentTurn{})
 }
 
-// PostQueuedMessage posts like PostMessage, but an Agent turn it starts while another is under way waits behind that
-// turn instead of steering into it (ADR 0172).
-func (s *Service) PostQueuedMessage(ctx context.Context, conversationID, authorID, body string) (*Message, error) {
-	return s.postUserMessage(ctx, conversationID, authorID, body, true)
+// AgentTurn is how a post's @Agent turn runs: queued behind the one under way instead of steering into it (ADR 0172),
+// and on ComputerID, one of the poster's computers, instead of where the conversation's runs would land.
+type AgentTurn struct {
+	Queue      bool
+	ComputerID string
 }
 
-func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID, body string, queue bool) (*Message, error) {
+// PostMessageFor posts like PostMessage, with turn saying how an Agent turn it starts runs.
+func (s *Service) PostMessageFor(ctx context.Context, conversationID, authorID, body string, turn AgentTurn) (*Message, error) {
+	turn.ComputerID = strings.TrimSpace(turn.ComputerID)
+	return s.postUserMessage(ctx, conversationID, authorID, body, turn)
+}
+
+func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID, body string, turn AgentTurn) (*Message, error) {
 	m, err := s.newMessage(conversationID, authorID, body, AuthorUser)
 	if err != nil {
 		return nil, err
 	}
-	return s.post(ctx, m, authorID, queue)
+	return s.post(ctx, m, authorID, turn)
 }
 
 // PostAgentMessage persists the Agent's final turn reply with the work it handed off; in-progress text only streams
@@ -167,7 +174,7 @@ func (s *Service) PostBotMessage(ctx context.Context, p BotPost) (*Message, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.CreateBotMessage(ctx, m, p.Audit, messageCreated(m, c, false), botMessagePosted(m, c)); err != nil {
+	if err := s.repo.CreateBotMessage(ctx, m, p.Audit, messageCreated(m, c, AgentTurn{}), botMessagePosted(m, c)); err != nil {
 		return nil, fmt.Errorf("post bot message to conversation %s: %w", conversationID, err)
 	}
 	return m, nil
@@ -343,10 +350,10 @@ func (s *Service) create(ctx context.Context, m *Message) (*Message, error) {
 
 // createAs stores m once posterID passes the posting check; empty, it posts as the server, unchecked.
 func (s *Service) createAs(ctx context.Context, m *Message, posterID string) (*Message, error) {
-	return s.post(ctx, m, posterID, false)
+	return s.post(ctx, m, posterID, AgentTurn{})
 }
 
-func (s *Service) post(ctx context.Context, m *Message, posterID string, queue bool) (*Message, error) {
+func (s *Service) post(ctx context.Context, m *Message, posterID string, turn AgentTurn) (*Message, error) {
 	c, err := s.repo.GetConversation(ctx, m.ConversationID)
 	if err != nil {
 		return nil, fmt.Errorf("post message to conversation %s: %w", m.ConversationID, err)
@@ -356,7 +363,7 @@ func (s *Service) post(ctx context.Context, m *Message, posterID string, queue b
 			return nil, err
 		}
 	}
-	if err := s.repo.CreateMessage(ctx, m, messageCreated(m, c, queue)); err != nil {
+	if err := s.repo.CreateMessage(ctx, m, messageCreated(m, c, turn)); err != nil {
 		return nil, fmt.Errorf("post message to conversation %s: %w", m.ConversationID, err)
 	}
 	return m, nil
@@ -388,8 +395,10 @@ func (s *Service) newMessage(conversationID, authorID, body string, kind AuthorK
 	}, nil
 }
 
-func messageCreated(m *Message, c *Conversation, queue bool) eventbus.OutboxEvent {
-	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageCreated, Payload: MessageCreatedEvent{Message: *m, MembersOnly: c.MembersOnly(), WorkspaceID: c.WorkspaceID, Queue: queue}}
+func messageCreated(m *Message, c *Conversation, turn AgentTurn) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageCreated, Payload: MessageCreatedEvent{
+		Message: *m, MembersOnly: c.MembersOnly(), WorkspaceID: c.WorkspaceID, Queue: turn.Queue, ComputerID: turn.ComputerID,
+	}}
 }
 
 func botMessagePosted(m *Message, c *Conversation) eventbus.OutboxEvent {

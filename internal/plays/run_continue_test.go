@@ -157,7 +157,7 @@ func TestContinueThread_MentionOnAnEndedRunsThread_ContinuesThatTrailWithoutPost
 
 	taken := make(chan bool, 1)
 	go func() {
-		taken <- f.runner.ContinueThread(t.Context(), trail.ConversationID, starter, " @Agent carry on ")
+		taken <- f.runner.ContinueThread(t.Context(), agent.Mention{ConversationID: trail.ConversationID, ThreadID: "th-1", UserID: starter, Message: " @Agent carry on "})
 	}()
 	<-f.turns.done
 	req := f.turns.last()
@@ -178,28 +178,39 @@ func TestContinueThread_NotARunToContinue_LeavesItToAPlainTurn(t *testing.T) {
 		conversation func(f *runnerFixture) string
 		user         string
 		message      string
+		thread       string
+		computer     string
 	}{
-		{"a conversation no run used", func(*runnerFixture) string { return "conv-none" }, starter, "carry on"},
+		{"a conversation no run used", func(*runnerFixture) string { return "conv-none" }, starter, "carry on", "th-1", ""},
 		{"a run still going", func(f *runnerFixture) string {
 			seedTrail(f, "tr-1", TrailRunning, "th-1")
 			return "conv-tr-1"
-		}, starter, "carry on"},
+		}, starter, "carry on", "th-1", ""},
 		{"a mention by someone who can't steer the run", func(f *runnerFixture) string {
 			f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
-		}, "reader", "carry on"},
+		}, "reader", "carry on", "th-1", ""},
 		{"an empty mention", func(f *runnerFixture) string {
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
-		}, starter, "  "},
+		}, starter, "  ", "th-1", ""},
+		{"a conversation whose thread moved past the run", func(f *runnerFixture) string {
+			seedTrail(f, "tr-1", TrailDone, "th-1")
+			return "conv-tr-1"
+		}, starter, "carry on", "th-2", ""},
+		{"a pick of a computer the run isn't on", func(f *runnerFixture) string {
+			seedTrail(f, "tr-1", TrailDone, "th-1")
+			return "conv-tr-1"
+		}, starter, "carry on", "th-1", "pc-2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRunnerFixture()
 			conv := tt.conversation(f)
 
-			assert.False(t, f.runner.ContinueThread(t.Context(), conv, tt.user, tt.message))
+			m := agent.Mention{ConversationID: conv, ThreadID: tt.thread, ComputerID: tt.computer, UserID: tt.user, Message: tt.message}
+			assert.False(t, f.runner.ContinueThread(t.Context(), m))
 			assert.Empty(t, f.turns.reqs, "nothing was sent")
 		})
 	}

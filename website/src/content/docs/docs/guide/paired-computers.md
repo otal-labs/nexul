@@ -241,7 +241,9 @@ Under the settings, **Where its plays land now** answers for you, from what Nexu
 
 ### When it is chosen
 
-A computer is chosen when a run starts, never moved after: a run that has started stays on its computer through its answers, **Continue this run**, and a Nexul restart, even if you change the order meanwhile. A run that waits in the queue is placed when its turn comes, so it goes to whichever computer can take it then. In a chat, `@Agent` on a ticket's or doc's thread works in that project's checkout; in a channel or direct message, and in a project none of your computers holds, it works in the first ready computer's **Chat folder**. A thread that already exists keeps its computer.
+A computer is chosen when a run starts, never moved after: a run that has started stays on its computer through its answers, **Continue this run**, and a Nexul restart, even if you change the order meanwhile. A run that waits in the queue is placed when its turn comes, so it goes to whichever computer can take it then. In a chat, `@Agent` on a ticket's or doc's thread works in that project's checkout; in a channel or direct message, and in a project none of your computers holds, it works in the first ready computer's **Chat folder**. A thread that already exists keeps its computer, and `@Agent` in a run's thread continues that run on the run's computer.
+
+To choose the computer for one conversation, use the computer button in its message box, which shows once you have two computers or more. Pick a computer and every `@Agent` turn you send there runs on it, whatever the run order says; its name stays on the button so you can see the pick. A pick of a computer other than the run's starts a new agent thread there instead of continuing the run: it reads the ticket or doc and the messages since the agent last answered, not the run's own history. **Run order** goes back to the usual placement. The pick is yours alone and kept in this browser.
 
 The trail of a run that passed computers over lists them under **Passed over**, with why, such as "laptop is offline". Only you see it, on your own runs.
 

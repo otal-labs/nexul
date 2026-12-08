@@ -21,7 +21,18 @@ type ThreadFollower interface {
 // RunContinuer takes an Agent mention on a conversation whose newest run has ended as that run's next turn (ADR 0128),
 // so the target keeps showing the work as a run; false leaves it to a plain turn.
 type RunContinuer interface {
-	ContinueThread(ctx context.Context, conversationID, userID, message string) bool
+	ContinueThread(ctx context.Context, m Mention) bool
+}
+
+// Mention is an Agent mention offered to the continuer.
+type Mention struct {
+	ConversationID string
+	// ThreadID is the conversation's harness thread now; a run whose thread it no longer is was moved past.
+	ThreadID string
+	// ComputerID is the poster's pick for the turn, if any; a run on another computer leaves it to a plain turn.
+	ComputerID string
+	UserID     string
+	Message    string
 }
 
 // SetContinuer registers the continuer a mention is offered to first.
