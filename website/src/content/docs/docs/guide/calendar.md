@@ -62,6 +62,8 @@ A visitor picks a day and a time, then gives their name, company, email and a sh
 
 **Spam.** The form solves a small puzzle in the visitor's browser before it sends, one address books at most 5 calls an hour, and one page takes at most 20 bookings a day.
 
+**Bot check.** For a stronger check, add **Turnstile** under **Settings → Connectors**. In Cloudflare, add a Turnstile widget for your instance's hostname, then paste its site key and secret key. Nexul asks Cloudflare whether it knows the secret before saving. From then on, every booking page shows Cloudflare's check above **Book call**, and a booking that didn't pass it is refused. Remove the connector to turn the check off.
+
 ## For agents
 
 An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).

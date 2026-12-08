@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -8,6 +9,7 @@ import { InlineNotice } from "@/components/InlineNotice";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { TurnstileCheck } from "@/components/booking/TurnstileCheck";
 import { useBook, useSolvedChallenge } from "@/hooks/BookingHooks";
 import type { BookingReceipt, PublicBookingPage } from "@/models/Booking";
 
@@ -32,16 +34,21 @@ interface BookingFormProps {
 export const BookingForm = ({ page, slot, timeZone, onBooked }: BookingFormProps) => {
   const book = useBook(page.slug);
   const solved = useSolvedChallenge(page.challenge);
+  // The widget's token, kept with the challenge it was got for, since each booking attempt reads the page afresh.
+  const [check, setCheck] = useState({ challenge: "", token: "" });
+  const turnstile = check.challenge === page.challenge.token ? check.token : "";
+  const onToken = useCallback((token: string) => setCheck({ challenge: page.challenge.token, token }), [page.challenge.token]);
+  const ready = !!solved.data && (!page.turnstile_site_key || !!turnstile);
   const form = useForm<BookingFormData>({
     defaultValues: { name: "", company: "", email: "", note: "", website: "" },
     resolver: zodResolver(BookingFormSchema),
   });
 
   const submit = form.handleSubmit(async (data) => {
-    if (!solved.data) return;
+    if (!ready || !solved.data) return;
     // A refusal shows under the form from the mutation's own error.
     const receipt = await book
-      .mutateAsync({ ...data, starts_at: slot, timezone: timeZone, challenge: page.challenge.token, nonce: solved.data })
+      .mutateAsync({ ...data, starts_at: slot, timezone: timeZone, challenge: page.challenge.token, nonce: solved.data, turnstile })
       .catch(() => undefined);
     if (receipt) onBooked(receipt, data.email);
   });
@@ -62,8 +69,9 @@ export const BookingForm = ({ page, slot, timeZone, onBooked }: BookingFormProps
         <label htmlFor="booking-website">Website</label>
         <input id="booking-website" tabIndex={-1} autoComplete="off" {...form.register("website")} />
       </div>
+      {page.turnstile_site_key && <TurnstileCheck key={page.challenge.token} siteKey={page.turnstile_site_key} onToken={onToken} />}
       {book.error != null && <InlineNotice title="Couldn't book this time">{errorMessage(book.error)}</InlineNotice>}
-      <Button type="submit" size="lg" className="w-full" disabled={!solved.data || form.formState.isSubmitting}>
+      <Button type="submit" size="lg" className="w-full" disabled={!ready || form.formState.isSubmitting}>
         {(!solved.data || form.formState.isSubmitting) && <Spinner />}
         {form.formState.isSubmitting ? "Booking…" : "Book call"}
       </Button>

@@ -158,6 +158,7 @@ func TestBook_Refusals(t *testing.T) {
 		{"an unsolved challenge", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Nonce = "x" }, "alice", apperrs.ErrInvalid},
 		{"a forged challenge", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Challenge = "aa.9999999999.bb" }, "alice", apperrs.ErrInvalid},
 		{"an expired challenge", func(_ *testing.T, h *harness, _ *BookingRequest) { h.now = h.now.Add(2 * time.Hour) }, "alice", apperrs.ErrInvalid},
+		{"a failed bot check", func(_ *testing.T, h *harness, r *BookingRequest) { h.bots.siteKey = "site-key"; r.Turnstile = "forged" }, "alice", apperrs.ErrInvalid},
 		{"a time outside the hours", func(_ *testing.T, _ *harness, r *BookingRequest) { r.StartsAt = at("2026-11-02T13:00:00Z") }, "alice", apperrs.ErrConflict},
 		{"a time off the slot grid", func(_ *testing.T, _ *harness, r *BookingRequest) { r.StartsAt = at("2026-11-02T09:10:00Z") }, "alice", apperrs.ErrConflict},
 		{"a time already taken", func(t *testing.T, h *harness, _ *BookingRequest) {
@@ -193,6 +194,23 @@ func TestBook_PageOfSomeoneWhoLeftTheWorkspaceIsGone(t *testing.T) {
 	h.svc.members = fakeMembers{"bob"}
 	_, err := h.svc.PublicBookingPage(t.Context(), "alice")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+func TestBook_BotCheck(t *testing.T) {
+	h := newHarness()
+	openAlicePage(t, h)
+	page, err := h.svc.PublicBookingPage(t.Context(), "alice")
+	require.NoError(t, err)
+	assert.Empty(t, page.TurnstileSiteKey, "without a Turnstile connector the form shows no widget")
+
+	h.bots.siteKey = "site-key"
+	page, err = h.svc.PublicBookingPage(t.Context(), "alice")
+	require.NoError(t, err)
+	assert.Equal(t, "site-key", page.TurnstileSiteKey)
+	req := visitor(t, h, "2026-11-02T09:00:00Z")
+	req.Turnstile = "solved"
+	_, err = h.svc.Book(t.Context(), "alice", "203.0.113.7", req)
+	require.NoError(t, err)
 }
 
 func TestBook_ChallengeSpendsOnce(t *testing.T) {

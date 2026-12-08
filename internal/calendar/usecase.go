@@ -49,6 +49,7 @@ type Config struct {
 	Members  Members
 	People   People
 	Mailer   Mailer
+	BotCheck BotCheck
 	// InstanceURL is the instance's public address, which booking links and invites name.
 	InstanceURL func(ctx context.Context) (string, error)
 	// BookingKey signs booking challenges and the cancel and reschedule links.
@@ -63,6 +64,7 @@ type Service struct {
 	members  Members
 	people   People
 	mailer   Mailer
+	bots     BotCheck
 	guard    *guard
 	now      func() time.Time
 
@@ -73,7 +75,7 @@ type Service struct {
 func NewService(cfg Config) *Service {
 	return &Service{
 		repo: cfg.Repo, gate: cfg.Gate, channels: cfg.Channels, members: cfg.Members, people: cfg.People, mailer: cfg.Mailer,
-		guard: newGuard(cfg.BookingKey), now: time.Now, instanceURL: cfg.InstanceURL,
+		bots: cfg.BotCheck, guard: newGuard(cfg.BookingKey), now: time.Now, instanceURL: cfg.InstanceURL,
 	}
 }
 

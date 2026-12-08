@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -24,6 +25,14 @@ const (
 	// bookingsPerAddress caps one address's bookings an hour; behind a proxy that hides addresses the page's daily cap holds.
 	bookingsPerAddress = 5
 )
+
+// BotCheck is the instance's Turnstile connector, which a booking form passes on top of the challenge when it is set.
+type BotCheck interface {
+	// SiteKey is the key the form's widget runs with, empty when the instance has no Turnstile connector.
+	SiteKey(ctx context.Context) string
+	// Verify refuses a token the widget did not give, and passes any token when the instance has no connector.
+	Verify(ctx context.Context, token string) error
+}
 
 // Challenge is a proof-of-work puzzle the booking form solves, signed so the server keeps nothing until it is spent.
 type Challenge struct {

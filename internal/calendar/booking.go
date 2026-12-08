@@ -92,6 +92,8 @@ type BookingRequest struct {
 	Website   string
 	Challenge string
 	Nonce     string
+	// Turnstile is the token the form's bot check gave, when the instance has one.
+	Turnstile string
 }
 
 func (p BookingPatch) apply(b *BookingPage) {

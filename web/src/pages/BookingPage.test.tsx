@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +98,33 @@ describe("BookingPage", () => {
     expect(screen.getByText(/on its way to bob@example.com/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Change or cancel" })).toHaveAttribute("href", "/book/alice/manage/b-1#tok");
     expect(screen.getByRole("link", { name: "Join link" })).toHaveAttribute("href", "https://meet.example.com/alice");
+  });
+
+  it("waits for the bot check when the page has one and sends its token", async () => {
+    let pass: (token: string) => void = () => undefined;
+    const turnstile = {
+      render: vi.fn((_box: HTMLElement, options: { callback: (token: string) => void }) => {
+        pass = options.callback;
+        return "w-1";
+      }),
+      remove: vi.fn(),
+    };
+    Object.assign(window, { turnstile });
+    mocks.get.mockResolvedValue({ data: { ...page, turnstile_site_key: "site-key" } });
+    mocks.post.mockResolvedValue({ data: { id: "b-1", token: "tok", starts_at: page.slots[0], ends_at: "2026-11-02T09:30:00Z" } });
+    renderAt("/book/alice");
+    const user = userEvent.setup();
+    await user.click(within(await screen.findByRole("group", { name: "Times" })).getAllByRole("button")[0]!);
+    await user.type(screen.getByLabelText("Name"), "Bob Jones");
+    await user.type(screen.getByLabelText("Email"), "bob@example.com");
+    expect(turnstile.render).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({ sitekey: "site-key" }));
+    expect(screen.getByRole("button", { name: "Book call" })).toBeDisabled();
+
+    act(() => pass("cf-token"));
+    await user.click(screen.getByRole("button", { name: "Book call" }));
+    expect(await screen.findByRole("heading", { name: "You're booked" })).toBeInTheDocument();
+    expect(mocks.post.mock.calls[0]![1]).toMatchObject({ turnstile: "cf-token" });
+    Reflect.deleteProperty(window, "turnstile");
   });
 });
 

@@ -367,7 +367,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	calendarSvc := calendar.NewService(calendar.Config{
 		Repo: store.Meetings, Gate: accessSvc, Channels: calendarChannels{svc: chatSvc}, Members: workspaceMembersStore{members: store.WorkspaceMembers},
 		People: bookingPeople{users: store.Users}, Mailer: bookingMailer{svc: connectorsSvc},
-		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, BookingKey: crypto.DeriveKey("nexul booking key:" + cfg.AuthSecret),
+		BotCheck: bookingBotCheck{svc: connectorsSvc}, InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, BookingKey: crypto.DeriveKey("nexul booking key:" + cfg.AuthSecret),
 	})
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).
 	notesHub := collab.NewHub(logger, collab.NewMemoryStore(), collabNoteRooms{chatSvc}, collabNoteRooms{chatSvc}, permissions.TicketsWrite, permissions.TicketsWrite)
@@ -560,6 +560,9 @@ func wireConnectorOAuth(registry []connectors.Connector, store *storage.Store, a
 		}
 		if c.ID == emailConnector {
 			registry[i].Verify = emailVerifier{}
+		}
+		if c.ID == turnstileConnector {
+			registry[i].Verify = turnstileVerifier{}
 		}
 	}
 }

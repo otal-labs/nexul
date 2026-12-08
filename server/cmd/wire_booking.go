@@ -10,10 +10,15 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/turnstile"
 )
 
-// emailConnector is the connector whose SMTP server booking invites are sent through.
-const emailConnector = "email"
+const (
+	// emailConnector is the connector whose SMTP server booking invites are sent through.
+	emailConnector = "email"
+	// turnstileConnector is the Cloudflare Turnstile widget booking forms pass before they send.
+	turnstileConnector = "turnstile"
+)
 
 // emailVerifier signs in to the SMTP server before the email connector's fields are stored.
 type emailVerifier struct{}
@@ -24,6 +29,48 @@ func (emailVerifier) Verify(ctx context.Context, fields map[string]string) error
 		return fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
 	return s.Check(ctx)
+}
+
+// turnstileVerifier asks Cloudflare whether it knows the secret key before the Turnstile connector's fields are stored.
+type turnstileVerifier struct{}
+
+func (turnstileVerifier) Verify(ctx context.Context, fields map[string]string) error {
+	if fields["site_key"] == "" {
+		return fmt.Errorf("%w: the site key is required", apperrs.ErrInvalid)
+	}
+	err := turnstile.CheckSecret(ctx, fields["secret_key"])
+	if errors.Is(err, turnstile.ErrBadSecret) {
+		return fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
+	}
+	return err
+}
+
+// bookingBotCheck checks booking forms against the Turnstile connector, read fresh per request like the mailer.
+type bookingBotCheck struct {
+	svc *connectors.Service
+}
+
+func (b bookingBotCheck) SiteKey(ctx context.Context) string {
+	fields, err := b.svc.ManualCredentials(ctx, turnstileConnector)
+	if err != nil {
+		return ""
+	}
+	return fields["site_key"]
+}
+
+func (b bookingBotCheck) Verify(ctx context.Context, token string) error {
+	fields, err := b.svc.ManualCredentials(ctx, turnstileConnector)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = turnstile.Verify(ctx, fields["secret_key"], token)
+	if errors.Is(err, turnstile.ErrRefused) {
+		return fmt.Errorf("%w: the bot check failed; try it again", apperrs.ErrInvalid)
+	}
+	return err
 }
 
 // bookingMailer sends through the email connector, read fresh per mail so a changed server applies at once.

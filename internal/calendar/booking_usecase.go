@@ -36,6 +36,8 @@ type PublicBookingPage struct {
 	Challenge       Challenge   `json:"challenge"`
 	// EmailInvites says a booking emails the visitor an invite, so the page never promises one that won't come.
 	EmailInvites bool `json:"email_invites"`
+	// TurnstileSiteKey is the bot check the form shows before it sends, empty when the instance has none.
+	TurnstileSiteKey string `json:"turnstile_site_key,omitempty"`
 }
 
 // BookingView is one booking as its cancel and reschedule link shows it.
@@ -176,7 +178,7 @@ func (s *Service) PublicBookingPage(ctx context.Context, slug string) (*PublicBo
 	}
 	return &PublicBookingPage{
 		Slug: p.Slug, Name: person.Name, Timezone: p.Timezone, DurationMinutes: p.DurationMinutes,
-		Slots: slots, Challenge: challenge, EmailInvites: s.MailReady(ctx),
+		Slots: slots, Challenge: challenge, EmailInvites: s.MailReady(ctx), TurnstileSiteKey: s.bots.SiteKey(ctx),
 	}, nil
 }
 
@@ -233,6 +235,9 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 		return nil, err
 	}
 	if err := s.guard.take(now, addr); err != nil {
+		return nil, err
+	}
+	if err := s.bots.Verify(ctx, req.Turnstile); err != nil {
 		return nil, err
 	}
 	p, err := s.openPage(ctx, slug)
