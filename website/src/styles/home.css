@@ -54,8 +54,9 @@
 .hero-lede { max-width: min(100% - 40px, 290px); margin-top: 24px; font-size: 17px; line-height: 1.38; letter-spacing: -0.02em; color: var(--night-text); }
 .glow-pill { margin-top: 40px; }
 .hero-shot { position: relative; z-index: 1; margin-top: 120px; }
-.hero-frame { position: relative; width: min(100%, 1024px); margin-inline: auto; border: 1px solid var(--night-line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--night-card); }
-.hero-frame picture, .hero-frame img { display: block; width: 100%; height: auto; border-radius: 10px 10px 0 0; }
+.hero-frame { position: relative; width: min(100%, 1024px); margin-inline: auto; border: 1px solid var(--night-line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--night-card); }
+/* The beam reads the frame's radius, so its light runs round the corners before it pours. */
+.hero-frame picture, .hero-frame img { display: block; width: 100%; height: auto; border-radius: 17px 17px 0 0; }
 .hero-frame::before {
 	content: ''; position: absolute; bottom: 100%; left: 6%; width: 3px; height: 560px; translate: -50% 0; pointer-events: none;
 	background: linear-gradient(transparent, color-mix(in oklab, var(--brand) 60%, #fff) 60%, #fff);
