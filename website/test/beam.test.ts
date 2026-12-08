@@ -7,8 +7,10 @@ test('the beam has not fallen or spread before it starts, and both settle at 1',
 	expect(arrival(60)).toEqual({ drop: 1, spread: 1 });
 });
 
-test('its light only runs along the frame once the shaft has nearly landed', () => {
-	expect(arrival(DROP_SECONDS * 0.79).spread).toBe(0);
+test('the shaft lands at speed and its light spreads at once, with no pause between', () => {
+	const lastTenth = (arrival(DROP_SECONDS).drop - arrival(DROP_SECONDS - 0.1).drop) / 0.1;
+	expect(lastTenth).toBeGreaterThan(1 / DROP_SECONDS);
+	expect(arrival(DROP_SECONDS * 0.94).spread).toBe(0);
 	const landing = arrival(DROP_SECONDS);
 	expect(landing.drop).toBe(1);
 	expect(landing.spread).toBeGreaterThan(0);

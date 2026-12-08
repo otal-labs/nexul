@@ -122,6 +122,9 @@ void main(){
   float along = exp(-abs(dx)/(30.0 + 520.0*uSpread)) + 0.45*uSpread*ends;
   float film = 0.55 + 0.9*noise(vec2(abs(dx)*0.012 - t*1.1, above*0.35));
   float line = exp(-abs(outline)/1.7) * crown * along * mix(1.0, film, 0.5);
+  // A skin of light rides the whole edge out to both corners ahead of their pours, so the water never thins out between.
+  float runOut = 1.0 - smoothstep(-80.0, 0.0, abs(dx) - uSpread/0.85*max(uRight - uBeamX, uBeamX - uLeft));
+  float skin = exp(-max(outline, 0.0)/4.0) * step(-1.5, outline) * crown * runOut * film;
   float soft = smoothstep(uLeft - 10.0, uLeft + 90.0, p.x) * (1.0 - smoothstep(uRight - 90.0, uRight + 10.0, p.x));
   float ripple = 0.8 + 0.4*noise(vec2(abs(dx)*0.006 - t*0.8, above*0.03));
   float bloom = exp(-max(above, 0.0)/(50.0*ripple)) * step(0.0, above) * soft * (exp(-abs(dx)/(80.0 + 300.0*uSpread)) + 0.25*ends) * uSpread * ripple;
@@ -135,6 +138,7 @@ void main(){
   vec3 water = mix(mix(uEmber, white, 0.75), mix(uEmber, rose, 0.35), smoothstep(0.0, 260.0, fall));
 
   c += mix(uEmber, white, 0.7)*line*1.4 + mix(uEmber, rose, 0.3)*bloom*0.9 + mix(uEmber, white, 0.45)*corner*0.8;
+  c += mix(uEmber, white, 0.6)*skin*0.7 + mix(uEmber, rose, 0.3)*exp(-max(above, 0.0)/26.0)*step(0.0, above)*soft*runOut*ripple*0.22;
   c += water*wet;
 
   c += (hash(gl_FragCoord.xy + fract(t)*37.0) - 0.5) * 0.018;
@@ -148,12 +152,14 @@ export const beamScale = (devicePixelRatio: number) => Math.min(devicePixelRatio
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
+// Falling water speeds up: an eased-out shaft crept to a halt before its light spread, which read as a stall.
+const fall = (t: number) => t * (0.4 + 0.6 * t);
 export const DROP_SECONDS = 1.1;
 export const SPREAD_SECONDS = 0.9;
 
 // How far the shaft has fallen and its light has run along the frame, at a time since it started.
 export function arrival(seconds: number) {
-	return { drop: easeOut(clamp01(seconds / DROP_SECONDS)), spread: easeOut(clamp01((seconds - DROP_SECONDS * 0.8) / SPREAD_SECONDS)) };
+	return { drop: fall(clamp01(seconds / DROP_SECONDS)), spread: easeOut(clamp01((seconds - DROP_SECONDS * 0.95) / SPREAD_SECONDS)) };
 }
 
 // The ember as the page resolves it: the canvas's own color is var(--brand).
