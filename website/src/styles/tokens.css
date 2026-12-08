@@ -89,8 +89,9 @@
 	--paper-muted: light-dark(#5b5f66, var(--muted-foreground));
 
 	--field-warm: light-dark(color-mix(in oklab, oklch(0.565 0.19 35) 30%, transparent), color-mix(in oklab, oklch(0.68 0.2 35) 34%, transparent));
-	--field-pink: light-dark(oklch(0.75 0.14 350 / 0.2), oklch(0.6 0.17 350 / 0.12));
-	--field-cool: light-dark(oklch(0.72 0.12 250 / 0.3), oklch(0.55 0.16 255 / 0.3));
+	--field-pink: light-dark(oklch(0.75 0.14 10 / 0.2), oklch(0.6 0.17 10 / 0.12));
+	/* The far corner of the field: a deeper red than the ember, so every page keeps the home page's warm dark. */
+	--field-cool: light-dark(oklch(0.7 0.13 25 / 0.22), oklch(0.42 0.15 25 / 0.32));
 
 	--shadow-card: 0 1px 2px oklch(0 0 0 / 0.3);
 	--shadow-elevated: 0 4px 8px oklch(0 0 0 / 0.4), 0 16px 36px oklch(0 0 0 / 0.45);

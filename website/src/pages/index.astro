@@ -59,6 +59,7 @@ const capabilities = [
 	</script>
 	<div class="home">
 		<section class="hero dark" aria-labelledby="hero-title">
+			<canvas class="smoke" aria-hidden="true"></canvas>
 			<canvas class="beam" aria-hidden="true"></canvas>
 			<div class="wrap hero-copy">
 				<h1 id="hero-title" class="hero-title">From the first doc to deploy</h1>
@@ -156,6 +157,7 @@ const capabilities = [
 
 <script>
 	import { startBeam } from '../lib/beam';
+	import { mountSmoke } from '../lib/smoke';
 	import { startReveals } from '../lib/home-motion';
 
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -164,12 +166,22 @@ const capabilities = [
 	const frame = document.querySelector<HTMLElement>('.hero-frame');
 	if (canvas && frame && !reduced) {
 		try {
-			// Below 1024px the shaft lands further right and starts under the header, clear of the copy.
+			// Below 1024px the shaft lands further left and starts under the header, clear of the copy.
 			const wide = matchMedia('(min-width: 1024px)').matches;
-			const at = wide ? 0.69 : matchMedia('(min-width: 768px)').matches ? 0.78 : matchMedia('(min-width: 414px)').matches ? 0.86 : 0.94;
+			const at = wide ? 0.31 : matchMedia('(min-width: 768px)').matches ? 0.22 : matchMedia('(min-width: 414px)').matches ? 0.14 : 0.06;
 			startBeam(canvas, frame, wide ? { at } : { at, start: 72 });
 		} catch {
 			// Without the shader the CSS beam on the frame stays.
+		}
+	}
+	// Smoke follows a mouse; a finger has no hover to stir it with.
+	const hero = document.querySelector<HTMLElement>('.hero');
+	const smoke = document.querySelector<HTMLCanvasElement>('.smoke');
+	if (hero && smoke && !reduced && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+		try {
+			mountSmoke(hero, smoke);
+		} catch {
+			// Without the simulation the hero simply has no smoke.
 		}
 	}
 </script>

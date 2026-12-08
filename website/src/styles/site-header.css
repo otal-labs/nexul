@@ -1,8 +1,9 @@
-/* The one header and phone menu on every page. Plain CSS so the landing pages, which do not load Tailwind, render them
-   the same as the docs; unlayered, so it wins over the Fumadocs utilities on the docs controls it restyles. */
+/* The one header and phone menu on every page, laid out as the home page's: the wordmark and links on the left, the
+   icons and the Install pill on the right. Plain CSS so the landing pages, which do not load Tailwind, render them the
+   same as the docs; unlayered, so it wins over the Fumadocs utilities on the docs controls it restyles. */
 
 :root {
-	--site-header-height: 56px;
+	--site-header-height: 64px;
 }
 
 .site-header {
@@ -11,7 +12,9 @@
 	z-index: 40;
 	height: var(--site-header-height);
 	border-bottom: 1px solid var(--border);
-	background: var(--background);
+	background: color-mix(in oklab, var(--background) 86%, transparent);
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
 	color: var(--foreground);
 	font-family: var(--font-sans-stack);
 	font-size: 14px;
@@ -20,10 +23,12 @@
 
 .site-header-inner {
 	height: 100%;
+	max-width: 1280px;
+	margin-inline: auto;
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	padding-inline: 12px 8px;
+	padding-inline: 16px 8px;
 }
 
 .site-header a {
@@ -49,17 +54,17 @@
 	padding-inline: 4px;
 	margin-right: auto;
 	border-radius: var(--shape-md);
-	font-size: 17px;
+	font-size: 18px;
 	font-weight: 600;
 	letter-spacing: -0.03em;
 }
 
-/* Header nav: muted rows, the current one in ink with an ember edge along the header's foot. */
+/* Header nav beside the wordmark, the current link in ink with an ember edge along the header's foot. */
 .site-nav {
 	display: none;
 	align-self: stretch;
 	align-items: stretch;
-	margin-right: 8px;
+	margin-right: auto;
 }
 
 .site-nav a {
@@ -67,7 +72,7 @@
 	display: inline-flex;
 	align-items: center;
 	padding-inline: 10px;
-	color: var(--muted-foreground);
+	color: var(--secondary-foreground);
 	transition: color 150ms var(--ease-standard);
 }
 
@@ -106,7 +111,7 @@
 	border: 0;
 	border-radius: var(--shape-md);
 	background: transparent;
-	color: var(--muted-foreground);
+	color: var(--secondary-foreground);
 	cursor: pointer;
 	transition:
 		background-color 150ms var(--ease-standard),
@@ -121,7 +126,6 @@
 /* The filled mark reads heavier than the stroked icons beside it, so it is drawn 2px smaller. */
 .site-header .site-github {
 	display: none;
-	color: var(--muted-foreground);
 }
 
 .site-github svg {
@@ -296,7 +300,12 @@
 @media (min-width: 768px) {
 	.site-header-inner {
 		gap: 8px;
-		padding-inline: 20px 24px;
+		padding-inline: 32px 24px;
+	}
+
+	/* From here the links sit beside the wordmark and push the actions right. */
+	.site-wordmark {
+		margin-right: 48px;
 	}
 
 	.site-nav,
@@ -407,46 +416,8 @@
 	}
 }
 
-/* The home page lays the header over its dark hero, transparent, and it scrolls away with it. */
+/* Install: a hairline pill, drawn 32px tall inside the link's 44px. */
 .site-cta {
-	display: none;
-}
-
-[data-page='home'] .site-header {
-	position: absolute;
-	inset: 0 0 auto;
-	height: 72px;
-	border: 0;
-	background: none;
-	color-scheme: dark;
-	color: var(--night-ink);
-}
-
-[data-page='home'] .site-header-inner {
-	max-width: 1280px;
-	margin-inline: auto;
-	padding-inline: 16px 8px;
-}
-
-[data-page='home'] .site-wordmark {
-	margin-right: 40px;
-	font-size: 18px;
-}
-
-[data-page='home'] .site-nav {
-	margin-right: auto;
-}
-
-[data-page='home'] .site-nav a {
-	font-size: 14px;
-	color: var(--night-text);
-}
-
-[data-page='home'] .site-icon-button {
-	color: var(--night-text);
-}
-
-[data-page='home'] .site-cta {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
@@ -457,32 +428,41 @@
 	font-weight: 700;
 	letter-spacing: 0.01em;
 	text-transform: uppercase;
-	color: var(--night-ink);
+	color: var(--foreground);
 }
 
-/* The pill is drawn 32px tall inside the link's 44px. */
-[data-page='home'] .site-cta::before {
+.site-cta::before {
 	content: '';
 	position: absolute;
 	inset: 6px 0;
-	border: 1px solid rgb(255 255 255 / 0.28);
+	border: 1px solid color-mix(in oklab, currentColor 28%, transparent);
 	border-radius: 999px;
 	transition: border-color 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
-	[data-page='home'] .site-cta:hover::before {
-		border-color: rgb(255 255 255 / 0.6);
-		background: rgb(255 255 255 / 0.06);
+	.site-cta:hover::before {
+		border-color: color-mix(in oklab, currentColor 60%, transparent);
+		background: color-mix(in oklab, currentColor 6%, transparent);
 	}
 }
 
-@media (min-width: 768px) {
-	[data-page='home'] .site-header-inner {
-		padding-inline: 32px 24px;
-	}
+/* The home page lays the header over its dark hero, transparent, and it scrolls away with it. */
+[data-page='home'] .site-header {
+	position: absolute;
+	inset: 0 0 auto;
+	border: 0;
+	background: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	color-scheme: dark;
+	color: var(--night-ink);
+}
 
-	[data-page='home'] .site-wordmark {
-		margin-right: 48px;
-	}
+[data-page='home'] :is(.site-nav a, .site-icon-button) {
+	color: var(--night-text);
+}
+
+[data-page='home'] .site-cta {
+	color: var(--night-ink);
 }

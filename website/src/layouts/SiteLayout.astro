@@ -10,7 +10,7 @@ interface Props {
 	title: string;
 	description: string;
 	ogDescription?: string;
-	// The home page floats the header over its hero as a glass pill (site-header.css).
+	// The home page lays the header over its hero (site-header.css).
 	page?: 'home';
 }
 
@@ -27,7 +27,7 @@ const { title, description, ogDescription = description, page } = Astro.props;
 	</head>
 	<body data-page={page}>
 		<a class="skip-link" href="#main">Skip to content</a>
-		<SiteHeader pathname={Astro.url.pathname} cta={page === 'home' ? { href: '#install', text: 'Install' } : undefined} />
+		<SiteHeader pathname={Astro.url.pathname} />
 
 		<main id="main">
 			<slot />
