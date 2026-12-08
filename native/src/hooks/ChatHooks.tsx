@@ -133,16 +133,18 @@ export const applyCachedReaction = (client: QueryClient, change: ReactionChange)
   }));
 
 // queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
+// computerId runs that turn on one of the poster's computers instead of the run order.
 export interface PostMessageInput {
   body: string;
   queue?: boolean;
+  computerId?: string;
 }
 
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("channels:post", ({ body, queue }: PostMessageInput) =>
-      api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }) })),
+    mutationFn: requires("channels:post", ({ body, queue, computerId }: PostMessageInput) =>
+      api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }), ...(computerId && { computer_id: computerId }) })),
     onMutate: async ({ body }) => {
       await client.cancelQueries({ queryKey: [getChatMessagesKey, conversationId] });
       const now = new Date().toISOString();

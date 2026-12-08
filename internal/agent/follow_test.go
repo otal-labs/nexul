@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // followRig is a conversation on thread th-1 whose harness records each Watch and ends it done at run-9.
@@ -213,11 +215,11 @@ func TestRunTurn_KeptThreadGone_EndsSessionGoneWithoutTellingTheThread(t *testin
 // fakeContinuer answers every mention with take and records what it was offered.
 type fakeContinuer struct {
 	take  bool
-	calls [][]string
+	calls []Mention
 }
 
-func (f *fakeContinuer) ContinueThread(_ context.Context, conversationID, userID, message string) bool {
-	f.calls = append(f.calls, []string{conversationID, userID, message})
+func (f *fakeContinuer) ContinueThread(_ context.Context, m Mention) bool {
+	f.calls = append(f.calls, m)
 	return f.take
 }
 
@@ -232,8 +234,35 @@ func TestHandleMessageCreated_OffersTheMentionToTheRunFirst(t *testing.T) {
 			require.NoError(t, svc.HandleMessageCreated(t.Context(), messageCreatedEvent(t, "conv-1", "u-1", "@Agent carry on", true)))
 			synctest.Wait()
 
-			assert.Equal(t, [][]string{{"conv-1", "u-1", "@Agent carry on"}}, c.calls)
+			assert.Equal(t, []Mention{{ConversationID: "conv-1", UserID: "u-1", Message: "@Agent carry on"}}, c.calls)
 			assert.Equal(t, !take, client.lastPrompt != "", "a chat turn runs only when the run leaves the mention")
 		})
 	}
+}
+
+func TestHandleMessageCreated_PickedComputer_ReachesTheRunAndTheTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
+		targets := &fakeTargets{target: testTarget()}
+		svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1", ThreadID: "th-1"}), Targets: targets, Harnesses: registryOf(client), Live: &fakeLive{}})
+		c := &fakeContinuer{}
+		svc.SetContinuer(c)
+
+		require.NoError(t, svc.HandleMessageCreated(t.Context(), pickedMessageEvent(t, "conv-1", "u-1", "@Agent carry on", "c-2")))
+		synctest.Wait()
+
+		assert.Equal(t, []Mention{{ConversationID: "conv-1", ThreadID: "th-1", ComputerID: "c-2", UserID: "u-1", Message: "@Agent carry on"}}, c.calls)
+		assert.Equal(t, &TargetOverride{ComputerID: "c-2"}, targets.override, "the plain turn runs on the pick")
+	})
+}
+
+// pickedMessageEvent is a mention of the Agent its author sent to run on computerID.
+func pickedMessageEvent(t *testing.T, conversationID, authorID, body, computerID string) eventbus.Event {
+	t.Helper()
+	payload, err := json.Marshal(map[string]any{"computer_id": computerID, "message": map[string]any{
+		"id": "msg-1", "conversation_id": conversationID, "author_id": authorID, "author_kind": "user", "body": body,
+		"mentions": []map[string]string{{"kind": "agent"}},
+	}})
+	require.NoError(t, err)
+	return eventbus.Event{Topic: "chat.message.created", Payload: payload}
 }

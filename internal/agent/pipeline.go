@@ -294,7 +294,8 @@ type messageCreatedPayload struct {
 		Mentions       []mentionPayload `json:"mentions"`
 		DeletedAt      *time.Time       `json:"deleted_at,omitempty"`
 	} `json:"message"`
-	Queue bool `json:"queue"`
+	Queue      bool   `json:"queue"`
+	ComputerID string `json:"computer_id"`
 }
 
 // mentionAgentKind mirrors chat.MentionAgent's wire value.
@@ -317,8 +318,12 @@ func (s *Service) HandleMessageCreated(_ context.Context, ev eventbus.Event) err
 		return nil
 	}
 	// ponytail: fire-and-forget, a turn runs minutes and must not block the bus handler.
-	go s.answerMention(TurnRequest{ConversationID: p.Message.ConversationID, ViaUserID: p.Message.AuthorID, RequestBody: p.Message.Body,
-		RequestMessageID: p.Message.ID, Queue: p.Queue})
+	req := TurnRequest{ConversationID: p.Message.ConversationID, ViaUserID: p.Message.AuthorID, RequestBody: p.Message.Body,
+		RequestMessageID: p.Message.ID, Queue: p.Queue}
+	if p.ComputerID != "" {
+		req.Target = &TargetOverride{ComputerID: p.ComputerID}
+	}
+	go s.answerMention(req)
 	return nil
 }
 
@@ -327,10 +332,22 @@ func (s *Service) answerMention(req TurnRequest) {
 	s.mu.Lock()
 	continuer := s.continuer
 	s.mu.Unlock()
-	if continuer != nil && continuer.ContinueThread(context.Background(), req.ConversationID, req.ViaUserID, req.RequestBody) {
+	if continuer != nil && continuer.ContinueThread(context.Background(), s.mentionOf(req)) {
 		return
 	}
 	s.runChatTurn(req)
+}
+
+// mentionOf is req as the continuer weighs it; a conversation that can't be read names no thread, and its turn reports why.
+func (s *Service) mentionOf(req TurnRequest) Mention {
+	m := Mention{ConversationID: req.ConversationID, UserID: req.ViaUserID, Message: req.RequestBody}
+	if req.Target != nil {
+		m.ComputerID = req.Target.ComputerID
+	}
+	if conv, err := s.conversations.GetConversation(context.Background(), req.ConversationID); err == nil {
+		m.ThreadID = conv.ThreadID
+	}
+	return m
 }
 
 // runChatTurn runs a chat-started turn under chat's silence window; cancelling on return releases a turn the window ended.

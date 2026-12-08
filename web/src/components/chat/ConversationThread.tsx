@@ -28,6 +28,7 @@ import {
 import { useFetchDoc } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
+import { useAgentComputer } from "@/hooks/useAgentComputer";
 import { useChannelPostRefusal } from "@/hooks/useChannelPosting";
 import { QuestionDockContext } from "@/hooks/useQuestionDock";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,7 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
   const { data: messages, error, isPending } = useFetchMessages(conversation.id);
   const resolvePerson = usePersonLookup(workspaceId);
   const postMessage = usePostMessage(conversation.id);
+  const { computerId } = useAgentComputer(conversation.id);
   const editMessage = useEditMessage();
   const deleteMessage = useDeleteMessage(conversation.id);
   const interruptAgent = useInterruptAgentTurn(conversation.id);
@@ -152,7 +154,7 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
           placeholder={doc || ticket ? "Message the thread…" : `Message ${label}…`}
           dockRef={setQuestionDock}
           onSend={async (body, queue) => {
-            await postMessage.mutateAsync({ body, queue });
+            await postMessage.mutateAsync({ body, queue, computerId });
           }}
         />}
         </div>

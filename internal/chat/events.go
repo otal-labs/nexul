@@ -98,6 +98,7 @@ type MessageCreatedEvent struct {
 	MembersOnly bool    `json:"members_only,omitempty" jsonschema:"Set on a DM or private channel's message, which is never delivered to integrations or automations."`
 	WorkspaceID string  `json:"workspace_id" jsonschema:"The workspace of the message's conversation."`
 	Queue       bool    `json:"queue,omitempty" jsonschema:"Set when the author sent it to wait behind the Agent's turn under way instead of steering into that turn."`
+	ComputerID  string  `json:"computer_id,omitempty" jsonschema:"The author's computer the @Agent turn the message starts runs on, when they picked one."`
 }
 
 // MessageUpdatedEvent is the payload for chat.message.updated: Message reflects the post-edit state.

@@ -11,6 +11,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ComposerAttachButton } from "@/components/chat/ComposerAttachButton";
 import { ComposerAttachmentStrip } from "@/components/chat/ComposerAttachmentStrip";
+import { ComposerComputerButton } from "@/components/chat/ComposerComputerButton";
 import { ComposerEmojiButton } from "@/components/chat/ComposerEmojiButton";
 import { ComposerMentionSuggestions } from "@/components/chat/ComposerMentionSuggestions";
 import { ComposerScheduleButton } from "@/components/chat/ComposerScheduleButton";
@@ -190,6 +191,7 @@ export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Messa
               </span>
             )}
           </div>
+          <ComposerComputerButton conversationId={conversationId} />
           <ComposerEmojiButton onPick={insertEmoji} />
           <ComposerScheduleButton conversationId={conversationId} body={composeMessageBody(value.trim(), pending.map((p) => p.attachment))} onScheduled={clear} />
         </div>

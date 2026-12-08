@@ -205,7 +205,7 @@ func (s *Service) sendScheduled(ctx context.Context, m *ScheduledMessage, c *Con
 	}
 	sent := *m
 	sent.SendAt = next
-	evts := []eventbus.OutboxEvent{messageCreated(msg, c, false), scheduledChanged(&sent, c, next.IsZero())}
+	evts := []eventbus.OutboxEvent{messageCreated(msg, c, AgentTurn{}), scheduledChanged(&sent, c, next.IsZero())}
 	if err := s.repo.SendScheduledMessage(ctx, m, msg, next, evts...); err != nil {
 		return nil, fmt.Errorf("send scheduled message %s: %w", m.ID, err)
 	}

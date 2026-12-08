@@ -197,16 +197,18 @@ export const markCachedMessageDeleted = (client: QueryClient, conversationId: st
   );
 
 // queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
+// computerId runs that turn on one of the poster's computers instead of the run order.
 export interface PostMessageInput {
   body: string;
   queue?: boolean;
+  computerId?: string;
 }
 
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("channels:post", async ({ body, queue }: PostMessageInput) =>
-      (await api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }) })).data),
+    mutationFn: requires("channels:post", async ({ body, queue, computerId }: PostMessageInput) =>
+      (await api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }), ...(computerId && { computer_id: computerId }) })).data),
     onMutate: async ({ body }) => {
       await client.cancelQueries({ queryKey: [getChatMessagesKey, conversationId] });
       const now = new Date().toISOString();

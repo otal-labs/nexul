@@ -1277,7 +1277,7 @@ func TestPostMessage(t *testing.T) {
 		s := newTestService(repo)
 		c, err := s.CreateChannel(t.Context(), "w-1", "u-1", "eng")
 		require.NoError(t, err)
-		_, err = s.PostQueuedMessage(t.Context(), c.ID, "u-1", "@Agent after that")
+		_, err = s.PostMessageFor(t.Context(), c.ID, "u-1", "@Agent after that", AgentTurn{Queue: true})
 		require.NoError(t, err)
 		evts := repo.eventsFor(TopicMessageCreated)
 		require.Len(t, evts, 1)

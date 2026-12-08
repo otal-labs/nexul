@@ -43,6 +43,7 @@ type messagePostIn struct {
 	File        *noteFileIn `json:"file,omitempty" jsonschema:"A markdown file to carry with the message, which makes the post a note; only a ticket's thread takes one. Lasting context on a ticket goes here, since the ticket body is the person's spec."`
 	Reaction    *reactionIn `json:"reaction,omitempty" jsonschema:"Reacts to an existing message with an emoji instead of posting, and leaves out the target, body, and file."`
 	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn the post starts wait behind the one under way instead of steering into it."`
+	ComputerID  string      `json:"computer_id,omitempty" jsonschema:"Runs that turn on this computer, from computer_list."`
 	Schedule    *scheduleIn `json:"schedule,omitempty" jsonschema:"Posts the body later instead, once or on a repeat; with id changes one of yours."`
 }
 
@@ -292,11 +293,7 @@ func messagePostTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			if in.File == nil {
-				post := s.PostMessage
-				if in.Queue {
-					post = s.PostQueuedMessage
-				}
-				m, err := post(ctx, id, caller, in.Body)
+				m, err := s.PostMessageFor(ctx, id, caller, in.Body, AgentTurn{Queue: in.Queue, ComputerID: in.ComputerID})
 				if err != nil {
 					return nil, err
 				}

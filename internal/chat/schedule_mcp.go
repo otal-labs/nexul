@@ -47,8 +47,8 @@ func listScheduled(ctx context.Context, s *Service, in messageListIn, id, caller
 // schedule is message_post with schedule: a new message to post later, or a change to one of the caller's.
 func schedule(ctx context.Context, s *Service, in messagePostIn, caller string) (any, error) {
 	sc := in.Schedule
-	if in.File != nil || in.Reaction != nil || in.Queue {
-		return nil, fmt.Errorf("%w: a scheduled message takes only a body, no file, reaction or queue", apperrs.ErrInvalid)
+	if in.File != nil || in.Reaction != nil || in.Queue || in.ComputerID != "" {
+		return nil, fmt.Errorf("%w: a scheduled message takes only a body, no file, reaction, queue or computer", apperrs.ErrInvalid)
 	}
 	if sc.ID == "" && (sc.Cancel || sc.SendNow) {
 		return nil, fmt.Errorf("%w: cancel and send_now need schedule.id, from message_list with scheduled", apperrs.ErrInvalid)

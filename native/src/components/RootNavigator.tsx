@@ -25,6 +25,7 @@ export const RootNavigator = () => {
           <Stack.Screen name="(sheets)/board/project-picker" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/run-play" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/status-picker" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/chat/agent-computer" options={sheetOptions} />
           <Stack.Screen name="(sheets)/chat/message-actions" options={sheetOptions} />
           <Stack.Screen name="(sheets)/chat/schedule" options={sheetOptions} />
           <Stack.Screen name="(sheets)/chat/scheduled" options={sheetOptions} />

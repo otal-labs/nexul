@@ -1929,6 +1929,10 @@
       "queue": {
         "type": "boolean",
         "description": "Set when the author sent it to wait behind the Agent's turn under way instead of steering into that turn."
+      },
+      "computer_id": {
+        "type": "string",
+        "description": "The author's computer the @Agent turn the message starts runs on, when they picked one."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

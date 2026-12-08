@@ -67,6 +67,8 @@ type postMessageRequest struct {
 	File *NoteFileInput `json:"file,omitempty"`
 	// Queue makes an Agent turn the post starts wait behind the one under way instead of steering into it.
 	Queue bool `json:"queue,omitempty"`
+	// ComputerID runs that turn on one of the poster's computers instead of where the conversation's runs land.
+	ComputerID string `json:"computer_id,omitempty"`
 }
 
 type reactRequest struct {
@@ -330,11 +332,8 @@ func (h *Handler) postMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) post(ctx context.Context, conversationID string, req postMessageRequest) (*Message, error) {
-	if req.File == nil && req.Queue {
-		return h.svc.PostQueuedMessage(ctx, conversationID, identity.UserID(ctx), req.Body)
-	}
 	if req.File == nil {
-		return h.svc.PostMessage(ctx, conversationID, identity.UserID(ctx), req.Body)
+		return h.svc.PostMessageFor(ctx, conversationID, identity.UserID(ctx), req.Body, AgentTurn{Queue: req.Queue, ComputerID: req.ComputerID})
 	}
 	m, _, err := h.svc.PostNote(ctx, conversationID, identity.UserID(ctx), req.Body, *req.File)
 	return m, err
