@@ -395,6 +395,9 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
+	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
+	defer takeBack()
+
 	thread, projectID := s.loadThreadTarget(ctx, conv, viaUserID)
 	if projectID == "" {
 		projectID = conv.ProjectID
@@ -462,6 +465,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		s.openFailed(ctx, req, err, obs)
 		return
 	}
+	opened()
 	s.announceTurnStarted(ctx, conversationID, conv.ThreadID, turn, result)
 	if result.PromptSent {
 		s.markSent(ctx, conversationID, sentThrough)
@@ -819,11 +823,8 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 	return body
 }
 
-// announceTurnStarted shows a "working" indicator at once, names the turn for Stop, and persists a new session id, if any.
+// announceTurnStarted names the turn for Stop and persists a new session id, if any.
 func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult) {
-	if err := s.live.Publish(ctx, TopicAgentStream, StreamFrame{ConversationID: conversationID, TicketID: turn.ticketID, Streaming: true}); err != nil {
-		s.log.Warn("agent: publish working frame failed", "conversation", conversationID, "error", err)
-	}
 	s.mu.Lock()
 	turn.target.TurnID = result.TurnID
 	s.mu.Unlock()
@@ -870,6 +871,20 @@ func (s *Service) finishTurn(ctx context.Context, conversationID, viaUserID, fin
 		}
 	}
 	obs.OnFinished(*term, replyID)
+}
+
+// showWorking puts the working bubble up while the computer is picked and the harness opens the turn, which takes
+// seconds; takeBack removes it unless opened was called or another turn shows it.
+func (s *Service) showWorking(ctx context.Context, conversationID, ticketID string) (opened, takeBack func()) {
+	if err := s.live.Publish(ctx, TopicAgentStream, StreamFrame{ConversationID: conversationID, TicketID: ticketID, Streaming: true}); err != nil {
+		s.log.Warn("agent: publish working frame failed", "conversation", conversationID, "error", err)
+	}
+	open := false
+	return func() { open = true }, func() {
+		if !open && !s.underWayBeside(conversationID, nil) {
+			s.clearStream(ctx, conversationID)
+		}
+	}
 }
 
 // clearStream publishes the empty non-streaming frame that removes the ephemeral bubble.
