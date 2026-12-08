@@ -20,6 +20,7 @@
 /* A heading jumped to lands 16px under the header, and under the on-this-page bar below 1280px. */
 html {
 	overflow-x: clip;
+	scroll-behavior: smooth;
 	scroll-padding-top: calc(var(--site-header-height) + 40px + 16px);
 	font-feature-settings: 'cv11', 'ss01';
 }
@@ -781,6 +782,15 @@ div:has(+ #nd-sidebar-mobile) {
 	inset-inline: 0;
 }
 
+/* Beside the sidebar the wordmark lines up with the sidebar's text, which Fumadocs centres from 1280px. */
+@media (min-width: 768px) {
+	#nd-docs-layout .site-header-inner {
+		max-width: none;
+		padding-left: max(19px, calc((100% - 1280px) / 2 + 7px));
+		padding-right: max(24px, calc((100% - 1280px) / 2 + 24px));
+	}
+}
+
 /* The docs home: each group a list of rows under its name, a hairline under each row. From 1024px the list flows down
    two columns, each a stack of its own, so a row is as tall as its own text and no row is left alone on a line. */
 
@@ -1078,6 +1088,10 @@ div:has(+ #nd-sidebar-mobile)[data-state='closed'] {
 
 /* Reduced motion: everything Fumadocs moves lands at its end state; the overlays above keep a 150ms fade. */
 @media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+
 	*,
 	*::before,
 	*::after {
