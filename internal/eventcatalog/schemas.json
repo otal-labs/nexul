@@ -4294,6 +4294,59 @@
       "branch"
     ]
   },
+  "git.check_run": {
+    "type": "object",
+    "properties": {
+      "owner": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      },
+      "run": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "conclusion": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "head_sha",
+          "status"
+        ]
+      },
+      "pr_numbers": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "owner",
+      "repo",
+      "run",
+      "pr_numbers"
+    ]
+  },
   "git.issue": {
     "type": "object",
     "properties": {
@@ -7750,6 +7803,40 @@
       "account_id",
       "account_login",
       "workspace_id"
+    ]
+  },
+  "review.checks_changed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      },
+      "pr_number": {
+        "type": "integer"
+      },
+      "checks": {
+        "type": "string",
+        "enum": [
+          "none",
+          "pending",
+          "passing",
+          "failing"
+        ]
+      },
+      "head_sha": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "repo",
+      "pr_number",
+      "checks",
+      "head_sha"
     ]
   },
   "review.status_changed": {

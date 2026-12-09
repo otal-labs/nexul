@@ -140,7 +140,7 @@ func (c *Client) MergedInto(ctx context.Context, owner, name string, number int,
 }
 
 // webhookEvents are the delivery types the /hooks/github receiver dispatches; push also carries branch deletes.
-var webhookEvents = []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push"}
+var webhookEvents = []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run"}
 
 // staleEvents reports whether a hook's events differ from webhookEvents, in any order.
 func staleEvents(events []string) bool {
@@ -551,6 +551,9 @@ func missingPermissions(p *githubapi.InstallationPermissions) []string {
 	missing := []string{}
 	if p.GetIssues() != "write" {
 		missing = append(missing, "issues")
+	}
+	if p.GetChecks() != "read" && p.GetChecks() != "write" {
+		missing = append(missing, "checks")
 	}
 	return missing
 }

@@ -15,3 +15,12 @@ WHERE l.ticket_id = ? ORDER BY r.created_at;
 
 -- name: ListCodeReviewsByPR :many
 SELECT * FROM code_reviews WHERE repo = ? AND pr_number = ? ORDER BY created_at;
+
+-- name: ListCodeReviewChecks :many
+SELECT * FROM code_review_checks WHERE review_id IN (sqlc.slice('review_ids')) ORDER BY review_id, name;
+
+-- name: DeleteCodeReviewChecks :exec
+DELETE FROM code_review_checks WHERE review_id = ?;
+
+-- name: InsertCodeReviewCheck :exec
+INSERT INTO code_review_checks (review_id, name, run_id, head_sha, status, conclusion, url) VALUES (?, ?, ?, ?, ?, ?, ?);

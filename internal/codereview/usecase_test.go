@@ -29,6 +29,8 @@ type fakeRepo struct {
 	statusErr   error
 	listErr     error
 	listPRErr   error
+	checksErr   error
+	checkWrites int
 }
 
 func newFakeRepo() *fakeRepo {
@@ -82,6 +84,22 @@ func (f *fakeRepo) UpdateStatus(_ context.Context, id string, status Status, rev
 	}
 	r.Status = status
 	r.Reviewer = reviewer
+	f.outbox = append(f.outbox, evts...)
+	return nil
+}
+
+func (f *fakeRepo) SetChecks(_ context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.checksErr != nil {
+		return f.checksErr
+	}
+	r, ok := f.reviews[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	r.CheckRuns = runs
+	f.checkWrites++
 	f.outbox = append(f.outbox, evts...)
 	return nil
 }

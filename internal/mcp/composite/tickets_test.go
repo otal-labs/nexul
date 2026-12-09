@@ -107,7 +107,8 @@ func TestTicketGet(t *testing.T) {
 		tickets.TicketLink{TicketID: "t-1", Kind: tickets.LinkBlockedBy, TargetID: "t-2"})
 	f.w.prs["t-1"] = []tickets.PRLink{{PRRef: tickets.PRRef{Owner: "otal-labs", Repo: "nexul", Number: 42, Title: "Fix", SHA: "abc123"}, State: tickets.PRStateOpen}}
 	f.w.branches["t-1"] = []tickets.BranchLink{{Owner: "otal-labs", Repo: "nexul", Branch: "fix/login"}}
-	f.w.reviews["t-1"] = []*codereview.CodeReview{{ID: "r-1", Repo: "otal-labs/nexul", PRNumber: 42, Status: codereview.StatusApproved, Reviewer: "lena"}}
+	failed := codereview.CheckRun{ID: 9, Name: "build", HeadSHA: "abc123", Status: "completed", Conclusion: "failure"}
+	f.w.reviews["t-1"] = []*codereview.CodeReview{{ID: "r-1", Repo: "otal-labs/nexul", PRNumber: 42, Status: codereview.StatusApproved, Reviewer: "lena", CheckRuns: []codereview.CheckRun{failed}}}
 	f.w.target = tickets.TestTarget{URL: "https://fix-login.example.com", Kind: "preview", Branch: "fix/login"}
 
 	got, err := call(t, t.Context(), f.ticketTools(), "ticket_get", `{"id":"ref-1"}`)
@@ -121,7 +122,10 @@ func TestTicketGet(t *testing.T) {
 	assert.Equal(t, []linkedResult{{ID: "t-3", Key: "REF-3", Title: "Timeout crash", StatusID: "st-todo"}}, d.BugsFound)
 	assert.Equal(t, []linkedResult{{ID: "t-2", Key: "REF-2", Title: "Sign-in page", StatusID: "st-done", Done: true}}, d.BlockedBy)
 	assert.False(t, d.Blocked, "its only blocker is done")
-	assert.Equal(t, []reviewResult{{ID: "r-1", Repo: "otal-labs/nexul", PRNumber: 42, Status: codereview.StatusApproved, Reviewer: "lena"}}, d.Reviews)
+	assert.Equal(t, []reviewResult{{
+		ID: "r-1", Repo: "otal-labs/nexul", PRNumber: 42, Status: codereview.StatusApproved, Reviewer: "lena",
+		Checks: codereview.ChecksFailing, CheckRuns: []codereview.CheckRun{failed},
+	}}, d.Reviews, "the checks are read from the runs")
 	assert.Equal(t, f.w.target, d.TestTarget)
 
 	got, err = call(t, t.Context(), f.ticketTools(), "ticket_get", `{"id":"t-3"}`)

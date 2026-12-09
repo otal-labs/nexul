@@ -247,6 +247,16 @@ type CodeReview struct {
 	CreatedAt int64
 }
 
+type CodeReviewCheck struct {
+	ReviewID   string
+	Name       string
+	RunID      int64
+	HeadSha    string
+	Status     string
+	Conclusion string
+	Url        string
+}
+
 type CollabSession struct {
 	DocID        string
 	LastSeq      int64

@@ -167,6 +167,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRClosed, "", func(ctx context.Context, ev eventbus.Event) error {
 		return codereview.HandlePRClosed(ctx, svc.reviewSvc, ev)
 	})
+	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicCheckRun, "", func(ctx context.Context, ev eventbus.Event) error {
+		return codereview.HandleCheckRun(ctx, svc.reviewSvc, ev)
+	})
 
 	mustSubscribe(ctx, bus, "issuesync.issue", gitprovider.TopicIssue, "", svc.issueSyncSvc.HandleIssueEvent)
 	mustSubscribe(ctx, bus, "issuesync.comment", gitprovider.TopicIssueComment, "", svc.issueSyncSvc.HandleCommentEvent)

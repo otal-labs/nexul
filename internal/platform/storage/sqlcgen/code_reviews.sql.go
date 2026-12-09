@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const createCodeReview = `-- name: CreateCodeReview :exec
@@ -35,6 +36,15 @@ func (q *Queries) CreateCodeReview(ctx context.Context, arg CreateCodeReviewPara
 	return err
 }
 
+const deleteCodeReviewChecks = `-- name: DeleteCodeReviewChecks :exec
+DELETE FROM code_review_checks WHERE review_id = ?
+`
+
+func (q *Queries) DeleteCodeReviewChecks(ctx context.Context, reviewID string) error {
+	_, err := q.db.ExecContext(ctx, deleteCodeReviewChecks, reviewID)
+	return err
+}
+
 const getCodeReview = `-- name: GetCodeReview :one
 SELECT id, pr_number, repo, status, reviewer, created_at FROM code_reviews WHERE id = ?
 `
@@ -51,6 +61,78 @@ func (q *Queries) GetCodeReview(ctx context.Context, id string) (CodeReview, err
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertCodeReviewCheck = `-- name: InsertCodeReviewCheck :exec
+INSERT INTO code_review_checks (review_id, name, run_id, head_sha, status, conclusion, url) VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertCodeReviewCheckParams struct {
+	ReviewID   string
+	Name       string
+	RunID      int64
+	HeadSha    string
+	Status     string
+	Conclusion string
+	Url        string
+}
+
+func (q *Queries) InsertCodeReviewCheck(ctx context.Context, arg InsertCodeReviewCheckParams) error {
+	_, err := q.db.ExecContext(ctx, insertCodeReviewCheck,
+		arg.ReviewID,
+		arg.Name,
+		arg.RunID,
+		arg.HeadSha,
+		arg.Status,
+		arg.Conclusion,
+		arg.Url,
+	)
+	return err
+}
+
+const listCodeReviewChecks = `-- name: ListCodeReviewChecks :many
+SELECT review_id, name, run_id, head_sha, status, conclusion, url FROM code_review_checks WHERE review_id IN (/*SLICE:review_ids*/?) ORDER BY review_id, name
+`
+
+func (q *Queries) ListCodeReviewChecks(ctx context.Context, reviewIds []string) ([]CodeReviewCheck, error) {
+	query := listCodeReviewChecks
+	var queryParams []interface{}
+	if len(reviewIds) > 0 {
+		for _, v := range reviewIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:review_ids*/?", strings.Repeat(",?", len(reviewIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:review_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeReviewCheck
+	for rows.Next() {
+		var i CodeReviewCheck
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.Name,
+			&i.RunID,
+			&i.HeadSha,
+			&i.Status,
+			&i.Conclusion,
+			&i.Url,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCodeReviewsByPR = `-- name: ListCodeReviewsByPR :many
