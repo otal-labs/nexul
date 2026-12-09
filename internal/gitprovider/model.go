@@ -113,6 +113,7 @@ type IssueComment struct {
 	Body            string    `json:"body"`
 	Author          string    `json:"author"`
 	AuthorAvatarURL string    `json:"author_avatar_url"`
+	HTMLURL         string    `json:"html_url"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }

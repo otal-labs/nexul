@@ -31,6 +31,8 @@ type LinkReader interface {
 	TicketLinks(ctx context.Context, ticketID string) (TicketLinks, error)
 	// BugsFoundSince names the bugs recorded as found in the ticket that were created at or after since, as the caller may read them.
 	BugsFoundSince(ctx context.Context, ticketID string, since time.Time) ([]LinkedTicket, error)
+	// PullRequestHeads reads the ticket's open linked pull requests from their git host, as the caller may read the ticket.
+	PullRequestHeads(ctx context.Context, ticketID string) ([]PullRequestHead, error)
 }
 
 // linkBlocks reads a ticket target's links into prompt blocks; a doc target, or no reader wired, carries none.

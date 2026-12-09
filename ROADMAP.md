@@ -241,6 +241,15 @@ shows what is queued, skipped or didn't run. The
 decisions check is now an ordinary play with its own auto play, and
 automations start a play by name with `runPlay`.
 
+### A second reader on every pull request
+
+The built-in Review with AI play reviews a ticket's open pull request at the
+exact head commit it was started on, without pushing or moving anything, and
+posts one advisory comment through Nexul's own GitHub connection. The comment
+is refused once the pull request moved on or that commit was already reviewed,
+so each commit gets one review. Its auto play, switched off, reviews a ticket
+that enters Review with a linked pull request. ADR 0220.
+
 ### A welcome wizard for every role
 
 A newcomer's first sign-in opens a short wizard with their profile, then just

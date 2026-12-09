@@ -524,6 +524,7 @@ func IssueCommentFromGitHub(c *githubapi.IssueComment) IssueComment {
 		Body:            c.GetBody(),
 		Author:          c.GetUser().GetLogin(),
 		AuthorAvatarURL: c.GetUser().GetAvatarURL(),
+		HTMLURL:         c.GetHTMLURL(),
 		CreatedAt:       c.GetCreatedAt().Time,
 		UpdatedAt:       c.GetUpdatedAt().Time,
 	}

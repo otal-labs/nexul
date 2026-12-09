@@ -12,9 +12,16 @@ import (
 )
 
 type fakeLinks struct {
-	links TicketLinks
-	err   error
-	asked []string
+	links      TicketLinks
+	err        error
+	asked      []string
+	heads      []PullRequestHead
+	headsAsked int
+}
+
+func (f *fakeLinks) PullRequestHeads(context.Context, string) ([]PullRequestHead, error) {
+	f.headsAsked++
+	return f.heads, f.err
 }
 
 func (f *fakeLinks) TicketLinks(_ context.Context, id string) (TicketLinks, error) {
@@ -24,6 +31,36 @@ func (f *fakeLinks) TicketLinks(_ context.Context, id string) (TicketLinks, erro
 
 func runnerWithLinks(f *runnerFixture, links *fakeLinks) {
 	f.runner.links = links
+}
+
+func TestRun_ReviewPlay_PinsEachOpenPullRequestToItsHead(t *testing.T) {
+	f := newRunnerFixture()
+	f.mems.byProject[projectID] = nil
+	f.plays.byID[fixPlayID].BuiltinKey = ReviewKey
+	runnerWithLinks(f, &fakeLinks{heads: []PullRequestHead{
+		{Owner: "acme", Repo: "shop", Number: 12, Base: "main", Head: "0123456789abcdef0123456789abcdef01234567"},
+		{Owner: "acme", Repo: "docs", Number: 3, Head: "fedcba9"},
+	}})
+
+	_, err := f.runner.Run(ctxAs(starter), ticketRun())
+	require.NoError(t, err)
+	<-f.turns.done
+
+	assert.Equal(t, []string{"Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:\n" +
+		"- acme/shop#12 into `main`, head `0123456789abcdef0123456789abcdef01234567`\n" +
+		"- acme/docs#3, head `fedcba9`"}, f.turns.last().Play.Blocks)
+}
+
+func TestRun_OtherTicketPlay_ReadsNoPullRequestHead(t *testing.T) {
+	f := newRunnerFixture()
+	links := &fakeLinks{heads: []PullRequestHead{{Owner: "acme", Repo: "shop", Number: 12, Head: "abc1234"}}}
+	runnerWithLinks(f, links)
+
+	_, err := f.runner.Run(ctxAs(starter), ticketRun())
+	require.NoError(t, err)
+	<-f.turns.done
+
+	assert.Zero(t, links.headsAsked, "only a review run asks the git host for heads")
 }
 
 func TestRun_BugPlay_NamesItsOriginOneHop(t *testing.T) {

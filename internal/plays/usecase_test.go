@@ -200,7 +200,7 @@ func TestDelete_WithoutPlaysDelete_ReturnsForbidden(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
-func TestSeedDefaults_CreatesTheTenDefaultPlays(t *testing.T) {
+func TestSeedDefaults_CreatesTheElevenDefaultPlays(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil)) // no permission gate needed; SeedDefaults bypasses it
 
@@ -209,12 +209,12 @@ func TestSeedDefaults_CreatesTheTenDefaultPlays(t *testing.T) {
 
 	list, err := repo.List(context.Background(), workspaceID)
 	require.NoError(t, err)
-	require.Len(t, list, 10)
+	require.Len(t, list, 11)
 	byLabel := map[string]*Play{}
 	for _, p := range list {
 		byLabel[p.Label] = p
 	}
-	progress, testingStage, done := StageProgress, StageTesting, StageDone
+	progress, review, testingStage, done := StageProgress, StageReview, StageTesting, StageDone
 	tests := []struct {
 		label    string
 		wantType Type
@@ -230,6 +230,7 @@ func TestSeedDefaults_CreatesTheTenDefaultPlays(t *testing.T) {
 		{"Update doc via AI", TypeDoc, nil, []string{"doc_get", "Ask nothing", "`no_gaps`", "Open points"}},
 		{"Audit via AI", TypeInterview, nil, []string{"`kind` `interview`", "doc_create", "no `folder_id`", "Carry over", "Keeps", "Ask nothing"}},
 		{"Decisions check", TypeTicket, &done, []string{"`decisions_log`", "memory_update", "superseded by"}},
+		{"Review with AI", TypeTicket, &review, []string{"ticket_review_report", "`head_sha`", "never commit, push, merge"}},
 		{"Investigate a crash", TypeStack, nil, []string{"stack_get", "`logs`", "Never deploy, restart, stop or edit", "nexul-triage"}},
 	}
 	for _, tt := range tests {
@@ -434,8 +435,8 @@ func TestSeedDefaults_AlreadySeeded_IsANoOp(t *testing.T) {
 
 	list, err := repo.List(context.Background(), workspaceID)
 	require.NoError(t, err)
-	assert.Len(t, list, 10)
-	assert.Len(t, repo.autoPlays, 5, "the seeded auto plays are seeded once")
+	assert.Len(t, list, 11)
+	assert.Len(t, repo.autoPlays, 6, "the seeded auto plays are seeded once")
 }
 
 func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {
@@ -451,15 +452,16 @@ func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {
 		rules      []Rule
 		oneAtATime bool
 	}
-	progress, testingStage, done := StageProgress, StageTesting, StageDone
+	progress, review, testingStage, done := StageProgress, StageReview, StageTesting, StageDone
 	want := []seeded{
 		{"fix-with-ai", MomentTicketEnteredStage, &progress, RunOnDeveloper, nil, false},
 		{"fix-with-ai", MomentTicketUnblocked, nil, RunOnDeveloper, []Rule{{Field: FieldStage, Op: OpIs, Values: []string{"backlog"}}}, true},
 		{"test-with-ai", MomentTicketEnteredStage, &testingStage, RunOnCauser, []Rule{{Field: FieldTester, Op: OpUnset}}, false},
 		{DecisionsCheckKey, MomentTicketEnteredStage, &done, RunOnCauser, nil, false},
+		{ReviewKey, MomentTicketEnteredStage, &review, RunOnCauser, []Rule{{Field: FieldLinkedPR, Op: OpSet}}, false},
 	}
 	keyOf := map[string]string{}
-	for _, k := range []string{"fix-with-ai", "test-with-ai", DecisionsCheckKey} {
+	for _, k := range []string{"fix-with-ai", "test-with-ai", DecisionsCheckKey, ReviewKey} {
 		p, err := s.builtin(context.Background(), workspaceID, k)
 		require.NoError(t, err)
 		keyOf[p.ID] = k

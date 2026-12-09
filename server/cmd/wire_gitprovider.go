@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -72,6 +73,32 @@ func (s ticketPRStates) PRState(ctx context.Context, owner, repo string, number 
 		return tickets.PRStateClosed, nil
 	}
 	return tickets.PRStateOpen, nil
+}
+
+// ticketPRHost reads and comments on a ticket's pull request through Nexul's own git connection (ADR 0220).
+type ticketPRHost struct {
+	git  gitprovider.GitProvider
+	gate gitprovider.Gate
+}
+
+func (h ticketPRHost) RequireRepo(ctx context.Context, owner, repo string) error {
+	return h.gate.RequireRepo(ctx, owner, repo, permissions.ReposRead)
+}
+
+func (h ticketPRHost) PR(ctx context.Context, owner, repo string, number int) (tickets.PRHead, error) {
+	pr, err := h.git.GetPR(ctx, owner, repo, number)
+	if err != nil {
+		return tickets.PRHead{}, err
+	}
+	return tickets.PRHead{Owner: owner, Repo: repo, Number: number, Base: pr.BaseBranch, Head: pr.HeadSHA, Open: pr.State == gitprovider.PRStateOpen && !pr.Merged}, nil
+}
+
+func (h ticketPRHost) Comment(ctx context.Context, owner, repo string, number int, body string) (string, error) {
+	c, err := h.git.CreateIssueComment(ctx, owner, repo, number, body)
+	if err != nil {
+		return "", err
+	}
+	return c.HTMLURL, nil
 }
 
 // gitProviderRouter resolves, per repo, which connector backs it; built fresh per call except the App's cached tokens.

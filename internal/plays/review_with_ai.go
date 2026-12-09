@@ -1,0 +1,79 @@
+package plays
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// ReviewKey is the built-in key of the ticket play that reviews a ticket's linked pull request, read-only (ADR 0220).
+const ReviewKey = "review-with-ai"
+
+const reviewLabel = "Review with AI"
+
+const reviewDescription = "Reviews the ticket's open pull request at its exact head, read-only, and posts one advisory comment on it."
+
+const reviewInstructions = "Review this ticket's pull request as a second reader who did not write it, and post one advisory comment.\n" +
+	"\n" +
+	"1. Read the ticket with `ticket_get` and its thread with `message_list`. The open pull requests linked to it and the head commit each is pinned to are named below; with none, stop and say so.\n" +
+	"2. In the project checkout you are running in, fetch the pinned head and check it out detached, then read its diff against the base branch named below. Review that commit only. This play only reads: never commit, push, merge, approve, close or edit the pull request or its branch, and never move or edit the ticket.\n" +
+	"3. Check the change against the ticket's acceptance criteria and the project's memories: what is missing, wrong, untested or risky. Run the project's tests where that is quick. Each finding names the file and line and what goes wrong; leave nits out.\n" +
+	"4. Post one comment per pull request with `ticket_review_report`, passing the ticket, the pinned `head_sha` and your findings as `body`, whose first line is the verdict: looks good, or needs changes. When it is refused because the head moved or that head was already reviewed, post nothing more and say so.\n" +
+	"\n" +
+	"Reply with the verdict, each finding in one line, and the comment's link."
+
+// reviewAutoPlay is the seeded auto play: a ticket entering review with a linked pull request is reviewed on the
+// computer of whoever moved it, off until a workspace switches it on.
+func reviewAutoPlay() AutoPlayInput {
+	review := StageReview
+	return AutoPlayInput{
+		Moment: MomentTicketEnteredStage, MomentStage: &review, RunOn: RunOnCauser,
+		Conditions: Conditions{Match: MatchAll, Groups: []Group{{Match: MatchAll, Rules: []Rule{
+			{Field: FieldLinkedPR, Op: OpSet},
+		}}}},
+		Priority: Priority{Rules: []PriorityRule{}, Otherwise: LevelNormal},
+	}
+}
+
+// PullRequestHead is an open pull request linked to a ticket, pinned to the head its git host reports now.
+type PullRequestHead struct {
+	Owner, Repo string
+	Number      int
+	Base, Head  string
+}
+
+// ticketBlocks is what a ticket run's prompt says about the ticket's links and, for a review run, its pull requests.
+func (r *Runner) ticketBlocks(ctx context.Context, play *Play, trail *Trail) ([]string, error) {
+	links, err := r.linkBlocks(ctx, trail.TargetType, trail.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	review, err := r.reviewBlock(ctx, play, trail)
+	if err != nil || review == "" {
+		return links, err
+	}
+	return append(links, review), nil
+}
+
+// reviewBlock names a review run's pull requests and the head each is pinned to; "" for any other play or target.
+func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (string, error) {
+	if play.BuiltinKey != ReviewKey || trail.TargetType != TargetTicket || r.links == nil {
+		return "", nil
+	}
+	heads, err := r.links.PullRequestHeads(ctx, trail.TargetID)
+	if err != nil {
+		return "", fmt.Errorf("read the pull requests of ticket %s: %w", trail.TargetID, err)
+	}
+	if len(heads) == 0 {
+		return "This ticket has no open linked pull request.", nil
+	}
+	lines := []string{"Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:"}
+	for _, h := range heads {
+		base := ""
+		if h.Base != "" {
+			base = fmt.Sprintf(" into `%s`", h.Base)
+		}
+		lines = append(lines, fmt.Sprintf("- %s/%s#%d%s, head `%s`", h.Owner, h.Repo, h.Number, base, h.Head))
+	}
+	return strings.Join(lines, "\n"), nil
+}

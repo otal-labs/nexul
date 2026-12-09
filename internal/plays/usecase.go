@@ -392,7 +392,7 @@ type Builtin struct {
 
 // Builtins lists the seeded plays in seeding order; their instructions are the instance templates' code defaults.
 func Builtins() []Builtin {
-	progress, testingStage, done := StageProgress, StageTesting, StageDone
+	progress, review, testingStage, done := StageProgress, StageReview, StageTesting, StageDone
 	return []Builtin{
 		{Key: "fix-with-ai", Label: "Fix with AI", Type: TypeTicket, ShowWhenStage: &progress,
 			Description:  "Builds the ticket on its own branch, proves it, and opens a pull request; the project's memories say how it finishes.",
@@ -420,6 +420,8 @@ func Builtins() []Builtin {
 			Instructions: auditInstructions},
 		{Key: DecisionsCheckKey, Label: decisionsCheckLabel, Type: TypeTicket, ShowWhenStage: &done,
 			Description: decisionsCheckDescription, Instructions: decisionsCheckInstructions, AutoPlays: []AutoPlayInput{decisionsCheckAutoPlay()}},
+		{Key: ReviewKey, Label: reviewLabel, Type: TypeTicket, ShowWhenStage: &review,
+			Description: reviewDescription, Instructions: reviewInstructions, AutoPlays: []AutoPlayInput{reviewAutoPlay()}},
 		{Key: InvestigateCrashKey, Label: investigateCrashLabel, Type: TypeStack,
 			Description: investigateCrashDescription, Instructions: investigateCrashInstructions, AutoPlays: []AutoPlayInput{investigateCrashAutoPlay()}},
 	}

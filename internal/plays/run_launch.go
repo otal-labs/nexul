@@ -129,7 +129,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		return refuse(err)
 	}
 	trail.SelectedMemoryIDs = memories.ids()
-	links, err := r.linkBlocks(ctx, trail.TargetType, trail.TargetID)
+	links, err := r.ticketBlocks(ctx, play, trail)
 	if err != nil {
 		return refuse(err)
 	}

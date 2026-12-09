@@ -118,12 +118,12 @@ func TestPlaysRepo_Migration_SeedsDefaultWorkspaceWithTheDefaultPlays(t *testing
 	s := newTestStore(t)
 	got, err := s.Plays.List(context.Background(), "workspace-default")
 	require.NoError(t, err)
-	require.Len(t, got, 10)
+	require.Len(t, got, 11)
 	byLabel := map[string]*plays.Play{}
 	for _, p := range got {
 		byLabel[p.Label] = p
 	}
-	progress, testingStage, done := plays.StageProgress, plays.StageTesting, plays.StageDone
+	progress, review, testingStage, done := plays.StageProgress, plays.StageReview, plays.StageTesting, plays.StageDone
 	tests := []struct {
 		label    string
 		wantType plays.Type
@@ -138,6 +138,7 @@ func TestPlaysRepo_Migration_SeedsDefaultWorkspaceWithTheDefaultPlays(t *testing
 		{"Clarify via AI", plays.TypeDoc, nil, "`no_gaps`"},
 		{"Audit via AI", plays.TypeInterview, nil, "doc_create"},
 		{"Decisions check", plays.TypeTicket, &done, "`decisions_log`"},
+		{"Review with AI", plays.TypeTicket, &review, "ticket_review_report"},
 		{"Investigate a crash", plays.TypeStack, nil, "stack_get"},
 	}
 	for _, tt := range tests {

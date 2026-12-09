@@ -1600,6 +1600,17 @@ type TicketPrLink struct {
 	PrState  string
 }
 
+type TicketPrReview struct {
+	PrOwner    string
+	PrRepo     string
+	PrNumber   int64
+	HeadSha    string
+	TicketID   string
+	CommentUrl string
+	ReviewerID string
+	CreatedAt  int64
+}
+
 type TicketType struct {
 	ID           string
 	ProjectID    string
