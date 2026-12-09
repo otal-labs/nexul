@@ -5,6 +5,7 @@ import { DocSkeleton } from "@/components/doc/DocSkeleton";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ComputerMoveDetail } from "@/components/notifications/ComputerMoveDetail";
 import { InterviewNoticeDetail } from "@/components/notifications/InterviewNoticeDetail";
+import { MachineNoticeDetail } from "@/components/notifications/MachineNoticeDetail";
 import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDetail";
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
 import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
@@ -60,5 +61,6 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.Interview && <InterviewNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Sweep && <SweepNoticeDetail sweepId={selected.subject_id} />}
     {selected && selected.subject_type === SubjectType.SecretsManager && <SecretsManagerNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.Machine && <MachineNoticeDetail notification={selected} />}
   </div>
 );

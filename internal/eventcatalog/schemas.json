@@ -5978,6 +5978,138 @@
       "user_ids"
     ]
   },
+  "machine.metrics_sampled": {
+    "type": "object",
+    "properties": {
+      "machine_id": {
+        "type": "string",
+        "description": "The machine sampled; the frame reaches only people who see it."
+      },
+      "minute": {
+        "type": "string",
+        "description": "The minute the sample is stored under.",
+        "format": "date-time"
+      },
+      "disk_used_percent": {
+        "type": "number",
+        "description": "How full the machine's root file system is, in percent."
+      },
+      "memory_used_percent": {
+        "type": "number",
+        "description": "How much of its memory is in use, in percent; absent when the host reports none."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "machine_id",
+      "minute",
+      "disk_used_percent"
+    ]
+  },
+  "machine.threshold_crossed": {
+    "type": "object",
+    "properties": {
+      "machine_id": {
+        "type": "string",
+        "description": "The machine whose disk crossed the rule."
+      },
+      "machine_name": {
+        "type": "string",
+        "description": "The machine's name."
+      },
+      "metric": {
+        "type": "string",
+        "description": "What crossed: disk, the machine's root file system.",
+        "enum": [
+          "disk"
+        ]
+      },
+      "used_percent": {
+        "type": "number",
+        "description": "How full it was at the minute the rule tripped, or recovered."
+      },
+      "limit_percent": {
+        "type": "number",
+        "description": "The limit, in percent."
+      },
+      "window_minutes": {
+        "type": "integer",
+        "description": "How many minutes in a row the rule reads."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the rule tripped.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When the disk was back under the limit; sent only with machine.threshold_recovered.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "machine_id",
+      "machine_name",
+      "metric",
+      "used_percent",
+      "limit_percent",
+      "window_minutes",
+      "started_at"
+    ]
+  },
+  "machine.threshold_recovered": {
+    "type": "object",
+    "properties": {
+      "machine_id": {
+        "type": "string",
+        "description": "The machine whose disk crossed the rule."
+      },
+      "machine_name": {
+        "type": "string",
+        "description": "The machine's name."
+      },
+      "metric": {
+        "type": "string",
+        "description": "What crossed: disk, the machine's root file system.",
+        "enum": [
+          "disk"
+        ]
+      },
+      "used_percent": {
+        "type": "number",
+        "description": "How full it was at the minute the rule tripped, or recovered."
+      },
+      "limit_percent": {
+        "type": "number",
+        "description": "The limit, in percent."
+      },
+      "window_minutes": {
+        "type": "integer",
+        "description": "How many minutes in a row the rule reads."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the rule tripped.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When the disk was back under the limit; sent only with machine.threshold_recovered.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "machine_id",
+      "machine_name",
+      "metric",
+      "used_percent",
+      "limit_percent",
+      "window_minutes",
+      "started_at"
+    ]
+  },
   "meeting.cancelled": {
     "type": "object",
     "properties": {

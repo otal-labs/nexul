@@ -59,6 +59,8 @@ type ClientConfig struct {
 	RunnerLog *RunnerLog
 	// Containers is how a machine runner reads its host's containers; nil, and any personal runner, watches none.
 	Containers *ContainerWatch
+	// Host reads a machine runner's disk and memory once a minute; nil, and any personal runner, samples nothing.
+	Host func() (HostSample, error)
 	// Logs queues this runner's own log records for the server to relay to the log store; only a machine's runner
 	// sets it, and a personal runner never ships even when it is set.
 	Logs *logging.Queue
@@ -245,11 +247,14 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 	}
 }
 
-// startMachineLoops starts what only a machine's runner reports on a connection: its host's containers and proxy
-// counters, its own log records and what its secret check found.
+// startMachineLoops starts what only a machine's runner reports on a connection: its host's disk and memory, containers
+// and proxy counters, its own log records and what its secret check found.
 func (c *Client) startMachineLoops(ctx context.Context, conn *websocket.Conn, loops *sync.WaitGroup) {
 	if c.cfg.Personal {
 		return
+	}
+	if c.cfg.Host != nil {
+		loops.Go(func() { c.watchMetrics(ctx, conn) })
 	}
 	if c.cfg.Containers != nil {
 		loops.Go(func() { c.watchContainers(ctx, conn) })

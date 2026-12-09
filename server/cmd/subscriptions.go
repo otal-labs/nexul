@@ -286,6 +286,12 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		return workspace.HandleErrorRateRecovered(ctx, svc.notifSvc, ev)
 	})
 
+	for _, topic := range []string{runner.TopicThresholdCrossed, runner.TopicThresholdRecovered} {
+		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
+			return workspace.HandleMachineThreshold(ctx, svc.notifSvc, ev)
+		})
+	}
+
 	mustSubscribe(ctx, bus, "voice.close_room", chat.TopicConversationDeleted, "", voiceRoomCloseHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.remove_from_call", chat.TopicConversationMembersChanged, "", voiceCallRemoveHandler(svc.voiceSvc))
 

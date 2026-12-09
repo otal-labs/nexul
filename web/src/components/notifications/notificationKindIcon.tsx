@@ -48,4 +48,6 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.TicketDueSoon]: CalendarClockIcon,
   [NotificationKind.SweepFinished]: MoonStarIcon,
   [NotificationKind.TokenRejected]: KeyRoundIcon,
+  [NotificationKind.MachineThresholdCrossed]: CircleXIcon,
+  [NotificationKind.MachineThresholdRecovered]: CircleCheckIcon,
 };

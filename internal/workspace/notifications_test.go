@@ -1194,3 +1194,33 @@ func TestHandleTokenRejected_AMalformedEventIsFatal(t *testing.T) {
 	require.ErrorIs(t, HandleTokenRejected(t.Context(), s, eventbus.Event{ID: "e1", Payload: []byte(`{`)}), apperrs.ErrFatal)
 	require.ErrorIs(t, HandleTokenRejected(t.Context(), s, notifEvFor(t, secretref.TopicTokenRejected, map[string]any{"name": "x"})), apperrs.ErrFatal)
 }
+
+// TestHandleMachineThreshold_TellsTheMachinesManagersOnce: a disk crossing and its recovery reach only the people who
+// manage the machine, each once however often the event is delivered, and a malformed event is fatal.
+func TestHandleMachineThreshold_TellsTheMachinesManagersOnce(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{managers: map[string][]string{"build-box": {"u1"}}, owners: []string{"u3"}})
+	payload := map[string]any{"machine_id": "m-1", "machine_name": "build-box", "metric": "disk", "used_percent": 91.25, "limit_percent": 85, "window_minutes": 10}
+
+	for _, topic := range []string{"machine.threshold_crossed", "machine.threshold_recovered"} {
+		ev := notifEvFor(t, topic, payload)
+		ev.ID = topic
+		require.NoError(t, HandleMachineThreshold(t.Context(), s, ev))
+		require.NoError(t, HandleMachineThreshold(t.Context(), s, ev))
+	}
+
+	assert.Empty(t, repo.notifsFor("u3"), "the instance Owner who does not manage the machine hears nothing")
+	got := map[Kind]string{}
+	for _, n := range repo.notifsFor("u1") {
+		assert.Equal(t, SubjectMachine, n.SubjectType)
+		assert.Equal(t, "m-1", n.SubjectID)
+		got[n.Kind] = n.SubjectTitle
+	}
+	assert.Equal(t, map[Kind]string{
+		KindMachineThreshold: "Disk on build-box at 91.3%, over 85% for 10 minutes",
+		KindMachineRecovered: "Disk on build-box is back under 85%",
+	}, got)
+	assert.Len(t, repo.notifsFor("u1"), 2)
+
+	require.ErrorIs(t, HandleMachineThreshold(t.Context(), s, notifEvFor(t, "machine.threshold_crossed", map[string]any{"machine_id": "m-1"})), apperrs.ErrFatal)
+}

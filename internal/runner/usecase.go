@@ -94,6 +94,8 @@ type Service struct {
 	shells     MachineShells
 	shellQueue *shelljob.Queue
 	terminals  *shelljob.Terminals
+	// metrics stores machines' samples and their disk rule; nil drops samples.
+	metrics MetricsRepo
 	// now is the clock UpgradeStatus/ResolvePendingUpgrade check the 15-minute timeout against; overridden only
 	// in tests to exercise the expiry without sleeping.
 	now func() time.Time

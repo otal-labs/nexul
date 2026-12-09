@@ -41,6 +41,20 @@ Every runner belongs to a machine, and a stack deploys to a machine rather than 
 
 Each machine has a stack root, the directory its stack checkouts live under (`stacks/<slug>/repo`). Click it on the machine's band on the **Runners** page to change it. A stack keeps its location once it has deployed.
 
+## Disk and memory
+
+Each machine's runner reads the machine's disk and memory once a minute and sends them to the instance. Disk is the root file system, used of what is there to use, as `df /` reports it; memory is what is in use out of the total, as `free` reports it (a machine that is not Linux reports disk alone). Nexul keeps one reading per machine per minute, however many runners the machine has, for 7 days, and drops older readings as new ones arrive. A computer someone adds for agent work sends none.
+
+An unfolded machine on the **Runners** page shows its last 24 hours under its band: **Disk** and **Memory**, each with its latest percent and amount, as a line that is the worst minute of each point and breaks where no reading arrived, so a runner that was offline reads as a gap and never as a level. The lines move as readings arrive. A machine with no reading in the last day says so.
+
+### The disk alert
+
+Under the charts, **Alert when disk stays over 85% for 10 minutes** is the machine's disk rule. It is off on every machine until someone turns it on, and the switch takes **Manage** on the machine. With it on, ten minutes in a row over 85% open an **episode**: the line reads **Over 85% since 10:42** beside a dot, [Topology](/docs/guide/topology-and-dns/) shows **disk alert** beside the machine's name, and everyone who holds **Manage** on the machine gets one [notification](/docs/guide/docs-tickets-and-board/#inbox), such as `Disk on build-box at 91%, over 85% for 10 minutes`. Ten minutes in a row at or under 85% end it, with one more notification, `Disk on build-box is back under 85%`. A stretch with a missing minute neither opens nor ends one. Turning the rule off ends an open episode without the second notice. The limit and the window are the same on every machine.
+
+Opening and ending an episode publish `machine.threshold_crossed` and `machine.threshold_recovered`, which [automations](/docs/guide/automations/#when-a-machines-disk-fills) can act on.
+
+`GET /api/machines/{id}/metrics?hours=24` serves the chart, from 1 to 168 hours, each point the worst minute it covers (one point a minute up to a day, wider past it) and `null` where no reading arrived; it needs **See** on the machine. Agents read it with `machine_list`, the machine's `id` and `metrics: {}` (or `metrics: {"hours": 168}`), see the rule as `disk_alert` and `disk_alert_since` on every machine, and switch it with `machine_update` and `disk_alert`. `PATCH /api/machines/{id}` takes `disk_alert` too.
+
 ## Commands on a machine
 
 Nexul can run a command on one of a machine's runners and keep the record of it, for checking a server from the browser or for an agent. **A command runs as the user the runner runs as, and on Linux that is root**: whoever runs a command there can do anything on that server.

@@ -22,6 +22,10 @@ type Machine struct {
 	// ShellEnabled is the machine's switch for commands from Nexul on its runners, off until someone with Run commands
 	// on it turns it on.
 	ShellEnabled bool `json:"shell_enabled"`
+	// DiskAlert is the machine's disk rule switch, off until someone who manages it turns it on; DiskAlertSince is when
+	// its disk went over the rule, absent while it is under.
+	DiskAlert      bool       `json:"disk_alert"`
+	DiskAlertSince *time.Time `json:"disk_alert_since,omitempty"`
 }
 
 // MachineView is a machine with the actions its caller holds on it, so a client shows the controls they may use.

@@ -91,6 +91,8 @@ const (
 	// FrameRequestCounts (runner -> server) carries the requests each proxy router served since the runner's previous
 	// read, every 30 seconds; a frame with no counts still says the read worked, and only a machine's runner sends it.
 	FrameRequestCounts FrameType = "request_counts"
+	// FrameMachineMetrics (runner -> server) is a machine runner's once-a-minute sample of its host's disk and memory.
+	FrameMachineMetrics FrameType = "machine_metrics"
 	// FrameSecretsChanged (runner -> server) is a machine runner's secret check finding that secrets changed in the
 	// secrets manager since a stack's last deploy: the stacks by slug and the variable names, never a value, a
 	// reference or a fingerprint.
@@ -238,6 +240,8 @@ type Frame struct {
 	Records []logging.Record `json:"records,omitempty"`
 	// Counts carries a request_counts frame's per-router deltas.
 	Counts []RouterCount `json:"counts,omitempty"`
+	// Metrics carries a machine_metrics frame's sample.
+	Metrics *HostSample `json:"metrics,omitempty"`
 	// SecretChanges carries a secrets_changed frame's stacks.
 	SecretChanges []SecretChange `json:"secret_changes,omitempty"`
 	// Shell, Script, Cwd and TimeoutSeconds carry a shell_run: the shell (empty for the computer's default), the command
@@ -354,6 +358,7 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameContainerStates:     (*Frame).validateContainerStates,
 	FrameLog:                 (*Frame).validateLog,
 	FrameRequestCounts:       (*Frame).validateRequestCounts,
+	FrameMachineMetrics:      (*Frame).validateMachineMetrics,
 	FrameSecretsChanged:      (*Frame).validateSecretsChanged,
 	FrameShellRun:            (*Frame).validateShellRun,
 	FrameShellCancel:         (*Frame).validateID,
@@ -619,6 +624,14 @@ func (f *Frame) validateRequestCounts() error {
 		if rc.Router == "" || rc.Requests < 0 || rc.Errors < 0 || rc.Errors > rc.Requests {
 			return fmt.Errorf("%w: request_counts entry %q needs a router and 0 <= errors <= requests", apperrs.ErrInvalid, rc.Router)
 		}
+	}
+	return nil
+}
+
+func (f *Frame) validateMachineMetrics() error {
+	m := f.Metrics
+	if m == nil || m.DiskTotal <= 0 || m.DiskUsed < 0 || m.DiskUsed > m.DiskTotal || m.MemoryUsed < 0 || m.MemoryUsed > m.MemoryTotal {
+		return fmt.Errorf("%w: machine_metrics needs a disk total above 0 and each used amount within its total", apperrs.ErrInvalid)
 	}
 	return nil
 }

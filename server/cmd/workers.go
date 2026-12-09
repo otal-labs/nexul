@@ -75,7 +75,10 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		WithBranding(func(ctx context.Context) (any, error) { return svc.brandingSvc.Get(ctx) }).
 		WithAudit(func(ctx context.Context) (any, error) { return svc.auditlogSvc.View(ctx) }).
 		WithStylingGuide(branding.StylingGuide()).
-		WithShells(store.ShellJobs, wsHandler)
+		WithShells(store.ShellJobs, wsHandler).
+		WithMetrics(store.MachineMetrics)
+	// A sample replaces its minute, so a redelivery changes nothing and needs no dedupe receipt.
+	mustSubscribe(ctx, bus, "runner.machine_metrics", runner.TopicMachineMetrics, "", runnerSvc.HandleMachineMetrics, inprocess.WithoutDedupe())
 	if cfg.LogsURL != nil {
 		runnerSvc.WithLogs(logstore.New(logstore.Config{URL: cfg.LogsURL, Email: cfg.LogsEmail, Password: cfg.LogsPassword}))
 	}

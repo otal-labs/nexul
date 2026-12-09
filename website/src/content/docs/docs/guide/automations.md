@@ -88,6 +88,10 @@ Two events mark a moment rather than one change. `ticket.unblocked` fires when a
 
 `stack.error_rate_crossed` fires when a stack's [error-rate rule](/docs/guide/stacks-and-deploys/#error-rate) trips: the share of 5xx answers went above its limit with enough requests. `stack.error_rate_recovered` fires once every minute of a window has stayed under the limit. Both carry the stack, an `episode_id` that pairs the two, the worst share the episode reached (`peak_percent`) with its `requests` and `errors`, and the rule's `limit_percent`, `window_minutes` and `min_requests` as they were when it tripped. They carry no request lines, since Nexul keeps none. Switching the rule off ends an episode without sending the recovery.
 
+## When a machine's disk fills
+
+`machine.threshold_crossed` fires when a machine's [disk alert](/docs/guide/runners/#the-disk-alert) trips: its root file system stayed over 85% for 10 minutes in a row. `machine.threshold_recovered` fires once it has stayed at or under that for 10 minutes. Both carry the machine's `machine_id` and `machine_name`, `metric` (`disk`), `used_percent` at that minute, `limit_percent`, `window_minutes` and `started_at`; the recovery adds `ended_at`. Turning the alert off ends an episode without sending the recovery. `machine.metrics_sampled` fires on each minute's reading, with `disk_used_percent` and `memory_used_percent`.
+
 ## Start a play
 
 `ctx.runPlay` queues one of the workspace's ticket plays on a ticket, named by the play's label. Called while handling a `git.*` event, the run works in that event's repository's checkout, so a review started from a pull request in a tests repository runs in its tests checkout:

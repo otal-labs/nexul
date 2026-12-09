@@ -861,6 +861,17 @@ type Machine struct {
 	FirstSeen        int64
 	LastSeen         int64
 	ShellEnabled     int64
+	DiskAlert        int64
+	DiskAlertSince   sql.NullInt64
+}
+
+type MachineMetric struct {
+	MachineID   string
+	Minute      int64
+	DiskUsed    int64
+	DiskTotal   int64
+	MemoryUsed  int64
+	MemoryTotal int64
 }
 
 type Meeting struct {

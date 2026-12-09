@@ -294,6 +294,8 @@ const (
 	KindTicketDueSoon        Kind = "ticket.due_soon"
 	KindSweepFinished        Kind = "auto_play.sweep_finished"
 	KindTokenRejected        Kind = "secret_manager.token_rejected"
+	KindMachineThreshold     Kind = "machine.threshold_crossed"
+	KindMachineRecovered     Kind = "machine.threshold_recovered"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -321,6 +323,8 @@ const (
 	SubjectSweep SubjectType = "sweep"
 	// SubjectSecretsManager opens where a rejected token is set; its id is "<source>:<name>", the name empty for the server.
 	SubjectSecretsManager SubjectType = "secrets_manager"
+	// SubjectMachine opens the machine on the Runners page; its notices go to the people who manage it.
+	SubjectMachine SubjectType = "machine"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

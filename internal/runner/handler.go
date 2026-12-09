@@ -751,7 +751,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return nil
 	case FrameFacts:
 		return h.publishFacts(ctx, c, f)
-	case FrameContainerEvent, FrameContainerStates, FrameLog, FrameRequestCounts, FrameSecretsChanged:
+	case FrameContainerEvent, FrameContainerStates, FrameLog, FrameRequestCounts, FrameSecretsChanged, FrameMachineMetrics:
 		return h.machineFrame(ctx, c, f)
 	case FrameJoinNetworksResult, FrameGatewayRoutesResult, FrameStackTeardownResult:
 		if f.Status == BuildStatusFailed {
@@ -780,7 +780,20 @@ func (h *Handler) machineFrame(ctx context.Context, c *runnerConn, f Frame) erro
 	if f.Type == FrameSecretsChanged {
 		return h.publishSecretsChanged(ctx, c, f)
 	}
+	if f.Type == FrameMachineMetrics {
+		return h.publishMetrics(ctx, c, f)
+	}
 	return h.publishContainers(ctx, c, f)
+}
+
+// publishMetrics hands a machine runner's host sample to the use-case, stamped with the machine its connection
+// belongs to; a personal runner never sends one.
+func (h *Handler) publishMetrics(ctx context.Context, c *runnerConn, f Frame) error {
+	if c.personal || c.machineID == "" {
+		h.log.Warn("machine_metrics from a runner on no machine", "runner_id", c.id)
+		return nil
+	}
+	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Sample: *f.Metrics})
 }
 
 // publishRequestCounts hands a machine runner's proxy counts to the deploy domain, stamped with the machine its

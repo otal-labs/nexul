@@ -9,6 +9,8 @@ export interface Machine {
   reported_hostname?: string;
   first_seen: string;
   last_seen: string;
+  // When its disk went over the disk rule; absent while it is under or the rule is off.
+  disk_alert_since?: string;
 }
 
 // A machine a stack may be aimed at, from GET /api/machines/deployable.

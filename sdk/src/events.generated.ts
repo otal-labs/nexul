@@ -121,6 +121,9 @@ export interface EventPayloads {
   "invitation.redeemed": { "invitation_id": string; "actor_id"?: string; "user_id"?: string; "workspace_id"?: string; "reason"?: string; "role_ids_added"?: string[]; };
   "invitation.revoked": { "invitation_id": string; "actor_id"?: string; "user_id"?: string; "workspace_id"?: string; "reason"?: string; "role_ids_added"?: string[]; };
   "machine.deleted": { "machine_id": string; "name": string; "user_ids": string[]; };
+  "machine.metrics_sampled": { "machine_id": string; "minute": string; "disk_used_percent": number; "memory_used_percent"?: number; };
+  "machine.threshold_crossed": { "machine_id": string; "machine_name": string; "metric": "disk"; "used_percent": number; "limit_percent": number; "window_minutes": number; "started_at": string; "ended_at"?: string; };
+  "machine.threshold_recovered": { "machine_id": string; "machine_name": string; "metric": "disk"; "used_percent": number; "limit_percent": number; "window_minutes": number; "started_at": string; "ended_at"?: string; };
   "meeting.cancelled": { "meeting": { "id": string; "workspace_id": string; "organiser_id": string; "title": string; "starts_at": string; "ends_at": string; "timezone": string; "repeats": "none" | "daily" | "weekly" | "monthly"; "series_id"?: string; "voice_channel_id"?: string; "link"?: string; "cancelled_at"?: string; }; "actor_id": string; "user_ids": string[]; "invited_ids": string[]; "booked_by"?: string; };
   "meeting.created": { "meeting": { "id": string; "workspace_id": string; "organiser_id": string; "title": string; "starts_at": string; "ends_at": string; "timezone": string; "repeats": "none" | "daily" | "weekly" | "monthly"; "series_id"?: string; "voice_channel_id"?: string; "link"?: string; "cancelled_at"?: string; }; "actor_id": string; "user_ids": string[]; "invited_ids": string[]; "booked_by"?: string; };
   "meeting.reminder_due": { "meeting": { "id": string; "workspace_id": string; "organiser_id": string; "title": string; "starts_at": string; "ends_at": string; "timezone": string; "repeats": "none" | "daily" | "weekly" | "monthly"; "series_id"?: string; "voice_channel_id"?: string; "link"?: string; "cancelled_at"?: string; }; "occurrence_starts_at": string; "user_ids": string[]; };
@@ -325,6 +328,9 @@ export const TOPICS: Topic[] = [
   "invitation.redeemed",
   "invitation.revoked",
   "machine.deleted",
+  "machine.metrics_sampled",
+  "machine.threshold_crossed",
+  "machine.threshold_recovered",
   "meeting.cancelled",
   "meeting.created",
   "meeting.reminder_due",
@@ -527,6 +533,9 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "invitation.redeemed": {"invitation_id":"fixture-invitation_id","actor_id":"fixture-actor_id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","reason":"fixture-reason","role_ids_added":["fixture-role_ids_added"]},
   "invitation.revoked": {"invitation_id":"fixture-invitation_id","actor_id":"fixture-actor_id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","reason":"fixture-reason","role_ids_added":["fixture-role_ids_added"]},
   "machine.deleted": {"machine_id":"fixture-machine_id","name":"fixture-name","user_ids":["fixture-user_ids"]},
+  "machine.metrics_sampled": {"machine_id":"fixture-machine_id","minute":"2026-01-01T00:00:00Z","disk_used_percent":1,"memory_used_percent":1},
+  "machine.threshold_crossed": {"machine_id":"fixture-machine_id","machine_name":"fixture-machine_name","metric":"disk","used_percent":1,"limit_percent":1,"window_minutes":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
+  "machine.threshold_recovered": {"machine_id":"fixture-machine_id","machine_name":"fixture-machine_name","metric":"disk","used_percent":1,"limit_percent":1,"window_minutes":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "meeting.cancelled": {"meeting":{"id":"fixture-id","workspace_id":"fixture-workspace_id","organiser_id":"fixture-organiser_id","title":"fixture-title","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z","timezone":"fixture-timezone","repeats":"none","series_id":"fixture-series_id","voice_channel_id":"fixture-voice_channel_id","link":"fixture-link","cancelled_at":"2026-01-01T00:00:00Z"},"actor_id":"fixture-actor_id","user_ids":["fixture-user_ids"],"invited_ids":["fixture-invited_ids"],"booked_by":"fixture-booked_by"},
   "meeting.created": {"meeting":{"id":"fixture-id","workspace_id":"fixture-workspace_id","organiser_id":"fixture-organiser_id","title":"fixture-title","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z","timezone":"fixture-timezone","repeats":"none","series_id":"fixture-series_id","voice_channel_id":"fixture-voice_channel_id","link":"fixture-link","cancelled_at":"2026-01-01T00:00:00Z"},"actor_id":"fixture-actor_id","user_ids":["fixture-user_ids"],"invited_ids":["fixture-invited_ids"],"booked_by":"fixture-booked_by"},
   "meeting.reminder_due": {"meeting":{"id":"fixture-id","workspace_id":"fixture-workspace_id","organiser_id":"fixture-organiser_id","title":"fixture-title","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z","timezone":"fixture-timezone","repeats":"none","series_id":"fixture-series_id","voice_channel_id":"fixture-voice_channel_id","link":"fixture-link","cancelled_at":"2026-01-01T00:00:00Z"},"occurrence_starts_at":"2026-01-01T00:00:00Z","user_ids":["fixture-user_ids"]},

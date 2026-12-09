@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { ReactFlowProvider, type Node, type NodeProps } from "@xyflow/react";
 import type { ReactElement } from "react";
@@ -35,7 +36,16 @@ const nodeProps = <T extends Node>(type: string, data: T["data"], overrides: Par
     ...overrides,
   }) as NodeProps<T>;
 
-const renderNode = (node: ReactElement) => render(<ReactFlowProvider>{node}</ReactFlowProvider>);
+// The machines list is seeded, never fetched: a card reads its machine's disk alert from it.
+const renderNode = (node: ReactElement, machines: unknown[] = []) => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(["machines"], machines);
+  return render(
+    <QueryClientProvider client={client}>
+      <ReactFlowProvider>{node}</ReactFlowProvider>
+    </QueryClientProvider>,
+  );
+};
 
 const serviceData: ServiceNodeType["data"] = {
   service_id: "svc-api",
@@ -62,6 +72,14 @@ describe("ServiceNode", () => {
     expect(screen.getByText("/data/pg")).toBeInTheDocument();
     expect(screen.getByText("instance")).toBeInTheDocument();
     expect(screen.getByText("run")).toBeInTheDocument();
+    expect(screen.queryByText("disk alert")).not.toBeInTheDocument();
+  });
+
+  it("marks its machine while the machine's disk is over the rule", () => {
+    renderNode(<ServiceNode {...nodeProps<ServiceNodeType>("service", { ...serviceData, target: "box" })} />, [
+      { id: "m-1", name: "box", disk_alert_since: "2026-12-09T10:00:00Z" },
+    ]);
+    expect(screen.getByText("disk alert")).toBeInTheDocument();
   });
 
   it("omits the url link and the replicas footer when the service has neither", () => {

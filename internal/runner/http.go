@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 )
 
@@ -37,6 +38,7 @@ func (h *HTTPHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/runners/commands/{jobID}/cancel", h.cancelCommand)
 	mux.HandleFunc("GET /api/machines", h.listMachines)
 	mux.HandleFunc("PATCH /api/machines/{id}", h.updateMachine)
+	mux.HandleFunc("GET /api/machines/{id}/metrics", h.machineMetrics)
 	mux.HandleFunc("DELETE /api/machines/{id}", h.deleteMachine)
 	mux.HandleFunc("POST /api/machines/{id}/discover", h.discoverMachine)
 	mux.HandleFunc("GET /api/machines/{id}/commands", h.listCommands)
@@ -157,10 +159,11 @@ func (h *HTTPHandler) listMachines(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, ms)
 }
 
-// updateMachineRequest is the PATCH /api/machines/{id} wire shape; either field may be left empty to keep it.
+// updateMachineRequest is the PATCH /api/machines/{id} wire shape; a field left out keeps its value.
 type updateMachineRequest struct {
 	Name      string `json:"name,omitempty"`
 	StackRoot string `json:"stack_root,omitempty"`
+	DiskAlert *bool  `json:"disk_alert,omitempty"`
 }
 
 func (h *HTTPHandler) updateMachine(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +173,28 @@ func (h *HTTPHandler) updateMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.UpdateMachine(r.Context(), r.PathValue("id"), req.Name, req.StackRoot)
+	if err == nil && req.DiskAlert != nil {
+		m, err = h.svc.SetMachineDiskAlert(r.Context(), r.PathValue("id"), *req.DiskAlert)
+	}
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+// machineMetrics reads a machine's chart over the last hours, 24 when the query leaves it out.
+func (h *HTTPHandler) machineMetrics(w http.ResponseWriter, r *http.Request) {
+	hours := 24
+	if v := r.URL.Query().Get("hours"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			httpx.WriteError(w, fmt.Errorf("%w: hours must be a whole number", apperrs.ErrInvalid))
+			return
+		}
+		hours = n
+	}
+	m, err := h.svc.MachineMetrics(r.Context(), r.PathValue("id"), hours)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

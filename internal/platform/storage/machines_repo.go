@@ -174,5 +174,7 @@ func toMachine(row sqlcgen.Machine) *runner.Machine {
 		FirstSeen:        time.Unix(row.FirstSeen, 0).UTC(),
 		LastSeen:         time.Unix(row.LastSeen, 0).UTC(),
 		ShellEnabled:     row.ShellEnabled != 0,
+		DiskAlert:        row.DiskAlert != 0,
+		DiskAlertSince:   unixPtrFromNull(row.DiskAlertSince),
 	}
 }

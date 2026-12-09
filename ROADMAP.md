@@ -450,6 +450,14 @@ years instead of 45 days and streamed, row by row, to one signed HTTPS
 destination from a queue written with the row. Both sit behind the license
 key. ADRs 0189 and 0190.
 
+### Machine metrics and disk alerts
+
+Each machine's runner reports its disk and memory once a minute; the Runners
+page charts the last day under each machine, and a disk alert, off until
+someone who manages the machine turns it on, tells them when the disk stays
+over 85% for ten minutes and again once it is back. Topology marks the
+machine while it is over. Readings are kept a week, one a minute. ADR 0221.
+
 ---
 
 ## Now — improving what's built

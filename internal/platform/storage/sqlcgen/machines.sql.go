@@ -66,7 +66,7 @@ func (q *Queries) DeleteMachineRunners(ctx context.Context, machineID string) er
 }
 
 const getMachine = `-- name: GetMachine :one
-SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled FROM machines WHERE id = ?
+SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled, disk_alert, disk_alert_since FROM machines WHERE id = ?
 `
 
 func (q *Queries) GetMachine(ctx context.Context, id string) (Machine, error) {
@@ -80,12 +80,14 @@ func (q *Queries) GetMachine(ctx context.Context, id string) (Machine, error) {
 		&i.FirstSeen,
 		&i.LastSeen,
 		&i.ShellEnabled,
+		&i.DiskAlert,
+		&i.DiskAlertSince,
 	)
 	return i, err
 }
 
 const getMachineByName = `-- name: GetMachineByName :one
-SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled FROM machines WHERE name = ?
+SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled, disk_alert, disk_alert_since FROM machines WHERE name = ?
 `
 
 func (q *Queries) GetMachineByName(ctx context.Context, name string) (Machine, error) {
@@ -99,6 +101,8 @@ func (q *Queries) GetMachineByName(ctx context.Context, name string) (Machine, e
 		&i.FirstSeen,
 		&i.LastSeen,
 		&i.ShellEnabled,
+		&i.DiskAlert,
+		&i.DiskAlertSince,
 	)
 	return i, err
 }
@@ -158,7 +162,7 @@ func (q *Queries) ListMachineStackNames(ctx context.Context, machine string) ([]
 }
 
 const listMachines = `-- name: ListMachines :many
-SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled FROM machines ORDER BY name
+SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled, disk_alert, disk_alert_since FROM machines ORDER BY name
 `
 
 func (q *Queries) ListMachines(ctx context.Context) ([]Machine, error) {
@@ -178,6 +182,8 @@ func (q *Queries) ListMachines(ctx context.Context) ([]Machine, error) {
 			&i.FirstSeen,
 			&i.LastSeen,
 			&i.ShellEnabled,
+			&i.DiskAlert,
+			&i.DiskAlertSince,
 		); err != nil {
 			return nil, err
 		}
@@ -193,7 +199,7 @@ func (q *Queries) ListMachines(ctx context.Context) ([]Machine, error) {
 }
 
 const listMachinesIn = `-- name: ListMachinesIn :many
-SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled FROM machines WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY name
+SELECT id, name, stack_root, reported_hostname, first_seen, last_seen, shell_enabled, disk_alert, disk_alert_since FROM machines WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY name
 `
 
 func (q *Queries) ListMachinesIn(ctx context.Context, ids interface{}) ([]Machine, error) {
@@ -213,6 +219,8 @@ func (q *Queries) ListMachinesIn(ctx context.Context, ids interface{}) ([]Machin
 			&i.FirstSeen,
 			&i.LastSeen,
 			&i.ShellEnabled,
+			&i.DiskAlert,
+			&i.DiskAlertSince,
 		); err != nil {
 			return nil, err
 		}

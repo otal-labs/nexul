@@ -75,6 +75,7 @@ func main() {
 		T3Supervised:      cfg.T3Supervised,
 		RunnerLog:         runnerLog,
 		Containers:        runner.HostContainerWatch(),
+		Host:              runner.SampleHost,
 		Logs:              logs,
 		Managers:          managers,
 		SecretCheck:       secretCheck,
