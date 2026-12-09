@@ -7,6 +7,7 @@ import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { WizardInterviewOffer } from "@/components/wizard/WizardInterviewOffer";
 import { WizardLeftoversSection } from "@/components/wizard/WizardLeftoversSection";
 import { WizardNextPlacesSection } from "@/components/wizard/WizardNextPlacesSection";
+import { WizardTestAutoPlayRow } from "@/components/wizard/WizardTestAutoPlayRow";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useInterviewOffer } from "@/hooks/useInterviewOffer";
 import { useChangeProjectSetup, useFetchProjects } from "@/hooks/ProjectHooks";
@@ -83,6 +84,7 @@ export const WizardDoneStep = ({ onBack }: WizardDoneStepProps) => {
       {offer.skipped && (
         <p className="text-sm text-muted-foreground">Interview skipped. A banner on the project reminds you until it exists.</p>
       )}
+      <WizardTestAutoPlayRow />
       {!stackId && <WizardNextPlacesSection onGo={(path) => void finish(path)} />}
       <WizardFooter onBack={onBack}>
         {stackId && can?.("stacks") && (

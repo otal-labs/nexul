@@ -38,8 +38,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicDeleted, Payload: DeletedEvent{}},
 		{Name: TopicLinkCreated, Payload: LinkEvent{}, Description: "A found-in or blocked-by link was added; ticket_id is found in or blocked by target_id, and an empty target_id on found_in marks the origin unknown."},
 		{Name: TopicLinkDeleted, Payload: LinkEvent{}, Description: "A found-in or blocked-by link was removed, or replaced by a new found-in."},
-		{Name: TopicTestPassed, Payload: TestedEvent{}, Description: "A ticket passed testing and moved to a done-stage column; tester is the login of whoever passed it."},
-		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread."},
+		{Name: TopicTestPassed, Payload: TestedEvent{}, Description: "A ticket passed testing and moved to a done-stage column; tester is the login of whoever passed it, report the note posted to its thread, and actor's kind ends in :mcp when an agent passed it."},
+		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
@@ -162,9 +162,11 @@ func unblockedEvents(blockerID, cause string, actor Actor) UnblockedEvents {
 	}
 }
 
-// TestedEvent is the payload for ticket.test_passed and ticket.test_failed; Report is a failure's thread message.
+// TestedEvent is the payload for ticket.test_passed and ticket.test_failed; Report is the result's thread message, and
+// Actor says whether a person or an agent recorded it.
 type TestedEvent struct {
 	Ticket Ticket `json:"ticket"`
 	Tester string `json:"tester"`
 	Report string `json:"report,omitempty"`
+	Actor  Actor  `json:"actor"`
 }

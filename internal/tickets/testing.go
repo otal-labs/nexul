@@ -55,22 +55,39 @@ type TestTarget struct {
 	Branch string `json:"branch,omitempty"`
 }
 
-// TestReport is a failed test's notes in the bug template's sections; Screenshots are ticket attachment ids.
+// TestReport is a test result's notes in the bug template's sections; Screenshots are ticket attachment ids, and Checked
+// lists what the tester checked, one line each.
 type TestReport struct {
 	Steps       string   `json:"steps"`
 	Expected    string   `json:"expected"`
 	Actual      string   `json:"actual"`
 	Screenshots []string `json:"screenshots"`
+	Checked     []string `json:"checked,omitempty"`
 }
 
 var attachmentID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// markdown renders the report as the thread message; empty sections are left out, the actual result never is.
-func (r TestReport) markdown(heading string) (string, error) {
-	if strings.TrimSpace(r.Actual) == "" {
-		return "", fmt.Errorf("%w: actual result is required: say what went wrong", apperrs.ErrInvalid)
+// verifiedMark heads an agent's result so a person knows its evidence is theirs to confirm.
+const verifiedMark = "**Verified by AI** · "
+
+// markdown renders the report as the thread message; empty sections are left out, and an agent's result must show a screenshot.
+func (r TestReport) markdown(heading string, viaMCP bool) (string, error) {
+	if viaMCP && len(r.Screenshots) == 0 {
+		return "", fmt.Errorf("%w: an agent's test result needs a screenshot: attach one to the ticket with attachment_create and pass its id in screenshots", apperrs.ErrInvalid)
+	}
+	if viaMCP {
+		heading = verifiedMark + heading
 	}
 	parts := []string{heading}
+	checked := []string{"## Checked"}
+	for _, line := range r.Checked {
+		if text := strings.TrimSpace(line); text != "" {
+			checked = append(checked, "- "+text)
+		}
+	}
+	if len(checked) > 1 {
+		parts = append(parts, strings.Join(checked, "\n"))
+	}
 	for _, sec := range [][2]string{{"Steps to reproduce", r.Steps}, {"Expected result", r.Expected}, {"Actual result", r.Actual}} {
 		if text := strings.TrimSpace(sec[1]); text != "" {
 			parts = append(parts, "## "+sec[0]+"\n"+text)
@@ -106,8 +123,9 @@ func (s *Service) TestTarget(ctx context.Context, id string) (TestTarget, error)
 	return target, nil
 }
 
-// TestPass moves the ticket to the first done-stage column, fills an empty Tester, and posts who passed it to its thread.
-func (s *Service) TestPass(ctx context.Context, id string, viaMCP bool) (*Ticket, error) {
+// TestPass moves the ticket to the first done-stage column, fills an empty Tester, and posts who passed it, with the
+// report's evidence, to its thread.
+func (s *Service) TestPass(ctx context.Context, id string, report TestReport, viaMCP bool) (*Ticket, error) {
 	t, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, err
@@ -124,17 +142,21 @@ func (s *Service) TestPass(ctx context.Context, id string, viaMCP bool) (*Ticket
 	if err != nil {
 		return nil, err
 	}
+	body, err := report.markdown(passedMessage(signedBy(tester, viaMCP), target.URL), viaMCP)
+	if err != nil {
+		return nil, err
+	}
 	if t.Tester == "" {
 		if _, err := s.SetPerson(ctx, id, RoleTester, tester); err != nil {
 			return nil, err
 		}
 	}
-	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, ""))
+	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if err := s.testing.Threads.PostToTicketThread(ctx, moved, actor.ID, passedMessage(signedBy(tester, viaMCP), target.URL)); err != nil {
+	if err := s.testing.Threads.PostToTicketThread(ctx, moved, actor.ID, body); err != nil {
 		return nil, fmt.Errorf("post test result to ticket %s: %w", id, err)
 	}
 	return moved, nil
@@ -153,11 +175,14 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(report.Actual) == "" {
+		return nil, fmt.Errorf("%w: actual result is required: say what went wrong", apperrs.ErrInvalid)
+	}
 	heading := "Test failed"
 	if viaMCP {
 		heading += " by " + signedBy(tester, viaMCP)
 	}
-	body, err := report.markdown(heading)
+	body, err := report.markdown(heading, viaMCP)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +198,7 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 		return nil, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body))
+	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +259,8 @@ func testActor(ctx context.Context, viaMCP bool) Actor {
 	return actor
 }
 
-func testedEvent(topic, tester, report string) func(Ticket) eventbus.OutboxEvent {
+func testedEvent(topic, tester, report string, actor Actor) func(Ticket) eventbus.OutboxEvent {
 	return func(t Ticket) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{Ticket: t, Tester: tester, Report: report}}
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{Ticket: t, Tester: tester, Report: report, Actor: actor}}
 	}
 }

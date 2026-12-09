@@ -16,7 +16,7 @@ func (h *Handler) testTarget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) testPass(w http.ResponseWriter, r *http.Request) {
-	t, err := h.svc.TestPass(r.Context(), r.PathValue("id"), false)
+	t, err := h.svc.TestPass(r.Context(), r.PathValue("id"), TestReport{}, false)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

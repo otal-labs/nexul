@@ -25,6 +25,7 @@ var goSteps = map[string]func(ctx context.Context, tx *sql.Tx) error{
 	"0159_seeded_flow_auto_plays":      versionRewrittenBuiltinPlays,
 	"0160_trail_memory_reads":          backfillTrailMemoryReads,
 	"0170_doc_snippets":                backfillDocSnippets,
+	"0192_test_with_ai_evidence":       versionRewrittenBuiltinPlays,
 }
 
 // Migrate applies every pending migration. Test helpers use this no-backup path directly; production boots

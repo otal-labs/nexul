@@ -56,7 +56,7 @@ Every workspace starts with ten. They are ordinary plays: rename, edit, or delet
 | **Decisions check** | a ticket in a Done column | Records in the project's decisions log whether the ticket changed how the project works. See [The decisions check](#the-decisions-check). |
 | **Investigate a crash** | a stack, when one of its services crashes | Reads the service's logs and the stack's recent deploys, finds the cause, and writes it down. It never deploys. See [Investigate a crash](#investigate-a-crash). |
 
-**Test with AI** works like pressing **Pass** or **Fail** yourself. It never tests production: with no safe test environment it stops and says a branch deploy is needed. A pass moves the card to the first Done column; a fail posts steps to reproduce, the expected result, and the actual result to the thread and moves the card back to In progress. Leave out footer memories that move the card for this play, because the result already does.
+**Test with AI** works like pressing **Pass** or **Fail** yourself. It never tests production: with no safe test environment it stops and says a branch deploy is needed. A pass moves the card to the first Done column; a fail moves it back to In progress. Either way it posts what it checked, one line per criterion, and at least one screenshot to the ticket's thread, headed **Verified by AI**, so you know which result to look over; a fail adds steps to reproduce, the expected result and the actual result. Leave out footer memories that move the card for this play, because the result already does.
 
 On a bug, a ticket play tells the agent which ticket the bug was found in, so it can read that ticket and its pull requests.
 
@@ -113,7 +113,7 @@ Every workspace comes with three auto plays already set up, switched off, so a d
 
 - **Fix with AI**, "When a ticket **enters In progress**", runs on the ticket's developer. It also builds again after a failed test, since a failed test report moves the ticket back to In progress.
 - **Fix with AI**, "When a ticket **becomes unblocked**", if the ticket is in a backlog column, runs on the ticket's developer, one run at a time. Its run moves the ticket to In progress, and the In progress auto play waits behind it and is skipped once the ticket has moved on, so a ticket is built once.
-- **Test with AI**, "When a ticket **enters Testing**", if the ticket has no tester, runs on whoever moved it there, which for a ticket built hands-off is the developer whose run moved it. A ticket with a named tester waits for that person.
+- **Test with AI**, "When a ticket **enters Testing**", if the ticket has no tester, runs on whoever moved it there, which for a ticket built hands-off is the developer whose run moved it. A ticket with a named tester waits for that person. A project's setup wizard offers this one on its **Finish** step.
 
 Turn on the ones you want under each play on the Agent page. Then start the first ticket of a doc's tickets by moving it to In progress, or by pressing **Fix with AI** on it; the rest follow as their blockers land. The first two need the ticket to have a developer, which **To tickets via AI** sets to whoever ran it. **One run at a time** on the unblocked one builds tickets that a blocker frees together one after another, in the same checkout; switch it off under **Limits** if your computers start each run in its own worktree and you want them built side by side.
 
