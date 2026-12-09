@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,11 +9,14 @@ import { api } from "@/api/client";
 import {
   useCompleteOwnerWizard,
   useFetchMe,
+  useLogout,
   useUpdateSettings,
   authFollower,
 } from "@/hooks/AuthHooks";
 import type { MeResponse } from "@/models/User";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
+import { useSessionStore } from "@/stores/sessionStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 vi.mock("@/api/client", () => ({
@@ -126,5 +130,30 @@ describe("the auth follower", () => {
     expect(isStale(client, ["getMe"])).toBe(false);
     await followFrame(authFollower, "account.profile_updated", { account_id: "u-1" }, client);
     expect(isStale(client, ["getMe"])).toBe(true);
+  });
+});
+
+describe("useLogout", () => {
+  it("leaves none of the account's reads or workspace for the next sign-in in the tab, even when the session delete fails", async () => {
+    vi.mocked(api.delete).mockRejectedValue(new Error("offline"));
+    const client = new QueryClient();
+    client.setQueryData(["getWorkspaces"], [{ id: "ws-1", slug: "acme", name: "Acme" }]);
+    useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
+    useWorkspaceStore.getState().selectProject("p-1");
+    useSessionStore.getState().login("tok-alice");
+    const { result } = renderHook(() => useLogout(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
+      ),
+    });
+
+    act(() => result.current.mutate());
+
+    await waitFor(() => expect(useSessionStore.getState().isLoggedIn).toBe(false));
+    expect(client.getQueryCache().getAll()).toEqual([]);
+    expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "", selectedWorkspaceSlug: "", selectedProjectId: "" });
+    expect(localStorage.getItem("workspace")).toBeNull();
   });
 });

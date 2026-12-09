@@ -6,8 +6,8 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
+import { forgetAccount } from "@/lib/forgetAccount";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
-import { useSessionStore } from "@/stores/sessionStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import { providerLabel } from "@/models/User";
 import type {
@@ -218,7 +218,6 @@ export const useUnlinkIdentity = () => {
 export const useLogout = (to = "/") => {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const logout = useSessionStore((s) => s.logout);
   return useMutation({
     mutationFn: requires("none", async () => {
       // Leaving the view first keeps the view headers off this personal route, which the server answers 404 in a view.
@@ -229,7 +228,8 @@ export const useLogout = (to = "/") => {
       return api.delete("/api/auth/sessions/current");
     }),
     onSettled: () => {
-      logout();
+      // A sign-in can follow in this tab without a reload (passkeys), so nothing of this account may stay for it.
+      forgetAccount(client);
       // Replace, not push: the current URL would 404 once the router rebuilds logged-out.
       navigate(to, { replace: true });
     },

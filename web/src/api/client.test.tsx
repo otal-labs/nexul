@@ -6,6 +6,7 @@ import { api, errorMessage } from "@/api/client";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useSetupPassStore } from "@/stores/setupPassStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -121,8 +122,9 @@ describe("api client interceptors", () => {
     expect(captured?.headers.Authorization).toBeUndefined();
   });
 
-  it("logs out and redirects on a 401 response", async () => {
+  it("logs out, forgets the stored workspace and redirects on a 401 response", async () => {
     useSessionStore.getState().login("tok-1");
+    useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
     const assignMock = vi.fn();
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -136,6 +138,8 @@ describe("api client interceptors", () => {
       api.get("/ping", { adapter: async () => Promise.reject(error) }),
     ).rejects.toMatchObject({ message: "Request failed" });
     expect(useSessionStore.getState().isLoggedIn).toBe(false);
+    expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "", selectedWorkspaceSlug: "" });
+    expect(localStorage.getItem("workspace")).toBeNull();
     expect(assignMock).toHaveBeenCalledWith("/login");
   });
 

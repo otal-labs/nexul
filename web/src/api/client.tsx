@@ -1,6 +1,7 @@
 import axios, { type AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { forgetAccount } from "@/lib/forgetAccount";
 import { queryClient } from "@/lib/queryClient";
 import { useSessionStore } from "@/stores/sessionStore";
 import { currentSetupPass, useSetupPassStore } from "@/stores/setupPassStore";
@@ -63,7 +64,7 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
     if (error.response?.status === 401) {
-      useSessionStore.getState().logout();
+      forgetAccount(queryClient);
       redirectToLogin();
     }
     return Promise.reject(error);
