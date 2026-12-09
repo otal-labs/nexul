@@ -67,6 +67,8 @@ func TestTicketTestReportTool_Errors(t *testing.T) {
 		{"an unknown outcome is invalid", asUser, `{"id":"t1","outcome":"flaky"}`, apperrs.ErrInvalid},
 		{"a screenshot that is not a string is invalid", asUser, `{"id":"t1","outcome":"fail","actual":"x","screenshots":[1]}`, apperrs.ErrInvalid},
 		{"a fail without actual is invalid", asUser, `{"id":"t1","outcome":"fail"}`, apperrs.ErrInvalid},
+		{"a pass without a screenshot is invalid", asUser, `{"id":"t1","outcome":"pass","checked":["login works"]}`, apperrs.ErrInvalid},
+		{"a fail without a screenshot is invalid", asUser, `{"id":"t1","outcome":"fail","actual":"broken"}`, apperrs.ErrInvalid},
 		{"a missing ticket is not found", asUser, `{"id":"nope","outcome":"pass"}`, apperrs.ErrNotFound},
 		{"no signed-in tester is unauthorized", func(ctx context.Context) context.Context { return ctx }, `{"id":"t1","outcome":"pass"}`, apperrs.ErrUnauthorized},
 	}
@@ -76,6 +78,7 @@ func TestTicketTestReportTool_Errors(t *testing.T) {
 			_, err := callTool(t, tt.ctx(t.Context()), MCPTools(f.svc), "ticket_test_report", tt.args)
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Empty(t, f.threads.posts)
+			assert.Equal(t, Status("qa"), f.repo.tickets["t1"].Status, "a refused result leaves the ticket where it was")
 		})
 	}
 }
@@ -88,14 +91,17 @@ func TestTicketTestReportTool(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, testReportResult{ID: "t1", Outcome: "fail", StatusID: "build"}, got)
 		require.Len(t, f.threads.posts, 1)
-		assert.True(t, strings.HasPrefix(f.threads.posts[0].body, "Test failed by Nexul · from onik97\n"))
+		assert.True(t, strings.HasPrefix(f.threads.posts[0].body, "**Verified by AI** · Test failed by Nexul · from alice\n"))
 		assert.Contains(t, f.threads.posts[0].body, "![screenshot](/api/attachments/att-9)")
 	})
-	t.Run("pass moves the ticket to done and makes the caller its tester", func(t *testing.T) {
+	t.Run("pass moves the ticket to done, makes the caller its tester, and posts its evidence marked", func(t *testing.T) {
 		f := newTestingFixture("qa")
-		got, err := callTool(t, asUser(t.Context()), MCPTools(f.svc), "ticket_test_report", `{"id":"t1","outcome":"pass"}`)
+		got, err := callTool(t, asUser(t.Context()), MCPTools(f.svc), "ticket_test_report",
+			`{"id":"t1","outcome":"pass","steps":"Open /login","checked":["The form shows"," ","Sign-in lands on home"],"screenshots":["att-9"]}`)
 		require.NoError(t, err)
-		assert.Equal(t, testReportResult{ID: "t1", Outcome: "pass", StatusID: "shipped", Tester: "onik97"}, got)
-		assert.Equal(t, []threadPost{{ticketID: "t1", authorID: "u-1", body: "Passed by Nexul · from onik97"}}, f.threads.posts)
+		assert.Equal(t, testReportResult{ID: "t1", Outcome: "pass", StatusID: "shipped", Tester: "alice"}, got)
+		want := "**Verified by AI** · Passed by Nexul · from alice\n\n## Checked\n- The form shows\n- Sign-in lands on home\n\n" +
+			"## Steps to reproduce\nOpen /login\n\n## Screenshot\n![screenshot](/api/attachments/att-9)"
+		assert.Equal(t, []threadPost{{ticketID: "t1", authorID: "u-1", body: want}}, f.threads.posts)
 	})
 }

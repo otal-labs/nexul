@@ -224,7 +224,7 @@ func TestSeedDefaults_CreatesTheTenDefaultPlays(t *testing.T) {
 		{"Fix with AI", TypeTicket, &progress, []string{"ticket_update", "link_pr", "first review column"}},
 		{"To tickets via AI", TypeDoc, nil, []string{"project_get", "ticket_list", "ticket_create", "Needs a person", "add_blocker_ids"}},
 		{"Interview", TypeInterview, nil, []string{"`kind` `interview`", "a round at a time", "two rounds", "memory_update"}},
-		{"Test with AI", TypeTicket, &testingStage, []string{"test_target", "project_get", "ticket_test_report", "Never test on production"}},
+		{"Test with AI", TypeTicket, &testingStage, []string{"test_target", "project_get", "ticket_test_report", "Never test on production", "`screenshots`", "`checked`"}},
 		{"Draft interview", TypeInterview, nil, []string{"`kind` `interview`", "stance is follow", "`trail_id`", "500 characters", "Ask nothing"}},
 		{"Clarify via AI", TypeDoc, nil, []string{"doc_get", "`questions`", "`anything_else_reply`", "`no_gaps`", "Never use your question tool"}},
 		{"Update doc via AI", TypeDoc, nil, []string{"doc_get", "Ask nothing", "`no_gaps`", "Open points"}},

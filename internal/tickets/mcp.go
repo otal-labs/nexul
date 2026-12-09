@@ -53,7 +53,8 @@ type ticketTestReportIn struct {
 	Actual      string   `json:"actual,omitempty" jsonschema:"What happened instead, in markdown. Required when outcome is fail."`
 	Steps       string   `json:"steps,omitempty" jsonschema:"Steps to reproduce, in markdown."`
 	Expected    string   `json:"expected,omitempty" jsonschema:"What should have happened, in markdown."`
-	Screenshots []string `json:"screenshots,omitempty" jsonschema:"Ids of images already attached to the ticket, such as att-9."`
+	Screenshots []string `json:"screenshots,omitempty" jsonschema:"Ids of images attached to the ticket, such as att-9; one at least."`
+	Checked     []string `json:"checked,omitempty" jsonschema:"What you checked, one line each."`
 }
 
 type testReportResult struct {
@@ -65,12 +66,11 @@ type testReportResult struct {
 
 func ticketTestReportTool(s *Service) mcptool.Tool {
 	return mcptool.New("ticket_test_report", "Report test result",
-		"Records the result of testing a ticket against its acceptance criteria, signed as Nexul for you. On pass "+
-			"the ticket moves to the project's first done-stage column, you become its tester when none is assigned, "+
-			"and a passed note with the test target's URL is posted to its thread. On fail the report is posted to "+
-			"its thread and the ticket moves back to the first progress-stage column; no bug ticket is created, and a "+
-			"done ticket is refused, so file a bug found in it with ticket_create. ticket_get shows where to test "+
-			"(test_target). Returns the ticket's new status_id.",
+		"Records the result of testing a ticket against its acceptance criteria, signed as Nexul for you and marked "+
+			"Verified by AI; it needs a screenshot. On pass the ticket moves to the first done-stage column, you become "+
+			"its tester when none is set, and the result is posted to its thread. On fail it is posted and the ticket "+
+			"moves back to the first progress-stage column; a done ticket is refused, so file a bug found in it with "+
+			"ticket_create. Returns the new status_id.",
 		mcptool.Hints{Local: true},
 		func(ctx context.Context, in ticketTestReportIn) (any, error) {
 			t, err := resolve(ctx, s, in.Workspace, in.ID)
@@ -86,11 +86,12 @@ func ticketTestReportTool(s *Service) mcptool.Tool {
 }
 
 func reportTest(ctx context.Context, s *Service, id string, in ticketTestReportIn) (*Ticket, error) {
+	report := TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots, Checked: in.Checked}
 	if in.Outcome == "pass" {
-		return s.TestPass(ctx, id, true)
+		return s.TestPass(ctx, id, report, true)
 	}
 	if in.Outcome == "fail" {
-		return s.TestFail(ctx, id, TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots}, true)
+		return s.TestFail(ctx, id, report, true)
 	}
 	return nil, fmt.Errorf("%w: outcome must be pass or fail, got %q", apperrs.ErrInvalid, in.Outcome)
 }

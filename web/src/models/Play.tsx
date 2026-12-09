@@ -28,6 +28,9 @@ export const DRAFT_INTERVIEW_KEY = "interview-draft";
 // The built-in interview play that audits code against the interview memory and writes a doc; it is never the interview's run.
 export const AUDIT_KEY = "audit";
 
+// The built-in ticket play a ticket entering testing starts through its seeded auto play, once someone switches it on.
+export const TEST_WITH_AI_KEY = "test-with-ai";
+
 // The built-in ticket play a ticket entering done starts through its seeded auto play.
 export const DECISIONS_CHECK_KEY = "decisions-check";
 

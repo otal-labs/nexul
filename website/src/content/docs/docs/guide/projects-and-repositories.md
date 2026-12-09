@@ -19,7 +19,7 @@ Press **New project** in the sidebar. A new workspace shows the same button on i
 6. **Environment.** Only if the repository has a `.env.example`: fill in its values. Revisiting a service that already exists offers **Continue** until you change a value, then **Save & deploy**.
 7. **Domain.** Optional: give the service a hostname now, or later from the stack page. With no domains connected yet, **Skip for now** is the way on.
 8. **Branches.** Optional: deploy other branches, such as `feature/*`, as their own copies. See [Stacks and deploys](/docs/guide/stacks-and-deploys/).
-9. **Finish.** Start the project's [interview](/docs/guide/interview/), check what's left for later, then press **Finish**. A project set up without a service lists deploying as one **Deploy** row, **Open Repository** or **Deploy now** (left out once every attached repository already deploys), and offers **Docs**, **Board** and **Invite people** under **Where to next**; each finishes setup on the way there.
+9. **Finish.** Start the project's [interview](/docs/guide/interview/), check what's left for later, then press **Finish**. A project set up without a service lists deploying as one **Deploy** row, **Open Repository** or **Deploy now** (left out once every attached repository already deploys), and offers **Docs**, **Board** and **Invite people** under **Where to next**; each finishes setup on the way there. **Test tickets as they reach Testing** switches on [Test with AI's auto play](/docs/guide/plays/#the-flows-auto-plays) for the whole workspace, for whoever can change auto plays.
 
 Skipping the interview asks if you're sure. Agents still work, but without the project's rules, and the board shows a banner until the interview is done.
 

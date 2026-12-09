@@ -86,7 +86,7 @@ type testingFixture struct {
 func newTestingFixture(status Status) testingFixture {
 	repo := newFakeRepo()
 	repo.tickets["t1"] = &Ticket{ID: "t1", ProjectID: "p1", Title: "Login", Status: status}
-	s := NewService(repo, fakeStatusStore{known: map[Status]bool{"build": true, "qa": true, "shipped": true}}, fakeUserLogins{logins: map[string]string{"u-1": "onik97"}})
+	s := NewService(repo, fakeStatusStore{known: map[Status]bool{"build": true, "qa": true, "shipped": true}}, fakeUserLogins{logins: map[string]string{"u-1": "alice"}})
 	s.SetGate(allowGate{})
 	threads, targets := &fakeThreads{}, &fakeTargets{}
 	s.SetTesting(Testing{
@@ -115,17 +115,17 @@ func eventOf(t *testing.T, evts []eventbus.OutboxEvent, topic string) eventbus.O
 func TestTestPass_MovesToFirstDoneColumnAndRecordsTester(t *testing.T) {
 	f := newTestingFixture("qa")
 
-	got, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+	got, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 
 	require.NoError(t, err)
 	assert.Equal(t, Status("shipped"), got.Status)
-	assert.Equal(t, "onik97", got.Tester)
+	assert.Equal(t, "alice", got.Tester)
 	evt := eventOf(t, f.repo.events, TopicTestPassed).Payload.(TestedEvent)
-	assert.Equal(t, "onik97", evt.Tester)
+	assert.Equal(t, "alice", evt.Tester)
 	assert.Equal(t, Status("shipped"), evt.Ticket.Status)
 	eventOf(t, f.repo.events, TopicTesterChanged)
 	eventOf(t, f.repo.events, TopicStatusChanged)
-	assert.Equal(t, []threadPost{{ticketID: "t1", authorID: "u-1", body: "Passed by onik97"}}, f.threads.posts)
+	assert.Equal(t, []threadPost{{ticketID: "t1", authorID: "u-1", body: "Passed by alice"}}, f.threads.posts)
 }
 
 func TestTestPass_KeepsAssignedTesterAndNamesTheTarget(t *testing.T) {
@@ -133,12 +133,12 @@ func TestTestPass_KeepsAssignedTesterAndNamesTheTarget(t *testing.T) {
 	f.repo.tickets["t1"].Tester = "qa-lead"
 	f.targets.target = TestTarget{URL: "https://login.example.com", Kind: "preview"}
 
-	got, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+	got, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 
 	require.NoError(t, err)
 	assert.Equal(t, "qa-lead", got.Tester)
-	assert.Equal(t, "onik97", eventOf(t, f.repo.events, TopicTestPassed).Payload.(TestedEvent).Tester)
-	assert.Equal(t, "Passed by onik97 on https://login.example.com", f.threads.posts[0].body)
+	assert.Equal(t, "alice", eventOf(t, f.repo.events, TopicTestPassed).Payload.(TestedEvent).Tester)
+	assert.Equal(t, "Passed by alice on https://login.example.com", f.threads.posts[0].body)
 	for _, e := range f.repo.events {
 		assert.NotEqual(t, TopicTesterChanged, e.Topic)
 	}
@@ -146,44 +146,44 @@ func TestTestPass_KeepsAssignedTesterAndNamesTheTarget(t *testing.T) {
 
 func TestTestPass_Errors(t *testing.T) {
 	t.Run("no signed-in tester", func(t *testing.T) {
-		_, err := newTestingFixture("qa").svc.TestPass(t.Context(), "t1", false)
+		_, err := newTestingFixture("qa").svc.TestPass(t.Context(), "t1", TestReport{}, false)
 		assert.ErrorIs(t, err, apperrs.ErrUnauthorized)
 	})
 	t.Run("missing ticket", func(t *testing.T) {
-		_, err := newTestingFixture("qa").svc.TestPass(asUser(t.Context()), "nope", false)
+		_, err := newTestingFixture("qa").svc.TestPass(asUser(t.Context()), "nope", TestReport{}, false)
 		assert.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 	t.Run("project without a done column", func(t *testing.T) {
 		f := newTestingFixture("qa")
 		f.svc.testing.Stages = fakeStages{stages: map[string]string{"qa": "testing"}, order: []string{"qa"}}
-		_, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+		_, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 		assert.ErrorIs(t, err, apperrs.ErrInvalid)
 		assert.ErrorContains(t, err, "no done-stage column")
 	})
 	t.Run("column lookup fails", func(t *testing.T) {
 		f := newTestingFixture("qa")
 		f.svc.testing.Stages = fakeStages{firstErr: errors.New("db down")}
-		_, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+		_, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 		assert.ErrorContains(t, err, "db down")
 	})
 	t.Run("test target lookup fails before moving", func(t *testing.T) {
 		f := newTestingFixture("qa")
 		f.targets.err = errors.New("stacks down")
-		_, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+		_, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 		assert.ErrorContains(t, err, "stacks down")
 		assert.Equal(t, Status("qa"), f.repo.tickets["t1"].Status)
 	})
 	t.Run("move fails", func(t *testing.T) {
 		f := newTestingFixture("qa")
 		f.repo.statusErr = errors.New("write failed")
-		_, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+		_, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 		assert.ErrorContains(t, err, "write failed")
 		assert.Empty(t, f.threads.posts)
 	})
 	t.Run("posting fails", func(t *testing.T) {
 		f := newTestingFixture("qa")
 		f.threads.err = errors.New("chat down")
-		_, err := f.svc.TestPass(asUser(t.Context()), "t1", false)
+		_, err := f.svc.TestPass(asUser(t.Context()), "t1", TestReport{}, false)
 		assert.ErrorContains(t, err, "chat down")
 	})
 }
@@ -204,7 +204,7 @@ func TestTestFail_PostsReportAndMovesBackToProgress(t *testing.T) {
 	assert.Equal(t, want, post.body)
 	evt := eventOf(t, f.repo.events, TopicTestFailed).Payload.(TestedEvent)
 	assert.Equal(t, want, evt.Report)
-	assert.Equal(t, "onik97", evt.Tester)
+	assert.Equal(t, "alice", evt.Tester)
 	assert.Equal(t, Status("build"), evt.Ticket.Status)
 }
 
@@ -275,16 +275,17 @@ func TestTestFail_Errors(t *testing.T) {
 func TestTestResult_SignsByPath(t *testing.T) {
 	pass := func(viaMCP bool) func(context.Context, *Service) error {
 		return func(ctx context.Context, s *Service) error {
-			_, err := s.TestPass(ctx, "t1", viaMCP)
+			_, err := s.TestPass(ctx, "t1", TestReport{Screenshots: []string{"att-1"}}, viaMCP)
 			return err
 		}
 	}
 	fail := func(viaMCP bool) func(context.Context, *Service) error {
 		return func(ctx context.Context, s *Service) error {
-			_, err := s.TestFail(ctx, "t1", TestReport{Actual: "broken"}, viaMCP)
+			_, err := s.TestFail(ctx, "t1", TestReport{Actual: "broken", Screenshots: []string{"att-1"}}, viaMCP)
 			return err
 		}
 	}
+	const shot = "\n\n## Screenshot\n![screenshot](/api/attachments/att-1)"
 	tests := []struct {
 		name      string
 		record    func(context.Context, *Service) error
@@ -292,10 +293,10 @@ func TestTestResult_SignsByPath(t *testing.T) {
 		wantPost  string
 		wantActor Actor
 	}{
-		{"pass over HTTP", pass(false), TopicTestPassed, "Passed by onik97", Actor{Kind: ActorKindUser, UserID: "u-1"}},
-		{"pass over MCP", pass(true), TopicTestPassed, "Passed by Nexul · from onik97", Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
-		{"fail over HTTP", fail(false), TopicTestFailed, "Test failed\n\n## Actual result\nbroken", Actor{Kind: ActorKindUser, UserID: "u-1"}},
-		{"fail over MCP", fail(true), TopicTestFailed, "Test failed by Nexul · from onik97\n\n## Actual result\nbroken", Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
+		{"pass over HTTP", pass(false), TopicTestPassed, "Passed by alice" + shot, Actor{Kind: ActorKindUser, UserID: "u-1"}},
+		{"pass over MCP", pass(true), TopicTestPassed, "**Verified by AI** · Passed by Nexul · from alice" + shot, Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
+		{"fail over HTTP", fail(false), TopicTestFailed, "Test failed\n\n## Actual result\nbroken" + shot, Actor{Kind: ActorKindUser, UserID: "u-1"}},
+		{"fail over MCP", fail(true), TopicTestFailed, "**Verified by AI** · Test failed by Nexul · from alice\n\n## Actual result\nbroken" + shot, Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -307,7 +308,10 @@ func TestTestResult_SignsByPath(t *testing.T) {
 			require.Len(t, f.threads.posts, 1)
 			assert.Equal(t, tt.wantPost, f.threads.posts[0].body)
 			assert.Equal(t, "u-1", f.threads.posts[0].authorID)
-			assert.Equal(t, "onik97", eventOf(t, f.repo.events, tt.topic).Payload.(TestedEvent).Tester)
+			tested := eventOf(t, f.repo.events, tt.topic).Payload.(TestedEvent)
+			assert.Equal(t, "alice", tested.Tester)
+			assert.Equal(t, tt.wantActor, tested.Actor, "the result's event says whether a person or an agent recorded it")
+			assert.Equal(t, tt.wantPost, tested.Report)
 			assert.Equal(t, tt.wantActor, eventOf(t, f.repo.events, TopicStatusChanged).Payload.(StatusChangedEvent).Actor)
 		})
 	}
@@ -380,8 +384,8 @@ func TestTestingRoutes(t *testing.T) {
 	var passed Ticket
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &passed))
 	assert.Equal(t, Status("shipped"), passed.Status)
-	assert.Equal(t, "onik97", passed.Tester)
-	assert.Equal(t, []string{"Test failed\n\n## Actual result\nblank page", "Passed by onik97 on https://qa.example.com"}, []string{f.threads.posts[0].body, f.threads.posts[1].body})
+	assert.Equal(t, "alice", passed.Tester)
+	assert.Equal(t, []string{"Test failed\n\n## Actual result\nblank page", "Passed by alice on https://qa.example.com"}, []string{f.threads.posts[0].body, f.threads.posts[1].body})
 
 	assert.Equal(t, http.StatusNotFound, serve(http.MethodGet, "/api/tickets/nope/test-target", "").Code)
 	assert.Equal(t, http.StatusNotFound, serve(http.MethodPost, "/api/tickets/nope/test/pass", "").Code)

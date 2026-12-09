@@ -66,7 +66,7 @@ func TestIntegration_TicketTesting(t *testing.T) {
 
 	_, err = svc.UpdateStatus(ctx, tk.ID, "qa")
 	require.NoError(t, err)
-	passed, err := svc.TestPass(aliceCtx, tk.ID, false)
+	passed, err := svc.TestPass(aliceCtx, tk.ID, tickets.TestReport{}, false)
 	require.NoError(t, err)
 	assert.Equal(t, tickets.Status("done"), passed.Status)
 	assert.Equal(t, "u-alice", passed.Tester)
