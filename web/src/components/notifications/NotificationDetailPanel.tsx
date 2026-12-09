@@ -9,10 +9,13 @@ import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDet
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
 import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
 import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail";
+import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
+import { TicketSkeleton } from "@/components/ticket/TicketSkeleton";
 import { SubjectType } from "@/models/Notification";
 import type { Notification } from "@/models/Notification";
-import { TicketPage } from "@/pages/TicketPage";
 
+// Lazy: TicketPage's description editor pulls in the same @tiptap/* chunk, so the inbox list paints without it.
+const TicketPage = lazy(() => import("@/pages/TicketPage").then((m) => ({ default: m.TicketPage })));
 // Lazy: DocPage pulls in @tiptap/* and yjs, which would otherwise bloat InboxPage's eager chunk.
 const DocPage = lazy(() => import("@/pages/DocPage").then((m) => ({ default: m.DocPage })));
 // MemoryPage shares DocPage's tiptap editor, so it stays out of the eager chunk for the same reason.
@@ -24,7 +27,17 @@ interface NotificationDetailPanelProps {
 
 export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelProps) => (
   <div className="h-full">
-    {selected && selected.subject_type === SubjectType.Ticket && <TicketPage ticketId={selected.subject_id} />}
+    {selected && selected.subject_type === SubjectType.Ticket && (
+      <Suspense
+        fallback={
+          <Container className={ticketPageLayout(true).container}>
+            <TicketSkeleton embedded />
+          </Container>
+        }
+      >
+        <TicketPage ticketId={selected.subject_id} />
+      </Suspense>
+    )}
     {selected && selected.subject_type === SubjectType.Doc && (
       <Suspense
         fallback={
