@@ -17,6 +17,8 @@ export const WorkspaceScope = () => {
   const selectedWorkspaceSlug = useWorkspaceStore((s) => s.selectedWorkspaceSlug);
   const selectWorkspace = useWorkspaceStore((s) => s.selectWorkspace);
   const inSync = workspace !== undefined && workspace.id === selectedWorkspaceId && workspace.slug === selectedWorkspaceSlug;
+  // The stored workspace is the URL's until the list says otherwise, so the page's reads start alongside the list's.
+  const stored = workspaces === undefined && selectedWorkspaceId !== "" && selectedWorkspaceSlug === slug;
 
   // F5 exception: one-way sync from the URL into the store; nothing writes the URL from the store.
   useEffect(() => {
@@ -25,10 +27,10 @@ export const WorkspaceScope = () => {
 
   return (
     <>
-      {isPending && <LoadingDisplay />}
+      {isPending && !stored && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
       {workspaces && !workspace && <ErrorScreen />}
-      {inSync && <Outlet />}
+      {(inSync || (stored && !error)) && <Outlet />}
     </>
   );
 };
