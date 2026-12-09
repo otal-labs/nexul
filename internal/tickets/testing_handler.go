@@ -37,3 +37,22 @@ func (h *Handler) testFail(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, t)
 }
+
+type reviewRequest struct {
+	HeadSHA string `json:"head_sha"`
+	Body    string `json:"body"`
+}
+
+func (h *Handler) reviewPR(w http.ResponseWriter, r *http.Request) {
+	var req reviewRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	review, err := h.svc.ReviewPR(r.Context(), r.PathValue("id"), req.HeadSHA, req.Body)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, review)
+}

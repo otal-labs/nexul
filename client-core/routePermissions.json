@@ -291,6 +291,7 @@
   "POST /api/tickets/{id}/branches": ["tickets:write"],
   "POST /api/tickets/{id}/labels": ["tickets:write"],
   "POST /api/tickets/{id}/prs": ["tickets:write"],
+  "POST /api/tickets/{id}/reviews": ["tickets:write"],
   "POST /api/tickets/{id}/test/fail": ["tickets:write"],
   "POST /api/tickets/{id}/test/pass": ["tickets:write"],
   "POST /api/tickets/{id}/versions/{version}/restore": ["tickets:write"],

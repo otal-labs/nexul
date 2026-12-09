@@ -1006,3 +1006,46 @@ func enqueueWorkspaceOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.Out
 	}
 	return nil
 }
+
+// Reserve claims a pull request's head with an empty comment URL; a head already claimed is ErrConflict.
+func (r *TicketsRepo) Reserve(ctx context.Context, rv tickets.PRReview) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).InsertTicketPRReview(ctx, sqlcgen.InsertTicketPRReviewParams{
+			PrOwner: rv.Owner, PrRepo: rv.Repo, PrNumber: int64(rv.Number), HeadSha: rv.HeadSHA, TicketID: rv.TicketID,
+			ReviewerID: rv.ReviewerID, CreatedAt: rv.CreatedAt.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("reserve review of %s/%s#%d: %w", rv.Owner, rv.Repo, rv.Number, classifyWriteErr(err))
+		}
+		return nil
+	})
+}
+
+// Complete sets a reservation's comment URL and writes evts in the same transaction.
+func (r *TicketsRepo) Complete(ctx context.Context, rv tickets.PRReview, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).CompleteTicketPRReview(ctx, sqlcgen.CompleteTicketPRReviewParams{
+			CommentUrl: rv.CommentURL, PrOwner: rv.Owner, PrRepo: rv.Repo, PrNumber: int64(rv.Number), HeadSha: rv.HeadSHA,
+		})
+		if err != nil {
+			return fmt.Errorf("complete review of %s/%s#%d: %w", rv.Owner, rv.Repo, rv.Number, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("complete review of %s/%s#%d: no reservation: %w", rv.Owner, rv.Repo, rv.Number, apperrs.ErrNotFound)
+		}
+		return enqueueTicketsOutbox(ctx, tx, evts)
+	})
+}
+
+// Release drops a reservation whose comment was never posted; a completed review stays.
+func (r *TicketsRepo) Release(ctx context.Context, rv tickets.PRReview) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).ReleaseTicketPRReview(ctx, sqlcgen.ReleaseTicketPRReviewParams{
+			PrOwner: rv.Owner, PrRepo: rv.Repo, PrNumber: int64(rv.Number), HeadSha: rv.HeadSHA,
+		})
+		if err != nil {
+			return fmt.Errorf("release review of %s/%s#%d: %w", rv.Owner, rv.Repo, rv.Number, err)
+		}
+		return nil
+	})
+}

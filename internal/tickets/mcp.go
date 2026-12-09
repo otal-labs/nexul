@@ -11,7 +11,7 @@ import (
 
 // MCPTools are the ticket tools that need only this domain; the ones showing project names live in internal/mcp/composite.
 func MCPTools(s *Service) []mcptool.Tool {
-	return []mcptool.Tool{ticketDeleteTool(s), ticketTestReportTool(s)}
+	return []mcptool.Tool{ticketDeleteTool(s), ticketTestReportTool(s), ticketReviewReportTool(s)}
 }
 
 // resolve names the tool that finds tickets when the one asked for is missing.
@@ -94,4 +94,25 @@ func reportTest(ctx context.Context, s *Service, id string, in ticketTestReportI
 		return s.TestFail(ctx, id, report, true)
 	}
 	return nil, fmt.Errorf("%w: outcome must be pass or fail, got %q", apperrs.ErrInvalid, in.Outcome)
+}
+
+type ticketReviewReportIn struct {
+	ID      string `json:"id" jsonschema:"The ticket's id or key."`
+	HeadSHA string `json:"head_sha" jsonschema:"The head commit the review read, at least 7 characters."`
+	Body    string `json:"body" jsonschema:"The review in markdown, its first line the verdict."`
+}
+
+func ticketReviewReportTool(s *Service) mcptool.Tool {
+	return mcptool.New("ticket_review_report", "Report review",
+		"Posts a review as one advisory comment, through Nexul's git connection, on the ticket's open linked pull "+
+			"request whose head is head_sha. Refused once the head moved or that head was already reviewed. Returns "+
+			"the comment's html_url.",
+		mcptool.Hints{Additive: true},
+		func(ctx context.Context, in ticketReviewReportIn) (any, error) {
+			t, err := resolve(ctx, s, "", in.ID)
+			if err != nil {
+				return nil, err
+			}
+			return s.ReviewPR(WithViaMCP(ctx), t.ID, in.HeadSHA, in.Body)
+		})
 }

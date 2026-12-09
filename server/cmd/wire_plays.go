@@ -321,6 +321,18 @@ func (a playsLinkReader) TicketLinks(ctx context.Context, id string) (plays.Tick
 	return out, nil
 }
 
+func (a playsLinkReader) PullRequestHeads(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
+	heads, err := a.tickets.PRHeads(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]plays.PullRequestHead, 0, len(heads))
+	for _, h := range heads {
+		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head})
+	}
+	return out, nil
+}
+
 func playsLinkedTicket(t tickets.LinkedTicket) plays.LinkedTicket {
 	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: t.Title, Done: t.Done}
 }

@@ -510,11 +510,12 @@ them. Runs on the clicking user's own paired harness and posts into the
 target's thread, which for an interview is hidden plumbing and for a stack is the stack's own thread; a play never moves its ticket itself, the agent does, as
 its footer memories say; with none, Fix with AI leaves its pull request open
 and moves the ticket to the first review column. Every workspace,
-new or existing, is seeded with the same ten, "Fix with AI" (ticket,
+new or existing, is seeded with the same eleven, "Fix with AI" (ticket,
 progress stage, with two auto plays), "To tickets via AI" (doc), "Interview" (interview),
 "Test with AI" (ticket, testing stage, with its auto play), "Draft interview" (interview),
 "Clarify via AI" (doc), "Update doc via AI" (doc), "Audit via AI" (interview), "Decisions check"
-(ticket, done stage, with its auto play), and "Investigate a crash" (stack,
+(ticket, done stage, with its auto play), "Review with AI" (ticket, review stage, with its auto
+play), and "Investigate a crash" (stack,
 with its auto play), as ordinary plays
 a member
 may edit or delete; each keeps a built-in key through renames, and a new
@@ -590,6 +591,15 @@ project's repository, and writes the findings on the crash's ticket, or a new
 one. It never deploys, restarts or edits the stack, and opens a fix pull
 request only if its instructions are edited to say so.
 _Avoid_: Auto-fix, self-healing, incident response
+
+**Review with AI**:
+A seeded ticket play, in the review stage, with one seeded auto play off until
+switched on: a ticket entering review with a linked pull request. Its run is
+told each open linked pull request pinned to its head commit, reads it without
+changing anything, and posts one advisory comment per head through Nexul's
+own git connection; the comment is refused once the head moved or was already
+reviewed. Never a required check or an approval (ADR 0220).
+_Avoid_: Code review (that is the provider's review state), approve, gate
 
 **Trail**:
 What one press of a play leaves behind: who started it, on which ticket,

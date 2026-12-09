@@ -41,12 +41,13 @@ A doc play locks its doc when it starts, so nobody edits the doc under the agent
 
 ## The built-in plays
 
-Every workspace starts with ten. They are ordinary plays: rename, edit, or delete them.
+Every workspace starts with eleven. They are ordinary plays: rename, edit, or delete them.
 
 | Play | Runs on | What it does |
 |---|---|---|
 | **Fix with AI** | a ticket in an In progress column | Builds the ticket on its own branch, proves each acceptance criterion, and opens a pull request with the computer's own GitHub sign-in. A ticket still in a backlog column is moved to In progress first. On a ticket that failed testing it carries on from the failed report. It finishes as the project's finishing memory says; with none, it leaves the pull request open and moves the card to review. |
 | **Test with AI** | a ticket in a Testing column | Tests the ticket against its acceptance criteria, then passes or fails it. |
+| **Review with AI** | a ticket in a Review column | Reviews the ticket's open pull request at its exact head commit without changing anything, and posts one advisory comment on it. See [Review with AI](#review-with-ai). |
 | **To tickets via AI** | a doc | Splits the doc into thin, ordered tickets, each with acceptance criteria, how to verify it, and its blockers, and makes you their developer; reassign the ones someone else builds. It asks nothing: a decision only a person can make becomes a ticket of its own, whose body opens with "Needs a person: ...", and it blocks the tickets that wait on it. |
 | **Clarify via AI** | a doc | Asks the doc's authors about what it leaves open, a round at a time. See [Clarify a doc](/docs/guide/docs-tickets-and-board/#clarify-a-doc). |
 | **Update doc via AI** | a doc | Writes the answers to the doc's questions into it, without asking more. See [Clarify a doc](/docs/guide/docs-tickets-and-board/#clarify-a-doc). |
@@ -145,6 +146,14 @@ Any auto play can run as one person, such as you, on your computers in your orde
 The run is that person's: it takes their identity and permissions, shows as their run, waits in their queue, and goes to the first computer in [their order](/docs/guide/paired-computers/#your-computers-in-order) that can take it, a computer shared with them included once they added it there. A play's [Needs](#create-or-change-a-play) narrow that to computers with the labels it names. To send runs to a particular machine, give it a label and the play that need, rather than naming the machine. Saving a new person moves the runs the auto play still has queued onto them.
 
 Nexul checks the person may still run the play there when the moment happens and again just before the run starts; if not, the run doesn't start and shows as **didn't run** with the reason.
+
+## Review with AI
+
+**Review with AI** gives a ticket's pull request a second reader that did not write it. Press it on a ticket in a Review column that has an open linked pull request. The run is told each open pull request with the head commit it is pinned to, and reviews that commit only: it checks the change against the ticket's acceptance criteria and the project's memories, and never pushes, merges, approves or moves the ticket.
+
+It posts one comment per pull request, through Nexul's own GitHub connection, opening with **Advisory review** and the commit it read, then a verdict and its findings. Its reply in the ticket's thread sums it up with a link to the comment. The comment is advice, not a required check. Nexul refuses the comment when the pull request moved to a newer commit since the run read it, closed or merged, or when that commit was already reviewed, so each commit gets one review. To review a newer commit, press the play again.
+
+Its auto play, "When a ticket **enters Review**", if the ticket has a linked pull request, starts off. Turn it on under the play on the Agent page; it runs on the computer of whoever moved the card. Posting needs `tickets:write` on the ticket and `repos:read` on the repository.
 
 ## Investigate a crash
 

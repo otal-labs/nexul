@@ -35,6 +35,8 @@ type Service struct {
 	people   ProjectPeople
 	live     LiveSessions
 	prStates PRStates
+	prHost   PRHost
+	reviews  ReviewLedger
 	runs     RunningPlays
 	now      func() time.Time
 }

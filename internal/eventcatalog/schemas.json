@@ -4502,6 +4502,9 @@
           "author_avatar_url": {
             "type": "string"
           },
+          "html_url": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -4516,6 +4519,7 @@
           "body",
           "author",
           "author_avatar_url",
+          "html_url",
           "created_at",
           "updated_at"
         ]
@@ -10587,6 +10591,60 @@
       "ticket_id",
       "project_id",
       "previous_project_id"
+    ]
+  },
+  "ticket.review_posted": {
+    "type": "object",
+    "properties": {
+      "review": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "head_sha": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "reviewer_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "owner",
+          "repo",
+          "number",
+          "head_sha",
+          "html_url",
+          "reviewer_id",
+          "created_at"
+        ]
+      },
+      "project_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once.",
+    "required": [
+      "review",
+      "project_id"
     ]
   },
   "ticket.status_changed": {
