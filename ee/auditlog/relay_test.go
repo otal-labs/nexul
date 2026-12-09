@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
@@ -263,6 +264,31 @@ func TestStreaming_IsOnOnlyWithADestinationAndTheKey(t *testing.T) {
 	t.Parallel()
 	h := streamingTo(t, "https://logs.example.com")
 	assert.True(t, h.svc.Streaming(t.Context()))
+}
+
+func TestStreaming_KeepsItsAnswerUntilACommitOrAMinute_ButNeverAFailedRead(t *testing.T) {
+	t.Parallel()
+	h := streamingTo(t, "https://logs.example.com")
+	var commits wake.Broadcast
+	h.svc.cfg.Changed = commits.Next
+	ctx := t.Context()
+
+	h.repo.err = assertErr
+	assert.False(t, h.svc.Streaming(ctx), "a failed read counts as off")
+	h.repo.err = nil
+	assert.True(t, h.svc.Streaming(ctx), "and is read again on the next write")
+
+	h.repo.st.StreamEnabled = false
+	assert.True(t, h.svc.Streaming(ctx), "kept while nothing it reads committed")
+	commits.Notify()
+	assert.False(t, h.svc.Streaming(ctx), "a commit clears it")
+
+	h.licenses.on = false
+	h.repo.st.StreamEnabled = true
+	assert.False(t, h.svc.Streaming(ctx))
+	h.licenses.on = true
+	*h.clock = h.clock.Add(streamMemoFor)
+	assert.True(t, h.svc.Streaming(ctx), "a key's own expiry commits nothing, so an answer lasts a minute at most")
 }
 
 // roundTrip answers every request with 200 and records its body, inside a synctest bubble.

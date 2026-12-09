@@ -457,7 +457,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	authSvc.SetSSOOnly(ssoSvc.OnlySSO)
 	auditlogSvc := auditlog.NewService(auditlog.Config{
 		Repo: store.AuditSettings, Queue: store.AuditStream, Licenses: licenseSvc, Gate: accessSvc, Secrets: secretCache,
-		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL,
+		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, Changed: store.CommitsTo(storage.AuditStreamingReads...).Next,
 	})
 	store.SetAuditStreaming(auditlogSvc.Streaming)
 	return &coreServices{

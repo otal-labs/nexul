@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otal-labs/nexul/ee/license"
@@ -49,12 +50,27 @@ type Config struct {
 	// Client posts deliveries; nil is one with a 15-second timeout that follows no redirect.
 	Client *http.Client
 	Now    func() time.Time
+	// Changed returns a channel the next commit to what Streaming reads closes (its settings, the key, the instance
+	// address); nil reads them on every audited write.
+	Changed func() <-chan struct{}
 }
 
 // Service is the audit log use-case layer the HTTP gateway, the MCP tool and the retention loop call.
 type Service struct {
-	cfg Config
+	cfg    Config
+	stream streamMemo
 }
+
+// streamMemo is Streaming's last answer, kept until changed closes or until passes.
+type streamMemo struct {
+	mu      sync.Mutex
+	on      bool
+	until   time.Time
+	changed <-chan struct{}
+}
+
+// streamMemoFor bounds how late a key that expires on its own is noticed, since an expiry commits nothing.
+const streamMemoFor = time.Minute
 
 // NewService wires the use-cases over cfg.
 func NewService(cfg Config) *Service {
@@ -113,14 +129,40 @@ func (s *Service) view(ctx context.Context, st Settings) (View, error) {
 }
 
 // Streaming reports whether an audit row written now is queued for the destination: the stream is on and the key
-// unlocks audit. A failed read counts as off, since the row itself must still be written.
+// unlocks audit. It is asked before every audited write, so the answer is kept until Changed fires or a minute passes.
 func (s *Service) Streaming(ctx context.Context) bool {
+	if s.cfg.Changed == nil {
+		on, _ := s.streaming(ctx)
+		return on
+	}
+	m := &s.stream
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.changed != nil && s.cfg.Now().Before(m.until) {
+		select {
+		case <-m.changed:
+		default:
+			return m.on
+		}
+	}
+	// Taken before the read, so a commit that lands during it clears the answer the read gives.
+	changed := s.cfg.Changed()
+	on, ok := s.streaming(ctx)
+	m.on, m.until, m.changed = on, s.cfg.Now().Add(streamMemoFor), changed
+	if !ok {
+		m.changed = nil
+	}
+	return on
+}
+
+// streaming reads the answer; a failed read counts as off, and is not kept, since the row itself must still be written.
+func (s *Service) streaming(ctx context.Context) (on, ok bool) {
 	st, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "read audit stream settings", "error", err)
-		return false
+		return false, false
 	}
-	return st.StreamEnabled && st.StreamURL != "" && s.unlocked(ctx)
+	return st.StreamEnabled && st.StreamURL != "" && s.unlocked(ctx), true
 }
 
 // Update saves the settings; it needs instance:write and a key that unlocks audit, and refuses days outside MinDays
