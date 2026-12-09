@@ -9,6 +9,7 @@ import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { providerLabel } from "@/models/User";
 import type {
   BootstrapResponse,
@@ -230,6 +231,10 @@ export const useLogout = (to = "/") => {
     }),
     onSettled: () => {
       logout();
+      // A sign-in can follow in this tab without a reload (passkeys), so nothing of this account may stay for it.
+      useWorkspaceStore.setState({ selectedWorkspaceId: "", selectedWorkspaceSlug: "", selectedProjectId: "" });
+      useWorkspaceStore.persist.clearStorage();
+      client.clear();
       // Replace, not push: the current URL would 404 once the router rebuilds logged-out.
       navigate(to, { replace: true });
     },
