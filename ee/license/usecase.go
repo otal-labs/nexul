@@ -52,12 +52,20 @@ func (s *Service) require(ctx context.Context, action permissions.Action) error 
 
 // Enabled is the one check an enterprise feature asks before it runs: a failed read counts as no license.
 func (s *Service) Enabled(ctx context.Context, f Feature) bool {
-	st, err := s.status(ctx)
+	on, err := s.Unlocks(ctx, f)
 	if err != nil {
 		slog.WarnContext(ctx, "read license key", "feature", f, "error", err)
-		return false
 	}
-	return st.Unlocks(f)
+	return on
+}
+
+// Unlocks is Enabled with the failed read returned, for a caller that keeps the answer and must not keep a failure.
+func (s *Service) Unlocks(ctx context.Context, f Feature) (bool, error) {
+	st, err := s.status(ctx)
+	if err != nil {
+		return false, err
+	}
+	return st.Unlocks(f), nil
 }
 
 // Status returns the license as it stands now; it needs instance:read.

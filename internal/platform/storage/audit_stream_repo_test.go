@@ -110,8 +110,8 @@ func TestAuditStreamRepo_RetentionRemovesTheDeliveriesWithTheirRows(t *testing.T
 
 type unlockedAudit struct{}
 
-func (unlockedAudit) Enabled(_ context.Context, f license.Feature) bool {
-	return f == license.FeatureAudit
+func (unlockedAudit) Unlocks(_ context.Context, f license.Feature) (bool, error) {
+	return f == license.FeatureAudit, nil
 }
 
 // stalled is a destination that never answers, until the request gives up.

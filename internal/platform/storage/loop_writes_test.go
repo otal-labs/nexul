@@ -114,6 +114,11 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.License.Key(ctx)
 			_, _ = s.AuditStream.Due(ctx, 50, now)
 		}},
+		{"audit streaming answer", AuditStreamingReads, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.AuditSettings.Get(ctx)
+			_, _ = s.License.Key(ctx)
+			_, _ = s.Settings.Get(ctx)
+		}},
 		{"scheduled messages", ScheduleWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Chat.ScheduledMessagesDue(ctx, now, 50)
 			_, _, _ = s.Chat.NextScheduledMessage(ctx)

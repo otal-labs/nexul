@@ -35,10 +35,18 @@ func (r *fakeRepo) Delete(_ context.Context, e ...eventbus.OutboxEvent) error {
 	return nil
 }
 
-type fakeLicenses struct{ on bool }
+type fakeLicenses struct {
+	on bool
+	// fails is how many reads fail before they answer.
+	fails int
+}
 
-func (l *fakeLicenses) Enabled(_ context.Context, f license.Feature) bool {
-	return l.on && f == license.FeatureAudit
+func (l *fakeLicenses) Unlocks(_ context.Context, f license.Feature) (bool, error) {
+	if l.fails > 0 {
+		l.fails--
+		return false, assertErr
+	}
+	return l.on && f == license.FeatureAudit, nil
 }
 
 type fakeGate struct{ refuse permissions.Action }
