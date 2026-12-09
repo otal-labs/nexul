@@ -8,6 +8,7 @@ import { NotificationsSidebar } from "@/components/notifications/NotificationsSi
 import { useFetchInbox, useMarkAllNotificationsRead, useSelectedInboxRow } from "@/hooks/NotificationHooks";
 import { EmbeddedCrumbsContext } from "@/hooks/useEmbeddedCrumbs";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { TicketPage } from "@/pageChunks";
 
 // The open row is the path's; a row that is no longer listed falls back to the placeholder beside the list.
 export const InboxPage = () => {
@@ -16,6 +17,8 @@ export const InboxPage = () => {
   const selected = useSelectedInboxRow();
   const markAllRead = useMarkAllNotificationsRead();
   const wsPath = useWorkspacePath();
+  // A deep link opens a row at once, so its ticket chunk loads alongside the inbox's read instead of after it.
+  if (rowKey && !TicketPage.isLoaded()) void TicketPage.preload();
 
   return (
     <EmbeddedCrumbsContext value={[{ label: "Inbox", to: wsPath("/inbox") }]}>

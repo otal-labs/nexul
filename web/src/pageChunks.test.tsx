@@ -14,6 +14,7 @@ vi.mock("@/pages/CalendarPage", watch("CalendarPage"));
 vi.mock("@/pages/ChatPage", watch("ChatPage"));
 vi.mock("@/pages/DocsPage", watch("DocsPage"));
 vi.mock("@/pages/LoginPage", watch("LoginPage"));
+vi.mock("@/pages/TicketPage", watch("TicketPage"));
 vi.mock("@/components/access/PermissionsPanel", watch("PermissionsPanel"));
 vi.mock("@/components/chat/ChannelSettingsDialog", watch("ChannelSettingsDialog"));
 vi.mock("@tiptap/core", watch("@tiptap/core"));
@@ -27,6 +28,11 @@ const shellImport = 30_000;
 describe("cold start graph", () => {
   it("loads the shell without any page, the permissions panel, channel settings, the rich text editor, the canvas, voice or the shader", async () => {
     await import("@/App");
+    expect([...evaluated]).toEqual([]);
+  }, shellImport);
+
+  it("opens the inbox list without the ticket page or the rich text editor, which load when a ticket notification opens", async () => {
+    await import("@/pages/InboxPage");
     expect([...evaluated]).toEqual([]);
   }, shellImport);
 });
