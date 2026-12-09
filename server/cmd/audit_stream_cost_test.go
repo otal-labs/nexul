@@ -26,6 +26,7 @@ func settingsReads(st *testutil.Statements) int {
 }
 
 func TestStatements_AuditedWritesReadTheStreamSettingOnceUntilItChanges(t *testing.T) {
+	t.Parallel()
 	db, st := countedDB(t)
 	_, store := wiredOver(t, db)
 	ctx := context.Background()
