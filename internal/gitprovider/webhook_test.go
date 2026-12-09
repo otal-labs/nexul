@@ -176,6 +176,38 @@ func TestWebhookHandler_Push_PublishesGitPush(t *testing.T) {
 	assert.Equal(t, "onik97", got.Pusher)
 }
 
+func checkRunPayload(action string) []byte {
+	payload, _ := json.Marshal(map[string]any{
+		"action":     action,
+		"repository": map[string]any{"name": "app", "owner": map[string]any{"login": "acme"}},
+		"check_run": map[string]any{
+			"id": 91, "name": "build", "head_sha": "abc123", "status": "completed", "conclusion": "failure",
+			"html_url":      "https://github.com/acme/app/runs/91",
+			"pull_requests": []map[string]any{{"number": 7}, {"number": 8}},
+		},
+	})
+	return payload
+}
+
+func TestWebhookHandler_CheckRun_PublishesGitCheckRun(t *testing.T) {
+	for _, action := range []string{"created", "completed"} {
+		t.Run(action, func(t *testing.T) {
+			bus := newFakeBus()
+			rec := serveWebhook(t, NewWebhookHandler("shhh", bus), signedWebhookRequest(t, "shhh", "check_run", checkRunPayload(action)))
+
+			assert.Equal(t, http.StatusOK, rec.Code)
+			require.Len(t, bus.published, 2)
+			assert.Equal(t, TopicCheckRun, bus.published[1].Topic)
+			var got CheckRunEvent
+			require.NoError(t, json.Unmarshal(bus.published[1].Payload, &got))
+			assert.Equal(t, CheckRunEvent{
+				Owner: "acme", Repo: "app", PRNumbers: []int{7, 8},
+				Run: CheckRun{ID: 91, Name: "build", HeadSHA: "abc123", Status: "completed", Conclusion: "failure", URL: "https://github.com/acme/app/runs/91"},
+			}, got)
+		})
+	}
+}
+
 func TestWebhookHandler_PushDeleted_PublishesBranchDeleted(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("shhh", bus)
@@ -391,6 +423,8 @@ func TestWebhookHandler_EventsWithoutADomainEvent_PublishOnlyTheEnvelope(t *test
 		{"a plain issue's comment action nothing listens for", "issue_comment", issueCommentPayloadWithAction("pinned", false, "hm", "bob")},
 		{"an issue comment without its issue", "issue_comment", repoOnly("created")},
 		{"a review comment without its pull request", "pull_request_review_comment", repoOnly("created")},
+		{"a check run action a repository webhook is not sent", "check_run", checkRunPayload("rerequested")},
+		{"a check run event without its run", "check_run", repoOnly("completed")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/codereview"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -116,5 +117,48 @@ func TestCodeReviewsRepo_List(t *testing.T) {
 		rs, err = s.CodeReviews.ListByPR(ctx, "acme/app", 999)
 		require.NoError(t, err)
 		assert.Empty(t, rs)
+	})
+}
+
+func TestCodeReviewsRepo_SetChecks(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	tk := mustCreateTicket(t, s, "1")
+	require.NoError(t, s.CodeReviews.Create(ctx, validReview("r-1", 42)))
+	require.NoError(t, s.CodeReviews.Create(ctx, validReview("r-2", 43)))
+	require.NoError(t, s.Tickets.LinkPR(ctx, tk, tickets.PRRef{Owner: "acme", Repo: "app", Number: 42}, tickets.PRStateOpen))
+	require.NoError(t, s.Tickets.LinkPR(ctx, tk, tickets.PRRef{Owner: "acme", Repo: "app", Number: 43}, tickets.PRStateOpen))
+	build := codereview.CheckRun{ID: 1, Name: "build", HeadSHA: "a", Status: "completed", Conclusion: "failure", URL: "https://github.com/acme/app/runs/1"}
+	lint := codereview.CheckRun{ID: 2, Name: "lint", HeadSHA: "a", Status: "queued"}
+
+	t.Run("an unknown review fails and writes no event", func(t *testing.T) {
+		err := s.CodeReviews.SetChecks(ctx, "missing", []codereview.CheckRun{build}, eventbus.OutboxEvent{ID: "evt-missing", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}})
+		require.Error(t, err)
+		var n int
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-missing'`).Scan(&n))
+		assert.Zero(t, n)
+	})
+
+	t.Run("replaces the runs and records the event with them", func(t *testing.T) {
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", []codereview.CheckRun{build, lint}))
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-1", []codereview.CheckRun{lint}, eventbus.OutboxEvent{ID: "evt-checks", Topic: codereview.TopicChecksChanged, Payload: map[string]string{}}))
+		got, err := s.CodeReviews.Get(ctx, "r-1")
+		require.NoError(t, err)
+		assert.Equal(t, []codereview.CheckRun{lint}, got.CheckRuns)
+		var n int
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-checks'`).Scan(&n))
+		assert.Equal(t, 1, n)
+	})
+
+	t.Run("a ticket's reviews come with their own runs", func(t *testing.T) {
+		require.NoError(t, s.CodeReviews.SetChecks(ctx, "r-2", []codereview.CheckRun{build}))
+		rs, err := s.CodeReviews.ListByTicket(ctx, tk)
+		require.NoError(t, err)
+		require.Len(t, rs, 2)
+		assert.Equal(t, []codereview.CheckRun{lint}, rs[0].CheckRuns)
+		assert.Equal(t, []codereview.CheckRun{build}, rs[1].CheckRuns)
+		none, err := s.CodeReviews.ListByPR(ctx, "acme/app", 42)
+		require.NoError(t, err)
+		assert.Equal(t, []codereview.CheckRun{lint}, none[0].CheckRuns)
 	})
 }

@@ -8,6 +8,24 @@ export const ReviewStatus = {
 
 export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
 
+export const CheckState = {
+  None: "none",
+  Pending: "pending",
+  Passing: "passing",
+  Failing: "failing",
+} as const;
+
+export type CheckState = (typeof CheckState)[keyof typeof CheckState];
+
+export interface CheckRun {
+  id: number;
+  name: string;
+  head_sha: string;
+  status: string;
+  conclusion?: string;
+  html_url?: string;
+}
+
 export interface CodeReview {
   id: string;
   pr_number: number;
@@ -15,4 +33,6 @@ export interface CodeReview {
   status: ReviewStatus;
   reviewer: string;
   created_at: string;
+  checks: CheckState;
+  check_runs: CheckRun[];
 }

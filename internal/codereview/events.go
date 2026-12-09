@@ -9,12 +9,28 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-// TopicStatusChanged is published on every review status change.
-const TopicStatusChanged = "review.status_changed"
+const (
+	// TopicStatusChanged is published on every review status change.
+	TopicStatusChanged = "review.status_changed"
+	// TopicChecksChanged is published when a pull request's checks move between none, pending, passing and failing.
+	TopicChecksChanged = "review.checks_changed"
+)
 
 // Topics returns every topic the codereview domain publishes.
 func Topics() []eventbus.Topic {
-	return []eventbus.Topic{{Name: TopicStatusChanged, Payload: StatusChangedEvent{}}}
+	return []eventbus.Topic{
+		{Name: TopicStatusChanged, Payload: StatusChangedEvent{}},
+		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
+	}
+}
+
+// ChecksChangedEvent is the review.checks_changed payload; HeadSHA is the commit the new state was read on.
+type ChecksChangedEvent struct {
+	ID       string `json:"id"`
+	Repo     string `json:"repo"`
+	PRNumber int    `json:"pr_number"`
+	Checks   string `json:"checks" enum:"none,pending,passing,failing"`
+	HeadSHA  string `json:"head_sha"`
 }
 
 // StatusChangedEvent is the review.status_changed payload.
@@ -73,6 +89,31 @@ func HandlePRReviewSubmitted(ctx context.Context, svc *Service, ev eventbus.Even
 	}
 	if _, err := svc.ApplyReviewSubmitted(ctx, e.Owner+"/"+e.Repo, e.PR.Number, e.PR.State, e.PR.Reviewer); err != nil {
 		return apperrs.Retryable(err)
+	}
+	return nil
+}
+
+// checkRunEvent mirrors the git.check_run payload published by the gitprovider domain.
+type checkRunEvent struct {
+	Owner     string   `json:"owner"`
+	Repo      string   `json:"repo"`
+	Run       CheckRun `json:"run"`
+	PRNumbers []int    `json:"pr_numbers"`
+}
+
+// HandleCheckRun is registered on git.check_run; a run GitHub matched to no pull request changes nothing.
+func HandleCheckRun(ctx context.Context, svc *Service, ev eventbus.Event) error {
+	var e checkRunEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(err)
+	}
+	if e.Owner == "" || e.Repo == "" || e.Run.ID < 1 || e.Run.Name == "" || e.Run.HeadSHA == "" {
+		return apperrs.Fatal(fmt.Errorf("git.check_run missing owner, repo, or the run's id, name or commit"))
+	}
+	for _, number := range e.PRNumbers {
+		if _, err := svc.ApplyCheckRun(ctx, e.Owner+"/"+e.Repo, number, e.Run); err != nil {
+			return apperrs.Retryable(err)
+		}
 	}
 	return nil
 }

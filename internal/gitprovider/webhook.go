@@ -84,6 +84,8 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.dispatchReviewComment(r.Context(), w, delivery, payload)
 	case "push":
 		h.dispatchPush(r.Context(), w, delivery, payload)
+	case "check_run":
+		h.dispatchCheckRun(r.Context(), w, delivery, payload)
 	default:
 		w.WriteHeader(http.StatusOK)
 	}
@@ -328,6 +330,53 @@ func (h *WebhookHandler) dispatchPush(ctx context.Context, w http.ResponseWriter
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// dispatchCheckRun maps a check run's created and completed deliveries, the two a repository webhook gets, to git.check_run.
+func (h *WebhookHandler) dispatchCheckRun(ctx context.Context, w http.ResponseWriter, delivery string, payload []byte) {
+	logger := logging.FromCtx(ctx)
+	event, err := githubapi.ParseWebHook("check_run", payload)
+	if err != nil {
+		logger.Warn("webhook payload parse failed", "error", err)
+		http.Error(w, "invalid webhook payload", http.StatusBadRequest)
+		return
+	}
+	runEvent, ok := event.(*githubapi.CheckRunEvent)
+	if !ok {
+		logger.Warn("webhook delivered an unexpected check_run payload")
+		http.Error(w, "unexpected webhook payload", http.StatusBadRequest)
+		return
+	}
+	ev, ok := mapCheckRunEvent(runEvent)
+	if !ok {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if err := h.publish(ctx, delivery, TopicCheckRun, ev); err != nil {
+		h.failDispatch(ctx, w, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
+	if e.Repo == nil || e.CheckRun == nil || (e.GetAction() != "created" && e.GetAction() != "completed") {
+		return CheckRunEvent{}, false
+	}
+	run := e.CheckRun
+	numbers := make([]int, 0, len(run.PullRequests))
+	for _, pr := range run.PullRequests {
+		numbers = append(numbers, pr.GetNumber())
+	}
+	return CheckRunEvent{
+		Owner: e.Repo.GetOwner().GetLogin(),
+		Repo:  e.Repo.GetName(),
+		Run: CheckRun{
+			ID: run.GetID(), Name: run.GetName(), HeadSHA: run.GetHeadSHA(),
+			Status: run.GetStatus(), Conclusion: run.GetConclusion(), URL: run.GetHTMLURL(),
+		},
+		PRNumbers: numbers,
+	}, true
 }
 
 // linkedTicketIDs resolves keys to ticket ids, always a list so the event's linked_ticket_ids is [] and never null.

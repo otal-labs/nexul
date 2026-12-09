@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,6 +102,57 @@ func (s *Service) ApplyReviewSubmitted(ctx context.Context, repo string, number 
 	}
 }
 
+// ApplyCheckRun is the git.check_run consumer: it folds run into the pull request's checks, creating its record when
+// the check landed before the pull request's own event, and publishes review.checks_changed when their state moves.
+func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, run CheckRun) (*CodeReview, error) {
+	repo = strings.TrimSpace(repo)
+	if repo == "" {
+		return nil, fmt.Errorf("%w: repo is required", apperrs.ErrInvalid)
+	}
+	if number < 1 {
+		return nil, fmt.Errorf("%w: pr number must be a positive integer", apperrs.ErrInvalid)
+	}
+	if run.ID < 1 || strings.TrimSpace(run.Name) == "" || run.HeadSHA == "" {
+		return nil, fmt.Errorf("%w: a check run needs an id, a name and a commit", apperrs.ErrInvalid)
+	}
+	review, err := s.byPR(ctx, repo, number)
+	if err != nil {
+		if !isNotFound(err) {
+			return nil, err
+		}
+		if _, err := s.Create(ctx, repo, number); err != nil {
+			return nil, err
+		}
+		if review, err = s.byPR(ctx, repo, number); err != nil {
+			return nil, err
+		}
+	}
+	runs := mergeRun(review.CheckRuns, run)
+	if slices.Equal(runs, review.CheckRuns) {
+		return withChecks(review), nil
+	}
+	before, after := checkState(review.CheckRuns), checkState(runs)
+	var evts []eventbus.OutboxEvent
+	if before != after {
+		ev := ChecksChangedEvent{ID: review.ID, Repo: review.Repo, PRNumber: review.PRNumber, Checks: string(after), HeadSHA: run.HeadSHA}
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChecksChanged, Payload: ev})
+	}
+	if err := s.repo.SetChecks(ctx, review.ID, runs, evts...); err != nil {
+		return nil, fmt.Errorf("set checks of review %s: %w", review.ID, err)
+	}
+	review.CheckRuns = runs
+	return withChecks(review), nil
+}
+
+// withChecks reads the record's check state from its runs.
+func withChecks(r *CodeReview) *CodeReview {
+	if r.CheckRuns == nil {
+		r.CheckRuns = []CheckRun{}
+	}
+	r.Checks = checkState(r.CheckRuns)
+	return r
+}
+
 // ApplyPRMerged is a no-op for unknown PRs, since nothing was mirrored.
 func (s *Service) ApplyPRMerged(ctx context.Context, repo string, number int) (*CodeReview, error) {
 	review, err := s.byPR(ctx, strings.TrimSpace(repo), number)
@@ -168,7 +220,7 @@ func (s *Service) Get(ctx context.Context, id string) (*CodeReview, error) {
 	if err := s.requireRepo(ctx, r.Repo, permissions.ReviewsRead); err != nil {
 		return nil, fmt.Errorf("get review %s: %w", id, err)
 	}
-	return r, nil
+	return withChecks(r), nil
 }
 
 // ListByTicket returns the review records for every PR linked to a ticket, oldest first, leaving out the ones
@@ -183,6 +235,9 @@ func (s *Service) ListByTicket(ctx context.Context, ticketID string) ([]*CodeRev
 	rs, err := s.repo.ListByTicket(ctx, ticketID)
 	if err != nil {
 		return nil, fmt.Errorf("list reviews for ticket %s: %w", ticketID, err)
+	}
+	for _, r := range rs {
+		withChecks(r)
 	}
 	return permissions.Filter(rs, func(r *CodeReview) string { return r.Repo }, func(repo string) error {
 		return s.requireRepo(ctx, repo, permissions.ReviewsRead)
@@ -211,6 +266,9 @@ func (s *Service) ListByPR(ctx context.Context, repo string, number int) ([]*Cod
 	rs, err := s.repo.ListByPR(ctx, repo, number)
 	if err != nil {
 		return nil, fmt.Errorf("list reviews for %s#%d: %w", repo, number, err)
+	}
+	for _, r := range rs {
+		withChecks(r)
 	}
 	return rs, nil
 }

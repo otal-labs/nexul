@@ -27,6 +27,8 @@ const (
 	TopicIssue = "git.issue"
 	// TopicIssueComment is published for a comment created, edited or deleted on an issue; a pull request's stays git.pr_comment.
 	TopicIssueComment = "git.issue_comment"
+	// TopicCheckRun is published when a CI check run is created or completes on a repository (ADR 0218).
+	TopicCheckRun = "git.check_run"
 )
 
 // Topics returns every topic gitprovider publishes; TopicProviderEvent is declared in envelope.go but lives here.
@@ -42,7 +44,27 @@ func Topics() []eventbus.Topic {
 		{Name: TopicPRCommentCreated, Payload: PRCommentEvent{}},
 		{Name: TopicIssue, Payload: IssueEvent{}},
 		{Name: TopicIssueComment, Payload: IssueCommentEvent{}},
+		{Name: TopicCheckRun, Payload: CheckRunEvent{}},
 	}
+}
+
+// CheckRunEvent is the git.check_run payload; PRNumbers are the pull requests GitHub matched to the run's commit,
+// none for a fork's or a branch's without one.
+type CheckRunEvent struct {
+	Owner     string   `json:"owner"`
+	Repo      string   `json:"repo"`
+	Run       CheckRun `json:"run"`
+	PRNumbers []int    `json:"pr_numbers"`
+}
+
+// CheckRun is one CI check; Status is queued, in_progress or completed, and Conclusion is set once it completes.
+type CheckRun struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	HeadSHA    string `json:"head_sha"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion,omitempty"`
+	URL        string `json:"html_url,omitempty"`
 }
 
 // PREvent is the payload for git.pr_opened/pr_merged/pr_closed; fields are part of the contract, additive-only.

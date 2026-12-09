@@ -298,19 +298,23 @@ type linkedResult struct {
 	Finished bool   `json:"finished"`
 }
 
+// reviewResult's Checks is none, pending, passing or failing over CheckRuns, the runs on the pull request's newest commit.
 type reviewResult struct {
-	ID       string            `json:"id"`
-	Repo     string            `json:"repo"`
-	PRNumber int               `json:"pr_number"`
-	Status   codereview.Status `json:"status"`
-	Reviewer string            `json:"reviewer,omitempty"`
+	ID        string                `json:"id"`
+	Repo      string                `json:"repo"`
+	PRNumber  int                   `json:"pr_number"`
+	Status    codereview.Status     `json:"status"`
+	Reviewer  string                `json:"reviewer,omitempty"`
+	Checks    codereview.CheckState `json:"checks"`
+	CheckRuns []codereview.CheckRun `json:"check_runs,omitempty"`
 }
 
 func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Service) mcptool.Tool {
 	return mcptool.New("ticket_get", "Get ticket",
 		"Returns one ticket with its markdown body and fields, plus its "+
 			"linked pull requests and branches, the ticket it was found in and the bugs found in it, what blocks it "+
-			"and what it blocks (each with done read from its column's stage), the code reviews of its pull requests, "+
+			"and what it blocks (each with done read from its column's stage), the code reviews of its pull requests "+
+			"with their CI checks, "+
 			"its versions, latest 20 changes, and test_target. Use it before changing a ticket with ticket_update, and before testing one: "+
 			"test_target is its branch's preview (kind preview) or a shared test environment (kind shared), never "+
 			"production, and an empty url means nowhere is safe to test. To find tickets by text or project, use "+
@@ -404,7 +408,10 @@ func (d *ticketDetail) addReviews(ctx context.Context, r *codereview.Service, id
 	}
 	d.Reviews = make([]reviewResult, 0, len(reviews))
 	for _, rv := range reviews {
-		d.Reviews = append(d.Reviews, reviewResult{ID: rv.ID, Repo: rv.Repo, PRNumber: rv.PRNumber, Status: rv.Status, Reviewer: rv.Reviewer})
+		d.Reviews = append(d.Reviews, reviewResult{
+			ID: rv.ID, Repo: rv.Repo, PRNumber: rv.PRNumber, Status: rv.Status, Reviewer: rv.Reviewer,
+			Checks: rv.Checks, CheckRuns: rv.CheckRuns,
+		})
 	}
 	return nil
 }
