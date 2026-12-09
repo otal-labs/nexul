@@ -100,7 +100,7 @@ func TestDiskRule_OpensAndClosesOneEpisodeOverItsWindow(t *testing.T) {
 		minutes(12, 95)
 		assert.Zero(t, events(runner.TopicThresholdCrossed), "the rule is off until someone turns it on")
 
-		_, err := f.svc.SetMachineDiskAlert(ctx, "box", true)
+		_, err := f.svc.UpdateMachine(ctx, "box", runner.MachinePatch{DiskAlert: new(true)})
 		require.NoError(t, err)
 		time.Sleep(time.Minute)
 		minutes(9, 95)
@@ -122,7 +122,7 @@ func TestDiskRule_OpensAndClosesOneEpisodeOverItsWindow(t *testing.T) {
 
 		minutes(10, 95)
 		require.Equal(t, 2, events(runner.TopicThresholdCrossed))
-		m, err = f.svc.SetMachineDiskAlert(ctx, "box", false)
+		m, err = f.svc.UpdateMachine(ctx, "box", runner.MachinePatch{DiskAlert: new(false)})
 		require.NoError(t, err)
 		assert.Nil(t, m.DiskAlertSince, "switching off ends the episode")
 		assert.Equal(t, 1, events(runner.TopicThresholdRecovered), "with no recovery sent: the disk did not recover")

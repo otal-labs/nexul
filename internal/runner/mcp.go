@@ -296,10 +296,7 @@ func machineUpdateTool(s *Service) mcptool.Tool {
 			"10 minutes tells the machine's managers, and again once back under. It needs Manage on the machine.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in machineUpdateIn) (any, error) {
-			if in.DiskAlert == nil {
-				return s.GetMachine(ctx, in.ID)
-			}
-			return s.SetMachineDiskAlert(ctx, in.ID, *in.DiskAlert)
+			return s.UpdateMachine(ctx, in.ID, MachinePatch{DiskAlert: in.DiskAlert})
 		})
 }
 

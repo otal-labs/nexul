@@ -438,23 +438,16 @@ func (s *Service) GetMachine(ctx context.Context, id string) (*Machine, error) {
 	return s.machines.Get(ctx, id)
 }
 
-// UpdateMachine renames a machine and/or changes its stack root; an empty field leaves that setting unchanged.
-func (s *Service) UpdateMachine(ctx context.Context, id, name, stackRoot string) (*Machine, error) {
+// UpdateMachine applies a patch to a machine in one write, so a refused field leaves the others as they were.
+func (s *Service) UpdateMachine(ctx context.Context, id string, p MachinePatch) (*Machine, error) {
 	if s.machines == nil {
 		return nil, fmt.Errorf("%w: machines are not configured", apperrs.ErrConflict)
 	}
 	if err := s.requireMachine(ctx, id, permissions.MachinesWrite); err != nil {
 		return nil, err
 	}
-	if name != "" {
-		if err := s.machines.Rename(ctx, id, name); err != nil {
-			return nil, fmt.Errorf("rename machine %s: %w", id, err)
-		}
-	}
-	if stackRoot != "" {
-		if err := s.machines.SetStackRoot(ctx, id, stackRoot); err != nil {
-			return nil, fmt.Errorf("set machine %s stack root: %w", id, err)
-		}
+	if err := s.machines.Update(ctx, id, p); err != nil {
+		return nil, fmt.Errorf("update machine %s: %w", id, err)
 	}
 	return s.machines.Get(ctx, id)
 }

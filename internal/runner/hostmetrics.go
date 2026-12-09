@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -63,6 +64,16 @@ func memoryUsage(path string) (used, total int64) {
 		return 0, 0
 	}
 	return total - available, total
+}
+
+// startMetrics starts the sample loop on the server's first metrics_wanted of a connection, for a machine runner that
+// can read its host; it reports whether the loop runs.
+func (c *Client) startMetrics(ctx context.Context, conn *websocket.Conn, loops *sync.WaitGroup, running bool) bool {
+	if running || c.cfg.Personal || c.cfg.Host == nil {
+		return running
+	}
+	loops.Go(func() { c.watchMetrics(ctx, conn) })
+	return true
 }
 
 // watchMetrics samples the host every metricsEvery; a failed read sends nothing, so the minute reads as missing.

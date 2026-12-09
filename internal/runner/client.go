@@ -229,6 +229,7 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 		loops.Go(func() { c.factsLoop(ctx, conn) })
 	}
 	c.startMachineLoops(ctx, conn, &loops)
+	sampling := false
 
 	for {
 		var raw json.RawMessage
@@ -243,18 +244,19 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 		if frame.Type == FrameUninstall {
 			return true, errRemoved
 		}
+		if frame.Type == FrameMetricsWanted {
+			sampling = c.startMetrics(ctx, conn, &loops, sampling)
+			continue
+		}
 		c.handleFrame(streamCtx, ctx, conn, *frame)
 	}
 }
 
-// startMachineLoops starts what only a machine's runner reports on a connection: its host's disk and memory, containers
-// and proxy counters, its own log records and what its secret check found.
+// startMachineLoops starts what only a machine's runner reports on a connection: its host's containers and proxy
+// counters, its own log records and what its secret check found. Disk and memory wait for the server's metrics_wanted.
 func (c *Client) startMachineLoops(ctx context.Context, conn *websocket.Conn, loops *sync.WaitGroup) {
 	if c.cfg.Personal {
 		return
-	}
-	if c.cfg.Host != nil {
-		loops.Go(func() { c.watchMetrics(ctx, conn) })
 	}
 	if c.cfg.Containers != nil {
 		loops.Go(func() { c.watchContainers(ctx, conn) })

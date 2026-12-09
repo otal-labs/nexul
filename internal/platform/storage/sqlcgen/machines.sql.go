@@ -10,6 +10,17 @@ import (
 	"database/sql"
 )
 
+const countMachine = `-- name: CountMachine :one
+SELECT COUNT(*) FROM machines WHERE id = ?
+`
+
+func (q *Queries) CountMachine(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMachine, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMachine = `-- name: CreateMachine :exec
 INSERT INTO machines (id, name, stack_root, reported_hostname, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)
 `

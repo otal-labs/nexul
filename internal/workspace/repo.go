@@ -132,11 +132,13 @@ type StackUnwatchers interface {
 	ListUnwatcherIDs(ctx context.Context, stackID string) ([]string, error)
 }
 
-// TokenAudience names who hears a rejected secrets manager token, adapted at the composition root onto the access
+// TokenAudience names who hears a rejected secrets manager token and a machine's disk alert, adapted at the composition root onto the access
 // rules (ADR 0017).
 type TokenAudience interface {
 	// MachineManagers is who holds Manage on the machine called name.
 	MachineManagers(ctx context.Context, name string) ([]string, error)
+	// MachineManagersByID is who holds Manage on the machine machineID, the audience of its disk alert.
+	MachineManagersByID(ctx context.Context, machineID string) ([]string, error)
 	// InstanceOwners is who holds the Owner role of the default workspace.
 	InstanceOwners(ctx context.Context) ([]string, error)
 }

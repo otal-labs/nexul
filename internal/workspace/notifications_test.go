@@ -1135,14 +1135,19 @@ func TestHandleSweepFinished_TellsEachPersonItsRunsWentOutAsOnce(t *testing.T) {
 	}
 }
 
-// fakeTokenAudience answers who manages each machine and who owns the instance.
+// fakeTokenAudience answers who manages each machine, by name and by id, and who owns the instance.
 type fakeTokenAudience struct {
 	managers map[string][]string
+	byID     map[string][]string
 	owners   []string
 }
 
 func (f fakeTokenAudience) MachineManagers(_ context.Context, name string) ([]string, error) {
 	return f.managers[name], nil
+}
+
+func (f fakeTokenAudience) MachineManagersByID(_ context.Context, machineID string) ([]string, error) {
+	return f.byID[machineID], nil
 }
 
 func (f fakeTokenAudience) InstanceOwners(context.Context) ([]string, error) { return f.owners, nil }
@@ -1196,10 +1201,12 @@ func TestHandleTokenRejected_AMalformedEventIsFatal(t *testing.T) {
 }
 
 // TestHandleMachineThreshold_TellsTheMachinesManagersOnce: a disk crossing and its recovery reach only the people who
-// manage the machine, each once however often the event is delivered, and a malformed event is fatal.
+// manage the machine the event names by id, not whichever machine bears its name now, each once however often the event
+// is delivered, and a malformed event is fatal.
 func TestHandleMachineThreshold_TellsTheMachinesManagersOnce(t *testing.T) {
 	repo := newFakeNotifRepo()
-	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{managers: map[string][]string{"build-box": {"u1"}}, owners: []string{"u3"}})
+	audience := fakeTokenAudience{byID: map[string][]string{"m-1": {"u1"}}, managers: map[string][]string{"build-box": {"u2"}}, owners: []string{"u3"}}
+	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(audience)
 	payload := map[string]any{"machine_id": "m-1", "machine_name": "build-box", "metric": "disk", "used_percent": 91.25, "limit_percent": 85, "window_minutes": 10}
 
 	for _, topic := range []string{"machine.threshold_crossed", "machine.threshold_recovered"} {
@@ -1210,6 +1217,7 @@ func TestHandleMachineThreshold_TellsTheMachinesManagersOnce(t *testing.T) {
 	}
 
 	assert.Empty(t, repo.notifsFor("u3"), "the instance Owner who does not manage the machine hears nothing")
+	assert.Empty(t, repo.notifsFor("u2"), "the managers of another machine that took the name since hear nothing")
 	got := map[Kind]string{}
 	for _, n := range repo.notifsFor("u1") {
 		assert.Equal(t, SubjectMachine, n.SubjectType)

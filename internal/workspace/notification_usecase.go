@@ -603,9 +603,10 @@ func (s *NotificationService) onMachineThreshold(ctx context.Context, e machineT
 	if s.managers == nil {
 		return nil
 	}
-	userIDs, err := s.managers.MachineManagers(ctx, e.MachineName)
+	// By id: the name may have changed, or passed to another machine, since the episode was written.
+	userIDs, err := s.managers.MachineManagersByID(ctx, e.MachineID)
 	if err != nil {
-		return fmt.Errorf("list managers of machine %s: %w", e.MachineName, err)
+		return fmt.Errorf("list managers of machine %s: %w", e.MachineID, err)
 	}
 	title := fmt.Sprintf("Disk on %s at %s, over %s for %d minutes", e.MachineName, percentText(e.UsedPercent), percentText(e.LimitPercent), e.WindowMinutes)
 	if kind == KindMachineRecovered {

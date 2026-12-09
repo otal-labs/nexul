@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -91,7 +92,9 @@ const (
 	// FrameRequestCounts (runner -> server) carries the requests each proxy router served since the runner's previous
 	// read, every 30 seconds; a frame with no counts still says the read worked, and only a machine's runner sends it.
 	FrameRequestCounts FrameType = "request_counts"
-	// FrameMachineMetrics (runner -> server) is a machine runner's once-a-minute sample of its host's disk and memory.
+	// FrameMetricsWanted (server -> runner) asks a machine runner for FrameMachineMetrics, its once-a-minute sample of
+	// its host's disk and memory; a runner never asked sends none, so it never trips a server that predates the frame.
+	FrameMetricsWanted  FrameType = "metrics_wanted"
 	FrameMachineMetrics FrameType = "machine_metrics"
 	// FrameSecretsChanged (runner -> server) is a machine runner's secret check finding that secrets changed in the
 	// secrets manager since a stack's last deploy: the stacks by slug and the variable names, never a value, a
@@ -359,6 +362,7 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameLog:                 (*Frame).validateLog,
 	FrameRequestCounts:       (*Frame).validateRequestCounts,
 	FrameMachineMetrics:      (*Frame).validateMachineMetrics,
+	FrameMetricsWanted:       (*Frame).validateNothing,
 	FrameSecretsChanged:      (*Frame).validateSecretsChanged,
 	FrameShellRun:            (*Frame).validateShellRun,
 	FrameShellCancel:         (*Frame).validateID,
@@ -367,6 +371,9 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
 }
 
+// ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
+var ErrUnknownFrame = errors.New("unknown frame type")
+
 // Validate checks the fields required by the frame's type; unknown types and malformed values return ErrInvalid.
 func (f *Frame) Validate() error {
 	if f.Type == "" {
@@ -374,7 +381,7 @@ func (f *Frame) Validate() error {
 	}
 	validate, ok := frameValidators[f.Type]
 	if !ok {
-		return fmt.Errorf("%w: unknown frame type %q", apperrs.ErrInvalid, f.Type)
+		return fmt.Errorf("%w: %w %q", apperrs.ErrInvalid, ErrUnknownFrame, f.Type)
 	}
 	return validate(f)
 }

@@ -342,14 +342,16 @@ with a `type` discriminator, declared in `internal/runner/protocol.go`:
   `logs_request`, `logs_cancel`, `harness_dial`, to a personal runner
   `git_clone`, a clone with a token for the one repository (ADR 0167), and `restart`, which it answers before it re-execs itself (ADR 0052), `install_tool`, which installs git or gh with the command its facts reported, and `git_identity`; to either `shell_run` and `shell_cancel`, a command run in its shell, which a machine runner takes only once its operator installed it with `--allow-shell` (ADR 0209), and `terminal_open`, a terminal under the same opt-in, answered with a stream of its own or `harness_dial_refused` (ADR 0212); and to a machine runner
   `join_networks`, `gateway_routes`, which rewrites a running proxy
-  gateway's exposure routes (ADR 0157), and `stack_teardown`, which removes a
-  deleted managed stack's containers (ADR 0158).
+  gateway's exposure routes (ADR 0157), `stack_teardown`, which removes a
+  deleted managed stack's containers (ADR 0158), and `metrics_wanted`, which
+  starts its once-a-minute `machine_metrics` (ADR 0219).
 - Runner to server: `heartbeat`, `build_progress`, `build_result`,
   `deploy_log`, `deploy_progress`, `deploy_result`, `logs_chunk`, `logs_end`,
   `harness_dial_refused`, `git_clone_result` (naming a missing tool), `restart_result`, `install_tool_result`, `git_identity_result`, `shell_output` and `shell_result`, `join_networks_result`, `gateway_routes_result`, `stack_teardown_result`, and from a machine runner `container_event` and
   `container_states`, Docker's die, oom, start, kill and stop events and a
   snapshot taken whenever its event stream (re)starts, `request_counts`, the
-  requests each proxy router served since its previous 30-second read, and `log`, a
+  requests each proxy router served since its previous 30-second read, `machine_metrics`, its host's disk and memory
+  once a minute after the server asked, and `log`, a
   machine runner's own records for the server to relay.
 
 A personal runner answers `harness_dial {id}` by opening a WebSocket of its
@@ -362,7 +364,10 @@ both ways, a text one towards the runner is a new size and one from it
 the shell's exit (ADR 0212).
 
 The server-side handler translates runner frames into bus events. It is a
-producer on the bus, not the bus.
+producer on the bus, not the bus. A frame type the handler does not know is
+logged and skipped, never a reason to close the connection: a runner newer than
+its server must stay connected. A new runner-to-server frame is sent only once
+the server has asked for it, so an older server never receives it at all.
 
 ## 12. Single-tenant per install
 

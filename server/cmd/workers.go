@@ -47,6 +47,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		GitTokens: svc.gitRouter,
 		Logger:    logger,
 		Logs:      logRelay,
+		Metrics:   true,
 	})
 	if err := wsHandler.Subscribe(ctx); err != nil {
 		fail(fmt.Errorf("subscribe runner handler: %w", err))

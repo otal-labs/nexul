@@ -341,6 +341,21 @@ func (s *Service) MachineManagers(ctx context.Context, name string) ([]string, e
 	if err != nil {
 		return nil, fmt.Errorf("find machine %q: %w", name, err)
 	}
+	return s.MachineManagersByID(ctx, machineID)
+}
+
+// MachineManagersByID is who holds Manage on the machine machineID; a machine that no longer exists has none.
+func (s *Service) MachineManagersByID(ctx context.Context, machineID string) ([]string, error) {
+	if s.machines == nil {
+		return nil, nil
+	}
+	machineIDs, err := s.machineIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list machines: %w", err)
+	}
+	if !slices.Contains(machineIDs, machineID) {
+		return nil, nil
+	}
 	users, err := s.users.ListUsers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)

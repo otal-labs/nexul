@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -50,19 +49,6 @@ func (r *MachineMetricsRepo) Samples(ctx context.Context, machineID string, from
 		}})
 	}
 	return out, nil
-}
-
-func (r *MachineMetricsRepo) SetDiskAlert(ctx context.Context, machineID string, enabled bool) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetMachineDiskAlert(ctx, sqlcgen.SetMachineDiskAlertParams{Enabled: boolToInt(enabled), ID: machineID})
-		if err != nil {
-			return fmt.Errorf("set disk alert of machine %s: %w", machineID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set disk alert of machine %s: %w", machineID, apperrs.ErrNotFound)
-		}
-		return nil
-	})
 }
 
 func (r *MachineMetricsRepo) OpenDiskAlert(ctx context.Context, machineID string, at time.Time, evt eventbus.OutboxEvent) error {

@@ -451,25 +451,22 @@ func (f *fakeMachineRepo) ListIn(ctx context.Context, ids []string) ([]*Machine,
 	return out, nil
 }
 
-func (f *fakeMachineRepo) Rename(_ context.Context, id, name string) error {
+func (f *fakeMachineRepo) Update(_ context.Context, id string, p MachinePatch) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.machines[id]
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	m.Name = name
-	return nil
-}
-
-func (f *fakeMachineRepo) SetStackRoot(_ context.Context, id, stackRoot string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	m, ok := f.machines[id]
-	if !ok {
-		return apperrs.ErrNotFound
+	if p.Name != "" {
+		m.Name = p.Name
 	}
-	m.StackRoot = stackRoot
+	if p.StackRoot != "" {
+		m.StackRoot = p.StackRoot
+	}
+	if p.DiskAlert != nil {
+		m.DiskAlert = *p.DiskAlert
+	}
 	return nil
 }
 

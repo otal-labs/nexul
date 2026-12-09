@@ -172,10 +172,7 @@ func (h *HTTPHandler) updateMachine(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.UpdateMachine(r.Context(), r.PathValue("id"), req.Name, req.StackRoot)
-	if err == nil && req.DiskAlert != nil {
-		m, err = h.svc.SetMachineDiskAlert(r.Context(), r.PathValue("id"), *req.DiskAlert)
-	}
+	m, err := h.svc.UpdateMachine(r.Context(), r.PathValue("id"), MachinePatch{Name: req.Name, StackRoot: req.StackRoot, DiskAlert: req.DiskAlert})
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

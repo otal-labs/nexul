@@ -90,7 +90,7 @@ Two events mark a moment rather than one change. `ticket.unblocked` fires when a
 
 ## When a machine's disk fills
 
-`machine.threshold_crossed` fires when a machine's [disk alert](/docs/guide/runners/#the-disk-alert) trips: its root file system stayed over 85% for 10 minutes in a row. `machine.threshold_recovered` fires once it has stayed at or under that for 10 minutes. Both carry the machine's `machine_id` and `machine_name`, `metric` (`disk`), `used_percent` at that minute, `limit_percent`, `window_minutes` and `started_at`; the recovery adds `ended_at`. Turning the alert off ends an episode without sending the recovery. `machine.metrics_sampled` fires on each minute's reading, with `disk_used_percent` and `memory_used_percent`.
+`machine.threshold_crossed` fires when a machine's [disk alert](/docs/guide/runners/#the-disk-alert) trips: its root file system stayed over 85% for 10 minutes in a row. `machine.threshold_recovered` fires once it has stayed at or under that for 10 minutes. Both carry the machine's `machine_id` and `machine_name`, `metric` (`disk`), `used_percent` at that minute, `limit_percent`, `window_minutes` and `started_at`; the recovery adds `ended_at`. Turning the alert off ends an episode without sending the recovery.
 
 ## Start a play
 

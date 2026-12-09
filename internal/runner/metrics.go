@@ -90,8 +90,6 @@ type MetricsRepo interface {
 	AddSample(ctx context.Context, machineID string, minute time.Time, s HostSample, keepFrom time.Time) error
 	// Samples returns the machine's samples from the given minute on, oldest first.
 	Samples(ctx context.Context, machineID string, from time.Time) ([]MetricSample, error)
-	// SetDiskAlert switches the machine's disk rule; off also ends an open episode, with no event. ErrNotFound for no machine.
-	SetDiskAlert(ctx context.Context, machineID string, enabled bool) error
 	// OpenDiskAlert marks the disk over the rule since at and writes evt, only when the rule is on and no episode is open.
 	OpenDiskAlert(ctx context.Context, machineID string, at time.Time, evt eventbus.OutboxEvent) error
 	// CloseDiskAlert ends the open episode and writes evt, only when one is open.
@@ -179,20 +177,6 @@ func (s *Service) thresholdEvent(topic string, m *Machine, used float64, started
 		MachineID: m.ID, MachineName: m.Name, Metric: "disk", UsedPercent: used, LimitPercent: DiskLimitPercent,
 		WindowMinutes: DiskWindowMinutes, StartedAt: started, EndedAt: ended,
 	}}
-}
-
-// SetMachineDiskAlert switches a machine's disk rule on or off; off ends an open episode without telling anyone.
-func (s *Service) SetMachineDiskAlert(ctx context.Context, machineID string, enabled bool) (*Machine, error) {
-	if s.metrics == nil || s.machines == nil {
-		return nil, fmt.Errorf("%w: machine metrics are not configured", apperrs.ErrConflict)
-	}
-	if err := s.requireMachine(ctx, machineID, permissions.MachinesWrite); err != nil {
-		return nil, err
-	}
-	if err := s.metrics.SetDiskAlert(ctx, machineID, enabled); err != nil {
-		return nil, fmt.Errorf("set disk alert of machine %s: %w", machineID, err)
-	}
-	return s.machines.Get(ctx, machineID)
 }
 
 // MachineMetrics reads a machine's chart over the last hours, 1 to 168.

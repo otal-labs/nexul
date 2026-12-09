@@ -5,7 +5,11 @@ counts and the error-rate rule watch a stack's answers, not the server under it.
 and holds a connection to the instance, so a machine's disk and memory are one frame away.
 
 Decision: a machine's runner reads its root file system (used of what a person can use, as `df` reads it) and, on
-Linux, its memory (total less available) once a minute and sends a `machine_metrics` frame. The socket handler hands it
+Linux, its memory (total less available) once a minute and sends a `machine_metrics` frame, starting only once the
+server sends `metrics_wanted` on connect. A server that predates the frame never asks, so a runner newer than its server
+(after a rollback) never sends a frame that server would refuse; and the handler now skips a frame type it does not know
+instead of closing the connection, so the next new frame cannot cut a runner off either. The handler takes one sample a
+minute per connection and drops the rest. The socket handler hands it
 to the runner use-case over `runner.machine_metrics`, an internal topic outside the catalog, which upserts it into
 `machine_metrics` under the current minute and deletes the machine's rows older than seven days in the same
 transaction, then publishes `machine.metrics_sampled` for the live chart.
@@ -22,7 +26,11 @@ transaction, then publishes `machine.metrics_sampled` for the live chart.
   machine, `disk_alert_since`, since a machine holds at most one and nothing reads past ones. Opening and closing write
   `machine.threshold_crossed` and `machine.threshold_recovered` to the outbox with the change.
 - **Managers are told.** A machine belongs to no workspace and has no watchers, so a notice goes to whoever holds Manage
-  on it, in the first workspace they joined, as a rejected runner token's does.
+  on it, found by the machine's id (a rename between the episode and its delivery must not tell another machine's
+  people), in the first workspace they joined, as a rejected runner token's does.
+- **One patch, one write.** `UpdateMachine` takes a patch (name, stack root, disk alert) that the HTTP gateway and
+  `machine_update` both send and the repo writes in one transaction, so a refused name leaves the switch beside it as it
+  was; name, stack root and the commands switch can join the tool later as optional fields.
 - **Only machines report.** A person's computer is their laptop or desktop; its disk is theirs to watch.
 - **A new tool for the switch.** No existing tool changes a machine, so `machine_update` takes `disk_alert`; reading
   rides on `machine_list` with `metrics`. The MCP text budget rises by 820 characters for the two.
