@@ -25,9 +25,9 @@ type Gate interface {
 	RequireAnywhere(ctx context.Context, action permissions.Action) error
 }
 
-// Licenses is the check every enterprise feature asks before it runs.
+// Licenses is the check every enterprise feature asks before it runs; a failed read is returned, never taken as locked.
 type Licenses interface {
-	Enabled(ctx context.Context, f license.Feature) bool
+	Unlocks(ctx context.Context, f license.Feature) (bool, error)
 }
 
 // Secrets resolves a stream secret that is a secret reference; a nil Secrets takes each stored value as it is.
@@ -90,8 +90,13 @@ func (s *Service) require(ctx context.Context, action permissions.Action) error 
 	return s.cfg.Gate.RequireAnywhere(ctx, action)
 }
 
+// unlocked counts a failed read as locked.
 func (s *Service) unlocked(ctx context.Context) bool {
-	return s.cfg.Licenses.Enabled(ctx, license.FeatureAudit)
+	on, err := s.cfg.Licenses.Unlocks(ctx, license.FeatureAudit)
+	if err != nil {
+		slog.WarnContext(ctx, "read license key", "feature", license.FeatureAudit, "error", err)
+	}
+	return on
 }
 
 // RetentionDays is how many days of audit rows the retention purge keeps: the saved days whatever the license says,
@@ -155,14 +160,23 @@ func (s *Service) Streaming(ctx context.Context) bool {
 	return on
 }
 
-// streaming reads the answer; a failed read counts as off, and is not kept, since the row itself must still be written.
+// streaming reads the answer; a failed read of the settings or the key counts as off, and is not kept, since the row
+// itself must still be written.
 func (s *Service) streaming(ctx context.Context) (on, ok bool) {
 	st, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "read audit stream settings", "error", err)
 		return false, false
 	}
-	return st.StreamEnabled && st.StreamURL != "" && s.unlocked(ctx), true
+	if !st.StreamEnabled || st.StreamURL == "" {
+		return false, true
+	}
+	unlocked, err := s.cfg.Licenses.Unlocks(ctx, license.FeatureAudit)
+	if err != nil {
+		slog.WarnContext(ctx, "read license key", "feature", license.FeatureAudit, "error", err)
+		return false, false
+	}
+	return unlocked, true
 }
 
 // Update saves the settings; it needs instance:write and a key that unlocks audit, and refuses days outside MinDays

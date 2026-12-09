@@ -289,6 +289,13 @@ func TestStreaming_KeepsItsAnswerUntilACommitOrAMinute_ButNeverAFailedRead(t *te
 	h.licenses.on = true
 	*h.clock = h.clock.Add(streamMemoFor)
 	assert.True(t, h.svc.Streaming(ctx), "a key's own expiry commits nothing, so an answer lasts a minute at most")
+
+	h.licenses.fails = 1
+	commits.Notify()
+	h.svc.Streaming(ctx)
+	for write := 2; write <= 5; write++ {
+		assert.True(t, h.svc.Streaming(ctx), "write %d streams: a key read that failed is not kept", write)
+	}
 }
 
 // roundTrip answers every request with 200 and records its body, inside a synctest bubble.
