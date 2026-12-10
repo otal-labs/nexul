@@ -49,6 +49,7 @@ func TestRoutes_ReadNoMoreOfABodyThanTheirCap(t *testing.T) {
 		"POST /auth/saml/acs":             1<<20 + 64<<10,
 		"POST /api/docs (signed in)":      httpx.MaxJSONBody,
 		"POST /api/ci-reports":            10 << 20,
+		"POST /api/browser-reports":       256 << 10,
 		"POST /pub/intake/{site}":         6<<20 + 64<<10,
 	}
 	routes := httpx.RoutesOf(h)

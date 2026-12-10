@@ -21,6 +21,10 @@ of its own.
   'self'` and no source list, then asks its host for its page and becomes it. The page still runs on an opaque origin
   with no reach into the app, may load from anywhere as before, and the file is sealed even when opened directly. The
   phone app is unchanged: its WebView has no parent policy.
+- **The frame's file trusts no header.** Its first act on a message is to stop unless its own origin is opaque. Were
+  its policy header missing (a proxy that replaces it, a server that sends none), a page framing the file from
+  another site could otherwise answer its request and run script on the app's origin, beside the reader's session. The
+  Vite dev server sends the same header for the file, so the debug stack is sealed as production is.
 - **Tried first without enforcing.** The policy ran report-only over every page the app links to (90 route shapes) at
   768, 1024 and 1440 pixels, with touch and in light mode, then enforced over the same set, with a doc holding a page,
   a diagram and the whiteboard, and a page in chat. Nothing broke.
@@ -28,8 +32,19 @@ of its own.
   back when refused; the whiteboard library lists a CDN as a second source for each of its fonts, which the browser
   checks against the policy though the app's own copy loads first. Both show in the console and block nothing the app
   uses. The schema library's same probe is switched off (`jitless`) before any schema is made.
-- **Not sent** with the Vite dev server (it serves its own index), with files under `/assets`, or with the public
-  pages under `/pub`, which already answer with a stricter policy of their own (ADR 0255).
+- **Refusals are reported.** The policy names a `report-to` endpoint, the route crash reports already use
+  (`POST /api/browser-reports`). A refusal is one warning line in the instance's logs per kind, with its count: the
+  directive, what was refused cut to its origin, and the page's and script's paths without their queries. An upload
+  writes at most five lines and all uploads together one every two seconds, so the public route is no way to fill the
+  log. The two expected refusals below are left out. Only browsers with the Reporting API send them.
+- **Not sent** with the Vite dev server's index (it serves its own), with files under `/assets`, with the pages the
+  server writes itself (`/auth` callbacks and errors, the OAuth answers, `/openapi.json`), or with the public pages
+  under `/pub`, which already answer with a stricter policy of their own (ADR 0255).
+- **Turning it off.** There is no setting. An operator who must (an embedding portal, a script their proxy injects)
+  replaces or removes the header at their own proxy. That is safe for the frame's file because of the origin check
+  above; it gives up everything else this policy does.
+- **Never run under it.** Firefox and Safari (checked in Chromium only), the desktop shell and the phone app's
+  WebView, and a PDF attachment's preview, which a headless browser does not draw.
 
 Consequences: a new outside script, frame or form target must be named in `webui.PagePolicy`, and a test pins the
 script list. A page inside a doc costs one small cached request for its frame's file.
