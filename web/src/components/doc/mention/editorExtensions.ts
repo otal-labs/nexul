@@ -1,21 +1,22 @@
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import Mention from "@tiptap/extension-mention";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
-import Image from "@tiptap/extension-image";
+import CodeBlockLowlight, { type CodeBlockLowlightOptions } from "@tiptap/extension-code-block-lowlight";
+import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableCell, TableHeader } from "@tiptap/extension-table";
 import { ReactNodeViewRenderer, ReactRenderer } from "@tiptap/react";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-import type { JSONContent } from "@tiptap/core";
+import { mergeAttributes, type JSONContent } from "@tiptap/core";
 
+import { isAttachmentPath } from "@nexul/client-core/chat";
 import type { MentionRef } from "@nexul/client-core/mention";
 
 import { CaretOffNodes } from "@/components/doc/caretOffNodes";
-import { CodeBlockView } from "@/components/doc/codeBlock/CodeBlockView";
+import { CodeBlockView, type CodeBlockPageOptions } from "@/components/doc/codeBlock/CodeBlockView";
 import { DiscordTimes } from "@/components/doc/discordTime/discordTimeExtension";
 import { EditorLoopGuard } from "@/components/doc/editorLoopGuard";
-import { AttachmentImageView } from "@/components/doc/image/AttachmentImageView";
+import { AttachmentImageView, type OutsideImageOptions } from "@/components/doc/image/AttachmentImageView";
 import { AttachmentUpload, type AttachmentUploadOptions } from "@/components/doc/image/attachmentUpload";
 import { lowlight } from "@/components/doc/codeBlock/lowlight";
 import { ResizableTable } from "@/components/doc/table/resizableTable";
@@ -100,6 +101,10 @@ export interface EditorExtensionOptions {
   onUploaded?: AttachmentUploadOptions["onUploaded"];
   /** The gutter "+" beside an empty line; "/" still opens the same menu without it. */
   plusMenu?: boolean;
+  /** Whose text the body may be when no member wrote it: its pages then wait for the reader's click, named as theirs. */
+  pageAuthor?: string | undefined;
+  /** Holds an image from another site until the reader asks for it, so opening a stranger's text tells their server nothing. */
+  holdOutsideImages?: boolean | undefined;
 }
 
 export function buildEditorExtensions({
@@ -108,27 +113,41 @@ export function buildEditorExtensions({
   stage = null,
   onUploaded,
   plusMenu = true,
+  pageAuthor,
+  holdOutsideImages = false,
 }: EditorExtensionOptions = {}) {
   return [
     // Collab mode's undo comes from the Yjs Collaboration extension; StarterKit's UndoRedo must stand down for Mod-Z.
     StarterKit.configure({ codeBlock: false, ...(collab && { undoRedo: false }) }),
     TaskList,
     TaskItem.configure({ nested: true }),
-    CodeBlockLowlight.extend({
+    CodeBlockLowlight.extend<CodeBlockLowlightOptions & CodeBlockPageOptions>({
+      addOptions() {
+        return { ...this.parent!(), pageAuthor: undefined };
+      },
       addNodeView() {
         return ReactNodeViewRenderer(CodeBlockView);
       },
-    }).configure({ lowlight }),
+    }).configure({ lowlight, pageAuthor }),
     Markdown,
     ResizableTable,
     ResizableTableRow,
     TableHeader,
     TableCell,
-    Image.extend({
+    Image.extend<ImageOptions & OutsideImageOptions>({
+      addOptions() {
+        return { ...this.parent!(), holdOutside: false };
+      },
+      // The editor draws a node's plain markup once before its node view takes over, and an img with a src loads at once.
+      renderHTML({ HTMLAttributes }) {
+        const { src, ...rest } = HTMLAttributes as { src?: string };
+        const held = this.options.holdOutside && !isAttachmentPath(src ?? "");
+        return ["img", mergeAttributes(this.options.HTMLAttributes, held ? rest : HTMLAttributes)];
+      },
       addNodeView() {
         return ReactNodeViewRenderer(AttachmentImageView);
       },
-    }),
+    }).configure({ holdOutside: holdOutsideImages }),
     CaretOffNodes,
     EditorLoopGuard,
     DiscordTimes,

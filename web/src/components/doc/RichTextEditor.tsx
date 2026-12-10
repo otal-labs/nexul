@@ -40,6 +40,10 @@ interface RichTextEditorProps {
   stage?: FileStage;
   /** A dialog's short body: no gutter "+", a short minimum height, and the ticket dialog's placeholder. */
   compact?: boolean;
+  /** Set where the body may be text no member wrote: its pages then wait for the reader's click. */
+  pageAuthor?: string | undefined;
+  /** Holds images from other sites until asked for, where no member wrote the body. */
+  holdOutsideImages?: boolean | undefined;
   /** Binds to a live collab session; the body loads into it only when the server picks this editor to seed. */
   collab?: {
     doc: Y.Doc;
@@ -75,12 +79,16 @@ export const RichTextEditor = ({
   attachTo,
   stage,
   compact = false,
+  pageAuthor,
+  holdOutsideImages,
   collab,
 }: RichTextEditorProps) => {
   const queryClient = useQueryClient();
   const placeholder = compact ? "Add description…" : "Start writing…";
   const extensionOptions = {
     plusMenu: !compact,
+    pageAuthor,
+    holdOutsideImages,
     attachTo: attachTo ?? null,
     stage: stage ?? null,
     onUploaded: () => void queryClient.invalidateQueries({ queryKey: [getAttachmentsKey] }),

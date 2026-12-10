@@ -17,12 +17,16 @@ interface DocBodyViewProps {
   body: string;
   /** `text-sm` or `text-xs` sets it at a small prose size, for a body quoted in a bubble or a rail. */
   className?: string;
+  /** Set where the body may be text no member wrote: its pages then wait for the reader's click. */
+  pageAuthor?: string | undefined;
+  /** Holds images from other sites until asked for, where no member wrote the body. */
+  holdOutsideImages?: boolean | undefined;
 }
 
 // Resolves every mention ref in one batched request before publishing chips.
-export const DocBodyView = ({ body, className }: DocBodyViewProps) => {
+export const DocBodyView = ({ body, className, pageAuthor, holdOutsideImages }: DocBodyViewProps) => {
   const editor = useEditor({
-    extensions: buildEditorExtensions(),
+    extensions: buildEditorExtensions({ pageAuthor, holdOutsideImages }),
     content: isStructuredBody(body) ? parseBodyToJSON(body) : body,
     contentType: isStructuredBody(body) ? "json" : "markdown",
     editable: false,

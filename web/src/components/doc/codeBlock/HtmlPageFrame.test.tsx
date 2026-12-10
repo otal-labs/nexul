@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { generateHTML } from "@tiptap/html";
+
 import { DocBodyView } from "@/components/doc/DocBodyView";
+import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 
 vi.mock("@/api/client", () => ({
@@ -38,6 +41,38 @@ describe("HtmlPageFrame", () => {
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("srcdoc")).toMatch(/<style id="nexul-html-page">.*--foreground:.*<\/style>.*<h1>Release<\/h1>/s);
     expect(document.querySelector(".code-block-view__well")).toHaveClass("hidden");
+  });
+
+  it("runs a page in text that may be a stranger's only on the reader's click, named as theirs", async () => {
+    wrap(<DocBodyView body={page} pageAuthor="this ticket" />);
+
+    expect(await screen.findByText("Page from this ticket")).toBeInTheDocument();
+    expect(screen.queryByTitle("HTML page")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Run" }));
+
+    const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
+    expect(frame.getAttribute("allow")).toBeNull();
+  });
+
+  it("holds an image from another site in text no member wrote until the reader asks for it", async () => {
+    wrap(<DocBodyView body={"![shot](https://example.com/shot.png)"} holdOutsideImages />);
+
+    const show = await screen.findByRole("button", { name: "Show image from example.com" });
+    expect(document.querySelector("img")).toBeNull();
+
+    await userEvent.click(show);
+
+    expect(document.querySelector("img")).toHaveAttribute("src", "https://example.com/shot.png");
+  });
+
+  it("leaves a held image's address out of the plain markup the editor draws before its node view", () => {
+    const image = (src: string) => ({ type: "doc", content: [{ type: "image", attrs: { src } }] });
+    const held = buildEditorExtensions({ holdOutsideImages: true });
+
+    expect(generateHTML(image("https://example.com/shot.png"), held)).not.toContain("example.com");
+    expect(generateHTML(image("/api/attachments/a1"), held)).toContain('src="/api/attachments/a1"');
+    expect(generateHTML(image("https://example.com/shot.png"), buildEditorExtensions())).toContain("example.com");
   });
 
   it("folds a written page's source while editing until it is asked for", async () => {

@@ -23,7 +23,7 @@ import { useProjectCrumb, useWorkspaceCrumb } from "@/hooks/useCrumbs";
 import { useEmbeddedCrumbs } from "@/hooks/useEmbeddedCrumbs";
 import type { Message } from "@/models/Chat";
 import type { Project } from "@/models/Project";
-import type { Ticket } from "@/models/Ticket";
+import { reportedByMember, TICKET_PAGE_AUTHOR, type Ticket } from "@/models/Ticket";
 import { useSessionStore } from "@/stores/sessionStore";
 import { cn } from "@/lib/utils";
 
@@ -85,9 +85,11 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
               onChange={onBodyChange}
               aria-label="Ticket description"
               attachTo={{ ticket_id: ticket.id }}
+              pageAuthor={TICKET_PAGE_AUTHOR}
+              holdOutsideImages={!reportedByMember(ticket.reporter)}
             />
           )}
-          {!session && <DocBodyView body={ticket.body} />}
+          {!session && <DocBodyView body={ticket.body} pageAuthor={TICKET_PAGE_AUTHOR} holdOutsideImages={!reportedByMember(ticket.reporter)} />}
         </CalendarTitleContext>
       </div>
     </article>

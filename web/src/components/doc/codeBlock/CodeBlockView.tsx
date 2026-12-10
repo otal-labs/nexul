@@ -3,6 +3,7 @@ import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import { lazy, Suspense, useState } from "react";
 
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
+import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { codeLanguageOptions } from "@/components/doc/codeBlock/lowlight";
 import { HtmlPageSourceToggle } from "@/components/doc/codeBlock/HtmlPageSourceToggle";
 import { cn } from "@/lib/utils";
@@ -16,10 +17,16 @@ const HtmlPageFrame = lazy(() =>
   import("@/components/doc/codeBlock/HtmlPageFrame").then((m) => ({ default: m.HtmlPageFrame })),
 );
 
+/** pageAuthor names whose text the body may be; set, a page waits for the reader's click instead of running on open. */
+export interface CodeBlockPageOptions {
+  pageAuthor: string | undefined;
+}
+
 // Changing the language attribute alone re-runs CodeBlockLowlight's highlight — no separate call needed.
 // Read-only renders show the language as a plain label instead of a control, and an HTML page without its source.
 // While editing, a written page folds its source away until asked; a new, empty one opens on it.
-export const CodeBlockView = ({ node, updateAttributes, editor }: NodeViewProps) => {
+export const CodeBlockView = ({ node, updateAttributes, editor, extension }: NodeViewProps) => {
+  const { pageAuthor } = extension.options as CodeBlockPageOptions;
   const language = (node.attrs.language as string | null) ?? "plaintext";
   const page = language === HTML_PAGE_LANGUAGE && node.textContent.trim() !== "";
   const [sourceOpen, setSourceOpen] = useState(!page);
@@ -61,9 +68,12 @@ export const CodeBlockView = ({ node, updateAttributes, editor }: NodeViewProps)
       )}
       {page && (
         <div className={cn(editor.isEditable && "mt-2")} contentEditable={false}>
-          <Suspense fallback={null}>
-            <HtmlPageFrame code={node.textContent} />
-          </Suspense>
+          {pageAuthor !== undefined && <ChatHtmlPage code={node.textContent} author={pageAuthor} />}
+          {pageAuthor === undefined && (
+            <Suspense fallback={null}>
+              <HtmlPageFrame code={node.textContent} />
+            </Suspense>
+          )}
         </div>
       )}
     </NodeViewWrapper>
