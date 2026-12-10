@@ -206,6 +206,8 @@ var liveRules = map[string]liveRule{
 	chat.TopicMessageReactionsChanged:    conversationFrame,
 	chat.TopicScheduledMessageChanged:    ownFrame,
 	voice.TopicOccupancyChanged:          conversationFrame,
+	voice.TopicHuddleStarted:             conversationFrame,
+	voice.TopicHuddleEnded:               conversationFrame,
 	agent.TopicAgentStream:               conversationFrame,
 	plays.TopicPlayRun:                   playRunFrame,
 	plays.TopicCreated:                   playFrame,

@@ -455,6 +455,19 @@ func messageDeleted(m *Message, c *Conversation, at time.Time) eventbus.OutboxEv
 	}}
 }
 
+// Posts reports whether userID passes the posting check in conversationID, which a huddle's join takes too (ADR 0289).
+func (s *Service) Posts(ctx context.Context, conversationID, userID string) (bool, error) {
+	c, err := s.repo.GetConversation(ctx, conversationID)
+	if err != nil {
+		return false, err
+	}
+	err = s.requirePost(ctx, c, userID)
+	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // MembersOnly reports whether a conversation is read by its members alone; the server's own seam, so unchecked.
 func (s *Service) MembersOnly(ctx context.Context, conversationID string) (bool, error) {
 	c, err := s.repo.GetConversation(ctx, conversationID)

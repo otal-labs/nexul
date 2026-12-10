@@ -7,6 +7,7 @@ import type { Conversation } from "@nexul/client-core/chat";
 import { ChannelHeaderActions } from "@/components/chat/ChannelHeaderActions";
 import { ConversationSwitcher } from "@/components/chat/ConversationSwitcher";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { HuddleButton } from "@/components/voice/HuddleButton";
 import { useDMPeer } from "@/hooks/useDMPeer";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
@@ -20,14 +21,17 @@ interface ConversationHeaderProps {
   subjectPath: string | undefined;
   /** In a call the title sits over the stage at wide widths, not over the chat column beside it. */
   inCall?: boolean;
+  /** The thread can hold a huddle the viewer may start. */
+  huddle?: boolean;
 }
 
 // The header's hairline runs the panel's width; its name and actions sit in the message column.
-const ConversationHeaderImpl = ({ conversation, label, icon: Icon, subjectPath, inCall = false }: ConversationHeaderProps) => {
+const ConversationHeaderImpl = ({ conversation, label, icon: Icon, subjectPath, inCall = false, huddle = false }: ConversationHeaderProps) => {
   const railed = useSidebarStore((s) => s.collapsed);
   const wsPath = useWorkspacePath();
   const isChannel = conversation.kind === "channel" || conversation.kind === "voice_channel";
   const peer = useDMPeer(conversation);
+  const huddleButton = huddle && <HuddleButton conversationId={conversation.id} label={label} />;
   const leading = (
     <>
       {peer && <PersonAvatar login={peer.login} name={peer.display_name} src={peer.avatar_url} label={label} className="size-6" />}
@@ -50,7 +54,8 @@ const ConversationHeaderImpl = ({ conversation, label, icon: Icon, subjectPath, 
             {label}
           </span>
         )}
-        {isChannel && <ChannelHeaderActions channel={conversation} />}
+        {isChannel && <ChannelHeaderActions channel={conversation} leading={huddleButton} />}
+        {!isChannel && huddleButton && <div className="-mr-1.5 ml-auto flex shrink-0 items-center gap-1">{huddleButton}</div>}
       </div>
     </div>
   );

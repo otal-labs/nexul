@@ -107,4 +107,14 @@ If you're alone in a call for 5 minutes you leave it automatically, and the chan
 
 Nexul doesn't record, transcribe or summarise a call. To keep what a call decided, plan it as a [meeting](/docs/guide/calendar/) in the voice channel and write shared notes on it, its [call notes](/docs/guide/calendar/#call-notes).
 
+## Huddles
+
+A huddle is a call in a channel, direct message, or thread itself, without opening a voice channel. It is part of the voice side: it needs the same LiveKit connector, and a call works as it does in a voice channel, screen share included.
+
+1. Press the headphones button at the right of the conversation's header to start one; on a ticket it sits beside the **Thread** tab. The button shows only where you can post.
+2. While anyone is in it, the top of the conversation shows who's in the call, with **Join**. Everyone who can post there can join; in a private channel or a direct message that means its members, so a huddle never reaches anyone the conversation doesn't.
+3. The huddle ends when the last person leaves, and the conversation gets one line saying how long it ran and who was in it, such as "Huddle ended · 12 min · Alice, Bob".
+
+Removing someone from a private channel takes them out of its huddle, and deleting the channel ends it. Phones can't start or join a huddle yet.
+
 Voice runs on your own LiveKit server. Until someone connects it in **Settings → Connectors**, joining shows "Voice isn't set up", with a link to set it up for those who can, and tells everyone else who to ask. A failed connection says "Couldn't connect" and offers **Retry**.

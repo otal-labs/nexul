@@ -200,6 +200,8 @@
   "ticket_type.deleted",
   "ticket_type.updated",
   "topology",
+  "voice.huddle.ended",
+  "voice.huddle.started",
   "voice.occupancy.changed",
   "welcome.progress_changed",
   "workspace.archived",

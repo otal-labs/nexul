@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/livekit"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -17,6 +18,8 @@ type Config struct {
 	Credentials   CredentialSource
 	Users         UserNames
 	Bus           Publisher
+	// Now is the clock a huddle's length is read from; nil is time.Now.
+	Now func() time.Time
 }
 
 // Service is voice's use-case layer: token minting and occupancy tracking against one LiveKit server.
@@ -26,17 +29,25 @@ type Service struct {
 	users         UserNames
 	bus           Publisher
 	occupancy     *occupancyStore
+	huddles       *huddleStore
+	now           func() time.Time
 }
 
 // NewService wires voice's use-cases over the given seams.
 func NewService(cfg Config) *Service {
-	return &Service{
+	s := &Service{
 		conversations: cfg.Conversations,
 		credentials:   cfg.Credentials,
 		users:         cfg.Users,
 		bus:           cfg.Bus,
 		occupancy:     newOccupancyStore(),
+		huddles:       &huddleStore{running: map[string]*huddle{}},
+		now:           time.Now,
 	}
+	if cfg.Now != nil {
+		s.now = cfg.Now
+	}
+	return s
 }
 
 // JoinToken is what POST /api/voice/{conversationID}/token returns: a short-lived token and its WS URL.
@@ -59,6 +70,14 @@ func (s *Service) Join(ctx context.Context, conversationID, userID string) (Join
 	if err != nil {
 		return JoinToken{}, fmt.Errorf("mint livekit token for conversation %s: %w", t.conversationID, err)
 	}
+	if t.huddle {
+		if h, started := s.huddles.start(t.conversationID, t.userID, name, s.now().UTC()); started {
+			membersOnly, err := s.conversations.MembersOnly(ctx, t.conversationID)
+			_ = s.publishTo(ctx, TopicHuddleStarted, HuddleStartedEvent{
+				ConversationID: t.conversationID, StartedBy: h.startedBy, StartedAt: h.startedAt, MembersOnly: membersOnly || err != nil,
+			})
+		}
+	}
 	// Optimistic presence: register now, don't wait on the webhook/poll; a publish failure must not fail the join.
 	occupants, changed := s.occupancy.join(t.conversationID, Occupant{Identity: t.userID, Name: name})
 	_ = s.publishIfChanged(ctx, t.conversationID, occupants, changed)
@@ -78,9 +97,11 @@ func (s *Service) Listen(ctx context.Context, conversationID, userID string) (Jo
 	return JoinToken{WSURL: t.client.WSURL, Token: token}, nil
 }
 
-// target is what Join and Listen both resolve: trimmed ids, a voice channel the caller reads, a configured connector.
+// target is what Join and Listen both resolve: trimmed ids, a voice channel the caller reads or a thread they post in
+// (a huddle, ADR 0289), and a configured connector.
 type target struct {
 	conversationID, userID string
+	huddle                 bool
 	client                 livekit.Client
 }
 
@@ -98,13 +119,19 @@ func (s *Service) voiceTarget(ctx context.Context, conversationID, userID string
 		return target{}, fmt.Errorf("check voice channel %s: %w", conversationID, err)
 	}
 	if !ok {
-		return target{}, fmt.Errorf("%w: conversation %s is not a voice channel", apperrs.ErrInvalid, conversationID)
+		posts, err := s.conversations.Posts(ctx, conversationID, userID)
+		if err != nil {
+			return target{}, fmt.Errorf("check %s posts in %s: %w", userID, conversationID, err)
+		}
+		if !posts {
+			return target{}, fmt.Errorf("%w: a huddle is joined by whoever can post in its thread", apperrs.ErrForbidden)
+		}
 	}
 	client, err := s.credentials.LiveKit(ctx)
 	if err != nil {
 		return target{}, fmt.Errorf("%w: voice channels need a LiveKit connector configured by the workspace owner: %v", apperrs.ErrInvalid, err)
 	}
-	return target{conversationID: conversationID, userID: userID, client: client}, nil
+	return target{conversationID: conversationID, userID: userID, huddle: !ok, client: client}, nil
 }
 
 // Leave removes userID from the occupant list immediately, Join's optimistic-presence counterpart.
@@ -151,7 +178,7 @@ func (s *Service) RemoveFromCall(ctx context.Context, conversationID string, use
 	if err != nil {
 		return fmt.Errorf("check voice channel %s: %w", conversationID, err)
 	}
-	if !ok {
+	if !ok && !s.HasHuddle(conversationID) {
 		return nil
 	}
 	var gone []string
@@ -188,15 +215,15 @@ func (s *Service) RemoveFromCall(ctx context.Context, conversationID string, use
 	return nil
 }
 
-// Occupancy returns the current occupant list of every voice channel the caller may read, the initial-render data
-// source; a channel of a workspace they are not in is left out.
+// Occupancy returns the current occupant list of every voice channel and huddle the caller may read, the
+// initial-render data source; a conversation of a workspace they are not in is left out.
 func (s *Service) Occupancy(ctx context.Context) map[string][]Occupant {
 	all := s.occupancy.snapshot()
 	if identity.Internal(ctx) {
 		return all
 	}
 	for id := range all {
-		if ok, err := s.conversations.IsVoiceChannel(ctx, id); err != nil || !ok {
+		if _, err := s.conversations.IsVoiceChannel(ctx, id); err != nil {
 			delete(all, id)
 		}
 	}
@@ -233,7 +260,18 @@ func (s *Service) publish(ctx context.Context, room string, occupants []Occupant
 	}
 	// A failed lookup, a just-deleted channel's included, counts as private: the call stays off the outbound feeds.
 	membersOnly, err := s.conversations.MembersOnly(ctx, room)
-	return s.bus.Publish(ctx, TopicOccupancyChanged, OccupancyChangedEvent{
-		ConversationID: room, Occupants: occupants, MembersOnly: membersOnly || err != nil,
-	})
+	membersOnly = membersOnly || err != nil
+	if err := s.bus.Publish(ctx, TopicOccupancyChanged, OccupancyChangedEvent{
+		ConversationID: room, Occupants: occupants, MembersOnly: membersOnly,
+	}); err != nil {
+		return err
+	}
+	return s.huddleChanged(ctx, room, occupants, membersOnly)
+}
+
+func (s *Service) publishTo(ctx context.Context, topic string, payload any) error {
+	if s.bus == nil {
+		return nil
+	}
+	return s.bus.Publish(ctx, topic, payload)
 }

@@ -1,4 +1,5 @@
 import { Settings } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { Conversation } from "@nexul/client-core/chat";
 import { personLabel } from "@nexul/client-core/person";
@@ -43,10 +44,11 @@ const MemberStack = ({ channel, onOpen }: { channel: Conversation; onOpen: (() =
 };
 
 // A channel's way into what the sidebar row's menu already offers: its members (a private channel) and its settings.
-export const ChannelHeaderActions = ({ channel }: { channel: Conversation }) => {
+export const ChannelHeaderActions = ({ channel, leading }: { channel: Conversation; leading?: ReactNode }) => {
   const { onSettings, settingsDialog } = useChannelRowActions(channel);
   return (
     <div className="-mr-1.5 ml-auto flex shrink-0 items-center gap-1">
+      {leading}
       {channel.private && <MemberStack channel={channel} onOpen={onSettings} />}
       {onSettings && (
         <Tooltip>

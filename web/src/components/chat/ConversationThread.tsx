@@ -26,6 +26,7 @@ import {
   usePostMessage,
 } from "@/hooks/ChatHooks";
 import { useFetchDoc } from "@/hooks/DocHooks";
+import { useCallOccupied } from "@/hooks/VoiceHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
 import { useAgentComputer } from "@/hooks/useAgentComputer";
@@ -84,6 +85,10 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
   const isCallActive = useVoiceCallStore((s) => s.activeConversationId === conversation.id);
   const stageBeside = useVoiceCallStore((s) => isCallActive && s.status === "connected" && !!s.room && !s.stageCollapsed);
   const postRefusal = useChannelPostRefusal(conversation);
+  // Whoever can post in a thread may start or join its huddle; its row shows only while someone is in it.
+  const huddle = !isVoiceChannel && !postRefusal;
+  const callOccupied = useCallOccupied(conversation.id);
+  const showCall = isVoiceChannel || (huddle && (isCallActive || callOccupied));
   const [questionDock, setQuestionDock] = useState<HTMLElement | null>(null);
 
   // Fires when the newest message is actually seen, not on open, so a scrolled-up chat keeps its unread count.
@@ -114,10 +119,10 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
   return (
     <CalendarTitleContext value={label}>
       <div className="@container/thread flex h-full min-h-0 flex-col">
-        {showHeader && <ConversationHeader conversation={conversation} label={label} icon={Icon} subjectPath={subjectPath} inCall={stageBeside} />}
+        {showHeader && <ConversationHeader conversation={conversation} label={label} icon={Icon} subjectPath={subjectPath} inCall={stageBeside} huddle={huddle} />}
         {/* With the stage showing, it and the chat sit side by side from 1000px, the chat a 380px column. */}
         <div className={cn("flex min-h-0 flex-1 flex-col", stageBeside && "@[1000px]/thread:flex-row")}>
-        {isVoiceChannel && (
+        {showCall && (
           <Suspense fallback={<VoiceLobbySlot />}>
             <LazyVoiceCallSection conversation={conversation} active={isCallActive} />
           </Suspense>

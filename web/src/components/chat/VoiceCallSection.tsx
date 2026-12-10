@@ -61,7 +61,7 @@ export const VoiceCallSection = ({ conversation, active }: VoiceCallSectionProps
     })),
   );
   const phase = deriveCallPhase(active, leftAlone !== undefined, status, room);
-  const joinThis = () => void join(conversation.id, channelMention(conversation));
+  const joinThis = () => void join(conversation.id, channelMention(conversation) || "the huddle");
   const empty = occupants.length === 0;
   const speaking = useVoiceLobbySpeakers(conversation.id, phase === "joinPrompt" && !empty);
   // The reason stays only while this channel stays open; moving to another one drops it.

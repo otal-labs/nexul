@@ -1,4 +1,4 @@
-// Package voice owns LiveKit interaction for voice channels: join tokens, webhooks, and room occupancy (ADR 0030).
+// Package voice owns LiveKit interaction for voice channels and huddles: join tokens, webhooks, and room occupancy (ADR 0030, 0289).
 package voice
 
 import (
@@ -19,6 +19,8 @@ type ConversationChecker interface {
 	// Reads applies chat's read rule to userID, so the Owner reads every private channel without being a member.
 	Reads(ctx context.Context, conversationID, userID string) (bool, error)
 	MembersOnly(ctx context.Context, conversationID string) (bool, error)
+	// Posts applies chat's posting rule to userID, the rule a huddle's join takes (ADR 0289).
+	Posts(ctx context.Context, conversationID, userID string) (bool, error)
 }
 
 // CredentialSource re-reads the credential per call, no restart needed (ADR 0017).

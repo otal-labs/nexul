@@ -1041,8 +1041,8 @@ without changing the core architecture.
 - **Chat and voice depth** — the message features still missing (read
   receipts, typing indicators), interactive
   in-chat approvals instead of today's auto-decline, per-user memories and
-  multiple named agents, and on the voice side DM and group calls, `@Agent` in
-  a call, and recordings for standups.
+  multiple named agents, and on the voice side `@Agent` in a call, recordings
+  for standups, and huddles on the phone app (huddles from any thread shipped on the web).
 - **Enterprise depth** — keys issued automatically after payment once
   there is a second buyer; one console for a partner to see and upgrade every
   instance they host; and a managed control plane, once the first
