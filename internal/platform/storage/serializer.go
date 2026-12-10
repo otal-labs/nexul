@@ -39,6 +39,9 @@ type TableWrite struct {
 // Inserts is a row inserted into table.
 func Inserts(table string) TableWrite { return TableWrite{table: table, ops: opInsert} }
 
+// Changes is a row updated in or deleted from table.
+func Changes(table string) TableWrite { return TableWrite{table: table, ops: opUpdate | opDelete} }
+
 // Writes is a row inserted into, updated in or deleted from table.
 func Writes(table string) TableWrite {
 	return TableWrite{table: table, ops: opInsert | opUpdate | opDelete}

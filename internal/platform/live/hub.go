@@ -32,18 +32,35 @@ const sendBuffer = 64
 // the check's ctx carries them as the actor, and one frame's checks run on one goroutine.
 type Audience func(topic string, payload any) func(ctx context.Context) bool
 
+// Socket names who holds one open socket and the session or token they opened it with.
+type Socket struct {
+	UserID     string
+	Credential string
+}
+
+type credentialKey struct{}
+
+// WithCredential names the session or token a socket is opened with, so Drop can close it when that ends.
+func WithCredential(ctx context.Context, credential string) context.Context {
+	return context.WithValue(ctx, credentialKey{}, credential)
+}
+
 // Hub manages browser WS connections and pushes each frame to the ones its audience allows.
 type Hub struct {
 	log      *slog.Logger
 	mu       sync.Mutex
 	clients  map[*client]struct{}
+	sockets  map[string]int
 	audience Audience
+	before   func(context.Context)
+	gone     func(userID string)
 }
 
 type client struct {
-	ws     *websocket.Conn
-	userID string
-	send   chan []byte
+	ws         *websocket.Conn
+	userID     string
+	credential string
+	send       chan []byte
 }
 
 // New wires a hub. A nil logger defaults to slog.Default().
@@ -51,7 +68,45 @@ func New(logger *slog.Logger) *Hub {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Hub{log: logger, clients: make(map[*client]struct{})}
+	return &Hub{log: logger, clients: make(map[*client]struct{}), sockets: map[string]int{}}
+}
+
+// SetBeforeFrame wires what runs before each frame is sent to anyone, such as closing the sockets whose sign-in ended.
+func (h *Hub) SetBeforeFrame(before func(context.Context)) {
+	h.before = before
+}
+
+// SetGone wires what hears of a person whose last socket closed.
+func (h *Hub) SetGone(gone func(userID string)) {
+	h.gone = gone
+}
+
+// Sockets lists who holds each open socket.
+func (h *Hub) Sockets() []Socket {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := make([]Socket, 0, len(h.clients))
+	for c := range h.clients {
+		out = append(out, Socket{UserID: c.userID, Credential: c.credential})
+	}
+	return out
+}
+
+// Drop closes every socket ended accepts and returns how many; a browser reconnects, and is refused at sign-in.
+func (h *Hub) Drop(ended func(Socket) bool) int {
+	h.mu.Lock()
+	var drop []*client
+	for c := range h.clients {
+		if ended(Socket{UserID: c.userID, Credential: c.credential}) {
+			drop = append(drop, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range drop {
+		h.remove(c)
+		_ = c.ws.CloseNow() // the read loop sees the close and ends the connection
+	}
+	return len(drop)
 }
 
 // SetAudience wires the per-socket check every frame passes; unset, no socket receives any frame.
@@ -68,7 +123,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, _ := identity.ActorFromCtx(r.Context())
-	c := &client{ws: conn, userID: actor.ID, send: make(chan []byte, sendBuffer)}
+	credential, _ := r.Context().Value(credentialKey{}).(string)
+	c := &client{ws: conn, userID: actor.ID, credential: credential, send: make(chan []byte, sendBuffer)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	go h.writeLoop(ctx, c)
@@ -91,6 +147,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 	if h.audience == nil {
 		return nil
+	}
+	if h.before != nil {
+		h.before(ctx)
 	}
 	data, err := jsonx.Marshal(Frame{Topic: topic, Type: "event", Payload: payload})
 	if err != nil {
@@ -132,12 +191,25 @@ func (h *Hub) add(c *client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.clients[c] = struct{}{}
+	h.sockets[c.userID]++
 }
 
+// remove forgets c, once however often it is called, and tells gone when it was its person's last socket.
 func (h *Hub) remove(c *client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	_, open := h.clients[c]
 	delete(h.clients, c)
+	last := false
+	if open {
+		h.sockets[c.userID]--
+		if last = h.sockets[c.userID] == 0; last {
+			delete(h.sockets, c.userID)
+		}
+	}
+	h.mu.Unlock()
+	if last && h.gone != nil {
+		h.gone(c.userID)
+	}
 }
 
 // writeLoop sends a client's queued frames in order until its connection ends; a failed write drops the client.

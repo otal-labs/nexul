@@ -52,7 +52,10 @@ var (
 	AccessPeopleWrites = []TableWrite{
 		Writes("workspace_members"), Writes("member_roles"), Writes("roles"), Writes("permission_overwrites"), Writes("workspaces"),
 	}
-	ReminderWrites = []TableWrite{
+	// SocketHolderWrites is every change that can end the sign-in a live socket was opened with: an account disabled
+	// or removed, a session signed out, a token revoked or since held to MCP. A row inserted ends nobody's.
+	SocketHolderWrites = []TableWrite{Changes("users"), Changes("sessions"), Changes("personal_access_tokens")}
+	ReminderWrites     = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),
 	}

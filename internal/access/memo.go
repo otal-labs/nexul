@@ -15,18 +15,24 @@ import (
 // Memo holds the access reads one request has already made: memberships, overwrites, and where projects and docs
 // live, keyed by who and what they are about. Where things live is dropped at the next commit anywhere, and what a
 // person holds at the next commit that writes a membership, a role or a rule, so a memo never answers past a write
-// that could change it (ADR 0135).
+// that could change it (ADR 0135, ADR 0304).
 type Memo struct {
 	mu     sync.Mutex
 	places memoReads
 	people memoReads
+	// held is how many answers people keeps, across everyone; past maxHeld they are all dropped.
+	held    int
+	maxHeld int
 }
 
-// memoReads is the answers that one kind of commit drops, valid until fence closes.
+// maxPeopleReads bounds what a long-lived memo keeps about people: a few answers per person, project and channel.
+const maxPeopleReads = 200_000
+
+// memoReads is the answers that one kind of commit drops, valid until fence closes, grouped by whom they are about.
 type memoReads struct {
 	commits *wake.Broadcast
 	fence   <-chan struct{}
-	reads   map[any]memoRead
+	reads   map[string]map[any]memoRead
 }
 
 type memoRead struct {
@@ -48,11 +54,11 @@ func (s *Service) SetCommits(every, people *wake.Broadcast) {
 
 // NewMemo starts an empty memo; install it with WithMemo where a request attaches its actor.
 func (s *Service) NewMemo() *Memo {
-	return &Memo{places: newMemoReads(s.commits), people: newMemoReads(s.peopleCommits)}
+	return &Memo{places: newMemoReads(s.commits), people: newMemoReads(s.peopleCommits), maxHeld: maxPeopleReads}
 }
 
 func newMemoReads(commits *wake.Broadcast) memoReads {
-	r := memoReads{commits: commits, reads: map[any]memoRead{}}
+	r := memoReads{commits: commits, reads: map[string]map[any]memoRead{}}
 	if commits != nil {
 		r.fence = commits.Next()
 	}
@@ -72,28 +78,65 @@ func (s *Service) memoized(ctx context.Context) context.Context {
 	return WithMemo(ctx, s.NewMemo())
 }
 
-// readsOf is the answers key lives among: a person's roles and rules, or where something lives.
-func (m *Memo) readsOf(key any) *memoReads {
-	switch key.(type) {
-	case memberKey, layersKey, overwriteKey, roleRulesKey, rulesKey, typeRulesKey, membershipKey:
-		return &m.people
+// Forget drops everything the memo holds about userID. The live hub calls it when a person's last socket closes, so
+// its memo holds only the people connected.
+func (m *Memo) Forget(userID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.held -= len(m.people.reads[userID])
+	delete(m.people.reads, userID)
+}
+
+// Held is how many answers about people the memo keeps.
+func (m *Memo) Held() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.held
+}
+
+// readsOf is the answers key lives among and whom it is about: a person's roles and rules under their id, a role
+// set's rules under none, or where something lives.
+func (m *Memo) readsOf(key any) (*memoReads, string) {
+	switch k := key.(type) {
+	case memberKey:
+		return &m.people, k.userID
+	case layersKey:
+		return &m.people, k.userID
+	case overwriteKey:
+		return &m.people, k.userID
+	case rulesKey:
+		return &m.people, k.userID
+	case typeRulesKey:
+		return &m.people, k.userID
+	case membershipKey:
+		return &m.people, k.userID
+	case roleRulesKey:
+		return &m.people, ""
 	}
-	return &m.places
+	return &m.places, ""
 }
 
 // get returns key's answer and the fence it is valid under, first dropping its kind if a commit that changes it landed.
 func (m *Memo) get(key any) (<-chan struct{}, memoRead, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	rs := m.readsOf(key)
+	rs, who := m.readsOf(key)
 	select {
 	case <-rs.fence:
 		rs.fence = rs.commits.Next()
-		clear(rs.reads)
+		m.drop(rs)
 	default:
 	}
-	r, ok := rs.reads[key]
+	r, ok := rs.reads[who][key]
 	return rs.fence, r, ok
+}
+
+// drop empties rs; the caller holds the lock.
+func (m *Memo) drop(rs *memoReads) {
+	clear(rs.reads)
+	if rs == &m.people {
+		m.held = 0
+	}
 }
 
 // put keeps an answer read under fence; one read before a commit the memo has since seen is thrown away.
@@ -103,9 +146,20 @@ func (m *Memo) put(fence <-chan struct{}, key any, r memoRead) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if rs := m.readsOf(key); fence == rs.fence {
-		rs.reads[key] = r
+	rs, who := m.readsOf(key)
+	if fence != rs.fence {
+		return
 	}
+	if rs == &m.people && m.held >= m.maxHeld {
+		m.drop(rs)
+	}
+	if rs.reads[who] == nil {
+		rs.reads[who] = map[any]memoRead{}
+	}
+	if _, kept := rs.reads[who][key]; !kept && rs == &m.people {
+		m.held++
+	}
+	rs.reads[who][key] = r
 }
 
 // remember answers key from ctx's memo, reading it once when absent; a failure other than not found is never kept.

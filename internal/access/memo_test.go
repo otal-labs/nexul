@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // flakyRoles fails every membership lookup while failing is set, the way a busy database would.
@@ -247,4 +248,80 @@ func TestPlaysWith_DecidesEachPlayFromOneRead(t *testing.T) {
 	repo.getErr = errors.New("database is locked")
 	assert.Equal(t, map[string]bool{"pl-a": false, "pl-b": false, "pl-c": false}, s.PlaysWith(t.Context(), "team", "ws", permissions.PlaysRead, plays),
 		"a failed rule read counts as no rule")
+}
+
+// countedRoles counts the membership reads that reach the store.
+type countedRoles struct {
+	*fakeRoles
+	reads int
+}
+
+func (c *countedRoles) MemberRole(ctx context.Context, workspaceID, userID string) (RoleInfo, error) {
+	c.reads++
+	return c.fakeRoles.MemberRole(ctx, workspaceID, userID)
+}
+
+// memoOf wires a service whose memo follows two commit broadcasts, with the team's membership reads counted.
+func memoOf(t *testing.T) (*Service, *countedRoles, *wake.Broadcast, *wake.Broadcast) {
+	t.Helper()
+	s, _ := projectsFixture(t)
+	roles := &countedRoles{fakeRoles: newFakeRoles()}
+	for _, user := range []string{"team", "guest"} {
+		roles.set("ws", user, RolesHeld(HeldRole{ID: "role-team", Permissions: permissions.SetOf(permissions.TicketsRead)}))
+	}
+	s.SetRoles(roles)
+	every, people := &wake.Broadcast{}, &wake.Broadcast{}
+	s.SetCommits(every, people)
+	return s, roles, every, people
+}
+
+func TestMemo_WhatAPersonHoldsOutlivesACommitElsewhereAndEndsAtOneToItsTables(t *testing.T) {
+	s, roles, every, people := memoOf(t)
+	ctx := WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: "team"}), s.NewMemo())
+	check := func() { require.NoError(t, s.RequireProject(ctx, "p-open", permissions.TicketsRead)) }
+
+	check()
+	require.Equal(t, 1, roles.reads)
+	every.Notify()
+	check()
+	assert.Equal(t, 1, roles.reads, "a commit that wrote no membership, role or rule")
+	every.Notify()
+	people.Notify()
+	check()
+	assert.Equal(t, 2, roles.reads, "a commit that wrote one")
+}
+
+func TestMemo_ForgetDropsOnePersonsAnswersAndNobodyElses(t *testing.T) {
+	s, roles, _, _ := memoOf(t)
+	memo := s.NewMemo()
+	check := func(user string) {
+		require.NoError(t, s.RequireProject(WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), memo), "p-open", permissions.TicketsRead))
+	}
+	check("team")
+	one := memo.Held()
+	require.Positive(t, one)
+	check("guest")
+	// The two hold the same roles, so the roles' rules on the project are kept once for both.
+	perPerson := memo.Held() - one
+	require.Positive(t, perPerson)
+
+	memo.Forget("guest")
+
+	assert.Equal(t, one, memo.Held())
+	reads := roles.reads
+	check("team")
+	assert.Equal(t, reads, roles.reads, "the person still connected is still answered from the memo")
+	check("guest")
+	assert.Equal(t, reads+1, roles.reads, "the one forgotten is read again")
+	assert.Equal(t, one+perPerson, memo.Held())
+}
+
+func TestMemo_PastItsBoundEveryAnswerAboutPeopleIsDropped(t *testing.T) {
+	s, _, _, _ := memoOf(t)
+	memo := s.NewMemo()
+	memo.maxHeld = 3
+	for _, user := range []string{"team", "guest", "team", "guest"} {
+		require.NoError(t, s.RequireProject(WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), memo), "p-open", permissions.TicketsRead))
+		assert.LessOrEqual(t, memo.Held(), 3)
+	}
 }

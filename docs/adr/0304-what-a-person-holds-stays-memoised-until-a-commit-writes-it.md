@@ -26,9 +26,29 @@ the same statements for one reader as for twenty.
 A guard holds the table list to the queries: every read kept under the people fence runs against a database that
 records the tables its statements read, and a table outside the list fails the test.
 
-Not covered: a doc frame still reads the doc's rule chain once per connected person, because that one read mixes
-where the doc lives with what the person holds.
+Three things follow from an answer now outliving most commits.
 
-Rejected: a time-based memo, which would let a person keep receiving frames for a while after losing access.
+- **No write may commit past the serializer.** The store's own `Queries` refuse a statement run with `ExecContext`
+  outside a transaction, so a generated write can only run in one of the serializer's. A generated statement that
+  returns rows runs as a query, which is let through, so a test compiles every generated statement under SQLite's
+  authorizer and fails if one that returns rows writes a membership, a role or a rule, by itself, by a trigger or by
+  a foreign key's cascade. Hand-written statements run with `Exec` only inside a transaction, in a migration (which
+  runs before the server serves) or as one of two named file copies. A restore replaces the database file at the next
+  start, when no memo exists.
+- **The live hub's memo is bounded.** It drops a person's answers when their last socket closes, so it holds only the
+  people connected, and drops every answer about people past 200,000 of them.
+- **A sign-in that ended closes its live socket.** A socket is checked when it opens, and the audience's rules never
+  read the account's state, the session or the token, so a disabled account's open socket, a signed-out session's and
+  a revoked token's kept receiving every frame their roles allowed. Before each frame the hub now asks, after a commit
+  that updated or deleted a row of `users`, `sessions` or `personal_access_tokens` and only then, which of the open
+  sockets' sessions and tokens still sign their person in (one statement for all of them), and closes the rest before
+  the frame is sent. A read that fails closes every socket: a browser reconnects and signs in again.
+
+Not covered: a doc frame still reads the doc's rule chain once per connected person, because that one read mixes
+where the doc lives with what the person holds. A session that reaches its expiry while its socket is open is closed
+at the next such commit, not at the moment it expires.
+
+Rejected: a time-based memo, which would let a person keep receiving frames for a while after losing access; and
+checking the account, session and token on every frame for every socket, which is the cost this decision removes.
 
 Decided 2026-12-10.

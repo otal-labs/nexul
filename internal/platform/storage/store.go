@@ -120,7 +120,7 @@ type Store struct {
 // New builds a Store over db; encKey is the AES-256 key repos use to encrypt secrets, derived once at startup.
 func New(db *sql.DB, encKey []byte) *Store {
 	w := &Serializer{}
-	q := sqlcgen.New(db)
+	q := sqlcgen.New(reads{db})
 	hot := sqlcgen.New(newPreparedReads(db))
 	stream := &auditStream{}
 	shellJobs := &ShellJobsRepo{db: db, w: w, q: q}

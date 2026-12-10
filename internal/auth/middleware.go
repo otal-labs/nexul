@@ -206,6 +206,22 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), user, ses)))
+		ctx := withPrincipal(r.Context(), user, ses)
+		if pat != nil {
+			ctx = context.WithValue(ctx, tokenCtxKey, pat)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// CredentialID is the id of the session or token the request came in on, for a holder that must end when it does,
+// such as a live socket; "" for a setup pass.
+func CredentialID(ctx context.Context) string {
+	if ses := SessionFromCtx(ctx); ses != nil {
+		return ses.ID
+	}
+	if pat := tokenFromCtx(ctx); pat != nil {
+		return pat.ID
+	}
+	return ""
 }

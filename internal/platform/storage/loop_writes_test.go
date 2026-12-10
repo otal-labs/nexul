@@ -171,6 +171,9 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			}
 			_, _ = s.Access.RulesOfType(ctx, "play", "alice")
 		}},
+		{"live socket holders", SocketHolderWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Sessions.LiveSocketHolders(ctx, []string{"session-1", "token-1"}, now)
+		}},
 		{"shipped digest", ShippedDigestWrites, []string{"tickets", "statuses", "ticket_changes", "ticket_merges", "deploys", "stacks", "machines"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Shipped.ShippedDigestReaders(ctx)
 			_, _ = s.Shipped.ShippedCounts(ctx, []string{"p-1"}, []string{"p-1"}, permissions.StackReach{}, workspace.ShippedWindow{Since: now.Add(-time.Hour), Until: now})
