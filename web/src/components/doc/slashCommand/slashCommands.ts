@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
-import { openNewDrawing } from "@/components/doc/drawing/newDrawing";
 import { isolateSelectedLines } from "@/components/doc/selectedLines";
 
 export interface SlashCommandItem {
@@ -130,7 +129,8 @@ export const slashCommandItems: SlashCommandItem[] = [
     icon: PenToolIcon,
     keywords: ["drawing", "draw", "whiteboard", "sketch", "diagram", "excalidraw"],
     requiresUpload: true,
-    run: (editor, range) => openNewDrawing(editor, range),
+    // Lazy, so a body that never draws never loads the drawing dialog.
+    run: (editor, range) => void import("@/components/doc/drawing/newDrawing").then((m) => m.openNewDrawing(editor, range)),
   },
   {
     id: "divider",

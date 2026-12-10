@@ -1,12 +1,11 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { PenToolIcon } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { isAttachmentPath } from "@nexul/client-core/chat";
 
 import { ImageDialog } from "@/components/attachment/ImageDialog";
 import { drawingSceneOf } from "@/components/doc/drawing/drawing";
-import { DrawingDialog } from "@/components/doc/drawing/DrawingDialog";
 import { attachmentOwnerOf } from "@/components/doc/image/attachmentUpload";
 import { Button } from "@/components/ui/button";
 
@@ -17,6 +16,8 @@ const attachmentSrcOf = (rawSrc: string) => (isAttachmentPath(rawSrc) ? rawSrc :
 
 const resolvedSrcOf = (attachmentSrc: string | null, blobUrl: string | undefined, rawSrc: string) =>
   attachmentSrc ? blobUrl : rawSrc;
+
+const DrawingDialog = lazy(() => import("@/components/doc/drawing/DrawingDialog").then((m) => ({ default: m.DrawingDialog })));
 
 // Attachment sources load through the authenticated client (useAttachmentBlob); other URLs render as-is.
 export const AttachmentImageView = ({ node, selected, editor, updateAttributes }: NodeViewProps) => {
@@ -50,7 +51,9 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes }
         </Button>
       )}
       {drawingOwner && editing && (
-        <DrawingDialog owner={drawingOwner} scenePath={scenePath} onClose={() => setEditing(false)} onSaved={updateAttributes} />
+        <Suspense fallback={null}>
+          <DrawingDialog owner={drawingOwner} scenePath={scenePath} onClose={() => setEditing(false)} onSaved={updateAttributes} />
+        </Suspense>
       )}
     </NodeViewWrapper>
   );
