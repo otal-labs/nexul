@@ -51,6 +51,10 @@ func Topics() []eventbus.Topic {
 		{Name: TopicQueueResumed, Payload: QueueResumedEvent{}, Description: "Never sent now that the daily cap is gone (ADR 0214); kept so the published contract only grows."},
 		{Name: TopicSweepStarted, Payload: SweepEvent{}, Description: "A schedule auto play fired: its sweep queued the tickets its conditions held for, up to its cap. An automation can start what the runs need, such as a virtual machine."},
 		{Name: TopicSweepFinished, Payload: SweepEvent{}, Description: "Nothing of a sweep waits or works any more: its counts say how its runs ended, and its people hear of it. An automation can stop what the sweep needed."},
+		{Name: TopicCapsUpdated, Payload: RunCaps{}, Description: "A workspace's caps on automatic runs changed: its monthly cap or its loop breaker (ADR 0242)."},
+		{Name: TopicCapCrossed, Payload: CapCrossedEvent{}, Description: "A workspace's automatic runs this month reached 80 percent of its monthly cap, or all of it; at the cap further automatic runs do not start."},
+		{Name: TopicBreakerTripped, Payload: Breaker{}, Description: "A play's loop breaker tripped on a ticket, doc or stack: its automatic runs there stop until a person resets it."},
+		{Name: TopicBreakerReset, Payload: Breaker{}, Description: "A person reset a play's loop breaker on a ticket, doc or stack, so it may start there by itself again."},
 	}
 }
 

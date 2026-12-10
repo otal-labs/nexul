@@ -2,6 +2,8 @@
 
 Builds on ADR 0132 and ADR 0218.
 
+Amended by ADR 0242: the stop after repeated failed fixes is the loop breaker, which trips on the same failure twice.
+
 An agent opened a pull request, CI went red or a reviewer asked for changes, and nothing happened until a person pressed
 a play again. Nexul already mirrored each pull request's checks on its review record and received every submitted
 review, but neither was a moment an auto play could wait for.

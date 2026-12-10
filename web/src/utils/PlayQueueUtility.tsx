@@ -2,7 +2,7 @@ import { onlyComputersFull, waitingWhy } from "@nexul/client-core/playQueue";
 
 import type { PlayType } from "@/models/Play";
 import { ADD_COMPUTER_LINK, COMPUTERS_PATH, type ReadinessLink } from "@/models/Pairing";
-import type { PlayQueue, PlayQueueItem } from "@/models/PlayQueue";
+import type { PlayBreaker, PlayQueue, PlayQueueItem } from "@/models/PlayQueue";
 import { startsDay } from "@/utils/ChatDayUtility";
 
 const priorityRank = { high: 0, normal: 1, low: 2 } as const;
@@ -13,7 +13,11 @@ export const waitingRuns = (queue: PlayQueue | undefined): PlayQueueItem[] =>
     .filter((it) => it.status === "queued" || it.status === "dispatching")
     .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || Date.parse(a.queued_at) - Date.parse(b.queued_at));
 
-export const hasAutoPlaySignals = (queue: PlayQueue | undefined): boolean => !!queue && waitingRuns(queue).length > 0;
+// The loop breakers tripped here, each stopping one play's automatic runs.
+export const trippedBreakers = (queue: PlayQueue | undefined): PlayBreaker[] => queue?.breakers ?? [];
+
+export const hasAutoPlaySignals = (queue: PlayQueue | undefined): boolean =>
+  !!queue && (waitingRuns(queue).length > 0 || trippedBreakers(queue).length > 0);
 
 const YOUR_COMPUTERS_LINK: ReadinessLink = { to: COMPUTERS_PATH, label: "Your computers" };
 

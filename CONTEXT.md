@@ -561,7 +561,7 @@ priority then oldest first, until a ready computer of theirs has room
 each of their computers and why it could not take the run. An auto play may carry a
 **computer rule** (labels a computer must have one of, labels it must not have, and, for a person, the computers
 to use), and a computer the rule leaves out is passed over under its own reason; a pressed run ignores it. A
-computer's Runs at once is the only limit on how much runs. Managed with
+computer's Runs at once limits how much runs, and the workspace's **Limits on automatic runs** once set. Managed with
 `autoplays:read`, `autoplays:write`, `autoplays:delete`; the person it runs
 on needs to see the play and hold `plays:run`. An automation starts one in code with `runPlay`. A ticket play's auto
 play may instead wait for a **Schedule** and work through every ticket it takes as a **Sweep**, and any auto play may run
@@ -583,6 +583,15 @@ hands the ticket back with a question. Once nothing of it waits or works, the pe
 notification opening its digest: each ticket and how it went, and the bugs found in it. It publishes
 `auto_play.sweep_started` and `auto_play.sweep_finished` for automations that set up and tear down what it needs.
 _Avoid_: Batch, night run, digest (that is what it sends)
+
+**Limits on automatic runs**:
+A workspace's two caps on the runs its auto plays, sweeps and automations start, counted in runs started and never in
+money, both off until someone with `workspaces:write` sets them (ADR 0242): a monthly cap (UTC calendar month; whoever set
+it hears at 80 percent and at the cap) and the **loop breaker**, which stops one play on one ticket, doc or stack after
+N automatic runs there in 24 hours or the same failure twice, and stays tripped until the ticket's developer or an
+`autoplays:write` holder resets it. A run a limit stops didn't run, with the limit and how to lift it; a pressed run is
+never capped, and is told when its play's breaker is tripped.
+_Avoid_: Budget, spend, cost, quota
 
 **One at a time**:
 An auto play setting that lets one of its runs go at a time, or, with a named resource such as `windows-vm`, one at a

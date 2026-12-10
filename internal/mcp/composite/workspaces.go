@@ -2,6 +2,7 @@ package composite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -53,6 +55,12 @@ type Exports interface {
 	Get(ctx context.Context, id string) (*exports.Export, error)
 }
 
+// RunCaps is the slice of the plays runner holding a workspace's caps on automatic runs (ADR 0242).
+type RunCaps interface {
+	GetRunCaps(ctx context.Context, workspaceID string) (plays.RunCaps, error)
+	SetRunCaps(ctx context.Context, workspaceID string, patch plays.RunCapsPatch) (plays.RunCaps, error)
+}
+
 // RoleReader is the slice of the roles use-cases workspace_list reads.
 type RoleReader interface {
 	List(ctx context.Context, workspaceID string) ([]*roles.Role, error)
@@ -76,6 +84,8 @@ type workspaceResult struct {
 	// AccessSetupFinished is false until an Owner finishes the one-time access setup.
 	AccessSetupFinished bool       `json:"access_setup_finished"`
 	ArchivedAt          *time.Time `json:"archived_at,omitempty"`
+	// AutoRunCaps comes with one workspace, to a caller with autoplays:read.
+	AutoRunCaps *plays.RunCaps `json:"auto_run_caps,omitempty"`
 }
 
 type workspaceUpdateIn struct {
@@ -87,6 +97,7 @@ type workspaceUpdateIn struct {
 	ExportProjectID      string                      `json:"export_project_id,omitempty" jsonschema:"Alone: starts a zip of this project's tickets, comments, docs and files as you read them; workspaces:export, the Owner's."`
 	ExportID             string                      `json:"export_id,omitempty" jsonschema:"Alone: returns that export; once completed, its download_url, which opens in the web app, for 24 hours."`
 	FinishAccessSetup    bool                        `json:"finish_access_setup,omitempty" jsonschema:"true ends the workspace's one-time access setup, after an upgrade wiped who is in each project: the Owners' Set up access prompt goes and members waiting on their projects stop waiting. List roles and people on projects first with permission_overwrite_update (projects:open allow); a project left listing nobody is seen only by Owners."`
+	AutoRunCaps          *capsIn                     `json:"auto_run_caps,omitempty" jsonschema:"Caps on automatic runs, 0 for none."`
 	AddDestination       *workspace.DestinationInput `json:"add_destination,omitempty" jsonschema:"A new destination."`
 	UpdateDestination    *destinationChange          `json:"update_destination,omitempty" jsonschema:"Changes to one."`
 	TestDestination      string                      `json:"test_destination,omitempty" jsonschema:"A destination's id to send a test message to."`
@@ -104,6 +115,11 @@ type destinationChange struct {
 	RotateSecret bool                    `json:"rotate_secret,omitempty" jsonschema:"true gives a webhook a new signing secret, returned once as new_secret."`
 }
 
+type capsIn struct {
+	MonthlyRuns *int `json:"monthly_runs,omitempty" jsonschema:"Runs a month, UTC."`
+	BreakerRuns *int `json:"breaker_runs,omitempty" jsonschema:"Runs one play may start on one target a day, 2 to 50, before its loop breaker stops it there."`
+}
+
 type workspaceUpdateResult struct {
 	ID                    string                 `json:"id"`
 	Name                  string                 `json:"name"`
@@ -115,17 +131,18 @@ type workspaceUpdateResult struct {
 	NewSecret             string                 `json:"new_secret,omitempty"`
 	TestDelivery          *workspace.Delivery    `json:"test_delivery,omitempty"`
 	RemovedDestination    string                 `json:"removed_destination,omitempty"`
+	AutoRunCaps           *plays.RunCaps         `json:"auto_run_caps,omitempty"`
 }
 
 // WorkspaceTools lists the caller's workspaces, the ids the project, play, memory, role, and invitation tools are
 // scoped by, and renames one.
-func WorkspaceTools(w WorkspaceService, r RoleReader, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports) []mcptool.Tool {
-	return []mcptool.Tool{workspaceListTool(w, r), workspaceUpdateTool(w, accounts, setup, dests, ex)}
+func WorkspaceTools(w WorkspaceService, r RoleReader, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports, caps RunCaps) []mcptool.Tool {
+	return []mcptool.Tool{workspaceListTool(w, r, caps), workspaceUpdateTool(w, accounts, setup, dests, ex, caps)}
 }
 
-func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports) mcptool.Tool {
+func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports, caps RunCaps) mcptool.Tool {
 	return mcptool.New("workspace_update", "Rename workspace or change its settings",
-		"Changes a workspace's display name, slug, detaches GitHub accounts, finishes its one-time access setup, archives or restores it, or several. "+
+		"Changes a workspace's display name, slug, caps on automatic runs, detaches GitHub accounts, finishes its one-time access setup, archives or restores it, or several. "+
 			"Also adds, changes, tests and removes notification destinations. "+
 			"Changing the slug moves every web link into the workspace, so links using the old slug stop working and are not redirected; a rename that keeps the slug leaves every link working. "+
 			"A restore applies first and an archive last. "+
@@ -143,12 +160,12 @@ func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup Acce
 				return changeDestinations(ctx, w, dests, a.ID, in)
 			}
 			if !in.changesSettings() && in.Archived == nil {
-				return nil, fmt.Errorf("%w: send name, slug, remove_github_accounts, finish_access_setup, archived, a destination field, or several", apperrs.ErrInvalid)
+				return nil, fmt.Errorf("%w: send name, slug, auto_run_caps, remove_github_accounts, finish_access_setup, archived, a destination field, or several", apperrs.ErrInvalid)
 			}
 			if in.Archived != nil && !*in.Archived {
-				return restoreThenChange(ctx, w, accounts, setup, a.ID, in)
+				return restoreThenChange(ctx, w, accounts, setup, caps, a.ID, in)
 			}
-			res, err := changeSettings(ctx, w, accounts, setup, a.ID, in)
+			res, err := changeSettings(ctx, w, accounts, setup, caps, a.ID, in)
 			if err != nil {
 				return nil, err
 			}
@@ -171,12 +188,12 @@ func export(ctx context.Context, ex Exports, in workspaceUpdateIn) (*exports.Exp
 }
 
 func (in workspaceUpdateIn) changesSettings() bool {
-	return in.Name != nil || in.Slug != nil || len(in.RemoveGitHubAccounts) > 0 || in.FinishAccessSetup
+	return in.Name != nil || in.Slug != nil || in.AutoRunCaps != nil || len(in.RemoveGitHubAccounts) > 0 || in.FinishAccessSetup
 }
 
 // changeSettings applies every field but archived, in the order the tool's description gives: name and slug, then the
-// GitHub accounts, then the access setup, saying which earlier parts applied when a later one fails.
-func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, userID string, in workspaceUpdateIn) (workspaceUpdateResult, error) {
+// caps, then the GitHub accounts, then the access setup, saying which earlier parts applied when a later one fails.
+func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, caps RunCaps, userID string, in workspaceUpdateIn) (workspaceUpdateResult, error) {
 	var out workspaceUpdateResult
 	var applied []string
 	if in.Name != nil || in.Slug != nil {
@@ -187,7 +204,7 @@ func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAcco
 		out = workspaceUpdateResult{ID: updated.ID, Name: updated.Name, Slug: updated.Slug}
 		applied = append(applied, "name and slug")
 	}
-	if len(in.RemoveGitHubAccounts) == 0 && !in.FinishAccessSetup {
+	if in.AutoRunCaps == nil && len(in.RemoveGitHubAccounts) == 0 && !in.FinishAccessSetup {
 		return out, nil
 	}
 	if out.ID == "" {
@@ -197,9 +214,19 @@ func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAcco
 		}
 		out = workspaceUpdateResult{ID: ws.ID, Name: ws.Name, Slug: ws.Slug}
 	}
+	applied, err := applyCaps(ctx, caps, in, &out, applied)
+	if err != nil {
+		return out, err
+	}
+	err = changeAccess(ctx, accounts, setup, userID, in, &out, applied)
+	return out, err
+}
+
+// changeAccess detaches the GitHub accounts, then finishes the access setup, saying what applied before a failure.
+func changeAccess(ctx context.Context, accounts GitHubAccounts, setup AccessSetup, userID string, in workspaceUpdateIn, out *workspaceUpdateResult, applied []string) error {
 	for _, account := range in.RemoveGitHubAccounts {
 		if err := accounts.UnassignInstallation(ctx, account, in.ID); err != nil {
-			return out, partial(applied, fmt.Errorf("remove_github_accounts %s: %w", account, err))
+			return partial(applied, fmt.Errorf("remove_github_accounts %s: %w", account, err))
 		}
 		applied = append(applied, "remove "+account)
 	}
@@ -207,17 +234,30 @@ func changeSettings(ctx context.Context, w WorkspaceService, accounts GitHubAcco
 		out.GitHubAccountsChanged = in.RemoveGitHubAccounts
 	}
 	if !in.FinishAccessSetup {
-		return out, nil
+		return nil
 	}
 	err := setup.SaveGrid(ctx, userID, in.ID, access.GridSave{Finish: true})
 	if err != nil && len(applied) > 0 {
-		return out, &mcptool.PartialError{Applied: []string{"everything but finish_access_setup"}, Err: fmt.Errorf("finish_access_setup: %w", err)}
+		return &mcptool.PartialError{Applied: []string{"everything but finish_access_setup"}, Err: fmt.Errorf("finish_access_setup: %w", err)}
 	}
 	if err != nil {
-		return out, err
+		return err
 	}
 	out.AccessSetupFinished = true
-	return out, nil
+	return nil
+}
+
+// applyCaps sets the workspace's caps on automatic runs when sent, saying what applied before it on a failure.
+func applyCaps(ctx context.Context, caps RunCaps, in workspaceUpdateIn, out *workspaceUpdateResult, applied []string) ([]string, error) {
+	if in.AutoRunCaps == nil {
+		return applied, nil
+	}
+	set, err := caps.SetRunCaps(ctx, in.ID, plays.RunCapsPatch{MonthlyRuns: in.AutoRunCaps.MonthlyRuns, BreakerRuns: in.AutoRunCaps.BreakerRuns})
+	if err != nil {
+		return applied, partial(applied, fmt.Errorf("auto_run_caps: %w", err))
+	}
+	out.AutoRunCaps = &set
+	return append(applied, "auto_run_caps"), nil
 }
 
 // partial says which parts applied before err, when any did.
@@ -240,14 +280,14 @@ func memberWorkspace(ctx context.Context, w WorkspaceService, userID, id string)
 	return nil, fmt.Errorf("%w: workspace %s is not one you belong to; workspace_list without an id lists yours", apperrs.ErrNotFound, id)
 }
 
-func workspaceListTool(w WorkspaceService, r RoleReader) mcptool.Tool {
+func workspaceListTool(w WorkspaceService, r RoleReader, caps RunCaps) mcptool.Tool {
 	return mcptool.New("workspace_list", "List workspaces",
 		"Lists the workspaces you belong to, with each one's id, name, slug (its name in web links, and the workspace "+
 			"a ticket tool takes to tell apart keys two workspaces share), and your_roles, every role you hold there "+
 			"(id, name, whether it is the Owner role). Start here when a tool "+
 			"needs a workspace_id. With an id it returns only that workspace, with its people (user_id, login, display_name, avatar_url: "+
 			"how to name a chat message's author_id, and the login an @mention takes), its roles (id, name, whether it is "+
-			"the Owner role, and permissions), and the permission_catalog of every valid permission, which role_update takes.",
+			"the Owner role, and permissions), the permission_catalog of every valid permission, which role_update takes, and auto_run_caps.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in workspaceListIn) (any, error) {
 			a, ok := identity.ActorFromCtx(ctx)
@@ -262,7 +302,7 @@ func workspaceListTool(w WorkspaceService, r RoleReader) mcptool.Tool {
 				return nil, err
 			}
 			if in.ID != "" {
-				return workspaceWithRoles(ctx, w, r, ws, in, a.ID)
+				return workspaceWithRoles(ctx, w, r, caps, ws, in, a.ID)
 			}
 			out := make([]workspaceResult, 0, len(ws))
 			for _, one := range ws {
@@ -276,7 +316,7 @@ func workspaceListTool(w WorkspaceService, r RoleReader) mcptool.Tool {
 		})
 }
 
-func workspaceWithRoles(ctx context.Context, w WorkspaceService, r RoleReader, ws []*tenancy.Workspace, in workspaceListIn, userID string) (any, error) {
+func workspaceWithRoles(ctx context.Context, w WorkspaceService, r RoleReader, caps RunCaps, ws []*tenancy.Workspace, in workspaceListIn, userID string) (any, error) {
 	for _, one := range ws {
 		if one.ID != in.ID {
 			continue
@@ -298,6 +338,13 @@ func workspaceWithRoles(ctx context.Context, w WorkspaceService, r RoleReader, w
 			shaped = append(shaped, roles.ToRoleResult(x))
 		}
 		res := workspaceResult{ID: one.ID, Name: one.Name, Slug: one.Slug, YourRoles: held, People: people, Roles: shaped, PermissionCatalog: permissions.Catalog(), AccessSetupFinished: one.AccessSetupFinished}
+		got, err := caps.GetRunCaps(ctx, one.ID)
+		if err != nil && !errors.Is(err, apperrs.ErrForbidden) {
+			return nil, err
+		}
+		if err == nil {
+			res.AutoRunCaps = &got
+		}
 		return mcptool.Paginate([]workspaceResult{res}, in.PageArgs), nil
 	}
 	return nil, fmt.Errorf("%w: workspace %s is not one you belong to; workspace_list without an id lists yours", apperrs.ErrNotFound, in.ID)

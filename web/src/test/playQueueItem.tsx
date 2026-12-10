@@ -29,5 +29,6 @@ export const queueItem = (overrides: Partial<PlayQueueItem> = {}): PlayQueueItem
 
 export const playQueue = (overrides: Partial<PlayQueue> = {}): PlayQueue => ({
   items: [],
+  breakers: [],
   ...overrides,
 });

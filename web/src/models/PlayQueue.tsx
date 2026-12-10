@@ -37,7 +37,24 @@ export interface PlayQueueItem {
   waiting_on?: PassOver[];
 }
 
-// Mirrors internal/plays.Queue: a ticket's, doc's or stack's auto runs, newest first.
+// Mirrors internal/plays.Breaker: one play's loop breaker on one target; tripped, its automatic runs there stop until reset.
+export interface PlayBreaker {
+  id: string;
+  workspace_id: string;
+  project_id: string;
+  play_id: string;
+  play_label: string;
+  target_type: PlayType;
+  target_id: string;
+  tripped: boolean;
+  reason: string;
+  tripped_at: string;
+  reset_by: string;
+  reset_at: string | null;
+}
+
+// Mirrors internal/plays.Queue: a ticket's, doc's or stack's auto runs, newest first, and its tripped loop breakers.
 export interface PlayQueue {
   items: PlayQueueItem[];
+  breakers: PlayBreaker[];
 }

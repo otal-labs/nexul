@@ -135,4 +135,18 @@ describe("PlaysRailSection auto play signals", () => {
     const last = screen.getByText(/Workstation doesn't have this project/);
     expect(within(last).queryByRole("link"), "WaitingCheckoutFix puts the fix under the run").not.toBeInTheDocument();
   });
+
+  it("shows a tripped loop breaker and lets the ticket's developer reset it, though they lack autoplays:write", async () => {
+    const breaker = {
+      id: "b-1", workspace_id: "ws-1", project_id: "p-1", play_id: "play-1", play_label: "Fix with AI", target_type: "ticket" as const,
+      target_id: "t-1", tripped: true, reason: "5 automatic runs in 24 hours", tripped_at: "2026-10-10T09:00:00Z", reset_by: "", reset_at: null,
+    };
+    mockApi(() => playQueue({ breakers: [breaker] }), "u-alice");
+    vi.mocked(api.post).mockResolvedValue({ data: { ...breaker, tripped: false } });
+    renderSection();
+    expect(await screen.findByText("Fix with AI stopped by its loop breaker")).toBeInTheDocument();
+    expect(screen.getByText("5 automatic runs in 24 hours · runs you start still go")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Reset Fix with AI's loop breaker" }));
+    expect(api.post).toHaveBeenCalledWith("/api/plays/breakers/b-1/reset");
+  });
 });

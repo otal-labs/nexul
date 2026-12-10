@@ -237,6 +237,224 @@
       "status"
     ]
   },
+  "auto_play.breaker_reset": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "play_id": {
+        "type": "string"
+      },
+      "play_label": {
+        "type": "string"
+      },
+      "target_type": {
+        "type": "string",
+        "enum": [
+          "ticket",
+          "doc",
+          "stack"
+        ]
+      },
+      "target_id": {
+        "type": "string"
+      },
+      "tripped": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Why it tripped, such as 5 automatic runs in 24 hours."
+      },
+      "tripped_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "reset_by": {
+        "type": "string",
+        "description": "Who reset it last; empty until someone has."
+      },
+      "reset_at": {
+        "type": [
+          "null",
+          "string"
+        ],
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person reset a play's loop breaker on a ticket, doc or stack, so it may start there by itself again.",
+    "required": [
+      "id",
+      "workspace_id",
+      "project_id",
+      "play_id",
+      "play_label",
+      "target_type",
+      "target_id",
+      "tripped",
+      "reason",
+      "tripped_at",
+      "reset_by",
+      "reset_at"
+    ]
+  },
+  "auto_play.breaker_tripped": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "play_id": {
+        "type": "string"
+      },
+      "play_label": {
+        "type": "string"
+      },
+      "target_type": {
+        "type": "string",
+        "enum": [
+          "ticket",
+          "doc",
+          "stack"
+        ]
+      },
+      "target_id": {
+        "type": "string"
+      },
+      "tripped": {
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Why it tripped, such as 5 automatic runs in 24 hours."
+      },
+      "tripped_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "reset_by": {
+        "type": "string",
+        "description": "Who reset it last; empty until someone has."
+      },
+      "reset_at": {
+        "type": [
+          "null",
+          "string"
+        ],
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A play's loop breaker tripped on a ticket, doc or stack: its automatic runs there stop until a person resets it.",
+    "required": [
+      "id",
+      "workspace_id",
+      "project_id",
+      "play_id",
+      "play_label",
+      "target_type",
+      "target_id",
+      "tripped",
+      "reason",
+      "tripped_at",
+      "reset_by",
+      "reset_at"
+    ]
+  },
+  "auto_play.cap_crossed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "monthly_runs": {
+        "type": "integer",
+        "description": "The monthly cap."
+      },
+      "used": {
+        "type": "integer",
+        "description": "Automatic runs started this month, the one that crossed included."
+      },
+      "percent": {
+        "type": "integer",
+        "description": "80 as the month nears the cap, 100 once it reaches it and further automatic runs are refused."
+      },
+      "month_start": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "people": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Who hears of it: whoever last set the caps while they may still change them; empty leaves it to the instance's Owners."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A workspace's automatic runs this month reached 80 percent of its monthly cap, or all of it; at the cap further automatic runs do not start.",
+    "required": [
+      "workspace_id",
+      "monthly_runs",
+      "used",
+      "percent",
+      "month_start",
+      "people"
+    ]
+  },
+  "auto_play.caps_updated": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "monthly_runs": {
+        "type": "integer",
+        "description": "Automatic runs the workspace may start per calendar month in UTC; 0 for no cap."
+      },
+      "breaker_runs": {
+        "type": "integer",
+        "description": "Automatic runs one play may start on one target in 24 hours before its loop breaker trips; 0 for no breaker."
+      },
+      "used_this_month": {
+        "type": "integer",
+        "description": "Automatic runs started since month_start."
+      },
+      "month_start": {
+        "type": "string",
+        "description": "The start of the calendar month the cap counts, UTC.",
+        "format": "date-time"
+      },
+      "updated_by": {
+        "type": "string",
+        "description": "Who last set the caps; they hear when the month's runs near the cap."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A workspace's caps on automatic runs changed: its monthly cap or its loop breaker (ADR 0242).",
+    "required": [
+      "workspace_id",
+      "monthly_runs",
+      "breaker_runs",
+      "used_this_month",
+      "month_start",
+      "updated_by"
+    ]
+  },
   "auto_play.created": {
     "type": "object",
     "properties": {

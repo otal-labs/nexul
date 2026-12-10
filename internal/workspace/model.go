@@ -306,6 +306,7 @@ const (
 	KindRestoreChanged    Kind = "instance.restore_changed"
 	KindApprovalRequested Kind = "approval.requested"
 	KindMemoryProposed    Kind = "memory.proposed"
+	KindAutoRunCapCrossed Kind = "auto_play.cap_crossed"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -343,6 +344,8 @@ const (
 	SubjectApproval SubjectType = "approval"
 	// SubjectMemoryProposals opens a project's open memory proposals; its id is the project's.
 	SubjectMemoryProposals SubjectType = "memory_proposals"
+	// SubjectRunCaps opens the Agent page's limits; its id is the workspace's.
+	SubjectRunCaps SubjectType = "run_caps"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

@@ -157,6 +157,25 @@ func (q *QueueRig) GrantWrite(userID string) {
 	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.AutoplaysWrite)
 }
 
+// GrantWorkspaceWrite adds workspaces:write to userID's grants.
+func (q *QueueRig) GrantWorkspaceWrite(userID string) {
+	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.WorkspacesWrite)
+}
+
+// RevokeAll takes every grant from userID.
+func (q *QueueRig) RevokeAll(userID string) { q.perm.grants[userID] = nil }
+
+// SystemNotes are the runner's own lines posted to threads so far, oldest first.
+func (q *QueueRig) SystemNotes() []string {
+	q.threads.mu.Lock()
+	defer q.threads.mu.Unlock()
+	out := make([]string, 0, len(q.threads.notes))
+	for _, n := range q.threads.notes {
+		out = append(out, n.body)
+	}
+	return out
+}
+
 // GrantRead adds autoplays:read to userID's grants.
 func (q *QueueRig) GrantRead(userID string) {
 	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.AutoplaysRead)

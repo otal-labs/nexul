@@ -35,6 +35,10 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 	if err := checkDeployTarget(in); err != nil {
 		return nil, err
 	}
+	// An automation's run is automatic, so it goes through the queue, where the caps count it (ADR 0242).
+	if actor, _ := identity.ActorFromCtx(ctx); actor.Automation != nil {
+		return nil, fmt.Errorf("%w: an automation queues a play with runPlay", apperrs.ErrForbidden)
+	}
 	play, tgt, err := r.checkPlayAndTarget(ctx, starter, in)
 	if err != nil {
 		return nil, err
@@ -57,7 +61,12 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 		return nil, err
 	}
 	pick := HarnessChoice{ComputerID: in.ComputerID, HarnessProjectID: in.HarnessProjectID, Worktree: in.Worktree, Provider: in.Provider, Model: in.Model, ModelOptions: options}
-	return r.launch(ctx, play, trail, tgt, pick, mode)
+	started, err := r.launch(ctx, play, trail, tgt, pick, mode)
+	if err != nil {
+		return nil, err
+	}
+	started.Notice = r.warnTripped(ctx, started)
+	return started, nil
 }
 
 // ErrComputerFull is a queued run's insert finding its computer filled by another start since placement counted it.
@@ -476,6 +485,9 @@ func (r *Runner) Continue(ctx context.Context, trailID, message string, via Via)
 	}
 	if message == "" {
 		return nil, fmt.Errorf("%w: a message is required", apperrs.ErrInvalid)
+	}
+	if actor, _ := identity.ActorFromCtx(ctx); actor.Automation != nil {
+		return nil, fmt.Errorf("%w: an automation queues a play with runPlay", apperrs.ErrForbidden)
 	}
 	trail, err := r.trails.GetTrail(ctx, trailID)
 	if err != nil {

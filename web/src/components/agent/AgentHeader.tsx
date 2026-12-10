@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
+import { RunCapsButton } from "@/components/agent/RunCapsButton";
 import { Button } from "@/components/ui/button";
 import { useFetchPresence, useListComputers } from "@/hooks/PairingHooks";
 import { usePlayDialogs } from "@/hooks/usePlayDialogs";
@@ -58,6 +59,7 @@ export const AgentHeader = ({ tab }: { tab: AgentTab }) => (
     className="border-b-0 pb-4"
     actions={
       <>
+        <RunCapsButton />
         <ComputersButton />
         <NewPlayButton tab={tab} />
       </>

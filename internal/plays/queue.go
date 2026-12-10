@@ -78,9 +78,11 @@ type QueueItem struct {
 	HeldTo []string `json:"-"`
 }
 
-// Queue is a target's auto runs as its page shows them: every item newest first.
+// Queue is a target's auto runs as its page shows them: every item newest first, and what stops them.
 type Queue struct {
 	Items []*QueueItem `json:"items"`
+	// Breakers are the target's tripped loop breakers, each stopping one play's automatic runs there (ADR 0242).
+	Breakers []*Breaker `json:"breakers"`
 }
 
 // QueueResumedEvent is the play.queue_resumed payload, no longer sent (ADR 0214).
@@ -104,7 +106,11 @@ func (r *Runner) GetQueue(ctx context.Context, targetType TargetType, targetID s
 	if err != nil {
 		return nil, fmt.Errorf("list the queue of %s %s: %w", targetType, targetID, err)
 	}
-	return &Queue{Items: r.seenItems(ctx, workspaceID, items)}, nil
+	breakers, err := r.trippedBreakers(ctx, workspaceID, targetType, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return &Queue{Items: r.seenItems(ctx, workspaceID, items), Breakers: breakers}, nil
 }
 
 // QueuedForPlay returns what waits for a play, in queue order, where the caller may open the project (autoplays:read).

@@ -261,6 +261,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", plays.TopicSweepFinished, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleSweepFinished(ctx, svc.notifSvc, ev)
 	})
+	mustSubscribe(ctx, bus, "notifications", plays.TopicCapCrossed, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleCapCrossed(ctx, svc.notifSvc, ev)
+	})
 	for _, topic := range []string{calendar.TopicMeetingCreated, calendar.TopicMeetingUpdated, calendar.TopicMeetingRestored} {
 		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
 			return workspace.HandleMeetingInvited(ctx, svc.notifSvc, ev)

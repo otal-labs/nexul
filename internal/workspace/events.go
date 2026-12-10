@@ -761,6 +761,37 @@ func HandleRestoreChanged(ctx context.Context, svc *NotificationService, ev even
 	return svc.onRestoreChanged(CtxWithEventKey(ctx, ev.ID), e)
 }
 
+// capCrossedEvent is the slice of auto_play.cap_crossed the notifier reads.
+type capCrossedEvent struct {
+	WorkspaceID string   `json:"workspace_id"`
+	MonthlyRuns int      `json:"monthly_runs"`
+	Used        int      `json:"used"`
+	Percent     int      `json:"percent"`
+	People      []string `json:"people"`
+}
+
+// HandleCapCrossed tells whoever set a workspace's monthly cap on automatic runs, else the instance's Owners, that this
+// month's runs neared or reached it.
+func HandleCapCrossed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e capCrossedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse auto_play.cap_crossed: %w", err))
+	}
+	if e.WorkspaceID == "" {
+		return apperrs.Fatal(fmt.Errorf("auto_play.cap_crossed missing the workspace id"))
+	}
+	title := fmt.Sprintf("Automatic runs this month: %d of %d, %d%% of the cap", e.Used, e.MonthlyRuns, e.Percent)
+	if e.Percent >= 100 {
+		title = fmt.Sprintf("Automatic runs reached this month's cap of %d; no more start until it is raised or the month ends", e.MonthlyRuns)
+	}
+	n := notice{subjectType: SubjectRunCaps, subjectID: e.WorkspaceID, subjectTitle: title, workspaceID: e.WorkspaceID}
+	ctx = CtxWithEventKey(ctx, ev.ID)
+	if len(e.People) == 0 {
+		return svc.tellOwners(ctx, KindAutoRunCapCrossed, n)
+	}
+	return svc.fanOutByUserID(ctx, ev.ID, n, KindAutoRunCapCrossed, e.People)
+}
+
 // sweepFinishedEvent is the slice of auto_play.sweep_finished the notifier reads.
 type sweepFinishedEvent struct {
 	Sweep struct {
