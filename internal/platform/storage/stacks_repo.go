@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -261,6 +262,10 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 	}
 	if err := json.Unmarshal([]byte(rules), &stack.BranchDeployRules); err != nil {
 		return nil, fmt.Errorf("unmarshal branch deploy rules for stack %s: %w", stack.ID, err)
+	}
+	redact.LearnEnv(stack.Env)
+	for _, r := range stack.BranchDeployRules {
+		redact.LearnEnv(r.Overrides)
 	}
 	if row.BuildRepoOwner != "" || row.BuildRepoName != "" {
 		stack.BuildSource = &deploy.BuildSource{

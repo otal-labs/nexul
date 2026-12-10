@@ -167,6 +167,14 @@ export const TrailFacts = ({ trail }: TrailFactsProps) => {
       <Fact label="Nexul tools">
         <TrailToolset trail={trail} />
       </Fact>
+      {(trail.masked ?? 0) > 0 && (
+        <Fact label="Masked">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-medium">{trail.masked === 1 ? "1 secret" : `${trail.masked} secrets`}</span>
+            <span className="text-xs text-muted-foreground">Hidden before the steps were saved</span>
+          </span>
+        </Fact>
+      )}
       <Fact label="Memories" className="col-span-full">
         <PickedMemories trail={trail} />
       </Fact>

@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -107,7 +108,7 @@ func TestPlayTrailsRepo_Update_PersistsTheRunsMovingParts(t *testing.T) {
 	tr.EndedAt = &ended
 	tr.LastError = ""
 	tr.ReplyMessageID = "msg-9"
-	tr.Activity = []plays.ActivityEntry{{Kind: harness.ActivityToolResult, CallID: "c-1", Tool: "Read", Summary: "Read main.go", Detail: `{"input":{"file_path":"main.go"}}`, At: ended}, {Kind: harness.ActivityText, Summary: "Bash go test", At: ended}}
+	tr.Activity = []plays.ActivityEntry{{Kind: harness.ActivityToolResult, CallID: "c-1", Tool: "Read", Summary: "Read main.go", Detail: `{"input":{"file_path":"main.go"}}`, At: ended}, {Kind: harness.ActivityText, Summary: "env: " + redact.Masked + " " + redact.Placeholder, At: ended}}
 	evt := eventbus.OutboxEvent{ID: "evt-1", Topic: plays.TopicRunFinished, Payload: map[string]any{"outcome": "done"}}
 	require.NoError(t, s.PlayTrails.UpdateTrail(context.Background(), tr, evt))
 
@@ -124,6 +125,7 @@ func TestPlayTrailsRepo_Update_PersistsTheRunsMovingParts(t *testing.T) {
 	assert.Equal(t, ended, *got.EndedAt)
 	assert.Equal(t, "msg-9", got.ReplyMessageID)
 	assert.Equal(t, tr.Activity, got.Activity, "steps round-trip whole, times in UTC")
+	assert.Equal(t, 2, got.Masked, "the secrets the saved steps hide are counted on read")
 	assert.Equal(t, "careful", got.CustomInstructions, "the press-time fields are untouched")
 }
 

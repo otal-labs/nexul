@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/secretref/secretreftest"
 )
@@ -40,14 +41,15 @@ func opening(res secretref.Resolver) func(context.Context) (secretref.Resolver, 
 }
 
 func TestCache_ReadsAReferenceOnceAndPassesALiteralThrough(t *testing.T) {
-	fake := &secretreftest.Fake{Values: map[string]string{cfRef: "tok-1"}}
+	fake := &secretreftest.Fake{Values: map[string]string{cfRef: "tok-1-acme"}}
 	cache, _ := cacheOver(t, opening(fake))
 
 	for range 3 {
 		got, err := cache.Value(t.Context(), cfRef)
 		require.NoError(t, err)
-		assert.Equal(t, "tok-1", got)
+		assert.Equal(t, "tok-1-acme", got)
 	}
+	assert.Equal(t, redact.Masked, redact.Tokens("tok-1-acme"), "a resolved value is masked in what is saved after")
 	literal, err := cache.Value(t.Context(), "plain-token")
 	require.NoError(t, err)
 	assert.Equal(t, "plain-token", literal)

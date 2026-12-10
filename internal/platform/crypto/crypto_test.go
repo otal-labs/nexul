@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func TestEncryptDecrypt_RoundTrip(t *testing.T) {
@@ -17,6 +19,7 @@ func TestEncryptDecrypt_RoundTrip(t *testing.T) {
 	dec, err := Decrypt(key, got)
 	require.NoError(t, err)
 	assert.Equal(t, "cf-access-token", string(dec))
+	assert.Equal(t, "printed "+redact.Masked, redact.Tokens("printed cf-access-token"), "an opened secret is masked in what is saved after")
 }
 
 func TestEncrypt_ProducesFreshCiphertext(t *testing.T) {

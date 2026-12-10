@@ -8,6 +8,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // StackState is what Nexul reads about a stack as a stack run starts, so a run on a narrowed toolset needs no stack tool.
@@ -121,7 +122,7 @@ func fenceOutput(o StackOutput) string {
 	if o.Unavailable != "" {
 		return fmt.Sprintf("%s could not be read: %s.", o.Source, o.Unavailable)
 	}
-	text := strings.Join(o.Lines, "\n")
+	text := redact.Tokens(strings.Join(o.Lines, "\n"))
 	if runes := []rune(text); len(runes) > maxOutputRunes {
 		text = "…" + string(runes[len(runes)-maxOutputRunes:])
 	}

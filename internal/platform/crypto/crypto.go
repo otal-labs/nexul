@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // DeriveKey stretches secret (high-entropy material, not a user password) into a 32-byte AES-256 key.
@@ -59,6 +61,8 @@ func Decrypt(key []byte, encoded string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrDecrypt, err)
 	}
+	// Every secret at rest is opened here, so this is where a trail learns what to mask.
+	redact.Learn(string(plaintext))
 	return plaintext, nil
 }
 

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Source is the managers a Cache reads through.
@@ -239,6 +241,7 @@ func (c *Cache) record(e *entry, value string, err error) {
 	if err == nil {
 		e.fails, e.retryAt, e.err = 0, time.Time{}, nil
 		e.value = value
+		redact.Learn(value)
 		return
 	}
 	e.fails++
