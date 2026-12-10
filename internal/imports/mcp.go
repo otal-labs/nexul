@@ -15,7 +15,7 @@ func MCPTools(svc *Service) []mcptool.Tool {
 
 type importRunIn struct {
 	ID         string `json:"id,omitempty" jsonschema:"An import's id: alone it reads progress; with confirm or cancel it acts."`
-	Source     string `json:"source,omitempty" jsonschema:"Where from: github, an attached repository's issues; linear, a team; trello, a board; asana or jira, a project; notion, pages shared with an integration; slack, an export's public channels."`
+	Source     string `json:"source,omitempty" jsonschema:"Where from: github, an attached repository's issues; linear, a team; trello, a board; asana or jira, a project; notion, pages shared with an integration; slack, an export zip."`
 	ProjectID  string `json:"project_id,omitempty" jsonschema:"The project to import into, from project_list."`
 	From       string `json:"from,omitempty" jsonschema:"What to import, omitted when there is one: github owner/name; linear a team key; trello, asana by URL or id; jira its URL; notion page links, omitted for all top pages; slack the id POST /api/imports/uploads returns."`
 	Credential string `json:"credential,omitempty" jsonschema:"Linear personal API key, Trello key:token, Asana personal access token, Notion integration secret, Jira email:API token; github none. Sealed, deleted when the import ends, never returned."`
