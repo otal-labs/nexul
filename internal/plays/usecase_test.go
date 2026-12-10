@@ -532,18 +532,20 @@ func (r rewrittenTemplates) Effective(_ context.Context, _, key string) (string,
 	return "", apperrs.ErrNotFound
 }
 
-func TestSeedDefaults_RewrittenInstructions_WidenEveryBuiltinButTriage(t *testing.T) {
+func TestSeedDefaults_RewrittenInstructions_WidenEveryBuiltinButTheNarrowedOnes(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil))
-	s.SetInstanceTemplates(rewrittenTemplates{TriageKey: true, InvestigateCrashKey: true})
+	s.SetInstanceTemplates(rewrittenTemplates{TriageKey: true, TestPlanKey: true, InvestigateCrashKey: true})
 	require.NoError(t, s.SeedDefaults(context.Background(), workspaceID))
 
-	triage, err := s.builtin(context.Background(), workspaceID, TriageKey)
-	require.NoError(t, err)
+	for _, key := range []string{TriageKey, TestPlanKey} {
+		p, err := s.builtin(context.Background(), workspaceID, key)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"Our own words.", mcptool.ToolsetTicketsDocs}, []any{p.Instructions, p.Toolset},
+			"%s reads a stranger's text, so rewritten instructions never widen it", key)
+	}
 	crash, err := s.builtin(context.Background(), workspaceID, InvestigateCrashKey)
 	require.NoError(t, err)
-	assert.Equal(t, []any{"Our own words.", mcptool.ToolsetTicketsDocs}, []any{triage.Instructions, triage.Toolset},
-		"triage reads a stranger's text, so rewritten instructions never widen it")
 	assert.Equal(t, mcptool.ToolsetFull, crash.Toolset)
 }
 
