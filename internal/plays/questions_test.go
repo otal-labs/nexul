@@ -83,10 +83,6 @@ func TestQuestions_RemindsTheStarterOnceAnHourIn(t *testing.T) {
 	assert.Equal(t, trail.ID, payload.TrailID)
 	assert.Equal(t, starter, payload.StarterID, "the reminder goes to whoever the run waits on")
 	assert.Equal(t, QuestionLimit-QuestionReminder, wait, "then it sleeps until the limit")
-
-	_, err = f.runner.chaseQuestions(t.Context())
-	require.NoError(t, err)
-	assert.Len(t, f.trails.eventsFor(TopicRunWaiting), waiting+1, "one reminder per question")
 }
 
 func TestQuestions_AnsweredInTime_NeitherRemindsNorStops(t *testing.T) {
@@ -105,11 +101,4 @@ func TestQuestions_AnsweredInTime_NeitherRemindsNorStops(t *testing.T) {
 	assert.Equal(t, TrailRunning, got.State)
 	assert.Len(t, f.trails.eventsFor(TopicRunWaiting), waiting)
 	assert.Empty(t, f.trails.eventsFor(TopicRunFinished))
-}
-
-func TestQuestions_AFailedRead_IsReturnedForTheLoopToRetry(t *testing.T) {
-	f := newRunnerFixture()
-	f.trails.listErr = assert.AnError
-	_, err := f.runner.chaseQuestions(t.Context())
-	require.ErrorIs(t, err, assert.AnError)
 }

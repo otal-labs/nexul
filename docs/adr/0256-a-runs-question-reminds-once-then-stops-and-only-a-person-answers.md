@@ -27,7 +27,7 @@ Decision: the waiting state stays the one mechanism; on top of it,
 - **Only a person answers, signed in to a device as themselves.** A token (a personal one or a run's own), a sign-in
   grant, an automation, or someone viewing Nexul as the starter is refused on both answer routes, the play run's and the
   chat card's, in the use-case. As with an approval (ADR 0236), answering is therefore not an MCP action: `trail_update`
-  drops `answer`. `trail_list` still shows the question, so an agent can tell its person what waits.
+  drops `answer`. `trail_list` still shows the question, so an agent can tell its person what waits. An agent that orchestrates other runs can therefore no longer answer their questions over MCP or with a token: such a question now waits for a person, reminds once, and stops its run after a day.
 - **At upgrade**, runs already waiting count as reminded, so no burst of reminders goes out; those waiting longer than a
   day stop at the first pass, which is the point of the limit.
 
