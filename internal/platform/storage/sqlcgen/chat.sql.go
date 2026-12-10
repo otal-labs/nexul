@@ -1433,7 +1433,7 @@ func (q *Queries) UnreadCounts(ctx context.Context, arg UnreadCountsParams) ([]U
 }
 
 const updateMessage = `-- name: UpdateMessage :execrows
-UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ?
+UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
 `
 
 type UpdateMessageParams struct {
@@ -1444,6 +1444,7 @@ type UpdateMessageParams struct {
 	ID        string
 }
 
+// A deleted message takes no edit, so one sent beside its delete never writes the text back.
 func (q *Queries) UpdateMessage(ctx context.Context, arg UpdateMessageParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateMessage,
 		arg.Body,

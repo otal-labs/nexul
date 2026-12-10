@@ -437,6 +437,24 @@ func TestChatRepo_DeleteMessage_SoftDeletes(t *testing.T) {
 	assert.Equal(t, deletedAt.Unix(), got.DeletedAt.Unix())
 }
 
+// TestChatRepo_UpdateMessage_NeverRevivesADeletedOne: an edit that lands after its message was deleted, as an edit and
+// a delete sent at once do, is not found and writes nothing back for other readers to see.
+func TestChatRepo_UpdateMessage_NeverRevivesADeletedOne(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Chat.CreateConversation(context.Background(), newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
+	require.NoError(t, s.Chat.CreateMessage(context.Background(), &chat.Message{ID: "msg-1", ConversationID: "conv-1", AuthorID: "u-1", Body: "hi", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	require.NoError(t, s.Chat.DeleteMessage(context.Background(), "msg-1", chatFixedNow.Add(time.Minute)))
+
+	err := s.Chat.UpdateMessage(context.Background(), "msg-1", "edited", nil, chatFixedNow.Add(2*time.Minute))
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	got, err := s.Chat.GetMessage(context.Background(), "msg-1")
+	require.NoError(t, err)
+	assert.Empty(t, got.Body)
+	assert.Nil(t, got.EditedAt)
+}
+
 func TestChatRepo_MarkRead_UnreadCounts(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
