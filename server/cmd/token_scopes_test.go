@@ -38,4 +38,10 @@ func TestScopedTokens_MintNothingWiderThanThemselves(t *testing.T) {
 		within := c.doWith(t, token, http.MethodPost, "/api/automations", `{"workspace_id":"`+wsDefault+`","name":"child `+name+`","scopes":["tickets:read"]}`)
 		assert.Equal(t, http.StatusCreated, within.Code, "%s token: %s", name, within.Body.String())
 	}
+	session := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/automations", `{"workspace_id":"`+wsDefault+`","name":"owner's","scopes":["accounts:write","automations:write"]}`)
+	assert.Equal(t, http.StatusCreated, session.Code, "the Owner's own session creates any scope: %s", session.Body.String())
+	install := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/integrations", `{"name":"owner's","trust_tier":"verified","scopes":["accounts:write"]}`)
+	assert.Equal(t, http.StatusCreated, install.Code, "the Owner's own session installs any scope: %s", install.Body.String())
+	rotated := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/automations/"+sibling.ID+"/token", "")
+	assert.Equal(t, http.StatusCreated, rotated.Code, "the Owner's own session re-mints any token: %s", rotated.Body.String())
 }
