@@ -149,7 +149,7 @@ func (q *QueueRig) LastTurnHeldTo(ctx context.Context) []string {
 	return q.turns.heldTo
 }
 
-// LastTurnTrail is the play run the last turn's context named, which a token minted for it records (ADR 0253).
+// LastTurnTrail is the play run the last turn's context named, which a token minted for it records (ADR 0256).
 func (q *QueueRig) LastTurnTrail() string {
 	q.turns.mu.Lock()
 	defer q.turns.mu.Unlock()

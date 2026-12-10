@@ -1244,5 +1244,5 @@ func TestDispatch_ARunAHeldCallSetOffIsHeldToItsTools(t *testing.T) {
 	require.Len(t, trails, 1)
 	assert.Equal(t, held, trails[0].HeldTo, "and so does its trail, for every later turn")
 	assert.Equal(t, held, r.LastTurnHeldTo(t.Context()), "its turn runs held to them")
-	assert.Equal(t, trails[0].ID, r.LastTurnTrail(), "and names its run, which the run's own token records (ADR 0253)")
+	assert.Equal(t, trails[0].ID, r.LastTurnTrail(), "and names its run, which the run's own token records (ADR 0256)")
 }
