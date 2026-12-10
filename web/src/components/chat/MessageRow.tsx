@@ -1,10 +1,11 @@
 import { memo, useState, type ReactNode } from "react";
 
-import type { Person } from "@nexul/client-core/person";
-import { externalAuthor, isNote } from "@nexul/client-core/chat";
+import { externalAuthor, isNote, mayOfferPages, splitHtmlPages } from "@nexul/client-core/chat";
+import { personLabel, type Person } from "@nexul/client-core/person";
 
 import { AgentQueuedLine } from "@/components/chat/AgentQueuedLine";
 import { BotMessageRow } from "@/components/chat/BotMessageRow";
+import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { ChatQuestionCard } from "@/components/chat/ChatQuestionCard";
 import { ChatSecretCard } from "@/components/chat/ChatSecretCard";
 import { MessageActions } from "@/components/chat/MessageActions";
@@ -45,12 +46,13 @@ interface MessageRowProps {
 // grouped says the previous message is yours too, so this bubble's time waits for a hover.
 interface MessageBubbleProps {
   message: ChatMessage;
+  authorName: string;
   own: boolean;
   grouped: boolean;
   actions: ReactNode;
 }
 
-const MessageBubble = ({ message, own, grouped, actions }: MessageBubbleProps) => (
+const MessageBubble = ({ message, authorName, own, grouped, actions }: MessageBubbleProps) => (
   <div
     data-slot="bubble"
     className={cn(
@@ -62,7 +64,7 @@ const MessageBubble = ({ message, own, grouped, actions }: MessageBubbleProps) =
   >
     {own && <OwnMessageMeta message={message} revealed={!grouped} />}
     {actions}
-    <MessageBody body={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />
+    <MessageBody body={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} pageAuthor={mayOfferPages(message) ? authorName : undefined} />
   </div>
 );
 
@@ -74,6 +76,14 @@ const SystemMessageRow = ({ body, trailBlock }: { body: string; trailBlock: Trai
     </div>
   </div>
 );
+
+// The reply's html-page fences run as pages between its prose, where mayOfferPages allows.
+const AgentReply = ({ message }: { message: ChatMessage }) => {
+  if (!mayOfferPages(message)) return <TrailReplyProse text={message.body} />;
+  return splitHtmlPages(message.body).map((part, i) =>
+    part.kind === "page" ? <ChatHtmlPage key={i} code={part.code} author="the Agent" /> : <TrailReplyProse key={i} text={part.text} />,
+  );
+};
 
 interface AgentMessageBodyProps {
   message: ChatMessage;
@@ -89,7 +99,7 @@ const AgentMessageBody = ({ message, trailBlock, questionAnswered }: AgentMessag
   return (
     <>
       {trailBlock && trailBlock.turns.length > 0 && <MessageTrailTurns turns={trailBlock.turns} />}
-      {question === null && secret === null && <TrailReplyProse text={message.body} />}
+      {question === null && secret === null && <AgentReply message={message} />}
       {secret !== null && <ChatSecretCard conversationId={message.conversation_id} request={secret} answered={questionAnswered} />}
       {question !== null && trailBlock && <TrailQuestionBody trail={trailBlock.trail} />}
       {question !== null && !trailBlock && (
@@ -158,6 +168,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
             {!editing && !isAgent && (
               <MessageBubble
                 message={message}
+                authorName={personLabel(author)}
                 own={align === "end"}
                 grouped={continuation}
                 actions={

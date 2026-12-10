@@ -148,7 +148,9 @@ five minutes with nobody else in it. The composer is simpler: Enter sends,
 and an emoji button opens a searchable picker. Anyone who reads a
 conversation can react to a message with an emoji, from the browser or MCP,
 and the phone app shows the reactions.
-A computer's setup transcript reads like a play run.
+A computer's setup transcript reads like a play run. A member's message or an
+agent's reply can carry an HTML page that runs sandboxed when a reader presses
+Run, opens full width, and saves into a doc (ADR 0290).
 
 ### Project access and private channels
 

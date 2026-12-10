@@ -35,6 +35,12 @@ Messages are markdown. **Enter** sends, **Shift+Enter** starts a new line. Paste
 
 Hover a message to react, or to edit or delete your own; on a touch screen, tap the message to show those buttons and its time. A deleted message leaves its place in the conversation.
 
+### HTML pages
+
+A ```` ```html-page ```` fence in a message holds an HTML page, such as a chart, a diff or a small calculator, and agents can post one the same way through `message_post`. The message shows it as an **HTML page** card: select **Run** to start it under the text. It takes the app's colours and fonts and follows light and dark, as a page in a doc does. It runs sandboxed: it can't see your session, the rest of the app or other messages, and its links open in a new tab.
+
+A page never runs by itself, because it may load from the internet and so tell those servers who opened it. In the conversation it stops at 560px and scrolls inside; **Open full width** shows it whole. The code button shows its source, and **Save to doc** opens a new doc with the page in it. Only pages in a member's message, including one posted with their token or by an automation, or in an agent's reply run: a bot's, webhook's or mailed message shows the fence as code. The card names who posted the page. A page can draw anything inside its frame, including something that looks like Nexul's sign-in, so treat it as that person's or that agent's code: Nexul never asks for a password or a code inside a page, and anything you type into one goes to whoever wrote it. A page in chat can't go full screen. The phone app shows the source for now.
+
 ### Turn a message into a ticket
 
 A bug report that arrives in chat can go straight to the board. Hover the message (or tap it on a touch screen) and select the ticket button, pick a project and a title, and select **Create ticket**. The title starts as the message's first line. The ticket's description quotes the message, names who wrote it, and links back to the conversation; a person who wrote it is mentioned, so they hear about it if they can see the ticket. The first ten files attached to the message are copied onto the ticket; any more stay links that only the conversation's readers can open. People the message mentions are not told; only its author is.
