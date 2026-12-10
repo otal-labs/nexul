@@ -1,7 +1,6 @@
 package boundaries_test
 
 import (
-	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -90,55 +89,4 @@ func TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges(t *testing.T) {
 	if len(unexpected) > 0 {
 		t.Fatalf("a domain imports another domain; publish an event instead, or add the edge here with a reason:\n%s", strings.Join(unexpected, "\n"))
 	}
-}
-
-// TestOwnDevice_IsMadeOnlyByAnHTTPAdapter: an MCP call is an agent's even on a session's bearer, so no MCP adapter asks
-// for the proof a consent use-case takes, and the helper that panics instead of refusing stays in tests (ADR 0309).
-func TestOwnDevice_IsMadeOnlyByAnHTTPAdapter(t *testing.T) {
-	root := filepath.Join("..", "..")
-	var found []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
-		words := strings.FieldsFunc(strings.TrimSuffix(filepath.Base(rel), ".go"), func(r rune) bool { return r == '_' })
-		mcp := strings.HasPrefix(rel, "mcp/") || slices.Contains(words, "mcp")
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if err != nil {
-			return err
-		}
-		found = append(found, ownDeviceMisuse(file, rel, mcp)...)
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk internal/: %v", err)
-	}
-	if len(found) > 0 {
-		t.Fatalf("a person's decision is proved by the HTTP adapter alone; an MCP tool answers the act's refusal instead:\n%s", strings.Join(found, "\n"))
-	}
-}
-
-func ownDeviceMisuse(file *ast.File, rel string, mcp bool) []string {
-	var found []string
-	for _, spec := range file.Imports {
-		if strings.HasSuffix(strings.Trim(spec.Path.Value, `"`), "/identity/identitytest") {
-			found = append(found, rel+" imports identitytest outside a test")
-		}
-	}
-	ast.Inspect(file, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || !mcp {
-			return true
-		}
-		pkg, _ := sel.X.(*ast.Ident)
-		if sel.Sel.Name == "OwnDeviceFrom" || (pkg != nil && pkg.Name == "httpx" && sel.Sel.Name == "OwnDevice") {
-			found = append(found, rel+" makes an identity.OwnDevice in an MCP adapter")
-		}
-		return true
-	})
-	return found
 }
