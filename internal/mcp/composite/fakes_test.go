@@ -1003,6 +1003,8 @@ func (d *docFolders) UnpublishFolder(_ context.Context, id string) (*docs.Folder
 	return d.setPublic(id, nil)
 }
 
+func (d *docFolders) GetMirror(context.Context, string) (*docs.Mirror, error) { return nil, nil }
+
 func (d *docFolders) setPublic(id string, p *docs.Publication) (*docs.Folder, error) {
 	for _, f := range d.items {
 		if f.ID == id {

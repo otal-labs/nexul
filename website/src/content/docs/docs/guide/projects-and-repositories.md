@@ -86,6 +86,24 @@ Findings name files and lines of code someone may not be able to read on GitHub,
 
 Agents turn it on with `project_update` and `secret_scan`, naming the `repository` as `owner/name` with `enabled` set to `true`, and dismiss with `dismiss`, a list of finding ids, and one `reason`, or bring back with `restore`. `project_get` shows each repository's scan, and `secret_findings` set to `owner/name` adds its newest 100 findings. An agent asks you first before it turns a scan on or dismisses a finding.
 
+## Docs in git
+
+A project's docs can be written as markdown files into one of its repositories, so agents read specs straight from their checkout and a team reviews them in a pull request. It's off until an Owner turns it on.
+
+In **Settings → Repositories → Docs in git**, pick the repository and a folder (`docs/nexul` by default), then turn on **Mirror docs**. Nexul pushes a branch named `nexul/docs`: one commit on top of the repository's default branch that replaces that folder with the docs. Open a pull request from it to bring them into the default branch; Nexul never writes the default branch itself.
+
+- **One file per doc**, named from its title and the end of its id, with front matter holding `nexul_doc_id`, `title` and `version`. Images and attachments stay links to Nexul, which need a sign-in.
+- **Kept current.** Saving a doc, moving it or changing who can read it pushes again; a change that leaves the files as they were pushes nothing. **Push now** pushes even when nothing changed.
+- **Read-only in git.** Edits made to these files in git are replaced by the next push. Edit the doc in Nexul.
+- **Only docs everyone may read.** A doc goes out only when every member who reads docs in the project can open it. A doc in a folder someone is denied, a trashed or archived doc, and an agent's proposed edit stay out.
+- **Who.** Setting it up, **Push now** and **Remove** take the **Publish** permission (`docs:publish`), which only an Owner holds until a role is given it, and must be done in the web app signed in as yourself. Agents see where docs go and the last push in `project_get` under `docs_mirror`, but can't change it.
+
+Everyone who can read the repository reads these docs, and the public does if it is public. A doc that later stops qualifying (moved, restricted, trashed) leaves the branch on the next push, but stays in any merged pull request, clone or old commit on the git host.
+
+The folder can't be the repository root or start with a dot (such as `.github`), and Nexul refuses a repository whose default branch is `nexul/docs`, or whose `nexul/docs` branch someone else made: delete or rename it first.
+
+The card shows the last push or why it failed; a failed push is tried again when a doc changes or on **Push now**. On GitHub, the App needs **Contents: Read and write**: turning the mirror on checks it, and asks you to give the App that permission and approve it on the installation if it can't push. The GitHub path hasn't been tried against a real repository yet. **Remove** stops the mirror and leaves the files already pushed in the repository.
+
 ## Remove a project
 
 **Remove project**, in the project's **Settings → Danger zone**, deletes it for good and takes `projects:delete`. Only an empty project can be removed: while it still holds tickets, repositories, services or docs, archived docs included, the button stays off and **Still holds** under it counts each. Move its tickets to another project or delete them, detach its repositories, delete its services and docs, and the button turns on. Agents use `project_delete`, and `project_get` shows the same counts under `delete_impact`.

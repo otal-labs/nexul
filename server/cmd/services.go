@@ -428,6 +428,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetCatalog(store.Stacks)
 	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers}, codeOwnersReader{git: gitRouter})
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
+	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter)})
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)
 	emailSvc.SetDesk(mailDesk{desk: issueDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes}, files: attachmentsSvc, chat: chatSvc, projects: store.Projects})
 	crashIntakeSvc := crashintake.NewService(
