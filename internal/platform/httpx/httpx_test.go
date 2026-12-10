@@ -30,6 +30,7 @@ func TestWriteError_MapsSentinelsToC2(t *testing.T) {
 		{"invalid", apperrs.ErrInvalid, http.StatusBadRequest, "INVALID"},
 		{"retryable", apperrs.Retryable(errors.New("boom")), http.StatusServiceUnavailable, "RETRYABLE"},
 		{"fatal", apperrs.Fatal(errors.New("boom")), http.StatusUnprocessableEntity, "FATAL"},
+		{"too large", ErrTooLarge, http.StatusRequestEntityTooLarge, "TOO_LARGE"},
 		{"rate limited", fmt.Errorf("%w: slow down", apperrs.ErrRateLimited), http.StatusTooManyRequests, "RATE_LIMITED"},
 		{"unknown", errors.New("boom"), http.StatusInternalServerError, "INTERNAL"},
 	}

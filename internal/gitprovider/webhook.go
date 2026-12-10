@@ -3,6 +3,7 @@ package gitprovider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -56,6 +57,12 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxWebhookBody)
 	payload, err := githubapi.ValidatePayload(r, h.secret)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		logger.Warn("webhook delivery is larger than the host sends", "limit", maxWebhookBody)
+		http.Error(w, "webhook delivery too large", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil {
 		logger.Warn("webhook signature validation failed", "error", err)
 		http.Error(w, "invalid webhook signature", http.StatusBadRequest)

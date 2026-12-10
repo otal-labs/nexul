@@ -68,13 +68,16 @@ const MaxJSONBody = 32 << 20
 // StrangerBody is the most a route with no session reads of a JSON body: its codes and tokens are a few hundred bytes.
 const StrangerBody = 64 << 10
 
-// DecodeJSON reads a JSON request body of at most MaxJSONBody, or the smaller cap its route set, rejecting malformed
-// and larger bodies as ErrInvalid (HTTP 400).
+// ErrTooLarge is a body past its route's cap, which WriteError answers 413.
+var ErrTooLarge = errors.New("the request body is too large")
+
+// DecodeJSON reads a JSON request body of at most MaxJSONBody, or the smaller cap its route set, rejecting a malformed
+// body as ErrInvalid (HTTP 400) and a larger one as ErrTooLarge (HTTP 413).
 func DecodeJSON(r *http.Request, v any) error {
 	err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, MaxJSONBody)).Decode(v)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		return fmt.Errorf("%w: the request body is too large", apperrs.ErrInvalid)
+		return ErrTooLarge
 	}
 	if err != nil {
 		return fmt.Errorf("%w: invalid json body", apperrs.ErrInvalid)
@@ -122,6 +125,8 @@ func mapSentinel(err error) (status int, code, message string) {
 		return http.StatusTooManyRequests, "RATE_LIMITED", withoutSentinel(err, apperrs.ErrRateLimited)
 	case errors.Is(err, apperrs.ErrRetryable):
 		return http.StatusServiceUnavailable, "RETRYABLE", withoutSentinel(err, apperrs.ErrRetryable)
+	case errors.Is(err, ErrTooLarge):
+		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
 	case errors.Is(err, apperrs.ErrFatal):
 		return http.StatusUnprocessableEntity, "FATAL", withoutSentinel(err, apperrs.ErrFatal)
 	default:
