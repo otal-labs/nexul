@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 
@@ -352,8 +353,18 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	if in.Title == nil && in.WhenToUse == nil && in.Body == nil && in.AlwaysIncluded == nil && in.Footer == nil {
 		return m, nil
 	}
-	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, m.Title), deref(in.WhenToUse, m.WhenToUse), deref(in.Body, m.Body),
-		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
+	return patchMemory(ctx, s, in)
+}
+
+// patchMemory saves the fields in names; those left out keep the working copy's values, never the published copy
+// the caller was shown, or a patch would drop a draft that waits.
+func patchMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, error) {
+	base, err := s.getChecked(ctx, in.ID, permissions.MemoriesWrite)
+	if err != nil {
+		return nil, err
+	}
+	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, base.Title), deref(in.WhenToUse, base.WhenToUse), deref(in.Body, base.Body),
+		deref(in.AlwaysIncluded, base.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
 }
 
 // authorOnly lets an agent read an unpublished draft only when the caller wrote it: no one reviewed that text.

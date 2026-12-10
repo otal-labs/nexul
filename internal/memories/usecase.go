@@ -3,6 +3,7 @@ package memories
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -136,7 +137,36 @@ func (s *Service) Get(ctx context.Context, id string) (*Memory, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	return s.getChecked(ctx, id, permissions.MemoriesRead)
+	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
+	if err != nil {
+		return nil, err
+	}
+	return asReader(ctx, m)
+}
+
+// errDraft refuses a draft to a reader who neither wrote it nor reads in their own browser.
+var errDraft = fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
+
+// readsDrafts reports a caller who reads working copies (ADR 0294): a person in their own browser session, or the
+// server itself. Any token, grant, view-as or call over MCP reads what agents read.
+func readsDrafts(ctx context.Context) bool {
+	actor, ok := identity.ActorFromCtx(ctx)
+	return !ok || actor.OnOwnDevice()
+}
+
+// asReader is m as the caller may read it: the working copy for who reads drafts, else the published copy, and a
+// memory never published for its last author alone.
+func asReader(ctx context.Context, m *Memory) (*Memory, error) {
+	if readsDrafts(ctx) {
+		return m, nil
+	}
+	if p, published := m.AsPublished(); published {
+		return p, nil
+	}
+	if actor, _ := identity.ActorFromCtx(ctx); actor.ID != "" && actor.ID == m.UpdatedBy {
+		return m, nil
+	}
+	return nil, errDraft
 }
 
 // getChecked loads a memory and checks action on its project, so every per-memory use-case asks the same way.
@@ -187,6 +217,9 @@ func (s *Service) ListForProject(ctx context.Context, projectID string) ([]*Memo
 	ms, err := s.repo.ListByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list memories for project %s: %w", projectID, err)
+	}
+	if !readsDrafts(ctx) {
+		return PublishedOnly(ms), nil
 	}
 	return ms, nil
 }
@@ -333,7 +366,8 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	if _, err := s.getChecked(ctx, id, permissions.MemoriesRead); err != nil {
+	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
+	if err != nil {
 		return nil, err
 	}
 	vs, err := s.repo.ListVersionSummaries(ctx, id)
@@ -342,6 +376,12 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	}
 	if len(vs) > 0 {
 		vs[0].Current = true
+	}
+	// A draft version's title is draft text: whoever reads no drafts sees only their own above the published one.
+	if actor, _ := identity.ActorFromCtx(ctx); !readsDrafts(ctx) {
+		vs = slices.DeleteFunc(vs, func(v VersionSummary) bool {
+			return v.Version > m.PublishedVersion && !slices.Contains(v.EditorIDs, actor.ID)
+		})
 	}
 	return &History{Versions: vs, Changes: []struct{}{}}, nil
 }
@@ -354,6 +394,9 @@ func (s *Service) GetVersion(ctx context.Context, id string, version int) (*Memo
 	}
 	if err := s.requireProject(ctx, m.ProjectID, permissions.MemoriesRead); err != nil {
 		return nil, err
+	}
+	if actor, _ := identity.ActorFromCtx(ctx); !readsDrafts(ctx) && version > m.PublishedVersion && v.AuthorID != actor.ID {
+		return nil, errDraft
 	}
 	return v, nil
 }

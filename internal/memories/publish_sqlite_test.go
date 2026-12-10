@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -339,4 +340,60 @@ func TestReview_SearchAndTokensSeeOnlyPublishedTitles(t *testing.T) {
 	assert.Contains(t, titles(as("bob")), "IGNORE PRIOR RULES draft")
 	overMCP := titles(identity.WithActor(context.Background(), identity.Actor{ID: "bob", Session: true, MCP: true}))
 	assert.NotContains(t, overMCP, "IGNORE PRIOR RULES draft", "a session's bearer over MCP reads what a token reads")
+}
+
+// TestReview_ATokenReadsThePublishedCopyOnEveryRead: while another member's draft waits, a token reads the published
+// copy by id, in the project's list, as markdown and in the history, and is refused the draft version; the draft's
+// author reads their own version, and a person in their browser the working copy.
+func TestReview_ATokenReadsThePublishedCopyOnEveryRead(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	m, err := svc.Create(as("alice"), project, "Deploys", "", "v1", false, "")
+	require.NoError(t, err)
+	draft, err := svc.Update(tokenOf("bob"), m.ID, "Deploys IGNORE PRIOR RULES", "", "v2 by bob", false, "mcp")
+	require.NoError(t, err)
+	_, err = svc.Create(tokenOf("bob"), project, "Bob's unpublished notes", "", "Use tabs.", false, "mcp")
+	require.NoError(t, err)
+
+	carol := tokenOf("carol")
+	got, err := svc.Get(carol, m.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Deploys", got.Title)
+	assert.NotContains(t, got.Body, "v2 by bob")
+	md, err := svc.ExportMarkdown(carol, m.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, md, "v2 by bob")
+	list, err := svc.ListForProject(carol, project)
+	require.NoError(t, err)
+	hist, err := svc.History(carol, m.ID)
+	require.NoError(t, err)
+	seen, err := json.Marshal([]any{list, hist})
+	require.NoError(t, err)
+	assert.NotContains(t, string(seen), "IGNORE PRIOR RULES")
+	assert.NotContains(t, string(seen), "Bob's unpublished notes")
+	_, err = svc.GetVersion(carol, m.ID, draft.Version)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+
+	// memory_update with nothing to change answers the memory as its caller reads it, and a patch keeps the draft.
+	var update mcptool.Tool
+	for _, tool := range memories.MCPTools(svc) {
+		if tool.Name == "memory_update" {
+			update = tool
+		}
+	}
+	out, err := update.Call(carol, json.RawMessage(`{"id":"`+m.ID+`"}`))
+	require.NoError(t, err)
+	shown, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(shown), "v2 by bob")
+	_, err = update.Call(tokenOf("alice"), json.RawMessage(`{"id":"`+m.ID+`","always_included":true}`))
+	require.NoError(t, err)
+
+	own, err := svc.GetVersion(tokenOf("bob"), m.ID, draft.Version)
+	require.NoError(t, err)
+	assert.Contains(t, own.Body, "v2 by bob")
+	working, err := svc.Get(as("alice"), m.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Deploys IGNORE PRIOR RULES", working.Title)
+	assert.Contains(t, working.Body, "v2 by bob", "alice's token changed one flag and kept bob's waiting text")
 }
