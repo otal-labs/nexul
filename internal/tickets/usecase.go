@@ -423,7 +423,7 @@ func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) err
 		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkFoundIn, TargetID: opt.OriginID, CreatedAt: t.CreatedAt})
 	}
 	if opt.ParentID != "" {
-		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkParent, TargetID: opt.ParentID, CreatedAt: t.CreatedAt})
+		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkParent, TargetID: opt.ParentID, CreatedAt: t.CreatedAt, MaxChildren: RunChildCap(ctx)})
 	}
 	if len(links) == 0 {
 		return s.repo.Create(ctx, t, evts...)

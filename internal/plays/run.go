@@ -412,7 +412,7 @@ type target struct {
 	stack    []string
 	// wake is what a pull request moment hands its run: the failing checks or the review's text.
 	wake string
-	// ticketTitle and ticketBody are a ticket's text, which only a triage or test plan run is handed.
+	// ticketTitle and ticketBody are a ticket's text, which only a triage, test plan or split run is handed.
 	ticketTitle, ticketBody string
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.
 	memoryIDs    []string

@@ -9,8 +9,14 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
+
+// MaxRunChildren is the most sub-tickets a run held to a narrowed toolset may leave under one ticket, so one planning run
+// cannot fan a goal out into a board's worth of work (ADR 0274).
+const MaxRunChildren = 20
 
 // SetParent makes a ticket a sub-ticket of parentID, replacing any parent it had. Both sit in one project and the tree is
 // one level deep, so a parent is never a sub-ticket and a sub-ticket never a parent, which also rules out a cycle.
@@ -44,7 +50,7 @@ func (s *Service) SetParent(ctx context.Context, id, parentID string) (*LinkSet,
 	if hasChildren(to) {
 		return nil, fmt.Errorf("%w: %q has sub-tickets of its own, and sub-tickets go one level deep; detach them first", apperrs.ErrConflict, t.Title)
 	}
-	link := TicketLink{TicketID: id, Kind: LinkParent, TargetID: parentID, CreatedAt: s.now().UTC()}
+	link := TicketLink{TicketID: id, Kind: LinkParent, TargetID: parentID, CreatedAt: s.now().UTC(), MaxChildren: RunChildCap(ctx)}
 	var evts []eventbus.OutboxEvent
 	if current != "" {
 		evts = append(evts, linkEvent(TopicLinkDeleted, TicketLink{TicketID: id, Kind: LinkParent, TargetID: current, CreatedAt: link.CreatedAt}))
@@ -95,6 +101,16 @@ func (s *Service) canParent(ctx context.Context, projectID string, parent *Ticke
 		return fmt.Errorf("%w: %q is itself a sub-ticket, and sub-tickets go one level deep", apperrs.ErrConflict, parent.Title)
 	}
 	return nil
+}
+
+// RunChildCap is how many sub-tickets one ticket may hold when ctx's caller adds one: MaxRunChildren for a run held to a
+// narrowed toolset, none (0) for anyone else.
+func RunChildCap(ctx context.Context) int {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if mcptool.Toolset(actor.Toolset).Narrowed() {
+		return MaxRunChildren
+	}
+	return 0
 }
 
 // checkNewChild holds a ticket filed with a parent to the same rules SetParent applies; a new ticket has no children.

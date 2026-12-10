@@ -595,6 +595,9 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				return nil, err
 			}
 			if len(in.Tickets) > 0 {
+				if err := checkRunCap(ctx, t, in); err != nil {
+					return nil, err
+				}
 				return createMany(ctx, t, w, in, originID)
 			}
 			created, err := createOne(ctx, t, in, originID, newTicketIn{Title: in.Title, Body: in.Body})
@@ -658,6 +661,24 @@ func (in ticketCreateIn) checkBatch() error {
 		if strings.TrimSpace(one.Title) == "" {
 			return fmt.Errorf("%w: tickets[%d] has no title; nothing was created", apperrs.ErrInvalid, i)
 		}
+	}
+	return nil
+}
+
+// checkRunCap refuses a narrowed run's whole batch of sub-tickets up front when it would pass the cap, rather than
+// filing part of it; the write still enforces the cap for calls sent in parallel.
+func checkRunCap(ctx context.Context, t *tickets.Service, in ticketCreateIn) error {
+	limit := tickets.RunChildCap(ctx)
+	if limit == 0 || in.ParentID == "" {
+		return nil
+	}
+	links, err := t.Links(ctx, in.ParentID)
+	if err != nil {
+		return err
+	}
+	if held := len(links.Children); held+len(in.Tickets) > limit {
+		return fmt.Errorf("%w: the parent has %d sub-tickets and a play run held to a narrowed toolset may leave at most %d under one ticket, so send at most %d; nothing was created",
+			apperrs.ErrConflict, held, limit, max(limit-held, 0))
 	}
 	return nil
 }

@@ -246,6 +246,8 @@ type TicketLink struct {
 	Kind      LinkKind  `json:"kind" enum:"found_in,blocked_by,parent"`
 	TargetID  string    `json:"target_id"`
 	CreatedAt time.Time `json:"created_at"`
+	// MaxChildren, when above zero, refuses a parent link whose parent already holds that many sub-tickets (ADR 0274).
+	MaxChildren int `json:"-"`
 }
 
 // TicketFilter narrows a ticket list; empty fields narrow nothing, and the filters combine.
