@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
@@ -102,11 +103,12 @@ func (s *Service) record(ctx context.Context, resolve ActorResolver, action stri
 	}
 	note := auditnote.Read(ctx)
 	entry := AuditEntry{
-		ID:         ids.New(),
-		ActorType:  actor.Type,
-		ActorID:    actor.ID,
-		TokenID:    actor.TokenID,
-		Action:     action,
+		ID:        ids.New(),
+		ActorType: actor.Type,
+		ActorID:   actor.ID,
+		TokenID:   actor.TokenID,
+		// A request path can carry bytes that are not UTF-8, which the proof export's JSON could not carry unchanged.
+		Action:     strings.ToValidUTF8(action, "\uFFFD"),
 		CreatedAt:  s.cfg.Now().UTC(),
 		ComputerID: note.ComputerID, ComputerOwnerID: note.OwnerID, JobID: note.JobID,
 		Via: actor.Via, ViaComputerID: actor.ViaComputerID, ViaTrailID: actor.ViaTrailID,

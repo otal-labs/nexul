@@ -30,6 +30,13 @@ func dueAuditIDs(t *testing.T, s *Store, now time.Time) []string {
 	return ids
 }
 
+func chainHash(t *testing.T, s *Store, id string) string {
+	t.Helper()
+	var h string
+	require.NoError(t, s.db.QueryRow(`SELECT chain_hash FROM audit_log WHERE id = ?`, id).Scan(&h))
+	return h
+}
+
 func TestAuditRepo_Append_QueuesTheRowInItsOwnWriteOnlyWhileStreaming(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -51,7 +58,8 @@ func TestAuditRepo_Append_QueuesTheRowInItsOwnWriteOnlyWhileStreaming(t *testing
 	assert.Empty(t, dueAuditIDs(t, s, at.Add(-time.Second)), "nothing is due before it was written")
 	due, err := s.AuditStream.Due(ctx, 1, at.Add(time.Minute))
 	require.NoError(t, err)
-	assert.Equal(t, []auditlog.Pending{{ID: "a", ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at}}, due)
+	assert.Equal(t, []auditlog.Pending{{ID: "a", ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at,
+		ChainSeq: 4, ChainHash: chainHash(t, s, "a")}}, due, "the stream carries the row's place and hash on the chain")
 }
 
 func TestAuditStreamRepo_MarksCountsAndRetries(t *testing.T) {
@@ -85,7 +93,8 @@ func TestAuditStreamRepo_MarksCountsAndRetries(t *testing.T) {
 	due, err := s.AuditStream.Due(ctx, 50, at.Add(2*time.Minute))
 	require.NoError(t, err)
 	require.Len(t, due, 1)
-	assert.Equal(t, auditlog.Pending{ID: "dead", ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at}, due[0],
+	assert.Equal(t, auditlog.Pending{ID: "dead", ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at,
+		ChainSeq: 3, ChainHash: chainHash(t, s, "dead")}, due[0],
 		"a retried row starts its attempts again")
 }
 

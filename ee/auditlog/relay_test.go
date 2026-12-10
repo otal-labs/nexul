@@ -71,7 +71,7 @@ func streamingTo(t *testing.T, url string) harness {
 }
 
 func row(id string, at time.Time) Pending {
-	return Pending{ID: id, ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at, Via: "run", ViaComputerID: "c-1", ViaTrailID: "trail-1"}
+	return Pending{ID: id, ActorType: "user", ActorID: "u-alice", Action: "PATCH /api/tickets/t1", CreatedAt: at, Via: "run", ViaComputerID: "c-1", ViaTrailID: "trail-1", ChainSeq: 7, ChainHash: "ab12"}
 }
 
 func quietRelay(h harness) *Relay { return h.svc.NewRelay(nil, slog.New(slog.DiscardHandler)) }
@@ -156,11 +156,12 @@ func TestRelay_SendsSignedRowsOldestFirst_AndARestartedRelaySendsWhatWasQueued(t
 	assert.Equal(t, delivery{
 		DeliveryID: got[0].DeliveryID, ID: "a-1", CreatedAt: now.Add(-2 * time.Minute), ActorType: "user", ActorID: "u-alice",
 		Action: "PATCH /api/tickets/t1", InstanceURL: "https://nexul.example.com", Via: "run", ViaComputerID: "c-1", ViaTrailID: "trail-1",
+		ChainSeq: 7, ChainHash: "ab12",
 	}, got[0])
 	var keys map[string]any
 	require.NoError(t, json.Unmarshal(rc.bodies[0], &keys))
 	assert.ElementsMatch(t, []string{"delivery_id", "id", "created_at", "actor_type", "actor_id", "token_id", "action", "instance_url",
-		"via", "via_computer_id", "via_trail_id"}, slices.Collect(maps.Keys(keys)), "receivers parse the body: a field is only ever added")
+		"via", "via_computer_id", "via_trail_id", "chain_seq", "chain_hash"}, slices.Collect(maps.Keys(keys)), "receivers parse the body: a field is only ever added")
 	for i, body := range rc.bodies {
 		assert.True(t, webhooksig.Verify("s3cret", body, rc.sigs[i]), "the signature verifies against the body")
 	}

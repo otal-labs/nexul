@@ -302,6 +302,8 @@ func (f *fakeAuditStore) List(ctx context.Context, limit int) ([]AuditEntry, err
 	return out, nil
 }
 
+func (f *fakeAuditStore) ReadAuditChain(context.Context, func(ChainSnapshot) error) error { return nil }
+
 func (f *fakeAuditStore) DeleteBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()

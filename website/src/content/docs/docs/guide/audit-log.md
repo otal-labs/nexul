@@ -1,6 +1,6 @@
 ---
 title: Audit log
-description: What the audit log records, how to keep it up to three years, and how to stream each change, signed, to your own log store.
+description: What the audit log records, how to check nobody changed it, how to keep it up to three years, and how to stream each change, signed, to your own log store.
 sidebar:
   order: 4
 ---
@@ -35,6 +35,46 @@ Rows written before Nexul recorded `via` have none, which means not recorded.
 
 Not recorded: reads (opening a page, listing tickets, a `_get` tool), and what people do on their own computers, which is [computer activity](/docs/guide/paired-computers/) and has its own permission.
 
+## Check nobody changed it
+
+Each row written since this version is a link in a hash chain: its hash covers its own fields and the hash of the row before it. Editing or deleting a row breaks every link after it, and the check names the first row that no longer follows.
+
+In **Settings → Instance → Audit hash chain**:
+
+- **Check chain** walks the chain and shows **Intact** with the number of rows, or **Broken at #N** with the row and what went wrong: it or the row before it was *changed*, or rows before it are *missing*. Under **Intact** it shows the head, the last row's place and hash as `seq:hash`.
+- **Export proof** downloads `audit-proof.zip`: every chained row in `audit-chain.jsonl` and `verify.py`, which checks them on any computer with Python 3 and nothing else installed:
+
+  ```sh
+  python3 verify.py audit-chain.jsonl
+  ```
+
+  It prints `OK` with the head, or `BROKEN` with the first row that does not match, and exits 1.
+
+Both need **Read audit log**. Over HTTP, `GET /api/audit/verify` checks up to 1,000 rows a call; pass its `next` as `?after=` to go on. `GET /api/audit/proof` returns the zip.
+
+Rows written before this version are not chained. The check counts them, and the chain starts after them.
+
+### Checkpoint it outside Nexul
+
+The chain lives in the same database as the rows. It catches a change someone makes to a row without recomputing every hash after it. It does not stop someone who can write the whole database file: they can recompute the chain from their change on, or delete the newest rows. It is tamper-evident, not tamper-proof.
+
+What catches that is a copy kept outside the instance:
+
+1. Click **Check chain** and copy the head (`seq:hash`) somewhere the instance cannot write: a ticket in another system, a signed email, a note in your password manager. Do it on a schedule, for example monthly.
+2. Later, export the proof and check the copied head is still on the chain:
+
+   ```sh
+   python3 verify.py audit-chain.jsonl --expect 1234:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+   ```
+
+   It fails if that row's hash changed, or if the chain now ends before it.
+
+With the stream on (below), each delivered row carries `chain_seq` and `chain_hash`, so your log store keeps every hash outside Nexul as it is written.
+
+### Old rows and the chain
+
+Deleting rows past the days kept does not break the chain. Nexul deletes from the chain's start, in order, and keeps the last deleted row's place and hash as a checkpoint; the chain is checked from there, and the check says so. The checkpoint is in the same database, so an Owner's pruning and someone with full write access moving the checkpoint look alike. A head you copied before it was pruned reads as pruned, not as changed.
+
 ## Keep it longer
 
 In **Settings → Instance → Audit log**, set **Days kept** to any whole number from 45 to 1,095 and click **Save**. Each day the rows older than that are deleted. The published events and deploy logs Nexul keeps for itself stay at 45 days.
@@ -68,11 +108,13 @@ One `POST` per row, with `Content-Type: application/json`:
   "instance_url": "https://nexul.example.com",
   "via": "run",
   "via_computer_id": "01a214cb-2c11-7a40-9e1f-0b8d3a6c5e77",
-  "via_trail_id": "01a214cc-07b9-7d22-b3e4-6a1f2c9d8e01"
+  "via_trail_id": "01a214cc-07b9-7d22-b3e4-6a1f2c9d8e01",
+  "chain_seq": 1234,
+  "chain_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 }
 ```
 
-`via`, `via_computer_id` and `via_trail_id` are empty when not recorded. Fields are only ever added to this body, never renamed or removed, so ignore any you do not know.
+`via`, `via_computer_id` and `via_trail_id` are empty when not recorded. `chain_seq` and `chain_hash` are the row's place and hash on the [chain](#check-nobody-changed-it), 0 and empty for a row from before it. Fields are only ever added to this body, never renamed or removed, so ignore any you do not know.
 
 `X-Nexul-Signature` carries `sha256=` and the hex HMAC-SHA256 of the raw body under the signing secret, the same header [integrations](/docs/guide/api-and-tokens/) receive. Check it before you trust the body:
 
@@ -96,4 +138,4 @@ Rows wait in a queue as long as the log keeps them. A receiver that is down for 
 
 ## From an agent
 
-`instance_get` returns the audit log settings with the rest of the instance's state: the days kept, the destination, whether the stream is on, and the waiting and failed counts. It never returns the secret. `instance_update` with an `audit` object sets `retention_days`, `stream_url`, `stream_secret` and `stream_enabled`. `retry_failed` sends the failed rows again, and `remove` deletes the settings. Reading the log itself is `GET /api/audit`.
+`instance_get` returns the audit log settings with the rest of the instance's state: the days kept, the destination, whether the stream is on, and the waiting and failed counts. It never returns the secret. `instance_update` with an `audit` object sets `retention_days`, `stream_url`, `stream_secret` and `stream_enabled`. `retry_failed` sends the failed rows again, and `remove` deletes the settings. Reading the log itself is `GET /api/audit`, and checking it `GET /api/audit/verify` and `GET /api/audit/proof`.

@@ -1,11 +1,14 @@
 package integrations
 
 import (
+	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Handler adapts integrations use-cases to the HTTP/JSON gateway (ADR 0019); token auth lives in RequireIntegration.
@@ -52,6 +55,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/events/catalog", h.catalog)
 	mux.HandleFunc("GET /api/audit", h.audit)
 	mux.HandleFunc("GET /api/audit/computer-activity", h.computerActivity)
+	mux.HandleFunc("GET /api/audit/verify", h.verifyAudit)
+	mux.HandleFunc("GET /api/audit/proof", h.auditProof)
 	return mux
 }
 
@@ -159,6 +164,44 @@ func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"audit": entries})
+}
+
+func (h *Handler) verifyAudit(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	rep, err := h.svc.VerifyAuditChain(r.Context(), ActorID(r), max(after, 0))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, rep)
+}
+
+func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request) {
+	write, err := h.svc.ExportAuditProof(r.Context(), ActorID(r))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="audit-proof.zip"`)
+	if err := write(idleDeadline{w: w, rc: http.NewResponseController(w)}); err != nil {
+		logging.FromCtx(r.Context()).Error("audit proof export failed", "err", err)
+	}
+}
+
+// exportIdle bounds how long a stalled download keeps the export's read snapshot open, which stops the WAL checkpoint.
+const exportIdle = 30 * time.Second
+
+// idleDeadline moves the response's write deadline on with each write, so a slow download finishes and a stalled one ends.
+type idleDeadline struct {
+	w  io.Writer
+	rc *http.ResponseController
+}
+
+func (d idleDeadline) Write(p []byte) (int, error) {
+	// A writer with no connection, as in tests, cannot take a deadline and needs none.
+	_ = d.rc.SetWriteDeadline(time.Now().Add(exportIdle))
+	return d.w.Write(p)
 }
 
 func (h *Handler) computerActivity(w http.ResponseWriter, r *http.Request) {

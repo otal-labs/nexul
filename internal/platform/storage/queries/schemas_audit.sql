@@ -5,8 +5,35 @@ INSERT OR IGNORE INTO event_schemas (topic, version, schema, created_at) VALUES 
 SELECT * FROM event_schemas ORDER BY topic, version DESC;
 
 -- name: AppendAudit :exec
-INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id,
+    chain_seq, chain_hash, chain_version)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: AuditChainHead :many
+-- The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0277).
+SELECT seq, hash FROM (
+    SELECT chain_seq AS seq, chain_hash AS hash FROM audit_log WHERE chain_seq IS NOT NULL ORDER BY chain_seq DESC LIMIT 1
+) UNION ALL SELECT seq, hash FROM audit_chain_checkpoint
+ORDER BY seq DESC LIMIT 1;
+
+-- name: AuditChainPage :many
+SELECT * FROM audit_log WHERE chain_seq >= sqlc.arg(from_seq) ORDER BY chain_seq LIMIT sqlc.arg(max_rows);
+
+-- name: AuditChainCheckpoint :many
+SELECT seq, hash, created_at FROM audit_chain_checkpoint WHERE id = 1;
+
+-- name: CountUnchainedAudit :one
+SELECT COUNT(*) FROM audit_log WHERE chain_seq IS NULL AND computer_id = '';
+
+-- name: AuditChainPrefix :many
+SELECT chain_seq, chain_hash, created_at FROM audit_log WHERE chain_seq IS NOT NULL ORDER BY chain_seq LIMIT ?;
+
+-- name: DeleteAuditChainThrough :execrows
+DELETE FROM audit_log WHERE chain_seq IS NOT NULL AND chain_seq <= ?;
+
+-- name: SaveAuditChainCheckpoint :exec
+INSERT INTO audit_chain_checkpoint (id, seq, hash, created_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET seq = excluded.seq, hash = excluded.hash, created_at = excluded.created_at;
 
 -- name: ListAudit :many
 -- An action on a person's computer is computer activity, never in the audit log itself.
@@ -30,4 +57,5 @@ WHERE a.computer_id != ''
 ORDER BY a.created_at DESC, a.id DESC LIMIT ?;
 
 -- name: DeleteAuditBefore :execrows
-DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.created_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
+-- Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0277).
+DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.chain_seq IS NULL AND a.created_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));

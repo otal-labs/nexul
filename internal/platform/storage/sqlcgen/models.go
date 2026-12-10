@@ -27,6 +27,13 @@ type Attachment struct {
 	CreatedAt      int64
 }
 
+type AuditChainCheckpoint struct {
+	ID        int64
+	Seq       int64
+	Hash      string
+	CreatedAt int64
+}
+
 type AuditLog struct {
 	ID              string
 	ActorType       string
@@ -40,6 +47,9 @@ type AuditLog struct {
 	Via             sql.NullString
 	ViaComputerID   sql.NullString
 	ViaTrailID      sql.NullString
+	ChainSeq        sql.NullInt64
+	ChainHash       sql.NullString
+	ChainVersion    sql.NullInt64
 }
 
 type AuditSetting struct {

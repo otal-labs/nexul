@@ -52,8 +52,22 @@ type AuditStore interface {
 	List(ctx context.Context, limit int) ([]AuditEntry, error)
 	// ListComputerActivity returns the newest limit actions on people's computers.
 	ListComputerActivity(ctx context.Context, limit int) ([]ComputerActivity, error)
-	// DeleteBefore deletes at most limit rows created before before, returning how many it deleted.
+	// DeleteBefore deletes at most limit rows created before before, returning how many it deleted; the chain loses
+	// only its oldest rows, the last of them kept as its checkpoint.
 	DeleteBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	// ReadAuditChain calls read with the chain as one read transaction sees it, so a purge committing meanwhile can
+	// never show as a gap.
+	ReadAuditChain(ctx context.Context, read func(ChainSnapshot) error) error
+}
+
+// ChainSnapshot reads the audit chain inside one read transaction.
+type ChainSnapshot interface {
+	// Checkpoint is the last row the purge took off the chain, or nil.
+	Checkpoint() (*ChainLink, error)
+	// Page returns up to limit chained rows from fromSeq on, in chain order.
+	Page(fromSeq int64, limit int) ([]ChainRow, error)
+	// Unchained counts the audit rows written before the chain began.
+	Unchained() (int64, error)
 }
 
 // EventRetentionStore deletes what the event pipeline no longer needs; each call removes at most limit rows.
