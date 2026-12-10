@@ -1,4 +1,5 @@
 import { Trash2Icon } from "lucide-react";
+import { useRef } from "react";
 
 import { DocTrashDialog } from "@/components/doc/DocTrashDialog";
 import { Button } from "@/components/ui/button";
@@ -18,18 +19,19 @@ export const DocTrashLink = ({ projectId }: DocTrashLinkProps) => {
   const openId = useDocTrashStore((s) => s.projectId);
   const open = useDocTrashStore((s) => s.open);
   const close = useDocTrashStore((s) => s.close);
+  const link = useRef<HTMLButtonElement>(null);
   return (
     <>
       {action.state === "live" && (
         <div className="shrink-0 border-t border-border px-2 py-1.5">
-          <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-muted-foreground" onClick={() => open(projectId)}>
+          <Button ref={link} variant="ghost" size="sm" className="w-full justify-start gap-2 text-muted-foreground" onClick={() => open(projectId)}>
             <Trash2Icon aria-hidden />
             Trash
             {data && <span className="ml-auto font-mono tabular-nums">{data.total}</span>}
           </Button>
         </div>
       )}
-      {openId === projectId && <DocTrashDialog projectId={projectId} onClose={close} />}
+      <DocTrashDialog projectId={projectId} open={openId === projectId} onClose={close} returnFocus={link} />
     </>
   );
 };
