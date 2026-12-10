@@ -78,16 +78,21 @@ func (f *Frame) Validate() error {
 		if f.RunID == "" {
 			return fmt.Errorf("%w: %s requires run_id", apperrs.ErrInvalid, f.Type)
 		}
-	case FrameRunFinished:
-		if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
-			return fmt.Errorf("%w: run_finished requires run_id and a valid outcome", apperrs.ErrInvalid)
-		}
-	case FrameStepFinished:
-		if f.RunID == "" || f.Name == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
-			return fmt.Errorf("%w: step_finished requires run_id, name and a valid outcome", apperrs.ErrInvalid)
-		}
+	case FrameRunFinished, FrameStepFinished:
+		return f.validateReport()
 	default:
 		return fmt.Errorf("%w: unknown frame type %q", apperrs.ErrInvalid, f.Type)
+	}
+	return nil
+}
+
+// validateReport checks a run or step report, which names its run and how it ended; a step also names itself.
+func (f *Frame) validateReport() error {
+	if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
+		return fmt.Errorf("%w: %s requires run_id and a valid outcome", apperrs.ErrInvalid, f.Type)
+	}
+	if f.Type == FrameStepFinished && f.Name == "" {
+		return fmt.Errorf("%w: step_finished requires a name", apperrs.ErrInvalid)
 	}
 	return nil
 }
