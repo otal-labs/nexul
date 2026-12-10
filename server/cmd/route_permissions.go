@@ -144,6 +144,7 @@ var routePermissions = map[string][]string{
 	"DELETE /api/stacks/{id}/runbooks/{doc_id}":                     {"stacks:write"},
 	"PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement":    {"stacks:write"},
 	"DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement": {"stacks:write"},
+	"POST /api/stacks/{id}/episodes/{episode_id}/retrospective":     {"stacks:read", "docs:write"},
 	"POST /api/stacks/{id}/checks":                                  {"stacks:write"},
 	"PATCH /api/stacks/{id}/checks/{check_id}":                      {"stacks:write"},
 	"DELETE /api/stacks/{id}/checks/{check_id}":                     {"stacks:write"},

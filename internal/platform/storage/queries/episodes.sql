@@ -69,3 +69,10 @@ UPDATE service_outages SET acknowledged_by = '', acknowledged_at = 0 WHERE id = 
 
 -- name: EpisodeUnacknowledgeErrorRate :execrows
 UPDATE error_rate_episodes SET acknowledged_by = '', acknowledged_at = 0 WHERE id = ? AND ended_at IS NULL AND acknowledged_at > 0;
+
+-- name: EpisodeLinkRetrospectiveOutage :execrows
+-- Only over the link the writer read (none, or a doc since trashed), so two writers never both link one.
+UPDATE service_outages SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sqlc.arg(id) AND retrospective_doc_id = sqlc.arg(was);
+
+-- name: EpisodeLinkRetrospectiveErrorRate :execrows
+UPDATE error_rate_episodes SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sqlc.arg(id) AND retrospective_doc_id = sqlc.arg(was);

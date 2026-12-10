@@ -62,6 +62,7 @@ type Service struct {
 	live        LiveSessions
 	clarify     ClarifyGate
 	runs        RunningPlays
+	retros      Retrospectives
 	publishing  Publishing
 	// searches holds a place for each public search running now; texts caches the public words it matches.
 	searches chan struct{}
@@ -233,6 +234,15 @@ func withViaMCP(ctx context.Context) context.Context {
 type RunningPlays interface {
 	RunningOn(ctx context.Context, userID, targetType, targetID string) (label, trailID string, ok bool, err error)
 }
+
+// Retrospectives writes a resolved episode's retrospective into a doc, so docs never imports deploy (ADR 0017).
+type Retrospectives interface {
+	// WriteRetrospective returns the doc and a note: that it was written before, or how many lines it left out.
+	WriteRetrospective(ctx context.Context, episodeID, folderID string) (docID, note string, err error)
+}
+
+// SetRetrospectives wires doc_create's episode_id; without it every episode is not found.
+func (s *Service) SetRetrospectives(r Retrospectives) { s.retros = r }
 
 // SetRunningPlays wires the run lookup; without it an MCP save is always credited to the person's agent.
 func (s *Service) SetRunningPlays(r RunningPlays) { s.runs = r }

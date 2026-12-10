@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -23,9 +24,7 @@ type releaseDocs struct {
 	}
 	access   runbookChecks
 	projects *storage.ProjectsRepo
-	members  interface {
-		ListMemberUserIDs(ctx context.Context, workspaceID string) ([]string, error)
-	}
+	members  memberLister
 }
 
 // CreateNotes writes a release's listed draft as a doc in the project's default folder, as the caller.
@@ -56,37 +55,72 @@ func (d releaseDocs) Exists(ctx context.Context, docID string) (bool, error) {
 	return doc.DeletedAt == nil, nil
 }
 
-// OpenToReaders asks every member of projectID's workspace who may read docID whether they may open each ticket project,
-// so it fails closed; a workspace past maxTicketReaderChecks opens nothing, as runbooks do (ADR 0230).
+// OpenToReaders answers, for each ticket project, whether every reader of docID may open its tickets (docReadersHold).
 func (d releaseDocs) OpenToReaders(ctx context.Context, docID, projectID string, ticketProjectIDs []string) (map[string]bool, error) {
-	ctx = access.WithMemo(ctx, d.access.NewMemo())
-	project, err := d.projects.Get(ctx, projectID)
+	needs := make([]deploy.ReaderNeed, len(ticketProjectIDs))
+	for i, id := range ticketProjectIDs {
+		needs[i] = deploy.ReaderNeed{ProjectID: id, Action: permissions.TicketsRead}
+	}
+	held, err := docReadersHold(ctx, d.access, d.projects, d.members, docID, projectID, needs)
+	if err != nil {
+		return nil, err
+	}
+	open := make(map[string]bool, len(needs))
+	for _, n := range needs {
+		open[n.ProjectID] = held[n]
+	}
+	return open, nil
+}
+
+// memberLister lists a workspace's members.
+type memberLister interface {
+	ListMemberUserIDs(ctx context.Context, workspaceID string) ([]string, error)
+}
+
+// docReadersHold asks every member of projectID's workspace who may read docID whether they hold each need, so a doc
+// written from records holds only what all its readers may open at the source. It fails closed: a need is held only
+// when every reader holds it, and a workspace past maxTicketReaderChecks holds none, as runbooks do (ADR 0230).
+func docReadersHold(ctx context.Context, checks runbookChecks, projects *storage.ProjectsRepo, members memberLister, docID, projectID string, needs []deploy.ReaderNeed) (map[deploy.ReaderNeed]bool, error) {
+	ctx = access.WithMemo(ctx, checks.NewMemo())
+	project, err := projects.Get(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("get project %s: %w", projectID, err)
 	}
-	userIDs, err := d.members.ListMemberUserIDs(ctx, project.WorkspaceID)
+	userIDs, err := members.ListMemberUserIDs(ctx, project.WorkspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list members of workspace %s: %w", project.WorkspaceID, err)
 	}
-	open := make(map[string]bool, len(ticketProjectIDs))
+	held := make(map[deploy.ReaderNeed]bool, len(needs))
 	if len(userIDs) > maxTicketReaderChecks {
-		return open, nil
+		return held, nil
 	}
-	for _, id := range ticketProjectIDs {
-		open[id] = true
+	for _, n := range needs {
+		held[n] = true
 	}
 	for _, userID := range userIDs {
-		if !d.access.CanDocs(ctx, userID, projectID, []string{docID}, permissions.DocsRead)[docID] {
+		if !checks.CanDocs(ctx, userID, projectID, []string{docID}, permissions.DocsRead)[docID] {
 			continue
 		}
-		for id := range open {
-			if !open[id] {
+		for n := range held {
+			if !held[n] {
 				continue
 			}
-			if open[id], err = d.access.InProject(ctx, userID, id, permissions.TicketsRead); err != nil {
-				return nil, fmt.Errorf("check who reads the tickets of project %s: %w", id, err)
+			if held[n], err = holds(ctx, checks, userID, n); err != nil {
+				return nil, err
 			}
 		}
 	}
-	return open, nil
+	return held, nil
+}
+
+// holds is one reader's answer to one need; a stack check that cannot read its rules answers no.
+func holds(ctx context.Context, checks runbookChecks, userID string, n deploy.ReaderNeed) (bool, error) {
+	if n.StackID != "" {
+		return checks.CanStack(ctx, userID, n.StackID, n.Action), nil
+	}
+	ok, err := checks.InProject(ctx, userID, n.ProjectID, n.Action)
+	if err != nil {
+		return false, fmt.Errorf("check who holds %s in project %s: %w", n.Action, n.ProjectID, err)
+	}
+	return ok, nil
 }

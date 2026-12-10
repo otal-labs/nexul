@@ -207,6 +207,7 @@ export interface EventPayloads {
   "stack.check_switched_off": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "check_id": string; "check_name": string; "hostname": string; };
   "stack.checks_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
   "stack.episode_acknowledged": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
+  "stack.episode_retrospective_written": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
   "stack.episode_unacknowledged": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
   "stack.error_rate_crossed": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
   "stack.error_rate_recovered": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
@@ -464,6 +465,7 @@ export const TOPICS: Topic[] = [
   "stack.check_switched_off",
   "stack.checks_changed",
   "stack.episode_acknowledged",
+  "stack.episode_retrospective_written",
   "stack.episode_unacknowledged",
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",
@@ -719,6 +721,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.check_switched_off": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","check_id":"fixture-check_id","check_name":"fixture-check_name","hostname":"fixture-hostname"},
   "stack.checks_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
   "stack.episode_acknowledged": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
+  "stack.episode_retrospective_written": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
   "stack.episode_unacknowledged": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
   "stack.error_rate_crossed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.error_rate_recovered": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},

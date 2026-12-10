@@ -11424,7 +11424,34 @@
       },
       "actor_id": {
         "type": "string",
-        "description": "The person who acknowledged it or withdrew the acknowledgement."
+        "description": "The person who acknowledged it, withdrew the acknowledgement or wrote its retrospective."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "stack_id",
+      "episode_id",
+      "actor_id"
+    ]
+  },
+  "stack.episode_retrospective_written": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the episode is on."
+      },
+      "episode_id": {
+        "type": "string",
+        "description": "The outage or error-rate episode; stack_get with episode reads it."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The person who acknowledged it, withdrew the acknowledgement or wrote its retrospective."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11451,7 +11478,7 @@
       },
       "actor_id": {
         "type": "string",
-        "description": "The person who acknowledged it or withdrew the acknowledgement."
+        "description": "The person who acknowledged it, withdrew the acknowledgement or wrote its retrospective."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

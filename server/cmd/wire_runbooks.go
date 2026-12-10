@@ -21,6 +21,7 @@ const maxTicketReaderChecks = 200
 type runbookChecks interface {
 	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
 	InProject(ctx context.Context, userID, projectID string, action permissions.Action) (bool, error)
+	CanStack(ctx context.Context, userID, stackID string, action permissions.Action) bool
 	NewMemo() *access.Memo
 }
 

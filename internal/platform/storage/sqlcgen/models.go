@@ -686,18 +686,19 @@ type ErrorGroup struct {
 }
 
 type ErrorRateEpisode struct {
-	ID             string
-	StackID        string
-	StartedAt      int64
-	PeakPercent    float64
-	Requests       int64
-	Errors         int64
-	LimitPercent   float64
-	WindowMinutes  int64
-	MinRequests    int64
-	EndedAt        sql.NullInt64
-	AcknowledgedBy string
-	AcknowledgedAt int64
+	ID                 string
+	StackID            string
+	StartedAt          int64
+	PeakPercent        float64
+	Requests           int64
+	Errors             int64
+	LimitPercent       float64
+	WindowMinutes      int64
+	MinRequests        int64
+	EndedAt            sql.NullInt64
+	AcknowledgedBy     string
+	AcknowledgedAt     int64
+	RetrospectiveDocID string
 }
 
 type EventSchema struct {
@@ -1687,17 +1688,18 @@ type Service struct {
 }
 
 type ServiceOutage struct {
-	ID             string
-	StackID        string
-	Service        string
-	Container      string
-	StartedAt      int64
-	ExitCode       int64
-	Oom            int64
-	RestartCount   int64
-	EndedAt        sql.NullInt64
-	AcknowledgedBy string
-	AcknowledgedAt int64
+	ID                 string
+	StackID            string
+	Service            string
+	Container          string
+	StartedAt          int64
+	ExitCode           int64
+	Oom                int64
+	RestartCount       int64
+	EndedAt            sql.NullInt64
+	AcknowledgedBy     string
+	AcknowledgedAt     int64
+	RetrospectiveDocID string
 }
 
 type ServiceStat struct {

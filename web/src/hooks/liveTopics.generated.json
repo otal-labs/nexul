@@ -159,6 +159,7 @@
   "stack.check_switched_off",
   "stack.checks_changed",
   "stack.episode_acknowledged",
+  "stack.episode_retrospective_written",
   "stack.episode_unacknowledged",
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",

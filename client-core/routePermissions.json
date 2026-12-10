@@ -322,6 +322,7 @@
   "POST /api/setup/unlock": ["none"],
   "POST /api/stacks": ["stacks:write"],
   "POST /api/stacks/{id}/checks": ["stacks:write"],
+  "POST /api/stacks/{id}/episodes/{episode_id}/retrospective": ["stacks:read","docs:write"],
   "POST /api/stacks/{id}/rollback": ["deploys:write"],
   "POST /api/statuses": ["projects:write"],
   "POST /api/statuses/reorder": ["projects:write"],

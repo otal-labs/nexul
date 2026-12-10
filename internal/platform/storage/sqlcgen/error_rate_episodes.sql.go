@@ -60,7 +60,7 @@ func (q *Queries) CreateErrorRateEpisode(ctx context.Context, arg CreateErrorRat
 }
 
 const getOpenErrorRateEpisode = `-- name: GetOpenErrorRateEpisode :one
-SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at FROM error_rate_episodes WHERE stack_id = ? AND ended_at IS NULL
+SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM error_rate_episodes WHERE stack_id = ? AND ended_at IS NULL
 `
 
 func (q *Queries) GetOpenErrorRateEpisode(ctx context.Context, stackID string) (ErrorRateEpisode, error) {
@@ -79,6 +79,7 @@ func (q *Queries) GetOpenErrorRateEpisode(ctx context.Context, stackID string) (
 		&i.EndedAt,
 		&i.AcknowledgedBy,
 		&i.AcknowledgedAt,
+		&i.RetrospectiveDocID,
 	)
 	return i, err
 }
