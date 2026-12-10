@@ -272,3 +272,22 @@ func TestPublishFolder_ADenyOnTheFolderRefusesPublish(t *testing.T) {
 	_, err = s.PublishFolder(testCtx(), "f-drafts", false)
 	require.NoError(t, err, "a folder without the deny still publishes")
 }
+
+// guidesPublished is a project whose Guides folder is published.
+type guidesPublished struct{ *siteRepo }
+
+func (guidesPublished) Publications(context.Context, string) (map[string]*Publication, error) {
+	return map[string]*Publication{"f-guides": {FolderID: "f-guides"}}, nil
+}
+
+// TestFolderPublished_OnlyAPublishedFolder answers what a retrospective asks before writing: the published folder is,
+// another folder and the default one are not.
+func TestFolderPublished_OnlyAPublishedFolder(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	s.SetPublishing(Publishing{Repo: guidesPublished{twentyOneGuides()}})
+	for folder, want := range map[string]bool{"f-guides": true, "f-drafts": false, "": false} {
+		got, err := s.FolderPublished(testCtx(), "project-1", folder)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, folder)
+	}
+}
