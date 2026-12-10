@@ -17,6 +17,7 @@ import type { Project } from "@/models/Project";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
+import type { Lane } from "@/models/TicketLane";
 import { useBoardStore } from "@/stores/boardStore";
 
 interface ProjectBoardSectionProps {
@@ -41,6 +42,7 @@ interface ProjectBoardSectionProps {
   onToggleWaitingForMeToTest: () => void;
   onTogglePlaying: () => void;
   onToggleNeedsAnswer: () => void;
+  onSelectLane: (lane: Lane) => void;
   onToggleUnblocked: () => void;
   onSearch: (search: string) => void;
   onClear: () => void;
@@ -74,6 +76,7 @@ export const ProjectBoardSection = ({
   onToggleWaitingForMeToTest,
   onTogglePlaying,
   onToggleNeedsAnswer,
+  onSelectLane,
   onToggleUnblocked,
   onSearch,
   onClear,
@@ -131,6 +134,7 @@ export const ProjectBoardSection = ({
               onToggleWaitingForMeToTest={onToggleWaitingForMeToTest}
               onTogglePlaying={onTogglePlaying}
               onToggleNeedsAnswer={onToggleNeedsAnswer}
+              onSelectLane={onSelectLane}
               onToggleUnblocked={onToggleUnblocked}
               onSearch={onSearch}
               onClear={onClear}

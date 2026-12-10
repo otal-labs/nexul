@@ -43,7 +43,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
-		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, or a pull request was linked, unlinked or closed."},
+		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -182,6 +182,6 @@ type TestedEvent struct {
 type EvidenceChangedEvent struct {
 	TicketID  string `json:"ticket_id"`
 	ProjectID string `json:"project_id"`
-	Cause     string `json:"cause" enum:"test,note,checks,link" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, or a pull request was linked, unlinked or closed."`
+	Cause     string `json:"cause" enum:"test,note,checks,link,review" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, or a linked pull request's review was approved or asked for changes."`
 	HeadSHA   string `json:"head_sha,omitempty" jsonschema:"For checks, the pull request's head commit now."`
 }

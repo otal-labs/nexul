@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { useParams } from "react-router";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { NeedsYouSection } from "@/components/lanes/NeedsYouSection";
 import { ListPaneEmpty } from "@/components/listpane/ListPaneEmpty";
 import { ListPaneHeader } from "@/components/listpane/ListPaneHeader";
 import { InboxDaySection } from "@/components/notifications/InboxDaySection";
@@ -51,6 +52,7 @@ export const NotificationsSidebar = ({
     <div className="flex h-full min-h-0 flex-col">
       <ListPaneHeader title="Inbox" count={unread} hideZeroCount controls={controls} />
       <nav ref={listRef} aria-label="Notifications" className="scroll-edge min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-gutter:stable_both-edges]">
+        <NeedsYouSection />
         {isLoading && <InboxListSkeleton />}
         {Boolean(error) && <ErrorDisplay error={error} />}
         {entries && entries.length === 0 && <ListPaneEmpty icon={InboxIcon} message="No notifications" hint="Assignments, mentions and changes to what you follow land here." />}

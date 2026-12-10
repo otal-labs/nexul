@@ -120,6 +120,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/tickets/sub-progress", h.subProgress)
 	mux.HandleFunc("GET /api/tickets/due", h.due)
 	mux.HandleFunc("GET /api/tickets/evidence", h.provenTickets)
+	mux.HandleFunc("GET /api/tickets/lanes", h.lane)
 	mux.HandleFunc("GET /api/tickets/{id}", h.get)
 	mux.HandleFunc("PATCH /api/tickets/{id}", h.update)
 	mux.HandleFunc("PATCH /api/tickets/{id}/status", h.updateStatus)
@@ -299,6 +300,40 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, UpdatedAt: t.UpdatedAt}
 	}
 	httpx.WriteJSON(w, http.StatusOK, ticketRowsPage{Items: items, Total: total})
+}
+
+type laneRow struct {
+	Ticket ticketRow `json:"ticket"`
+	Lane   Lane      `json:"lane"`
+	LaneDetail
+}
+
+type lanePage struct {
+	Items  []laneRow    `json:"items"`
+	Total  int          `json:"total"`
+	Counts map[Lane]int `json:"counts"`
+}
+
+// lane serves one page of a lane for waiting_on (me when absent) in a project or workspace, with every lane's count.
+func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	f := TicketFilter{ProjectID: q.Get("project_id"), WorkspaceID: q.Get("workspace_id"), WaitingOn: q.Get("waiting_on"), Lane: Lane(q.Get("lane"))}
+	page, err := h.svc.PageLane(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	items := make([]laneRow, len(page.Items))
+	for i, it := range page.Items {
+		t := it.Ticket
+		items[i] = laneRow{
+			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, UpdatedAt: t.UpdatedAt},
+			Lane:   f.Lane, LaneDetail: it.LaneDetail,
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, lanePage{Items: items, Total: page.Total, Counts: page.Counts})
 }
 
 func (h *Handler) listFiltered(r *http.Request) ([]*Ticket, error) {

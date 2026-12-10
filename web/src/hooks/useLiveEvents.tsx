@@ -53,6 +53,7 @@ import { teamFollower } from "@/hooks/TeamHooks";
 import { templateFollower } from "@/hooks/TemplateHooks";
 import { ticketEvidenceFollower } from "@/hooks/TicketEvidenceHooks";
 import { ticketFollower } from "@/hooks/TicketHooks";
+import { ticketLaneFollower } from "@/hooks/TicketLaneHooks";
 import { ticketLinkFollower } from "@/hooks/TicketLinkHooks";
 import { ticketTypeFollower } from "@/hooks/TicketTypeHooks";
 import { topologyFollower } from "@/hooks/TopologyHooks";
@@ -143,6 +144,7 @@ const followers: LiveFollower[] = [
   templateFollower,
   ticketEvidenceFollower,
   ticketFollower,
+  ticketLaneFollower,
   ticketLinkFollower,
   ticketTypeFollower,
   topologyFollower,

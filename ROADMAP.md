@@ -241,6 +241,15 @@ shows what is queued, skipped or didn't run. The
 decisions check is now an ordinary play with its own auto play, and
 automations start a play by name with `runPlay`.
 
+### What needs you
+
+The top of the inbox sorts a person's open tickets into lanes: Needs you (a
+play's question, a ticket to test, a requested change, a failing check),
+Working, In review and Ready to merge, each row saying why and linking the
+ticket and its pull request. The board filters by the same lanes and agents
+ask with `ticket_list`'s `lane`. Lanes are read from the runs, pull requests,
+checks and reviews every time, never stored. ADR 0241.
+
 ### Sub-tickets
 
 A ticket can be a sub-ticket of another in its project, one level deep: the

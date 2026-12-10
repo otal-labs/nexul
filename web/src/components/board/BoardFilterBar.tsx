@@ -11,6 +11,7 @@ import {
   buildCategoryChips,
   buildFilterRows,
   buildLabelChips,
+  buildLaneChips,
   buildPlayChips,
   buildProjectChips,
   buildStatusChips,
@@ -30,6 +31,7 @@ import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import { cn } from "@/lib/utils";
+import type { Lane } from "@/models/TicketLane";
 
 export type { BoardFilters } from "@/components/board/boardFilterChipBuilders";
 
@@ -54,6 +56,7 @@ interface BoardFilterBarProps {
   onToggleWaitingForMeToTest: () => void;
   onTogglePlaying: () => void;
   onToggleNeedsAnswer: () => void;
+  onSelectLane: (lane: Lane) => void;
   onToggleUnblocked: () => void;
   onSearch: (search: string) => void;
   onClear: () => void;
@@ -79,6 +82,7 @@ export const BoardFilterBar = ({
   onToggleWaitingForMeToTest,
   onTogglePlaying,
   onToggleNeedsAnswer,
+  onSelectLane,
   onToggleUnblocked,
   onSearch,
   onClear,
@@ -100,6 +104,7 @@ export const BoardFilterBar = ({
   const statusChips = buildStatusChips(statuses, filters, onToggleStatus);
   const blockerChips = buildBlockerChips(filters, onToggleUnblocked);
   const playChips = buildPlayChips(filters, onToggleNeedsAnswer);
+  const laneChips = buildLaneChips(filters, onSelectLane);
   const summaryLabel = buildSummaryLabel(activeCount, projects);
   const filterRows = buildFilterRows({
     hideProjectFilter,
@@ -111,6 +116,7 @@ export const BoardFilterBar = ({
     statusChips,
     blockerChips,
     playChips,
+    laneChips,
   });
   const activeChips = filterRows.flatMap((row) => row.chips.filter((option) => option.active));
 

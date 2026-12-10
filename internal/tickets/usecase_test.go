@@ -158,6 +158,15 @@ func (f *fakeRepo) ListByProjectWithoutBody(ctx context.Context, projectID strin
 	return out, nil
 }
 
+// Lanes are read in SQL alone; server/cmd/ticket_lanes_integration_test.go tests them on real SQLite.
+func (f *fakeRepo) LaneCounts(context.Context, TicketFilter, TicketScope) (map[LaneReason]int, error) {
+	return map[LaneReason]int{}, nil
+}
+
+func (f *fakeRepo) LaneDetails(context.Context, string, []string) (map[string]LaneDetail, error) {
+	return map[string]LaneDetail{}, nil
+}
+
 func (f *fakeRepo) Page(_ context.Context, filter TicketFilter, _ TicketScope, w paging.Window) ([]*Ticket, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

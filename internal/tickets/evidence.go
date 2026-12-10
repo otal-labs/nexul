@@ -341,7 +341,10 @@ func (s *Service) store(ctx context.Context, item EvidenceItem, projectID string
 	return nil
 }
 
-// checksChanged is the slice of review.checks_changed tickets reads; repo is owner/name.
+// topicReviewStatusChanged is codereview's, named here as tickets may not import it (ADR 0017).
+const topicReviewStatusChanged = "review.status_changed"
+
+// checksChanged is the slice of review.checks_changed and review.status_changed tickets reads; repo is owner/name.
 type checksChanged struct {
 	Repo     string `json:"repo"`
 	PRNumber int    `json:"pr_number"`
@@ -349,7 +352,7 @@ type checksChanged struct {
 }
 
 // HandleChecksChanged is registered on review.checks_changed: a pull request's checks or head moved, so each linked
-// ticket's evidence may have gone stale or green.
+// ticket's evidence may have gone stale or green. On review.status_changed it says a review moved, which moves lanes.
 func (s *Service) HandleChecksChanged(ctx context.Context, ev eventbus.Event) error {
 	if !s.evidenceWired() {
 		return nil
@@ -360,7 +363,11 @@ func (s *Service) HandleChecksChanged(ctx context.Context, ev eventbus.Event) er
 	}
 	owner, repo, ok := strings.Cut(e.Repo, "/")
 	if !ok || e.PRNumber < 1 {
-		return apperrs.Fatal(fmt.Errorf("review.checks_changed names no pull request: %q #%d", e.Repo, e.PRNumber))
+		return apperrs.Fatal(fmt.Errorf("%s names no pull request: %q #%d", ev.Topic, e.Repo, e.PRNumber))
+	}
+	cause := "checks"
+	if ev.Topic == topicReviewStatusChanged {
+		cause = "review"
 	}
 	ticketIDs, err := s.repo.ListIDsByPR(ctx, owner, repo, e.PRNumber)
 	if err != nil {
@@ -375,7 +382,7 @@ func (s *Service) HandleChecksChanged(ctx context.Context, ev eventbus.Event) er
 		if err != nil {
 			return apperrs.Retryable(err)
 		}
-		evts = append(evts, evidenceChanged(id, t.ProjectID, "checks", e.HeadSHA))
+		evts = append(evts, evidenceChanged(id, t.ProjectID, cause, e.HeadSHA))
 	}
 	if len(evts) == 0 {
 		return nil

@@ -11704,12 +11704,13 @@
       },
       "cause": {
         "type": "string",
-        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, or a pull request was linked, unlinked or closed.",
+        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, or a linked pull request's review was approved or asked for changes.",
         "enum": [
           "test",
           "note",
           "checks",
-          "link"
+          "link",
+          "review"
         ]
       },
       "head_sha": {
@@ -11718,7 +11719,7 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, or a pull request was linked, unlinked or closed.",
+    "description": "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane.",
     "required": [
       "ticket_id",
       "project_id",

@@ -142,6 +142,28 @@ func (r *TicketsRepo) List(ctx context.Context) ([]*tickets.Ticket, error) {
 // Page reads one window of the tickets f and scope keep, and how many they keep in all: oldest first, or by relevance
 // with a query.
 func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope tickets.TicketScope, w paging.Window) ([]*tickets.Ticket, int, error) {
+	q := ticketsQuery(f, scope)
+	ids, total, err := q.page(ctx, r.db, w)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page tickets: %w", err)
+	}
+	if len(ids) == 0 {
+		return []*tickets.Ticket{}, total, nil
+	}
+	rows, err := r.q.ListTicketsByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page tickets: %w", err)
+	}
+	labels, err := r.q.ListTicketLabelsForTickets(ctx, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("load labels: %w", err)
+	}
+	ts := withLabels(toTickets(rows), labels)
+	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
+}
+
+// ticketsQuery is the page query of the tickets f and scope keep.
+func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	q := pageQuery{from: "tickets t", id: "t.id", order: "t.created_at, t.id"}
 	if f.Query != "" {
 		match := ftsQuery(f.Query)
@@ -164,7 +186,10 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	if f.DueTo != "" {
 		q.where("t.due_on <= ?", f.DueTo)
 	}
-	q.waitingOn(f.WaitingOn, f.Query == "")
+	q.inLane(f.WaitingOn, f.Lane, f.Query == "")
+	if f.Lane == "" {
+		q.waitingOn(f.WaitingOn, f.Query == "")
+	}
 	readable := idsJSON(scope.ProjectIDs)
 	if !scope.All {
 		q.where("t.project_id IN (SELECT value FROM json_each(?))", readable)
@@ -174,23 +199,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 		q.where("t.id IN ("+blockedTickets+")", scope.All, readable)
 	}
 	q.saved(f.View, scope, readable)
-	ids, total, err := q.page(ctx, r.db, w)
-	if err != nil {
-		return nil, 0, fmt.Errorf("page tickets: %w", err)
-	}
-	if len(ids) == 0 {
-		return []*tickets.Ticket{}, total, nil
-	}
-	rows, err := r.q.ListTicketsByIDs(ctx, ids)
-	if err != nil {
-		return nil, 0, fmt.Errorf("page tickets: %w", err)
-	}
-	labels, err := r.q.ListTicketLabelsForTickets(ctx, ids)
-	if err != nil {
-		return nil, 0, fmt.Errorf("load labels: %w", err)
-	}
-	ts := withLabels(toTickets(rows), labels)
-	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
+	return q
 }
 
 // within narrows the page to the filter's project, source doc, named tickets and one parent's sub-tickets.
@@ -206,6 +215,9 @@ func (q *pageQuery) within(f tickets.TicketFilter) {
 	}
 	if f.ParentID != "" {
 		q.where("t.id IN (SELECT ticket_id FROM ticket_links WHERE target_id = ? AND kind = 'parent')", f.ParentID)
+	}
+	if f.WorkspaceID != "" {
+		q.where("t.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)", f.WorkspaceID)
 	}
 }
 

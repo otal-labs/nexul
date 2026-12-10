@@ -731,6 +731,13 @@ checks pass and its newest test passed and note were recorded on the current
 commits.
 _Avoid_: Proof, verification (that is a test result's Verified by AI mark)
 
+**Lane**:
+Where one of a person's open tickets stands for them, read from its runs,
+pull requests, checks, reviews and column every time it is shown, never
+stored: Needs you, Working, In review or Ready to merge. A person's tickets
+are those whose next move is theirs and those carrying a run they started.
+_Avoid_: Queue, status (a status is a board column)
+
 **Scheduled message**:
 A message its author wrote to post in a conversation later, once or daily,
 weekly or monthly, as them. Only its author sees, edits, posts early or

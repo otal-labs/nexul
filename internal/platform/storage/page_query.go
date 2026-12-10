@@ -26,6 +26,8 @@ type pageQuery struct {
 	order         string
 	conds         []string
 	args          []any
+	// uncounted skips the count, for a caller that reads it another way; page then reports a total of 0.
+	uncounted bool
 }
 
 // where adds a condition the rows must meet, with the values its placeholders bind in order.
@@ -43,17 +45,15 @@ func (q *pageQuery) clause() string {
 
 // page reads the ids of window w in order, and how many rows match in all.
 func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids []string, total int, err error) {
-	countFrom, countArgs := q.from, append(slices.Clip(q.fromArgs), q.args...)
-	if q.countFrom != "" {
-		countFrom, countArgs = q.countFrom, append(slices.Clip(q.countFromArgs), q.args...)
-	}
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+countFrom+q.clause(), countArgs...).Scan(&total); err != nil {
-		return nil, 0, err
+	if !q.uncounted {
+		if total, err = q.count(ctx, db); err != nil {
+			return nil, 0, err
+		}
+		if total <= w.Offset {
+			return []string{}, total, nil
+		}
 	}
 	args := append(slices.Clip(q.fromArgs), q.args...)
-	if total <= w.Offset {
-		return []string{}, total, nil
-	}
 	stmt := "SELECT " + q.id + " FROM " + q.from + q.clause() + " ORDER BY " + q.order + " LIMIT ? OFFSET ?"
 	rows, err := db.QueryContext(ctx, stmt, append(args, w.Limit, w.Offset)...)
 	if err != nil {
@@ -71,6 +71,16 @@ func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids 
 		ids = append(ids, id)
 	}
 	return ids, total, rows.Err()
+}
+
+// count is how many rows match in all.
+func (q *pageQuery) count(ctx context.Context, db *sql.DB) (total int, err error) {
+	countFrom, countArgs := q.from, append(slices.Clip(q.fromArgs), q.args...)
+	if q.countFrom != "" {
+		countFrom, countArgs = q.countFrom, append(slices.Clip(q.countFromArgs), q.args...)
+	}
+	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+countFrom+q.clause(), countArgs...).Scan(&total)
+	return total, err
 }
 
 // inOrder returns items in the order of ids, the order a page query read them in; a fetch by id comes back unordered.

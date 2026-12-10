@@ -10,6 +10,7 @@ import { isTrailActive, mergeLiveSteps, type TrailState } from "@nexul/client-co
 import { api, errorMessage } from "@/api/client";
 import { getWorkspacePlaysKey, useApplicableTicketPlays } from "@/hooks/PlayHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
+import { lanesMoved } from "@/hooks/TicketLaneHooks";
 import { invalidateProjectLinks } from "@/hooks/PairingProjectHooks";
 import { conversationPlayTarget } from "@/models/Chat";
 import { isNeedsLocationRefusal } from "@/models/Pairing";
@@ -328,6 +329,7 @@ export const trailFollower: LiveFollower = {
       client.invalidateQueries({ queryKey: [getPlayRunsKey, run.play_id] }),
       client.invalidateQueries({ queryKey: [getWorkspacePlaysKey, run.workspace_id], exact: true }),
       client.invalidateQueries({ queryKey: [getRunningByWorkspaceKey], exact: true }),
+      run.target_type === "ticket" && lanesMoved(client, run.project_id, run.workspace_id),
     ]);
   },
 };

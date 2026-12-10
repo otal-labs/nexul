@@ -522,7 +522,8 @@ func TestListTools_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 }
 
 // TestTicketRows_ShowWhatTheRowByRowCheckShowed holds the home's lists, filtered in SQL, to what each viewer may read
-// ticket by ticket: those waiting on a person across projects and in one, and those named by id; ticket_list's next_move too.
+// ticket by ticket: those waiting on a person across projects and in one, a person's lane, and those named by id;
+// ticket_list's next_move and lane too.
 func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 	t.Parallel()
 	f := listParityFixture(t)
@@ -531,9 +532,16 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
     ('t-alice-client', 'Portal', '', 'in_progress', 'p-client', 'alice', '', 2, 20, 901, 0),
     ('t-alice-backlog', 'Invoices', '', 'open', 'p-client', 'alice', '', 3, 40, 902, 0),
     ('t-alice-done', 'Shipped', '', 'done', 'project-general', 'alice', '', 4, 50, 903, 0),
-    ('t-client-own', 'Portal copy', '', 'open', 'p-client', 'u-client', '', 5, 10, 904, 0)`)
+    ('t-client-own', 'Portal copy', '', 'open', 'p-client', 'u-client', '', 5, 10, 904, 0);
+INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at, pr_state)
+SELECT id, 'acme', 'lanes', number, 1, 'open' FROM tickets WHERE id IN ('t-alice-general', 't-alice-client', 't-alice-done');
+INSERT INTO code_reviews (id, pr_number, repo, status, created_at)
+SELECT 'cr-lane-' || number, number, 'acme/lanes', 'pending', 1 FROM tickets WHERE id IN ('t-alice-general', 't-alice-client', 't-alice-done');
+INSERT INTO code_review_checks (review_id, name, run_id, head_sha, status, conclusion)
+SELECT 'cr-lane-' || number, 'test', number, 'h', 'completed', 'failure' FROM tickets WHERE id IN ('t-alice-general', 't-alice-client', 't-alice-done')`)
 	require.NoError(t, err)
 	waiting := []string{"t-alice-general", "t-alice-client", "t-alice-backlog"}
+	failing := []string{"t-alice-general", "t-alice-client"}
 	ticketList := tool(t, composite.TicketTools(f.svc.ticketsSvc, f.svc.workspaceSvc, f.svc.reviewSvc), "ticket_list")
 	named := []string{"t-alice-general", "t-alice-client", "t-alice-backlog", "t-alice-done", "t-client-own"}
 	page := func(user string, filter tickets.TicketFilter) ([]string, error) {
@@ -546,6 +554,22 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 			}
 			ids = append(ids, ticketIDs(ts)...)
 			if offset+2 >= total {
+				return ids, nil
+			}
+		}
+	}
+	lane := func(user string, filter tickets.TicketFilter) ([]string, error) {
+		var ids []string
+		for offset := 0; ; offset += 2 {
+			ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), f.svc.accessSvc.NewMemo())
+			page, err := f.svc.ticketsSvc.PageLane(ctx, filter, paging.Window{Offset: offset, Limit: 2})
+			if err != nil {
+				return nil, err
+			}
+			for _, it := range page.Items {
+				ids = append(ids, it.Ticket.ID)
+			}
+			if offset+2 >= page.Total {
 				return ids, nil
 			}
 		}
@@ -578,6 +602,11 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 				assert.Empty(t, readableOf(waiting, pClient), "refused only a viewer who reads none of the project")
 			}
 			assert.Equal(t, readableOf(waiting, pClient), got, "waiting on alice in one project")
+
+			got, err = lane(user, tickets.TicketFilter{WaitingOn: "alice", Lane: tickets.LaneNeedsYou})
+			require.NoError(t, err)
+			assert.Equal(t, readableOf(failing, ""), got, "alice's needs-you lane")
+			assert.Equal(t, readableOf(failing, ""), pageThrough(t, f.svc.accessSvc, ticketList, user, `"next_move":"alice","lane":"needs_you",`), "ticket_list lane")
 
 			got, err = page(user, tickets.TicketFilter{IDs: named})
 			require.NoError(t, err)

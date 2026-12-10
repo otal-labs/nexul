@@ -78,6 +78,7 @@ type ticketResult struct {
 	Labels      []string         `json:"labels"`
 	DocID       string           `json:"doc_id,omitempty"`
 	WaitingOn   []string         `json:"waiting_on,omitempty"`
+	Why         string           `json:"why,omitempty"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
 	FinishedAt  *time.Time       `json:"finished_at,omitempty"`
@@ -177,16 +178,16 @@ type ticketListIn struct {
 	CategoryID  *string `json:"category_id,omitempty" jsonschema:"Only this category's tickets, from project_get; an empty string for uncategorized ones."`
 	StatusID    string  `json:"status_id,omitempty" jsonschema:"Only this status column's tickets, from project_get."`
 	Developer   *string `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
-	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's; work in motion first."`
+	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's."`
 	ViewID      string  `json:"view_id,omitempty" jsonschema:"A saved view from project_get; its filters combine with these."`
 	ParentID    string  `json:"parent_id,omitempty" jsonschema:"Only the sub-tickets of this id or key."`
+	Lane        string  `json:"lane,omitempty" enum:"needs_you,working,in_review,ready_to_merge" jsonschema:"Only next_move's (default me) tickets in this lane."`
 	mcptool.PageArgs
 }
 
 func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_list", "List tickets",
-		"Lists tickets without their bodies: each with its id, key, title, status column, type, "+
-			"category, people, due_on, labels, and, when blocked, the keys of the blockers it still waits on (waiting_on). "+
+		"Lists tickets without their bodies; a blocked one carries the keys of the blockers it still waits on (waiting_on). "+
 			"Its filters, a view's included, combine. "+
 			"Use ticket_get for one ticket's body, links, pull requests, and reviews. Tickets come oldest first, "+
 			"by due date when a due date filter is given, and by relevance with a query.",
@@ -212,6 +213,9 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
 				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
 			}
+			if in.Lane != "" {
+				return laneList(ctx, t, w, f, tickets.Lane(in.Lane), in.Window())
+			}
 			found, total, err := t.PageTickets(ctx, f, in.Window())
 			if err != nil {
 				return nil, err
@@ -222,6 +226,63 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			}
 			return shapePage(ctx, newNames(w), mcptool.PageOf(found, total, in.Window()), blockers)
 		})
+}
+
+// laneList is ticket_list on one lane: the same page, each ticket saying why it is there.
+func laneList(ctx context.Context, t *tickets.Service, w *workspace.Service, f tickets.TicketFilter, lane tickets.Lane, win paging.Window) (any, error) {
+	f.Lane = lane
+	whose := "your"
+	if f.WaitingOn != "" && f.WaitingOn != tickets.Me {
+		whose = f.WaitingOn + "'s"
+	}
+	page, err := t.PageLane(ctx, f, win)
+	if err != nil {
+		return nil, err
+	}
+	found := make([]*tickets.Ticket, len(page.Items))
+	for i, it := range page.Items {
+		found[i] = it.Ticket
+	}
+	blockers, err := t.UnclearedBlockersOf(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	out, err := shapePage(ctx, newNames(w), mcptool.PageOf(found, page.Total, win), blockers)
+	for i := range out.Items {
+		out.Items[i].Why = laneWhy(page.Items[i].LaneDetail, whose)
+	}
+	return out, err
+}
+
+// laneWhy says in a few words why a ticket is in its lane, naming the pull request or run the move is on and, through
+// whose ("your", or "alice's" when next_move names someone else), whose move it is.
+func laneWhy(d tickets.LaneDetail, whose string) string {
+	pr := ""
+	if d.PR != nil {
+		pr = fmt.Sprintf(" on %s/%s#%d", d.PR.Owner, d.PR.Repo, d.PR.Number)
+	}
+	switch d.Reason {
+	case tickets.ReasonQuestion:
+		return "play run " + d.TrailID + " waits on " + whose + " answer"
+	case tickets.ReasonRun:
+		if d.TrailState == "waiting" {
+			return "play run " + d.TrailID + " waits on its starter's answer"
+		}
+		return "play run " + d.TrailID + " is going"
+	case tickets.ReasonToTest:
+		return "testing is " + whose + " move"
+	case tickets.ReasonChangesRequested:
+		return "changes requested" + pr
+	case tickets.ReasonChecksFailing:
+		return "checks failing" + pr
+	case tickets.ReasonChecksPending:
+		return "checks running" + pr
+	case tickets.ReasonApproved:
+		return "approved" + pr
+	case tickets.ReasonPROpen:
+		return "awaiting review" + pr
+	}
+	return "in a review column"
 }
 
 func shapePage(ctx context.Context, n *names, page mcptool.Page[*tickets.Ticket], blockers map[string][]tickets.LinkedTicket) (mcptool.Page[ticketResult], error) {

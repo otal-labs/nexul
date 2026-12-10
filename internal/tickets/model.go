@@ -223,6 +223,10 @@ type TicketFilter struct {
 	View ViewFilter
 	// ParentID keeps the sub-tickets of this ticket.
 	ParentID string
+	// WorkspaceID keeps the tickets of one workspace's projects.
+	WorkspaceID string
+	// Lane keeps the tickets in this lane for the person WaitingOn names, in place of WaitingOn's own rule (ADR 0241).
+	Lane Lane
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.
