@@ -22,6 +22,18 @@ If the play can't run, the dialog says why instead: no computer paired, a pairin
 
 The agent decides where the ticket goes when it finishes. It reads your footer memories for that, so a footer memory that says "move the card to Review when the pull request is open" is how you get cards to move. With no such memory, **Fix with AI** leaves its pull request open and moves the card to the first review column.
 
+## Assign a ticket to an agent
+
+To have an agent take a ticket without pressing its play when your computer is free, assign the play to it. Click the face on a board card, or **Developer** on the ticket, and pick a play under **Agent**. The list holds every ticket play you may run in the project, whatever stage the ticket is in.
+
+The run waits in your queue, as you, on your own computers, and starts when one of them can take it, like a run an auto play queued: your computer's **Runs at once**, the workspace's [limits on automatic runs](#limits-on-automatic-runs), one at a time, and a computer that is offline or not set up all hold it or stop it, with the reason on the ticket. It counts as an automatic run toward those limits. While it waits or runs, the card names the play beside its mark. You can only assign your own agent, never someone else's. A computer someone shares with you under **Run agents** takes your assigned run only if its owner lets it take auto plays, since nobody there chose a run that may start later, unattended.
+
+- **Reassign.** Picking another play replaces the run you assigned while it still waits.
+- **Unassign.** **No agent** cancels the waiting run. A run that has started is stopped from the ticket instead.
+- **Refused.** A ticket takes one agent at a time, so assigning is refused, with the reason, while another run goes or waits there (stop it or cancel it from the ticket's **Plays** section first), or while an agent holds a claim on it (release the claim first). The other way round, an agent can't claim a ticket an assigned run waits on, and `ticket_list` `ready` leaves it out; an auto play's run waiting for a computer holds nothing.
+
+Agents assign with `play_run` and `queue` true, and unassign with `trail_update` `cancel`.
+
 ## Follow a run
 
 While a play runs, its button shows a spinner and opens the run; the other plays wait, greyed out. Every press leaves a trail, listed in the **Trail** section of the ticket, doc, or Interview page. A trail shows to whoever started the run and to everyone who can see the play. Open one to see how it stands and for how long, who started it and from where, the computer it runs on and whether that computer is online (on your own runs also the computers it passed over, and why), the model and the version of the play's instructions it used, its **Nexul tools**, the memories it was told to read and the ones it found and read itself (**Read by itself**, which grows while it runs), and a transcript of what the agent said and did. While the agent works, its turn reads like a conversation under "Working for 2m 10s": what it says as prose, what it is thinking as a muted line in italics, the tools it ran between two of them as one line such as "Used Nexul 3 times, ran 2 commands", and a last line naming the step it is on, such as "Running bun run test". Each stretch of work then folds to a line such as "Worked for 14s · explored 2 files, ran 1 command". Open a tool line to see the files it read or edited, the commands it ran (neighbours listed under one count, without the `cd` into the run's own folder), and any other tool it called. Click a file name, a command, or a tool to see its arguments and result. When the agent hands work to other agents, they sit under its reply as one "3 sub-agents" row; open it for a line per agent, and click one to read its conversation.
@@ -346,7 +358,7 @@ A run's details say **Ran with version 7** and open the history on that version,
 | Permission | Lets you |
 |---|---|
 | `plays:read` | see plays: the plays on the **Agent** page, their buttons, and their runs |
-| `plays:run` | press the plays you can see |
+| `plays:run` | press the plays you can see, and assign them to tickets |
 | `plays:write` | create and edit plays, set who may see and run each one, stop anyone's run |
 | `plays:delete` | delete plays |
 | `autoplays:read` | see a play's auto plays |

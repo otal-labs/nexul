@@ -178,6 +178,43 @@ func TestLapseClaims_FreesTheTicketOnceAndStartsNothing(t *testing.T) {
 	assert.InDelta(t, 30*time.Minute, wait, float64(time.Minute), "the loop sleeps until the next lease ends")
 }
 
+// TestClaim_AnAssignedRunHoldsTheTicket_AnAutoRunWaitingOnAComputerDoesNot: a run a person assigned is an agent already
+// on the ticket, so ready leaves it out and a claim is refused until it leaves the queue; an auto play's run held for an
+// offline computer may wait forever, so it holds nothing (ADR 0281).
+func TestClaim_AnAssignedRunHoldsTheTicket_AnAutoRunWaitingOnAComputerDoesNot(t *testing.T) {
+	t.Parallel()
+	svc, db := claimService(t)
+	assigned, err := svc.Create(as("alice"), "project-general", "Invoices export", "", "", "")
+	require.NoError(t, err)
+	stuck, err := svc.Create(as("alice"), "project-general", "Search is slow", "", "", "")
+	require.NoError(t, err)
+	queue := func(id, ticketID, autoPlayID, moment string) {
+		_, err := db.Exec(`INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id,
+			automation_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, not_before)
+			VALUES (?, 'workspace-default', 'project-general', 'ticket', ?, 'play-1', 'Fix with AI', ?, '', 'bob', 'causer',
+			?, 'web', 1, 'queued', 'offline', '', 0, 0)`, id, ticketID, autoPlayID, moment)
+		require.NoError(t, err)
+	}
+	queue("q-1", assigned.ID, "", "ticket.assigned")
+	queue("q-2", stuck.ID, "ap-1", "ticket.entered_stage")
+
+	ready, _, err := svc.PageTickets(as("alice"), tickets.TicketFilter{ProjectID: "project-general", Ready: true}, paging.Window{Limit: 100})
+	require.NoError(t, err)
+	assert.NotContains(t, ids(ready), assigned.ID, "a ticket an agent is assigned to is not free")
+	assert.Contains(t, ids(ready), stuck.ID, "an auto run waiting on an offline computer hides nothing")
+	_, _, err = svc.Claim(as("alice"), assigned.ID, 30, "")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "a play is assigned to this ticket")
+	assert.Empty(t, claimTopics(t, db, assigned.ID))
+	_, _, err = svc.Claim(as("alice"), stuck.ID, 30, "")
+	require.NoError(t, err)
+
+	_, err = db.Exec(`UPDATE play_queue SET status = 'cancelled' WHERE id = 'q-1'`)
+	require.NoError(t, err)
+	_, _, err = svc.Claim(as("alice"), assigned.ID, 30, "")
+	require.NoError(t, err, "once the run leaves the queue the ticket is free to claim")
+}
+
 func ids(ts []*tickets.Ticket) []string {
 	out := make([]string, len(ts))
 	for i, t := range ts {

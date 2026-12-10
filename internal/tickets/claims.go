@@ -86,7 +86,7 @@ func (s *Service) renewClaim(ctx context.Context, current *Ticket, claimID, by s
 func (s *Service) claimConflict(ctx context.Context, id string, now time.Time) error {
 	t, err := s.repo.GetByID(ctx, id)
 	if err != nil || !t.Claim.Live(now) {
-		return fmt.Errorf("%w: someone else claimed this ticket just now; ticket_list with ready offers free ones", apperrs.ErrConflict)
+		return fmt.Errorf("%w: a play is assigned to this ticket, or someone claimed it just now; trail_list with queue true shows the run, and ticket_list with ready offers free ones", apperrs.ErrConflict)
 	}
 	return fmt.Errorf("%w: %s claimed this ticket until %s; renew a claim you hold with the claim_id your claim call returned, or pick a free one with ticket_list ready",
 		apperrs.ErrConflict, t.Claim.By, t.Claim.Until.Format(time.RFC3339))

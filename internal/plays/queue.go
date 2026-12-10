@@ -49,7 +49,7 @@ type QueueItem struct {
 	AutomationID  string       `json:"automation_id" jsonschema:"The automation whose runPlay queued the run; empty for an auto play's."`
 	PersonID      string       `json:"person_id" jsonschema:"Whose computer the run lands on; empty when there was nobody to run it on."`
 	RunOn         RunOn        `json:"run_on" enum:"developer,tester,causer,computer"`
-	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule,automation"`
+	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule,automation,ticket.assigned"`
 	Priority      Level        `json:"priority" enum:"high,normal,low"`
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
 	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`

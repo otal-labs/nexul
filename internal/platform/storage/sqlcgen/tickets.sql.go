@@ -1806,7 +1806,8 @@ func (q *Queries) SetTicketPosition(ctx context.Context, arg SetTicketPositionPa
 
 const takeTicketClaim = `-- name: TakeTicketClaim :execrows
 UPDATE tickets SET claim_id = ?1, claimed_by = ?2, claimed_until = ?3
-WHERE id = ?4 AND (claimed_until IS NULL OR claimed_until <= ?5)
+WHERE tickets.id = ?4 AND (claimed_until IS NULL OR claimed_until <= ?5)
+  AND NOT EXISTS (SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = tickets.id AND (pq.status = 'dispatching' OR pq.status = 'queued' AND pq.moment = 'ticket.assigned'))
 `
 
 type TakeTicketClaimParams struct {
@@ -1817,7 +1818,8 @@ type TakeTicketClaimParams struct {
 	Now          sql.NullInt64
 }
 
-// Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260).
+// Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260); an assigned run
+// waiting there, or any run being dispatched, is an agent already on it, so it refuses too (ADR 0281).
 func (q *Queries) TakeTicketClaim(ctx context.Context, arg TakeTicketClaimParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, takeTicketClaim,
 		arg.ClaimID,

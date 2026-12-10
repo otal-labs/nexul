@@ -343,6 +343,7 @@ var routePermissions = map[string][]string{
 	"POST /api/plays/runs/{trailID}/steer":       none,
 	"PATCH /api/plays/runs/{trailID}":            {"plays:write", "none"},
 	"POST /api/plays/{id}/run":                   {"plays:run"},
+	"POST /api/plays/{id}/assign":                {"plays:run"},
 	"POST /api/plays/{id}/versions/{n}/restore":  {"plays:write"},
 
 	"POST /api/projects":                         {"projects:create"},

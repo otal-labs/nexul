@@ -6,6 +6,7 @@ import { ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { AgentPickerList } from "@/components/ticket/AgentPickerList";
 import { PersonPickerList } from "@/components/ticket/PersonPickerList";
 import { PropertyRowTrigger } from "@/components/ticket/PropertyRowTrigger";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
@@ -51,6 +52,7 @@ export const TicketPersonRow = ({ ticket, role }: TicketPersonRowProps) => {
             setPerson.mutate({ id: ticket.id, role, login: next });
           }}
         />
+        {role === TicketRole.Developer && <AgentPickerList ticket={ticket} onPicked={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
   );

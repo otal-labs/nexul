@@ -111,6 +111,15 @@ export const useFetchApplicablePlays = (workspaceId: string, projectId: string, 
     enabled: workspaceId !== "" && projectId !== "" && (type !== "ticket" || stage !== undefined),
   });
 
+// The ticket plays of every stage the caller may run on the project: what a ticket can be assigned to.
+export const useFetchAssignablePlays = (workspaceId: string, projectId: string) =>
+  useQuery({
+    queryKey: [getApplicablePlaysKey, workspaceId, projectId, "ticket", "any"],
+    queryFn: async () =>
+      (await api.get<ListedPlay[]>(`/api/workspaces/${workspaceId}/plays/applicable`, { params: { project_id: projectId, type: "ticket", stage: "any" } })).data,
+    enabled: workspaceId !== "" && projectId !== "",
+  });
+
 // The doc's seeded Clarify via AI, Update doc via AI and To tickets via AI plays, when the caller may run them on this project.
 export const useDocBuiltinPlays = (projectId: string) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);

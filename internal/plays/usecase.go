@@ -188,6 +188,9 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]Listed, error
 	return out, s.withHealth(ctx, out)
 }
 
+// AnyStage as ListApplicable's stage lists the ticket plays of every stage, the ones a ticket may be assigned.
+const AnyStage Stage = "any"
+
 // ListApplicable returns workspaceID's enabled plays of playType that apply to a run on projectID for userID:
 // not excluded for that project, matching stage for a ticket play, and ones they can see and run.
 func (s *Service) ListApplicable(ctx context.Context, workspaceID, userID, projectID string, playType Type, stage *Stage) ([]Listed, error) {
@@ -210,7 +213,7 @@ func (s *Service) ListApplicable(ctx context.Context, workspaceID, userID, proje
 		if projectID != "" && slices.Contains(p.ExcludedProjectIDs, projectID) {
 			continue
 		}
-		if playType == TypeTicket && (stage == nil || p.ShowWhenStage == nil || *p.ShowWhenStage != *stage) {
+		if playType == TypeTicket && (stage == nil || *stage != AnyStage && (p.ShowWhenStage == nil || *p.ShowWhenStage != *stage)) {
 			continue
 		}
 		out = append(out, p)

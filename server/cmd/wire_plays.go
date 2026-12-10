@@ -49,7 +49,11 @@ func (a playsTargetReader) GetTicket(ctx context.Context, id string) (plays.Tick
 	if p, err := a.workspace.Get(ctx, t.ProjectID); err == nil {
 		prefix = p.Prefix
 	}
-	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Stage: plays.Stage(st.Kind), Body: t.Body}, nil
+	claimedBy := ""
+	if t.Claim != nil {
+		claimedBy = t.Claim.By
+	}
+	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Stage: plays.Stage(st.Kind), Body: t.Body, ClaimedBy: claimedBy}, nil
 }
 
 func (a playsTargetReader) GetDoc(ctx context.Context, id string) (plays.DocTarget, error) {
@@ -177,7 +181,7 @@ func (a playsRunAsks) RunAsks(ctx context.Context, userID, computerID string, to
 func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairing.Room) pairing.RunRequest {
 	req := pairing.RunRequest{
 		UserID: userID, ProjectID: projectID, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions, Room: room,
-		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, ComputerRule: choice.ComputerRule,
+		Repository: choice.Repository, Tests: choice.Tests, Needs: choice.Needs, Auto: choice.Auto, Assigned: choice.Assigned, ComputerRule: choice.ComputerRule,
 	}
 	if choice.ComputerID != "" {
 		req.ComputerIDs = []string{choice.ComputerID}

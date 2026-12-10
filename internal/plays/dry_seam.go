@@ -129,6 +129,12 @@ func (q dryQueue) EnqueueRun(ctx context.Context, it *QueueItem, _ ...eventbus.O
 	return true, nil
 }
 
+// EnqueueAssigned writes nothing: a dry run tests an auto play, and assigning is a person's, never one of its steps.
+func (q dryQueue) EnqueueAssigned(context.Context, *QueueItem, ...eventbus.OutboxEvent) (bool, error) {
+	q.rec.wrote("EnqueueAssigned")
+	return false, nil
+}
+
 func (q dryQueue) MoveQueueItem(_ context.Context, it *QueueItem, _ QueueStatus, _ ...eventbus.OutboxEvent) error {
 	q.rec.wrote("MoveQueueItem")
 	if it.Status == QueueStarted {

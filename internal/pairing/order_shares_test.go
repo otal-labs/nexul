@@ -84,3 +84,26 @@ func TestHandleComputerGrantChanged_TakingRunAgentsAwayTakesItOutOfTheOrder(t *t
 	assert.Empty(t, f.repo.orderShares["u1"], "and leaves the order for good")
 	assert.Equal(t, []PlacementChangedEvent{{UserID: "u1", MembersOnly: true}}, bus.placements)
 }
+
+// TestAssignedRun_ASharedComputerRefusingAutoPlays_PassesItOver: nobody at a shared computer chose an assigned run, so its
+// owner's switch holds for it; the assigner's own computer with the same switch still takes it, as they chose it.
+func TestAssignedRun_ASharedComputerRefusingAutoPlays_PassesItOver(t *testing.T) {
+	t.Parallel()
+	f, _ := newOrderShareFixture(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersAgents))
+	require.NoError(t, f.svc.AddToOrder(t.Context(), "u1", "client-pc"))
+	require.NoError(t, f.svc.MoveComputer(t.Context(), "u1", "client-pc", 0))
+	for _, id := range []string{"client-pc", "desk"} {
+		c := f.repo.computers[id]
+		c.AutoPlaysOff = true
+		f.repo.computers[id] = c
+	}
+
+	assigned, err := f.svc.PreviewRun(t.Context(), RunRequest{UserID: "u1", ProjectID: "proj-1", Assigned: true})
+	require.NoError(t, err)
+	assert.Equal(t, "desk", assigned.Computer.ID, "the assigner's own computer takes it")
+	assert.Equal(t, []PassOver{{ComputerID: "client-pc", Name: "client-pc", Why: PassOverNoAutoPlays, Text: "client-pc takes no auto plays"}}, assigned.PassedOver)
+
+	pressed, err := f.svc.PreviewRun(t.Context(), RunRequest{UserID: "u1", ProjectID: "proj-1"})
+	require.NoError(t, err)
+	assert.Equal(t, "client-pc", pressed.Computer.ID, "a run someone presses still goes first in the order")
+}

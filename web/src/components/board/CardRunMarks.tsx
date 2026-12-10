@@ -16,24 +16,31 @@ export const CardRunMarks = ({ ticketId }: { ticketId: string }) => {
   const turning = runState === undefined && turnStartedAt !== undefined;
   const background = activeTrails?.background[ticketId] === true && runState === undefined && !turning;
   const backgroundSince = activeTrails?.background_since[ticketId];
+  // The play acting on the ticket, named beside its mark: the agent the ticket is assigned to while it runs or waits.
+  const playLabel = activeTrails?.play_labels[ticketId];
+  const named = (state: string) => (playLabel ? `${playLabel} ${state}` : `Play ${state}`);
+  const agent = playLabel !== undefined && (runQueued || runState !== undefined) && (
+    <span className="max-w-[14ch] truncate" title={playLabel}>{playLabel}</span>
+  );
 
   return (
     <>
       {runState === undefined && runQueued && !turning && (
-        <Clock className="size-3 shrink-0 text-info" role="img" aria-label="Play queued">
-          <title>Play queued</title>
+        <Clock className="size-3 shrink-0 text-info" role="img" aria-label={named("queued")}>
+          <title>{named("queued")}</title>
         </Clock>
       )}
       {runState === "waiting" && (
-        <CircleHelp className="size-3 shrink-0 text-info" role="img" aria-label="Play waiting for an answer">
-          <title>Play waiting for an answer</title>
+        <CircleHelp className="size-3 shrink-0 text-info" role="img" aria-label={named("waiting for an answer")}>
+          <title>{named("waiting for an answer")}</title>
         </CircleHelp>
       )}
       {runState !== undefined && runState !== "waiting" && (
-        <LoaderCircle className="size-3 shrink-0 animate-spin motion-reduce:animate-none text-warning" role="img" aria-label="Play running">
-          <title>Play running</title>
+        <LoaderCircle className="size-3 shrink-0 animate-spin motion-reduce:animate-none text-warning" role="img" aria-label={named("running")}>
+          <title>{named("running")}</title>
         </LoaderCircle>
       )}
+      {agent}
       {runState !== undefined && runState !== "waiting" && runStartedAt !== undefined && (
         <span className="-ml-0.5">
           <RunTimer startedAt={runStartedAt} />

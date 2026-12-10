@@ -68,6 +68,9 @@ type RunRequest struct {
 	Person bool
 	// Auto is a run an auto play started; a computer switched off for auto plays is passed over.
 	Auto bool
+	// Assigned is a run its person queued ahead of time: their own computers take it, but one shared with them whose
+	// owner switched off auto plays is passed over, since nobody there chose it (ADR 0281).
+	Assigned bool
 	// Chat runs in the computer's chat folder when no computer has a checkout of the project.
 	Chat bool
 }
@@ -310,7 +313,7 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	if c.PlaysOff {
 		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoPlays, Text: c.Name + " is switched off for plays"}}, nil
 	}
-	if c.AutoPlaysOff && p.req.Auto {
+	if c.AutoPlaysOff && (p.req.Auto || p.req.Assigned && c.UserID != p.req.UserID) {
 		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoAutoPlays, Text: c.Name + " takes no auto plays"}}, nil
 	}
 	if p.req.ComputerRule.LeftOut(c.ID, func(l string) bool { return hasLabel(c, l) }) {

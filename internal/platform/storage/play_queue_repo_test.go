@@ -212,3 +212,35 @@ func TestPlaysRepo_ListEnabledAutoPlays_OnlySwitchedOnForTheMoment(t *testing.T)
 	require.Len(t, got, 1)
 	assert.Equal(t, "ap-on", got[0].ID)
 }
+
+// TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket: the claim held on a ticket, live or lapsed, and a run
+// waiting there each keep an assignment out in the statement that writes it; with neither, it goes in.
+func TestPlayQueueRepo_EnqueueAssigned_NothingElseOnTheTicket(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedPlays(t, s, "play-1", "play-2")
+	ctx := t.Context()
+	at := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at, claim_id, claimed_by) VALUES ('t-held', 'project-general', 'held', 'open', 1, 1, 1, 'c-1', 'alice');
+INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at) VALUES ('t-free', 'project-general', 'free', 'open', 2, 1, 1);`)
+	require.NoError(t, err)
+	assigned := func(id, ticketID string) *plays.QueueItem {
+		it := newTestQueueItem(id, "", ticketID, "bob", plays.LevelNormal, at)
+		it.Moment, it.RunOn = plays.MomentTicketAssigned, plays.RunOnCauser
+		return it
+	}
+
+	in, err := s.PlayQueue.EnqueueAssigned(ctx, assigned("q-held", "t-held"))
+	require.NoError(t, err)
+	assert.False(t, in, "a lapsed claim still holds the ticket: claim_id stays until released")
+
+	in, err = s.PlayQueue.EnqueueAssigned(ctx, assigned("q-1", "t-free"))
+	require.NoError(t, err)
+	assert.True(t, in)
+	second := assigned("q-2", "t-free")
+	second.PlayID = "play-2"
+	in, err = s.PlayQueue.EnqueueAssigned(ctx, second)
+	require.NoError(t, err)
+	assert.False(t, in, "another play waiting there keeps it out")
+}

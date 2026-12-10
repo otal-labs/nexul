@@ -94,7 +94,7 @@ func toTrailDetail(t *Trail, steps int) trailDetail {
 
 type playRunIn struct {
 	PlayID             string                  `json:"play_id,omitempty" jsonschema:"The play's id, from play_list. Required unless decisions_check is true."`
-	DecisionsCheck     bool                    `json:"decisions_check,omitempty" jsonschema:"true runs the Decisions check play on a done ticket instead of a play_id; pass only target_type ticket and target_id."`
+	DecisionsCheck     bool                    `json:"decisions_check,omitempty" jsonschema:"true runs the Decisions check play on a done ticket instead of a play_id, when the ticket shows the check didn't run; pass only target_type ticket and target_id."`
 	TargetType         TargetType              `json:"target_type" jsonschema:"What to run it on, matching the play's type: ticket, doc, interview, or stack."`
 	TargetID           string                  `json:"target_id" jsonschema:"The ticket's or doc's id (a UUID, not a ticket key such as REF-102), or for an interview the project's id."`
 	MemoryIDs          []string                `json:"memory_ids,omitempty" jsonschema:"Ids of the target project's memories to read before the run, from memory_list; its always-included ones come anyway."`
@@ -105,6 +105,7 @@ type playRunIn struct {
 	Model              string                  `json:"model,omitempty" jsonschema:"Model, for example sonnet-5. Omit for the provider's default."`
 	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"Options for the picked model, for example [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch, as the harness lists them per model. Only applies with model."`
 	DeployID           string                  `json:"deploy_id,omitempty" jsonschema:"Stack deploy to diagnose."`
+	Queue              bool                    `json:"queue,omitempty" jsonschema:"true assigns the ticket play to target_id, queued as the caller until their computer is free; trail_update cancel unassigns."`
 }
 
 type trailListIn struct {
@@ -135,13 +136,14 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 				"play_list with type first for the plays the caller may run there. A doc play locks its doc as the run "+
 				"starts and leaves it locked, so its title and body refuse edits until someone unlocks it; "+
 				"Clarify via AI instead opens the doc's next clarification round and unlocks the doc when it ends, "+
-				"unless it was locked before. With decisions_check true instead of a play_id it runs the Decisions "+
-				"check play on a done ticket, which reads it and its pull requests and updates the project's decisions "+
-				"log; use it when the ticket shows the check didn't run. Returns the trail in state starting; poll "+
+				"unless it was locked before. Returns the trail in state starting; poll "+
 				"trail_list with its id, and stop it with trail_update. The first run in a project the "+
 				"caller has not linked needs computer_id and t3_project_id, saved as their link there.",
 			mcptool.Hints{},
 			func(ctx context.Context, in playRunIn) (any, error) {
+				if in.Queue {
+					return assignPlay(ctx, r, in)
+				}
 				t, err := runPlay(ctx, r, in)
 				if err != nil {
 					return nil, startHint(err)
@@ -206,6 +208,20 @@ type queuePage struct {
 
 func toQueuePage(q *Queue, page mcptool.PageArgs) queuePage {
 	return queuePage{Page: mcptool.Paginate(q.Items, page), Breakers: q.Breakers}
+}
+
+// assignPlay is play_run's queue: the play assigned to a ticket, waiting for the caller's computer.
+func assignPlay(ctx context.Context, r *Runner, in playRunIn) (any, error) {
+	choices := in.DecisionsCheck || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" ||
+		in.ComputerID != "" || in.T3ProjectID != "" || in.Provider != "" || in.Model != "" || len(in.ModelOptions) > 0
+	if choices || (in.TargetType != "" && in.TargetType != TargetTicket) {
+		return nil, fmt.Errorf("%w: queue takes only play_id and a ticket's target_id", apperrs.ErrInvalid)
+	}
+	it, err := r.AssignPlay(ctx, in.PlayID, in.TargetID, ViaMCP)
+	if err != nil {
+		return nil, startHint(err)
+	}
+	return it, nil
 }
 
 // runPlay starts the named play, or with decisions_check the workspace's seeded decisions check.
