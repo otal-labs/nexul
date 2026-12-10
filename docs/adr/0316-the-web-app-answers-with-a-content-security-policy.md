@@ -36,7 +36,9 @@ of its own.
   (`POST /api/browser-reports`). A refusal is one warning line in the instance's logs per kind, with its count: the
   directive, what was refused cut to its origin, and the page's and script's paths without their queries. An upload
   writes at most five lines and all uploads together one every two seconds, so the public route is no way to fill the
-  log. The two expected refusals below are left out. Only browsers with the Reporting API send them.
+  log. The two expected refusals below are left out. Only browsers with the Reporting API send them, and only from an
+  https origin: an instance reached over plain http reports nothing, and a browser's own upload was not observed
+  while this was built (the handler was fed a report in the documented shape).
 - **Not sent** with the Vite dev server's index (it serves its own), with files under `/assets`, with the pages the
   server writes itself (`/auth` callbacks and errors, the OAuth answers, `/openapi.json`), or with the public pages
   under `/pub`, which already answer with a stricter policy of their own (ADR 0255).
