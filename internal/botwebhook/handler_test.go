@@ -1,9 +1,9 @@
 package botwebhook
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -62,6 +62,7 @@ type executeFixture struct {
 	bot    *Bot
 	token  string
 	now    time.Time
+	logged bytes.Buffer
 }
 
 func newExecuteFixture(t *testing.T) *executeFixture {
@@ -69,8 +70,9 @@ func newExecuteFixture(t *testing.T) *executeFixture {
 	repo := newFakeRepo()
 	s := newTestService(repo)
 	b := mustCreate(t, s, "CI")
-	h := NewExecuteHandler(s, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	f := &executeFixture{routes: h.Routes(), poster: s.poster.(*fakePoster), bot: b, token: tokenOf(t, repo, b.ID), now: fixedNow}
+	f := &executeFixture{poster: s.poster.(*fakePoster), bot: b, token: tokenOf(t, repo, b.ID), now: fixedNow}
+	h := NewExecuteHandler(s, slog.New(slog.NewTextHandler(&f.logged, nil)))
+	f.routes = h.Routes()
 	h.posts.now = func() time.Time { return f.now }
 	h.rejects.now = func() time.Time { return f.now }
 	return f
@@ -139,6 +141,23 @@ func TestExecuteHandler_PerAddressRejects(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.post("198.51.100.8", f.url()+"x", `{"content":"hi"}`).Code)
 	f.now = f.now.Add(time.Minute)
 	assert.Equal(t, http.StatusNotFound, f.post("198.51.100.7", f.url()+"x", `{"content":"hi"}`).Code)
+}
+
+// An address past its rejects keeps being refused, and its flood writes a line a second, not one each.
+func TestExecuteHandler_AFloodPastTheRejectsWritesFewLogLines(t *testing.T) {
+	f := newExecuteFixture(t)
+	for range rejectsPerMinute + 50 {
+		f.post("198.51.100.7", f.url()+"x", `{"content":"hi"}`)
+	}
+	assert.LessOrEqual(t, strings.Count(f.logged.String(), "too many rejected requests"), 2)
+}
+
+// A bot id is the sender's text and is logged: one with a line break in it still writes one line, so a stranger
+// can't forge a second.
+func TestExecuteHandler_ALineBreakInTheURLForgesNoLogLine(t *testing.T) {
+	f := newExecuteFixture(t)
+	f.post("198.51.100.7", "/api/botwebhooks/x%0Alevel=ERROR%20msg=forged/"+f.token, `{"content":"hi"}`)
+	assert.Equal(t, 1, strings.Count(f.logged.String(), "\n"), f.logged.String())
 }
 
 // TestExecuteHandler_ValidURL_IgnoresTheAddressLimit: behind a tunnel every sender shares one address, so a valid URL

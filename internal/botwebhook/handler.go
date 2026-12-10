@@ -143,6 +143,8 @@ type ExecuteHandler struct {
 	log     *slog.Logger
 	posts   *limiter
 	rejects *limiter
+	// limited writes the line for an address past its rejects at most once a second, so a flood does not fill the log.
+	limited logging.Occasional
 }
 
 // NewExecuteHandler wires the public execute route over the given service.
@@ -207,7 +209,9 @@ func (h *ExecuteHandler) refuse(w http.ResponseWriter, log *slog.Logger, addr st
 		return
 	}
 	if q, ok := h.rejects.take(addr); !ok {
-		log.Info("bot post refused: too many rejected requests from this address")
+		h.limited.Do(func(more int) {
+			log.Info("bot post refused: too many rejected requests from this address", "suppressed", more)
+		})
 		writeRateLimited(w, q)
 		return
 	}

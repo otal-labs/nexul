@@ -2,8 +2,10 @@ package voice
 
 import (
 	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,6 +33,27 @@ func TestWebhookHandler_ValidDeliveryUpdatesOccupancy(t *testing.T) {
 	got := svc.Occupancy(t.Context())
 	if len(got["conv-1"]) != 1 || got["conv-1"][0] != (Occupant{Identity: "u-1", Name: "Ada"}) {
 		t.Errorf("Occupancy() = %+v, want conv-1 to hold u-1/Ada", got)
+	}
+}
+
+// Anyone can post to the webhook, so a flood of deliveries with a bad signature writes a line a second, not one each.
+func TestWebhookHandler_AFloodOfBadDeliveriesWritesFewLogLines(t *testing.T) {
+	cred := &fakeCredentials{client: livekitTestClient("secret1")}
+	svc := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
+	var logged bytes.Buffer
+	h := NewWebhookHandler(svc, cred, slog.New(slog.NewTextHandler(&logged, nil)))
+	body := []byte(`{"event":"participant_joined","room":{"name":"conv-1"}}`)
+	for range 50 {
+		req := httptest.NewRequest(http.MethodPost, "/hooks/livekit", bytes.NewReader(body))
+		req.Header.Set("Authorization", signTestWebhook(t, "wrong-secret", body, time.Minute))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want 401", rec.Code)
+		}
+	}
+	if lines := strings.Count(logged.String(), "\n"); lines > 2 {
+		t.Errorf("50 refused deliveries wrote %d log lines, want at most 2", lines)
 	}
 }
 
