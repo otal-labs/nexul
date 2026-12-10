@@ -433,6 +433,26 @@ describe("TicketPage delete", () => {
     expect(await screen.findByText("Board page")).toBeInTheDocument();
   });
 
+  it("refuses to delete a ticket others were merged into, naming them, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const merged = { id: "t-9", project_id: "p-1", prefix: "BE", number: 9, title: "Migrations fail", status: "st-done", done: true, finished: false };
+    mockTicket({
+      ...canDelete,
+      "/api/tickets/t-1/ticket-links": { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [], merged_from: [merged] },
+    });
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Actions for BE-7" }));
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("BE-7 can't be deleted");
+    expect(dialog).toHaveTextContent("BE-9 was merged into it");
+    expect(dialog).toHaveTextContent("Un-merge first");
+    await user.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
   it("keeps a ticket shown inside another page where it is", async () => {
     const user = userEvent.setup();
     mockTicket(canDelete);

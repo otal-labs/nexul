@@ -145,7 +145,7 @@ func (r *TicketsRepo) List(ctx context.Context) ([]*tickets.Ticket, error) {
 // with a query.
 func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope tickets.TicketScope, w paging.Window) ([]*tickets.Ticket, int, error) {
 	q := ticketsQuery(f, scope)
-	ids, total, err := q.page(ctx, r.db, w)
+	ids, total, err := readTicketPage(ctx, r.db, q, w, f.SimilarTo != "")
 	if err != nil {
 		return nil, 0, fmt.Errorf("page tickets: %w", err)
 	}
@@ -164,36 +164,35 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
 }
 
+// readTicketPage reads the window's ids and the total; suggestions skip the count, which the dialog never shows, and read
+// one more id instead, so total tells whether more follow without counting every match.
+func readTicketPage(ctx context.Context, db *sql.DB, q pageQuery, w paging.Window, suggest bool) ([]string, int, error) {
+	if !suggest {
+		return q.page(ctx, db, w)
+	}
+	q.uncounted = true
+	ids, _, err := q.page(ctx, db, paging.Window{Offset: w.Offset, Limit: w.Limit + 1})
+	if len(ids) > w.Limit {
+		return ids[:w.Limit], w.Offset + w.Limit + 1, err
+	}
+	return ids, w.Offset + len(ids), err
+}
+
 // oldestFirst is a ticket list's order when no filter sets its own.
 const oldestFirst = "t.created_at, t.id"
 
 // ticketsQuery is the page query of the tickets f and scope keep.
 func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	q := pageQuery{from: "tickets t", id: "t.id", order: oldestFirst}
-	if f.Query != "" {
-		match := ftsQuery(f.Query)
-		q.from, q.fromArgs, q.order = ticketHits, []any{match, match}, "h.tier, h.rank, t.id"
-		q.countFrom, q.countFromArgs = ticketMatches, []any{match, match}
-	}
+	q.searched(f.Query, f.SimilarTo)
 	q.within(f)
 	q.onBoard(f)
 	q.developedBy(f.Developer)
-	if f.DueFrom != "" || f.DueTo != "" {
-		// The non-empty test is what lets idx_tickets_due_on serve the range.
-		q.where("t.due_on != ''")
-		if f.Query == "" {
-			q.order = "t.due_on, t.id"
-		}
-	}
-	if f.DueFrom != "" {
-		q.where("t.due_on >= ?", f.DueFrom)
-	}
-	if f.DueTo != "" {
-		q.where("t.due_on <= ?", f.DueTo)
-	}
-	q.inLane(f.WaitingOn, f.Lane, f.Query == "")
+	unsearched := f.Query == "" && f.SimilarTo == ""
+	q.dueBetween(f.DueFrom, f.DueTo, unsearched)
+	q.inLane(f.WaitingOn, f.Lane, unsearched)
 	if f.Lane == "" {
-		q.waitingOn(f.WaitingOn, f.Query == "")
+		q.waitingOn(f.WaitingOn, unsearched)
 	}
 	// Last of the orders: a query's relevance, a lane's or next_move's and a due range's each come before priority's.
 	q.prioritized(f.Priorities, q.order == oldestFirst)
@@ -202,7 +201,7 @@ func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 		q.where("t.project_id IN (SELECT value FROM json_each(?))", readable)
 	}
 	if f.Ready {
-		q.ready(scope.All, readable, f.Query == "" && f.Lane == "" && f.WaitingOn == "" && f.DueFrom == "" && f.DueTo == "")
+		q.ready(scope.All, readable, unsearched && f.Lane == "" && f.WaitingOn == "" && f.DueFrom == "" && f.DueTo == "")
 	}
 	if f.BlockedOnly {
 		// Drawn from the links once, where a test per ticket would read every ticket's links.
@@ -210,6 +209,39 @@ func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	}
 	q.saved(f.View, scope, readable)
 	return q
+}
+
+// searched ranks the page by a full-text query or, for duplicate suggestions, by the words a text shares, leaving out
+// merged tickets either way (ADR 0265).
+func (q *pageQuery) searched(query, similarTo string) {
+	if query == "" && similarTo == "" {
+		return
+	}
+	match := ftsQuery(query)
+	if similarTo != "" {
+		match = similarQuery(similarTo)
+	}
+	q.from, q.fromArgs, q.order = ticketHits, []any{match, match}, "h.tier, h.rank, t.id"
+	q.countFrom, q.countFromArgs = ticketMatches, []any{match, match}
+	q.where(notMergedAway("t"))
+}
+
+// dueBetween narrows the page to the tickets due from..to, inclusive, ordered by due date when nothing ranks them.
+func (q *pageQuery) dueBetween(from, to string, ordered bool) {
+	if from == "" && to == "" {
+		return
+	}
+	// The non-empty test is what lets idx_tickets_due_on serve the range.
+	q.where("t.due_on != ''")
+	if ordered {
+		q.order = "t.due_on, t.id"
+	}
+	if from != "" {
+		q.where("t.due_on >= ?", from)
+	}
+	if to != "" {
+		q.where("t.due_on <= ?", to)
+	}
 }
 
 // within narrows the page to the filter's project, source doc, named tickets, one parent's sub-tickets and one release.
@@ -231,6 +263,8 @@ func (q *pageQuery) within(f tickets.TicketFilter) {
 	}
 	if f.ReleaseID != "" {
 		q.where("t.id IN (SELECT ticket_id FROM release_tickets WHERE release_id = ?)", f.ReleaseID)
+		// A merged duplicate is not work the release shipped; the survivor took its place (ADR 0265).
+		q.where(notMergedAway("t"))
 	}
 }
 
@@ -260,6 +294,8 @@ func priorityRanks(priorities []tickets.Priority) string {
 // input; ordered, it reads them highest priority first, then oldest, so the first is the next.
 func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 	q.where(ticketStage + " != 'done'")
+	// A merged duplicate is closed even where its project has no done column to close it in (ADR 0265).
+	q.where(notMergedAway("t"))
 	q.where("t.id NOT IN ("+blockedTickets+")", all, readable)
 	q.where("COALESCE(t.claimed_until, 0) <= ?", time.Now().Unix())
 	q.where("NOT EXISTS (" + activeRun + ")")

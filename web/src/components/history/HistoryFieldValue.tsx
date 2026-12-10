@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { dayLabel } from "@/utils/HistoryChangeUtility";
 
 const PERSON_FIELDS = new Set(["developer", "tester"]);
-const TICKET_FIELDS = new Set(["blocked_by", "found_in"]);
+const TICKET_FIELDS = new Set(["blocked_by", "found_in", "merged_into", "merged_from", "merge_proposed"]);
 const DAY_FIELDS = new Set(["due_on", "finished_at"]);
 
 // The person a login names, as the app shows people elsewhere: a small avatar, then their name.

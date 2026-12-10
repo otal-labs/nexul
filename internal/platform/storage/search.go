@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -24,7 +25,7 @@ func (r *DocsRepo) Search(ctx context.Context, query string, limit int) ([]docs.
 
 // SearchIn is Search held to workspaceID's projects; an empty workspaceID searches every workspace.
 func (r *DocsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]docs.SearchResult, error) {
-	hits, err := queryFTS(ctx, r.db, "docs_fts", "docs", "id", workspaceID, query, limit, true)
+	hits, err := queryFTS(ctx, r.db, "docs_fts", "docs", "id", workspaceID, query, limit, " AND j.archived = 0 AND j.deleted_at IS NULL")
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
 	}
@@ -42,7 +43,7 @@ func (r *TicketsRepo) Search(ctx context.Context, query string, limit int) ([]ti
 
 // SearchIn is Search held to workspaceID's projects; an empty workspaceID searches every workspace.
 func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, limit int) ([]tickets.SearchResult, error) {
-	hits, err := queryFTS(ctx, r.db, "tickets_fts", "tickets", "id", workspaceID, query, limit, false)
+	hits, err := queryFTS(ctx, r.db, "tickets_fts", "tickets", "id", workspaceID, query, limit, " AND "+notMergedAway("j"))
 	if err != nil {
 		return nil, fmt.Errorf("search tickets: %w", err)
 	}
@@ -50,7 +51,7 @@ func (r *TicketsRepo) SearchIn(ctx context.Context, workspaceID, query string, l
 	// MATERIALIZED stops SQLite flattening bm25 into the GROUP BY, where FTS5 refuses to run it.
 	scope, scopeArgs := inWorkspace("t", workspaceID)
 	noteHits, err := scanFTS(ctx, r.db, `WITH n AS MATERIALIZED (SELECT ticket_id, bm25(ticket_notes_fts) AS rank FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)
-		SELECT t.id, t.title, MIN(n.rank) AS best FROM n JOIN tickets t ON t.id = n.ticket_id WHERE `+inLiveWorkspace("t")+scope+` GROUP BY t.id ORDER BY best LIMIT ?`,
+		SELECT t.id, t.title, MIN(n.rank) AS best FROM n JOIN tickets t ON t.id = n.ticket_id WHERE `+inLiveWorkspace("t")+" AND "+notMergedAway("t")+scope+` GROUP BY t.id ORDER BY best LIMIT ?`,
 		append(append([]any{ftsQuery(query)}, scopeArgs...), limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("search ticket notes: %w", err)
@@ -88,6 +89,45 @@ const ticketHits = `(WITH body AS MATERIALIZED (SELECT j.id, bm25(tickets_fts) A
 const ticketMatches = `(SELECT * FROM tickets WHERE rowid IN (SELECT rowid FROM tickets_fts WHERE tickets_fts MATCH ?)
 	OR id IN (SELECT ticket_id FROM ticket_notes_fts WHERE ticket_notes_fts MATCH ?)) t`
 
+// notMergedAway keeps out the ticket aliased alias once it is merged into another, which search no longer finds (ADR 0265).
+func notMergedAway(alias string) string {
+	return alias + `.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')`
+}
+
+// maxSimilarTerms caps the words a similar search ORs together: each is a branch FTS5 ranks over every ticket.
+const maxSimilarTerms = 12
+
+// similarQuery matches a ticket sharing any of the first twelve distinct words of three letters or more of text, for
+// duplicates of a title being typed: bm25 ranks the tickets sharing the most and rarest words first, and the last word
+// may be half typed.
+func similarQuery(text string) string {
+	fields := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	parts := make([]string, 0, maxSimilarTerms)
+	seen := map[string]bool{}
+	for _, f := range fields {
+		word := strings.ToLower(f)
+		if utf8.RuneCountInString(f) < 3 || stopWords[word] || seen[word] {
+			continue
+		}
+		seen[word] = true
+		parts = append(parts, `"`+word+`"*`)
+		if len(parts) == maxSimilarTerms {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return `""`
+	}
+	return strings.Join(parts, " OR ")
+}
+
+// stopWords are common English words a title shares with nearly every ticket, which would only add noise to an OR.
+var stopWords = map[string]bool{
+	"the": true, "and": true, "for": true, "with": true, "when": true, "from": true, "that": true, "this": true, "not": true,
+	"are": true, "was": true, "but": true, "into": true, "after": true, "can": true, "does": true, "doesn": true, "isn": true,
+	"should": true, "add": true, "use": true, "has": true, "have": true, "its": true, "our": true, "you": true, "all": true,
+}
+
 // inLiveWorkspace holds the doc or ticket aliased alias to a project outside any archived workspace, so no hit from one takes a place in the limit.
 func inLiveWorkspace(alias string) string {
 	return `NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ` + alias + `.project_id AND w.archived_at IS NOT NULL)`
@@ -101,12 +141,9 @@ func inWorkspace(alias, workspaceID string) (string, []any) {
 	return ` AND ` + alias + `.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)`, []any{workspaceID}
 }
 
-// excludeArchived keeps archived and trashed docs out of search; tickets have neither.
-func queryFTS(ctx context.Context, db *sql.DB, ftsTable, joinTable, idCol, workspaceID, query string, limit int, excludeArchived bool) ([]ftsHit, error) {
-	archived := " AND " + inLiveWorkspace("j")
-	if excludeArchived {
-		archived += " AND j.archived = 0 AND j.deleted_at IS NULL"
-	}
+// hidden keeps rows out of search: archived and trashed docs, merged-away tickets.
+func queryFTS(ctx context.Context, db *sql.DB, ftsTable, joinTable, idCol, workspaceID, query string, limit int, hidden string) ([]ftsHit, error) {
+	archived := " AND " + inLiveWorkspace("j") + hidden
 	scope, scopeArgs := inWorkspace("j", workspaceID)
 	// hand-written: sqlc cannot express table and column names chosen at runtime
 	stmt := fmt.Sprintf(

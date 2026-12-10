@@ -175,6 +175,7 @@ type ticketListIn struct {
 	ProjectID   string             `json:"project_id,omitempty" jsonschema:"Only tickets in this project, from project_list."`
 	DocID       string             `json:"doc_id,omitempty" jsonschema:"Only tickets filed from this doc, from doc_list."`
 	Query       string             `json:"query,omitempty" jsonschema:"Full-text search over titles, bodies and notes; note-only matches last."`
+	SimilarTo   string             `json:"similar_to,omitempty" jsonschema:"Likely duplicates of this text, such as a new title, most alike first."`
 	BlockedOnly bool               `json:"blocked_only,omitzero" jsonschema:"Only tickets waiting on a blocker."`
 	DueFrom     string             `json:"due_from,omitempty" jsonschema:"Only tickets due on or after this YYYY-MM-DD; either date leaves out undated ones."`
 	DueTo       string             `json:"due_to,omitempty" jsonschema:"Only tickets due on or before this YYYY-MM-DD."`
@@ -215,7 +216,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				in.ParentID = parent.ID
 			}
 			f := tickets.TicketFilter{
-				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
+				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, SimilarTo: in.SimilarTo, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
 				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
 				Priorities: in.Priority, Ready: in.Ready,
 				ReleaseID: in.ReleaseID,
@@ -360,6 +361,9 @@ type ticketDetail struct {
 	Blocked        bool                  `json:"blocked"`
 	Parent         *linkedResult         `json:"parent,omitempty"`
 	Children       []linkedResult        `json:"children"`
+	MergedInto     *linkedResult         `json:"merged_into,omitempty"`
+	MergedFrom     []linkedResult        `json:"merged_from"`
+	MergeProposed  *linkedResult         `json:"merge_proposed_into,omitempty"`
 	Reviews        []reviewResult        `json:"reviews"`
 	TestTarget     tickets.TestTarget    `json:"test_target"`
 	Evidence       *tickets.Evidence     `json:"evidence"`
@@ -489,7 +493,17 @@ func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id stri
 		d.Parent = &parent
 	}
 	d.Children = linkedAll(set.Children)
+	d.MergedFrom = linkedAll(set.MergedFrom)
+	d.MergedInto, d.MergeProposed = linkedPtr(set.MergedInto), linkedPtr(set.MergeProposedInto)
 	return nil
+}
+
+func linkedPtr(l *tickets.LinkedTicket) *linkedResult {
+	if l == nil {
+		return nil
+	}
+	r := linked(*l)
+	return &r
 }
 
 func (d *ticketDetail) addReviews(ctx context.Context, r *codereview.Service, id string) error {
@@ -738,6 +752,7 @@ type ticketUpdateIn struct {
 	RevertToVersion  *int          `json:"revert_to_version,omitempty" jsonschema:"Restore this version from ticket_get as a new one; send it alone."`
 	ClaimMinutes     *int          `json:"claim_minutes,omitempty" jsonschema:"Claim it for 1 to 1440 minutes, out of ready; 0 releases it."`
 	ClaimID          string        `json:"claim_id,omitempty" jsonschema:"Your claim's claim_id, to renew it."`
+	MergeInto        string        `json:"merge_into,omitempty" jsonschema:"Fold this duplicate into that id or key, in its project; from an agent, a person confirms it."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 }
@@ -774,6 +789,8 @@ type ticketUpdateResult struct {
 	Ticket  ticketResult `json:"ticket"`
 	// ClaimID is the only place a claim's id is returned, so only its holder can renew it.
 	ClaimID string `json:"claim_id,omitempty"`
+	// Merge says whether merge_into merged the ticket or, from an agent, left a proposal for a person.
+	Merge string `json:"merge,omitempty"`
 }
 
 // ticketsUpdateResult is a change made to many tickets: the fields applied to each, and the tickets by key.
@@ -784,8 +801,7 @@ type ticketsUpdateResult struct {
 
 func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_update", "Update ticket",
-		"Claims a ticket first, then changes its title, body, project, status column and position, type, category, developer "+
-			"and tester, due date, priority, source doc, labels, found-in link, parent, release, blockers, and linked pull requests and branches. "+
+		"Claims a ticket first, then changes its fields and links, or merges a duplicate into another ticket. "+
 			"Changes apply in the order listed and "+
 			"stop at the first failure; with ids, each ticket in turn, returning the keys changed. To record a test "+
 			"result, which also moves the ticket, use ticket_test_report; to remove a ticket, ticket_delete.",
@@ -817,7 +833,7 @@ func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			u := ticketUpdate{t: t, w: w, id: tk.ID, workspace: scope, claimID: new(string)}
+			u := ticketUpdate{t: t, w: w, id: tk.ID, workspace: scope, claimID: new(string), merge: new(string)}
 			applied, err := runSteps(t.WithViaMCPOn(ctx, tk.ID), u.allSteps(in))
 			if err != nil {
 				return nil, err
@@ -830,7 +846,7 @@ func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return ticketUpdateResult{Applied: applied, Ticket: shaped, ClaimID: *u.claimID}, nil
+			return ticketUpdateResult{Applied: applied, Ticket: shaped, ClaimID: *u.claimID, Merge: *u.merge}, nil
 		})
 }
 
@@ -854,7 +870,7 @@ func (in ticketUpdateIn) checkTargets() error {
 	}{
 		{"title", in.Title != nil}, {"body", in.Body != nil}, {"edits", len(in.Edits) > 0},
 		{"position", in.Position != nil}, {"revert_to_version", in.RevertToVersion != nil}, {"claim_id", in.ClaimID != ""},
-		{"claim_minutes", in.ClaimMinutes != nil && *in.ClaimMinutes != 0},
+		{"claim_minutes", in.ClaimMinutes != nil && *in.ClaimMinutes != 0}, {"merge_into", in.MergeInto != ""},
 	} {
 		if f.sent {
 			return fmt.Errorf("%w: %s changes one ticket; send it with id, not ids", apperrs.ErrInvalid, f.name)
@@ -953,6 +969,8 @@ type ticketUpdate struct {
 	workspace string
 	// claimID receives the id a claim step took or renewed, for the result; nil where nothing returns it.
 	claimID *string
+	// merge receives merge_into's outcome, when the caller wants it.
+	merge *string
 }
 
 // allSteps is the one restore a revert makes, or the steps of the fields sent.
@@ -1120,7 +1138,26 @@ func (u ticketUpdate) linkSteps(in ticketUpdateIn) []step {
 	if b := in.UnlinkBranch; b != nil {
 		steps = append(steps, step{"unlink_branch", "", func(ctx context.Context) error { return u.t.UnlinkBranch(ctx, u.id, b.Owner, b.Repo, b.Branch) }})
 	}
-	return steps
+	// Last: merging closes the ticket, so every other field lands on it first.
+	return append(steps, u.mergeSteps(in)...)
+}
+
+// mergeSteps folds the ticket into merge_into, or, from an agent, proposes it; merge receives which it was.
+func (u ticketUpdate) mergeSteps(in ticketUpdateIn) []step {
+	if in.MergeInto == "" {
+		return nil
+	}
+	return []step{{"merge_into", ticketHint, func(ctx context.Context) error {
+		into, err := u.t.Resolve(ctx, u.workspace, in.MergeInto)
+		if err != nil {
+			return err
+		}
+		res, err := u.t.Merge(ctx, u.id, into.ID)
+		if err == nil && u.merge != nil {
+			*u.merge = res.State
+		}
+		return err
+	}}}
 }
 
 func (u ticketUpdate) foundIn(ctx context.Context, originRef string, unknown bool) error {

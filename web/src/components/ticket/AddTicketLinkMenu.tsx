@@ -1,4 +1,4 @@
-import { Ban, Bug, CornerLeftUp, FileText, ListPlus, ListTree, OctagonX, PlusIcon } from "lucide-react";
+import { Ban, Bug, CornerLeftUp, FileText, ListPlus, ListTree, Merge, OctagonX, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -9,16 +9,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSetTicketSource } from "@/hooks/TicketHooks";
 import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
 import { useAddBlocker, useSetFoundIn, useSetParent } from "@/hooks/TicketLinkHooks";
+import { useConfirmMerge } from "@/hooks/TicketMergeHooks";
 import type { Ticket } from "@/models/Ticket";
 
-type PickKind = "blocked_by" | "blocks" | "found_in" | "parent" | "child" | "source";
+type PickKind = "blocked_by" | "blocks" | "found_in" | "parent" | "child" | "source" | "merge";
 
 interface AddTicketLinkMenuProps {
   ticket: Ticket;
 }
 
 // "+" menu: pick the link kind, then the ticket or doc; a new found-in or source replaces the old one.
-// Blocks and Sub-ticket are the blocked-by and parent links held by the other ticket.
+// Blocks and Sub-ticket are the blocked-by and parent links held by the other ticket; Merge into folds this duplicate
+// into the ticket picked, after a confirm.
 export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
   const ticketId = ticket.id;
   const [open, setOpen] = useState(false);
@@ -28,19 +30,21 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
   const setParent = useSetParent();
   const createTicket = useCreateTicketDialog(ticket.project_id);
   const setSource = useSetTicketSource();
+  const confirmMerge = useConfirmMerge();
 
   const close = (next: boolean) => {
     setOpen(next);
     if (!next) setKind(null);
   };
 
-  const pick = (otherId: string) => {
+  const pick = (otherId: string, otherKey: string) => {
     if (kind === "blocked_by") addBlocker.mutate({ id: ticketId, blockerId: otherId });
     if (kind === "blocks") addBlocker.mutate({ id: otherId, blockerId: ticketId });
     if (kind === "found_in") setFoundIn.mutate({ id: ticketId, originId: otherId });
     if (kind === "parent") setParent.mutate({ id: ticketId, parentId: otherId });
     if (kind === "child") setParent.mutate({ id: otherId, parentId: ticketId });
     if (kind === "source") setSource.mutate({ id: ticketId, docId: otherId });
+    if (kind === "merge") void confirmMerge(ticketId, otherId, otherKey);
     close(false);
   };
 
@@ -91,10 +95,13 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
             <button type="button" className={menuItemClass} onClick={() => setKind("source")}>
               <FileText className="size-3.5" aria-hidden /> Source doc…
             </button>
+            <button type="button" className={menuItemClass} onClick={() => setKind("merge")}>
+              <Merge className="size-3.5" aria-hidden /> Merge into…
+            </button>
           </div>
         )}
         {kind !== null && kind !== "source" && <TicketPickerList projectId={ticket.project_id} excludeId={ticketId} onSelect={pick} />}
-        {kind === "source" && <DocPickerList projectId={ticket.project_id} excludeIds={[ticket.doc_id]} onSelect={pick} />}
+        {kind === "source" && <DocPickerList projectId={ticket.project_id} excludeIds={[ticket.doc_id]} onSelect={(id) => pick(id, "")} />}
       </PopoverContent>
     </Popover>
   );

@@ -5,6 +5,7 @@ import { AddTicketLinkMenu } from "@/components/ticket/AddTicketLinkMenu";
 import { LinkGroupSection } from "@/components/ticket/LinkGroupSection";
 import { LinkedTicketRow } from "@/components/ticket/LinkedTicketRow";
 import { OriginUnknownRow } from "@/components/ticket/OriginUnknownRow";
+import { TicketMergeGroups } from "@/components/ticket/TicketMergeGroups";
 import { TicketSourceRow } from "@/components/ticket/TicketSourceRow";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn, useRemoveParent } from "@/hooks/TicketLinkHooks";
@@ -14,7 +15,7 @@ interface TicketLinksSectionProps {
   ticket: Ticket;
 }
 
-// The source doc, parent and sub-tickets, blockers, and the found-in origin; the bugs found in this ticket are their own rail section.
+// Merges first, then the source doc, parent and sub-tickets, blockers, and the found-in origin; the bugs found in this ticket are their own rail section.
 export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
   const ticketId = ticket.id;
   const { data: links, error, isPending } = useFetchTicketLinkSet(ticketId);
@@ -23,7 +24,14 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
   const removeParent = useRemoveParent();
   const setSource = useSetTicketSource();
   const empty =
-    links && !ticket.doc_id && !links.found_in && !links.origin_unknown && !links.parent && links.blocked_by.length + links.blocks.length + links.children.length === 0;
+    links &&
+    !ticket.doc_id &&
+    !links.found_in &&
+    !links.origin_unknown &&
+    !links.parent &&
+    !links.merged_into &&
+    !links.merge_proposed_into &&
+    links.blocked_by.length + links.blocks.length + links.children.length + (links.merged_from?.length ?? 0) === 0;
   const childrenDone = links?.children.filter((t) => t.done).length ?? 0;
 
   return (
@@ -35,6 +43,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
       {isPending && <LoadingDisplay label="Loading linked tickets…" />}
       {error && <ErrorDisplay error={error} title="Couldn't load linked tickets." />}
       {empty && <p className="px-2 text-xs text-muted-foreground">No links yet.</p>}
+      {links && <TicketMergeGroups ticket={ticket} links={links} />}
       {ticket.doc_id && (
         <LinkGroupSection title="Source">
           <TicketSourceRow docId={ticket.doc_id} projectId={ticket.project_id} onRemove={() => setSource.mutate({ id: ticketId, docId: "" })} />

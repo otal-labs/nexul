@@ -510,6 +510,9 @@ func (r *Runner) recheckPlay(ctx context.Context, it *QueueItem) (*Play, verdict
 // stillMatches checks the moment, the conditions, and the person against the target as it stands now; a run an
 // automation queued has no moment or conditions, only its person.
 func stillMatches(a *AutoPlay, it *QueueItem, f Facts) verdict {
+	if f.Merged {
+		return skip("the ticket was merged into another")
+	}
 	if a == nil {
 		return samePerson(it.RunOn, it.PersonID, f)
 	}

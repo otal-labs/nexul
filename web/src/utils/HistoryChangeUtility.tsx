@@ -7,6 +7,9 @@ const FIELD_NAMES: Record<string, string> = {
   finished_at: "Finished",
   blocked_by: "Blocked by",
   found_in: "Found in",
+  merged_into: "Merged into",
+  merged_from: "Merged from",
+  merge_proposed: "Merge proposed into",
 };
 
 // "due_on" reads "Due", an unlisted field its own name capitalised.

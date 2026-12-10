@@ -44,7 +44,7 @@ describe("TicketPickerList", () => {
     renderPicker(onSelect);
 
     await userEvent.click(await screen.findByRole("button", { name: /Checkout/ }));
-    expect(onSelect).toHaveBeenCalledWith("t-2");
+    expect(onSelect).toHaveBeenCalledWith("t-2", "ACME-2");
     expect(screen.queryByRole("button", { name: /Login/ })).not.toBeInTheDocument();
     expect(requested("/api/tickets").map(([, config]) => config)).toEqual([{ params: { project_id: "p-1", without: "body" } }]);
     expect(requested("/api/search")).toEqual([]);
@@ -57,7 +57,7 @@ describe("TicketPickerList", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Search tickets" }), "chec");
     await userEvent.click(await screen.findByRole("button", { name: /GLOBEX-4/ }));
 
-    expect(onSelect).toHaveBeenCalledWith("t-9");
+    expect(onSelect).toHaveBeenCalledWith("t-9", "GLOBEX-4");
     expect(screen.queryByRole("button", { name: /ACME-1/ })).not.toBeInTheDocument();
     expect(requested("/api/search").map(([, config]) => config?.params)).toEqual([{ q: "chec", workspace_id: "ws-1", limit: 50, kind: "ticket" }]);
     expect(requested("/api/tickets").map(([, config]) => config)).toEqual([{ params: { project_id: "p-1", without: "body" } }]);

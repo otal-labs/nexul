@@ -24,6 +24,11 @@ export interface TicketLinkSet {
   // The ticket this one is a sub-ticket of, and its own sub-tickets; one level deep, in one project.
   parent: LinkedTicket | null;
   children: LinkedTicket[];
+  // The ticket this duplicate was merged into, the duplicates merged into this one, and a merge someone proposed
+  // that waits on a person (ADR 0265); an older server sends none.
+  merged_into?: LinkedTicket | null;
+  merged_from?: LinkedTicket[];
+  merge_proposed_into?: LinkedTicket | null;
 }
 
 // Parent ticket id to how many of its sub-tickets sit in a done-stage column; a ticket without any is absent.

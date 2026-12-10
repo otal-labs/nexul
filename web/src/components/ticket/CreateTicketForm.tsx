@@ -6,6 +6,7 @@ import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { createWithStagedFiles } from "@/components/doc/image/fileStage";
 import { FoundInPill } from "@/components/ticket/FoundInPill";
 import { offeredTicketTypes, selectTicketType, type TicketTypeForm } from "@/components/ticket/selectTicketType";
+import { SimilarTickets } from "@/components/ticket/SimilarTickets";
 import { CategoryPill, DocChip, PersonPill, TypePill } from "@/components/ticket/TicketMetadataPills";
 import { dialogTitleInputClass } from "@/components/ticket/ticketFormPillStyles";
 import { useFetchCategories } from "@/hooks/CategoryHooks";
@@ -159,6 +160,7 @@ export const CreateTicketForm = ({
               </p>
             )}
           </div>
+          <SimilarTickets projectId={activeProjectId} title={watch("title") ?? ""} />
           <div className="max-h-[40dvh] overflow-y-auto">
             <RichTextEditor
               compact

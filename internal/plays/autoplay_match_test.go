@@ -210,5 +210,14 @@ func TestMomentGone(t *testing.T) {
 	}
 }
 
+// TestStillMatches_AMergedTicket_IsSkippedWithTheReason: a run queued before its ticket was merged away would work on a
+// closed duplicate whose thread and links now sit on the survivor.
+func TestStillMatches_AMergedTicket_IsSkippedWithTheReason(t *testing.T) {
+	queued := &QueueItem{PersonID: "u-dev", RunOn: RunOnDeveloper}
+	assert.Equal(t, skip("the ticket was merged into another"), stillMatches(&AutoPlay{RunOn: RunOnDeveloper}, queued, Facts{Developer: "u-dev", Merged: true}))
+	assert.Equal(t, skip("the ticket was merged into another"), stillMatches(nil, queued, Facts{Developer: "u-dev", Merged: true}), "an automation's run too")
+	assert.Equal(t, goAhead, stillMatches(nil, queued, Facts{Developer: "u-dev"}))
+}
+
 // nopQueue is a QueueRepo with nothing in it, for paths that never reach the queue.
 type nopQueue struct{ QueueRepo }

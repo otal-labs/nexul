@@ -1951,6 +1951,17 @@ type TicketLink struct {
 	CreatedAt int64
 }
 
+type TicketMerge struct {
+	TicketID   string
+	IntoID     string
+	State      string
+	ProposedBy string
+	MergedBy   string
+	CreatedAt  int64
+	MergedAt   sql.NullInt64
+	Moved      string
+}
+
 type TicketNotesFt struct {
 	TicketID     string
 	AttachmentID string

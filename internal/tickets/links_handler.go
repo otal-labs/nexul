@@ -62,6 +62,41 @@ func (h *Handler) removeParent(w http.ResponseWriter, r *http.Request) {
 	writeLinkSet(w)(h.svc.RemoveParent(r.Context(), r.PathValue("id")))
 }
 
+type mergeRequest struct {
+	IntoID string `json:"into_id"`
+}
+
+// merge folds the ticket into into_id from a person's own session; any other caller leaves a proposal (ADR 0265).
+func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
+	var req mergeRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	out, err := h.svc.Merge(r.Context(), r.PathValue("id"), req.IntoID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) unmerge(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.Unmerge(r.Context(), r.PathValue("id")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	writeLinkSet(w)(h.svc.Links(r.Context(), r.PathValue("id")))
+}
+
+func (h *Handler) dismissMerge(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.DismissMerge(r.Context(), r.PathValue("id")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	writeLinkSet(w)(h.svc.Links(r.Context(), r.PathValue("id")))
+}
+
 func (h *Handler) subProgress(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.SubProgress(r.Context())
 	if err != nil {
