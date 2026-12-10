@@ -47,8 +47,9 @@ func (r *TicketsRepo) ProjectOfCIReportToken(ctx context.Context, hash string) (
 	return id, nil
 }
 
-// SaveCIReport replaces the suite's report on the commit, prunes the project past keep, and writes evts, in one transaction.
-func (r *TicketsRepo) SaveCIReport(ctx context.Context, rep tickets.CIReport, keep int, evts ...eventbus.OutboxEvent) error {
+// SaveCIReport replaces the suite's report on the commit, prunes the project past keep, steps the suite's test runs, and
+// writes evts, in one transaction.
+func (r *TicketsRepo) SaveCIReport(ctx context.Context, rep tickets.CIReport, keep int, runs tickets.RunsStep, evts ...eventbus.OutboxEvent) error {
 	failed, err := json.Marshal(rep.FailedTests)
 	if err != nil {
 		return fmt.Errorf("encode ci report %s failed tests: %w", rep.ID, err)
@@ -67,7 +68,11 @@ func (r *TicketsRepo) SaveCIReport(ctx context.Context, rep tickets.CIReport, ke
 		if err := q.PruneCIReports(ctx, sqlcgen.PruneCIReportsParams{ProjectID: rep.ProjectID, Keep: int64(keep)}); err != nil {
 			return fmt.Errorf("prune ci reports of project %s: %w", rep.ProjectID, err)
 		}
-		return insertOutboxRows(ctx, tx, evts)
+		more, err := stepTestRuns(ctx, q, rep, runs)
+		if err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, append(evts, more...))
 	})
 }
 
@@ -109,4 +114,91 @@ func (r *TicketsRepo) TicketsOnRepository(ctx context.Context, projectID, reposi
 		return nil, nil, fmt.Errorf("tickets on branch %s of %s: %w", branch, repository, err)
 	}
 	return byHead, byBranch, nil
+}
+
+// testRunsKept is how many of a project's most recently run tests keep their results (ADR 0284).
+const testRunsKept = 2000
+
+// stepTestRuns reads the suite's kept runs, writes what step makes of them in one statement, and prunes the project.
+func stepTestRuns(ctx context.Context, q *sqlcgen.Queries, rep tickets.CIReport, step tickets.RunsStep) ([]eventbus.OutboxEvent, error) {
+	if step == nil {
+		return nil, nil
+	}
+	rows, err := q.CITestRunsOfSuite(ctx, sqlcgen.CITestRunsOfSuiteParams{ProjectID: rep.ProjectID, Repository: rep.Repository, Branch: rep.Branch, Suite: rep.Suite})
+	if err != nil {
+		return nil, fmt.Errorf("test runs of %s %s: %w", rep.Repository, rep.Suite, err)
+	}
+	prev := make([]tickets.CITestRun, 0, len(rows))
+	for _, row := range rows {
+		prev = append(prev, testRunOf(row))
+	}
+	changed, evts := step(prev)
+	if len(changed) == 0 {
+		return evts, nil
+	}
+	type runRow struct {
+		Name    string `json:"name"`
+		Results string `json:"results"`
+		FlakyAt int64  `json:"flaky_at"`
+	}
+	out := make([]runRow, 0, len(changed))
+	for _, c := range changed {
+		at := int64(0)
+		if !c.FlakyAt.IsZero() {
+			at = c.FlakyAt.Unix()
+		}
+		out = append(out, runRow{Name: c.Name, Results: c.Results, FlakyAt: at})
+	}
+	body, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("encode test runs: %w", err)
+	}
+	err = q.UpsertCITestRuns(ctx, sqlcgen.UpsertCITestRunsParams{
+		ProjectID: rep.ProjectID, Repository: rep.Repository, Branch: rep.Branch, Suite: rep.Suite, LastCommit: rep.Commit, UpdatedAt: rep.CreatedAt.Unix(), Runs: string(body),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("save test runs of %s %s: %w", rep.Repository, rep.Suite, classifyWriteErr(err))
+	}
+	if err := q.PruneCITestRuns(ctx, sqlcgen.PruneCITestRunsParams{ProjectID: rep.ProjectID, Keep: testRunsKept}); err != nil {
+		return nil, fmt.Errorf("prune test runs of project %s: %w", rep.ProjectID, err)
+	}
+	return evts, nil
+}
+
+// CITestNames names the tests tracked on a project's repository branch, which a report on it watches for passes.
+func (r *TicketsRepo) CITestNames(ctx context.Context, projectID, repository, branch string) (map[string]bool, error) {
+	names, err := r.q.CITestNamesOnBranch(ctx, sqlcgen.CITestNamesOnBranchParams{ProjectID: projectID, Repository: repository, Branch: branch})
+	if err != nil {
+		return nil, fmt.Errorf("tracked tests on %s %s: %w", repository, branch, err)
+	}
+	out := make(map[string]bool, len(names))
+	for _, n := range names {
+		out[n] = true
+	}
+	return out, nil
+}
+
+// CITestRunsOf reads a project's kept test runs by repository, branch, suite and name, in one statement.
+func (r *TicketsRepo) CITestRunsOf(ctx context.Context, projectID string, keys [][4]string) ([]tickets.CITestRun, error) {
+	body, err := json.Marshal(keys)
+	if err != nil {
+		return nil, fmt.Errorf("encode test keys: %w", err)
+	}
+	rows, err := r.q.CITestRunsOf(ctx, sqlcgen.CITestRunsOfParams{ProjectID: projectID, Keys: string(body)})
+	if err != nil {
+		return nil, fmt.Errorf("test runs of project %s: %w", projectID, err)
+	}
+	out := make([]tickets.CITestRun, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, testRunOf(row))
+	}
+	return out, nil
+}
+
+func testRunOf(row sqlcgen.CiTestRun) tickets.CITestRun {
+	run := tickets.CITestRun{Repository: row.Repository, Branch: row.Branch, Suite: row.Suite, Name: row.Name, Results: row.Results, LastCommit: row.LastCommit}
+	if row.FlakyAt > 0 {
+		run.FlakyAt = time.Unix(row.FlakyAt, 0).UTC()
+	}
+	return run
 }

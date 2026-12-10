@@ -1,7 +1,7 @@
-import { CircleAlert, CircleCheck, CircleX, History } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleX, History, Shuffle } from "lucide-react";
 
 import { EvidenceRow } from "@/components/ticket/EvidenceRow";
-import { reportCounts, runHost, type CIReport } from "@/models/CIReport";
+import { flakeLabel, reportCounts, runHost, type CIReport } from "@/models/CIReport";
 import { shortSha } from "@/models/TicketEvidence";
 import { formatDurationMs, formatRelativeTime } from "@/utils/TimeUtility";
 
@@ -42,6 +42,12 @@ export const TicketCIReportRow = ({ report }: { report: CIReport }) => {
           {report.failed_tests.slice(0, shownFailures).map((t, i) => (
             <li key={`${i}-${t.name}`} className="min-w-0 text-xs">
               <p className="font-mono break-words text-foreground">{t.name}</p>
+              {flakeLabel(t.flakiness) && (
+                <p className={`inline-flex items-center gap-1 tabular-nums ${t.flakiness?.flaky ? "text-warning" : "text-muted-foreground"}`}>
+                  {t.flakiness?.flaky && <Shuffle className="size-3" aria-hidden />}
+                  {flakeLabel(t.flakiness)}
+                </p>
+              )}
               {t.message && <p className="line-clamp-3 break-words whitespace-pre-wrap text-muted-foreground">{t.message}</p>}
             </li>
           ))}

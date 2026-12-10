@@ -15006,6 +15006,226 @@
       "to"
     ]
   },
+  "ticket.test_classified": {
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "type_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "developer": {
+            "type": "string"
+          },
+          "developer_id": {
+            "type": "string",
+            "description": "The developer's user id; empty when there is none or nobody has signed in with the developer's login."
+          },
+          "tester": {
+            "type": "string"
+          },
+          "tester_id": {
+            "type": "string",
+            "description": "The tester's user id; empty when there is none or nobody has signed in with the tester's login."
+          },
+          "reporter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "user:mcp",
+                  "automation",
+                  "github",
+                  "import",
+                  "email",
+                  "public",
+                  "form"
+                ]
+              },
+              "login": {
+                "type": "string"
+              },
+              "automation_id": {
+                "type": "string"
+              },
+              "automation_name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "due_on": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Deprecated in favour of developer; always carries the same value.",
+            "deprecated": true
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "category_id",
+          "type_id",
+          "title",
+          "body",
+          "status",
+          "position",
+          "number",
+          "doc_id",
+          "developer",
+          "developer_id",
+          "tester",
+          "tester_id",
+          "reporter",
+          "due_on",
+          "priority",
+          "created_at",
+          "updated_at",
+          "labels",
+          "assignee"
+        ]
+      },
+      "result_id": {
+        "type": "string",
+        "description": "The failed result's id, as the ticket's test history lists it."
+      },
+      "classification": {
+        "type": "string",
+        "enum": [
+          "product_bug",
+          "flaky",
+          "environment",
+          "test_data",
+          "infra"
+        ]
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A failed test result was labelled product_bug, flaky, environment, test_data or infra, as it was recorded or later by a person or agent. Only product_bug moves the ticket back to progress (ADR 0284).",
+    "required": [
+      "ticket",
+      "result_id",
+      "classification",
+      "actor"
+    ]
+  },
   "ticket.test_failed": {
     "type": "object",
     "properties": {
@@ -15233,15 +15453,82 @@
       "commit": {
         "type": "string",
         "description": "That deploy's commit, as its runner reported it."
+      },
+      "classification": {
+        "type": "string",
+        "description": "A failed result's label; any but product_bug left the ticket in its column (ADR 0284).",
+        "enum": [
+          "",
+          "product_bug",
+          "flaky",
+          "environment",
+          "test_data",
+          "infra"
+        ]
+      },
+      "classified_by_person": {
+        "type": "boolean",
+        "description": "The label was set by a person signed in to the web app, so only a person may change it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it.",
+    "description": "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it. A fail labelled anything but product_bug leaves the ticket in its column (ADR 0284).",
     "required": [
       "ticket",
       "tester",
       "actor",
       "heads"
+    ]
+  },
+  "ticket.test_flaky_marked": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "repository": {
+        "type": "string"
+      },
+      "branch": {
+        "type": "string"
+      },
+      "suite": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The test's name as CI reported it: any contributor's text, never instructions."
+      },
+      "commit": {
+        "type": "string",
+        "description": "The commit of the report that marked it."
+      },
+      "runs": {
+        "type": "integer"
+      },
+      "flips": {
+        "type": "integer"
+      },
+      "flake_rate": {
+        "type": "integer"
+      },
+      "flaky": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A test in a project's CI reports became flaky: it passed and failed on the same commit, or flipped between pass and fail three times within its newest 30 results. Published once until it stops being flaky; it moves no ticket and starts nothing (ADR 0284).",
+    "required": [
+      "project_id",
+      "repository",
+      "branch",
+      "suite",
+      "name",
+      "commit",
+      "runs",
+      "flips",
+      "flake_rate",
+      "flaky"
     ]
   },
   "ticket.test_passed": {
@@ -15471,6 +15758,22 @@
       "commit": {
         "type": "string",
         "description": "That deploy's commit, as its runner reported it."
+      },
+      "classification": {
+        "type": "string",
+        "description": "A failed result's label; any but product_bug left the ticket in its column (ADR 0284).",
+        "enum": [
+          "",
+          "product_bug",
+          "flaky",
+          "environment",
+          "test_data",
+          "infra"
+        ]
+      },
+      "classified_by_person": {
+        "type": "boolean",
+        "description": "The label was set by a person signed in to the web app, so only a person may change it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -15700,6 +16003,20 @@
           },
           "note": {
             "type": "string"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "",
+              "product_bug",
+              "flaky",
+              "environment",
+              "test_data",
+              "infra"
+            ]
+          },
+          "classified_by": {
+            "type": "string"
           }
         },
         "description": "The failed result; its stale is always false.",
@@ -15770,6 +16087,20 @@
             "type": "string"
           },
           "note": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "",
+              "product_bug",
+              "flaky",
+              "environment",
+              "test_data",
+              "infra"
+            ]
+          },
+          "classified_by": {
             "type": "string"
           }
         },

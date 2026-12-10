@@ -81,6 +81,135 @@ func (q *Queries) CIReportsOn(ctx context.Context, arg CIReportsOnParams) ([]CiR
 	return items, nil
 }
 
+const cITestNamesOnBranch = `-- name: CITestNamesOnBranch :many
+SELECT name FROM ci_test_runs WHERE project_id = ? AND repository = ? AND branch = ?
+`
+
+type CITestNamesOnBranchParams struct {
+	ProjectID  string
+	Repository string
+	Branch     string
+}
+
+// The tests a report watches for passes, by the primary key's prefix.
+func (q *Queries) CITestNamesOnBranch(ctx context.Context, arg CITestNamesOnBranchParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, cITestNamesOnBranch, arg.ProjectID, arg.Repository, arg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cITestRunsOf = `-- name: CITestRunsOf :many
+SELECT r.project_id, r.repository, r.branch, r.suite, r.name, r.results, r.last_commit, r.flaky_at, r.updated_at FROM json_each(?1) k CROSS JOIN ci_test_runs r
+WHERE r.project_id = ?2 AND r.repository = json_extract(k.value, '$[0]') AND r.branch = json_extract(k.value, '$[1]')
+    AND r.suite = json_extract(k.value, '$[2]') AND r.name = json_extract(k.value, '$[3]')
+`
+
+type CITestRunsOfParams struct {
+	Keys      interface{}
+	ProjectID string
+}
+
+// The tests a ticket's reports name: keys is a JSON array of [repository, branch, suite, name], each looked up by the
+// primary key, json_each held outer by the CROSS JOIN (TestCITestRunsOf_LooksUpEachKey).
+func (q *Queries) CITestRunsOf(ctx context.Context, arg CITestRunsOfParams) ([]CiTestRun, error) {
+	rows, err := q.db.QueryContext(ctx, cITestRunsOf, arg.Keys, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CiTestRun
+	for rows.Next() {
+		var i CiTestRun
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Repository,
+			&i.Branch,
+			&i.Suite,
+			&i.Name,
+			&i.Results,
+			&i.LastCommit,
+			&i.FlakyAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cITestRunsOfSuite = `-- name: CITestRunsOfSuite :many
+SELECT project_id, repository, branch, suite, name, results, last_commit, flaky_at, updated_at FROM ci_test_runs WHERE project_id = ? AND repository = ? AND branch = ? AND suite = ?
+`
+
+type CITestRunsOfSuiteParams struct {
+	ProjectID  string
+	Repository string
+	Branch     string
+	Suite      string
+}
+
+func (q *Queries) CITestRunsOfSuite(ctx context.Context, arg CITestRunsOfSuiteParams) ([]CiTestRun, error) {
+	rows, err := q.db.QueryContext(ctx, cITestRunsOfSuite,
+		arg.ProjectID,
+		arg.Repository,
+		arg.Branch,
+		arg.Suite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CiTestRun
+	for rows.Next() {
+		var i CiTestRun
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Repository,
+			&i.Branch,
+			&i.Suite,
+			&i.Name,
+			&i.Results,
+			&i.LastCommit,
+			&i.FlakyAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteCIReportToken = `-- name: DeleteCIReportToken :exec
 DELETE FROM ci_report_tokens WHERE project_id = ?
 `
@@ -115,6 +244,23 @@ type PruneCIReportsParams struct {
 // Keeps a project's newest reports; served by idx_ci_reports_created.
 func (q *Queries) PruneCIReports(ctx context.Context, arg PruneCIReportsParams) error {
 	_, err := q.db.ExecContext(ctx, pruneCIReports, arg.ProjectID, arg.Keep)
+	return err
+}
+
+const pruneCITestRuns = `-- name: PruneCITestRuns :exec
+DELETE FROM ci_test_runs WHERE ci_test_runs.project_id = ?1 AND (ci_test_runs.repository, ci_test_runs.branch, ci_test_runs.suite, ci_test_runs.name) NOT IN (
+    SELECT k.repository, k.branch, k.suite, k.name FROM ci_test_runs k WHERE k.project_id = ?1
+    ORDER BY k.updated_at DESC, k.repository, k.branch, k.suite, k.name LIMIT ?2
+)
+`
+
+type PruneCITestRunsParams struct {
+	ProjectID string
+	Keep      int64
+}
+
+func (q *Queries) PruneCITestRuns(ctx context.Context, arg PruneCITestRunsParams) error {
+	_, err := q.db.ExecContext(ctx, pruneCITestRuns, arg.ProjectID, arg.Keep)
 	return err
 }
 
@@ -259,6 +405,39 @@ func (q *Queries) UpsertCIReportToken(ctx context.Context, arg UpsertCIReportTok
 		arg.TokenHash,
 		arg.CreatedBy,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertCITestRuns = `-- name: UpsertCITestRuns :exec
+INSERT INTO ci_test_runs (project_id, repository, branch, suite, name, results, last_commit, flaky_at, updated_at)
+SELECT ?1, ?2, ?3, ?4, json_extract(value, '$.name'), json_extract(value, '$.results'),
+    ?5, json_extract(value, '$.flaky_at'), ?6
+FROM json_each(?7) WHERE true
+ON CONFLICT(project_id, repository, branch, suite, name) DO UPDATE SET
+    results = excluded.results, last_commit = excluded.last_commit, flaky_at = excluded.flaky_at, updated_at = excluded.updated_at
+`
+
+type UpsertCITestRunsParams struct {
+	ProjectID  string
+	Repository string
+	Branch     string
+	Suite      string
+	LastCommit string
+	UpdatedAt  int64
+	Runs       interface{}
+}
+
+// One statement for a report's every changed test: runs is a JSON array of rows.
+func (q *Queries) UpsertCITestRuns(ctx context.Context, arg UpsertCITestRunsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertCITestRuns,
+		arg.ProjectID,
+		arg.Repository,
+		arg.Branch,
+		arg.Suite,
+		arg.LastCommit,
+		arg.UpdatedAt,
+		arg.Runs,
 	)
 	return err
 }

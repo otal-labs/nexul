@@ -159,7 +159,15 @@ func (f *fakeCIStore) ProjectOfCIReportToken(_ context.Context, hash string) (st
 	return f.projectID, nil
 }
 
-func (f *fakeCIStore) SaveCIReport(_ context.Context, r CIReport, _ int, evts ...eventbus.OutboxEvent) error {
+func (f *fakeCIStore) CITestNames(context.Context, string, string, string) (map[string]bool, error) {
+	return nil, nil
+}
+
+func (f *fakeCIStore) CITestRunsOf(context.Context, string, [][4]string) ([]CITestRun, error) {
+	return nil, nil
+}
+
+func (f *fakeCIStore) SaveCIReport(_ context.Context, r CIReport, _ int, _ RunsStep, evts ...eventbus.OutboxEvent) error {
 	f.saved, f.events = append(f.saved, r), append(f.events, evts...)
 	return nil
 }
@@ -188,6 +196,10 @@ func (f fakeEvidence) LatestEvidence(context.Context, []string) (map[string][]Ev
 }
 
 func (fakeEvidence) TestHistory(context.Context, string) ([]EvidenceItem, error) { return nil, nil }
+
+func (fakeEvidence) ClassifyTest(context.Context, string, string, TestLabel, *StatusMove, ...eventbus.OutboxEvent) error {
+	return nil
+}
 
 func session(ctx context.Context, a identity.Actor) context.Context {
 	a.ID = "u-1"

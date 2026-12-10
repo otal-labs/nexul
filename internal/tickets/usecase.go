@@ -1145,16 +1145,9 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 	if !exists {
 		return nil, fmt.Errorf("%w: status %q is not a configured board column", apperrs.ErrInvalid, to)
 	}
-	updated := *current
-	updated.Status = to
-	updated.UpdatedAt = s.now().UTC()
-	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicStatusChanged, Payload: StatusChangedEvent{Ticket: updated, From: current.Status, To: to, Actor: actor, RunID: runID}}}
-	for _, build := range extra {
-		evts = append(evts, build(updated))
-	}
+	m := s.planMove(ctx, current, to, actor, runID, extra...)
 	// Position is assigned atomically in its own transaction (ADR 0002); re-fetch to return the persisted value.
-	changes := s.changed(actor, FieldStatus, s.statusName(ctx, current.Status), s.statusName(ctx, to))
-	if err := s.repo.UpdateStatus(ctx, id, to, unblockedEvents(id, UnblockedByBlockerDone, actor), changes, evts...); err != nil {
+	if err := s.repo.UpdateStatus(ctx, id, to, m.Unblocked, m.Changes, m.Events...); err != nil {
 		return nil, fmt.Errorf("update ticket %s status: %w", id, err)
 	}
 	fresh, err := s.repo.GetByID(ctx, id)
@@ -1454,4 +1447,28 @@ func (s *Service) finishTicket(ctx context.Context, id string) error {
 		return fmt.Errorf("finish ticket %s: %w", id, err)
 	}
 	return nil
+}
+
+// StatusMove is a ticket's move to another column with what it records, for a store to write in one transaction with
+// another change.
+type StatusMove struct {
+	Status    Status
+	Unblocked UnblockedEvents
+	Changes   []Change
+	Events    []eventbus.OutboxEvent
+}
+
+// planMove builds current's move to a known column: its status event, extra's events, its history and what it unblocks.
+func (s *Service) planMove(ctx context.Context, current *Ticket, to Status, actor Actor, runID string, extra ...func(Ticket) eventbus.OutboxEvent) StatusMove {
+	updated := *current
+	updated.Status = to
+	updated.UpdatedAt = s.now().UTC()
+	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicStatusChanged, Payload: StatusChangedEvent{Ticket: updated, From: current.Status, To: to, Actor: actor, RunID: runID}}}
+	for _, build := range extra {
+		evts = append(evts, build(updated))
+	}
+	return StatusMove{
+		Status: to, Unblocked: unblockedEvents(current.ID, UnblockedByBlockerDone, actor), Events: evts,
+		Changes: s.changed(actor, FieldStatus, s.statusName(ctx, current.Status), s.statusName(ctx, to)),
+	}
 }

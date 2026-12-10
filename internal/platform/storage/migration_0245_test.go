@@ -46,11 +46,11 @@ INSERT INTO ticket_branch_links (ticket_id, branch_owner, branch_repo, branch_na
 			Tests: 3, Passed: 3 - failed, Failed: failed, FailedTests: []tickets.CIFailedTest{{Name: "login", Message: "boom"}}, CreatedAt: time.Unix(created, 0)}
 	}
 	evt := eventbus.OutboxEvent{ID: "evt-1", Topic: tickets.TopicEvidenceChanged, Payload: tickets.EvidenceChangedEvent{TicketID: "t-open"}}
-	require.NoError(t, repo.SaveCIReport(ctx, report("r-1", sha("a"), "unit", 1, 10), 3, evt))
-	require.NoError(t, repo.SaveCIReport(ctx, report("r-2", sha("a"), "unit", 0, 20), 3), "a rerun of the same suite on the same commit")
-	require.NoError(t, repo.SaveCIReport(ctx, report("r-3", sha("a"), "e2e", 0, 30), 3))
-	require.NoError(t, repo.SaveCIReport(ctx, report("r-4", sha("b"), "unit", 0, 40), 3))
-	require.NoError(t, repo.SaveCIReport(ctx, report("r-5", sha("c"), "unit", 0, 50), 3), "the fourth row prunes the oldest")
+	require.NoError(t, repo.SaveCIReport(ctx, report("r-1", sha("a"), "unit", 1, 10), 3, nil, evt))
+	require.NoError(t, repo.SaveCIReport(ctx, report("r-2", sha("a"), "unit", 0, 20), 3, nil), "a rerun of the same suite on the same commit")
+	require.NoError(t, repo.SaveCIReport(ctx, report("r-3", sha("a"), "e2e", 0, 30), 3, nil))
+	require.NoError(t, repo.SaveCIReport(ctx, report("r-4", sha("b"), "unit", 0, 40), 3, nil))
+	require.NoError(t, repo.SaveCIReport(ctx, report("r-5", sha("c"), "unit", 0, 50), 3, nil), "the fourth row prunes the oldest")
 
 	got, err := repo.CIReportsOn(ctx, "p-web", []string{"acme/app"}, []string{sha("a"), sha("b"), sha("c")}, nil)
 	require.NoError(t, err)

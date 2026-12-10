@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -28,6 +30,7 @@ func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceI
 			ID: item.ID, TicketID: item.TicketID, Kind: item.Kind, Passed: boolToInt(item.Passed), ByAgent: boolToInt(item.ByAgent),
 			Author: item.Author, Summary: item.Summary, Heads: strings.Join(item.Heads, ","), MessageID: item.MessageID,
 			Attachments: string(attachments), CreatedAt: item.CreatedAt.Unix(), DeployID: item.DeployID, DeployCommit: item.Commit, Note: item.Note,
+			Classification: item.Classification, ClassifiedBy: item.ClassifiedBy, ClassifiedByPerson: boolToInt(item.ClassifiedByPerson),
 		})
 		if err != nil {
 			return fmt.Errorf("insert evidence %s: %w", item.ID, classifyWriteErr(err))
@@ -145,7 +148,11 @@ func toEvidence(rows []sqlcgen.TicketEvidence) (map[string][]tickets.EvidenceIte
 		item := tickets.EvidenceItem{
 			ID: row.ID, TicketID: row.TicketID, Kind: row.Kind, Passed: row.Passed != 0, ByAgent: row.ByAgent != 0,
 			Author: row.Author, Summary: row.Summary, Heads: []string{}, MessageID: row.MessageID, DeployID: row.DeployID, Commit: row.DeployCommit, Note: row.Note,
+			Classification: row.Classification, ClassifiedByPerson: row.ClassifiedByPerson != 0,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+		}
+		if item.ClassifiedByPerson {
+			item.ClassifiedBy = row.ClassifiedBy
 		}
 		if row.Heads != "" {
 			item.Heads = strings.Split(row.Heads, ",")
@@ -156,4 +163,36 @@ func toEvidence(rows []sqlcgen.TicketEvidence) (map[string][]tickets.EvidenceIte
 		out[row.TicketID] = append(out[row.TicketID], item)
 	}
 	return out, nil
+}
+
+// ClassifyTest sets a failed test result's label with evts and, when move is set, moves the ticket in the same
+// transaction. A label a person set is changed only by a person: the check is inside the write, so two calls cannot
+// pass it together.
+func (r *TicketsRepo) ClassifyTest(ctx context.Context, ticketID, resultID string, l tickets.TestLabel, move *tickets.StatusMove, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		byPerson, err := q.TicketTestLabel(ctx, sqlcgen.TicketTestLabelParams{ID: resultID, TicketID: ticketID})
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: ticket %s has no failed test result %s", apperrs.ErrNotFound, ticketID, resultID)
+		}
+		if err != nil {
+			return fmt.Errorf("read test result %s: %w", resultID, err)
+		}
+		if byPerson != 0 && !l.Person {
+			return fmt.Errorf("%w: a person labelled this result; only a person signed in to the web app can change it", apperrs.ErrForbidden)
+		}
+		err = q.ClassifyTicketTest(ctx, sqlcgen.ClassifyTicketTestParams{
+			Classification: l.Label, ClassifiedBy: l.By, ClassifiedByPerson: boolToInt(l.Person), ID: resultID, TicketID: ticketID,
+		})
+		if err != nil {
+			return fmt.Errorf("label test result %s: %w", resultID, classifyWriteErr(err))
+		}
+		if err := insertOutboxRows(ctx, tx, evts); err != nil {
+			return err
+		}
+		if move == nil {
+			return nil
+		}
+		return r.updateStatusTx(ctx, tx, ticketID, *move)
+	})
 }

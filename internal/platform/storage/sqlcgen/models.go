@@ -346,6 +346,18 @@ type CiReportToken struct {
 	CreatedAt int64
 }
 
+type CiTestRun struct {
+	ProjectID  string
+	Repository string
+	Branch     string
+	Suite      string
+	Name       string
+	Results    string
+	LastCommit string
+	FlakyAt    int64
+	UpdatedAt  int64
+}
+
 type CodeReview struct {
 	ID        string
 	PrNumber  int64
@@ -2166,20 +2178,23 @@ type TicketDueReminder struct {
 }
 
 type TicketEvidence struct {
-	ID           string
-	TicketID     string
-	Kind         string
-	Passed       int64
-	ByAgent      int64
-	Author       string
-	Summary      string
-	Heads        string
-	MessageID    string
-	Attachments  string
-	CreatedAt    int64
-	DeployID     string
-	DeployCommit string
-	Note         string
+	ID                 string
+	TicketID           string
+	Kind               string
+	Passed             int64
+	ByAgent            int64
+	Author             string
+	Summary            string
+	Heads              string
+	MessageID          string
+	Attachments        string
+	CreatedAt          int64
+	DeployID           string
+	DeployCommit       string
+	Note               string
+	Classification     string
+	ClassifiedBy       string
+	ClassifiedByPerson int64
 }
 
 type TicketLabel struct {

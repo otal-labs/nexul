@@ -449,6 +449,7 @@
   "PUT /api/tickets/{id}/found-in": ["tickets:write"],
   "PUT /api/tickets/{id}/parent": ["tickets:write"],
   "PUT /api/tickets/{id}/release": ["tickets:write"],
+  "PUT /api/tickets/{id}/tests/{resultID}/classification": ["tickets:write"],
   "PUT /api/topology": ["topology:write"],
   "PUT /api/workspaces/{workspaceID}/access": ["projects:access"],
   "PUT /api/workspaces/{workspaceID}/members/{userID}": ["members:write"]

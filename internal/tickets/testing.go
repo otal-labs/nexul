@@ -76,6 +76,31 @@ type TestReport struct {
 	Traces      []string `json:"traces,omitempty"`
 	Checked     []string `json:"checked,omitempty"`
 	traceLinks  []string
+	// Classification labels a fail (ADR 0284): anything but product_bug leaves the ticket in its column.
+	Classification string `json:"classification,omitempty"`
+}
+
+// LabelProductBug is the one failure label that sends a ticket back to its developer (ADR 0284).
+const LabelProductBug = "product_bug"
+
+var failureLabels = []string{LabelProductBug, "flaky", "environment", "test_data", "infra"}
+
+func checkLabel(label string, required bool) error {
+	if (label == "" && !required) || slices.Contains(failureLabels, label) {
+		return nil
+	}
+	return fmt.Errorf("%w: classification is one of %s", apperrs.ErrInvalid, strings.Join(failureLabels, ", "))
+}
+
+// labelLine tells the thread what a labelled fail means for the ticket.
+func labelLine(label string) []string {
+	if label == "" {
+		return nil
+	}
+	if label == LabelProductBug {
+		return []string{"Labelled **product bug**: back to its developer."}
+	}
+	return []string{"Labelled **" + strings.ReplaceAll(label, "_", " ") + "**, not a product bug: the ticket stays where it is."}
 }
 
 var attachmentID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -86,13 +111,14 @@ const verifiedMark = "**Verified by AI** · "
 // markdown renders the report as the thread message under the deploy it was made against; empty sections are left
 // out, and an agent's result must show a screenshot.
 func (r TestReport) markdown(heading string, target TestTarget, viaMCP bool) (string, error) {
-	if viaMCP && len(r.Screenshots) == 0 {
+	// A labelled fail is read from CI's output, which a screenshot would not show.
+	if viaMCP && len(r.Screenshots) == 0 && r.Classification == "" {
 		return "", fmt.Errorf("%w: an agent's test result needs a screenshot: attach one to the ticket with attachment_create and pass its id in screenshots", apperrs.ErrInvalid)
 	}
 	if viaMCP {
 		heading = verifiedMark + heading
 	}
-	parts := []string{heading}
+	parts := append([]string{heading}, labelLine(r.Classification)...)
 	if target.DeployID != "" {
 		parts = append(parts, "Tested on deploy `"+target.DeployID+"`"+commitSuffix(target.Commit))
 	}
@@ -162,6 +188,9 @@ func (s *Service) TestTarget(ctx context.Context, id string) (TestTarget, error)
 // TestPass moves the ticket to the first done-stage column, fills an empty Tester, and posts who passed it, with the
 // report's evidence, to its thread.
 func (s *Service) TestPass(ctx context.Context, id string, report TestReport, viaMCP bool) (*Ticket, error) {
+	if report.Classification != "" {
+		return nil, fmt.Errorf("%w: only a failed result takes a classification", apperrs.ErrInvalid)
+	}
 	t, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, err
@@ -194,7 +223,7 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
-	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.note(), report.Screenshots, heads, target, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(ids.New(), TopicTestPassed, tester, body, report, heads, target, testActor(ctx, viaMCP), false))
 	if err != nil {
 		return nil, err
 	}
@@ -216,6 +245,9 @@ func passedMessage(tester, url string) string {
 func (s *Service) TestFail(ctx context.Context, id string, report TestReport, viaMCP bool) (*Ticket, error) {
 	tester, err := s.caller(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkLabel(report.Classification, false); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(report.Actual) == "" {
@@ -252,7 +284,12 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 		return nil, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.note(), report.Screenshots, heads, target, testActor(ctx, viaMCP)))
+	resultID := ids.New()
+	evts := []func(Ticket) eventbus.OutboxEvent{testedEvent(resultID, TopicTestFailed, tester, body, report, heads, target, testActor(ctx, viaMCP), onOwnDevice(ctx))}
+	if report.Classification != "" {
+		evts = append(evts, classifiedEvent(resultID, report.Classification, testActor(ctx, viaMCP)))
+	}
+	moved, err := s.failMove(ctx, t, progress, report.Classification, testActor(ctx, viaMCP), evts)
 	if err != nil {
 		return nil, err
 	}
@@ -342,11 +379,108 @@ func testActor(ctx context.Context, viaMCP bool) Actor {
 	return actor
 }
 
-func testedEvent(topic, tester, report, note string, screenshots, heads []string, target TestTarget, actor Actor) func(Ticket) eventbus.OutboxEvent {
+// failMove sends the ticket back to progress with evts, unless the fail is labelled other than a product bug: then it
+// stays in its column and evts are published alone.
+func (s *Service) failMove(ctx context.Context, t *Ticket, progress Status, label string, actor Actor, evts []func(Ticket) eventbus.OutboxEvent) (*Ticket, error) {
+	if label == "" || label == LabelProductBug {
+		return s.transition(ctx, t.ID, progress, actor, "", evts...)
+	}
+	if !s.evidenceWired() {
+		return nil, fmt.Errorf("%w: a labelled fail needs the evidence store", apperrs.ErrInvalid)
+	}
+	out := make([]eventbus.OutboxEvent, 0, len(evts))
+	for _, build := range evts {
+		out = append(out, build(*t))
+	}
+	if err := s.evidence.Store.Publish(ctx, out...); err != nil {
+		return nil, fmt.Errorf("record labelled fail on ticket %s: %w", t.ID, err)
+	}
+	return t, nil
+}
+
+// TestLabel is a failed result's label with who set it; Person is a person on their own signed-in device.
+type TestLabel struct {
+	Label  string
+	By     string
+	Person bool
+}
+
+// onOwnDevice says the caller is a person signed in as themselves, whose label only another such person may change.
+func onOwnDevice(ctx context.Context) bool {
+	a, ok := identity.ActorFromCtx(ctx)
+	return ok && a.OnOwnDevice()
+}
+
+// ClassifyTest labels one of a ticket's failed test results. A token, app or agent may label an unlabelled result or
+// change a label no person set; a person's label is changed only by a person on their own device. Labelling the newest
+// result a product bug sends the ticket back to progress in the same write, as a fail with that label would.
+func (s *Service) ClassifyTest(ctx context.Context, id, resultID, label string, viaMCP bool) (*Ticket, error) {
+	if err := checkLabel(label, true); err != nil {
+		return nil, err
+	}
+	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	if err != nil {
+		return nil, err
+	}
+	if !s.evidenceWired() {
+		return nil, fmt.Errorf("%w: test results are not recorded on this server", apperrs.ErrInvalid)
+	}
+	by, err := s.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	actor := testActor(ctx, viaMCP)
+	move, err := s.productBugMove(ctx, t, resultID, label, actor)
+	if err != nil {
+		return nil, err
+	}
+	err = s.evidence.Store.ClassifyTest(ctx, t.ID, resultID, TestLabel{Label: label, By: by, Person: onOwnDevice(ctx)}, move,
+		classifiedEvent(resultID, label, actor)(*t), evidenceChanged(t.ID, t.ProjectID, EvidenceTest, ""))
+	if err != nil {
+		return nil, fmt.Errorf("label test result on ticket %s: %w", id, err)
+	}
+	if move == nil {
+		return t, nil
+	}
+	return s.repo.GetByID(ctx, t.ID)
+}
+
+// productBugMove is the move back to progress that labelling the newest result a product bug makes; nil when the
+// label is another, the result is not the newest, or the ticket is already in progress or done.
+func (s *Service) productBugMove(ctx context.Context, t *Ticket, resultID, label string, actor Actor) (*StatusMove, error) {
+	if label != LabelProductBug {
+		return nil, nil
+	}
+	tests, err := s.evidence.Store.TestHistory(ctx, t.ID)
+	if err != nil || len(tests) == 0 || tests[0].ID != resultID {
+		return nil, err
+	}
+	stage, err := s.testing.Stages.StageOf(ctx, string(t.Status))
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, err
+	}
+	if stage == StageDone || stage == StageProgress {
+		return nil, nil
+	}
+	progress, err := s.firstOfStage(ctx, t.ProjectID, StageProgress)
+	if err != nil {
+		return nil, err
+	}
+	m := s.planMove(ctx, t, progress, actor, "")
+	return &m, nil
+}
+
+func classifiedEvent(resultID, label string, actor Actor) func(Ticket) eventbus.OutboxEvent {
 	return func(t Ticket) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{
-			Ticket: t, Tester: tester, Report: report, Note: note, Actor: actor, Screenshots: screenshots, Heads: heads,
-			DeployID: target.DeployID, Commit: target.Commit,
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTestClassified, Payload: ClassifiedEvent{Ticket: t, ResultID: resultID, Classification: label, Actor: actor}}
+	}
+}
+
+func testedEvent(id, topic, tester, body string, report TestReport, heads []string, target TestTarget, actor Actor, person bool) func(Ticket) eventbus.OutboxEvent {
+	return func(t Ticket) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: id, Topic: topic, Payload: TestedEvent{
+			Ticket: t, Tester: tester, Report: body, Note: report.note(), Actor: actor, Screenshots: report.Screenshots, Heads: heads,
+			DeployID: target.DeployID, Commit: target.Commit, Classification: report.Classification, ClassifiedByPerson: person && report.Classification != "",
 		}}
 	}
 }

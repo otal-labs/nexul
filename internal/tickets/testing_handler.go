@@ -38,6 +38,22 @@ func (h *Handler) testFail(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, t)
 }
 
+func (h *Handler) classifyTest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Classification string `json:"classification"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	t, err := h.svc.ClassifyTest(r.Context(), r.PathValue("id"), r.PathValue("resultID"), req.Classification, false)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
+}
+
 type reviewRequest struct {
 	HeadSHA string `json:"head_sha"`
 	Body    string `json:"body"`

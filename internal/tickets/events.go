@@ -24,6 +24,8 @@ const (
 	TopicLabelsChanged    = "ticket.labels_changed"
 	TopicEvidenceChanged  = "ticket.evidence_changed"
 	TopicTestRegressed    = "ticket.test_regressed"
+	TopicTestFlaky        = "ticket.test_flaky_marked"
+	TopicTestClassified   = "ticket.test_classified"
 	TopicReleaseCreated   = "release.created"
 	TopicReleaseUpdated   = "release.updated"
 	TopicReleaseShipped   = "release.shipped"
@@ -55,11 +57,13 @@ func Topics() []eventbus.Topic {
 		{Name: TopicLinkCreated, Payload: LinkEvent{}, Description: "A found-in, blocked-by or parent link was added; ticket_id is found in, blocked by, or a sub-ticket of target_id, and an empty target_id on found_in marks the origin unknown."},
 		{Name: TopicLinkDeleted, Payload: LinkEvent{}, Description: "A found-in, blocked-by or parent link was removed, or replaced by a new found-in or parent; a ticket moved to another project leaves its parent and sub-tickets."},
 		{Name: TopicTestPassed, Payload: TestedEvent{}, Description: "A ticket passed testing and moved to a done-stage column; tester is the login of whoever passed it, report the note posted to its thread, and actor's kind ends in :mcp when an agent passed it."},
-		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it."},
+		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it. A fail labelled anything but product_bug leaves the ticket in its column (ADR 0284)."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch."},
 		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
+		{Name: TopicTestClassified, Payload: ClassifiedEvent{}, Description: "A failed test result was labelled product_bug, flaky, environment, test_data or infra, as it was recorded or later by a person or agent. Only product_bug moves the ticket back to progress (ADR 0284)."},
+		{Name: TopicTestFlaky, Payload: FlakyEvent{}, Description: "A test in a project's CI reports became flaky: it passed and failed on the same commit, or flipped between pass and fail three times within its newest 30 results. Published once until it stops being flaky; it moves no ticket and starts nothing (ADR 0284)."},
 		{Name: TopicReleaseCreated, Payload: ReleaseEvent{}, Description: "A release was added to a project."},
 		{Name: TopicReleaseUpdated, Payload: ReleaseEvent{}, Description: "A release was renamed, re-dated, shipped or unshipped, archived or restored, was listed into a doc, or a ticket joined or left it; ticket_id names that ticket."},
 		{Name: TopicReleaseShipped, Payload: ReleaseEvent{}, Description: "A person marked a release shipped; it follows the release.updated for the same change. Nothing is published or sent by it."},
@@ -206,15 +210,25 @@ func unblockedEvents(blockerID, cause string, actor Actor) UnblockedEvents {
 // TestedEvent is the payload for ticket.test_passed and ticket.test_failed; Report is the result's thread message, and
 // Actor says whether a person or an agent recorded it.
 type TestedEvent struct {
-	Ticket      Ticket   `json:"ticket"`
-	Tester      string   `json:"tester"`
-	Report      string   `json:"report,omitempty"`
-	Note        string   `json:"note,omitempty" jsonschema:"The report's written part without its heading, deploy and screenshots, as the ticket's test history shows it."`
-	Actor       Actor    `json:"actor"`
-	Screenshots []string `json:"screenshots,omitempty" jsonschema:"The result's screenshots, as ids of the ticket's attachments."`
-	Heads       []string `json:"heads" jsonschema:"The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."`
-	DeployID    string   `json:"deploy_id,omitempty" jsonschema:"The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."`
-	Commit      string   `json:"commit,omitempty" jsonschema:"That deploy's commit, as its runner reported it."`
+	Ticket             Ticket   `json:"ticket"`
+	Tester             string   `json:"tester"`
+	Report             string   `json:"report,omitempty"`
+	Note               string   `json:"note,omitempty" jsonschema:"The report's written part without its heading, deploy and screenshots, as the ticket's test history shows it."`
+	Actor              Actor    `json:"actor"`
+	Screenshots        []string `json:"screenshots,omitempty" jsonschema:"The result's screenshots, as ids of the ticket's attachments."`
+	Heads              []string `json:"heads" jsonschema:"The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."`
+	DeployID           string   `json:"deploy_id,omitempty" jsonschema:"The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."`
+	Commit             string   `json:"commit,omitempty" jsonschema:"That deploy's commit, as its runner reported it."`
+	Classification     string   `json:"classification,omitempty" enum:",product_bug,flaky,environment,test_data,infra" jsonschema:"A failed result's label; any but product_bug left the ticket in its column (ADR 0284)."`
+	ClassifiedByPerson bool     `json:"classified_by_person,omitempty" jsonschema:"The label was set by a person signed in to the web app, so only a person may change it."`
+}
+
+// ClassifiedEvent is the payload for ticket.test_classified: a failed result got a label, when recorded or changed later.
+type ClassifiedEvent struct {
+	Ticket         Ticket `json:"ticket"`
+	ResultID       string `json:"result_id" jsonschema:"The failed result's id, as the ticket's test history lists it."`
+	Classification string `json:"classification" enum:"product_bug,flaky,environment,test_data,infra"`
+	Actor          Actor  `json:"actor"`
 }
 
 // RegressedEvent is the payload for ticket.test_regressed; both results are the rows the ticket's test history lists.

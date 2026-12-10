@@ -445,6 +445,14 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 // UpdateStatus moves a ticket to a new status, appending it rather than carrying the old position over.
 func (r *TicketsRepo) UpdateStatus(ctx context.Context, id string, status tickets.Status, unblocked tickets.UnblockedEvents, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return r.updateStatusTx(ctx, tx, id, tickets.StatusMove{Status: status, Unblocked: unblocked, Changes: changes, Events: evts})
+	})
+}
+
+// updateStatusTx moves a ticket inside tx, so another write can commit with the move or not at all.
+func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string, m tickets.StatusMove) error {
+	status, unblocked, changes, evts := m.Status, m.Unblocked, m.Changes, m.Events
+	{
 		q := r.q.WithTx(tx)
 		row, err := q.GetTicketStatusAndCategory(ctx, id)
 		if err != nil {
@@ -470,7 +478,7 @@ func (r *TicketsRepo) UpdateStatus(ctx context.Context, id string, status ticket
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, append(evts, freed...))
-	})
+	}
 }
 
 // SetPosition updates a ticket's manual ordering within its current (status, category) pair; the ticket must exist.
