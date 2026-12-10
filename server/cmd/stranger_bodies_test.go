@@ -4,7 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,8 +33,6 @@ func (b *endlessJSON) Read(p []byte) (int, error) {
 
 func (*endlessJSON) Close() error { return nil }
 
-var pathParam = regexp.MustCompile(`\{[^}]*\}`)
-
 // A stranger who sends a body that never ends is read up to the route's cap and no further: every route the router
 // serves without a session, and one signed-in route for the JSON decoder's own ceiling.
 func TestRoutes_ReadNoMoreOfABodyThanTheirCap(t *testing.T) {
@@ -60,7 +58,7 @@ func TestRoutes_ReadNoMoreOfABodyThanTheirCap(t *testing.T) {
 	}
 	send := func(name string, route httpx.Route, token string) {
 		body := &endlessJSON{stop: uncapped}
-		r := httptest.NewRequest(route.Method, pathParam.ReplaceAllString(route.Path, "x"), body)
+		r := httptest.NewRequest(route.Method, pathParam.ReplaceAllString(strings.TrimSuffix(route.Path, "{$}"), "x"), body)
 		r.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
