@@ -165,7 +165,9 @@ func TestUpdateSAML_AMetadataURLThatCannotBeRead_IsRefusedWithWhy(t *testing.T) 
 			h := newHarness(t, true)
 			h.repo.st = Settings{}
 			client := srv.Client()
-			client.Timeout = 200 * time.Millisecond
+			if tt.name == "times out" {
+				client.Timeout = 200 * time.Millisecond // only the hung server waits on the clock; on the others it races a slow runner's 1 MB read
+			}
 			h.svc.cfg.FetchMetadata = fetchOver(client)
 
 			_, err := h.svc.UpdateSAML(asActor(t), SAMLPatch{MetadataURL: ptr(tt.url(srv.URL)), DisplayName: ptr("Acme SSO"), JoinRoleID: ptr("member")})
