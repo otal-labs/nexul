@@ -35,10 +35,10 @@ Adding a computer needs no Cloudflare and no domain: one command installs the Ne
 If you already have Claude Code, Codex or another agent running on that computer, copy the line under **Or ask an agent there** instead of the command, and paste it to the agent:
 
 ```text
-Add this computer to my Nexul: read https://nexul.example.com/api/runners/computer-steps/<token> and follow its steps. The link works once, until 16:30 UTC.
+Add this computer to my Nexul: read https://nexul.example.com/api/runners/computer-steps/<token> and follow its steps. The link works until 16:30 UTC, or until the computer is added.
 ```
 
-The link opens a short page of steps written for an agent: the command for Linux and macOS, the one for Windows, and what to do when `sudo` wants a password. An agent can't type your password into `sudo`, so it stops and asks you to run the line in your own terminal; it never asks you for the password. The link carries the same one-time token as the command: it works until the time in the line, and stops working once the computer is added. The dialog's checks turn green as the agent's install runs, as they do for the command.
+The link opens a short page of steps written for an agent: the command for Linux and macOS, the one for a container or a Linux host with no systemd, the one for Windows, and what to do when `sudo` wants a password. An agent can't type your password into `sudo`, so it stops and asks you to run the line in your own terminal; it never asks you for the password. The link carries the same one-time token as the command: it works until the time in the line, and stops working once the computer is added. The dialog's checks turn green as the agent's install runs, as they do for the command.
 
 Treat the line like the command: whoever runs its link first, within the hour, adds their machine as your computer. Your computers list shows the hostname each computer's app reports beside its name when the two differ; if one you don't know shows up, remove it, which cuts its app off.
 

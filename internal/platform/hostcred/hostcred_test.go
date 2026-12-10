@@ -67,6 +67,17 @@ func TestToken_OnlyItsOwnKeyAndAnUntouchedPayloadPass(t *testing.T) {
 	assert.ErrorIs(t, ParseToken(token, []byte("another instance's key"), &got), ErrBadToken)
 }
 
+// TestForegroundCommand_DropsSudoWhateverFollowsIt: a release build pins its version between sudo and sh, and the
+// command for a host with no systemd must still lose its sudo.
+func TestForegroundCommand_DropsSudoWhateverFollowsIt(t *testing.T) {
+	for unix, want := range map[string]string{
+		"curl -fsSL https://nexul.io/computer.sh | sudo sh -s -- eyJ.x.y":                           "curl -fsSL https://nexul.io/computer.sh | sh -s -- eyJ.x.y --foreground",
+		"curl -fsSL https://nexul.io/computer.sh | sudo NEXUL_VERSION=v0.3.1-beta sh -s -- eyJ.x.y": "curl -fsSL https://nexul.io/computer.sh | NEXUL_VERSION=v0.3.1-beta sh -s -- eyJ.x.y --foreground",
+	} {
+		assert.Equal(t, want, ForegroundCommand(unix))
+	}
+}
+
 func TestComputerCommands_CarryAnotherSiteAndReleaseOnlyWhenSet(t *testing.T) {
 	unix, windows := ComputerCommands(DefaultSite, "", "eyJ.x.y")
 	assert.Equal(t, "curl -fsSL https://nexul.io/computer.sh | sudo sh -s -- eyJ.x.y", unix)

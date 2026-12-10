@@ -316,6 +316,8 @@ func TestService_ComputerSteps_AnswerOnlyWhileTheCodeIsUnused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, steps, e.Commands.Unix)
 	assert.Contains(t, steps, e.Commands.Windows)
+	assert.Equal(t, hostcred.ForegroundCommand(e.Commands.Unix), e.Commands.Foreground)
+	assert.Contains(t, steps, e.Commands.Foreground, "an agent in a container has no sudo and no systemd")
 	assert.Contains(t, steps, enrollNow.Add(time.Hour).UTC().Format("15:04 UTC"))
 
 	_, err = svc.Enroll(context.Background(), EnrollRequest{Token: e.Token, Machine: "alice-laptop"})

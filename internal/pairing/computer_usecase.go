@@ -58,6 +58,8 @@ type Enrollment struct {
 type InstallCommands struct {
 	Unix    string `json:"unix"`
 	Windows string `json:"windows"`
+	// Foreground is the unix command for a host with no systemd, such as a container.
+	Foreground string `json:"foreground,omitempty"`
 }
 
 // ComputerEnrollment is a computer waiting for its runner, with the command that adds it.
@@ -120,8 +122,8 @@ func requireOwnDevice(ctx context.Context) error {
 // withAgentPrompt adds the sentence that hands the install to an agent on the computer, when the runner gave its steps.
 func withAgentPrompt(e Enrollment) Enrollment {
 	if e.StepsURL != "" {
-		e.AgentPrompt = "Add this computer to my Nexul: read " + e.StepsURL + " and follow its steps. The link works once, until " +
-			e.ExpiresAt.UTC().Format("15:04 UTC") + "."
+		e.AgentPrompt = "Add this computer to my Nexul: read " + e.StepsURL + " and follow its steps. The link works until " +
+			e.ExpiresAt.UTC().Format("15:04 UTC") + ", or until the computer is added."
 	}
 	return e
 }

@@ -52,7 +52,7 @@ func (r *runnerComputers) EnrollComputer(ctx context.Context, userID, computerID
 	if err != nil {
 		return pairing.Enrollment{}, err
 	}
-	return pairing.Enrollment{Token: e.Token, ExpiresAt: e.ExpiresAt, Commands: pairing.InstallCommands{Unix: e.Commands.Unix, Windows: e.Commands.Windows}, StepsURL: e.StepsURL}, nil
+	return pairing.Enrollment{Token: e.Token, ExpiresAt: e.ExpiresAt, Commands: pairing.InstallCommands{Unix: e.Commands.Unix, Windows: e.Commands.Windows, Foreground: e.Commands.Foreground}, StepsURL: e.StepsURL}, nil
 }
 
 // ComputerRunner is pairing's seam for reading the runner that reaches a computer.

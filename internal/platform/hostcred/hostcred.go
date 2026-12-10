@@ -79,6 +79,12 @@ func ComputerCommands(site, release, token string) (unix, windows string) {
 	return unixCommandFrom(site, "computer", env, token), pwsh + "& ([scriptblock]::Create((irm " + site + "/computer.ps1))) " + token
 }
 
+// ForegroundCommand is a computer's unix command for a host with no systemd, such as a container: no sudo, since
+// nothing is registered, and --foreground, which keeps the runner in that terminal (ADR 0163).
+func ForegroundCommand(unix string) string {
+	return strings.Replace(unix, "| sudo ", "| ", 1) + " --foreground"
+}
+
 func unixCommand(script, args string) string {
 	return unixCommandFrom(DefaultSite, script, "", args)
 }
