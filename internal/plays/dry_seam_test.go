@@ -32,7 +32,7 @@ func TestDrySeam_EveryWriteStopsAtTheDryPort(t *testing.T) {
 		}},
 		{dryTrails{rec: rec}, reflect.TypeFor[TrailRepo](), []string{
 			"GetTrail", "ListTrailsByTarget", "ListActiveTrailsByTargets", "ListRunningTrails", "LatestTrailForChoices",
-			"LatestTrailInConversation", "ListMemoryReads", "ListPlayRuns",
+			"LatestTrailInConversation", "ListMemoryReads", "ListPlayRuns", "ListWaitingQuestions",
 		}},
 		{dryPlays{tested: &AutoPlay{}}, reflect.TypeFor[Repo](), []string{
 			"Get", "List", "GetByLabel", "AutomationNamesByLabel", "RunHealth", "RunStats", "GetAutoPlay", "ListAutoPlays",
