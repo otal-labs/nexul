@@ -66,36 +66,9 @@ const (
 // stacks:read and docs:write in the folder (docs:publish for a published one). A second call returns the linked doc to
 // a caller who may read it; stackID "" takes the episode's own stack.
 func (s *Service) WriteRetrospective(ctx context.Context, stackID, episodeID, folderID string) (*Retrospective, error) {
-	actor, ok := identity.ActorFromCtx(ctx)
-	if !ok || actor.ID == "" {
-		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	// A token held to projects is served no stack (ADR 0249), so it may not read one through a doc either.
-	if len(actor.Projects) > 0 {
-		return nil, fmt.Errorf("%w: a token held to projects can't read stacks, so it can't write an episode's retrospective", apperrs.ErrForbidden)
-	}
-	if s.episodes == nil || s.retros == nil {
-		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
-	}
-	if stackID == "" {
-		ep, err := s.episodes.Get(ctx, strings.TrimSpace(episodeID))
-		if err != nil {
-			return nil, err
-		}
-		stackID = ep.stackID()
-	}
-	ep, stack, err := s.episodeOf(ctx, stackID, episodeID)
+	ep, stack, err := s.retroTarget(ctx, stackID, episodeID)
 	if err != nil {
 		return nil, err
-	}
-	if err := s.requireStack(ctx, stack, permissions.StacksRead); err != nil {
-		return nil, err
-	}
-	if stack.ProjectID == "" {
-		return nil, fmt.Errorf("%w: stack %s is in no project, so there is no folder to write its retrospective into", apperrs.ErrInvalid, stack.Name)
-	}
-	if _, end := ep.span(); end == nil {
-		return nil, fmt.Errorf("%w: this episode is still open; write its retrospective once it recovers", apperrs.ErrConflict)
 	}
 	if existing, err := s.existingRetrospective(ctx, ep); existing != nil || err != nil {
 		return existing, err
@@ -118,6 +91,42 @@ func (s *Service) WriteRetrospective(ctx context.Context, stackID, episodeID, fo
 		return nil, err
 	}
 	return out, nil
+}
+
+// retroTarget is the resolved episode the caller may write a retrospective of, and its stack.
+func (s *Service) retroTarget(ctx context.Context, stackID, episodeID string) (*Episode, *Stack, error) {
+	actor, ok := identity.ActorFromCtx(ctx)
+	if !ok || actor.ID == "" {
+		return nil, nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
+	}
+	// A token held to projects is served no stack (ADR 0249), so it may not read one through a doc either.
+	if len(actor.Projects) > 0 {
+		return nil, nil, fmt.Errorf("%w: a token held to projects can't read stacks, so it can't write an episode's retrospective", apperrs.ErrForbidden)
+	}
+	if s.episodes == nil || s.retros == nil {
+		return nil, nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
+	}
+	if stackID == "" {
+		ep, err := s.episodes.Get(ctx, strings.TrimSpace(episodeID))
+		if err != nil {
+			return nil, nil, err
+		}
+		stackID = ep.stackID()
+	}
+	ep, stack, err := s.episodeOf(ctx, stackID, episodeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.requireStack(ctx, stack, permissions.StacksRead); err != nil {
+		return nil, nil, err
+	}
+	if stack.ProjectID == "" {
+		return nil, nil, fmt.Errorf("%w: stack %s is in no project, so there is no folder to write its retrospective into", apperrs.ErrInvalid, stack.Name)
+	}
+	if _, end := ep.span(); end == nil {
+		return nil, nil, fmt.Errorf("%w: this episode is still open; write its retrospective once it recovers", apperrs.ErrConflict)
+	}
+	return ep, stack, nil
 }
 
 // existingRetrospective is the episode's linked doc when it is out of the trash: returned to a caller who may read it,
