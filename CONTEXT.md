@@ -1383,6 +1383,13 @@ link, or is deleted. A finished blocker stays cleared wherever it moves; an
 unfinished one leaving done and entering it again unblocks it again.
 _Avoid_: Depends on, dependency, blocker stage
 
+**Sub-ticket**:
+A ticket whose parent link names another ticket in the same project. A
+parent lists its sub-tickets with how many are done; nesting is one level
+deep, and neither end moves the other. Deleting or moving the parent leaves
+its sub-tickets as top-level tickets.
+_Avoid_: Subtask, child issue, epic (a parent is an ordinary ticket)
+
 **Body template**:
 The markdown sections a ticket type pre-fills into a new ticket's body, edited
 on the type in project settings. A new project's task, bug, and feature types

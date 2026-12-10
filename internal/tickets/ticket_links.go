@@ -12,7 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// Links returns both directions of a ticket's found-in and blocked-by links.
+// Links returns both directions of a ticket's found-in, blocked-by and parent links.
 func (s *Service) Links(ctx context.Context, id string) (*LinkSet, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -50,8 +50,12 @@ func (s *Service) readableEnds(ctx context.Context, ends []LinkEnd) ([]LinkEnd, 
 }
 
 func buildLinkSet(from, to []LinkEnd) *LinkSet {
-	set := &LinkSet{BugsFound: []LinkedTicket{}, BlockedBy: []LinkedTicket{}, Blocks: []LinkedTicket{}}
+	set := &LinkSet{BugsFound: []LinkedTicket{}, BlockedBy: []LinkedTicket{}, Blocks: []LinkedTicket{}, Children: []LinkedTicket{}}
 	for _, e := range from {
+		if e.Kind == LinkParent {
+			set.Parent = e.Ticket
+			continue
+		}
 		if e.Kind == LinkFoundIn {
 			set.FoundIn = e.Ticket
 			set.OriginUnknown = e.Ticket == nil
@@ -68,6 +72,10 @@ func buildLinkSet(from, to []LinkEnd) *LinkSet {
 		}
 		if e.Kind == LinkFoundIn {
 			set.BugsFound = append(set.BugsFound, *e.Ticket)
+			continue
+		}
+		if e.Kind == LinkParent {
+			set.Children = append(set.Children, *e.Ticket)
 			continue
 		}
 		if e.Kind == LinkBlockedBy {

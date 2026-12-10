@@ -87,6 +87,9 @@ type Report struct {
 	Error string `json:"error,omitempty"`
 	// Cursor is where a resumed import starts reading the source again.
 	Cursor string `json:"cursor,omitempty"`
+	// WaitingChildren maps a parent's source id to the tickets filed before it that are its sub-tickets, so a pause
+	// or a restart between the two ends still links them; an entry left at the end names a parent that never came in.
+	WaitingChildren map[string][]string `json:"waiting_children,omitempty" jsonschema:"Sub-tickets filed before their parent, by the parent's source id; one left at the end names a parent that never came in."`
 }
 
 // PersonMatch is one person from the source and the login of the member they map to; empty Member is unmatched.

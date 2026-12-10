@@ -374,6 +374,8 @@ var routePermissions = map[string][]string{
 	"PATCH /api/tickets/{id}/due-date":                  {"tickets:write"},
 	"DELETE /api/tickets/{id}/found-in":                 {"tickets:write"},
 	"PUT /api/tickets/{id}/found-in":                    {"tickets:write"},
+	"PUT /api/tickets/{id}/parent":                      {"tickets:write"},
+	"DELETE /api/tickets/{id}/parent":                   {"tickets:write"},
 	"POST /api/tickets/{id}/labels":                     {"tickets:write"},
 	"DELETE /api/tickets/{id}/labels/{label}":           {"tickets:write"},
 	"PATCH /api/tickets/{id}/position":                  {"tickets:write"},

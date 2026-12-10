@@ -7,21 +7,24 @@ import { LinkedTicketRow } from "@/components/ticket/LinkedTicketRow";
 import { OriginUnknownRow } from "@/components/ticket/OriginUnknownRow";
 import { TicketSourceRow } from "@/components/ticket/TicketSourceRow";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
-import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn } from "@/hooks/TicketLinkHooks";
+import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn, useRemoveParent } from "@/hooks/TicketLinkHooks";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketLinksSectionProps {
   ticket: Ticket;
 }
 
-// The source doc, blockers, and the found-in origin; the bugs found in this ticket are their own rail section.
+// The source doc, parent and sub-tickets, blockers, and the found-in origin; the bugs found in this ticket are their own rail section.
 export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
   const ticketId = ticket.id;
   const { data: links, error, isPending } = useFetchTicketLinkSet(ticketId);
   const removeBlocker = useRemoveBlocker();
   const removeFoundIn = useRemoveFoundIn();
+  const removeParent = useRemoveParent();
   const setSource = useSetTicketSource();
-  const empty = links && !ticket.doc_id && !links.found_in && !links.origin_unknown && links.blocked_by.length + links.blocks.length === 0;
+  const empty =
+    links && !ticket.doc_id && !links.found_in && !links.origin_unknown && !links.parent && links.blocked_by.length + links.blocks.length + links.children.length === 0;
+  const childrenDone = links?.children.filter((t) => t.done).length ?? 0;
 
   return (
     <section className="space-y-2">
@@ -35,6 +38,18 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
       {ticket.doc_id && (
         <LinkGroupSection title="Source">
           <TicketSourceRow docId={ticket.doc_id} projectId={ticket.project_id} onRemove={() => setSource.mutate({ id: ticketId, docId: "" })} />
+        </LinkGroupSection>
+      )}
+      {links?.parent && (
+        <LinkGroupSection title="Parent">
+          <LinkedTicketRow ticket={links.parent} hostProjectId={ticket.project_id} onRemove={() => removeParent.mutate({ id: ticketId })} />
+        </LinkGroupSection>
+      )}
+      {links && links.children.length > 0 && (
+        <LinkGroupSection title={`Sub-tickets · ${childrenDone} of ${links.children.length} done`}>
+          {links.children.map((t) => (
+            <LinkedTicketRow key={t.id} ticket={t} hostProjectId={t.project_id} onRemove={() => removeParent.mutate({ id: t.id })} />
+          ))}
         </LinkGroupSection>
       )}
       {links && links.blocked_by.length > 0 && (

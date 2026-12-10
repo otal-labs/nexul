@@ -357,3 +357,31 @@ type mergedPRStates struct{}
 func (mergedPRStates) PRState(context.Context, string, string, int) (tickets.PRState, error) {
 	return tickets.PRStateMerged, nil
 }
+
+// TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested: the use-case checks first, but the insert
+// itself refuses, so two saves at one instant can make neither a second level nor a cycle.
+func TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-nest", "Shop", 0)))
+	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
+	var ids []string
+	for _, title := range []string{"Epic", "Child", "Other"} {
+		tk, err := svc.Create(ctx, "p-nest", title, "", "", "")
+		require.NoError(t, err)
+		ids = append(ids, tk.ID)
+	}
+	epic, child, other := ids[0], ids[1], ids[2]
+	parent := func(c, p string) error {
+		return s.Tickets.PutLink(ctx, tickets.TicketLink{TicketID: c, Kind: tickets.LinkParent, TargetID: p}, nil)
+	}
+	require.NoError(t, parent(child, epic))
+	require.ErrorIs(t, parent(epic, child), apperrs.ErrConflict, "a cycle")
+	require.ErrorIs(t, parent(other, child), apperrs.ErrConflict, "a parent that is itself a sub-ticket")
+	require.ErrorIs(t, parent(epic, other), apperrs.ErrConflict, "a ticket that has sub-tickets")
+	require.NoError(t, parent(child, other), "moving a sub-ticket to a new parent replaces its old one")
+	set, err := svc.Links(ctx, child)
+	require.NoError(t, err)
+	assert.Equal(t, other, set.Parent.ID)
+}

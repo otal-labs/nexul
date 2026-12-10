@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,7 +41,8 @@ func TestListIssues(t *testing.T) {
 			assert.Equal(t, "/repos/acme/app/issues", r.URL.Path)
 			query = r.URL.RawQuery
 			w.Header().Set("Link", `<http://x/repos/acme/app/issues?page=3>; rel="next"`)
-			_, _ = fmt.Fprint(w, "["+issueJSON(1, false)+","+issueJSON(2, true)+","+issueJSON(3, false)+"]") // test server: write errors are irrelevant
+			sub := strings.Replace(issueJSON(3, false), `{`, `{"parent_issue_url":"https://api.github.com/repos/Acme/App/issues/1",`, 1)
+			_, _ = fmt.Fprint(w, "["+issueJSON(1, false)+","+issueJSON(2, true)+","+sub+"]") // test server: write errors are irrelevant
 		}))
 		since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 		got, next, err := c.ListIssues(t.Context(), "acme", "app", gitprovider.IssueOpts{State: "all", Labels: []string{"bug", "ui"}, Since: since, Page: 2})
@@ -52,6 +54,7 @@ func TestListIssues(t *testing.T) {
 			ID: 5001, Number: 1, Title: "Issue 1", Body: "b", State: "open", Labels: []string{"bug"}, Assignees: []string{"bob"},
 			Author: "alice", HTMLURL: "https://github.com/acme/app/issues/1", UpdatedAt: time.Date(2026, 11, 3, 9, 30, 0, 0, time.UTC),
 		}, *got[0])
+		assert.Equal(t, 1, got[1].ParentNumber, "a sub-issue names its parent in the same repository")
 		assert.Equal(t, "labels=bug%2Cui&page=2&per_page=100&since=2026-11-01T00%3A00%3A00Z&state=all", query)
 	})
 	t.Run("the last page has no next", func(t *testing.T) {

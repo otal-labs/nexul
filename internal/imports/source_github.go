@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -27,6 +28,8 @@ type GitHubIssue struct {
 	Author    string
 	HTMLURL   string
 	Comments  int
+	// ParentNumber is the number of the issue this one is a sub-issue of, 0 for none.
+	ParentNumber int
 }
 
 // GitHubComment is one comment on an issue.
@@ -42,6 +45,8 @@ type GitHubComment struct {
 type GitHubIssues interface {
 	// ListIssues returns one page of issues, pull requests left out, and the next page, 0 after the last.
 	ListIssues(ctx context.Context, owner, name string, page int) ([]GitHubIssue, int, error)
+	// IssueID is the id of the issue numbered number, which a sub-issue names its parent by.
+	IssueID(ctx context.Context, owner, name string, number int) (int64, error)
 	ListComments(ctx context.Context, owner, name string, number int) ([]GitHubComment, error)
 }
 
@@ -117,6 +122,9 @@ func (g *GitHubSource) Import(ctx context.Context, job Job, sink Sink) error {
 		return err
 	}
 	page, _ := strconv.Atoi(job.Cursor) // an empty or unreadable cursor starts at the first page
+	// A sub-issue names its parent by number, and a ticket's source id is the issue's id; a parent this run has not
+	// listed is read once.
+	idOf := map[int]string{}
 	for page = max(page, 1); page != 0; {
 		issues, next, err := g.issues.ListIssues(ctx, owner, name, page)
 		if err != nil {
@@ -129,7 +137,12 @@ func (g *GitHubSource) Import(ctx context.Context, job Job, sink Sink) error {
 					return err
 				}
 			}
-			if err := sink.Ticket(ctx, IssueTicket(owner+"/"+name, i, comments)); err != nil {
+			t := IssueTicket(owner+"/"+name, i, comments)
+			idOf[i.Number] = t.SourceID
+			if t.Parent, err = g.parentID(ctx, owner, name, i.ParentNumber, idOf); err != nil {
+				return err
+			}
+			if err := sink.Ticket(ctx, t); err != nil {
 				return err
 			}
 		}
@@ -141,6 +154,22 @@ func (g *GitHubSource) Import(ctx context.Context, job Job, sink Sink) error {
 		page = next
 	}
 	return nil
+}
+
+// parentID is the source id of the issue numbered number, "" for none or one that is gone.
+func (g *GitHubSource) parentID(ctx context.Context, owner, name string, number int, idOf map[int]string) (string, error) {
+	if number == 0 || idOf[number] != "" {
+		return idOf[number], nil
+	}
+	id, err := g.issues.IssueID(ctx, owner, name, number)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read parent issue #%d: %w", number, err)
+	}
+	idOf[number] = strconv.FormatInt(id, 10)
+	return idOf[number], nil
 }
 
 // repository is the project's repository the import names, or its only one when it names none.

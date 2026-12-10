@@ -179,6 +179,7 @@ type ticketListIn struct {
 	Developer   *string `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
 	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's; work in motion first."`
 	ViewID      string  `json:"view_id,omitempty" jsonschema:"A saved view from project_get; its filters combine with these."`
+	ParentID    string  `json:"parent_id,omitempty" jsonschema:"Only the sub-tickets of this id or key."`
 	mcptool.PageArgs
 }
 
@@ -200,8 +201,15 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 					return nil, err
 				}
 			}
+			if in.ParentID != "" {
+				parent, err := t.Resolve(ctx, "", in.ParentID)
+				if err != nil {
+					return nil, err
+				}
+				in.ParentID = parent.ID
+			}
 			f := tickets.TicketFilter{
-				ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
+				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
 				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
 			}
 			found, total, err := t.PageTickets(ctx, f, in.Window())
@@ -278,6 +286,8 @@ type ticketDetail struct {
 	BlockedBy      []linkedResult        `json:"blocked_by"`
 	Blocks         []linkedResult        `json:"blocks"`
 	Blocked        bool                  `json:"blocked"`
+	Parent         *linkedResult         `json:"parent,omitempty"`
+	Children       []linkedResult        `json:"children"`
 	Reviews        []reviewResult        `json:"reviews"`
 	TestTarget     tickets.TestTarget    `json:"test_target"`
 	Evidence       *tickets.Evidence     `json:"evidence"`
@@ -315,7 +325,7 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 	return mcptool.New("ticket_get", "Get ticket",
 		"Returns one ticket with its markdown body and fields, plus its "+
 			"linked pull requests and branches, its found-in ticket and the bugs found in it, what blocks it "+
-			"and what it blocks (each with done from its column's stage), the code reviews of its pull requests "+
+			"and what it blocks, its parent and sub-tickets (each with done from its column's stage), the code reviews of its pull requests "+
 			"with their CI checks, its evidence (newest test and note, stale once a head moved), "+
 			"its versions, latest 20 changes, and test_target. Use it before changing or testing one: "+
 			"test_target is its branch's preview (kind preview) or a shared test environment (kind shared), never "+
@@ -402,6 +412,11 @@ func (d *ticketDetail) addLinks(ctx context.Context, t *tickets.Service, id stri
 	}
 	d.OriginUnknown, d.Blocked = set.OriginUnknown, set.Blocked
 	d.BugsFound, d.BlockedBy, d.Blocks = linkedAll(set.BugsFound), linkedAll(set.BlockedBy), linkedAll(set.Blocks)
+	if set.Parent != nil {
+		parent := linked(*set.Parent)
+		d.Parent = &parent
+	}
+	d.Children = linkedAll(set.Children)
 	return nil
 }
 
@@ -444,6 +459,7 @@ type ticketCreateIn struct {
 	DocID         string        `json:"doc_id,omitempty" jsonschema:"The doc this ticket is derived from, from doc_list."`
 	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the id or key of the ticket it was found in, such as REF-98."`
 	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows which ticket it was found in."`
+	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
 }
 
 type newTicketIn struct {
@@ -477,8 +493,11 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err := in.checkBatch(); err != nil {
 				return nil, err
 			}
-			originID, err := originOf(ctx, t, w, in.ProjectID, in.OriginID)
+			originID, err := refOf(ctx, t, w, in.ProjectID, "origin_id", in.OriginID)
 			if err != nil {
+				return nil, err
+			}
+			if in.ParentID, err = refOf(ctx, t, w, in.ProjectID, "parent_id", in.ParentID); err != nil {
 				return nil, err
 			}
 			if len(in.Tickets) > 0 {
@@ -495,7 +514,7 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 func createOne(ctx context.Context, t *tickets.Service, in ticketCreateIn, originID string, one newTicketIn) (*tickets.Ticket, error) {
 	created, err := t.Create(ctx, in.ProjectID, one.Title, one.Body, in.DocID, in.Developer, tickets.CreateOptions{
 		CategoryID: in.CategoryID, TypeID: in.TypeID, Tester: in.Tester, ViaMCP: true,
-		OriginID: originID, OriginUnknown: in.OriginUnknown,
+		OriginID: originID, OriginUnknown: in.OriginUnknown, ParentID: in.ParentID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w (%s)", err, createHint)
@@ -564,8 +583,8 @@ func keyScope(ctx context.Context, w *workspace.Service, named, projectID string
 	return p.WorkspaceID, nil
 }
 
-// originOf turns an origin key into its id; a missing origin is bad input to the new ticket, not a missing ticket.
-func originOf(ctx context.Context, t *tickets.Service, w *workspace.Service, projectID, idOrKey string) (string, error) {
+// refOf turns a related ticket's key into its id; a missing one is bad input to the new ticket, not a missing ticket.
+func refOf(ctx context.Context, t *tickets.Service, w *workspace.Service, projectID, field, idOrKey string) (string, error) {
 	if strings.TrimSpace(idOrKey) == "" {
 		return "", nil
 	}
@@ -575,7 +594,7 @@ func originOf(ctx context.Context, t *tickets.Service, w *workspace.Service, pro
 	}
 	origin, err := t.Resolve(ctx, scope, idOrKey)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return "", fmt.Errorf("%w: origin_id %s is not a ticket; %s", apperrs.ErrInvalid, idOrKey, ticketHint)
+		return "", fmt.Errorf("%w: %s %s is not a ticket; %s", apperrs.ErrInvalid, field, idOrKey, ticketHint)
 	}
 	if err != nil {
 		return "", err
@@ -603,6 +622,7 @@ type ticketUpdateIn struct {
 	FoundInID        string        `json:"found_in_id,omitempty" jsonschema:"The id or key of the ticket this bug was found in; replaces any earlier found-in."`
 	FoundInUnknown   bool          `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
 	ClearFoundIn     bool          `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
+	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key; an empty string detaches it."`
 	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Ids or keys of tickets that must merge a pull request or reach a done-stage column first."`
 	RemoveBlockerIDs []string      `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
 	LinkPR           *prLinkIn     `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
@@ -937,6 +957,9 @@ func (u ticketUpdate) linkSteps(in ticketUpdateIn) []step {
 	if in.ClearFoundIn {
 		steps = append(steps, step{"clear_found_in", "", func(ctx context.Context) error { return discard(u.t.RemoveFoundIn(ctx, u.id)) }})
 	}
+	if in.ParentID != nil {
+		steps = append(steps, step{"parent_id", ticketHint, func(ctx context.Context) error { return u.parent(ctx, *in.ParentID) }})
+	}
 	for i, ref := range in.AddBlockerIDs {
 		steps = append(steps, step{fmt.Sprintf("add_blocker_ids[%d]", i), ticketHint, func(ctx context.Context) error { return u.blocker(ctx, ref, u.t.AddBlocker) }})
 	}
@@ -972,6 +995,17 @@ func (u ticketUpdate) foundIn(ctx context.Context, originRef string, unknown boo
 		originID = origin.ID
 	}
 	return discard(u.t.SetFoundIn(ctx, u.id, originID, unknown))
+}
+
+func (u ticketUpdate) parent(ctx context.Context, ref string) error {
+	if ref == "" {
+		return discard(u.t.RemoveParent(ctx, u.id))
+	}
+	parent, err := u.t.Resolve(ctx, u.workspace, ref)
+	if err != nil {
+		return err
+	}
+	return discard(u.t.SetParent(ctx, u.id, parent.ID))
 }
 
 func (u ticketUpdate) blocker(ctx context.Context, ref string, apply func(ctx context.Context, id, blockerID string) (*tickets.LinkSet, error)) error {

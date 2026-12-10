@@ -61,7 +61,7 @@ func (f *fakeRepo) SameWorkspace(_ context.Context, projectA, projectB string) (
 	return f.workspaces[projectA][0] == f.workspaces[projectB][0], nil
 }
 
-func (f *fakeRepo) CreateWithLink(ctx context.Context, t *Ticket, link TicketLink, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) CreateWithLinks(ctx context.Context, t *Ticket, links []TicketLink, evts ...eventbus.OutboxEvent) error {
 	if f.ticketLinkErr != nil {
 		return f.ticketLinkErr
 	}
@@ -70,7 +70,7 @@ func (f *fakeRepo) CreateWithLink(ctx context.Context, t *Ticket, link TicketLin
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ticketLinks = append(f.ticketLinks, link)
+	f.ticketLinks = append(f.ticketLinks, links...)
 	return nil
 }
 
@@ -80,7 +80,7 @@ func (f *fakeRepo) PutLink(_ context.Context, link TicketLink, _ []Change, evts 
 	if f.ticketLinkErr != nil {
 		return f.ticketLinkErr
 	}
-	if link.Kind == LinkFoundIn {
+	if link.Kind == LinkFoundIn || link.Kind == LinkParent {
 		f.dropLocked(link)
 	}
 	f.ticketLinks = append(f.ticketLinks, link)
@@ -102,11 +102,15 @@ func (f *fakeRepo) DeleteLink(_ context.Context, link TicketLink, unblocked Unbl
 	return true, nil
 }
 
+func (f *fakeRepo) SubProgress(context.Context, TicketScope) (map[string]SubProgress, error) {
+	return map[string]SubProgress{}, nil
+}
+
 func (f *fakeRepo) dropLocked(link TicketLink) bool {
 	kept := f.ticketLinks[:0]
 	removed := false
 	for _, l := range f.ticketLinks {
-		match := l.TicketID == link.TicketID && l.Kind == link.Kind && (link.Kind == LinkFoundIn || l.TargetID == link.TargetID)
+		match := l.TicketID == link.TicketID && l.Kind == link.Kind && (link.Kind != LinkBlockedBy || l.TargetID == link.TargetID)
 		if match {
 			removed = true
 			continue

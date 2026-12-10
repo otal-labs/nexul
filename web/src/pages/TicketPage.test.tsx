@@ -91,7 +91,7 @@ const mockTicket = (overrides: Record<string, unknown> = {}) => {
     if (url.startsWith("/api/projects")) return Promise.resolve({ data: projectData });
     if (url === "/api/statuses") return Promise.resolve({ data: statusData });
     if (url === "/api/tickets/t-1/links") return Promise.resolve({ data: { prs: [], branches: [] } });
-    if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false } });
+    if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] } });
     if (url === "/api/chat/tickets/t-1/notes") return Promise.resolve({ data: { conversation_id: "", notes: [] } });
     return Promise.resolve({ data: [] });
   });
@@ -124,7 +124,7 @@ describe("TicketPage", () => {
     vi.mocked(api.get).mockImplementation(withOwner((url: string) => {
       if (url === "/api/tickets/t-1") return Promise.resolve({ data: ticketData });
       if (url === "/api/tickets/t-1/links") return Promise.resolve({ data: { prs: [], branches: [] } });
-      if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false } });
+      if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] } });
       if (url === "/api/reviews") return Promise.resolve({ data: reviewData });
       if (url === "/api/chat/tickets/t-1/notes") return Promise.resolve({ data: { conversation_id: "", notes: [] } });
       if (url === "/api/tickets/labels") return Promise.resolve({ data: [] });
@@ -144,7 +144,7 @@ describe("TicketPage", () => {
       if (url === "/api/tickets/BE-7") return Promise.resolve({ data: ticketData });
       if (url === "/api/tickets/t-1") return Promise.resolve({ data: ticketData });
       if (url === "/api/tickets/t-1/links") return Promise.resolve({ data: { prs: [], branches: [] } });
-      if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false } });
+      if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] } });
       if (url.startsWith("/api/projects")) return Promise.resolve({ data: projectData });
       return Promise.resolve({ data: [] });
     }));
@@ -281,7 +281,7 @@ describe("TicketPage sections", () => {
   it("marks the blockers still open in the header strip, never a done one", async () => {
     const linked = (id: string, number: number, done: boolean) => ({ id, project_id: "p-1", prefix: "BE", number, title: `Ticket ${number}`, status: "st-progress", done, finished: false });
     mockTicket({
-      "/api/tickets/t-1/ticket-links": { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [linked("t-3", 3, false), linked("t-2", 2, true)], blocks: [], blocked: true },
+      "/api/tickets/t-1/ticket-links": { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [linked("t-3", 3, false), linked("t-2", 2, true)], blocks: [], blocked: true, parent: null, children: [] },
     });
     renderPage();
 
@@ -294,7 +294,7 @@ describe("TicketPage sections", () => {
     const linked = (id: string, number: number) => ({ id, project_id: "p-1", prefix: "BE", number, title: `Ticket ${number}`, status: "st-progress", done: false, finished: false });
     const pr = (number: number) => ({ owner: "acme", repo: "api", number, title: `Change ${number}`, state: "open" });
     mockTicket({
-      "/api/tickets/t-1/ticket-links": { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [linked("t-2", 2), linked("t-3", 3), linked("t-4", 4)], blocks: [], blocked: true },
+      "/api/tickets/t-1/ticket-links": { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [linked("t-2", 2), linked("t-3", 3), linked("t-4", 4)], blocks: [], blocked: true, parent: null, children: [] },
       "/api/tickets/t-1/links": { prs: [pr(11), pr(12), pr(13)], branches: [] },
     });
     renderPage();

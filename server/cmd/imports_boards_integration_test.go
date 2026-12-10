@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -174,9 +173,11 @@ func TestImport_AnAsanaProjectComesInWithSectionsTagsCommentsFilesAndSubtasks_An
 	assert.Equal(t, "2026-12-05", design.DueOn)
 	assert.Equal(t, 1, threadMessages(t, f, design.ID))
 	assert.Equal(t, 1, ticketFiles(t, f, design.ID))
-	project, err := f.store.Projects.Get(t.Context(), pGeneral)
+	links, err := f.svc.ticketsSvc.Links(t.Context(), colours.ID)
 	require.NoError(t, err)
-	assert.Contains(t, colours.Body, fmt.Sprintf("Subtask of %s-%d", project.Prefix, design.Number), "a subtask names its parent's key")
+	require.NotNil(t, links.Parent, "a subtask comes in as a sub-ticket of its parent")
+	assert.Equal(t, design.ID, links.Parent.ID)
+	assert.NotContains(t, colours.Body, "Subtask of")
 
 	again := runSourceImport(t, svc, imports.SourceAsana, "200", "pat")
 	assert.Equal(t, imports.StateCompleted, again.State, again.Report.Error)

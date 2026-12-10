@@ -429,7 +429,7 @@ describe("PlayRunDialog", () => {
     const cleared = { ...blocker, id: "t-3", number: 3, done: true };
     vi.mocked(api.get).mockImplementation(async (url: string, config?: unknown) => {
       if (url === "/api/tickets/t-1/ticket-links") {
-        return { data: { found_in: null, origin_unknown: false, bugs_found: [], blocks: [], blocked_by: [blocker, cleared], blocked: true } };
+        return { data: { found_in: null, origin_unknown: false, bugs_found: [], blocks: [], blocked_by: [blocker, cleared], blocked: true, parent: null, children: [] } };
       }
       return base(url, config as never);
     });

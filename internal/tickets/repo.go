@@ -56,9 +56,9 @@ type LinkRepo interface {
 	BlockerIDs(ctx context.Context, id string) ([]string, error)
 	// SameWorkspace reports whether two projects belong to one workspace.
 	SameWorkspace(ctx context.Context, projectA, projectB string) (bool, error)
-	// CreateWithLink inserts a ticket and a link it holds in one transaction, so a bug is never stored without its found-in.
-	CreateWithLink(ctx context.Context, t *Ticket, link TicketLink, evts ...eventbus.OutboxEvent) error
-	// PutLink inserts a link; a found_in link replaces any found-in the ticket already holds.
+	// CreateWithLinks inserts a ticket and the links it holds in one transaction, so a bug is never stored without its found-in.
+	CreateWithLinks(ctx context.Context, t *Ticket, links []TicketLink, evts ...eventbus.OutboxEvent) error
+	// PutLink inserts a link; a found_in or parent link replaces the one of its kind the ticket already holds.
 	PutLink(ctx context.Context, link TicketLink, changes []Change, evts ...eventbus.OutboxEvent) error
 	// DeleteLink returns false when no such link existed; a found_in link is matched by ticket alone.
 	DeleteLink(ctx context.Context, link TicketLink, unblocked UnblockedEvents, changes []Change, evts ...eventbus.OutboxEvent) (bool, error)
@@ -66,6 +66,8 @@ type LinkRepo interface {
 	UnclearedBlockers(ctx context.Context) (map[string][]LinkedTicket, error)
 	// UnclearedBlockersOf is UnclearedBlockers for the tickets ids names only.
 	UnclearedBlockersOf(ctx context.Context, ids []string) (map[string][]LinkedTicket, error)
+	// SubProgress maps each parent scope keeps to its sub-tickets' progress, counting only children in its own project.
+	SubProgress(ctx context.Context, scope TicketScope) (map[string]SubProgress, error)
 }
 
 // Repo is the consumer-side persistence contract for tickets; mutations carry outbox events and the field changes they

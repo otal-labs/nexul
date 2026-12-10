@@ -56,6 +56,18 @@ func (q *Queries) DeleteTicketFoundIn(ctx context.Context, ticketID string) (int
 	return result.RowsAffected()
 }
 
+const deleteTicketParent = `-- name: DeleteTicketParent :execrows
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent'
+`
+
+func (q *Queries) DeleteTicketParent(ctx context.Context, ticketID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTicketParent, ticketID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getTicketBlockerState = `-- name: GetTicketBlockerState :one
 SELECT s.kind AS stage, t.finished_at FROM tickets t LEFT JOIN statuses s ON s.id = t.status WHERE t.id = ?
 `
@@ -91,6 +103,29 @@ func (q *Queries) InsertTicketLink(ctx context.Context, arg InsertTicketLinkPara
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const insertTicketParent = `-- name: InsertTicketParent :execrows
+INSERT INTO ticket_links (ticket_id, kind, target_id, created_at)
+SELECT ?1, 'parent', ?2, ?3
+WHERE NOT EXISTS (
+  SELECT 1 FROM ticket_links WHERE kind = 'parent' AND (ticket_id = ?2 OR target_id = ?1)
+)
+`
+
+type InsertTicketParentParams struct {
+	TicketID  string
+	TargetID  sql.NullString
+	CreatedAt int64
+}
+
+// Inside the write, so two saves at one instant can never make a second level or a cycle.
+func (q *Queries) InsertTicketParent(ctx context.Context, arg InsertTicketParentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertTicketParent, arg.TicketID, arg.TargetID, arg.CreatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listTicketBlockerIDs = `-- name: ListTicketBlockerIDs :many
@@ -217,6 +252,51 @@ func (q *Queries) ListTicketLinksTo(ctx context.Context, targetID sql.NullString
 			&i.Stage,
 			&i.FinishedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTicketSubProgress = `-- name: ListTicketSubProgress :many
+SELECT l.target_id AS parent_id, COUNT(*) AS total, SUM(CASE WHEN s.kind = 'done' THEN 1 ELSE 0 END) AS done
+FROM ticket_links l INDEXED BY idx_ticket_links_parent
+JOIN tickets c ON c.id = l.ticket_id
+JOIN tickets p ON p.id = l.target_id AND p.project_id = c.project_id
+LEFT JOIN statuses s ON s.id = c.status
+WHERE l.kind = 'parent' AND (?1 OR c.project_id IN (SELECT value FROM json_each(?2)))
+GROUP BY l.target_id
+`
+
+type ListTicketSubProgressParams struct {
+	AllProjects interface{}
+	Readable    interface{}
+}
+
+type ListTicketSubProgressRow struct {
+	ParentID sql.NullString
+	Total    int64
+	Done     sql.NullFloat64
+}
+
+// INDEXED BY, since nothing runs ANALYZE and the planner otherwise scans every link through idx_ticket_links_to.
+func (q *Queries) ListTicketSubProgress(ctx context.Context, arg ListTicketSubProgressParams) ([]ListTicketSubProgressRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketSubProgress, arg.AllProjects, arg.Readable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketSubProgressRow
+	for rows.Next() {
+		var i ListTicketSubProgressRow
+		if err := rows.Scan(&i.ParentID, &i.Total, &i.Done); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -5253,6 +5253,16 @@
               },
               "cursor": {
                 "type": "string"
+              },
+              "waiting_children": {
+                "type": "object",
+                "description": "Sub-tickets filed before their parent, by the parent's source id; one left at the end names a parent that never came in.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               }
             },
             "required": [
@@ -11186,7 +11196,8 @@
             "type": "string",
             "enum": [
               "found_in",
-              "blocked_by"
+              "blocked_by",
+              "parent"
             ]
           },
           "target_id": {
@@ -11206,7 +11217,7 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A found-in or blocked-by link was added; ticket_id is found in or blocked by target_id, and an empty target_id on found_in marks the origin unknown.",
+    "description": "A found-in, blocked-by or parent link was added; ticket_id is found in, blocked by, or a sub-ticket of target_id, and an empty target_id on found_in marks the origin unknown.",
     "required": [
       "link"
     ]
@@ -11224,7 +11235,8 @@
             "type": "string",
             "enum": [
               "found_in",
-              "blocked_by"
+              "blocked_by",
+              "parent"
             ]
           },
           "target_id": {
@@ -11244,7 +11256,7 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A found-in or blocked-by link was removed, or replaced by a new found-in.",
+    "description": "A found-in, blocked-by or parent link was removed, or replaced by a new found-in or parent; a ticket moved to another project leaves its parent and sub-tickets.",
     "required": [
       "link"
     ]

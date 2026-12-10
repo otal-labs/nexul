@@ -50,6 +50,8 @@ func linearJob() Job { return Job{Credential: linearKey} }
 func TestLinear_PagesAHundredAtATime_CheckpointsTheCursor_AndResumesFromIt(t *testing.T) {
 	stub := newLinearStub(120)
 	stub.Comments = []testutil.LinearComment{{ID: "c-1", IssueID: "issue-110", Body: "Seen", UserName: "Bob", UserEmail: "bob@example.com"}}
+	// One sub-issue on each side of the page break, each naming a parent on the other side.
+	stub.Issues[10].Parent, stub.Issues[105].Parent = stub.Issues[110].ID, stub.Issues[5].ID
 	src, _ := serveLinear(t, stub)
 
 	found, err := src.Scan(context.Background(), linearJob())
@@ -72,6 +74,8 @@ func TestLinear_PagesAHundredAtATime_CheckpointsTheCursor_AndResumesFromIt(t *te
 	require.NoError(t, src.Import(context.Background(), job, resumed))
 	require.Len(t, resumed.tickets, 20)
 	assert.Equal(t, "Issue 101", resumed.tickets[0].Title)
+	assert.Equal(t, stub.Issues[5].ID, resumed.tickets[5].Parent, "a resumed sub-issue names a parent from before the pause by its id")
+	assert.Equal(t, stub.Issues[110].ID, sink.tickets[10].Parent, "a sub-issue names a parent still to come by its id")
 	var issuesAfter []string
 	for _, r := range stub.Requests()[before:] {
 		if r.Kind == "issues" {
@@ -94,8 +98,8 @@ func TestLinearTicket_MapsEachField(t *testing.T) {
 			StateName: "In Progress", StateType: "started", Priority: 1, DueDate: "2026-12-01", AssigneeName: "Alice",
 			AssigneeEmail: "alice@example.com", Project: "Mobile", Labels: []string{"bug"}, Blocks: []string{"b"}, Related: []string{"c"},
 		},
-		{ID: "b", Identifier: "ENG-2", Title: "Ship", StateName: "Won't do", StateType: "canceled", Priority: 4, Parent: "ENG-1"},
-		{ID: "c", Identifier: "ENG-3", Title: "Triage me", StateName: "Triage", StateType: "triage"},
+		{ID: "b", Identifier: "ENG-2", Title: "Ship", StateName: "Won't do", StateType: "canceled", Priority: 4, Parent: "a"},
+		{ID: "c", Identifier: "ENG-3", Title: "Triage me", StateName: "Triage", StateType: "triage", Parent: "d"},
 		{ID: "d", Identifier: "ENG-4", Title: "Done", StateName: "Done", StateType: "completed", Priority: 2},
 		{ID: "e", Identifier: "ENG-5", Title: "Later", StateName: "Backlog", StateType: "backlog", Priority: 3},
 	}
@@ -126,7 +130,9 @@ func TestLinearTicket_MapsEachField(t *testing.T) {
 	assert.Equal(t, StatusRef{Name: "Won't do", Kind: StatusDone}, b.Status)
 	assert.Equal(t, []string{"priority:low", "canceled"}, b.Labels)
 	assert.Equal(t, []string{"a"}, b.BlockedBy)
-	assert.Equal(t, "Sub-issue of ENG-1.\n\nImported from [ENG-2](https://linear.app/acme/issue/ENG-2).", b.Body)
+	assert.Equal(t, "Imported from [ENG-2](https://linear.app/acme/issue/ENG-2).", b.Body)
+	assert.Equal(t, "a", b.Parent)
+	assert.Equal(t, "d", sink.tickets[2].Parent, "a sub-issue names its parent's id even when the parent comes later")
 	assert.Equal(t, Person{Name: "Linear"}, b.Comments[0].Author)
 
 	assert.Equal(t, StatusRef{Name: "Triage", Kind: StatusBacklog}, sink.tickets[2].Status)

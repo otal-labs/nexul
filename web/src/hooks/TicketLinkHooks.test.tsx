@@ -15,15 +15,18 @@ const set = (blockedBy: LinkedTicket[] = []): TicketLinkSet => ({
   blocked_by: blockedBy,
   blocks: [],
   blocked: blockedBy.length > 0,
+  parent: null,
+  children: [],
 });
 
 describe("the ticket link follower", () => {
-  it("refetches both ends of a new link, and the board's blockers only when one end now waits on the other", async () => {
+  it("refetches both ends of a new link, the board's blockers only for a blocker, and its sub-ticket counts only for a parent", async () => {
     const client = seeded([
       [["getTicketLinkSet", "t-1"], set()],
       [["getTicketLinkSet", "t-2"], set()],
       [["getTicketLinkSet", "t-3"], set()],
       [["getBlockers"], {}],
+      [["getSubProgress"], {}],
     ]);
     await followFrame(ticketLinkFollower, "ticket.link_created", { link: { ticket_id: "t-1", kind: "found_in", target_id: "t-2" } }, client);
     expect([["t-1"], ["t-2"], ["t-3"]].map(([id]) => isStale(client, ["getTicketLinkSet", id]))).toEqual([true, true, false]);
@@ -31,6 +34,10 @@ describe("the ticket link follower", () => {
 
     await followFrame(ticketLinkFollower, "ticket.link_deleted", { link: { ticket_id: "t-1", kind: "blocked_by", target_id: "t-2" } }, client);
     expect(isStale(client, ["getBlockers"])).toBe(true);
+    expect(isStale(client, ["getSubProgress"])).toBe(false);
+
+    await followFrame(ticketLinkFollower, "ticket.link_deleted", { link: { ticket_id: "t-3", kind: "parent", target_id: "t-2" } }, client);
+    expect(isStale(client, ["getSubProgress"])).toBe(true);
   });
 
   it("refetches only the link sets naming a ticket in a column whose stage moved", async () => {

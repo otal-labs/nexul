@@ -11,6 +11,10 @@ type setFoundInRequest struct {
 	OriginUnknown bool   `json:"origin_unknown"`
 }
 
+type setParentRequest struct {
+	ParentID string `json:"parent_id"`
+}
+
 type addBlockerRequest struct {
 	BlockerID string `json:"blocker_id"`
 }
@@ -43,6 +47,28 @@ func (h *Handler) addBlocker(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) removeBlocker(w http.ResponseWriter, r *http.Request) {
 	writeLinkSet(w)(h.svc.RemoveBlocker(r.Context(), r.PathValue("id"), r.PathValue("blockerId")))
+}
+
+func (h *Handler) setParent(w http.ResponseWriter, r *http.Request) {
+	var req setParentRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	writeLinkSet(w)(h.svc.SetParent(r.Context(), r.PathValue("id"), req.ParentID))
+}
+
+func (h *Handler) removeParent(w http.ResponseWriter, r *http.Request) {
+	writeLinkSet(w)(h.svc.RemoveParent(r.Context(), r.PathValue("id")))
+}
+
+func (h *Handler) subProgress(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.SubProgress(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) unclearedBlockers(w http.ResponseWriter, r *http.Request) {

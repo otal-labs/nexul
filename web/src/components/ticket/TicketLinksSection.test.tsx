@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +10,7 @@ import { TicketLinksSection } from "@/components/ticket/TicketLinksSection";
 import type { Ticket } from "@/models/Ticket";
 import type { LinkedTicket, TicketLinkSet } from "@/models/TicketLink";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { withOwner } from "@/test/viewer";
+import { memberWho, withOwner } from "@/test/viewer";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -37,6 +38,8 @@ const emptySet: TicketLinkSet = {
   blocked_by: [],
   blocks: [],
   blocked: false,
+  parent: null,
+  children: [],
 };
 
 const ticket: Ticket = {
@@ -98,6 +101,7 @@ const renderSection = (overrides: Partial<Ticket> = {}) => {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <TicketLinksSection ticket={{ ...ticket, ...overrides }} />
+        <ContextAwareConfirmation.ConfirmationRoot />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -263,5 +267,24 @@ describe("TicketLinksSection", () => {
     expect(options.map((o) => o.textContent)).toEqual(["Books research"]);
     await user.click(options[0]!);
     expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/source", { doc_id: "doc-2" });
+  });
+
+  it("files a new sub-ticket from the + menu under this ticket", async () => {
+    const user = userEvent.setup();
+    mockApi(emptySet);
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, ...more: unknown[]) =>
+      /^\/api\/workspaces\/[^/]+\/me$/.test(url) ? { data: memberWho(["tickets:read", "tickets:write"], false) } : rest(url, ...(more as [])),
+    );
+    vi.mocked(api.post).mockResolvedValue({ data: { ...ticket, id: "t-9", number: 9, title: "Card form" } });
+    renderSection();
+    await user.click(await screen.findByRole("button", { name: "Add a link" }));
+    await user.click(await screen.findByRole("button", { name: "New sub-ticket…" }));
+    expect(await screen.findByRole("heading", { name: "New sub-ticket" })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText("Title"), "Card form");
+    await user.click(screen.getByRole("button", { name: "Create ticket" }));
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/tickets", expect.objectContaining({ title: "Card form", project_id: "p-1", parent_id: "t-1" })),
+    );
   });
 });

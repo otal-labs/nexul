@@ -4,11 +4,12 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { BlockersByTicket, LinkedTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { BlockersByTicket, LinkedTicket, SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 
 export const getTicketLinkSetKey = "getTicketLinkSet";
 export const getBlockersKey = "getBlockers";
+export const getSubProgressKey = "getSubProgress";
 
 export const useFetchTicketLinkSet = (id: string | undefined) =>
   useQuery({
@@ -24,6 +25,13 @@ export const useFetchBlockers = () =>
     queryFn: async () => (await api.get<BlockersByTicket>("/api/tickets/blockers")).data,
   });
 
+// One request per board, like the blockers: each parent card reads its count from the same map.
+export const useFetchSubProgress = () =>
+  useQuery({
+    queryKey: [getSubProgressKey],
+    queryFn: async () => (await api.get<SubProgressByTicket>("/api/tickets/sub-progress")).data,
+  });
+
 // A link changes both ends, so every cached link set refetches, not just this ticket's.
 const useLinkMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, success: string) => {
   const client = useQueryClient();
@@ -32,6 +40,7 @@ const useLinkMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, 
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getTicketLinkSetKey] });
       await client.invalidateQueries({ queryKey: [getBlockersKey] });
+      await client.invalidateQueries({ queryKey: [getSubProgressKey] });
       toast.success(success);
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -62,8 +71,17 @@ export const useSetFoundIn = () =>
 export const useRemoveFoundIn = () =>
   useLinkMutation(requires("tickets:write", ({ id }: { id: string }) => api.delete(`/api/tickets/${id}/found-in`)), "Found in unlinked");
 
+export const useSetParent = () =>
+  useLinkMutation(
+    requires("tickets:write", ({ id, parentId }: { id: string; parentId: string }) => api.put(`/api/tickets/${id}/parent`, { parent_id: parentId })),
+    "Parent linked",
+  );
+
+export const useRemoveParent = () =>
+  useLinkMutation(requires("tickets:write", ({ id }: { id: string }) => api.delete(`/api/tickets/${id}/parent`)), "Parent unlinked");
+
 export const linkedTickets = (set: TicketLinkSet): LinkedTicket[] =>
-  [set.found_in, ...set.bugs_found, ...set.blocked_by, ...set.blocks].filter((t): t is LinkedTicket => !!t);
+  [set.found_in, set.parent, ...set.bugs_found, ...set.blocked_by, ...set.blocks, ...set.children].filter((t): t is LinkedTicket => !!t);
 
 // A column's stage moved or the column went: the link sets naming a ticket in it, and the board's blockers, refetch.
 export const stageMoved = (client: QueryClient, statusId: string) =>
@@ -82,5 +100,6 @@ export const ticketLinkFollower: LiveFollower = followEach(["ticket.link_created
     client.invalidateQueries({ queryKey: [getTicketLinkSetKey, link.ticket_id], exact: true }),
     client.invalidateQueries({ queryKey: [getTicketLinkSetKey, link.target_id], exact: true }),
     link.kind === "blocked_by" && client.invalidateQueries({ queryKey: [getBlockersKey], exact: true }),
+    link.kind === "parent" && client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true }),
   ]),
 );

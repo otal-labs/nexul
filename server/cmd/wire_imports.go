@@ -117,16 +117,9 @@ func (d importDesk) Comment(ctx context.Context, ticketID string, c imports.NewC
 	return err
 }
 
-func (d importDesk) Key(ctx context.Context, ticketID string) (string, error) {
-	t, err := d.tickets.Get(ctx, ticketID)
-	if err != nil {
-		return "", err
-	}
-	project, err := d.projects.Get(ctx, t.ProjectID)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%s-%d", project.Prefix, t.Number), nil
+func (d importDesk) Nest(ctx context.Context, childID, parentID string) error {
+	_, err := d.tickets.SetParent(ctx, childID, parentID)
+	return err
 }
 
 func (d importDesk) Attach(ctx context.Context, ticketID, name string, data []byte) (string, error) {
@@ -328,10 +321,18 @@ func (g importGitHubIssues) ListIssues(ctx context.Context, owner, name string, 
 		f := issuesync.FieldsFromIssue(issuesync.Issue{Title: i.Title, Body: i.Body, State: i.State, Labels: i.Labels, Assignees: i.Assignees}, "")
 		out = append(out, imports.GitHubIssue{
 			ID: i.ID, Number: i.Number, Title: f.Title, Body: f.Body, State: i.State, Labels: f.Labels,
-			Assignees: f.Assignees, Author: i.Author, HTMLURL: i.HTMLURL, Comments: i.Comments,
+			Assignees: f.Assignees, Author: i.Author, HTMLURL: i.HTMLURL, Comments: i.Comments, ParentNumber: i.ParentNumber,
 		})
 	}
 	return out, next, nil
+}
+
+func (g importGitHubIssues) IssueID(ctx context.Context, owner, name string, number int) (int64, error) {
+	i, err := g.git.GetIssue(ctx, owner, name, number)
+	if err != nil {
+		return 0, fmt.Errorf("read issue %s/%s#%d: %w", owner, name, number, err)
+	}
+	return i.ID, nil
 }
 
 func (g importGitHubIssues) ListComments(ctx context.Context, owner, name string, number int) ([]imports.GitHubComment, error) {

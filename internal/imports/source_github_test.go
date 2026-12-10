@@ -15,6 +15,7 @@ type pagedIssues struct {
 	pages    [][]GitHubIssue
 	comments map[int][]GitHubComment
 	listed   []int
+	lookups  int
 }
 
 func (p *pagedIssues) ListIssues(_ context.Context, _, _ string, page int) ([]GitHubIssue, int, error) {
@@ -24,6 +25,18 @@ func (p *pagedIssues) ListIssues(_ context.Context, _, _ string, page int) ([]Gi
 		next = 0
 	}
 	return p.pages[page-1], next, nil
+}
+
+func (p *pagedIssues) IssueID(_ context.Context, _, _ string, number int) (int64, error) {
+	p.lookups++
+	for _, page := range p.pages {
+		for _, i := range page {
+			if i.Number == number {
+				return i.ID, nil
+			}
+		}
+	}
+	return 0, apperrs.ErrNotFound
 }
 
 func (p *pagedIssues) ListComments(_ context.Context, _, _ string, number int) ([]GitHubComment, error) {
@@ -134,4 +147,22 @@ func TestGitHubSource_ScansEveryPageAndImportsFromTheCheckpoint(t *testing.T) {
 	require.NoError(t, src.Import(t.Context(), Job{Cursor: "2"}, resumed))
 	assert.Equal(t, []int{2}, issues.listed, "a resumed import starts at the checkpointed page")
 	assert.Equal(t, "3", resumed.tickets[0].SourceID)
+}
+
+func TestGitHubSource_NamesASubIssuesParentByIdInEitherOrder_EvenAfterAResume(t *testing.T) {
+	issues := &pagedIssues{pages: [][]GitHubIssue{
+		{{ID: 10, Number: 1, ParentNumber: 2}, {ID: 20, Number: 2}},
+		{{ID: 30, Number: 3, ParentNumber: 2}, {ID: 40, Number: 4, ParentNumber: 99}},
+	}}
+	src := NewGitHubSource(issues, repoList{"acme/app"}, syncedRepos{})
+	sink := &recordingSink{}
+	require.NoError(t, src.Import(t.Context(), Job{}, sink))
+	require.Len(t, sink.tickets, 4)
+	assert.Equal(t, []string{"20", "", "20", ""}, []string{sink.tickets[0].Parent, sink.tickets[1].Parent, sink.tickets[2].Parent, sink.tickets[3].Parent},
+		"a parent not yet listed is read by its number; one that is gone leaves none")
+	assert.Equal(t, 2, issues.lookups, "the parent listed in this run is not read again")
+
+	resumed := &recordingSink{}
+	require.NoError(t, src.Import(t.Context(), Job{Cursor: "2"}, resumed))
+	assert.Equal(t, "20", resumed.tickets[0].Parent, "a sub-issue whose parent came in before the pause still names it")
 }

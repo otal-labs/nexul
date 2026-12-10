@@ -17,6 +17,8 @@ const naming = (status: string): TicketLinkSet => ({
   blocked_by: [{ id: "t-2", project_id: "p-1", prefix: "ACME", number: 2, title: "Login", status: status as TicketStatus, done: false, finished: false }],
   blocks: [],
   blocked: true,
+  parent: null,
+  children: [],
 });
 
 const board = () =>

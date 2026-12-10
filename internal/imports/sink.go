@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -53,9 +54,6 @@ func (k *sink) Ticket(ctx context.Context, t Ticket) error {
 	}
 	if ok && item.State != ItemCreated {
 		return nil
-	}
-	if t.Body, err = k.parentLine(ctx, t); err != nil {
-		return err
 	}
 	if !ok {
 		_, before, err := k.s.repo.Imported(ctx, k.imp.WorkspaceID, k.imp.Source, KindTicket, t.SourceID)
@@ -130,8 +128,11 @@ func (k *sink) fill(ctx context.Context, ticketID string, t Ticket) error {
 	return k.link(ctx, ticketID, t)
 }
 
-// link makes each blocked-by link whose other end is already in; the record that comes in second makes it.
+// link makes each blocked-by and parent link whose other end is already in; the record that comes in second makes it.
 func (k *sink) link(ctx context.Context, ticketID string, t Ticket) error {
+	if err := k.nest(ctx, ticketID, t); err != nil {
+		return err
+	}
 	for _, sid := range t.BlockedBy {
 		if err := k.linkTo(ctx, sid, func(other string) error { return k.s.desk.Block(ctx, ticketID, other) }); err != nil {
 			return err
@@ -145,16 +146,61 @@ func (k *sink) link(ctx context.Context, ticketID string, t Ticket) error {
 	return nil
 }
 
+// nest links the ticket under its parent if that is in, else leaves it waiting in the report, which is saved with
+// the ticket's progress, and links the sub-tickets that were waiting for this one.
+func (k *sink) nest(ctx context.Context, ticketID string, t Ticket) error {
+	waiting := k.imp.Report.WaitingChildren
+	if t.Parent != "" {
+		_, in, err := k.s.repo.Imported(ctx, k.imp.WorkspaceID, k.imp.Source, KindTicket, t.Parent)
+		if err != nil {
+			return err
+		}
+		if !in && !slices.Contains(waiting[t.Parent], ticketID) {
+			waiting = cloneWaiting(waiting)
+			waiting[t.Parent] = append(waiting[t.Parent], ticketID)
+		}
+		if in {
+			if err := k.linkTo(ctx, t.Parent, func(other string) error { return k.s.desk.Nest(ctx, ticketID, other) }); err != nil {
+				return err
+			}
+		}
+	}
+	for _, child := range waiting[t.SourceID] {
+		if err := tolerated(k.s.desk.Nest(ctx, child, ticketID)); err != nil {
+			return err
+		}
+	}
+	if _, ok := waiting[t.SourceID]; ok {
+		waiting = cloneWaiting(waiting)
+		delete(waiting, t.SourceID)
+	}
+	k.imp.Report.WaitingChildren = waiting
+	return nil
+}
+
+// cloneWaiting copies the map before a change, so the import's earlier copies never see it.
+func cloneWaiting(w map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(w)+1)
+	for k, v := range w {
+		out[k] = slices.Clone(v)
+	}
+	return out
+}
+
 // linkTo makes one link to the ticket an import brought sourceID in as, if any import has.
 func (k *sink) linkTo(ctx context.Context, sourceID string, makeLink func(other string) error) error {
 	other, ok, err := k.s.repo.Imported(ctx, k.imp.WorkspaceID, k.imp.Source, KindTicket, sourceID)
 	if err != nil || !ok {
 		return err
 	}
-	err = makeLink(other)
-	// A cycle, or an end deleted since, leaves that one link out rather than the ticket.
+	return tolerated(makeLink(other))
+}
+
+// tolerated leaves out a link that would make a cycle or a second level of nesting, or whose end was deleted since,
+// rather than the ticket.
+func tolerated(err error) error {
 	if err != nil && !errors.Is(err, apperrs.ErrConflict) && !errors.Is(err, apperrs.ErrNotFound) {
-		return fmt.Errorf("link a blocker: %w", err)
+		return fmt.Errorf("link a ticket: %w", err)
 	}
 	return nil
 }
@@ -183,22 +229,6 @@ func (k *sink) category(ctx context.Context, name string) (string, error) {
 	}
 	k.cats = append(k.cats, c)
 	return c.ID, nil
-}
-
-// parentLine is the body with a line naming the key of the ticket it is a subtask of, when that one came in.
-func (k *sink) parentLine(ctx context.Context, t Ticket) (string, error) {
-	if t.Parent == "" {
-		return t.Body, nil
-	}
-	parentID, ok, err := k.s.repo.Imported(ctx, k.imp.WorkspaceID, k.imp.Source, KindTicket, t.Parent)
-	if err != nil || !ok {
-		return t.Body, err
-	}
-	key, err := k.s.desk.Key(ctx, parentID)
-	if err != nil {
-		return "", fmt.Errorf("read the key of %s's parent: %w", t.SourceID, err)
-	}
-	return withLine(t.Body, "Subtask of "+key), nil
 }
 
 // bodyOf is the ticket's body, naming an assignee no member of the project maps to, so who held it is not lost.

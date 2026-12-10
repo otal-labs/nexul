@@ -60,6 +60,8 @@ const server: Record<string, unknown> = {
     blocked_by: [{ id: "t-2", project_id: "p-1", prefix: "ACME", number: 2, title: "Login", status: "st-1", done: false }],
     blocks: [],
     blocked: true,
+    parent: null,
+    children: [],
   },
   "/api/tickets": [{ id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "" }],
   "/api/tickets/t-2": { id: "t-2", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 1, number: 2, title: "Checkout", updated_at: "" },

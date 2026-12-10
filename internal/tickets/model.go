@@ -179,18 +179,20 @@ const BugTypeName = "bug"
 // IsBugType reports whether a ticket type name is the bug type, ignoring case and surrounding space.
 func IsBugType(name string) bool { return strings.EqualFold(strings.TrimSpace(name), BugTypeName) }
 
-// LinkKind names a ticket-to-ticket link: found_in points a bug at its origin, blocked_by at a ticket that must merge or reach done first.
+// LinkKind names a ticket-to-ticket link: found_in points a bug at its origin, blocked_by at a ticket that must merge or
+// reach done first, parent at the ticket this one is a sub-ticket of.
 type LinkKind string
 
 const (
 	LinkFoundIn   LinkKind = "found_in"
 	LinkBlockedBy LinkKind = "blocked_by"
+	LinkParent    LinkKind = "parent"
 )
 
 // TicketLink is a directed link record; an empty TargetID on a found_in link marks the origin unknown.
 type TicketLink struct {
 	TicketID  string    `json:"ticket_id"`
-	Kind      LinkKind  `json:"kind" enum:"found_in,blocked_by"`
+	Kind      LinkKind  `json:"kind" enum:"found_in,blocked_by,parent"`
 	TargetID  string    `json:"target_id"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -219,6 +221,8 @@ type TicketFilter struct {
 	ViewID string
 	// View is the saved filter ViewID names, filled in by PageTickets.
 	View ViewFilter
+	// ParentID keeps the sub-tickets of this ticket.
+	ParentID string
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.
@@ -256,4 +260,13 @@ type LinkSet struct {
 	BlockedBy     []LinkedTicket `json:"blocked_by"`
 	Blocks        []LinkedTicket `json:"blocks"`
 	Blocked       bool           `json:"blocked"`
+	// Parent is the ticket this one is a sub-ticket of; Children are its own sub-tickets, each the caller may read.
+	Parent   *LinkedTicket  `json:"parent"`
+	Children []LinkedTicket `json:"children"`
+}
+
+// SubProgress is how many of a parent's sub-tickets sit in a done-stage column, out of all it has.
+type SubProgress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
 }
