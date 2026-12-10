@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -18,6 +19,8 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -139,6 +142,36 @@ func (a playsHarnessResolver) ResolvePersonTarget(ctx context.Context, userID, p
 	req := runRequest(userID, projectID, choice, pairing.RoomPreferred)
 	req.Person, req.HarnessProjectID = true, choice.HarnessProjectID
 	return toHarnessChoice(a.svc.ResolveRun(ctx, req))
+}
+
+// PreviewQueuedTarget is where a queued run would land now from what Nexul last heard, asking no computer.
+func (a playsHarnessResolver) PreviewQueuedTarget(ctx context.Context, userID, projectID string, choice plays.HarnessChoice) (plays.HarnessChoice, error) {
+	return toHarnessChoice(a.svc.PreviewRun(ctx, runRequest(userID, projectID, choice, pairing.RoomRequired)))
+}
+
+// playsRunAsks reads the ask-first tools a run's token would carry, choosing the token as OpenGuestRun does and its
+// list as MintRunPAT does, minting nothing.
+type playsRunAsks struct {
+	store *storage.Store
+	auth  *auth.Service
+}
+
+func (a playsRunAsks) RunAsks(ctx context.Context, userID, computerID string, toolset mcptool.Toolset) ([]string, error) {
+	_, err := a.store.Pairing.GetComputer(ctx, userID, computerID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, err
+	}
+	if !pairing.OwnTokenRun(err == nil, toolset, eventbus.HeldTo(ctx)) {
+		return a.auth.RunAskTools(ctx, userID)
+	}
+	pat, err := a.auth.ComputerPAT(ctx, userID, computerID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return pat.AskTools, nil
 }
 
 func runRequest(userID, projectID string, choice plays.HarnessChoice, room pairing.Room) pairing.RunRequest {
@@ -407,7 +440,7 @@ func (a playsFacts) WorkspaceTickets(ctx context.Context, workspaceID string) ([
 	}
 	out := []plays.TicketFacts{}
 	for _, p := range projects {
-		facts, err := a.projectTickets(ctx, p.ID)
+		facts, err := a.projectTickets(ctx, p.ID, p.Prefix)
 		if err != nil {
 			return nil, err
 		}
@@ -416,7 +449,7 @@ func (a playsFacts) WorkspaceTickets(ctx context.Context, workspaceID string) ([
 	return out, nil
 }
 
-func (a playsFacts) projectTickets(ctx context.Context, projectID string) ([]plays.TicketFacts, error) {
+func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string) ([]plays.TicketFacts, error) {
 	ts, err := a.store.Tickets.ListByProject(ctx, projectID)
 	if err != nil || len(ts) == 0 {
 		return nil, err
@@ -468,7 +501,7 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID string) ([]pla
 		if s := status[string(t.Status)]; s != nil {
 			f.Stage = plays.Stage(s.Kind)
 		}
-		out = append(out, plays.TicketFacts{ID: t.ID, Facts: f})
+		out = append(out, plays.TicketFacts{ID: t.ID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Facts: f})
 	}
 	slices.SortStableFunc(out, func(x, y plays.TicketFacts) int {
 		return cmp.Or(

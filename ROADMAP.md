@@ -533,6 +533,17 @@ narrowed to tickets and docs. Nothing a narrowed run changes starts an auto
 play, and no auto play starts on an import, a repository's first issue sync,
 or a ticket Nexul files itself. ADR 0250.
 
+### Test an auto play
+
+A ticket play's auto play has a Test button that shows, before it is switched
+on, which tickets it would take now and why each other one is left out, and
+for each match whether the queue would start it (as whom, on which computer,
+and to that person its ask-first tools and prompt), hold it, skip it, or refuse it
+under the monthly cap or the loop breaker. It walks the real queue on a
+runner whose writes only record, so nothing is saved, started or counted, and
+agents run it with `play_update` `dry_run`. Replaying a recorded event through
+an automation waits for a worker with no network of its own. ADR 0252.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

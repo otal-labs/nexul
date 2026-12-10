@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
 import { ComputersSection } from "@/components/autoplay/ComputersSection";
 import { ConditionsSection } from "@/components/autoplay/ConditionsSection";
+import { DryRunResult } from "@/components/autoplay/DryRunResult";
 import { LimitsSection } from "@/components/autoplay/LimitsSection";
 import { MemoriesSection } from "@/components/autoplay/MemoriesSection";
 import { MomentSection } from "@/components/autoplay/MomentSection";
@@ -17,7 +18,7 @@ import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
-import { useCreateAutoPlay, useDeleteAutoPlay, useUpdateAutoPlay } from "@/hooks/PlayHooks";
+import { useCreateAutoPlay, useDeleteAutoPlay, useDryRunAutoPlay, useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { useFetchLastSweeps } from "@/hooks/SweepHooks";
 import { newDraft, subjectOf, toDraft, toSaveRequest, type AutoPlay, type AutoPlayDraft } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
@@ -81,6 +82,8 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
   const create = useCreateAutoPlay(play.workspace_id, play.id);
   const update = useUpdateAutoPlay(play.workspace_id, play.id);
   const remove = useDeleteAutoPlay(play.workspace_id, play.id);
+  const dryRun = useDryRunAutoPlay(play.workspace_id, play.id);
+  const test = () => dryRun.mutate({ id: autoPlay?.id ?? null, input: toSaveRequest(form.getValues()) });
 
   useLeaveGuard(isDirty, pathname, () => undefined, DISCARD_MESSAGE);
 
@@ -120,6 +123,7 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
         <PrioritySection />
         <LimitsSection />
         <MemoriesSection />
+        {dryRun.data && <DryRunResult run={dryRun.data} />}
         <EditorFooter
           dirty={isDirty}
           discard={DISCARD_MESSAGE}
@@ -128,6 +132,11 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
           saving={create.isPending || update.isPending}
           onSave={canWrite ? () => void save() : undefined}
         >
+          {subject === "ticket" && (
+            <ActionButton permission="autoplays:write" verb="test auto plays" type="button" variant="ghost" loading={dryRun.isPending} onClick={test}>
+              Test
+            </ActionButton>
+          )}
           {autoPlay && (
             <ActionButton permission="autoplays:delete" verb="delete auto plays" type="button" variant="ghost" liveClassName="text-destructive hover:text-destructive" onClick={() => void destroy()}>
               Delete

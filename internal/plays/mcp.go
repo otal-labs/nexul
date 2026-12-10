@@ -95,6 +95,7 @@ type playUpdateIn struct {
 	RemoveAutoPlays    []string           `json:"remove_auto_plays,omitempty" jsonschema:"Ids of auto plays to delete, from play_list."`
 	RevertToVersion    *int               `json:"revert_to_version,omitempty" jsonschema:"Restore this version as a new one. Send it alone."`
 	Edits              []textedit.Edit    `json:"edits,omitempty" jsonschema:"Replace text in the instructions instead of resending them."`
+	DryRun             bool               `json:"dry_run,omitempty" jsonschema:"Save nothing; return dry_runs: what the added or updated auto plays, else all, would do if on now."`
 }
 
 func (in playUpdateIn) changesPlay() bool {
@@ -161,8 +162,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 			}),
 		mcptool.New("play_update", "Update play",
 			"Changes a play's fields and adds, changes, or removes its auto plays, which start the play by itself on a "+
-				"moment (interview plays have none). Use enabled false to hide a play "+
-				"without deleting it, and play_delete to remove it. Play fields apply first, then add_auto_plays, "+
+				"moment (interview plays have none). Play fields apply first, then add_auto_plays, "+
 				"update_auto_plays, and remove_auto_plays, stopping at the first failure with what already took effect. "+
 				"Returns the play, with its auto plays when they changed. A new label still applies when automations "+
 				"call the play by its old one with runPlay; warnings then names them, since they fail until their code "+
@@ -240,6 +240,9 @@ func updatePlay(ctx context.Context, s *Service, in playUpdateIn) (any, error) {
 	p, err := s.Get(ctx, in.WorkspaceID, in.ID)
 	if err != nil {
 		return nil, playNotFoundHint(err)
+	}
+	if in.DryRun {
+		return dryRunAutoPlays(ctx, s, p, in)
 	}
 	if in.RevertToVersion != nil {
 		return revertPlay(ctx, s, p, in)

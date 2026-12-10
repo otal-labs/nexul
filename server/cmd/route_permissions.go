@@ -318,6 +318,7 @@ var routePermissions = map[string][]string{
 	"PUT /api/permissions": {"permissions:write", "plays:write", "projects:access", "stacks:write", "channels:write", "machines:write", "none"},
 
 	"POST /api/plays/decisions-check":            {"plays:run"},
+	"POST /api/plays/dry-run":                    {"autoplays:write"},
 	"POST /api/plays/queue":                      {"plays:run"},
 	"POST /api/plays/queue/{itemID}/cancel":      {"autoplays:write"},
 	"POST /api/plays/breakers/{breakerID}/reset": {"autoplays:write"},

@@ -87,7 +87,7 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 	a := &AutoPlay{ID: ids.New(), PlayID: p.ID, WorkspaceID: p.WorkspaceID, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now}
 	a.apply(in)
 	a.normalize(p.Type)
-	s.pinPerson(ctx, a, true)
+	pinPerson(ctx, a, true)
 	if err := a.Validate(p.Type); err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id st
 	a.apply(in)
 	a.UpdatedAt = s.now().UTC()
 	a.normalize(p.Type)
-	s.pinPerson(ctx, a, in.RunAsMe)
+	pinPerson(ctx, a, in.RunAsMe)
 	if err := a.Validate(p.Type); err != nil {
 		return nil, err
 	}
@@ -163,7 +163,7 @@ func (s *Service) autoPlayInPlay(ctx context.Context, workspaceID, playID, id st
 }
 
 // pinPerson makes the caller the person a run-as-person auto play runs as when picked; it then takes their order.
-func (s *Service) pinPerson(ctx context.Context, a *AutoPlay, picked bool) {
+func pinPerson(ctx context.Context, a *AutoPlay, picked bool) {
 	if a.RunOn != RunOnPerson || !picked {
 		return
 	}

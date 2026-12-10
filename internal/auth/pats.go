@@ -96,16 +96,26 @@ func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires t
 	if toolset != "" && !toolset.Valid() {
 		return "", nil, fmt.Errorf("%w: unknown toolset %q", apperrs.ErrInvalid, toolset)
 	}
-	// A run token's own list is left out: it came from the work that set that run off, which its context carries on.
-	ask, err := s.cfg.PATs.RunAskTools(ctx, userID)
+	ask, err := s.RunAskTools(ctx, userID)
 	if err != nil {
 		return "", nil, err
 	}
-	chain, projects := splitHeld(eventbus.HeldTo(ctx))
+	_, projects := splitHeld(eventbus.HeldTo(ctx))
+	slices.Sort(projects)
+	return s.mintPAT(ctx, userID, name, "", &expires, ask, toolset, slices.Compact(projects))
+}
+
+// RunAskTools is the ask-first list a run token of userID is minted with: every list of theirs but a run token's own,
+// which came from the work that set that run off and which ctx carries on, plus the tools ctx holds.
+func (s *Service) RunAskTools(ctx context.Context, userID string) ([]string, error) {
+	ask, err := s.cfg.PATs.RunAskTools(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	chain, _ := splitHeld(eventbus.HeldTo(ctx))
 	ask = append(ask, chain...)
 	slices.Sort(ask)
-	slices.Sort(projects)
-	return s.mintPAT(ctx, userID, name, "", &expires, slices.Compact(ask), toolset, slices.Compact(projects))
+	return slices.Compact(ask), nil
 }
 
 // MintComputerPAT mints the token a paired computer's providers connect to MCP with, replacing its active one.

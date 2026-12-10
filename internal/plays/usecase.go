@@ -112,8 +112,13 @@ type Service struct {
 	instance InstanceTemplates
 	// computers is optional; without it no auto play's computer rule may name a computer.
 	computers ComputerAccess
-	now       func() time.Time
+	// runner is optional; without it play_update cannot dry-run an auto play.
+	runner *Runner
+	now    func() time.Time
 }
+
+// SetRunner wires the runner play_update's dry_run asks.
+func (s *Service) SetRunner(r *Runner) { s.runner = r }
 
 // InstanceTemplates reads the instance's text for a template kind and key, the code default until edited (ADR 0103).
 type InstanceTemplates interface {

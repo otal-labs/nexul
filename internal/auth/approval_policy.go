@@ -185,7 +185,8 @@ var toolRules = map[string]ToolRule{
 	"play_create":               {Class: Plain},
 	"play_update": {Class: Mapped, Why: "instructions, toolset and auto plays decide what later runs do, unasked.",
 		StandsFor: func(a CallArgs) []string {
-			return when(a.given("instructions", "edits", "revert_to_version", "toolset", "add_auto_plays", "update_auto_plays"), "play_run")
+			// A dry run saves and starts nothing, whatever else it names (ADR 0252).
+			return when(!a.is("dry_run", "true") && a.given("instructions", "edits", "revert_to_version", "toolset", "add_auto_plays", "update_auto_plays"), "play_run")
 		}},
 	"play_delete": {Class: Plain},
 	"play_run":    {Class: Always, Why: "starts an agent with the instructions the caller writes."},

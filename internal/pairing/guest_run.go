@@ -64,8 +64,7 @@ const playRunInstanceLabel = "Nexul play run"
 func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
-	// A run set off by a call held to ask-first tools needs a token holding them, on one's own computer too (ADR 0236).
-	if own && !toolset.Narrowed() && len(eventbus.HeldTo(ctx)) == 0 {
+	if OwnTokenRun(own, toolset, eventbus.HeldTo(ctx)) {
 		return noop, nil
 	}
 	if !own {
@@ -107,6 +106,12 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 			logging.FromCtx(ctx).Error("revoke a run's own token", "computer_id", computer.ID, "error", err)
 		}
 	}, nil
+}
+
+// OwnTokenRun is whether a run goes on its computer's own token rather than one minted for it: a full run on one's own
+// computer that no held call set off; a run held to ask-first tools needs a token holding them there too (ADR 0236).
+func OwnTokenRun(own bool, toolset mcptool.Toolset, heldTo []string) bool {
+	return own && !toolset.Narrowed() && len(heldTo) == 0
 }
 
 // wayOut names the other way out of a narrowed run its own computer cannot open, which is never widened silently.

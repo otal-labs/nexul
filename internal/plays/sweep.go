@@ -82,6 +82,9 @@ type SweepLine struct {
 // TicketFacts is a ticket's id beside its facts, for a sweep reading every ticket of a workspace.
 type TicketFacts struct {
 	ID string
+	// Key and Title name the ticket to a person, as a dry run lists it.
+	Key   string
+	Title string
 	Facts
 }
 
@@ -237,7 +240,7 @@ func startBy(s *Schedule, fired time.Time) *time.Time {
 // Sweep fires a at fired: every ticket of its workspace its play and conditions take, highest priority then board order,
 // is queued as one sweep up to its cap; a ticket already running or queued is skipped. A firing sweeps once.
 func (r *Runner) Sweep(ctx context.Context, a *AutoPlay, fired time.Time) error {
-	sweepID := ids.From(fmt.Sprintf("auto-play-sweep:%s:%d", a.ID, fired.Unix()))
+	sweepID := sweepID(a, fired)
 	if _, err := r.queue.GetSweep(ctx, sweepID); err == nil || !errors.Is(err, apperrs.ErrNotFound) {
 		return err
 	}
@@ -252,6 +255,15 @@ func (r *Runner) Sweep(ctx context.Context, a *AutoPlay, fired time.Time) error 
 	if err != nil {
 		return err
 	}
+	return r.fireSweep(ctx, a, play, sweepID, fired, matched)
+}
+
+func sweepID(a *AutoPlay, fired time.Time) string {
+	return ids.From(fmt.Sprintf("auto-play-sweep:%s:%d", a.ID, fired.Unix()))
+}
+
+// fireSweep queues matched as one sweep of a fired at fired, skipping a ticket already running or queued.
+func (r *Runner) fireSweep(ctx context.Context, a *AutoPlay, play *Play, sweepID string, fired time.Time, matched []TicketFacts) error {
 	ticketIDs := make([]string, 0, len(matched))
 	for _, t := range matched {
 		ticketIDs = append(ticketIDs, t.ID)
@@ -286,13 +298,23 @@ func (r *Runner) sweepMatches(ctx context.Context, a *AutoPlay, play *Play) ([]T
 	if err != nil {
 		return nil, fmt.Errorf("read the tickets of workspace %s: %w", a.WorkspaceID, err)
 	}
+	return sweepTakes(play, a, all), nil
+}
+
+// sweepTakes keeps those of all a sweep of a takes, highest priority first; it reuses all's array.
+func sweepTakes(play *Play, a *AutoPlay, all []TicketFacts) []TicketFacts {
 	matched := slices.DeleteFunc(all, func(t TicketFacts) bool {
-		return t.Reporter == mailedReporter || slices.Contains(play.ExcludedProjectIDs, t.ProjectID) || !a.Conditions.holds(t.Facts)
+		return sweepWhyOut(play, a, t.Facts) != ""
 	})
-	slices.SortStableFunc(matched, func(x, y TicketFacts) int {
+	sortByPriority(a, matched)
+	return matched
+}
+
+// sortByPriority puts a's highest-priority tickets first, keeping board order within one level.
+func sortByPriority(a *AutoPlay, tickets []TicketFacts) {
+	slices.SortStableFunc(tickets, func(x, y TicketFacts) int {
 		return cmp.Compare(levelRank[a.Priority.level(y.Facts)], levelRank[a.Priority.level(x.Facts)])
 	})
-	return matched, nil
 }
 
 var levelRank = map[Level]int{LevelLow: 0, LevelNormal: 1, LevelHigh: 2}
