@@ -5,9 +5,9 @@ minutes, model and tokens or cost per run, and a success rate and median duratio
 
 What Nexul observes: each run's trail (who, where, model, state, start and end), and, for automatic runs, the play
 queue. It never sees a model bill; runs happen on a person's own paired computer under their own harness sign-in. T3
-Code's newer protocol carries a per-turn token count marked partial, the older one none, and Nexul reads neither (the caps on
-automatic runs reach the same conclusion). So this is the time-and-outcome part of the feature: nothing here names
-money or a token.
+Code's newer protocol carries a per-turn token count marked partial, the older one none, and Nexul reads neither (ADR 0242
+reached the same conclusion for the caps on automatic runs). So this is the time-and-outcome part of the feature:
+nothing here names money or a token.
 
 Decision:
 
@@ -16,13 +16,14 @@ Decision:
   start-to-end seconds of the runs that ended. No rollup table: the window is bounded by the index and the statement
   count does not grow with the runs (a guard test counts statements and asserts the plan). Deleting a trail removes it
   from the figures; nothing outlives it.
-- **Which runs count.** Runs that reached a computer (`computer_id` set). A run refused before it ran, by a cap or with
-  no computer ready, is a failed trail that says nothing about the play, so it is left out. Runs still going count in
+- **Which runs count.** Runs that reached a computer (`computer_id` set). A run refused before it ran, by a cap (ADR 0242) or
+  with no computer ready, is a failed trail that says nothing about the play, so it is left out. Runs still going count in
   `runs` but in no outcome.
 - **Succeeded is not finished.** A run succeeded when it ended done, a day has passed since, and the same play did not
   start on the same target within that day; one that did is **redone**. A rerun is what Nexul can see of someone not
   being satisfied: a person pressing the play again, a Fix PR with AI run on the next failed head (ADR 0223), a play
-  looping on one target. A next run that a `schedule` or `doc.changed` auto play started is no redo: those come back to
+  looping on one target, which ADR 0242's loop breaker stops. A next run that a `schedule` or `doc.changed` auto
+  play started is no redo: those come back to
   the same target by design, so counting them would show a healthy scheduled play near 0 percent. It is read from the
   run's started queue row through `idx_play_queue_trail`, inside the same statement. A done run that ended within the
   last day is neither succeeded nor redone yet: it counts in `runs` and stays out of the share until its day is over.
