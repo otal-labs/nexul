@@ -279,6 +279,9 @@ func (s *Service) resolveTicket(ctx context.Context, workspaceID, id string) (Ch
 	if err != nil {
 		return Chip{}, err
 	}
+	if !s.inWorkspace(ctx, t.ProjectID) {
+		return Chip{}, fmt.Errorf("%w: ticket %s", apperrs.ErrNotFound, id)
+	}
 	prefix := s.projectPrefix(ctx, t.ProjectID)
 	return Chip{
 		Type:           string(KindTicket),
@@ -318,6 +321,9 @@ func (s *Service) resolveDoc(ctx context.Context, actorID, id string) (Chip, err
 	d, err := s.cfg.Docs.GetByID(ctx, id)
 	if err != nil {
 		return Chip{}, err
+	}
+	if !s.inWorkspace(ctx, d.ProjectID) {
+		return Chip{}, fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, id)
 	}
 	return Chip{
 		Type:    string(KindDoc),
@@ -367,6 +373,12 @@ func (s *Service) typeLabel(ctx context.Context, id string) string {
 		return id
 	}
 	return tt.Name
+}
+
+// inWorkspace is whether the caller belongs to the workspace projectID is in: a chip names what it points at, locked,
+// to that workspace's members only, and to anyone else its target is not found (ADR 0148).
+func (s *Service) inWorkspace(ctx context.Context, projectID string) bool {
+	return s.cfg.Access == nil || s.cfg.Access.RequireWorkspaceOf(ctx, projectID) == nil
 }
 
 func (s *Service) canOpenTicket(ctx context.Context, projectID string) bool {

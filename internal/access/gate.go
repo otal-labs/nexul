@@ -57,6 +57,16 @@ func (s *Service) RequireProject(ctx context.Context, projectID string, action p
 	return s.require(ctx, workspaceID, projectID, action)
 }
 
+// RequireWorkspaceOf refuses a caller who does not belong to the workspace projectID is in, whether or not they are in
+// the project: what a member may know of something across the project line, nobody outside the workspace may.
+func (s *Service) RequireWorkspaceOf(ctx context.Context, projectID string) error {
+	workspaceID, err := s.projectWorkspace(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	return s.Require(ctx, workspaceID, permissions.Member)
+}
+
 // RequireStack is RequireProject on a stack of projectID, through the rules on stackID, a branch deployment's base
 // (ADR 0148). A stack whose stacks:read a rule denies, or one the caller can't read refusing them, is ErrNotFound, so
 // the answer never confirms it exists; a refusal on a stack they read names its source.

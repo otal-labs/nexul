@@ -135,6 +135,8 @@ func (f *fakeAccessChecker) RequireProject(context.Context, string, permissions.
 	return f.err
 }
 
+func (f *fakeAccessChecker) RequireWorkspaceOf(context.Context, string) error { return nil }
+
 func newTestService(t *testing.T, tickets TicketSource, docs DocSource, statuses StatusSource, access AccessChecker) *Service {
 	t.Helper()
 	if tickets == nil {

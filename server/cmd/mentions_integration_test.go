@@ -48,8 +48,8 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	ownerCtx := identity.WithActor(ctx, identity.Actor{ID: "u-owner"})
 
 	// Two docs: one granted to alice, one she cannot open.
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", ProjectID: pGeneral, Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
 	require.NoError(t, s.Access.Set(ctx, "doc", "d-open", "u-alice", permissions.SetOf(permissions.DocsRead), nil))
 
 	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "onik97"}
@@ -108,6 +108,15 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, chips, 1)
 		assert.True(t, chips[0].CanOpen)
+	})
+
+	t.Run("an account outside the workspace resolves nothing", func(t *testing.T) {
+		seedMentionsUser(t, s, "u-outsider")
+		chips, err := svc.Resolve(identity.WithActor(ctx, identity.Actor{ID: "u-outsider"}), "", []mentions.Ref{
+			{Type: "ticket", ID: ticket.ID}, {Type: "doc", ID: "d-open"}, {Type: "doc", ID: "d-locked"},
+		})
+		require.NoError(t, err)
+		assert.Empty(t, chips, "a locked chip names its target only to the workspace's members")
 	})
 
 	t.Run("missing targets are omitted", func(t *testing.T) {
