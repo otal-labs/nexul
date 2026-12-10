@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 )
 
 type fakeLicenseKeeper struct {
@@ -156,6 +157,13 @@ func (fakeEmailSettings) Update(context.Context, email.Patch) (email.Settings, e
 }
 func (fakeEmailSettings) SendTest(context.Context, string) error { return nil }
 
+type fakePlayTraces struct{}
+
+func (fakePlayTraces) View(context.Context) (traces.Settings, error) { return traces.Settings{}, nil }
+func (fakePlayTraces) SetEnabled(_ context.Context, on bool) (traces.Settings, error) {
+	return traces.Settings{Enabled: on}, nil
+}
+
 type fakeBackupSettings struct {
 	patches []backups.Patch
 	removed bool
@@ -193,7 +201,7 @@ func instanceCallWith(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, b Brand
 
 func instanceCallAll(t *testing.T, d instanceSettingsOf, args string) (instanceSettings, error) {
 	t.Helper()
-	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}, d.k), "instance_update", args)
+	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}, d.k, fakePlayTraces{}), "instance_update", args)
 	if err != nil {
 		return instanceSettings{}, err
 	}
@@ -220,7 +228,7 @@ func (r *recordingEmail) SendTest(_ context.Context, to string) error {
 func TestInstanceUpdate_EmailPassesTheSecretsAndSendsTheTest(t *testing.T) {
 	t.Parallel()
 	e := &recordingEmail{}
-	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}), "instance_update",
+	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}, fakePlayTraces{}), "instance_update",
 		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com","inbound_secret":"s3cret","inbound_enabled":true}}`)
 	require.NoError(t, err)
 	require.NotNil(t, e.patch.Password)

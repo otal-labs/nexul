@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/version"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -76,4 +77,9 @@ func resolvePendingUpgrade(ctx context.Context, runnerSvc *runner.Service, logge
 	if err := runnerSvc.ResolvePendingUpgrade(ctx); err != nil {
 		logger.Warn("resolve pending instance upgrade failed", "error", err)
 	}
+}
+
+// logStore is where the server's logs and its play traces go: the instance's bundled OpenObserve, when it has one.
+func logStore(cfg *config.Config) logging.OTLP {
+	return logging.OTLP{Endpoint: cfg.OTLPEndpoint, User: cfg.OTLPUser, Token: cfg.OTLPToken, Stream: "nexul", Service: "nexul-server"}
 }

@@ -3,6 +3,7 @@ import { TunnelsSection } from "@/components/dns/TunnelsSection";
 import { BackupsSection } from "@/components/backups/BackupsSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { PlayTracesSection } from "@/components/settings/PlayTracesSection";
 import { ArchivedWorkspacesSection } from "@/components/settings/ArchivedWorkspacesSection";
 import { ConnectorsSettingsPanel } from "@/components/settings/ConnectorsSettingsPanel";
 import { InstanceAccessSection } from "@/components/settings/InstanceAccessSection";
@@ -42,6 +43,7 @@ const InstancePanel = () => {
       <BrandingSection />
       <AuditLogSection />
       <BackupsSection />
+      <PlayTracesSection />
     </>
   );
 };

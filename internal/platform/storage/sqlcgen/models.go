@@ -1462,6 +1462,13 @@ type PlayQueue struct {
 	DeployID         string
 }
 
+type PlayTraceSetting struct {
+	ID        int64
+	Enabled   int64
+	UpdatedBy string
+	UpdatedAt int64
+}
+
 type PlayTrail struct {
 	ID                  string
 	WorkspaceID         string

@@ -538,6 +538,15 @@ from the person's own signed-in session, stored hashed and shown once; each fetc
 only what they may still read. Reset it or turn it off from the Calendar page.
 ADR 0264.
 
+### Play runs as traces (first part)
+
+An owner can have each play run that ends sent to the bundled OpenObserve as
+one OpenTelemetry trace: the run, its turns and its tool calls, with times,
+tool names, the model and the outcome. Prompts, tool arguments and results,
+messages and people never leave. Off until turned on, from the Instance
+settings or `instance_update`; a down log store drops traces, never a run.
+Token counts, a chosen collector and prompts in spans come later. ADR 0272.
+
 ### Plays that answer their pull request
 
 A ticket play can wait for its linked pull request: a check failing on the

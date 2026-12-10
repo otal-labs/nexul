@@ -49,6 +49,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/version"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/presence"
 	"github.com/otal-labs/nexul/internal/push"
 	"github.com/otal-labs/nexul/internal/repository"
@@ -134,6 +135,7 @@ type coreServices struct {
 	auditlogSvc  *auditlog.Service
 	emailSvc     *email.Service
 	backupsSvc   *backups.Service
+	traceSvc     *traces.Service
 
 	gitRouter         gitProviderRouter
 	repoHooks         repoWebhooks
@@ -507,7 +509,10 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Version: version.Version, Log: logger,
 	})
 	out := &coreServices{
-		backupsSvc:     backupsSvc,
+		backupsSvc: backupsSvc,
+		traceSvc: traces.NewService(traces.Config{
+			Repo: store.PlayTraces, Trails: store.PlayTrails, Gate: accessSvc, Store: logStore(cfg), Log: logger,
+		}),
 		welcomeSvc:     welcomeSvc,
 		accessSvc:      accessSvc,
 		docsSvc:        docsSvc,
