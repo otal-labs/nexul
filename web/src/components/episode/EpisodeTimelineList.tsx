@@ -69,7 +69,7 @@ const lineText = (line: EpisodeLine, name: (id: string | undefined) => string | 
     case "acknowledged":
       return { lead: `${name(line.actor_id) ?? "Someone"} acknowledged it` };
     case "comment":
-      return { lead: name(line.actor_id) ?? "Comment", body: line.title.replaceAll("`", "") };
+      return { lead: line.status === "system" ? "Nexul" : (name(line.actor_id) ?? "Comment"), body: line.title.replaceAll("`", "") };
     case "run":
       return { lead: `${line.title} run`, body: line.status };
     case "error":
