@@ -42,6 +42,13 @@ part of the copy, since it sets where in a run's order a memory is read. `publis
   changes exist, since they would land on text the caller never saw. A draft (a never-published memory, or a version
   above the published one) is answered only to its author, between the shared stranger-text markers with a fresh nonce,
   and refused to every other reader.
+- **One rule for every read, in the use-case.** Whoever is not a person in their own browser session reads the
+  published copy through every route and tool: reading a memory, a version, the history and its titles, a project's
+  list, the copy a clone is made from, the version a restore copies, and the label of a memory used as an interview
+  source. A save that sends only some fields builds on the copy its caller may read, the working copy only for the
+  author of its newest save, and a tool's reply that carries unpublished text has it between the markers. A clone of a
+  working copy with unpublished changes is a draft. A save that leaves the published text as it is, a discard
+  included, moves `published_version` with it, so the version an agent is shown is one its next save is accepted on.
 - **Publish and discard.** `POST /api/memories/{id}/publish` takes the `expected_version` the person reviewed, checked
   inside the write as ADR 0269's is, so a save between the review and the click is refused, not published unseen. It
   writes `memory.published`. `POST /api/memories/{id}/discard` saves the published copy again as the newest version;

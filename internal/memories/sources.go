@@ -418,7 +418,8 @@ func (s *Service) resolveMemory(ctx context.Context, src *InterviewSource) error
 	if err != nil {
 		return fmt.Errorf("resolve memory of interview source %s: %w", src.ID, err)
 	}
-	if s.requireProject(ctx, m.ProjectID, permissions.MemoriesRead) != nil {
+	// A draft's working title is unreviewed text: the source is named as its reader reads the memory.
+	if m, err = asRead(ctx, m); err != nil || s.requireProject(ctx, m.ProjectID, permissions.MemoriesRead) != nil {
 		src.NotVisible = true
 		return nil
 	}

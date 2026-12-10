@@ -77,6 +77,10 @@ UPDATE memories SET published_version = version, published_title = title, publis
     published_body = body, published_always_included = always_included, published_footer = footer, published_by = sqlc.arg(published_by), published_at = sqlc.arg(published_at)
 WHERE id = sqlc.arg(id);
 
+-- name: FollowPublishedMemory :execrows
+UPDATE memories SET published_version = version
+WHERE id = ? AND published_version > 0 AND published_title = title AND published_when_to_use = when_to_use
+  AND published_body = body AND published_always_included = always_included AND published_footer = footer;
 
 -- name: MemoryReviewRequired :one
 SELECT EXISTS(SELECT 1 FROM memory_review_projects WHERE project_id = ?);

@@ -8,7 +8,6 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -225,21 +224,11 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			view, published := m.AsPublished()
-			if !published {
-				view = m
-				if err := authorOnly(ctx, m.UpdatedBy); err != nil {
-					return nil, err
-				}
-			}
-			out, err := memoryOut(ctx, s, view)
+			out, err := memoryOut(ctx, s, m)
 			if err != nil {
 				return nil, err
 			}
 			out.Versions = versionInfos(h.Versions)
-			if !published {
-				out.Body = fence.Unreviewed(out.Body)
-			}
 			if in.Version == 0 {
 				return out, nil
 			}
@@ -247,14 +236,8 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			draft := in.Version > m.PublishedVersion
-			if draft {
-				if err := authorOnly(ctx, v.AuthorID); err != nil {
-					return nil, err
-				}
-			}
 			out, err = withVersion(out, v)
-			if draft {
+			if in.Version > m.PublishedVersion {
 				out.Body = fence.Unreviewed(out.Body)
 			}
 			return out, err
@@ -342,7 +325,7 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 		}
 		return s.Revert(ctx, in.ID, *in.RevertToVersion, viaMCP)
 	}
-	m, err := s.Get(ctx, in.ID)
+	m, err := s.SaveBase(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -354,15 +337,6 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	}
 	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, m.Title), deref(in.WhenToUse, m.WhenToUse), deref(in.Body, m.Body),
 		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
-}
-
-// authorOnly lets an agent read an unpublished draft only when the caller wrote it: no one reviewed that text.
-func authorOnly(ctx context.Context, authorID string) error {
-	actor, _ := identity.ActorFromCtx(ctx)
-	if actor.ID != "" && actor.ID == authorID {
-		return nil
-	}
-	return fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
 }
 
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.
@@ -462,6 +436,10 @@ func saveAnswers(ctx context.Context, s *Service, m *Memory, answers []answerIn)
 // memoryOut shapes a memory for a tool result, with the questions and stored answers when it is the interview memory.
 func memoryOut(ctx context.Context, s *Service, m *Memory) (memoryResult, error) {
 	out, err := toMemoryResult(m)
+	// Text no person published reaches only its author, and between markers: an agent may have written it (ADR 0294).
+	if m.Unreviewed() {
+		out.Body = fence.Unreviewed(out.Body)
+	}
 	if err != nil || m.Kind != KindInterview {
 		return out, err
 	}

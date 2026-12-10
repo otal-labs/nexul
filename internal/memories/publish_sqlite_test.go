@@ -218,9 +218,10 @@ func reviewedFixture(t *testing.T) *memories.Service {
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	write := []permissions.Action{permissions.Member, permissions.MemoriesRead, permissions.MemoriesWrite}
 	svc := memories.NewService(store.Memories, actionsGate{
-		"alice": append(write, permissions.MemoriesPublish),
+		"alice": append(write, permissions.MemoriesPublish, permissions.MemoriesClone),
 		"bob":   write,
 		"carol": {permissions.Member, permissions.MemoriesRead},
+		"dave":  append(write, permissions.MemoriesClone),
 	}, projectsLookup{}, nil)
 	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
 	require.NoError(t, err)

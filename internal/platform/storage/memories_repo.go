@@ -61,6 +61,14 @@ func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, a
 // publishOnSave publishes the copy a save just wrote when the use-case asked it to (ADR 0294).
 func publishOnSave(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory) error {
 	if !m.Publish {
+		// A save that leaves the published text as it is, a discard included, keeps the version agents are shown current.
+		n, err := q.FollowPublishedMemory(ctx, m.ID)
+		if err != nil {
+			return fmt.Errorf("follow published memory %s: %w", m.ID, err)
+		}
+		if n > 0 {
+			m.PublishedVersion = m.Version
+		}
 		var at time.Time
 		if m.PublishedAt != nil {
 			at = *m.PublishedAt

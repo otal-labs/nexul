@@ -84,6 +84,20 @@ func (q *Queries) DeleteMemory(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const followPublishedMemory = `-- name: FollowPublishedMemory :execrows
+UPDATE memories SET published_version = version
+WHERE id = ? AND published_version > 0 AND published_title = title AND published_when_to_use = when_to_use
+  AND published_body = body AND published_always_included = always_included AND published_footer = footer
+`
+
+func (q *Queries) FollowPublishedMemory(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, followPublishedMemory, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getInterviewTemplate = `-- name: GetInterviewTemplate :one
 SELECT workspace_id, body, updated_by, updated_at FROM interview_templates WHERE workspace_id = ?
 `

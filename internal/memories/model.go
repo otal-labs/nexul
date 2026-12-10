@@ -99,6 +99,11 @@ func (m *Memory) AsPublished() (*Memory, bool) {
 	return &p, true
 }
 
+// Unreviewed says the copy in hand is text no person published: a draft, or a working copy ahead of the published one.
+func (m *Memory) Unreviewed() bool {
+	return m.PublishedVersion == 0 || m.working() != m.Published
+}
+
 // MemoryItem is one memory as an agent turn names it for the agent to read itself, never its body (ADR 0111).
 type MemoryItem struct {
 	ID             string
