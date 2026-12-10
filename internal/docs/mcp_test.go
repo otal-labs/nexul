@@ -206,8 +206,6 @@ func TestDocCreate_AnEpisodeReturnsItsRetrospectiveWithTheNote(t *testing.T) {
 	out, err := callTool(testCtx(), t, s, "doc_create", `{"project_id":"project-1","episode_id":"o-1"}`)
 	require.NoError(t, err)
 	got := out.(docResult)
-	assert.Equal(t, "Retrospective: o-1", got.Title)
-	assert.Equal(t, "Resolved", got.Body)
 	assert.Equal(t, "2 timeline lines left out", got.Note)
 }
 

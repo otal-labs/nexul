@@ -40,8 +40,9 @@ to the trash.
 ## Who may write it
 
 A person or agent who reads the stack (`stacks:read`) and may write docs where it goes (`docs:write`, asked by the docs
-domain itself). It goes into the stack's project, the default folder unless one is named; a published folder takes
-`docs:publish`, as any doc entering one does (ADR 0255). An open episode is refused with its reason, and an instance
+domain itself). It goes into the stack's project, the default folder unless one is named. A published folder is refused,
+even to a publisher: its readers include anyone on the internet, whom no member check counts, so the raw timeline is
+written privately, edited, and moved there by a person, which takes `docs:publish` (ADR 0255). An open episode is refused with its reason, and an instance
 stack, which has no project, is refused too.
 
 ## Surfaces

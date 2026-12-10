@@ -32,6 +32,10 @@ func (d retroDocs) Write(ctx context.Context, docID, title, markdown string) err
 	return d.WriteNotes(ctx, docID, title, markdown)
 }
 
+func (d retroDocs) Published(ctx context.Context, projectID, folderID string) (bool, error) {
+	return d.docs.FolderPublished(ctx, projectID, folderID)
+}
+
 func (d retroDocs) Trash(ctx context.Context, docID string) error { return d.docs.Delete(ctx, docID) }
 
 // State reads the doc whoever asks: an archived doc is live, one in the trash is not, since its person deleted it.

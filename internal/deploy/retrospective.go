@@ -31,6 +31,8 @@ type RetrospectiveDocs interface {
 	Create(ctx context.Context, projectID, folderID, title, markdown string) (string, error)
 	// Write replaces the body of a doc this call created.
 	Write(ctx context.Context, docID, title, markdown string) error
+	// Published says whether folderID of projectID is a published folder, read by anyone on the internet.
+	Published(ctx context.Context, projectID, folderID string) (bool, error)
 	// Trash moves a doc this call created, and could not finish or link, to the trash.
 	Trash(ctx context.Context, docID string) error
 	// State says whether docID is out of the trash, whoever asks, and whether the caller may read it.
@@ -72,6 +74,14 @@ func (s *Service) WriteRetrospective(ctx context.Context, stackID, episodeID, fo
 	}
 	if existing, err := s.existingRetrospective(ctx, ep); existing != nil || err != nil {
 		return existing, err
+	}
+	// A published folder's readers include anyone, whom no member check counts, so the raw timeline never goes there.
+	public, err := s.retros.Published(ctx, stack.ProjectID, folderID)
+	if err != nil {
+		return nil, err
+	}
+	if public {
+		return nil, fmt.Errorf("%w: that folder is published, and an episode's timeline is never written straight into a public site; write it into a private folder, edit it, then move it there yourself, which takes docs:publish", apperrs.ErrInvalid)
 	}
 	tl, lines, cut, err := s.retroTimeline(ctx, stack.ID, ep.id())
 	if err != nil {

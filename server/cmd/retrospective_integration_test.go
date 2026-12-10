@@ -50,3 +50,25 @@ func TestWriteRetrospective_HoldsWhatEveryDocReaderOpens(t *testing.T) {
 	assert.True(t, again.Existing)
 	assert.Equal(t, second.DocID, again.DocID)
 }
+
+// TestWriteRetrospective_RefusesAPublishedFolder holds an incident's raw timeline off the public internet: a published
+// folder's readers include anyone, whom no member check counts, so even a publisher is refused and no doc is made.
+func TestWriteRetrospective_RefusesAPublishedFolder(t *testing.T) {
+	t.Parallel()
+	f, _, db := newCountedFixtureDB(t)
+	c := newEpisodeCase(t, f, db)
+	for _, u := range []string{uCloner, uEditor, uCopier} {
+		require.NoError(t, f.store.WorkspaceMembers.RemoveMember(t.Context(), wsDefault, u))
+	}
+	folder, err := f.svc.docsSvc.CreateFolder(signedIn(uOwner), "project-general", "", "Status")
+	require.NoError(t, err)
+	_, err = f.svc.docsSvc.PublishFolder(signedIn(uOwner), folder.ID, false)
+	require.NoError(t, err)
+
+	_, err = f.svc.deploySvc.WriteRetrospective(signedIn(uOwner), f.stack, c.outage, folder.ID)
+	require.Equal(t, invalid, outcome(err), "even a publisher writes it privately first")
+	assert.Contains(t, err.Error(), "docs:publish", "the message names the way out")
+	var docsIn int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM docs WHERE folder_id = ?`, folder.ID).Scan(&docsIn))
+	assert.Zero(t, docsIn, "nothing reached the public folder")
+}

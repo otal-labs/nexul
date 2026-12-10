@@ -50,6 +50,10 @@ func (d *retroDocs) Write(_ context.Context, docID, _, markdown string) error {
 	return nil
 }
 
+func (d *retroDocs) Published(_ context.Context, _, folderID string) (bool, error) {
+	return folderID == "folder-public", nil
+}
+
 func (d *retroDocs) Trash(_ context.Context, docID string) error {
 	d.trashed[docID] = true
 	return nil
@@ -179,8 +183,8 @@ func TestWriteRetrospective_OnePerEpisode(t *testing.T) {
 	assert.True(t, docs.trashed["doc-c"], "its own doc goes to the trash")
 }
 
-// TestWriteRetrospective_RefusesWhatItCannotWrite walks the ways a write fails before or after its doc exists: nothing
-// is linked, and a doc it made and could not finish goes to the trash.
+// TestWriteRetrospective_RefusesWhatItCannotWrite walks the ways a write fails before or after its doc exists, a
+// published folder among them: nothing is linked, and a doc it made and could not finish goes to the trash.
 func TestWriteRetrospective_RefusesWhatItCannotWrite(t *testing.T) {
 	f := newEpisodeFixture(t)
 	f.svc.SetGate(episodeGate{})
@@ -206,6 +210,10 @@ func TestWriteRetrospective_RefusesWhatItCannotWrite(t *testing.T) {
 	}
 	f.svc.SetGate(episodeGate{})
 	assert.Empty(t, docs.bodies)
+
+	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "folder-public")
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a published folder")
+	assert.Empty(t, docs.bodies, "makes no doc")
 
 	docs.failWrite = true
 	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
