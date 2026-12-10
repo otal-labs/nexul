@@ -98,6 +98,7 @@ func swapRunScript(states ...string) *scriptCmd {
 		"docker inspect --format {{.State.Status}} api":    {{out: "running"}},
 		"docker image inspect --format":                    {{out: withHealthcheck}},
 		"docker inspect --format {{json .State}} api-next": looks,
+		"docker inspect --format {{json .State}} api":      {{out: stateHealthy}},
 	}}
 }
 
@@ -309,6 +310,31 @@ func TestShellExecutor_Deploy_NoSwap_RestartsInPlaceAndSaysWhy(t *testing.T) {
 				return
 			}
 			assert.Contains(t, log, "api restarts in place: "+tt.wantLog+"\n")
+		})
+	}
+}
+
+func TestShellExecutor_Deploy_InPlace_FailsWhenTheNewContainerDoesNotComeUp(t *testing.T) {
+	tests := []struct {
+		name    string
+		state   string
+		wantErr string
+	}{
+		{name: "it keeps restarting", state: `{"Status":"restarting"}`, wantErr: "api keeps restarting"},
+		{name: "its healthcheck fails", state: stateUnhealthy, wantErr: "api turned unhealthy"},
+		{name: "it stops before its healthcheck passes", state: stateExited, wantErr: "api stopped (exited)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := swapRunScript()
+			cmd.answers["docker inspect --format {{json .State}} api"] = []scripted{{out: tt.state}}
+			req := swapRunRequest()
+			req.SwapServices = nil
+			rec := &frameRecorder{}
+			newTestExecutor(cmd.run).Deploy(t.Context(), req, rec.send)
+
+			require.Equal(t, DeployStatusFailed, rec.last().Status, "a deploy whose container never came up is not healthy, so Rollback never picks its image")
+			assert.Contains(t, rec.last().Error, tt.wantErr)
 		})
 	}
 }

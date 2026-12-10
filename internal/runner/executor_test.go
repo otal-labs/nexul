@@ -106,6 +106,9 @@ func (f *fakeCmd) inspectFor(args []string) (string, error) {
 	if out, ok := f.inspectByName[args[len(args)-1]]; ok {
 		return out, nil
 	}
+	if slices.Contains(args, "{{json .State}}") {
+		return `{"Status":"running"}`, nil
+	}
 	return f.inspectOut, f.inspectErr
 }
 
@@ -283,7 +286,8 @@ func TestShellExecutor_Build_RepoDriven_RunStrategy(t *testing.T) {
 	assert.Equal(t, []string{"rm", "-f", "api", "api-next", "api-old"}, cmd.argsFor("docker")[1], "a swap's leftovers go with the old container")
 	assert.Equal(t, []string{"network", "create", "app-net"}, cmd.argsFor("docker")[2], "a run stack's network is created before docker run needs it")
 	assert.Equal(t, []string{"run", "-d", "--restart", "unless-stopped", "--name", "api", "--add-host", "host.docker.internal:host-gateway", "--network", "app-net", "-e", "A=1", "-e", "B=2", "api:b1"}, cmd.argsFor("docker")[3])
-	assert.Equal(t, []string{"inspect", "--format", "{{json .}}", "api"}, cmd.argsFor("docker")[4])
+	assert.Equal(t, []string{"inspect", "--format", "{{json .State}}", "api"}, cmd.argsFor("docker")[4], "the container is seen up before the deploy says healthy")
+	assert.Equal(t, []string{"inspect", "--format", "{{json .}}", "api"}, cmd.argsFor("docker")[5])
 
 	// Every step announces itself, then streams its output under its phase; the rm/network probes stay silent.
 	assert.Equal(t, "clone org/app@main\noutput line\n", rec.logText(LogPhaseCheckout))

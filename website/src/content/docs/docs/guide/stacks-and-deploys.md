@@ -52,6 +52,8 @@ A service a hostname routes to through a gateway is swapped, not restarted. The 
 
 If the new container turns unhealthy, stops, or is not healthy within five minutes, the runner removes it and the deploy fails with the healthcheck's last output, while the old container goes on serving. Fix what the log shows and deploy again.
 
+A service that is restarted in place instead is checked once it starts: its deploy fails if the container keeps restarting or its healthcheck fails or does not pass within five minutes. So a deploy that never came up is never the one **Rollback** goes back to.
+
 A service restarts in place instead when it has no hostname, publishes a port on the host (two copies cannot hold one port), has no healthcheck, is not running yet, sets `container_name` or runs more than one container. Under the services on **Overview**, one line names the services a deploy swaps and the ones it restarts and why, from what the runner last reported; the deploy's log has the final word, `<service> restarts in place:` with the reason, and is the only place a `container_name` shows. A service whose container already runs its current config and image is left alone, as before. A healthcheck comes from the compose file's `healthcheck:` or the image's `HEALTHCHECK`. Do not route a hostname to a database or another service that keeps state in a volume: for a moment two copies run on it.
 
 ## Environment
