@@ -67,8 +67,10 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	require.NoError(t, f.store.Access.SetRole(t.Context(), "doc", "doc-shut", "role-reader", nil, grant("docs:read")))
 	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-shut", uWriter, grant("docs:read"), nil))
 	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), "doc-shut"))
-	// A doc whose thread the reader sees but whose text they don't: a comment's anchor quotes that text.
+	// A doc whose thread the writer sees but whose text they don't, their role holding no docs:read: a comment's anchor
+	// quotes that text. A rule that denied them docs:read would take the thread with it.
 	paragraphDoc(t, f, "doc-quoted", "project-general", "Plan", "Quoted.")
+	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-quoted", uWriter, grant("docs:thread"), nil))
 	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-quoted", uReader, grant("docs:thread"), grant("docs:read")))
 	quoted, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", "doc-quoted", uOwner)
 	require.NoError(t, err)
@@ -79,7 +81,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	}{
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
-		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uReader: true, uOwner: true}},
+		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uWriter: true, uOwner: true, uReader: false}},
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone", f.stack}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},
@@ -112,7 +114,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	for _, topic := range []string{chat.TopicMessageCreated, chat.TopicMessageUpdated} {
 		raw, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}})
 		require.NoError(t, err)
-		for user, anchor := range map[string]string{uReader: "", uOwner: "Quoted."} {
+		for user, anchor := range map[string]string{uWriter: "", uOwner: "Quoted."} {
 			var got []chat.MessageCreatedEvent
 			for _, frame := range liveFrames(topic, raw) {
 				if a.allows(as(user), topic, frame) {
