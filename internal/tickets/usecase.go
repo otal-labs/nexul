@@ -212,6 +212,9 @@ type CreateOptions struct {
 	Import *ImportedTicket
 	// Labels are attached in the same write as the ticket, so ticket.created already carries them.
 	Labels []string
+	// Mirrored files a ticket whose body is kept in step with one outside Nexul, such as a GitHub issue's, so nothing
+	// of the team's is added to it.
+	Mirrored bool
 	// Quiet marks one of a bulk filing, such as an issue sync's backfill, that no ticket.created auto play starts on.
 	Quiet bool
 }
@@ -268,7 +271,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	if err := s.requireSource(ctx, docID); err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
-	body, err = s.defaultBody(ctx, body, opt)
+	body, err = s.newBody(ctx, body, opt)
 	if err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
@@ -479,6 +482,28 @@ func (s *Service) defaultBody(ctx context.Context, body string, opt CreateOption
 		return "", fmt.Errorf("body template for type %s: %w", typeID, err)
 	}
 	return template, nil
+}
+
+// newBody is a new ticket's body: an agent's empty one gets the type's template, then any body the definition of done.
+func (s *Service) newBody(ctx context.Context, body string, opt CreateOptions) (string, error) {
+	body, err := s.defaultBody(ctx, body, opt)
+	if err != nil {
+		return "", err
+	}
+	return s.withDoneChecklist(ctx, body, opt)
+}
+
+// withDoneChecklist copies the type's definition of done into a new ticket once; an import or a mirrored issue keeps
+// the body it brought.
+func (s *Service) withDoneChecklist(ctx context.Context, body string, opt CreateOptions) (string, error) {
+	if s.types == nil || opt.TypeID == "" || opt.Import != nil || opt.Mirrored {
+		return body, nil
+	}
+	lines, err := s.types.DoneChecklist(ctx, opt.TypeID)
+	if err != nil {
+		return "", fmt.Errorf("definition of done for type %s: %w", opt.TypeID, err)
+	}
+	return withChecklist(body, lines), nil
 }
 
 // reporter prefers the automation behind an automation token; a person acting through MCP is recorded as user:mcp.
@@ -830,8 +855,9 @@ func (s *Service) updateTicket(ctx context.Context, id, title, body string, rest
 		credit.RestoredFrom = restoredFrom
 	}
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, title)
+	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
 	write := func(ctx context.Context) error {
-		return s.repo.UpdateTicket(ctx, id, title, body, changes, credit, evt)
+		return s.repo.UpdateTicket(ctx, id, title, body, changes, credit, evts...)
 	}
 	if err := s.fence(ctx, id, body != current.Body, write); err != nil {
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
@@ -864,7 +890,8 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 		Ticket: updated, ActorID: ActorOf(ctx).UserID, MentionedUserIDs: richtext.AddedPersonMentions(current.Body, body),
 	}}
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, updated.Title)
-	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, changes, nil, evt); err != nil {
+	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
+	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, changes, nil, evts...); err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
 	return nil

@@ -133,6 +133,15 @@ func TestHandler_TicketTypes(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tt))
 		assert.Equal(t, "## Why\n\n", tt.BodyTemplate)
 	})
+	t.Run("sets a definition of done", func(t *testing.T) {
+		h, _ := newTestHandler(t, true)
+		h.svc.types.(*fakeTicketTypeRepo).types["tt-1"] = &TicketType{ID: "tt-1", Name: "task"}
+		rec := do(t, h.Routes(), http.MethodPut, "/api/ticket-types/tt-1/done-checklist", `{"lines":["Tests added"]}`, "u-1")
+		require.Equal(t, http.StatusOK, rec.Code)
+		var tt TicketType
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tt))
+		assert.Equal(t, []string{"Tests added"}, tt.DoneChecklist)
+	})
 }
 
 func TestHandler_Statuses(t *testing.T) {
@@ -268,6 +277,8 @@ func TestHandler_CategoryTypeAndStatusRoutes_Refusals(t *testing.T) {
 		{"create a ticket type as a non-owner", false, nil, http.MethodPost, "/api/ticket-types", `{"project_id":"p-1","name":"bug"}`, http.StatusForbidden},
 		{"set a template from a malformed body", true, nil, http.MethodPut, "/api/ticket-types/tt-1/template", `{`, http.StatusBadRequest},
 		{"set a template on a missing type", true, nil, http.MethodPut, "/api/ticket-types/nope/template", `{"body_template":""}`, http.StatusNotFound},
+		{"set a definition of done from a malformed body", true, nil, http.MethodPut, "/api/ticket-types/tt-1/done-checklist", `{`, http.StatusBadRequest},
+		{"set a definition of done on a missing type", true, nil, http.MethodPut, "/api/ticket-types/nope/done-checklist", `{"lines":[]}`, http.StatusNotFound},
 		{"get a missing ticket type", true, nil, http.MethodGet, "/api/ticket-types/nope", "", http.StatusNotFound},
 		{"rename a ticket type with a bogus color", true, seedType, http.MethodPatch, "/api/ticket-types/tt-1", `{"name":"bug","color":"bogus"}`, http.StatusBadRequest},
 		{"rename a missing ticket type", true, nil, http.MethodPatch, "/api/ticket-types/nope", `{"name":"defect"}`, http.StatusNotFound},

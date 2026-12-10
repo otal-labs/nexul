@@ -111,11 +111,12 @@ type categoryResult struct {
 }
 
 type ticketTypeResult struct {
-	ID           string       `json:"id"`
-	Name         string       `json:"name"`
-	Color        colors.Color `json:"color,omitempty"`
-	BodyTemplate string       `json:"body_template"`
-	Position     int          `json:"position"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	Color         colors.Color `json:"color,omitempty"`
+	BodyTemplate  string       `json:"body_template"`
+	DoneChecklist []string     `json:"done_checklist"`
+	Position      int          `json:"position"`
 }
 
 type labelResult struct {
@@ -240,7 +241,7 @@ func (d *projectDetail) addBoard(ctx context.Context, w *workspace.Service, id s
 	}
 	d.TicketTypes = make([]ticketTypeResult, 0, len(types))
 	for _, tt := range types {
-		d.TicketTypes = append(d.TicketTypes, ticketTypeResult{ID: tt.ID, Name: tt.Name, Color: tt.Color, BodyTemplate: tt.BodyTemplate, Position: tt.Position})
+		d.TicketTypes = append(d.TicketTypes, ticketTypeResult{ID: tt.ID, Name: tt.Name, Color: tt.Color, BodyTemplate: tt.BodyTemplate, DoneChecklist: tt.DoneChecklist, Position: tt.Position})
 	}
 	return nil
 }
@@ -394,7 +395,7 @@ type statusUpdateIn struct {
 type categoryChanges struct {
 	Create []categoryCreateIn `json:"create,omitempty" jsonschema:"New categories, added last."`
 	Update []categoryUpdateIn `json:"update,omitempty" jsonschema:"Changes to existing categories."`
-	Delete []string           `json:"delete,omitempty" jsonschema:"Ids of categories to delete; their tickets become uncategorized, never deleted."`
+	Delete []string           `json:"delete,omitempty" jsonschema:"Ids to delete; their tickets become uncategorized."`
 }
 
 type categoryCreateIn struct {
@@ -406,13 +407,13 @@ type categoryUpdateIn struct {
 	ID       string  `json:"id" jsonschema:"The category's id, from project_get."`
 	Name     *string `json:"name,omitempty" jsonschema:"A new name."`
 	Color    *string `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
-	Position *int    `json:"position,omitempty" jsonschema:"The category's place in the project's order, 0 for first."`
+	Position *int    `json:"position,omitempty" jsonschema:"Its place in the order, 0 for first."`
 }
 
 type ticketTypeChanges struct {
 	Create []ticketTypeCreateIn `json:"create,omitempty" jsonschema:"New ticket types, added last."`
 	Update []ticketTypeUpdateIn `json:"update,omitempty" jsonschema:"Changes to existing ticket types."`
-	Delete []string             `json:"delete,omitempty" jsonschema:"Ids of ticket types to delete; a type still used by a ticket is refused."`
+	Delete []string             `json:"delete,omitempty" jsonschema:"Ids to delete; a type still in use is refused."`
 }
 
 type ticketTypeCreateIn struct {
@@ -422,11 +423,12 @@ type ticketTypeCreateIn struct {
 }
 
 type ticketTypeUpdateIn struct {
-	ID           string  `json:"id" jsonschema:"The ticket type's id, from project_get."`
-	Name         *string `json:"name,omitempty" jsonschema:"A new name."`
-	Color        *string `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
-	BodyTemplate *string `json:"body_template,omitempty" jsonschema:"A new body template in markdown; existing tickets are never rewritten, and an empty string clears it."`
-	Position     *int    `json:"position,omitempty" jsonschema:"The type's place in the project's order, 0 for first."`
+	ID            string    `json:"id" jsonschema:"The ticket type's id, from project_get."`
+	Name          *string   `json:"name,omitempty" jsonschema:"A new name."`
+	Color         *string   `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
+	BodyTemplate  *string   `json:"body_template,omitempty" jsonschema:"Pre-fills new tickets; existing ones keep theirs; empty clears."`
+	DoneChecklist *[]string `json:"done_checklist,omitempty" jsonschema:"Lines new tickets get to tick; [] clears."`
+	Position      *int      `json:"position,omitempty" jsonschema:"Its place in the order, 0 for first."`
 }
 
 type labelColorIn struct {
@@ -813,6 +815,11 @@ func (u projectUpdate) updateTicketType(ctx context.Context, in ticketTypeUpdate
 	}
 	if in.BodyTemplate != nil {
 		if _, err := u.w.SetTicketTypeTemplate(ctx, in.ID, *in.BodyTemplate); err != nil {
+			return err
+		}
+	}
+	if in.DoneChecklist != nil {
+		if _, err := u.w.SetTicketTypeDoneChecklist(ctx, in.ID, *in.DoneChecklist); err != nil {
 			return err
 		}
 	}

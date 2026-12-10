@@ -110,7 +110,21 @@ func (r *TicketsRepo) LatestEvidenceInProject(ctx context.Context, projectID str
 	if err != nil {
 		return nil, fmt.Errorf("latest evidence in project %s: %w", projectID, err)
 	}
-	return toEvidence(rows)
+	plain := make([]sqlcgen.TicketEvidence, len(rows))
+	for i, row := range rows {
+		plain[i] = row.TicketEvidence
+	}
+	out, err := toEvidence(plain)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		its := out[row.TicketEvidence.TicketID]
+		for i := range its {
+			its[i].DoneBody = row.DoneBody
+		}
+	}
+	return out, nil
 }
 
 func (r *TicketsRepo) TicketOfThread(ctx context.Context, conversationID string) (string, string, error) {

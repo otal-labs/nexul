@@ -12,7 +12,8 @@ WHERE e.ticket_id IN (sqlc.slice('ids')) AND e.id = (
 );
 
 -- name: LatestTicketEvidenceInProject :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+-- done_body is the ticket's body only where it may hold a Definition of done, so the board reads no other body.
+SELECT sqlc.embed(e), CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
 WHERE t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id

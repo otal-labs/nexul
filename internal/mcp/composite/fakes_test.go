@@ -657,6 +657,14 @@ func (l typeLookup) BodyTemplate(_ context.Context, id string) (string, error) {
 	return tt.BodyTemplate, nil
 }
 
+func (l typeLookup) DoneChecklist(_ context.Context, id string) ([]string, error) {
+	tt, err := l.w.types.get(id)
+	if err != nil {
+		return nil, err
+	}
+	return tt.DoneChecklist, nil
+}
+
 type testTargets struct{ w *world }
 
 func (t testTargets) ResolveTestTarget(context.Context, string, []tickets.BranchLink) (tickets.TestTarget, error) {

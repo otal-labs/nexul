@@ -298,7 +298,9 @@ func TestStatements_TicketEvidenceCostsTheSameAtAnyLength(t *testing.T) {
 		require.Len(t, proven, n, "every grown ticket's checks pass and its test and note sit on the head")
 		return [2]int64{one, st.Count()}
 	}
-	assert.Equal(t, cost(1), cost(6), "evidence of one ticket, then the board's proven set")
+	one := cost(1)
+	assert.Equal(t, one, cost(6), "evidence of one ticket, then the board's proven set")
+	assert.Equal(t, int64(4), one[1], "a board with no definition of done costs what it did before checklists")
 }
 
 // TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst pushes the ticket's branch twice and lands

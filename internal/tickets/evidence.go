@@ -25,12 +25,14 @@ const (
 // test result and the newest agent note, each naming the commits it applies to (ADR 0225), and every test result newest
 // first (ADR 0251).
 type Evidence struct {
-	Heads  []string       `json:"heads"`
-	Checks []PRCheck      `json:"checks"`
-	Test   *EvidenceItem  `json:"test,omitempty"`
-	Note   *EvidenceItem  `json:"note,omitempty"`
-	Proven bool           `json:"proven"`
-	Tests  []EvidenceItem `json:"tests"`
+	Heads  []string      `json:"heads"`
+	Checks []PRCheck     `json:"checks"`
+	Test   *EvidenceItem `json:"test,omitempty"`
+	Note   *EvidenceItem `json:"note,omitempty"`
+	// Checklist counts the body's definition-of-done lines; open lines keep the block from proven (ADR 0258).
+	Checklist *Checklist     `json:"checklist,omitempty"`
+	Proven    bool           `json:"proven"`
+	Tests     []EvidenceItem `json:"tests"`
 }
 
 // PRCheck is a linked pull request's CI state on its newest commit: none, pending, passing or failing (ADR 0218).
@@ -61,6 +63,8 @@ type EvidenceItem struct {
 	DeployID    string    `json:"deploy_id,omitempty"`
 	Commit      string    `json:"commit,omitempty"`
 	Note        string    `json:"note,omitempty"`
+	// DoneBody is the ticket's body where it may hold a Definition of done, set by a board's candidate read only.
+	DoneBody string `json:"-"`
 }
 
 // Announce makes the events a new test result's place among the ticket's others calls for; before and after are the
@@ -110,7 +114,7 @@ func (s *Service) Evidence(ctx context.Context, id string) (*Evidence, error) {
 	if !s.evidenceWired() {
 		return nil, nil
 	}
-	out, err := s.evidenceOf(ctx, []string{t.ID}, nil)
+	out, err := s.evidenceOf(ctx, []string{t.ID}, nil, map[string]string{t.ID: t.Body})
 	if err != nil {
 		return nil, fmt.Errorf("evidence of ticket %s: %w", id, err)
 	}
@@ -152,7 +156,11 @@ func (s *Service) ProvenTickets(ctx context.Context, projectID string) (map[stri
 	if len(candidates) == 0 {
 		return out, nil
 	}
-	all, err := s.evidenceOf(ctx, candidates, items)
+	bodies := make(map[string]string, len(candidates))
+	for _, id := range candidates {
+		bodies[id] = items[id][0].DoneBody
+	}
+	all, err := s.evidenceOf(ctx, candidates, items, bodies)
 	if err != nil {
 		return nil, fmt.Errorf("proven tickets of project %s: %w", projectID, err)
 	}
@@ -164,8 +172,9 @@ func (s *Service) ProvenTickets(ctx context.Context, projectID string) (map[stri
 	return out, nil
 }
 
-// evidenceOf builds each ticket's evidence from three batched reads; items, when given, are its recorded evidence already read.
-func (s *Service) evidenceOf(ctx context.Context, ticketIDs []string, items map[string][]EvidenceItem) (map[string]*Evidence, error) {
+// evidenceOf builds each ticket's evidence from three batched reads; items, when given, are its recorded evidence
+// already read, and bodies are the tickets' bodies, read with them.
+func (s *Service) evidenceOf(ctx context.Context, ticketIDs []string, items map[string][]EvidenceItem, bodies map[string]string) (map[string]*Evidence, error) {
 	links, err := s.repo.ListPRLinksBatch(ctx, ticketIDs)
 	if err != nil {
 		return nil, err
@@ -181,15 +190,15 @@ func (s *Service) evidenceOf(ctx context.Context, ticketIDs []string, items map[
 	}
 	out := make(map[string]*Evidence, len(ticketIDs))
 	for _, id := range ticketIDs {
-		out[id] = buildEvidence(links[id], checks[id], items[id])
+		out[id] = buildEvidence(links[id], checks[id], items[id], checklistOf(bodies[id]))
 	}
 	return out, nil
 }
 
 // buildEvidence reads the ticket's live pull requests (any not closed unmerged) as its change; a test or note recorded
 // on other heads is stale, and the block is proven only when every live pull request's checks pass.
-func buildEvidence(links []PRLink, checks []PRCheck, items []EvidenceItem) *Evidence {
-	e := &Evidence{Checks: liveChecks(links, checks)}
+func buildEvidence(links []PRLink, checks []PRCheck, items []EvidenceItem, checklist *Checklist) *Evidence {
+	e := &Evidence{Checks: liveChecks(links, checks), Checklist: checklist}
 	e.Heads = headsOf(e.Checks)
 	e.Test, e.Note = pickEvidence(items)
 	for _, it := range []*EvidenceItem{e.Test, e.Note} {
@@ -201,6 +210,7 @@ func buildEvidence(links []PRLink, checks []PRCheck, items []EvidenceItem) *Evid
 	// A pass on a deploy of an older commit proves nothing about the head, even when recorded while the head stood (ADR 0234).
 	deployed := e.Test != nil && (e.Test.Commit == "" || slices.Contains(e.Heads, e.Test.Commit))
 	e.Proven = green && deployed && e.Test.Passed && !e.Test.Stale && e.Note != nil && !e.Note.Stale
+	e.Proven = e.Proven && (checklist == nil || checklist.Done == checklist.Total)
 	return e
 }
 
@@ -269,7 +279,7 @@ func (s *Service) currentHeads(ctx context.Context, ticketID string) ([]string, 
 	if err != nil {
 		return nil, err
 	}
-	return buildEvidence(links[ticketID], checks[ticketID], nil).Heads, nil
+	return buildEvidence(links[ticketID], checks[ticketID], nil, nil).Heads, nil
 }
 
 // HandleTestResult is registered on ticket.test_passed and ticket.test_failed; it records the result on the current heads.

@@ -63,6 +63,20 @@ export const useSetTicketTypeTemplate = () => {
   });
 };
 
+export const useSetTicketTypeDoneChecklist = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("projects:write", async ({ id, lines }: { id: string; lines: string[] }) =>
+      (await api.put<TicketType>(`/api/ticket-types/${id}/done-checklist`, { lines })).data),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: [getTicketTypesKey] });
+      await client.invalidateQueries({ queryKey: [getProjectTicketTypesKey] });
+      toast.success("Definition of done saved");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 export const useDeleteTicketType = () => {
   const client = useQueryClient();
   return useMutation({

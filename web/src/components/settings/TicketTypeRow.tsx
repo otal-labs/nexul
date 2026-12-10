@@ -4,6 +4,7 @@ import { hasColor } from "@/components/board/ticketTypeColor";
 import { ColorSwatchButton } from "@/components/settings/ColorSwatchButton";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
+import { TicketTypeDoneChecklistForm } from "@/components/settings/TicketTypeDoneChecklistForm";
 import { TicketTypeTemplateForm } from "@/components/settings/TicketTypeTemplateForm";
 import { useFetchProjectTicketCounts } from "@/hooks/ProjectHooks";
 import { useFetchTemplates, useResetTemplate } from "@/hooks/TemplateHooks";
@@ -12,7 +13,9 @@ import { useCloneTemplateDialog } from "@/hooks/useCloneTemplateDialog";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import {
+  SaveTicketTypeDoneChecklistFormSchema,
   SaveTicketTypeTemplateFormSchema,
+  type SaveTicketTypeDoneChecklistFormData,
   type SaveTicketTypeTemplateFormData,
   type TicketType,
 } from "@/models/TicketType";
@@ -51,6 +54,17 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
       okLabel: "Save template",
       form: <TicketTypeTemplateForm typeId={type.id} />,
       formOptions: { defaultValues: { body_template: type.body_template } },
+    });
+
+  const doneLines = type.done_checklist ?? [];
+  const editDoneChecklist = () =>
+    openTemplate<SaveTicketTypeDoneChecklistFormData>({
+      title: `Definition of done for ${type.name}`,
+      description: `New ${type.name} tickets end with these lines to tick. Existing tickets keep theirs.`,
+      schema: SaveTicketTypeDoneChecklistFormSchema,
+      okLabel: "Save",
+      form: <TicketTypeDoneChecklistForm typeId={type.id} />,
+      formOptions: { defaultValues: { lines: doneLines.join("\n") } },
     });
 
   const reset = async () => {
@@ -115,7 +129,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
         <SettingsListRow
           lead={colorButton}
           name={<span className="truncate font-medium" title={type.name}>{type.name}</span>}
-          meta={[!hasColor(type.color) && "No color", templates && templateState(type.body_template, instance?.body)].filter(Boolean).join(" · ") || undefined}
+          meta={[!hasColor(type.color) && "No color", templates && templateState(type.body_template, instance?.body), doneLines.length > 0 && countLabel(doneLines.length, "done line")].filter(Boolean).join(" · ") || undefined}
           count={counts && countLabel(used, "ticket")}
           actions={
             <RowActionsMenu
@@ -124,6 +138,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
               actions={[
                 { label: "Rename", permission: "projects:write", verb: "rename ticket types", onSelect: () => setEditing(true) },
                 { label: "Edit template", permission: "projects:write", verb: "edit ticket type templates", onSelect: () => void editTemplate() },
+                { label: "Edit definition of done", permission: "projects:write", verb: "edit definitions of done", onSelect: () => void editDoneChecklist() },
                 ...(edited ? [{ label: "Reset to the instance template", permission: "templates:write" as const, verb: "reset templates", onSelect: () => void reset() }] : []),
                 {
                   label: "Clone template to…",

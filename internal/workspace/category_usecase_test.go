@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -207,6 +208,19 @@ func TestSetTicketTypeTemplate(t *testing.T) {
 	})
 }
 
+func TestSetTicketTypeDoneChecklist_DropsMarkersAndBlanks_AndAnEmptyListClears(t *testing.T) {
+	s, _, _ := newOwnerRepo(t, true)
+	typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "task", BodyTemplate: "## Why"}
+	tt, err := s.SetTicketTypeDoneChecklist(context.Background(), "t-1", []string{"- [ ] Tests added", "  ", "* [x] Docs updated", "Changelog line"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Tests added", "Docs updated", "Changelog line"}, tt.DoneChecklist)
+	assert.Equal(t, "## Why", tt.BodyTemplate, "the template is left alone")
+	assert.Equal(t, tt.DoneChecklist, typeRepo(s).types["t-1"].DoneChecklist, "saved")
+	tt, err = s.SetTicketTypeDoneChecklist(context.Background(), "t-1", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, tt.DoneChecklist)
+}
+
 func TestDeleteTicketType(t *testing.T) {
 	t.Run("deletes unused type", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
@@ -350,6 +364,23 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 		{"rename a ticket type with a bogus color", true, seedTypes, func(s *Service) error { _, err := s.RenameTicketType(ctx, "t-1", "bug", bogusColor); return err }, apperrs.ErrInvalid},
 		{"set a template as a non-owner", false, seedTypes, func(s *Service) error { _, err := s.SetTicketTypeTemplate(ctx, "t-1", "## Why"); return err }, apperrs.ErrForbidden},
 		{"set a template on a missing type", true, nil, func(s *Service) error { _, err := s.SetTicketTypeTemplate(ctx, "nope", "## Why"); return err }, apperrs.ErrNotFound},
+		{"set a definition of done as a non-owner", false, seedTypes, func(s *Service) error {
+			_, err := s.SetTicketTypeDoneChecklist(ctx, "t-1", []string{"Tests added"})
+			return err
+		}, apperrs.ErrForbidden},
+		{"set a definition of done on a missing type", true, nil, func(s *Service) error { _, err := s.SetTicketTypeDoneChecklist(ctx, "nope", nil); return err }, apperrs.ErrNotFound},
+		{"set a definition of done of 31 lines", true, seedTypes, func(s *Service) error {
+			_, err := s.SetTicketTypeDoneChecklist(ctx, "t-1", strings.Split(strings.Repeat("x\n", 30)+"x", "\n"))
+			return err
+		}, apperrs.ErrInvalid},
+		{"set a definition of done line over 200 characters", true, seedTypes, func(s *Service) error {
+			_, err := s.SetTicketTypeDoneChecklist(ctx, "t-1", []string{strings.Repeat("x", 201)})
+			return err
+		}, apperrs.ErrInvalid},
+		{"set a definition of done line holding a newline", true, seedTypes, func(s *Service) error {
+			_, err := s.SetTicketTypeDoneChecklist(ctx, "t-1", []string{"Tests\radded"})
+			return err
+		}, apperrs.ErrInvalid},
 		{"delete a ticket type in use", true, func(s *Service, repo *fakeRepo) {
 			seedTypes(s, repo)
 			repo.ticketPro["t-1"] = "p-1"

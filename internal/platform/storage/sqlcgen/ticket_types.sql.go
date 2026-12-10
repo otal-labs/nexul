@@ -63,7 +63,7 @@ func (q *Queries) DeleteTicketType(ctx context.Context, id string) (int64, error
 }
 
 const getTicketType = `-- name: GetTicketType :one
-SELECT id, project_id, name, position, color, created_at, updated_at, body_template FROM ticket_types WHERE id = ?
+SELECT id, project_id, name, position, color, created_at, updated_at, body_template, done_checklist FROM ticket_types WHERE id = ?
 `
 
 func (q *Queries) GetTicketType(ctx context.Context, id string) (TicketType, error) {
@@ -78,12 +78,13 @@ func (q *Queries) GetTicketType(ctx context.Context, id string) (TicketType, err
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.BodyTemplate,
+		&i.DoneChecklist,
 	)
 	return i, err
 }
 
 const listTicketTypesByProject = `-- name: ListTicketTypesByProject :many
-SELECT id, project_id, name, position, color, created_at, updated_at, body_template FROM ticket_types WHERE project_id = ? ORDER BY position, id
+SELECT id, project_id, name, position, color, created_at, updated_at, body_template, done_checklist FROM ticket_types WHERE project_id = ? ORDER BY position, id
 `
 
 func (q *Queries) ListTicketTypesByProject(ctx context.Context, projectID string) ([]TicketType, error) {
@@ -104,6 +105,7 @@ func (q *Queries) ListTicketTypesByProject(ctx context.Context, projectID string
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.BodyTemplate,
+			&i.DoneChecklist,
 		); err != nil {
 			return nil, err
 		}
@@ -143,15 +145,16 @@ func (q *Queries) ReorderTicketTypePosition(ctx context.Context, arg ReorderTick
 }
 
 const updateTicketTypeMeta = `-- name: UpdateTicketTypeMeta :execrows
-UPDATE ticket_types SET name = ?, color = ?, body_template = ?, updated_at = ? WHERE id = ?
+UPDATE ticket_types SET name = ?, color = ?, body_template = ?, done_checklist = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateTicketTypeMetaParams struct {
-	Name         string
-	Color        string
-	BodyTemplate string
-	UpdatedAt    int64
-	ID           string
+	Name          string
+	Color         string
+	BodyTemplate  string
+	DoneChecklist string
+	UpdatedAt     int64
+	ID            string
 }
 
 func (q *Queries) UpdateTicketTypeMeta(ctx context.Context, arg UpdateTicketTypeMetaParams) (int64, error) {
@@ -159,6 +162,7 @@ func (q *Queries) UpdateTicketTypeMeta(ctx context.Context, arg UpdateTicketType
 		arg.Name,
 		arg.Color,
 		arg.BodyTemplate,
+		arg.DoneChecklist,
 		arg.UpdatedAt,
 		arg.ID,
 	)

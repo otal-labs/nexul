@@ -22,7 +22,7 @@ type mailDesk struct {
 }
 
 func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
-	t, err := d.desk.fileInBacklog(ctx, f.ProjectID, f.Title, f.Body, "", tickets.Reporter{Kind: tickets.ReporterKindEmail, Source: f.Sender})
+	t, err := d.desk.fileInBacklog(ctx, f.ProjectID, f.Title, f.Body, "", tickets.Reporter{Kind: tickets.ReporterKindEmail, Source: f.Sender}, false)
 	if err != nil {
 		return "", err
 	}

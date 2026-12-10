@@ -34,6 +34,8 @@ type UserLogins interface {
 // TicketTypes is workspace's ticket types, read for a type's name and body template without importing workspace (ADR 0017).
 type TicketTypes interface {
 	BodyTemplate(ctx context.Context, typeID string) (string, error)
+	// DoneChecklist is the type's definition of done, copied into each new ticket of the type.
+	DoneChecklist(ctx context.Context, typeID string) ([]string, error)
 	TypeName(ctx context.Context, typeID string) (string, error)
 	// FirstType is the project's first ticket type in display order; "" when it has none.
 	FirstType(ctx context.Context, projectID string) (string, error)

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ListChecks, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
@@ -70,7 +70,7 @@ const TestRow = ({ test, heads, history }: { test: EvidenceItem; heads: string[]
 export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) => {
   const { data, error } = useFetchTicketEvidence(ticketId);
   if (error) return <ErrorDisplay error={error} title="Couldn't load evidence." />;
-  if (!data || (data.checks.length === 0 && !data.test && !data.note)) return null;
+  if (!data || (data.checks.length === 0 && !data.test && !data.note && !data.checklist)) return null;
 
   return (
     <section aria-labelledby="ticket-evidence" className="space-y-3">
@@ -79,7 +79,7 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
           Evidence
         </h2>
         {data.proven && (
-          <NoFillBadge icon={ShieldCheck} color="text-success" className="ml-auto" title="Checks pass, and the test passed and note sit on the current head">
+          <NoFillBadge icon={ShieldCheck} color="text-success" className="ml-auto" title="Checks pass, the test passed and note sit on the current head, and every line in the Definition of done section is ticked">
             proven
           </NoFillBadge>
         )}
@@ -114,6 +114,16 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
               {data.note.summary}
             </p>
             <Meta item={data.note} heads={data.heads} />
+          </Row>
+        )}
+        {data.checklist && (
+          <Row icon={ListChecks} iconClass={data.checklist.done === data.checklist.total ? "text-success" : "text-muted-foreground"}>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 flex-1 text-sm">Definition of done</span>
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                {data.checklist.done} of {data.checklist.total} ticked
+              </span>
+            </p>
           </Row>
         )}
       </EnterList>
