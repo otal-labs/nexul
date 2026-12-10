@@ -246,6 +246,21 @@ func TestShipped_AMergedDuplicate_IsNotShipped(t *testing.T) {
 	assert.Zero(t, counts["project-general"].Tickets)
 }
 
+// TestCycleProgress_AMergedDuplicate_IsNotDoneWork: two open tickets in a cycle, one merged into the other; the cycle
+// still has one ticket to do and none done, since the merge closed a duplicate rather than finishing work.
+func TestCycleProgress_AMergedDuplicate_IsNotDoneWork(t *testing.T) {
+	f := newMergeFixture(t)
+	require.NoError(t, f.s.Categories.Create(t.Context(), &workspace.Category{ID: "c-cycle", ProjectID: "project-general", Name: "Cycle 1", StartsOn: "2026-12-01", EndsOn: "2026-12-14", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	f.exec(t, `UPDATE tickets SET category_id = 'c-cycle' WHERE id IN (?, ?)`, f.dup.ID, f.keep.ID)
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+
+	got, err := f.s.Projects.CountTicketUsage(t.Context(), "project-general")
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.ByCategory["c-cycle"])
+	assert.Zero(t, got.DoneByCategory["c-cycle"])
+}
+
 // TestUnmerge_AfterThingsMovedOn_PutsBackOnlyWhatIsStillTheMerges: between merge and un-merge the column the duplicate
 // left is deleted, its error group and crash subject are tied to a newer ticket, and its pull request is unlinked from
 // the survivor; un-merge reopens it in the first backlog column and takes none of those back.
