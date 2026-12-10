@@ -33,7 +33,7 @@ transaction, then publishes `machine.metrics_sampled` for the live chart.
   was; name, stack root and the commands switch can join the tool later as optional fields.
 - **Only machines report.** A person's computer is their laptop or desktop; its disk is theirs to watch.
 - **A new tool for the switch.** No existing tool changes a machine, so `machine_update` takes `disk_alert`; reading
-  rides on `machine_list` with `metrics`. The MCP text budget rises by 820 characters for the two.
+  rides on `machine_list` with `metrics`. The MCP text budget rises by 800 characters for the two.
 
 The cost: a write a minute per machine, the sample upsert and its prune in one transaction, with no dedupe receipt (the
 upsert makes a redelivery harmless), and a refetch of an open chart a minute.

@@ -344,7 +344,7 @@ with a `type` discriminator, declared in `internal/runner/protocol.go`:
   `join_networks`, `gateway_routes`, which rewrites a running proxy
   gateway's exposure routes (ADR 0157), `stack_teardown`, which removes a
   deleted managed stack's containers (ADR 0158), and `metrics_wanted`, which
-  starts its once-a-minute `machine_metrics` (ADR 0219).
+  starts its once-a-minute `machine_metrics` (ADR 0221).
 - Runner to server: `heartbeat`, `build_progress`, `build_result`,
   `deploy_log`, `deploy_progress`, `deploy_result`, `logs_chunk`, `logs_end`,
   `harness_dial_refused`, `git_clone_result` (naming a missing tool), `restart_result`, `install_tool_result`, `git_identity_result`, `shell_output` and `shell_result`, `join_networks_result`, `gateway_routes_result`, `stack_teardown_result`, and from a machine runner `container_event` and
