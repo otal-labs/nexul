@@ -1,5 +1,5 @@
 -- Each stack service's CPU (thousandths of a core) and memory (bytes), summed over its containers on the machine. Grain
--- 60 is one row a minute, kept a day; grain 900 is one row per 15 minutes holding each measure's worst minute, kept 7
+-- 60 is one row a minute, kept two hours; grain 900 is one row per 15 minutes holding each measure's worst minute, kept 7
 -- days. A machine's runner reports at most 64 containers a minute, and each write prunes its stacks through this key:
 -- ADR 0244 has the arithmetic. The primary key serves every read and the prune: one stack's range at one grain.
 CREATE TABLE IF NOT EXISTS service_stats (

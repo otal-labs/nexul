@@ -43,7 +43,7 @@ export const ResourcesSection = ({ stack }: ResourcesSectionProps) => {
     >
       {isPending && <LoadingDisplay className="p-3" />}
       {error && <ErrorDisplay error={error} title="Couldn't load CPU and memory." />}
-      {data && data.services.length === 0 && <EmptyRow flush>{`No CPU or memory samples from this stack's containers in the last ${range.words}.`}</EmptyRow>}
+      {data && data.services.length === 0 && <EmptyRow flush>{`No CPU or memory samples from this stack's containers in the last ${range.words}. Containers on a Windows host are not charted yet.`}</EmptyRow>}
       {data && data.services.length > 0 && <ResourceCharts stats={data} service={service} onService={setService} span={range.label} spanWords={range.words} />}
     </SettingsCard>
   );

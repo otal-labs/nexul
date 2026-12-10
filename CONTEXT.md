@@ -1211,8 +1211,8 @@ _Avoid_: Monitor, probe (the act, not the thing), uptime monitor
 
 **Service stats**:
 A stack service's CPU and memory, summed over its containers, from the machine sample its runner sends once a minute:
-one row a minute kept a day, and one per 15 minutes holding each measure's worst minute kept a week (ADR 0244). A
-container no stack holds is not kept.
+one row a minute kept two hours, and one per 15 minutes holding each measure's worst minute kept a week (ADR 0244).
+A container no stack holds is not kept.
 _Avoid_: Container metrics, resource usage
 
 **Disk episode**:

@@ -269,11 +269,12 @@ const (
 )
 
 // The bounds a machine_metrics frame's container stats are held to: the containers one frame may carry, a name's
-// length, and a CPU reading (1,024 cores).
+// length, a CPU reading (1,024 cores) and a memory limit (1 PiB), so 64 of them never overflow a sum.
 const (
 	MaxContainerStats      = 64
 	maxContainerNameLen    = 128
 	maxContainerMillicores = 1024 * 1000
+	maxContainerMemory     = 1 << 50
 )
 
 // ContainerStat is one container's CPU, in thousandths of a core, and its memory in use and the most it may use, in
@@ -664,7 +665,7 @@ func (f *Frame) validateMachineMetrics() error {
 		return fmt.Errorf("%w: machine_metrics carries at most %d containers", apperrs.ErrInvalid, MaxContainerStats)
 	}
 	if slices.ContainsFunc(f.Stats, outOfBounds) {
-		return fmt.Errorf("%w: a container stat needs a name of 1 to %d bytes, CPU within %d millicores and memory within a limit above 0",
+		return fmt.Errorf("%w: a container stat needs a name of 1 to %d bytes, CPU within %d millicores and memory within a limit of 1 byte to 1 PiB",
 			apperrs.ErrInvalid, maxContainerNameLen, maxContainerMillicores)
 	}
 	return nil
@@ -672,7 +673,7 @@ func (f *Frame) validateMachineMetrics() error {
 
 func outOfBounds(c ContainerStat) bool {
 	return c.Name == "" || len(c.Name) > maxContainerNameLen || c.CPUMillicores < 0 || c.CPUMillicores > maxContainerMillicores ||
-		c.MemoryLimit <= 0 || c.MemoryUsed < 0 || c.MemoryUsed > c.MemoryLimit
+		c.MemoryLimit <= 0 || c.MemoryLimit > maxContainerMemory || c.MemoryUsed < 0 || c.MemoryUsed > c.MemoryLimit
 }
 
 func (f *Frame) validateSecretsChanged() error {

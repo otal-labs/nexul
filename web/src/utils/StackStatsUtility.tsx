@@ -17,6 +17,9 @@ const sum = (rows: Slots[], length: number): Slots =>
     rows.reduce<number | null>((total, row) => (row[i] === null || row[i] === undefined ? total : (total ?? 0) + (row[i] ?? 0)), null),
   );
 
+// Services with no limit of their own each report the machine's memory, so their sum stops at the machine.
+const ceiling = (summed: number, host: number): number => (host > 0 ? Math.min(summed, host) : summed);
+
 // One service's CPU and memory, or every service's summed; a summed slot adds each service's worst minute, so past an
 // hour it can read higher than the stack ever was at once.
 export const pickSeries = (stats: StackStats, service: string): PickedSeries => {
@@ -25,7 +28,7 @@ export const pickSeries = (stats: StackStats, service: string): PickedSeries => 
   return {
     cpu: sum(picked.map((s) => s.cpu_millicores), length),
     memory: sum(picked.map((s) => s.memory_used), length),
-    memoryLimit: picked.reduce((total, s) => total + s.memory_limit, 0),
+    memoryLimit: ceiling(picked.reduce((total, s) => total + s.memory_limit, 0), stats.host_memory),
   };
 };
 

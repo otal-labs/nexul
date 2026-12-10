@@ -20,4 +20,6 @@ export interface StackStats {
   step_seconds: number;
   services: ServiceSeries[];
   deploys: StatsDeploy[];
+  // The machine's memory, the most its services can use together; 0 when it reports none.
+  host_memory: number;
 }

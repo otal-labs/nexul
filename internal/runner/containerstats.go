@@ -57,7 +57,7 @@ func parseDockerStat(line string) (ContainerStat, bool) {
 	usedText, limitText, ok := strings.Cut(in.Memory, "/")
 	used, okUsed := parseSize(usedText)
 	limit, okLimit := parseSize(limitText)
-	if !ok || !okUsed || !okLimit || limit <= 0 {
+	if !ok || !okUsed || !okLimit || limit <= 0 || limit > maxContainerMemory {
 		return ContainerStat{}, false
 	}
 	return ContainerStat{

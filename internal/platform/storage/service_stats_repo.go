@@ -94,4 +94,15 @@ func (r *ServiceStatsRepo) Stats(ctx context.Context, stackID string, grain time
 	return out, nil
 }
 
+func (r *ServiceStatsRepo) HostMemory(ctx context.Context, machine string) (int64, error) {
+	rows, err := r.q.LatestMachineMemoryByName(ctx, machine)
+	if err != nil {
+		return 0, fmt.Errorf("read memory of machine %s: %w", machine, err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return rows[0], nil
+}
+
 func grainSeconds(grain time.Duration) int64 { return int64(grain / time.Second) }

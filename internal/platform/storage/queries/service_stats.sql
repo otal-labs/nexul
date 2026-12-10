@@ -23,3 +23,8 @@ WHERE stack_id = ? AND grain = ? AND minute >= ? ORDER BY minute, service;
 -- name: ListServicesOnMachine :many
 SELECT s.id AS stack_id, COALESCE(s.project_id, '') AS project_id, s.slug, sv.name, sv.container_name FROM stacks s JOIN services sv ON sv.stack_id = s.id
 WHERE s.machine = ?;
+
+-- The ceiling a stack's services share: the newest memory total its machine's runner reported.
+-- name: LatestMachineMemoryByName :many
+SELECT mm.memory_total FROM machines m JOIN machine_metrics mm ON mm.machine_id = m.id
+WHERE m.name = ? ORDER BY mm.minute DESC LIMIT 1;

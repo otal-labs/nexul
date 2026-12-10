@@ -9,6 +9,35 @@ import (
 	"context"
 )
 
+const latestMachineMemoryByName = `-- name: LatestMachineMemoryByName :many
+SELECT mm.memory_total FROM machines m JOIN machine_metrics mm ON mm.machine_id = m.id
+WHERE m.name = ? ORDER BY mm.minute DESC LIMIT 1
+`
+
+// The ceiling a stack's services share: the newest memory total its machine's runner reported.
+func (q *Queries) LatestMachineMemoryByName(ctx context.Context, name string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, latestMachineMemoryByName, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var memory_total int64
+		if err := rows.Scan(&memory_total); err != nil {
+			return nil, err
+		}
+		items = append(items, memory_total)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServiceStats = `-- name: ListServiceStats :many
 SELECT minute, service, cpu_millicores, memory_used, memory_limit FROM service_stats
 WHERE stack_id = ? AND grain = ? AND minute >= ? ORDER BY minute, service
