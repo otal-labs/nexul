@@ -16,13 +16,13 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/time/rate"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -376,7 +376,7 @@ func parseCTRF(body io.Reader, target CIReportTarget) (CIReport, error) {
 		return CIReport{}, fmt.Errorf("%w: results.summary needs tests, passed, failed, skipped, pending and other, each a count", apperrs.ErrInvalid)
 	}
 	if r.Suite == "" {
-		r.Suite = plain(w.tool, ciSuiteRunes)
+		r.Suite = fence.Plain(w.tool, ciSuiteRunes)
 	}
 	if r.Suite == "" {
 		return CIReport{}, fmt.Errorf("%w: name the suite, in suite or results.tool.name", apperrs.ErrInvalid)
@@ -420,7 +420,7 @@ func (w *ctrfWalk) tests(dec *json.Decoder) error {
 			return err
 		}
 		if t.Status == "failed" && len(w.failed) < ciFailedKept {
-			w.failed = append(w.failed, CIFailedTest{Name: plain(t.Name, ciNameRunes), Message: plain(t.Message, ciMessageRunes)})
+			w.failed = append(w.failed, CIFailedTest{Name: fence.Plain(t.Name, ciNameRunes), Message: fence.Plain(t.Message, ciMessageRunes)})
 		}
 	}
 	return wantDelim(dec, ']')
@@ -523,7 +523,7 @@ func ctrfDecodeErr(err error) error {
 func reportAt(target CIReportTarget) (CIReport, error) {
 	r := CIReport{
 		Repository: strings.ToLower(strings.TrimSpace(target.Repository)), Commit: strings.ToLower(strings.TrimSpace(target.Commit)),
-		Branch: plain(target.Branch, ciBranchRunes), Suite: plain(target.Suite, ciSuiteRunes), RunURL: strings.TrimSpace(target.RunURL),
+		Branch: fence.Plain(target.Branch, ciBranchRunes), Suite: fence.Plain(target.Suite, ciSuiteRunes), RunURL: strings.TrimSpace(target.RunURL),
 	}
 	if !ciRepository.MatchString(r.Repository) {
 		return CIReport{}, fmt.Errorf("%w: name the repository as owner/name in the query's repository; a report's own environment is never read for it", apperrs.ErrInvalid)
@@ -539,22 +539,6 @@ func reportAt(target CIReportTarget) (CIReport, error) {
 		return CIReport{}, fmt.Errorf("%w: run_url is an http or https link of at most %d characters, with no user or password", apperrs.ErrInvalid, ciURLRunes)
 	}
 	return r, nil
-}
-
-// plain keeps valid UTF-8 text with no control characters but line breaks and tabs, and no format characters (direction
-// overrides, zero-width spaces) that would make a name read as something else, cut to n runes.
-func plain(s string, n int) string {
-	s = strings.Map(func(r rune) rune {
-		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) {
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(s, "�"))
-	s = strings.TrimSpace(s)
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
 }
 
 // ciState is the Service's CI report wiring; ciLimits holds one limiter per project that reported since the start.

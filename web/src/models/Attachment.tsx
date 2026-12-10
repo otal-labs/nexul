@@ -20,6 +20,15 @@ export type AttachmentOwner =
 
 export const attachmentPath = (id: string): string => `/api/attachments/${id}`;
 
+// The steps the server read from a Playwright trace zip; the text is a test run's, never a member's.
+export interface AttachmentTrace {
+  steps: { title: string; error?: string }[];
+  failed: number;
+  truncated?: boolean;
+}
+
+export const isTraceName = (name: string): boolean => name.toLowerCase().endsWith(".zip");
+
 // A pasted screenshot arrives with no file name.
 export const uploadName = (file: File): string => file.name || "Pasted image.png";
 

@@ -8,6 +8,8 @@ import { DiscordTimeChip } from "@/components/chat/DiscordTimeChip";
 import { MessageFile } from "@/components/chat/MessageFile";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageLink } from "@/components/chat/MessageLink";
+import { MessageTrace } from "@/components/chat/MessageTrace";
+import { isTraceName } from "@/models/Attachment";
 import { tokenizeMessageText, type MessageTextPart } from "@nexul/client-core/messageText";
 
 // Plain text with line breaks kept, @mentions bolded, http(s) URLs linked and <t:…> codes as times; only a bot's is markdown.
@@ -55,7 +57,12 @@ interface MessageSegmentProps {
 const MessageSegment = ({ segment, mentionHandles, pageAuthor }: MessageSegmentProps) => (
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
-    {segment.kind === "file" && <MessageFile src={segment.src} name={segment.name} />}
+    {segment.kind === "file" && !isTraceName(segment.name) && <MessageFile src={segment.src} name={segment.name} />}
+    {segment.kind === "file" && isTraceName(segment.name) && (
+      <MessageTrace src={segment.src}>
+        <MessageFile src={segment.src} name={segment.name} />
+      </MessageTrace>
+    )}
     {segment.kind === "code" && pageAuthor !== undefined && segment.page && <ChatHtmlPage code={segment.code} author={pageAuthor} />}
     {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && (
       <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs leading-relaxed">

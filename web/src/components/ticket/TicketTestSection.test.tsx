@@ -156,14 +156,16 @@ describe("TicketTestSection", () => {
         expected: "A form",
         actual: "Blank page",
         screenshots: [],
+        traces: [],
       }),
     );
   });
 
-  it("attaches a screenshot to the ticket and sends its id", async () => {
+  it("attaches a screenshot and a trace to the ticket and sends each id in its own list", async () => {
     mockApi({ url: "" });
-    vi.mocked(api.post).mockImplementation(async (url: string) => {
-      if (url === "/api/attachments") return { data: { id: "att-1", name: "shot.png" } };
+    vi.mocked(api.post).mockImplementation(async (url: string, body?: unknown) => {
+      const name = body instanceof FormData ? (body.get("file") as File).name : "";
+      if (url === "/api/attachments") return { data: { id: name === "trace.zip" ? "att-2" : "att-1", name } };
       return { data: ticket };
     });
     const user = userEvent.setup();
@@ -173,11 +175,16 @@ describe("TicketTestSection", () => {
     expect(await screen.findByText("shot.png")).toBeInTheDocument();
     const form = vi.mocked(api.post).mock.calls[0]?.[1] as FormData;
     expect(form.get("ticket_id")).toBe("t-1");
+    await user.upload(screen.getByLabelText("Add trace.zip"), new File(["PK"], "trace.zip", { type: "application/zip" }));
+    expect(await screen.findByText("trace.zip")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Actual result"), "Blank page");
     await user.click(screen.getByRole("button", { name: "Send back" }));
     await vi.waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith("/api/tickets/t-1/test/fail", expect.objectContaining({ screenshots: ["att-1"] })),
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/tickets/t-1/test/fail",
+        expect.objectContaining({ screenshots: ["att-1"], traces: ["att-2"] }),
+      ),
     );
   });
 
