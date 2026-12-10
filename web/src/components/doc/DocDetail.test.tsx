@@ -499,7 +499,7 @@ describe("DocDetail", () => {
     await user.click(screen.getByRole("button", { name: "Doc actions" }));
     const menu = await screen.findByRole("dialog");
     expect(within(menu).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Create ticket from this doc", "History", "Permissions…", "Lock", "Archive",
+      "Create ticket from this doc", "Report a problem", "History", "Permissions…", "Lock", "Archive",
     ]);
     expect(within(menu).queryByText("Write migrations")).not.toBeInTheDocument();
   });

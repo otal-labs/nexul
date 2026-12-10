@@ -269,6 +269,19 @@ func (r *TicketsRepo) ListByDoc(ctx context.Context, docID string) ([]*tickets.T
 	return withLabels(out, labels), nil
 }
 
+func (r *TicketsRepo) OpenFeedbackTicket(ctx context.Context, projectID, docID string) (string, error) {
+	id, err := r.q.OpenFeedbackTicketForDoc(ctx, sqlcgen.OpenFeedbackTicketForDocParams{
+		Label: tickets.FeedbackLabel, ProjectID: nullString(projectID), DocID: nullString(docID),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("find the open feedback ticket of doc %s: %w", docID, err)
+	}
+	return id, nil
+}
+
 func (r *TicketsRepo) ListByProject(ctx context.Context, projectID string) ([]*tickets.Ticket, error) {
 	rows, err := r.q.ListTicketsByProject(ctx, nullString(projectID))
 	if err != nil {

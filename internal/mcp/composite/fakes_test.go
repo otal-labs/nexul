@@ -305,6 +305,35 @@ func (r ticketRepo) ListByProjectWithoutBody(ctx context.Context, projectID stri
 	return r.ListByProject(ctx, projectID)
 }
 
+func (r ticketRepo) OpenFeedbackTicket(_ context.Context, projectID, docID string) (string, error) {
+	for _, t := range r.filter(func(t *tickets.Ticket) bool {
+		return t.ProjectID == projectID && t.DocID == docID && slices.Contains(t.Labels, tickets.FeedbackLabel)
+	}) {
+		return t.ID, nil
+	}
+	return "", nil
+}
+
+// feedbackDocs knows doc d-1, in project p-1, and keeps what reports post on ticket threads.
+type feedbackDocs struct{ posts *[]string }
+
+func (feedbackDocs) RequireReadable(ctx context.Context, docID string) error {
+	_, err := feedbackDocs{}.ProjectOf(ctx, docID)
+	return err
+}
+
+func (feedbackDocs) ProjectOf(_ context.Context, docID string) (string, error) {
+	if docID != "d-1" {
+		return "", apperrs.ErrNotFound
+	}
+	return "p-1", nil
+}
+
+func (d feedbackDocs) PostToTicketThread(_ context.Context, t *tickets.Ticket, _, body string) error {
+	*d.posts = append(*d.posts, t.ID+": "+body)
+	return nil
+}
+
 func (r ticketRepo) ListByDoc(_ context.Context, docID string) ([]*tickets.Ticket, error) {
 	return r.filter(func(t *tickets.Ticket) bool { return t.DocID == docID }), nil
 }

@@ -266,6 +266,13 @@ filters, never tickets, so each person sees and counts only what they can open;
 agents list views with `project_get` and run one with `ticket_list`'s `view_id`.
 ADR 0222.
 
+### Doc feedback
+
+**Report a problem** on a doc, or `ticket_create` with `feedback: true` from an
+agent, files what's wrong on the board of the doc's project, linked to the doc
+and quoting the passage. One open `doc-feedback` ticket per doc collects every
+report on its thread until it's done. ADR 0235.
+
 ### A welcome wizard for every role
 
 A newcomer's first sign-in opens a short wizard with their profile, then just

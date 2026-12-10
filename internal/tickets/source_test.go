@@ -28,6 +28,10 @@ func (f fakeSourceDocs) RequireReadable(_ context.Context, docID string) error {
 	return apperrs.ErrNotFound
 }
 
+func (f fakeSourceDocs) ProjectOf(ctx context.Context, docID string) (string, error) {
+	return "p-1", f.RequireReadable(ctx, docID)
+}
+
 func newSourceService(repo *fakeRepo) *Service {
 	s := newTestService(repo)
 	s.SetSourceDocs(fakeSourceDocs{readable: map[string]bool{"doc-1": true, "doc-2": true}})

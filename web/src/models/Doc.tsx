@@ -73,6 +73,14 @@ export const CloneDocFormSchema = z.object({
 
 export type CloneDocFormData = z.infer<typeof CloneDocFormSchema>;
 
+// Caps mirror the server's, so a long report is refused in the dialog rather than after the round trip.
+export const DocFeedbackFormSchema = z.object({
+  text: z.string().trim().min(1, "Say what's wrong").max(4000, "At most 4000 characters"),
+  quote: z.string().trim().max(2000, "At most 2000 characters"),
+});
+
+export type DocFeedbackFormData = z.infer<typeof DocFeedbackFormSchema>;
+
 // The doc an audit run wrote: one its starter created while it ran, newest first, preferring the title the audit play gives it.
 export const auditDocOf = (trail: Trail, docs: DocListItem[]): DocListItem | undefined => {
   const start = Date.parse(trail.started_at);

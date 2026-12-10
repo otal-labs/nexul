@@ -23,6 +23,7 @@ import {
 } from "@/hooks/TicketCache";
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
+import type { DocFeedbackFormData } from "@/models/Doc";
 import {
   TicketRole,
   type BranchLink,
@@ -87,6 +88,20 @@ export const useCreateTicket = () => {
       if (vars.origin_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.origin_id] });
       if (vars.parent_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.parent_id] });
       toast.success("Ticket created");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// A report lands on the doc's open feedback ticket when it has one, so the toast says which happened.
+export const useReportDoc = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", async (input: DocFeedbackFormData & { doc_id: string }) =>
+      (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/doc-feedback", input)).data),
+    onSuccess: async ({ ticket, joined }) => {
+      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      toast.success(joined ? "Added to the doc's open feedback ticket" : "Feedback ticket opened");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

@@ -1484,6 +1484,27 @@ func (q *Queries) MoveTicketCategory(ctx context.Context, arg MoveTicketCategory
 	return result.RowsAffected()
 }
 
+const openFeedbackTicketForDoc = `-- name: OpenFeedbackTicketForDoc :one
+SELECT t.id FROM tickets t
+JOIN ticket_labels l ON l.ticket_id = t.id AND l.label = ?1
+LEFT JOIN statuses s ON s.id = t.status
+WHERE t.project_id = ?2 AND t.doc_id = ?3 AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL
+ORDER BY t.created_at, t.id LIMIT 1
+`
+
+type OpenFeedbackTicketForDocParams struct {
+	Label     string
+	ProjectID sql.NullString
+	DocID     sql.NullString
+}
+
+func (q *Queries) OpenFeedbackTicketForDoc(ctx context.Context, arg OpenFeedbackTicketForDocParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, openFeedbackTicketForDoc, arg.Label, arg.ProjectID, arg.DocID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const removeTicketLabel = `-- name: RemoveTicketLabel :execrows
 DELETE FROM ticket_labels WHERE ticket_id = ? AND label = ?
 `

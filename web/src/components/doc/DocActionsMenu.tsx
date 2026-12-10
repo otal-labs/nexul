@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, Ellipsis, HistoryIcon, LockIcon, LockOpenIcon, ShieldIcon, TicketPlusIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, Ellipsis, FlagIcon, HistoryIcon, LockIcon, LockOpenIcon, ShieldIcon, TicketPlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { DocHistoryDialog } from "@/components/doc/DocHistoryDialog";
@@ -7,6 +7,7 @@ import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSetDocLocked } from "@/hooks/DocHooks";
+import { useDocFeedbackDialog } from "@/hooks/useDocFeedbackDialog";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import type { Doc } from "@/models/Doc";
 
@@ -21,6 +22,7 @@ interface DocActionsMenuProps {
 export const DocActionsMenu = ({ doc, onCreateTicket, onPermissions, onArchive, onRestore }: DocActionsMenuProps) => {
   const answer = useEntityActions("doc", doc.id);
   const setLocked = useSetDocLocked();
+  const reportProblem = useDocFeedbackDialog();
   const [historyOpen, setHistoryOpen] = useState(false);
   return (
     <Popover>
@@ -32,6 +34,9 @@ export const DocActionsMenu = ({ doc, onCreateTicket, onPermissions, onArchive, 
       <PopoverContent align="end" className="w-60 p-1">
         <ActionMenuItem permission="tickets:write" projectId={doc.project_id} verb="create tickets" icon={TicketPlusIcon} onSelect={onCreateTicket}>
           Create ticket from this doc
+        </ActionMenuItem>
+        <ActionMenuItem permission="tickets:write" projectId={doc.project_id} verb="report problems" icon={FlagIcon} onSelect={() => void reportProblem(doc.id)}>
+          Report a problem
         </ActionMenuItem>
         <ActionMenuItem permission="docs:read" answer={answer("docs:read")} verb="read this doc's history" icon={HistoryIcon} onSelect={() => setHistoryOpen(true)}>
           History

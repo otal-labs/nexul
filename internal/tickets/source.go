@@ -14,6 +14,8 @@ import (
 // SourceDocs checks a source doc exists and the caller may read it, without importing docs (ADR 0017).
 type SourceDocs interface {
 	RequireReadable(ctx context.Context, docID string) error
+	// ProjectOf is RequireReadable that also names the doc's project.
+	ProjectOf(ctx context.Context, docID string) (string, error)
 }
 
 // SetSourceDocs wires the source doc check; unset, any doc id is accepted.
