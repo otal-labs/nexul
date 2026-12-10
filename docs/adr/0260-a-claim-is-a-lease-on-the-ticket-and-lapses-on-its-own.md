@@ -53,4 +53,8 @@ Rejected: renewing a lease on a run's activity, which would tie the tickets doma
 outside a play without one; claims keyed by person, which leaves two agents of one owner both holding the ticket; and
 limits, retries and a watchdog page, which the doc leaves for later.
 
+A run that goes quiet right after its question was answered stalls after 2 minutes, not 15: an answered agent
+carries on within seconds, and on its first real run a provider's own "stop here" answer left the turn open and
+silent, holding its computer's slot for the whole window. The first sign of life gives it the usual window back.
+
 Decided 2026-12-10.

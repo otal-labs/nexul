@@ -36,6 +36,8 @@ type trailObserver struct {
 	lastSteer <-chan struct{}
 	// waitingSteers counts the steers handed to the run and not yet taken in or dropped, under mu.
 	waitingSteers int
+	// answered is set from an answer until the harness next shows life, while the shorter answer window runs, under mu.
+	answered bool
 }
 
 // signalOpen tells a waiting Continue how the turn opened; only the first word counts.
@@ -93,7 +95,22 @@ func (o *trailObserver) resetSilence() {
 	if o.trail.State == TrailWaiting {
 		return
 	}
+	o.answered = false
 	o.timer.Reset(o.r.silence)
+}
+
+// awaitLifeAfterAnswer starts the shorter window an answered run has to show life in.
+func (o *trailObserver) awaitLifeAfterAnswer() {
+	o.answered = true
+	o.timer.Reset(o.window())
+}
+
+// window is the silence the run is allowed now: the answer window right after an answer, else the usual one.
+func (o *trailObserver) window() time.Duration {
+	if o.answered {
+		return min(o.r.silence, AnswerSilenceTimeout)
+	}
+	return o.r.silence
 }
 
 // OnQuestion parks the run: the trail waits, the silence timer stops, and the starter is told the run needs them.
@@ -120,7 +137,7 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	}
 	q.Answer = &a.Answer
 	o.trail.State = TrailRunning
-	o.timer.Reset(o.r.silence)
+	o.awaitLifeAfterAnswer()
 	o.r.save(o.ctx, o.trail)
 	o.r.recordFollowUps(o.ctx, o.trail, o.trail.StarterID, a.Answer)
 }
@@ -142,7 +159,7 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 	}
 	o.trail.Question.Answer = &answer
 	o.trail.State = TrailRunning
-	o.timer.Reset(o.r.silence)
+	o.awaitLifeAfterAnswer()
 	o.r.save(o.ctx, o.trail)
 	return nil
 }
@@ -196,7 +213,10 @@ func (o *trailObserver) onSilence() {
 		return
 	}
 	o.done = true
-	reason := stalledError + formatDuration(o.r.silence)
+	reason := stalledError + formatDuration(o.window())
+	if o.answered {
+		reason += " after its question was answered"
+	}
 	o.r.finish(o.ctx, o.trail, o.targetTitle, harness.TurnResult{State: harness.TurnError, LastError: reason}, "", "Run failed: "+reason)
 	ctx, cancel := context.WithTimeout(o.ctx, silenceInterruptTimeout)
 	defer cancel()
