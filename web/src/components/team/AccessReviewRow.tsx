@@ -9,16 +9,27 @@ import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const roleText = (role: AccessReviewPerson["roles"][number]) => `${role.role_name} in ${role.workspace_name}`;
 
+// The keys a token is held to, the first then a count whose tooltip names the rest; a deleted project has no key.
+const AccessReviewProjects = ({ token }: { token: AccessReviewToken }) => {
+  const [first, ...rest] = token.project_keys;
+  const unnamed = token.project_ids.length > 0 && !first;
+  return (
+    <span className="flex w-24 shrink-0 items-baseline gap-1 tabular-nums">
+      {token.project_ids.length === 0 && "Every project"}
+      {first && <span className="truncate text-foreground">{first}</span>}
+      {rest.length > 0 && <OverflowCount label={`${rest.length} more ${rest.length === 1 ? "project" : "projects"}`} items={rest} />}
+      {unnamed && "No project left"}
+    </span>
+  );
+};
+
 const AccessReviewTokenRow = ({ token }: { token: AccessReviewToken }) => (
   <li className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
     <span dir="auto" className="min-w-0 flex-1 truncate text-foreground" title={token.name}>
       {token.name}
     </span>
     <span className="w-28 shrink-0">{tokenKindLabel[token.kind]}</span>
-    <span className="w-24 shrink-0 tabular-nums">
-      {token.project_ids.length === 0 && "Every project"}
-      {token.project_ids.length > 0 && `${token.project_ids.length} project${token.project_ids.length === 1 ? "" : "s"}`}
-    </span>
+    <AccessReviewProjects token={token} />
     <span className="w-28 shrink-0 text-right tabular-nums">
       {token.stale && <SettingsStatus tone="warning">{token.last_used_at ? `Used ${formatRelativeTime(token.last_used_at)}` : "Never used"}</SettingsStatus>}
       {!token.stale && token.last_used_at && `Used ${formatRelativeTime(token.last_used_at)}`}
@@ -51,7 +62,7 @@ export const AccessReviewRow = ({ person }: { person: AccessReviewPerson }) => {
             </span>
             <span className="tabular-nums">
               {person.signed_in_at && `Signed in ${formatRelativeTime(person.signed_in_at)}`}
-              {!person.signed_in_at && "Not signed in"}
+              {!person.signed_in_at && "No live sign-in"}
             </span>
           </span>
         </span>

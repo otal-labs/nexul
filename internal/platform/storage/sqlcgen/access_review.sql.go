@@ -26,24 +26,27 @@ const listAccessReviewPeople = `-- name: ListAccessReviewPeople :many
 SELECT u.id, u.login, u.name, COALESCE(u.display_name, '') AS display_name, u.avatar_url,
     COALESCE(u.avatar_override_url, '') AS avatar_override_url, u.account_status, u.created_at,
     CAST(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0) AS INTEGER) AS signed_in_at,
-    CAST((SELECT COUNT(*) FROM personal_access_tokens p WHERE p.user_id = u.id AND p.revoked_at IS NULL
-        AND (p.expires_at IS NULL OR p.expires_at > ?1) AND p.run_trail_id = '') AS INTEGER) AS live_tokens,
-    CAST(u.account_status = 'active' AND (
-        COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), u.created_at) < ?2
+    CAST(u.account_status = 'active' AND ((
+        COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), u.created_at) < ?1
+        AND NOT EXISTS (SELECT 1 FROM personal_access_tokens p WHERE p.user_id = u.id AND p.revoked_at IS NULL
+            AND p.run_trail_id = '' AND p.last_used_at >= ?1
+            AND (p.expires_at IS NULL OR p.expires_at > ?2 OR (p.refresh_hash IS NOT NULL AND p.expires_at > ?3))))
         OR EXISTS (SELECT 1 FROM personal_access_tokens p WHERE p.user_id = u.id AND p.revoked_at IS NULL
-            AND (p.expires_at IS NULL OR p.expires_at > ?1) AND p.run_trail_id = ''
-            AND COALESCE(p.last_used_at, p.created_at) < ?2)) AS INTEGER) AS stale
+            AND p.run_trail_id = '' AND COALESCE(p.last_used_at, p.created_at) < ?1
+            AND (p.expires_at IS NULL OR p.expires_at > ?2 OR (p.refresh_hash IS NOT NULL AND p.expires_at > ?3))))
+        AS INTEGER) AS stale
 FROM users u
 WHERE u.account_status != 'removed'
 ORDER BY stale DESC, signed_in_at, u.login, u.id
-LIMIT ?4 OFFSET ?3
+LIMIT ?5 OFFSET ?4
 `
 
 type ListAccessReviewPeopleParams struct {
-	Now    sql.NullInt64
-	Cutoff int64
-	Off    int64
-	Lim    int64
+	Cutoff     int64
+	Now        sql.NullInt64
+	GrantAfter sql.NullInt64
+	Off        int64
+	Lim        int64
 }
 
 type ListAccessReviewPeopleRow struct {
@@ -56,16 +59,17 @@ type ListAccessReviewPeopleRow struct {
 	AccountStatus     string
 	CreatedAt         int64
 	SignedInAt        int64
-	LiveTokens        int64
 	Stale             int64
 }
 
-// Stale first: an active account with no sign-in since the cutoff (one never signed in counts from its creation), or
-// holding a live token unused since then; a run's own token is left out, it is revoked when its run ends.
+// Stale first: an active account with no live sign-in and no token used since the cutoff (one never seen counts from
+// its creation), or holding a live token unused since then. A token is live until revoked or expired, an MCP
+// client's grant while its refresh token can still mint (grant_after); a run's own token is revoked when its run ends.
 func (q *Queries) ListAccessReviewPeople(ctx context.Context, arg ListAccessReviewPeopleParams) ([]ListAccessReviewPeopleRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAccessReviewPeople,
-		arg.Now,
 		arg.Cutoff,
+		arg.Now,
+		arg.GrantAfter,
 		arg.Off,
 		arg.Lim,
 	)
@@ -86,9 +90,50 @@ func (q *Queries) ListAccessReviewPeople(ctx context.Context, arg ListAccessRevi
 			&i.AccountStatus,
 			&i.CreatedAt,
 			&i.SignedInAt,
-			&i.LiveTokens,
 			&i.Stale,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAccessReviewProjectKeys = `-- name: ListAccessReviewProjectKeys :many
+SELECT id, prefix FROM projects WHERE id IN (/*SLICE:ids*/?)
+`
+
+type ListAccessReviewProjectKeysRow struct {
+	ID     string
+	Prefix string
+}
+
+func (q *Queries) ListAccessReviewProjectKeys(ctx context.Context, ids []string) ([]ListAccessReviewProjectKeysRow, error) {
+	query := listAccessReviewProjectKeys
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccessReviewProjectKeysRow
+	for rows.Next() {
+		var i ListAccessReviewProjectKeysRow
+		if err := rows.Scan(&i.ID, &i.Prefix); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -159,14 +204,15 @@ func (q *Queries) ListAccessReviewRoles(ctx context.Context, userIds []string) (
 const listAccessReviewTokens = `-- name: ListAccessReviewTokens :many
 SELECT id, user_id, name, computer_id, oauth_client_id, project_ids, created_at, last_used_at
 FROM personal_access_tokens
-WHERE user_id IN (/*SLICE:user_ids*/?) AND revoked_at IS NULL
-    AND (expires_at IS NULL OR expires_at > ?2) AND run_trail_id = ''
+WHERE (expires_at IS NULL OR expires_at > ?1 OR (refresh_hash IS NOT NULL AND expires_at > ?2))
+    AND revoked_at IS NULL AND run_trail_id = '' AND user_id IN (/*SLICE:user_ids*/?)
 ORDER BY user_id, COALESCE(last_used_at, created_at), id
 `
 
 type ListAccessReviewTokensParams struct {
-	UserIds []string
-	Now     sql.NullInt64
+	Now        sql.NullInt64
+	GrantAfter sql.NullInt64
+	UserIds    []string
 }
 
 type ListAccessReviewTokensRow struct {
@@ -180,9 +226,12 @@ type ListAccessReviewTokensRow struct {
 	LastUsedAt    sql.NullInt64
 }
 
+// The named arguments come before the slice: sqlc numbers them, and a slice ahead of them would shift their numbers.
 func (q *Queries) ListAccessReviewTokens(ctx context.Context, arg ListAccessReviewTokensParams) ([]ListAccessReviewTokensRow, error) {
 	query := listAccessReviewTokens
 	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Now)
+	queryParams = append(queryParams, arg.GrantAfter)
 	if len(arg.UserIds) > 0 {
 		for _, v := range arg.UserIds {
 			queryParams = append(queryParams, v)
@@ -191,7 +240,6 @@ func (q *Queries) ListAccessReviewTokens(ctx context.Context, arg ListAccessRevi
 	} else {
 		query = strings.Replace(query, "/*SLICE:user_ids*/?", "NULL", 1)
 	}
-	queryParams = append(queryParams, arg.Now)
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err

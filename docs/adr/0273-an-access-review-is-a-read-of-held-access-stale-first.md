@@ -10,19 +10,26 @@ together and puts the ones nobody uses on top.
 Decision: **Settings → Team → Review** and `GET /api/auth/access-review` page every account that isn't removed,
 with its roles, its last sign-in and its live tokens, stale first.
 
-- **Stale** is an active account with no sign-in for N days (one that never signed in counts from when it was
-  made), or one holding a live token unused for N days (a never-used token counts from when it was made). N is 30 by
-  default, the span of a monthly review; the page offers 30, 60 and 90, and the route takes 1 to 365. A disabled
-  account can't sign in, so it is never stale.
-- **A read for `accounts:read`**, the permission that already lists every account (the Owner, plus the
-  Administrator template role), checked in the use-case. No new permission.
-- **No secret.** A token shows its name, its kind (personal, computer, or an MCP client's sign-in), its projects
+- **Stale** is an active account with no live sign-in and no token used for N days (one never seen counts from when
+  it was made), or one holding a live token unused for N days (a never-used token counts from when it was made). An
+  account used only through a token is not stale while that token is in use. N is 30 by default, the span of a monthly
+  review; the page offers 30, 60 and 90, and the route takes 1 to 365. A disabled account can't sign in, so it is
+  never stale. Signing out deletes a person's sessions, so someone who signed out everywhere shows **No live sign-in**
+  and can turn stale; keeping the last sign-in past sign-out is a follow-up.
+- **A token is live** until it is revoked or expires. An MCP client's sign-in keeps an access token for an hour but its
+  refresh token mints new ones for 30 days of idleness, so its grant counts as live while that refresh token would
+  still be accepted: an idle app sign-in is exactly what a review must show.
+- **A read for `accounts:read`**, the Owner, plus anyone given the Administrator template role in any workspace,
+  checked in the use-case. No new permission. This widens who sees tokens: before, only a token's owner saw it; now
+  every holder of `accounts:read` sees every person's token names, kinds, projects and last use across the instance,
+  which is the point of a review. A token's name may name a machine or a client.
+- **No secret.** A token shows its name, its kind (personal, computer, or an MCP client's sign-in), its project keys
   and its times, never its value or prefix. A run's own token is left out: it is revoked when its run ends (ADR 0228).
 - **Removal stays with what exists.** Each row carries the existing Disable and Remove account actions. Nothing is
   revoked because it looks stale. Revoking one token stays its owner's act in their own Settings → Security, since no
   use-case lets anyone else revoke a person's token, and disabling the account stops all of them.
-- **Fixed cost.** A page is four statements (people, their count, their roles, their tokens) whatever the number
-  of people or tokens, sorted and cut in SQL; a guard test counts them.
+- **Fixed cost.** A page is five statements (people, their count, their roles, their tokens, the keys of the
+  projects those tokens hold) whatever the number of people, tokens or projects, sorted and cut in SQL; a guard test counts them.
 - **No MCP tool yet.** The MCP text budget is at its cap and agents already have `account_list`; reading another
   person's tokens over MCP would be new text and a new exposure, so it waits for a budget decision.
 

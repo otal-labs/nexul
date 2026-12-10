@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
@@ -15,11 +17,12 @@ import (
 
 var _ auth.AccessReviewStore = (*UsersRepo)(nil)
 
-// AccessReview reads one page in four statements however many people and tokens it holds.
-func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff time.Time, w paging.Window) ([]auth.AccessReviewPerson, int, error) {
+// AccessReview reads one page in five statements however many people, tokens and projects it holds.
+func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff, grantAfter time.Time, w paging.Window) ([]auth.AccessReviewPerson, int, error) {
 	nowAt := sql.NullInt64{Int64: now.Unix(), Valid: true}
+	grantAt := sql.NullInt64{Int64: grantAfter.Unix(), Valid: true}
 	rows, err := r.q.ListAccessReviewPeople(ctx, sqlcgen.ListAccessReviewPeopleParams{
-		Now: nowAt, Cutoff: cutoff.Unix(), Lim: int64(w.Limit), Off: int64(w.Offset),
+		Now: nowAt, GrantAfter: grantAt, Cutoff: cutoff.Unix(), Lim: int64(w.Limit), Off: int64(w.Offset),
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list access review people: %w", err)
@@ -46,7 +49,7 @@ func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff time.Time, w p
 		p := at[role.UserID]
 		p.Roles = append(p.Roles, auth.AccessReviewRole{WorkspaceName: role.WorkspaceName, RoleName: role.RoleName, IsOwner: role.IsOwnerRole != 0})
 	}
-	tokens, err := r.q.ListAccessReviewTokens(ctx, sqlcgen.ListAccessReviewTokensParams{UserIds: ids, Now: nowAt})
+	tokens, err := r.q.ListAccessReviewTokens(ctx, sqlcgen.ListAccessReviewTokensParams{UserIds: ids, Now: nowAt, GrantAfter: grantAt})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list access review tokens: %w", err)
 	}
@@ -58,7 +61,44 @@ func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff time.Time, w p
 		p := at[t.UserID]
 		p.Tokens = append(p.Tokens, token)
 	}
+	if err := r.nameProjects(ctx, people); err != nil {
+		return nil, 0, err
+	}
 	return people, int(total), nil
+}
+
+// nameProjects fills each token's project keys from one read of every project the page's tokens hold.
+func (r *UsersRepo) nameProjects(ctx context.Context, people []auth.AccessReviewPerson) error {
+	projectIDs := map[string]bool{}
+	for _, p := range people {
+		for _, t := range p.Tokens {
+			for _, id := range t.ProjectIDs {
+				projectIDs[id] = true
+			}
+		}
+	}
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	rows, err := r.q.ListAccessReviewProjectKeys(ctx, slices.Collect(maps.Keys(projectIDs)))
+	if err != nil {
+		return fmt.Errorf("list access review projects: %w", err)
+	}
+	keys := make(map[string]string, len(rows))
+	for _, row := range rows {
+		keys[row.ID] = row.Prefix
+	}
+	for i := range people {
+		for j := range people[i].Tokens {
+			t := &people[i].Tokens[j]
+			for _, id := range t.ProjectIDs {
+				if key, ok := keys[id]; ok {
+					t.ProjectKeys = append(t.ProjectKeys, key)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func toAccessReviewPerson(row sqlcgen.ListAccessReviewPeopleRow) auth.AccessReviewPerson {
@@ -80,6 +120,7 @@ func toAccessReviewPerson(row sqlcgen.ListAccessReviewPeopleRow) auth.AccessRevi
 func toAccessReviewToken(row sqlcgen.ListAccessReviewTokensRow, cutoff time.Time) (auth.AccessReviewToken, error) {
 	t := auth.AccessReviewToken{
 		ID: row.ID, Name: row.Name, Kind: "personal", CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), LastUsedAt: unixPtrFromNull(row.LastUsedAt),
+		ProjectKeys: []string{},
 	}
 	if err := json.Unmarshal([]byte(row.ProjectIds), &t.ProjectIDs); err != nil {
 		return t, fmt.Errorf("decode projects of token %s: %w", row.ID, err)

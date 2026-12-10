@@ -16,7 +16,7 @@ import (
 // pageStore answers every page with two people of five, and keeps the cutoff it was asked for.
 type pageStore struct{ cutoff time.Time }
 
-func (p *pageStore) AccessReview(_ context.Context, _, cutoff time.Time, _ paging.Window) ([]AccessReviewPerson, int, error) {
+func (p *pageStore) AccessReview(_ context.Context, _, cutoff, _ time.Time, _ paging.Window) ([]AccessReviewPerson, int, error) {
 	p.cutoff = cutoff
 	return []AccessReviewPerson{{ID: "a"}, {ID: "b"}}, 5, nil
 }

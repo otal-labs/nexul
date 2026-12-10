@@ -32,7 +32,7 @@ export const AccessReviewFeed = () => {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span>Stale first: no sign-in, or a token unused, for {staleDays} days. Nothing is removed until you press it.</span>
+        <span>Stale first: no sign-in or token use, or a token unused, for {staleDays} days. Nothing is removed until you press it.</span>
         <ToggleGroup type="single" variant="segmented" size="xs" aria-label="Unused for" value={String(staleDays)} onValueChange={choose} className="ml-auto">
           {STALE_DAYS.map((days) => (
             <ToggleGroupItem key={days} value={String(days)}>

@@ -14,9 +14,10 @@ import (
 // DefaultStaleDays matches a monthly review: anything unused since the last one is flagged (ADR 0273).
 const DefaultStaleDays = 30
 
-// AccessReviewStore reads every account's grants and credentials in a fixed number of statements, stale first.
+// AccessReviewStore reads every account's grants and credentials in a fixed number of statements, stale first; an MCP
+// client's grant whose access token expired after grantAfter still holds a refresh token that mints, so it is live.
 type AccessReviewStore interface {
-	AccessReview(ctx context.Context, now, cutoff time.Time, w paging.Window) ([]AccessReviewPerson, int, error)
+	AccessReview(ctx context.Context, now, cutoff, grantAfter time.Time, w paging.Window) ([]AccessReviewPerson, int, error)
 }
 
 // AccessReviewPerson is one account as a reviewer sees it: what it holds and when it was last used, never a secret.
@@ -47,11 +48,13 @@ type AccessReviewToken struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Kind is personal, computer or oauth: a token made by hand, for a paired computer, or by an MCP client's sign-in.
-	Kind       string     `json:"kind"`
-	ProjectIDs []string   `json:"project_ids"`
-	CreatedAt  time.Time  `json:"created_at"`
-	LastUsedAt *time.Time `json:"last_used_at"`
-	Stale      bool       `json:"stale"`
+	Kind       string   `json:"kind"`
+	ProjectIDs []string `json:"project_ids"`
+	// ProjectKeys are the keys of ProjectIDs' projects that still exist, in the same order.
+	ProjectKeys []string   `json:"project_keys"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastUsedAt  *time.Time `json:"last_used_at"`
+	Stale       bool       `json:"stale"`
 }
 
 // AccessReview pages every account that is not removed, stale first, to a holder of accounts:read; removing
@@ -70,5 +73,5 @@ func (s *Service) AccessReview(ctx context.Context, actorID string, staleDays in
 		return nil, 0, errors.New("no access review store wired")
 	}
 	now := s.cfg.Now()
-	return s.cfg.AccessReview.AccessReview(ctx, now, now.AddDate(0, 0, -staleDays), w.Clamped())
+	return s.cfg.AccessReview.AccessReview(ctx, now, now.AddDate(0, 0, -staleDays), now.Add(oauthAccessTTL-oauthRefreshIdle), w.Clamped())
 }
