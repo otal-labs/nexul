@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -437,6 +438,37 @@ func (f *fakeRepo) GetConversationByAgentThread(_ context.Context, threadID stri
 		}
 	}
 	return nil, apperrs.ErrNotFound
+}
+
+func (f *fakeRepo) SetMessageResolved(_ context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.messages[id]
+	if !ok || m.Anchor == "" || m.DeletedAt != nil {
+		return apperrs.ErrNotFound
+	}
+	m.ResolvedAt, m.ResolvedBy, m.UpdatedAt = at, "", updatedAt
+	if at != nil {
+		m.ResolvedBy = by
+	}
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool) ([]*Message, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Message
+	for _, m := range f.messages {
+		root := f.messages[cmp.Or(m.ReplyTo, m.ID)]
+		if m.ConversationID != conversationID || m.DeletedAt != nil || root == nil || root.Anchor == "" || (openOnly && root.ResolvedAt != nil) {
+			continue
+		}
+		cp := *m
+		out = append(out, &cp)
+	}
+	slices.SortFunc(out, func(a, b *Message) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return out, nil
 }
 
 func (f *fakeRepo) SetMessageTicket(_ context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {

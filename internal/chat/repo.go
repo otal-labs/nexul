@@ -72,6 +72,10 @@ type Repo interface {
 	ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*Message, error)
 	// QuestionAsker is who the Agent question requestID was asked for, from its card; ErrNotFound for none.
 	QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error)
+	// SetMessageResolved resolves a live comment as by at, or reopens it when at is nil, enqueueing evts in the same transaction.
+	SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error
+	// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
+	ListDocComments(ctx context.Context, conversationID string, openOnly bool) ([]*Message, error)
 	// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
 	SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// UpdateMessage enqueues the given outbox events in the same transaction; the message must exist.

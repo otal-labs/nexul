@@ -49,7 +49,7 @@ func TestMCPTools_Surface(t *testing.T) {
 		assert.NotEmpty(t, tool.Title, tool.Name)
 		assert.NotEmpty(t, tool.Description, tool.Name)
 		if tool.Name == "message_post" {
-			assert.ElementsMatch(t, []string{"conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "file", "reaction", "queue", "computer_id", "schedule"}, keys(tool.InputSchema.Properties))
+			assert.ElementsMatch(t, []string{"conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "file", "reaction", "queue", "computer_id", "schedule", "anchor", "reply_to", "resolve"}, keys(tool.InputSchema.Properties))
 			assert.Empty(t, tool.InputSchema.Required, "a replace through file.note_id needs no body")
 		}
 	}
@@ -424,4 +424,36 @@ func TestMessagePost_ScheduledWithAComputer_IsRefused(t *testing.T) {
 	_, err = callTool(as("u-1"), t, s, "message_post", `{"conversation_id":"`+c.ID+`","body":"@Agent later","computer_id":"pc-2","schedule":{"send_at":"2030-01-01T00:00:00Z"}}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "computer")
+}
+
+func TestMCPTools_DocCommentsWorkedThroughOneByOne(t *testing.T) {
+	s := ticking(newTestServiceWithDocAccess(newFakeRepo(), newFakeDocAccess("owner:doc-1")))
+	ctx := as("owner")
+	posted, err := callTool(ctx, t, s, "message_post", `{"doc_id":"doc-1","workspace_id":"w-1","body":"fix this","anchor":"the sentence"}`)
+	require.NoError(t, err)
+	comment := posted.(messageResult)
+	_, err = callTool(ctx, t, s, "message_post", `{"doc_id":"doc-1","body":"on it","reply_to":"`+comment.ID+`"}`)
+	require.NoError(t, err)
+
+	open, err := callTool(ctx, t, s, "message_list", `{"doc_id":"doc-1","comments":"open"}`)
+	require.NoError(t, err)
+	items := open.(mcptool.Page[messageResult]).Items
+	require.Len(t, items, 2)
+	assert.Equal(t, "the sentence", items[0].Anchor)
+	assert.Equal(t, comment.ID, items[1].ReplyTo)
+
+	_, err = callTool(ctx, t, s, "message_post", `{"doc_id":"doc-1","resolve":{"message_id":"`+comment.ID+`"}}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "resolve takes no target")
+	_, err = callTool(ctx, t, s, "message_list", `{"doc_id":"doc-1","comments":"some"}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	resolved, err := callTool(ctx, t, s, "message_post", `{"resolve":{"message_id":"`+comment.ID+`"}}`)
+	require.NoError(t, err)
+	assert.NotNil(t, resolved.(messageResult).ResolvedAt)
+
+	open, err = callTool(ctx, t, s, "message_list", `{"doc_id":"doc-1","comments":"open"}`)
+	require.NoError(t, err)
+	assert.Empty(t, open.(mcptool.Page[messageResult]).Items)
+	all, err := callTool(ctx, t, s, "message_list", `{"doc_id":"doc-1","comments":"all"}`)
+	require.NoError(t, err)
+	assert.Len(t, all.(mcptool.Page[messageResult]).Items, 2, "a resolved comment stays in history")
 }

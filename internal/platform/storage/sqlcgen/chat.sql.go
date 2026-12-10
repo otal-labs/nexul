@@ -85,7 +85,7 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 }
 
 const createMessage = `-- name: CreateMessage :exec
-INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, reply_to, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
 `
 
 type CreateMessageParams struct {
@@ -101,6 +101,8 @@ type CreateMessageParams struct {
 	Handoffs        sql.NullString
 	Embeds          sql.NullString
 	Via             string
+	Anchor          sql.NullString
+	ReplyTo         sql.NullString
 	CreatedAt       int64
 	UpdatedAt       int64
 }
@@ -119,6 +121,8 @@ func (q *Queries) CreateMessage(ctx context.Context, arg CreateMessageParams) er
 		arg.Handoffs,
 		arg.Embeds,
 		arg.Via,
+		arg.Anchor,
+		arg.ReplyTo,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -374,7 +378,7 @@ func (q *Queries) GetInterviewThread(ctx context.Context, projectID sql.NullStri
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id FROM messages WHERE id = ?
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by FROM messages WHERE id = ?
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id string) (Message, error) {
@@ -398,6 +402,10 @@ func (q *Queries) GetMessage(ctx context.Context, id string) (Message, error) {
 		&i.AuthorAvatarUrl,
 		&i.Embeds,
 		&i.TicketID,
+		&i.Anchor,
+		&i.ReplyTo,
+		&i.ResolvedAt,
+		&i.ResolvedBy,
 	)
 	return i, err
 }
@@ -587,8 +595,68 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 	return items, nil
 }
 
+const listDocComments = `-- name: ListDocComments :many
+SELECT m.id, m.conversation_id, m.author_id, m.body, m.mentions, m.attachment_id, m.edited_at, m.deleted_at, m.created_at, m.updated_at, m.author_kind, m.handoffs, m.via, m.author_name, m.author_avatar_url, m.embeds, m.ticket_id, m.anchor, m.reply_to, m.resolved_at, m.resolved_by FROM messages m
+LEFT JOIN messages root ON root.id = m.reply_to
+WHERE m.conversation_id = ?1 AND m.deleted_at IS NULL AND (m.anchor IS NOT NULL OR m.reply_to IS NOT NULL)
+  AND (NOT ?2 OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (root.anchor IS NOT NULL AND root.resolved_at IS NULL AND root.deleted_at IS NULL))
+ORDER BY m.created_at, m.id LIMIT ?3
+`
+
+type ListDocCommentsParams struct {
+	ConversationID string
+	OpenOnly       interface{}
+	MaxRows        int64
+}
+
+// A doc's comments and their replies, oldest first; open_only keeps the unresolved comments and the replies under them.
+func (q *Queries) ListDocComments(ctx context.Context, arg ListDocCommentsParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, listDocComments, arg.ConversationID, arg.OpenOnly, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Mentions,
+			&i.AttachmentID,
+			&i.EditedAt,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AuthorKind,
+			&i.Handoffs,
+			&i.Via,
+			&i.AuthorName,
+			&i.AuthorAvatarUrl,
+			&i.Embeds,
+			&i.TicketID,
+			&i.Anchor,
+			&i.ReplyTo,
+			&i.ResolvedAt,
+			&i.ResolvedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveMessagesNewestFirst = `-- name: ListLiveMessagesNewestFirst :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
 `
 
 type ListLiveMessagesNewestFirstParams struct {
@@ -624,6 +692,10 @@ func (q *Queries) ListLiveMessagesNewestFirst(ctx context.Context, arg ListLiveM
 			&i.AuthorAvatarUrl,
 			&i.Embeds,
 			&i.TicketID,
+			&i.Anchor,
+			&i.ReplyTo,
+			&i.ResolvedAt,
+			&i.ResolvedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -682,7 +754,7 @@ func (q *Queries) ListMessageReactions(ctx context.Context, ids []string) ([]Lis
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 type ListMessagesParams struct {
@@ -717,6 +789,10 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.AuthorAvatarUrl,
 			&i.Embeds,
 			&i.TicketID,
+			&i.Anchor,
+			&i.ReplyTo,
+			&i.ResolvedAt,
+			&i.ResolvedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -732,7 +808,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 }
 
 const listMessagesSince = `-- name: ListMessagesSince :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at
 `
 
 type ListMessagesSinceParams struct {
@@ -767,6 +843,10 @@ func (q *Queries) ListMessagesSince(ctx context.Context, arg ListMessagesSincePa
 			&i.AuthorAvatarUrl,
 			&i.Embeds,
 			&i.TicketID,
+			&i.Anchor,
+			&i.ReplyTo,
+			&i.ResolvedAt,
+			&i.ResolvedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -825,7 +905,7 @@ func (q *Queries) ListNoteFiles(ctx context.Context, ids []string) ([]ListNoteFi
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id FROM messages WHERE conversation_id = ? AND author_kind = 'agent' AND attachment_id IS NOT NULL AND deleted_at IS NULL
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by FROM messages WHERE conversation_id = ? AND author_kind = 'agent' AND attachment_id IS NOT NULL AND deleted_at IS NULL
 ORDER BY created_at DESC, id DESC
 `
 
@@ -856,6 +936,10 @@ func (q *Queries) ListNotes(ctx context.Context, conversationID string) ([]Messa
 			&i.AuthorAvatarUrl,
 			&i.Embeds,
 			&i.TicketID,
+			&i.Anchor,
+			&i.ReplyTo,
+			&i.ResolvedAt,
+			&i.ResolvedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -1064,6 +1148,30 @@ type SetConversationPrivateParams struct {
 
 func (q *Queries) SetConversationPrivate(ctx context.Context, arg SetConversationPrivateParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setConversationPrivate, arg.Private, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setMessageResolved = `-- name: SetMessageResolved :execrows
+UPDATE messages SET resolved_at = ?, resolved_by = ?, updated_at = ? WHERE id = ? AND anchor IS NOT NULL AND deleted_at IS NULL
+`
+
+type SetMessageResolvedParams struct {
+	ResolvedAt sql.NullInt64
+	ResolvedBy sql.NullString
+	UpdatedAt  int64
+	ID         string
+}
+
+func (q *Queries) SetMessageResolved(ctx context.Context, arg SetMessageResolvedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMessageResolved,
+		arg.ResolvedAt,
+		arg.ResolvedBy,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

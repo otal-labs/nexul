@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 type conversationListIn struct {
@@ -34,6 +35,7 @@ var ticketKey = regexp.MustCompile(`(?i)^[a-z][a-z0-9]{1,4}-\d+$`)
 type messageListIn struct {
 	messageTarget
 	Scheduled bool `json:"scheduled,omitempty" jsonschema:"true lists your own messages scheduled to post there instead, soonest first."`
+	Comments  string `json:"comments,omitempty" jsonschema:"open lists a doc thread's unresolved comments and replies instead, oldest first; all adds resolved ones."`
 	mcptool.PageArgs
 }
 
@@ -46,6 +48,14 @@ type messagePostIn struct {
 	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn the post starts wait behind the one under way instead of steering into it."`
 	ComputerID  string      `json:"computer_id,omitempty" jsonschema:"Runs that turn on this computer, from computer_list."`
 	Schedule    *scheduleIn `json:"schedule,omitempty" jsonschema:"Posts the body later instead, once or on a repeat; with id changes one of yours."`
+	Anchor      string      `json:"anchor,omitempty" jsonschema:"Comments on this quoted doc text."`
+	ReplyTo     string      `json:"reply_to,omitempty" jsonschema:"Replies to this doc comment."`
+	Resolve     *resolveIn  `json:"resolve,omitempty" jsonschema:"Resolves a doc comment instead of posting."`
+}
+
+type resolveIn struct {
+	MessageID string `json:"message_id" jsonschema:"The comment's id."`
+	Reopen    bool   `json:"reopen,omitempty" jsonschema:"true reopens it."`
 }
 
 type reactionIn struct {
@@ -108,6 +118,10 @@ type messageResult struct {
 	// Handoffs leave out each hand-off's steps, which would crowd an agent's context.
 	Handoffs []handoffSummary `json:"handoffs,omitempty"`
 	Via      string           `json:"via,omitempty"`
+	// Anchor, ReplyTo and ResolvedAt mark a doc comment, a reply to one, and a resolved one.
+	Anchor     string     `json:"anchor,omitempty"`
+	ReplyTo    string     `json:"reply_to,omitempty"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 }
 
 // maxSummaryReply keeps the 20 hand-off summaries of one reply under 10,000 tokens.
@@ -248,6 +262,9 @@ func messageListTool(s *Service) mcptool.Tool {
 			if in.Scheduled {
 				return listScheduled(ctx, s, in, id, caller)
 			}
+			if in.Comments != "" {
+				return listComments(ctx, s, in.Comments, id, caller)
+			}
 			ms, total, err := s.PageMessages(ctx, id, caller, in.Window())
 			if err != nil {
 				return nil, err
@@ -273,6 +290,7 @@ func messagePostTool(s *Service) mcptool.Tool {
 			"With file, the post is a note on a ticket's thread: it shows as the Agent on your behalf, starts no turn, and carries the file; message_list returns it. "+
 			"With file.note_id it replaces that note's file instead, even while people are editing it live; their unsaved typing is dropped. "+
 			"With reaction it adds or removes your emoji reaction on a message instead of posting. "+
+			"Resolve each open doc comment from message_list comments once done. "+
 			"With schedule it posts later as you, if you may still post there; only you see it until then. "+
 			"Returns the posted, replaced, or reacted-to message and its conversation_id.",
 		mcptool.Hints{},
@@ -290,9 +308,19 @@ func messagePostTool(s *Service) mcptool.Tool {
 			if in.Reaction != nil {
 				return react(ctx, s, in, caller)
 			}
+			if in.Resolve != nil {
+				return resolve(ctx, s, in, caller)
+			}
 			id, err := threadFor(ctx, s, in.messageTarget, in.WorkspaceID, caller)
 			if err != nil {
 				return nil, err
+			}
+			if in.Anchor != "" || in.ReplyTo != "" {
+				m, err := s.PostComment(ctx, Comment{ConversationID: id, AuthorID: caller, Body: in.Body, Anchor: in.Anchor, ReplyTo: in.ReplyTo})
+				if err != nil {
+					return nil, err
+				}
+				return toMessageResult(m, nil), nil
 			}
 			if in.File == nil {
 				m, err := s.PostMessageFor(ctx, id, caller, in.Body, AgentTurn{Queue: in.Queue, ComputerID: in.ComputerID})
@@ -331,6 +359,34 @@ func react(ctx context.Context, s *Service, in messagePostIn, caller string) (an
 		return nil, err
 	}
 	return toMessageResult(m, nil), nil
+}
+
+// resolve is message_post with resolve: the comment is resolved or reopened, and nothing is posted.
+func resolve(ctx context.Context, s *Service, in messagePostIn, caller string) (any, error) {
+	if in.Body != "" || in.File != nil || in.messageTarget != (messageTarget{}) {
+		return nil, fmt.Errorf("%w: with resolve, pass only resolve; the comment already has its thread", apperrs.ErrInvalid)
+	}
+	m, err := s.ResolveComment(ctx, in.Resolve.MessageID, caller, !in.Resolve.Reopen)
+	if err != nil {
+		return nil, err
+	}
+	return toMessageResult(m, nil), nil
+}
+
+// listComments is message_list with comments: a doc thread's comments with their anchors, oldest first.
+func listComments(ctx context.Context, s *Service, which, id, caller string) (any, error) {
+	if which != "open" && which != "all" {
+		return nil, fmt.Errorf("%w: comments is open or all", apperrs.ErrInvalid)
+	}
+	ms, err := s.ListDocComments(ctx, id, caller, which == "open")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]messageResult, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, toMessageResult(m, nil))
+	}
+	return mcptool.PageOf(out, len(out), paging.Window{}), nil
 }
 
 // target returns the thread kind and id named, an empty kind for a conversation id, or ErrInvalid unless exactly one is set.
@@ -407,6 +463,7 @@ func toMessageResult(m *Message, file *NoteFile) messageResult {
 	out := messageResult{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
 		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
+		Anchor: m.Anchor, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt,
 	}
 	// Mail and imported text reach an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
 	out.Body = fence.MessageText(string(m.AuthorKind), m.Via, m.Body)

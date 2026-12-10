@@ -730,3 +730,46 @@ func TestChatRepo_QuestionAsker_ReadsWhomTheCardWasPostedFor(t *testing.T) {
 		assert.ErrorIs(t, err, apperrs.ErrNotFound, id)
 	}
 }
+
+func TestChatRepo_DocComments_OpenListKeepsUnresolvedCommentsAndTheirReplies(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Docs.Create(t.Context(), newTestDoc("doc-1")))
+	require.NoError(t, s.Chat.CreateConversation(t.Context(), newTestDocThreadConversation("conv-1", "doc-1", "u-1"), []string{"u-1"}))
+	for i, m := range []*chat.Message{
+		{ID: "plain", Body: "hello"},
+		{ID: "open", Body: "fix this", Anchor: "the sentence"},
+		{ID: "open-reply", Body: "on it", ReplyTo: "open"},
+		{ID: "done", Body: "and this", Anchor: "another"},
+		{ID: "done-reply", Body: "fixed", ReplyTo: "done"},
+	} {
+		m.ConversationID, m.AuthorID = "conv-1", "u-1"
+		m.CreatedAt, m.UpdatedAt = chatFixedNow.Add(time.Duration(i)*time.Second), chatFixedNow
+		require.NoError(t, s.Chat.CreateMessage(t.Context(), m))
+	}
+	at := chatFixedNow.Add(time.Minute)
+	require.NoError(t, s.Chat.SetMessageResolved(t.Context(), "done", "u-1", &at, at))
+	require.ErrorIs(t, s.Chat.SetMessageResolved(t.Context(), "plain", "u-1", &at, at), apperrs.ErrNotFound, "a plain message is no comment to resolve")
+
+	ids := func(open bool) []string {
+		ms, err := s.Chat.ListDocComments(t.Context(), "conv-1", open)
+		require.NoError(t, err)
+		out := []string{}
+		for _, m := range ms {
+			out = append(out, m.ID)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"open", "open-reply"}, ids(true))
+	assert.Equal(t, []string{"open", "open-reply", "done", "done-reply"}, ids(false))
+
+	done, err := s.Chat.GetMessage(t.Context(), "done")
+	require.NoError(t, err)
+	require.NotNil(t, done.ResolvedAt)
+	assert.Equal(t, "u-1", done.ResolvedBy)
+	assert.Equal(t, "another", done.Anchor)
+
+	require.NoError(t, s.Chat.SetMessageResolved(t.Context(), "done", "u-1", nil, at))
+	assert.Equal(t, []string{"open", "open-reply", "done", "done-reply"}, ids(true), "a reopened comment is open again with its replies")
+}

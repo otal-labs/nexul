@@ -135,6 +135,12 @@ type Message struct {
 	Embeds json.RawMessage `json:"embeds,omitempty"`
 	// TicketID is the ticket made from the message (ADR 0262), cleared when that ticket is deleted.
 	TicketID string `json:"ticket_id,omitempty"`
+	// Anchor is the doc text a doc comment is about, found again by its words as the doc changes (ADR 0286).
+	Anchor string `json:"anchor,omitempty"`
+	// ReplyTo is the doc comment a reply answers.
+	ReplyTo    string     `json:"reply_to,omitempty"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	ResolvedBy string     `json:"resolved_by,omitempty"`
 }
 
 // Handoff is work an Agent reply handed to another agent, as the reply stores it and the live stream pushes it.

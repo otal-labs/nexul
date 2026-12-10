@@ -103,7 +103,7 @@ type MessageCreatedEvent struct {
 
 // MessageUpdatedEvent is the payload for chat.message.updated: Message reflects the post-edit state.
 type MessageUpdatedEvent struct {
-	Message     Message `json:"message" jsonschema:"The message after the change: an edited body, a note whose markdown file changed, or a ticket made from it in ticket_id; the last two move its updated_at and leave its body as it was."`
+	Message     Message `json:"message" jsonschema:"The message after the change: an edited body, a note whose markdown file changed, a ticket made from it in ticket_id, or a doc comment resolved or reopened; the last three move its updated_at and leave its body as it was."`
 	MembersOnly bool    `json:"members_only,omitempty" jsonschema:"Set on a DM or private channel's message, which is never delivered to integrations or automations."`
 }
 

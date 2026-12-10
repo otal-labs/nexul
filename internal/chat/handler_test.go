@@ -84,3 +84,30 @@ func TestHandler_ScheduledMessages_ScheduleChangeSendNowAndCancel(t *testing.T) 
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `[]`, rec.Body.String())
 }
+
+func TestHandler_DocComments_PostResolveAndList(t *testing.T) {
+	s := newTestServiceWithDocAccess(newFakeRepo(), newFakeDocAccess("owner:doc-1"))
+	thread, err := s.GetOrCreateDocThread(t.Context(), "w-1", "doc-1", "owner")
+	require.NoError(t, err)
+	h := NewHandler(s, fakeProjectTickets{}).Routes()
+	call := func(user, method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(identity.WithUserID(t.Context(), user), method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	assert.Equal(t, http.StatusForbidden, call("stranger", http.MethodPost, "/api/chat/conversations/"+thread.ID+"/messages", `{"body":"x","anchor":"a"}`).Code)
+	rec := call("owner", http.MethodPost, "/api/chat/conversations/"+thread.ID+"/messages", `{"body":"fix this","anchor":"the sentence"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var comment Message
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &comment))
+	assert.Equal(t, "the sentence", comment.Anchor)
+
+	rec = call("owner", http.MethodPut, "/api/chat/messages/"+comment.ID+"/resolved", `{"resolved":true}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"resolved_by":"owner"`)
+	assert.JSONEq(t, "[]", call("owner", http.MethodGet, "/api/chat/conversations/"+thread.ID+"/comments?open=true", "").Body.String())
+	assert.Contains(t, call("owner", http.MethodGet, "/api/chat/conversations/"+thread.ID+"/comments", "").Body.String(), comment.ID)
+}

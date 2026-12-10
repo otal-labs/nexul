@@ -1294,6 +1294,10 @@ type Message struct {
 	AuthorAvatarUrl sql.NullString
 	Embeds          sql.NullString
 	TicketID        sql.NullString
+	Anchor          sql.NullString
+	ReplyTo         sql.NullString
+	ResolvedAt      sql.NullInt64
+	ResolvedBy      sql.NullString
 }
 
 type MessageReaction struct {

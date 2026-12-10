@@ -69,6 +69,13 @@ type postMessageRequest struct {
 	Queue bool `json:"queue,omitempty"`
 	// ComputerID runs that turn on one of the poster's computers instead of where the conversation's runs land.
 	ComputerID string `json:"computer_id,omitempty"`
+	// Anchor makes the post a doc comment on that quoted text, ReplyTo a reply to one (ADR 0286).
+	Anchor  string `json:"anchor,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+}
+
+type resolveRequest struct {
+	Resolved bool `json:"resolved"`
 }
 
 type reactRequest struct {
@@ -114,6 +121,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/chat/messages/{id}", h.deleteMessage)
 	mux.HandleFunc("PUT /api/chat/messages/{id}/note", h.replaceNote)
 	mux.HandleFunc("PUT /api/chat/messages/{id}/reactions", h.react)
+	mux.HandleFunc("PUT /api/chat/messages/{id}/resolved", h.resolve)
+	mux.HandleFunc("GET /api/chat/conversations/{id}/comments", h.listComments)
 	mux.HandleFunc("GET /api/chat/conversations/{id}/scheduled-messages", h.listScheduled)
 	mux.HandleFunc("POST /api/chat/conversations/{id}/scheduled-messages", h.schedule)
 	mux.HandleFunc("PATCH /api/chat/scheduled-messages/{id}", h.updateScheduled)
@@ -332,6 +341,9 @@ func (h *Handler) postMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) post(ctx context.Context, conversationID string, req postMessageRequest) (*Message, error) {
+	if req.Anchor != "" || req.ReplyTo != "" {
+		return h.svc.PostComment(ctx, Comment{ConversationID: conversationID, AuthorID: identity.UserID(ctx), Body: req.Body, Anchor: req.Anchor, ReplyTo: req.ReplyTo})
+	}
 	if req.File == nil {
 		return h.svc.PostMessageFor(ctx, conversationID, identity.UserID(ctx), req.Body, AgentTurn{Queue: req.Queue, ComputerID: req.ComputerID})
 	}
@@ -365,6 +377,29 @@ func (h *Handler) react(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
+	var req resolveRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	m, err := h.svc.ResolveComment(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Resolved)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) listComments(w http.ResponseWriter, r *http.Request) {
+	ms, err := h.svc.ListDocComments(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), r.URL.Query().Get("open") == "true")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, ms)
 }
 
 func (h *Handler) replaceNote(w http.ResponseWriter, r *http.Request) {
