@@ -4,6 +4,7 @@ import { ScrollText, Trash2 } from "lucide-react";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { AuditChainRow } from "@/components/settings/AuditChainRow";
 import { ConfirmDestroyButton } from "@/components/settings/ConfirmDestroyButton";
 import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -89,6 +90,7 @@ const AuditLogBody = ({ settings }: { settings: AuditSettings }) => {
           {secret && <AuditNewSecretRow secret={secret} />}
           <AuditSendRow control={form.control} disabled={disabled} />
           {settings.stream_url !== "" && <AuditDeliveriesRow settings={settings} />}
+          <AuditChainRow />
         </SettingsRows>
       </form>
     </SettingsCard>

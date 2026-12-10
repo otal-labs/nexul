@@ -17,7 +17,9 @@ import (
 
 type auditReader struct{}
 
-func (auditReader) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) { return true, nil }
+func (auditReader) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) {
+	return true, nil
+}
 
 func verifyChain(t *testing.T, s *Store) integrations.ChainReport {
 	t.Helper()

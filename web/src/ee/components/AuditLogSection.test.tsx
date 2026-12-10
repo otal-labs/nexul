@@ -58,6 +58,21 @@ beforeEach(() => {
 });
 
 describe("AuditLogSection", () => {
+  it("Check chain follows next to the head and names the row where a later page breaks", async () => {
+    mocks.get.mockImplementation((url: string, config?: { params?: { after?: number } }) => {
+      if (url === "/api/instance/audit") return Promise.resolve({ data: settings() });
+      if (!config?.params?.after) return Promise.resolve({ data: { intact: true, checked: 1000, next: 1000, unchained: 3, head: { seq: 1000, hash: "aa", created_at: "2026-12-10T00:00:00Z" } } });
+      return Promise.resolve({ data: { intact: false, checked: 4, break: { seq: 1005, id: "a-1005", reason: "changed" }, head: { seq: 1004, hash: "bb", created_at: "2026-12-10T00:00:00Z" } } });
+    });
+    renderSection();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Check chain" }));
+
+    expect(await screen.findByText("Broken at #1005")).toBeInTheDocument();
+    expect(screen.getByText(/row a-1005: it, or the row before it, was changed/)).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith("/api/audit/verify", { params: { after: 1000 } });
+  });
+
   it("with the key locked, says the saved days still hold, keeps the form read-only and offers only Remove", async () => {
     serve(streaming({ unlocked: false, streaming: false }));
     renderSection();

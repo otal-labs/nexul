@@ -26,7 +26,9 @@ import (
 
 type gate bool
 
-func (g gate) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) { return bool(g), nil }
+func (g gate) HoldsAnywhere(context.Context, string, permissions.Action) (bool, error) {
+	return bool(g), nil
+}
 
 func chainedStore(t *testing.T, rows int) (*integrations.Service, *sql.DB) {
 	t.Helper()

@@ -304,7 +304,9 @@ func (f *fakeAuditStore) List(ctx context.Context, limit int) ([]AuditEntry, err
 
 func (f *fakeAuditStore) AuditChainCheckpoint(context.Context) (*ChainLink, error) { return nil, nil }
 
-func (f *fakeAuditStore) AuditChainPage(context.Context, int64, int) ([]ChainRow, error) { return nil, nil }
+func (f *fakeAuditStore) AuditChainPage(context.Context, int64, int) ([]ChainRow, error) {
+	return nil, nil
+}
 
 func (f *fakeAuditStore) CountUnchainedAudit(context.Context) (int64, error) { return 0, nil }
 
