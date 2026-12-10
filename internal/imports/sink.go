@@ -91,7 +91,7 @@ func (k *sink) create(ctx context.Context, t Ticket) (Item, error) {
 	nt := NewTicket{
 		ID: k.id(KindTicket, t.SourceID), ProjectID: k.imp.ProjectID, Title: ticketTitle(t), Body: k.bodyOf(t),
 		Status: col.ID, Developer: memberFor(k.members, t.Assignee), Source: k.imp.Source, Labels: t.Labels,
-		CategoryID: categoryID, DueOn: t.DueOn, Priority: t.Priority,
+		CategoryID: categoryID, DueOn: t.DueOn, Priority: t.Priority, Type: t.Type,
 	}
 	err = k.s.desk.FileTicket(ctx, nt)
 	if err != nil && !errors.Is(err, apperrs.ErrConflict) {

@@ -11,10 +11,14 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // maxRateWaits is how many 429s in a row one request waits out before the import pauses and retries later.
 const maxRateWaits = 5
+
+// maxRateSleep is the longest Retry-After one request sleeps through in place.
+const maxRateSleep = time.Minute
 
 // errRefused is a request the source refused as malformed, such as a paging token it no longer honours.
 var errRefused = errors.New("refused the request")
@@ -58,6 +62,9 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 			return err
 		}
 		resp, err := c.do(ctx, u)
+		if errors.Is(err, netguard.ErrRefused) {
+			return fmt.Errorf("%w: %s at %s is not a public address", apperrs.ErrInvalid, c.title, c.api.base)
+		}
 		if err != nil {
 			return fmt.Errorf("%w: read %s: %w", apperrs.ErrRetryable, c.title, err)
 		}
@@ -70,7 +77,12 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 			if waits >= maxRateWaits {
 				return fmt.Errorf("%w: %s kept refusing for its rate limit", apperrs.ErrRetryable, c.title)
 			}
-			if err := c.api.sleep(ctx, retryAfterOf(resp.Header.Get("Retry-After"))); err != nil {
+			wait := retryAfterOf(resp.Header.Get("Retry-After"))
+			// A long quota pauses this import instead of holding the one runner every workspace shares.
+			if wait > maxRateSleep {
+				return &apperrs.RetryAfterError{Wait: wait, Err: fmt.Errorf("%s rate limit, resets in %s", c.title, wait)}
+			}
+			if err := c.api.sleep(ctx, wait); err != nil {
 				return err
 			}
 			continue

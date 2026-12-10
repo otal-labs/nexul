@@ -1,0 +1,49 @@
+package imports
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestADFMarkdown(t *testing.T) {
+	tests := []struct {
+		name, doc, want string
+	}{
+		{"none", `null`, ""},
+		{"not a document", `"plain"`, ""},
+		{"heading and marked text", `{"type":"doc","content":[
+			{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Plan"}]},
+			{"type":"paragraph","content":[{"type":"text","text":"bold","marks":[{"type":"strong"}]},{"type":"text","text":" and "},
+				{"type":"text","text":"a` + "`" + `b","marks":[{"type":"code"}]},{"type":"hardBreak"},{"type":"text","text":"gone","marks":[{"type":"strike"}]}]}]}`,
+			"## Plan\n\n**bold** and ``a`b``\n~~gone~~"},
+		{"a web link kept, a script link left as text", `{"type":"doc","content":[{"type":"paragraph","content":[
+			{"type":"text","text":"docs","marks":[{"type":"link","attrs":{"href":"https://example.com/a (b)"}}]},{"type":"text","text":" "},
+			{"type":"text","text":"click","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}`,
+			"[docs](https://example.com/a%20%28b%29) click"},
+		{"a mention is a name that notifies nobody", `{"type":"doc","content":[{"type":"paragraph","content":[
+			{"type":"text","text":"ask "},{"type":"mention","attrs":{"id":"5b10","text":"@Alice Doe"}},{"type":"emoji","attrs":{"shortName":":smile:","text":"😄"}}]}]}`,
+			"ask Alice Doe😄"},
+		{"nested lists", `{"type":"doc","content":[{"type":"orderedList","attrs":{"order":3},"content":[
+			{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"one"}]},
+				{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"inner"}]}]}]}]},
+			{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}]}]}`,
+			"3. one\n   - inner\n4. two"},
+		{"code, quote and rule", `{"type":"doc","content":[
+			{"type":"codeBlock","attrs":{"language":"go"},"content":[{"type":"text","text":"x := 1\n` + "```" + `"}]},
+			{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]},
+			{"type":"rule"}]}`,
+			"````go\nx := 1\n```\n````\n\n> a\n> \n> b\n\n---"},
+		{"unknown nodes keep their text and drop media", `{"type":"doc","content":[
+			{"type":"panel","attrs":{"panelType":"info"},"content":[{"type":"paragraph","content":[{"type":"text","text":"note"},{"type":"status","attrs":{"text":"DONE"}}]}]},
+			{"type":"mediaSingle","content":[{"type":"media","attrs":{"id":"m1","type":"file"}}]},
+			{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"cell"}]}]}]}]},
+			{"type":"blockCard","attrs":{"url":"https://example.com/card"}}]}`,
+			"noteDONE\n\ncell\n\nhttps://example.com/card"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, adfMarkdown([]byte(tt.doc)))
+		})
+	}
+}

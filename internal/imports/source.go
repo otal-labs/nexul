@@ -136,6 +136,8 @@ type Ticket struct {
 	DueOn string
 	// Priority is urgent, high, normal or low, empty when the source has none.
 	Priority string
+	// Type is the source's name for what the record is, such as Story: the project's ticket type of that name, if any.
+	Type string
 	// BlockedBy and Blocks are the source ids of records it waits on and that wait on it; a link is made once both
 	// ends are in, whichever comes second.
 	BlockedBy []string

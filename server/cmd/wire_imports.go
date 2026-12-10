@@ -30,6 +30,7 @@ func importSources(git gitprovider.GitProvider, workspaceSvc *workspace.Service,
 		imports.SourceLinear: imports.NewLinearSource(imports.LinearAPI, nil),
 		imports.SourceTrello: imports.NewTrelloSource(imports.TrelloAPI, nil),
 		imports.SourceAsana:  imports.NewAsanaSource(imports.AsanaAPI, nil),
+		imports.SourceJira:   imports.NewJiraSource("", nil),
 	}
 }
 
@@ -66,8 +67,8 @@ type importDesk struct {
 	projects    *storage.ProjectsRepo
 }
 
-// FileTicket files the ticket with the project's first type that is not a bug, since a bug needs the ticket it was
-// found in; a project whose only type is bug marks the origin unknown.
+// FileTicket files the ticket with the project's type of the record's type name, else its first type that is not a
+// bug, since a bug needs the ticket it was found in; a bug filed by an import marks its origin unknown.
 func (d importDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
 	types, err := d.types.ListByProject(ctx, t.ProjectID)
 	if err != nil {
@@ -78,9 +79,14 @@ func (d importDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
 		Import: &tickets.ImportedTicket{ID: t.ID, Source: t.Source, Labels: t.Labels, DueOn: t.DueOn},
 	}
 	for _, ty := range types {
-		if !tickets.IsBugType(ty.Name) {
-			opt.TypeID = ty.ID
+		if t.Type != "" && strings.EqualFold(strings.TrimSpace(ty.Name), strings.TrimSpace(t.Type)) {
+			opt.TypeID, opt.OriginUnknown = ty.ID, tickets.IsBugType(ty.Name)
 			break
+		}
+	}
+	for _, ty := range types {
+		if opt.TypeID == "" && !tickets.IsBugType(ty.Name) {
+			opt.TypeID = ty.ID
 		}
 	}
 	if opt.TypeID == "" && len(types) > 0 {

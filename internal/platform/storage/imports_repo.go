@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -295,5 +296,6 @@ func (r *ImportsRepo) toImport(row sqlcgen.Import) (*imports.Import, error) {
 		return nil, fmt.Errorf("unseal import %s credential: %w", row.ID, apperrs.Fatal(err))
 	}
 	imp.Credential = string(plain)
+	redact.Learn(imp.Credential)
 	return imp, nil
 }
