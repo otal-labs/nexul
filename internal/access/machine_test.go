@@ -255,6 +255,22 @@ func TestMachineRules_NoRuleMeansNotFound(t *testing.T) {
 	assert.Equal(t, permissions.SetOf(permissions.MachineActions...), held)
 }
 
+// TestMachineRules_AProjectScopedTokenSeesNoMachine: a token held to a project reaches no machine (ADR 0249), not even
+// the instance Owner's or one whose person a rule lets see it.
+func TestMachineRules_AProjectScopedTokenSeesNoMachine(t *testing.T) {
+	s, repo := newMachineService(permissions.SetOf(permissions.MachinesDeploy))
+	machineRule(t, repo, TargetPerson, "bob", acts(permissions.MachinesSee), nil)
+	for _, who := range []string{"alice", "bob"} {
+		ctx := identity.WithActor(t.Context(), identity.Actor{ID: who, Projects: []string{"p-1"}})
+		seen, all, err := s.CallerMachines(ctx)
+		require.NoError(t, err, who)
+		assert.False(t, all, who)
+		assert.Empty(t, seen, who)
+		_, err = s.MachinePermissions(ctx, who, "m1")
+		require.ErrorIs(t, err, apperrs.ErrNotFound, who)
+	}
+}
+
 func TestMachineRules_OnlyTheInstanceOwnerAndManageHoldersWrite(t *testing.T) {
 	see, deploy, del := permissions.MachinesSee, permissions.MachinesDeploy, permissions.MachinesDelete
 	seeing := func(t *testing.T, repo *fakeRepo) {
