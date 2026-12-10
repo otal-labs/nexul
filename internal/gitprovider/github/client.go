@@ -625,6 +625,7 @@ func toPR(p *githubapi.PullRequest) *gitprovider.PR {
 		HeadSHA:    p.GetHead().GetSHA(),
 		BaseBranch: p.GetBase().GetRef(),
 		Author:     p.GetUser().GetLogin(),
+		Fork:       gitprovider.FromFork(p),
 	}
 }
 

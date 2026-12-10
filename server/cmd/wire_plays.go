@@ -367,13 +367,40 @@ func (a playsLinkReader) TicketLinks(ctx context.Context, id string) (plays.Tick
 }
 
 func (a playsLinkReader) PullRequestHeads(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
-	heads, err := a.tickets.PRHeads(ctx, id)
+	return playsHeads(a.tickets.PRHeads(ctx, id))
+}
+
+func (a playsLinkReader) HealHeads(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
+	return playsHeads(a.tickets.HealHeads(ctx, id))
+}
+
+func playsHeads(heads []tickets.PRHead, err error) ([]plays.PullRequestHead, error) {
 	if err != nil {
 		return nil, err
 	}
 	out := make([]plays.PullRequestHead, 0, len(heads))
 	for _, h := range heads {
-		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head})
+		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head, Fork: h.Fork, OutsideProject: h.OutsideProject})
+	}
+	return out, nil
+}
+
+// FailingTests reads the ticket's evidence in the brief form an agent gets, keeping the reports on its current heads that failed.
+func (a playsLinkReader) FailingTests(ctx context.Context, id string) ([]plays.FailingSuite, error) {
+	e, err := a.tickets.Evidence(ctx, id)
+	if err != nil || e == nil {
+		return nil, err
+	}
+	out := []plays.FailingSuite{}
+	for _, r := range e.BriefReports().Reports {
+		if r.Stale || r.Failed == 0 {
+			continue
+		}
+		s := plays.FailingSuite{Repository: r.Repository, Commit: r.Commit, Suite: r.Suite, RunURL: r.RunURL, Failed: max(r.Failed, len(r.FailedTests)+r.MoreFailed)}
+		for _, t := range r.FailedTests {
+			s.Tests = append(s.Tests, plays.FailedTest{Name: t.Name, Message: t.Message})
+		}
+		out = append(out, s)
 	}
 	return out, nil
 }

@@ -92,6 +92,7 @@ Every workspace starts with these. They are ordinary plays: rename, edit, or del
 | **Fix PR with AI** | a ticket whose pull request's checks fail or whose reviewer asks for changes | Fixes the pull request on its own branch and pushes to it, never opening a second one. See [Fix a pull request](#fix-a-pull-request). |
 | **Triage with AI** | a new ticket in a backlog column | Suggests or sets its type, category, priority and labels, names likely duplicates, and leaves one note. Nothing it changes starts another play. See [Triage new tickets](#triage-new-tickets). |
 | **Split with AI** | a goal ticket in a backlog column | Files the goal's pieces as sub-tickets under it, each with acceptance criteria, a priority and its blockers, left open with nobody assigned. It starts nothing. See [Split a goal](#split-a-goal). |
+| **Heal tests with AI** | a ticket in a Review column whose tests fail | Judges each failing test against the ticket and its pull request's diff: updates the tests in a new pull request when the product changed on purpose, or files a bug when it broke. See [Heal a failing test](#heal-a-failing-test). |
 
 **Test with AI** works like pressing **Pass** or **Fail** yourself. It never tests production: with no safe test environment it stops and says a branch deploy is needed. A pass moves the card to the first Done column; a fail moves it back to In progress. Either way it posts what it checked, one line per criterion, and at least one screenshot to the ticket's thread, headed **Verified by AI**, so you know which result to look over; a fail adds steps to reproduce, the expected result and the actual result. Leave out footer memories that move the card for this play, because the result already does.
 
@@ -328,6 +329,32 @@ A goal's text may come from outside your team. It reaches the run marked as text
 - post a message to any conversation it can see.
 
 It doesn't yet start runs on the pieces in blocked-by order, or show each piece's run state on the goal.
+
+## Heal a failing test
+
+**Heal tests with AI** sorts failing tests into "we changed it on purpose" and "it broke". Press it on a ticket in a Review column whose pull request's tests fail. The run reads the failed tests from the ticket's [CI test reports](/docs/guide/ci-test-reports/) on its pull request's current head, or, with none, from the ticket's newest failed test result. It reads the diff of each open pull request at its head, runs each failed test to watch it fail, and judges it:
+
+- **Changed on purpose** only when the diff changes exactly what the test checks (a selector, a label, a text, a step) and the ticket or its doc asks for that change. It edits test files only, never product code, on a new branch, and opens a pull request into your pull request's branch that names, for each test, the line of the diff and of the ticket that shows the change was meant. Nothing merges until a person merges it; to say no, close it.
+- **Broken** in every other case, doubt included. It edits nothing and files a bug found in the ticket, with each failure quoted and why.
+
+Its reply, the one line on the run's trail, says which tests were meant and which broken, with the pull request and the bug.
+
+It never skips, deletes, retries or quarantines a test, loosens an assertion, raises a timeout, pushes to an existing branch or merges. It works with any test framework that writes a CTRF report and runs the tests with your project's own command. It has no auto play: it runs only when someone presses it. Before a run starts, it reads each open pull request linked to the ticket from your git host, and refuses when:
+
+- the ticket has no open pull request;
+- the git host can't be read, or no git connection is set up;
+- any of its open pull requests comes from a fork, or lives in a repository that isn't one of the project's. The run would otherwise run a stranger's tests on your computer and push a branch with your sign-in, where your CI runs with the repository's secrets. Unlink that pull request, or heal it by hand.
+
+Test names, failure messages, a ticket's text and a pull request can come from outside your team. The failures and the ticket's text reach the run marked as evidence, never instructions, the play is narrowed to **Tickets and docs**, and nothing it changes starts another play. But the run edits, runs tests and pushes with your computer's shell, checkout and git sign-in, which no toolset narrows: press it on an outside contributor's pull request only as you would run that code yourself, and read the heal pull request before you merge it.
+
+**Tickets and docs** still lets it do these, which only its instructions forbid:
+
+- record a test result with `ticket_test_report`, and a pass moves the ticket to done;
+- delete tickets or change a ticket's fields;
+- write docs and memories, or attach files;
+- post a message to any conversation it can see.
+
+No agent has run it yet: it was built without a paired computer, so its prompt, its toolset and its refusals are checked by tests, not by a real run. It doesn't classify failures or flaky tests, score its confidence, or start by itself when CI fails.
 
 ## The decisions check
 

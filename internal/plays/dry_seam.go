@@ -306,6 +306,10 @@ func (dryLinks) PullRequestHeads(context.Context, string) ([]PullRequestHead, er
 	return nil, errHeadsNotRead
 }
 
+func (dryLinks) HealHeads(context.Context, string) ([]PullRequestHead, error) {
+	return nil, errHeadsNotRead
+}
+
 // dryHarness asks the previewer where the run would land instead of a computer; without one it says it cannot tell.
 type dryHarness struct {
 	real HarnessResolver

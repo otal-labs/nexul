@@ -111,7 +111,7 @@ func (h ticketPRHost) PR(ctx context.Context, owner, repo string, number int) (t
 	if err != nil {
 		return tickets.PRHead{}, err
 	}
-	return tickets.PRHead{Owner: owner, Repo: repo, Number: number, Base: pr.BaseBranch, Head: pr.HeadSHA, Open: pr.State == gitprovider.PRStateOpen && !pr.Merged}, nil
+	return tickets.PRHead{Owner: owner, Repo: repo, Number: number, Base: pr.BaseBranch, Head: pr.HeadSHA, Open: pr.State == gitprovider.PRStateOpen && !pr.Merged, Fork: pr.Fork}, nil
 }
 
 func (h ticketPRHost) Comment(ctx context.Context, owner, repo string, number int, body string) (string, error) {

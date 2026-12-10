@@ -369,7 +369,7 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 	run := e.CheckRun
 	numbers := make([]int, 0, len(run.PullRequests))
 	for _, pr := range run.PullRequests {
-		if fromFork(pr) {
+		if FromFork(pr) {
 			continue
 		}
 		numbers = append(numbers, pr.GetNumber())
@@ -385,8 +385,8 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 	}, true
 }
 
-// fromFork is whether a pull request's head lives in another repository than its base, as a fork's does.
-func fromFork(pr *githubapi.PullRequest) bool {
+// FromFork is whether a pull request's head lives in another repository than its base, as a fork's does.
+func FromFork(pr *githubapi.PullRequest) bool {
 	head, base := pr.GetHead().GetRepo(), pr.GetBase().GetRepo()
 	return head.GetFork() || (head.GetID() != 0 && base.GetID() != 0 && head.GetID() != base.GetID())
 }
@@ -438,7 +438,7 @@ func mapPREvent(e *githubapi.PullRequestEvent) (PREvent, bool) {
 		},
 	}
 	// A fork's branch lives in another repository, so it is no branch of this one.
-	if !fromFork(p) {
+	if !FromFork(p) {
 		ev.PR.HeadBranch = p.GetHead().GetRef()
 	}
 	return ev, true
@@ -463,7 +463,7 @@ func mapReviewEvent(e *githubapi.PullRequestReviewEvent) (ReviewSubmittedEvent, 
 			CommitID:          e.Review.GetCommitID(),
 			Bot:               e.Review.GetUser().GetType() == "Bot",
 			AuthorAssociation: e.Review.GetAuthorAssociation(),
-			Fork:              fromFork(e.PullRequest),
+			Fork:              FromFork(e.PullRequest),
 		},
 	}, true
 }

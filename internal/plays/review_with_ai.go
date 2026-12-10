@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // ReviewKey is the built-in key of the ticket play that reviews a ticket's linked pull request, read-only (ADR 0220).
@@ -41,6 +43,8 @@ type PullRequestHead struct {
 	Owner, Repo string
 	Number      int
 	Base, Head  string
+	// Fork and OutsideProject mark a head a heal run must not check out, run or push from.
+	Fork, OutsideProject bool
 }
 
 // ticketBlocks is what a ticket run's prompt says about the ticket's links and, for a review run, its pull requests.
@@ -50,16 +54,24 @@ func (r *Runner) ticketBlocks(ctx context.Context, play *Play, trail *Trail) ([]
 		return nil, err
 	}
 	review, err := r.reviewBlock(ctx, play, trail)
-	if err != nil || review == "" {
-		return links, err
+	if err != nil {
+		return nil, err
 	}
-	return append(links, review), nil
+	if review != "" {
+		links = append(links, review)
+	}
+	failing, err := r.healBlock(ctx, play, trail)
+	if err != nil {
+		return nil, err
+	}
+	return append(links, failing...), nil
 }
 
 // headsHeader introduces, per built-in play that reads its ticket's diff, the pull requests pinned to their heads.
 var headsHeader = map[string]string{
 	ReviewKey:   "Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:",
 	TestPlanKey: "Plan tests for these open pull requests, each read at its head commit against its base branch:",
+	HealKey:     "Heal the failing tests of these open pull requests, each read at its head commit against its base branch:",
 }
 
 // reviewBlock names a review or test plan run's pull requests and the head each is pinned to; "" for any other play or
@@ -69,12 +81,22 @@ func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (str
 	if !ok || trail.TargetType != TargetTicket || r.links == nil {
 		return "", nil
 	}
-	heads, err := r.links.PullRequestHeads(ctx, trail.TargetID)
+	read := r.links.PullRequestHeads
+	if play.BuiltinKey == HealKey {
+		read = r.links.HealHeads
+	}
+	heads, err := read(ctx, trail.TargetID)
 	if errors.Is(err, errHeadsNotRead) {
 		return "It would check each open linked pull request's head with its git host as it starts.", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("read the pull requests of ticket %s: %w", trail.TargetID, err)
+	}
+	if err := refuseUnsafeHeal(play, heads); err != nil {
+		return "", err
+	}
+	if len(heads) == 0 && play.BuiltinKey == HealKey {
+		return "", fmt.Errorf("%w: ticket %s has no open linked pull request whose tests to heal", apperrs.ErrInvalid, trail.TargetID)
 	}
 	if len(heads) == 0 {
 		return "This ticket has no open linked pull request.", nil
@@ -88,4 +110,21 @@ func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (str
 		lines = append(lines, fmt.Sprintf("- %s/%s#%d%s, head `%s`", h.Owner, h.Repo, h.Number, base, h.Head))
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// refuseUnsafeHeal refuses a heal run any head it would run tests from and branch off inside the project's repository
+// with the presser's sign-in, when that head is a fork's or another repository's.
+func refuseUnsafeHeal(play *Play, heads []PullRequestHead) error {
+	if play.BuiltinKey != HealKey {
+		return nil
+	}
+	for _, h := range heads {
+		if h.Fork {
+			return fmt.Errorf("%w: %s/%s#%d comes from a fork, whose tests a heal run would run and push from with your sign-in", apperrs.ErrInvalid, h.Owner, h.Repo, h.Number)
+		}
+		if h.OutsideProject {
+			return fmt.Errorf("%w: %s/%s#%d is not in one of this project's repositories", apperrs.ErrInvalid, h.Owner, h.Repo, h.Number)
+		}
+	}
+	return nil
 }

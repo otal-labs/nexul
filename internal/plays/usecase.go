@@ -452,6 +452,8 @@ func Builtins() []Builtin {
 			KeepsToolset: true, Description: testPlanDescription, Instructions: testPlanInstructions},
 		{Key: SplitKey, Label: splitLabel, Type: TypeTicket, ShowWhenStage: &backlog, Toolset: mcptool.ToolsetTicketsDocs,
 			KeepsToolset: true, Description: splitDescription, Instructions: splitInstructions},
+		{Key: HealKey, Label: healLabel, Type: TypeTicket, ShowWhenStage: &review, Toolset: mcptool.ToolsetTicketsDocs,
+			KeepsToolset: true, Description: healDescription, Instructions: healInstructions},
 	}
 }
 
