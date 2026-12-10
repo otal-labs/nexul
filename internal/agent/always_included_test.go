@@ -165,3 +165,10 @@ func TestRunTurn_PromptTemplates_FrameTheFullPrompt(t *testing.T) {
 		})
 	}
 }
+
+// TestMailedTicket_AFormsReportSaysSoNotAnEmail: a report through a public intake form is fenced the same way, its note
+// naming the form.
+func TestMailedTicket_AFormsReportSaysSoNotAnEmail(t *testing.T) {
+	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Pay does nothing", Mailed: true, Submitted: true}),
+		"SRC-9 was filed from a public intake form by an unverified sender")
+}

@@ -958,6 +958,15 @@ and is listed with who made it and the last day it was opened until revoked.
 Guest accounts, links to folders, boards and tickets, and passwords on a link
 come later. ADR 0261.
 
+### Intake form and Feedback button
+
+A project can take reports from people with no account through a public form
+at `/pub/intake/<address>`, and a one-line script puts a Feedback button on
+the team's own site that sends the page's address and a screenshot to it.
+Each report is a ticket labelled `intake-form`, fenced as a stranger's text
+and started on by no auto play. Only `tickets:publish` switches it on, from
+the web app. Field logic and replies by email come later. ADR 0300.
+
 ### Status page
 
 A project can publish a status page at `/pub/status/<address>`: the stacks an

@@ -142,6 +142,7 @@ var liveRules = map[string]liveRule{
 	tickets.TopicUnmerged:                ticketIDFrame,
 	tickets.TopicMergeProposed:           ticketIDFrame,
 	tickets.TopicMergeDismissed:          ticketIDFrame,
+	tickets.TopicIntakeFormChanged:       intakeFormFrame,
 	workspace.TopicTicketCategoryChanged: ticketIDFrame,
 	workspace.TopicTicketProjectChanged:  ticketProjectChangedFrame,
 
@@ -782,6 +783,11 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
 	return err == nil
+})
+
+// intakeFormFrame reaches whoever reads the project's tickets, as the form's settings do.
+var intakeFormFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
 })
 
 // statusPageFrame reaches whoever reads the project's stacks, as the page's settings do.

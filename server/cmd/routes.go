@@ -148,6 +148,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("PUT /api/projects/{id}/feedback-board", boardRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/feedback-board/requests/{request_id}", boardRoutes)
 	apiMux.Handle("POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket", boardRoutes)
+	intakeRoutes := requireUserID(ticketsHandler.IntakeRoutes())
+	apiMux.Handle("GET /api/projects/{id}/intake-form", intakeRoutes)
+	apiMux.Handle("PUT /api/projects/{id}/intake-form", intakeRoutes)
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/roles", requireUserID(roles.NewHandler(svc.rolesSvc).Routes()))
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/access", access.NewHandler(svc.accessSvc).GridRoutes())
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/plays", plays.NewHandler(svc.playsSvc).Routes())
@@ -372,6 +375,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("GET "+runner.ComputerStepsPath+"{token}", publicGate.Wrap(runnerPublic.ServeHTTP))
 	// A feedback board takes a stranger's posts too, so its writes spend the same gate as every public read (ADR 0287).
 	httpMux.Handle("/pub/feedback/", tickets.NewBoardHandler(svc.ticketsSvc, publicGate, logger).Routes())
+	// A stranger's report through a project's intake form files a ticket the same gate admits (ADR 0300).
+	intakeHandler := tickets.NewIntakeHandler(svc.ticketsSvc, publicGate, logger).Routes()
+	httpMux.Handle("GET /pub/intake/{site}", intakeHandler)
+	httpMux.Handle("POST /pub/intake/{site}", intakeHandler)
+	httpMux.Handle("GET /pub/intake/{site}/widget.js", intakeHandler)
 	brandingPublic := branding.NewHandler(svc.brandingSvc).PublicRoutes()
 	httpMux.Handle("GET /api/branding", brandingPublic)
 	httpMux.Handle("GET /api/branding/logo", brandingPublic)

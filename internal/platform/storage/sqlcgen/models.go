@@ -992,6 +992,14 @@ type InstanceUpgrade struct {
 	UpdatedAt   int64
 }
 
+type IntakeForm struct {
+	ProjectID string
+	Site      string
+	Title     string
+	UpdatedBy string
+	UpdatedAt int64
+}
+
 type IntegrationDelivery struct {
 	ID            string
 	InstallID     string

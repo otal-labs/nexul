@@ -201,12 +201,15 @@ const (
 	ActorKindImport = "import"
 	// ReporterKindEmail files a ticket for a received mail; Source is the sender the mail claims, never checked (ADR 0243).
 	ReporterKindEmail = "email"
+	// ReporterKindForm files a ticket a stranger sent through a project's intake form; Source is the address they typed, never checked (ADR 0300).
+	ReporterKindForm = "form"
 )
 
 // Reporter is who filed a ticket: a person (user), Nexul for a person via MCP (user:mcp), an automation, a synced
-// GitHub issue (github), an import (import), a received mail (email), or a feedback board request (public).
+// GitHub issue (github), an import (import), a received mail (email), a feedback board request (public), or a public
+// intake form (form).
 type Reporter struct {
-	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import,email,public"`
+	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import,email,public,form"`
 	Login          string `json:"login,omitempty"`
 	AutomationID   string `json:"automation_id,omitempty"`
 	AutomationName string `json:"automation_name,omitempty"`

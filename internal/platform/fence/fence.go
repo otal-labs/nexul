@@ -50,6 +50,12 @@ func Requested(key, title string) string {
 		"TICKET TITLE", "Its title", title)
 }
 
+// Submitted says of a ticket sent through a project's public intake form what Mailed says of a mailed one (ADR 0300).
+func Submitted(key, title string) string {
+	return stranger(key+" was filed from a public intake form by an unverified sender", "its title, body and files are",
+		"TICKET TITLE", "Its title", title)
+}
+
 // MailedReply is a comment that arrived as a reply by email, said the way Mailed says a mailed ticket: the relay checks
 // no sender, so whoever holds the mail it answers may have written it.
 func MailedReply(text string) string {

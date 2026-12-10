@@ -53,6 +53,7 @@ import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackFollower } from "@/hooks/StackHooks";
 import { episodeFollower } from "@/hooks/EpisodeHooks";
+import { intakeFormFollower } from "@/hooks/IntakeFormHooks";
 import { statusPageFollower } from "@/hooks/StatusPageHooks";
 import { errorFollower } from "@/hooks/ErrorHooks";
 import { statusFollower } from "@/hooks/StatusHooks";
@@ -156,6 +157,7 @@ const followers: LiveFollower[] = [
   episodeFollower,
   statusPageFollower,
   feedbackBoardFollower,
+  intakeFormFollower,
   sweepFollower,
   statusFollower,
   teamFollower,

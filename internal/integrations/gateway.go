@@ -106,6 +106,7 @@ var verbRouteScope = map[string]Scope{
 	"POST /api/docs/{id}/share-links":                                     Scope(permissions.DocsPublish),
 	"POST /api/docs/{id}/share-links/{linkId}/revoke":                     Scope(permissions.DocsPublish),
 	"PUT /api/projects/{id}/status-page":                                  Scope(permissions.StacksPublish),
+	"PUT /api/projects/{id}/intake-form":                                  Scope(permissions.TicketsPublish),
 	"PUT /api/projects/{id}/feedback-board":                               Scope(permissions.TicketsPublish),
 	"PUT /api/projects/{id}/feedback-board/requests/{request_id}":         Scope(permissions.TicketsPublish),
 	"POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket": Scope(permissions.TicketsPublish),

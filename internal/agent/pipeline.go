@@ -175,6 +175,8 @@ type Ticket struct {
 	Posted bool
 	// Requested is a Mailed ticket promoted from a public feedback board's request.
 	Requested bool
+	// Submitted is a Mailed ticket sent through a public intake form rather than an email.
+	Submitted bool
 }
 
 // TicketReader is the agent pipeline's seam onto tickets (ADR 0017).

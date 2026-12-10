@@ -189,6 +189,7 @@
   "ticket.evidence_changed",
   "ticket.feedback_changed",
   "ticket.finished",
+  "ticket.intake_form_changed",
   "ticket.link_created",
   "ticket.link_deleted",
   "ticket.merge_dismissed",

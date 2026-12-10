@@ -89,7 +89,7 @@ var scopeRules = map[string]scopeRule{
 	"ticket.assignee_changed": nestedProjectScope("ticket"), "ticket.developer_changed": nestedProjectScope("ticket"),
 	"ticket.tester_changed": nestedProjectScope("ticket"), "ticket.due_date_changed": nestedProjectScope("ticket"), "ticket.test_passed": nestedProjectScope("ticket"),
 	"ticket.test_failed": nestedProjectScope("ticket"), "ticket.test_regressed": nestedProjectScope("ticket"), "ticket.deleted": projectScope, "doc.deleted": projectScope, "doc.trashed": projectScope, "doc.restored": nestedProjectScope("doc"),
-	"ticket.unblocked": projectScope, "ticket.review_posted": projectScope, "ticket.evidence_changed": projectScope, "ticket.merged": projectScope, "ticket.unmerged": projectScope, "ticket.merge_proposed": projectScope, "ticket.merge_dismissed": projectScope, "ticket.labels_changed": nestedProjectScope("ticket"), "doc.settled": nestedProjectScope("doc"),
+	"ticket.unblocked": projectScope, "ticket.review_posted": projectScope, "ticket.evidence_changed": projectScope, "ticket.merged": projectScope, "ticket.unmerged": projectScope, "ticket.merge_proposed": projectScope, "ticket.merge_dismissed": projectScope, "ticket.intake_form_changed": projectScope, "ticket.labels_changed": nestedProjectScope("ticket"), "doc.settled": nestedProjectScope("doc"),
 	"release.created": nestedProjectScope("release"), "release.updated": nestedProjectScope("release"), "release.shipped": nestedProjectScope("release"),
 	"ticket.claimed": nestedProjectScope("ticket"), "ticket.claim_released": nestedProjectScope("ticket"), "ticket.claim_expired": nestedProjectScope("ticket"),
 	"doc.created": nestedProjectScope("doc"), "doc.updated": nestedProjectScope("doc"), "doc.moved": nestedProjectScope("doc"),
