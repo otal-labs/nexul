@@ -36,6 +36,7 @@ export const NotificationKind = {
   AutoRunCapCrossed: "auto_play.cap_crossed",
   // A project's mail address dropped mail at a cap; told once an hour to who may change the project.
   MailDropped: "mail.dropped",
+  ShippedDigest: "shipped.digest",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -70,6 +71,8 @@ export const SubjectType = {
   RunCaps: "run_caps",
   // Opens the project's settings, where its Mail card counts dropped mail; the id is the project's.
   MailAddress: "mail_address",
+  // Opens a week's what-shipped digest; the id is the project's and the week ends at the notice's created_at.
+  Shipped: "shipped",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

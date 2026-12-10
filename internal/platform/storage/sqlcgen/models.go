@@ -1664,6 +1664,11 @@ type SetupCode struct {
 	ExpiresAt int64
 }
 
+type ShippedDigest struct {
+	UserID      string
+	SentThrough int64
+}
+
 type SsoExpectedLink struct {
 	UserID    string
 	Email     string

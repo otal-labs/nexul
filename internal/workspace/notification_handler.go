@@ -28,6 +28,8 @@ func (h *NotificationHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/notifications/{id}/read", h.markRead)
 	mux.HandleFunc("POST /api/notifications/{id}/unread", h.markUnread)
 	mux.HandleFunc("POST /api/notifications/read-all", h.markAllRead)
+	mux.HandleFunc("GET /api/notifications/shipped-digest", h.shippedDigest)
+	mux.HandleFunc("PUT /api/notifications/shipped-digest", h.setShippedDigest)
 	return mux
 }
 
@@ -108,4 +110,41 @@ func (h *NotificationHandler) markAllRead(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// shippedDigestState is whether the caller gets the weekly what-shipped notice.
+type shippedDigestState struct {
+	On bool `json:"on"`
+}
+
+func (h *NotificationHandler) shippedDigest(w http.ResponseWriter, r *http.Request) {
+	userID := h.currentUser(r)
+	if userID == "" {
+		httpx.WriteError(w, apperrs.ErrUnauthorized)
+		return
+	}
+	on, err := h.svc.ShippedDigestOn(r.Context(), userID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, shippedDigestState{On: on})
+}
+
+func (h *NotificationHandler) setShippedDigest(w http.ResponseWriter, r *http.Request) {
+	userID := h.currentUser(r)
+	if userID == "" {
+		httpx.WriteError(w, apperrs.ErrUnauthorized)
+		return
+	}
+	var req shippedDigestState
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if err := h.svc.SetShippedDigest(r.Context(), userID, req.On); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, req)
 }

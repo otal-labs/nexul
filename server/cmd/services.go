@@ -350,6 +350,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	authSvc.SetPendingInviteResolver(pendingInviteResolverGate{svc: tenancySvc})
 	workspaceSvc := workspace.NewService(projects, store.Categories, store.TicketTypes, store.Statuses, accessSvc, workspaceGate{svc: tenancySvc})
 	workspaceSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
+	workspaceSvc.SetShipped(store.Shipped, accessSvc)
 	memoriesSvc := memories.NewService(store.Memories, accessSvc, memoriesProjectLookup{projects: store.Projects}, memoriesAttachmentsGate{svc: attachmentsSvc})
 	memoriesSvc.SetDocLookup(memoriesDocLookup{docs: store.Docs, projects: store.Projects})
 	memoriesSvc.SetTicketLookup(memoriesTicketLookup{tickets: ticketsSvc, projects: store.Projects})
@@ -465,6 +466,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		WithMailPreferences(mailPreferences{svc: emailSvc}).
 		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient())
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
+	notifSvc.WithShippedDigest(store.Shipped, accessSvc)
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)
 	brandingSvc := branding.NewService(store.Branding, licenseSvc).WithGate(accessSvc)
 	pushSender := push.New(push.Config{

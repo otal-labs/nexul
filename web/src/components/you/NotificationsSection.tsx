@@ -2,6 +2,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { MissedMailCard } from "@/components/you/MissedMailCard";
+import { ShippedDigestCard } from "@/components/you/ShippedDigestCard";
 import { useFetchMailPreference } from "@/hooks/EmailHooks";
 
 export const NotificationsSection = () => {
@@ -20,6 +21,7 @@ export const NotificationsSection = () => {
         </SettingsCard>
       )}
       {data && <MissedMailCard preference={data} />}
+      <ShippedDigestCard />
     </>
   );
 };

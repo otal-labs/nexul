@@ -24,6 +24,7 @@ type notificationUpdateIn struct {
 	WorkspaceID string               `json:"workspace_id,omitempty" jsonschema:"With all, only this workspace's notifications, from workspace_list."`
 	Unread      bool                 `json:"unread,omitzero" jsonschema:"true with id puts that notification back to unread. Not allowed with all."`
 	Email       *notificationEmailIn `json:"email,omitempty" jsonschema:"Your missed-item mail; {} reads it."`
+	Shipped     *bool                `json:"shipped_digest,omitempty" jsonschema:"true files a weekly what-shipped notice in your inbox; false stops it."`
 }
 
 type notificationEmailIn struct {
@@ -46,10 +47,11 @@ type notificationResult struct {
 }
 
 type notificationUpdated struct {
-	ID    string          `json:"id,omitempty"`
-	All   bool            `json:"all,omitempty"`
-	Read  bool            `json:"read"`
-	Email *MailPreference `json:"email,omitempty"`
+	ID      string          `json:"id,omitempty"`
+	All     bool            `json:"all,omitempty"`
+	Read    bool            `json:"read"`
+	Email   *MailPreference `json:"email,omitempty"`
+	Shipped *bool           `json:"shipped_digest,omitempty"`
 }
 
 // NotificationMCPTools act on the caller's own inbox, the same one the web app's bell shows.
@@ -89,27 +91,40 @@ func NotificationMCPTools(s *NotificationService) []mcptool.Tool {
 				"Use notification_list to find ids and what is unread.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in notificationUpdateIn) (any, error) {
-				userID, err := notificationCaller(ctx)
-				if err != nil {
-					return nil, err
-				}
-				if in.Email != nil {
-					pref, err := s.SetMailPreference(ctx, userID, in.Email.Address, in.Email.Level)
-					if err != nil {
-						return nil, err
-					}
-					if in.ID == "" && !in.All {
-						return struct {
-							Email MailPreference `json:"email"`
-						}{pref}, nil
-					}
-					out, err := markNotifications(ctx, s, userID, in)
-					out.Email = &pref
-					return out, err
-				}
-				return markNotifications(ctx, s, userID, in)
+				return updateNotifications(ctx, s, in)
 			}),
 	}
+}
+
+// updateNotifications applies the switches first, then marks what id or all name.
+func updateNotifications(ctx context.Context, s *NotificationService, in notificationUpdateIn) (any, error) {
+	userID, err := notificationCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if in.Shipped != nil {
+		if err := s.SetShippedDigest(ctx, userID, *in.Shipped); err != nil {
+			return nil, err
+		}
+		if in.ID == "" && !in.All && in.Email == nil {
+			return notificationUpdated{Shipped: in.Shipped}, nil
+		}
+	}
+	if in.Email != nil {
+		pref, err := s.SetMailPreference(ctx, userID, in.Email.Address, in.Email.Level)
+		if err != nil {
+			return nil, err
+		}
+		if in.ID == "" && !in.All {
+			return struct {
+				Email MailPreference `json:"email"`
+			}{pref}, nil
+		}
+		out, err := markNotifications(ctx, s, userID, in)
+		out.Email = &pref
+		return out, err
+	}
+	return markNotifications(ctx, s, userID, in)
 }
 
 // markNotifications marks one notification read or unread, or all of them read.

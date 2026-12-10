@@ -40,6 +40,7 @@ const signInWith = (permissions: string[], data: Record<string, unknown> = {}) =
     "/api/notifications": [],
     "/api/notifications/unread-count": { count: 0, workspaces: {} },
     "/api/plays/runs/active": { active: {}, waiting: {}, started: {} },
+    "/api/projects/p-1/shipped": { tickets: [], tickets_total: 0, deploys: [], deploys_total: 0 },
     ...data,
   };
   vi.mocked(api.get).mockImplementation(async (url, config) => {

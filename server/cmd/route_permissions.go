@@ -274,9 +274,10 @@ var routePermissions = map[string][]string{
 	"POST /api/memories/{id}/versions/{version}/restore": {"memories:write"},
 	"POST /api/mentions/resolve":                         none,
 
-	"POST /api/notifications/read-all":    none,
-	"POST /api/notifications/{id}/read":   none,
-	"POST /api/notifications/{id}/unread": none,
+	"POST /api/notifications/read-all":      none,
+	"POST /api/notifications/{id}/read":     none,
+	"POST /api/notifications/{id}/unread":   none,
+	"PUT /api/notifications/shipped-digest": none,
 
 	"POST /api/workspaces/{workspaceID}/notification-destinations": {"destinations:write"},
 	"PATCH /api/notification-destinations/{id}":                    {"destinations:write"},

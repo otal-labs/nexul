@@ -85,6 +85,7 @@ type Store struct {
 	AutomationEventLog    *AutomationEventLogRepo
 	EventWorkspaces       *EventWorkspacesRepo
 	Notifications         *NotificationsRepo
+	Shipped               *ShippedRepo
 	Destinations          *NotificationDestinationsRepo
 	Collab                *CollabRepo
 	IntegrationInstalls   *IntegrationInstallsRepo
@@ -192,6 +193,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		AutomationEventLog:    &AutomationEventLogRepo{db: db, q: q},
 		EventWorkspaces:       &EventWorkspacesRepo{q: q},
 		Notifications:         &NotificationsRepo{db: db, w: w, q: q},
+		Shipped:               &ShippedRepo{db: db, w: w, q: q},
 		Destinations:          &NotificationDestinationsRepo{db: db, w: w, q: q, encKey: encKey},
 		Collab:                &CollabRepo{db: db, w: w, q: q},
 		IntegrationInstalls:   &IntegrationInstallsRepo{db: db, w: w, q: q},

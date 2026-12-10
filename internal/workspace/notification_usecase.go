@@ -32,6 +32,8 @@ type NotificationService struct {
 	managers TokenAudience
 	mail     MailPreferences
 	dest     *destinations
+	digests  ShippedDigestRepo
+	stacks   ShippedStacks
 	now      func() time.Time
 }
 
@@ -271,6 +273,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.MemoriesWrite)
 	case SubjectSweep:
 		return s.access.HasPermission(ctx, userID, n.workspaceID, permissions.PlaysRead)
+	case SubjectShipped:
+		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.Member)
 	}
 	return true
 }
