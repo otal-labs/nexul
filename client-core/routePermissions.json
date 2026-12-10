@@ -238,6 +238,7 @@
   "POST /api/exports": ["workspaces:export"],
   "POST /api/heartbeats/{token}": ["none"],
   "POST /api/imports": ["none"],
+  "POST /api/imports/uploads": ["none"],
   "POST /api/imports/{id}/cancel": ["none"],
   "POST /api/imports/{id}/confirm": ["none"],
   "POST /api/inbound-email": ["none"],

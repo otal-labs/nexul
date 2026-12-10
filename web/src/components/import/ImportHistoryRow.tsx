@@ -1,7 +1,7 @@
 import { ImportFailures } from "@/components/import/ImportFailures";
 import { ImportStateStatus } from "@/components/import/ImportStateStatus";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { importSourceLabel, ImportState, type Import } from "@/models/Import";
+import { importFromFile, importSourceLabel, ImportState, type Import } from "@/models/Import";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ImportHistoryRowProps {
@@ -18,7 +18,7 @@ export const ImportHistoryRow = ({ imp }: ImportHistoryRowProps) => {
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         <p className="min-w-0 truncate text-sm">
           {importSourceLabel(imp.source)}
-          {imp.from && <span className="font-mono"> {imp.from}</span>}
+          {imp.from && !importFromFile(imp.source) && <span className="font-mono"> {imp.from}</span>}
           {project && <span className="text-muted-foreground"> into {project}</span>}
         </p>
         <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(imp.updated_at)}</span>

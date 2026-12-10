@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsHint } from "@/components/settings/SettingsHint";
@@ -21,10 +22,12 @@ export const StartImportCard = () => {
   const [pages, setPages] = useState("");
   const [team, setTeam] = useState("");
   const [link, setLink] = useState("");
+  const [file, setFile] = useState<File | undefined>();
   const { data: projects } = useFetchProjects();
   const sourceInfo = IMPORT_SOURCES.find((s) => s.id === source);
   const asks = sourceInfo?.asks;
   const asksRepository = asks === "repository";
+  const asksFile = asks === "file";
   const { data: repos } = useFetchProjectRepos(asksRepository && projectId ? projectId : undefined);
   const start = useStartImport();
   const sourceHint = sourceInfo?.hint;
@@ -32,23 +35,26 @@ export const StartImportCard = () => {
   const repository = repos?.length === 1 ? repos[0]!.full_name : picked;
   const ready = asksRepository
     ? projectId !== "" && !!repos && repos.length > 0 && repository !== ""
-    : projectId !== "" && token.trim() !== "";
+    : projectId !== "" && (asksFile ? !!file : token.trim() !== "");
   // What still holds Scan back, said under it one step at a time.
   const needs = [
     projectId === "" && "Pick a project",
     asksRepository && repos?.length === 0 && "Attach a repository to the project",
     asksRepository && repos && repos.length > 1 && repository === "" && "Pick a repository",
-    !asksRepository && token.trim() === "" && `Add the ${(sourceInfo?.credential?.label ?? "token").toLowerCase()}`,
+    asksFile && !file && "Choose the export",
+    !asksRepository && !asksFile && token.trim() === "" && `Add the ${(sourceInfo?.credential?.label ?? "token").toLowerCase()}`,
   ].find(Boolean);
   const input = asksRepository
     ? { source, project_id: projectId, from: repository }
-    : { source, project_id: projectId, from: { team, pages, link, repository: "" }[asks ?? "repository"].trim(), credential: token.trim() };
+    : asksFile
+      ? { source, project_id: projectId, from: "", file }
+      : { source, project_id: projectId, from: { team, pages, link, repository: "", file: "" }[asks ?? "repository"].trim(), credential: token.trim() };
 
   return (
     <SettingsCard
       id="import-start"
       title="Import into a project"
-      description="Another tool's records come in as tickets or docs. Scan writes nothing: it counts them and shows how people and statuses map."
+      description="Another tool's records come in as tickets, docs or channels. Scan writes nothing: it counts them and shows how people and statuses map."
       footer={
         <>
           {needs && <SettingsHint>{needs} to scan.</SettingsHint>}
@@ -79,7 +85,9 @@ export const StartImportCard = () => {
           description={
             asks === "pages"
               ? "Docs land in a folder per root page, made if the project lacks one."
-              : "Tickets land in its columns; a status it lacks becomes a new column."
+              : asksFile
+                ? "Only its Owner may import; channels go to the whole workspace."
+                : "Tickets land in its columns; a status it lacks becomes a new column."
           }
         >
           <Select
@@ -104,6 +112,11 @@ export const StartImportCard = () => {
         {asks === "pages" && <NotionImportRows token={token} pages={pages} onToken={setToken} onPages={setPages} />}
         {asks === "team" && <LinearImportRows token={token} team={team} onToken={setToken} onTeam={setTeam} />}
         {sourceInfo?.from && <ImportTextRow id="import-from" field={sourceInfo.from} value={link} onChange={setLink} />}
+        {asksFile && (
+          <SettingsRow label="Export" htmlFor="import-file" description="The zip Slack's workspace export made, up to 2 GB.">
+            <Input id="import-file" type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0])} />
+          </SettingsRow>
+        )}
         {sourceInfo?.credential && (
           <ImportTextRow id="import-credential" field={sourceInfo.credential} value={token} onChange={setToken} secret />
         )}

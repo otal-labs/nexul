@@ -44,6 +44,8 @@ type Job struct {
 	Cursor string
 	// Scanned is what a paused scan found before Cursor.
 	Scanned Scan
+	// File is the export uploaded for this import, for a source read from a file; empty for one read over the network.
+	File string
 }
 
 // Scan is what a source found.
@@ -53,6 +55,10 @@ type Scan struct {
 	Tickets  int
 	Comments int
 	Docs     int
+	// Channels, Messages and Authors are what a chat export holds.
+	Channels int
+	Messages int
+	Authors  int
 	// RelationsSkipped counts links between records an import has no place for, such as Linear's related or duplicate.
 	RelationsSkipped int
 	// Archived are records the source keeps archived, counted but not imported.
@@ -77,6 +83,9 @@ type Sink interface {
 	Fail(ctx context.Context, kind, sourceID, title string, cause error) error
 	// Checkpoint records where a resumed import starts reading again; everything before it has gone to the sink.
 	Checkpoint(ctx context.Context, cursor string) error
+	// Message posts one chat message into the channel the import made for its source channel, or skips it when an
+	// import already brought it in.
+	Message(ctx context.Context, m Message) error
 }
 
 // Person is someone in the source, matched to a member by Login (their GitHub login) or Email, or, for a source that
@@ -171,4 +180,15 @@ type Doc struct {
 	Files []string
 	// Unsupported counts the source blocks the body carries as text or links.
 	Unsupported int
+}
+
+// Message is one chat message from a source channel, posted under its author's name as text no member wrote here.
+type Message struct {
+	// SourceID is stable in the source, so a later import of it is skipped.
+	SourceID string
+	// Channel is the source channel's stable id, and ChannelName its name there.
+	Channel, ChannelName string
+	Author               string
+	Body                 string
+	At                   time.Time
 }

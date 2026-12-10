@@ -408,10 +408,8 @@ func toMessageResult(m *Message, file *NoteFile) messageResult {
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
 		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
 	}
-	// A reply by email reaches an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
-	if m.Via == ViaEmail {
-		out.Body = fence.MailedText(m.AuthorKind == AuthorBot, m.Body)
-	}
+	// Mail and imported text reach an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
+	out.Body = fence.MessageText(string(m.AuthorKind), m.Via, m.Body)
 	if file != nil {
 		out.File = &noteFileResult{ID: file.ID, Name: file.Name, Markdown: file.Markdown}
 	}

@@ -26,6 +26,7 @@ func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/imports", h.list)
 	mux.HandleFunc("POST /api/imports", h.start)
+	mux.HandleFunc("POST /api/imports/uploads", h.upload)
 	mux.HandleFunc("GET /api/imports/{id}", h.get)
 	mux.HandleFunc("POST /api/imports/{id}/confirm", h.confirm)
 	mux.HandleFunc("POST /api/imports/{id}/cancel", h.cancel)
@@ -80,4 +81,19 @@ func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, imp)
+}
+
+type uploadResponse struct {
+	// From is what an import of the uploaded export takes as from.
+	From string `json:"from"`
+}
+
+// upload keeps the request body, an export as the tool made it, for an import into project_id to read.
+func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
+	from, err := h.svc.Upload(r.Context(), r.URL.Query().Get("project_id"), r.Body)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, uploadResponse{From: from})
 }

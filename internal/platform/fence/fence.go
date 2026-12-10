@@ -56,6 +56,29 @@ func MailedText(posted bool, text string) string {
 	return stranger("This message is a mail sent to its channel's address by an unverified sender", "its text is", "MAILED MESSAGE", "Its text", text)
 }
 
+// External is a message written outside this instance, such as a GitHub comment or an imported Slack message: no
+// member wrote it here, so it reaches an agent fenced like mail.
+func External(via, text string) string {
+	return stranger("This message was written in "+via+" and copied here, not by a member", "its text is", "EXTERNAL MESSAGE", "Its text", text)
+}
+
+// StrangerMessage reports a chat message no member wrote here: one that arrived by email (a reply, or a bot's post of
+// mail) or one copied in from another tool. Every prompt fences it and no automation or auto play acts on it.
+func StrangerMessage(authorKind, via string) bool {
+	return via == "email" || authorKind == "external"
+}
+
+// MessageText is a chat message's text as a prompt gives it: a stranger's between fresh markers, a member's as it is.
+func MessageText(authorKind, via, text string) string {
+	if !StrangerMessage(authorKind, via) {
+		return text
+	}
+	if authorKind == "external" {
+		return External(via, text)
+	}
+	return MailedText(authorKind == "bot", text)
+}
+
 // stranger is the one note every prompt gives a stranger's text, with that text between fresh markers.
 func stranger(origin, whose, kind, label, text string) string {
 	begin, end := Markers(kind)

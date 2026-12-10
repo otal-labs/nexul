@@ -15,7 +15,9 @@ export const ImportScanSummary = ({ id }: ImportScanSummaryProps) => {
   const { report } = imp;
   const unmatched = report.people.filter((p) => !p.member).length;
   const found = [
-    `${report.tickets.toLocaleString()} tickets`,
+    report.messages
+      ? `${(report.channels ?? 0).toLocaleString()} channels · ${report.messages.toLocaleString()} messages · ${(report.authors ?? 0).toLocaleString()} authors`
+      : `${report.tickets.toLocaleString()} tickets`,
     report.comments > 0 ? `${report.comments.toLocaleString()} comments` : "",
     report.archived ? `${report.archived.toLocaleString()} archived, not imported` : "",
   ]

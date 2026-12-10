@@ -22,3 +22,22 @@ func TestMailedText_SaysWhichMailItWas(t *testing.T) {
 	assert.Regexp(t, `(?s)^This message is a mail sent to its channel's address by an unverified sender, who may be anyone: .*BEGIN MAILED MESSAGE`, posted)
 	assert.Regexp(t, `(?s)^This comment arrived as a reply by email .*BEGIN MAILED COMMENT`, reply)
 }
+
+func TestStrangerMessage_IsMailOrAnotherToolsText(t *testing.T) {
+	for _, tt := range []struct {
+		kind, via string
+		want      bool
+	}{
+		{"user", "", false},
+		{"user", "T3", false},
+		{"agent", "", false},
+		{"bot", "", false},
+		{"system", "", false},
+		{"user", "email", true},
+		{"bot", "email", true},
+		{"external", "github", true},
+		{"external", "slack", true},
+	} {
+		assert.Equal(t, tt.want, fence.StrangerMessage(tt.kind, tt.via), "%s via %q", tt.kind, tt.via)
+	}
+}

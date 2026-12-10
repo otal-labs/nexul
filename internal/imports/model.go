@@ -27,6 +27,11 @@ func (s State) Final() bool {
 const (
 	MaxTickets = 20_000
 	MaxDocs    = 5_000
+	// MaxMessages caps one chat export, and MaxExportBytes the file it comes in.
+	MaxMessages    = 1_000_000
+	MaxExportBytes = 2 << 30
+	// MaxExportEntries caps the files in one export; ponytail: the zip's directory is read whole, so this bounds it.
+	MaxExportEntries = 200_000
 	// MaxListedFailures caps the failures a report names; the count goes on past it.
 	MaxListedFailures = 200
 	// ReadyFor is how long a scanned import waits to be confirmed before it is cancelled.
@@ -38,6 +43,8 @@ const (
 	KindTicket  = "ticket"
 	KindComment = "comment"
 	KindDoc     = "doc"
+	KindChannel = "channel"
+	KindMessage = "message"
 )
 
 // Import is one run of one source into one project.
@@ -68,6 +75,10 @@ type Report struct {
 	Tickets  int `json:"tickets"`
 	Comments int `json:"comments"`
 	Docs     int `json:"docs"`
+	// Channels, Messages and Authors are what a chat export holds.
+	Channels int `json:"channels,omitempty"`
+	Messages int `json:"messages,omitempty"`
+	Authors  int `json:"authors,omitempty"`
 	// Archived are records the source keeps archived, counted but not imported.
 	Archived int `json:"archived"`
 	// People are everyone the scan found, each with the member they map to, if any.
