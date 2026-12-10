@@ -329,6 +329,13 @@ agent, files what's wrong on the board of the doc's project, linked to the doc
 and quoting the passage. One open `doc-feedback` ticket per doc collects every
 report on its thread until it's done. ADR 0235.
 
+### Message to ticket
+
+A chat message's ticket button, or `ticket_create` with a `message_id`, files the
+message as a ticket in a chosen project: quoted with its author, linked back,
+up to ten of its files copied. The message links to its ticket, one per message, until the
+ticket is deleted. ADR 0262.
+
 ### What shipped
 
 The workspace home lists what shipped in the sidebar's project over the last

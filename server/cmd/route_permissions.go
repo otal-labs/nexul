@@ -396,6 +396,7 @@ var routePermissions = map[string][]string{
 	"DELETE /api/ticket-views/{id}":                     {"none", "projects:write"},
 	"POST /api/tickets/dev-status":                      {"tickets:read"},
 	"POST /api/tickets/doc-feedback":                    {"tickets:write"},
+	"POST /api/tickets/from-message":                    {"tickets:write"},
 	"POST /api/tickets/labels/colors":                   {"tickets:read"},
 	"PUT /api/tickets/labels/{label}/color":             {"tickets:write"},
 	"DELETE /api/tickets/labels/colors/{label}":         {"tickets:write"},

@@ -402,6 +402,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	ticketsHub := collab.NewHub(logger, collab.NewMemoryStore(), collabTicketRooms{ticketsSvc}, ticketsSvc, permissions.TicketsWrite, permissions.TicketsRead)
 	ticketsSvc.SetLiveSessions(ticketsHub)
 	ticketsSvc.SetProjectPeople(ticketProjectPeople{users: userLookupGate{svc: authSvc}, access: accessSvc})
+	ticketsSvc.SetSourceMessages(ticketMessages{chat: chatSvc, files: attachmentsSvc, users: store.Users, workspaces: store.Workspaces, projects: store.Projects})
 	ticketsSvc.SetTesting(tickets.Testing{
 		Stages:  ticketStages{statuses: store.Statuses},
 		Threads: ticketThreads{chat: chatSvc, projects: store.Projects},

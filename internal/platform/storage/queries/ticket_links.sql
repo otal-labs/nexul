@@ -22,7 +22,7 @@ DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_
 SELECT target_id FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id IS NOT NULL;
 
 -- name: ListTicketLinksFrom :many
-SELECT l.kind, l.target_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at, t.reporter_kind
+SELECT l.kind, l.target_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at
 FROM ticket_links l
 LEFT JOIN tickets t ON t.id = l.target_id
 LEFT JOIN projects p ON p.id = t.project_id

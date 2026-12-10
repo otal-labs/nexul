@@ -590,6 +590,22 @@ func (r *ChatRepo) UpdateMessage(ctx context.Context, id, body string, mentions 
 	})
 }
 
+// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
+func (r *ChatRepo) SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetMessageTicket(ctx, sqlcgen.SetMessageTicketParams{
+			TicketID: sql.NullString{String: ticketID, Valid: true}, UpdatedAt: at.Unix(), ID: id,
+		})
+		if err != nil {
+			return fmt.Errorf("set ticket of message %s: %w", id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("set ticket of message %s: %w", id, apperrs.ErrNotFound)
+		}
+		return enqueueChatOutbox(ctx, tx, evts)
+	})
+}
+
 func writeReaction(ctx context.Context, q *sqlcgen.Queries, messageID, userID, emoji string, reacted bool, at time.Time) (int64, error) {
 	if !reacted {
 		return q.DeleteMessageReaction(ctx, sqlcgen.DeleteMessageReactionParams{MessageID: messageID, Emoji: emoji, UserID: userID})
@@ -649,7 +665,7 @@ func toConversation(row sqlcgen.Conversation) *chat.Conversation {
 func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 	m := &chat.Message{
 		ID: row.ID, ConversationID: row.ConversationID, AuthorID: row.AuthorID, AuthorKind: chat.AuthorKind(row.AuthorKind),
-		Body: row.Body, AttachmentID: row.AttachmentID.String, Via: row.Via,
+		Body: row.Body, AttachmentID: row.AttachmentID.String, Via: row.Via, TicketID: row.TicketID.String,
 		AuthorName: row.AuthorName.String, AuthorAvatarURL: row.AuthorAvatarUrl.String,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}

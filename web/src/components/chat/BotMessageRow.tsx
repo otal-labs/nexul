@@ -5,6 +5,7 @@ import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { EmbedStack } from "@/components/chat/EmbedStack";
 import { MessageActions } from "@/components/chat/MessageActions";
 import { MessageReactions } from "@/components/chat/MessageReactions";
+import { MessageTicketLink } from "@/components/chat/MessageTicketLink";
 import { MessageContinuationTime } from "@/components/chat/MessageRowHeader";
 import { microheaderClass } from "@/components/Microheader";
 import { Badge } from "@/components/ui/badge";
@@ -64,6 +65,7 @@ export const BotMessageRow = ({ message, continuation }: { message: ChatMessage;
       <MessageContent className="gap-0.5">
         {!continuation && <BotMessageHeader message={message} />}
         <BotMessageBubble message={message} />
+        {message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
         <MessageReactions message={message} />
       </MessageContent>
     </Message>

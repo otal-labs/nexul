@@ -129,6 +129,8 @@ type Message struct {
 	AuthorAvatarURL string `json:"author_avatar_url,omitempty"`
 	// Embeds are a bot message's embeds as the sender posted them, JSON chat stores without reading.
 	Embeds json.RawMessage `json:"embeds,omitempty"`
+	// TicketID is the ticket made from the message (ADR 0262), cleared when that ticket is deleted.
+	TicketID string `json:"ticket_id,omitempty"`
 }
 
 // Handoff is work an Agent reply handed to another agent, as the reply stores it and the live stream pushes it.

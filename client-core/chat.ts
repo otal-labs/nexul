@@ -74,6 +74,8 @@ export interface ChatMessage {
   author_name?: string;
   author_avatar_url?: string;
   embeds?: Embed[];
+  // The ticket made from the message (ADR 0262); gone once that ticket is deleted.
+  ticket_id?: string;
   // Client-only: an optimistic row shown before the server acks the post.
   pending?: boolean;
   // Client-only: the optimistic row's id this server copy confirmed, so the row keeps its identity (and its entrance) on screen.

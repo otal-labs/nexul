@@ -435,6 +435,18 @@ func (f *fakeRepo) GetConversationByAgentThread(_ context.Context, threadID stri
 	return nil, apperrs.ErrNotFound
 }
 
+func (f *fakeRepo) SetMessageTicket(_ context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.messages[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	m.TicketID, m.UpdatedAt = ticketID, at
+	f.events = append(f.events, evts...)
+	return nil
+}
+
 func (f *fakeRepo) UpdateMessage(_ context.Context, id, body string, mentions []Mention, editedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

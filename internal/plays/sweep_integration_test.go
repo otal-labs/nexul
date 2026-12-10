@@ -72,7 +72,7 @@ func TestSweep_PassesAMailedTicketBy(t *testing.T) {
 	r := newRig(t, openStore(t))
 	a := r.nightly(t, r.play(t, "Groom the backlog").ID)
 	r.ticket("t-1")
-	r.ticket("t-2", func(f *plays.Facts) { f.Reporter = "email" })
+	r.ticket("t-2", func(f *plays.Facts) { f.Stranger = true })
 
 	s := r.sweep(t, a)
 

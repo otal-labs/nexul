@@ -67,6 +67,7 @@ beforeEach(() => {
     if (url.startsWith("/api/chat/conversations/")) return { data: [] };
     if (url === "/api/workspaces/ws-1/people") return { data: { people: [] } };
     if (url === "/api/permissions/explain") return { data: explanation };
+    if (url === "/api/projects") return { data: [] };
     return { data: {} };
   });
 });
@@ -123,6 +124,7 @@ describe("ChatPage for a member without members:write", () => {
           },
         };
       }
+      if (url === "/api/projects") return { data: [] };
       return { data: {} };
     });
   };
@@ -170,6 +172,7 @@ describe("ChatPage live messages", () => {
       if (url === "/api/workspaces/ws-1/people") {
         return { data: { people: [{ user_id: "u1", login: "onik97", display_name: "Onik", avatar_url: "" }, { user_id: "u2", login: "lena", display_name: "Lena", avatar_url: "" }] } };
       }
+      if (url === "/api/projects") return { data: [] };
       return { data: {} };
     });
     vi.mocked(api.post).mockResolvedValue({ data: {} });

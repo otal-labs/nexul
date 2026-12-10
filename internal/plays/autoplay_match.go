@@ -36,6 +36,9 @@ type Facts struct {
 	Archived  bool
 	// Reporter is the kind of who filed a ticket, such as email.
 	Reporter string
+	// Stranger marks a ticket whose text a stranger wrote: mailed in, or filed from a chat message no person wrote.
+	// Nothing starts a run on it by itself (ADR 0253, ADR 0262).
+	Stranger bool
 }
 
 // FactReader reads a ticket's or doc's facts without an access check, since matching runs in the background as
@@ -241,12 +244,12 @@ type momentPayload struct {
 	} `json:"actor"`
 }
 
-// mailedReporter files a ticket for a received mail, whose text a stranger wrote, so nothing starts a run on it by
-// itself (ADR 0243).
+// mailedReporter files a ticket for a received mail, whose text a stranger wrote (ADR 0243).
 const mailedReporter = "email"
 
-// mailedSkip is why no auto play or automation runs a play on a mailed ticket; a person may still run one on it (ADR 0253).
-const mailedSkip = "it was filed from an email, whose text a stranger wrote; run a play on it yourself to work on it"
+// strangerSkip is why no auto play or automation runs a play on a ticket a stranger wrote; a person may still run one
+// on it (ADR 0253, ADR 0262).
+const strangerSkip = "a stranger wrote its text, in an email or a chat post no person wrote; run a play on it yourself to work on it"
 
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
 var quietReporters = map[string]bool{"import": true, mailedReporter: true}
@@ -541,10 +544,10 @@ func whyOut(play *Play, a *AutoPlay, f Facts) string {
 	return a.Conditions.whyNot(f)
 }
 
-// sweepWhyOut is whyOut for a sweep, which also leaves out a ticket filed from a mail.
+// sweepWhyOut is whyOut for a sweep, which also leaves out a ticket a stranger wrote.
 func sweepWhyOut(play *Play, a *AutoPlay, f Facts) string {
-	if f.Reporter == mailedReporter {
-		return "a sweep takes no ticket filed from a mail"
+	if f.Stranger {
+		return "a sweep takes no ticket a stranger wrote"
 	}
 	return whyOut(play, a, f)
 }
@@ -635,8 +638,8 @@ func skipReason(ctx context.Context, f Facts) string {
 	if eventbus.HeldToProjects(ctx) {
 		return "a token held to projects made this change, and its changes start no auto play"
 	}
-	if f.Reporter == mailedReporter {
-		return mailedSkip
+	if f.Stranger {
+		return strangerSkip
 	}
 	return ""
 }

@@ -8,6 +8,7 @@ import { BotMessageRow } from "@/components/chat/BotMessageRow";
 import { ChatQuestionCard } from "@/components/chat/ChatQuestionCard";
 import { ChatSecretCard } from "@/components/chat/ChatSecretCard";
 import { MessageActions } from "@/components/chat/MessageActions";
+import { MessageTicketLink } from "@/components/chat/MessageTicketLink";
 import { MessageBody } from "@/components/chat/MessageBody";
 import { MessageEditForm } from "@/components/chat/MessageEditForm";
 import { MessageReactions } from "@/components/chat/MessageReactions";
@@ -175,6 +176,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
             {!editing && isAgent && <AgentMessageBody message={message} trailBlock={trailBlock} questionAnswered={questionAnswered} />}
             {!editing && isNote(message) && <NoteMessage message={message} ticketId={ticketId} />}
             {!editing && message.handoffs && message.handoffs.length > 0 && <HandoffGroup handoffs={message.handoffs} />}
+            {!editing && message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
             {!editing && <MessageReactions message={message} />}
           </MessageContent>
         </Message>

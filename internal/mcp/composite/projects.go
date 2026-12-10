@@ -361,15 +361,15 @@ type docFolderUpdateIn struct {
 }
 
 type repoAddIn struct {
-	Owner       string `json:"owner" jsonschema:"The repository owner."`
-	Name        string `json:"name" jsonschema:"The repository name."`
+	Owner       string `json:"owner" jsonschema:"Repo owner."`
+	Name        string `json:"name" jsonschema:"Repo name."`
 	ConnectorID string `json:"connector_id,omitempty" jsonschema:"The git connector that hosts it. Defaults to github."`
 	Role        string `json:"role,omitempty" jsonschema:"app (the default, the repository stacks build from) or tests (a tests repository, never deployed; attaching one records the tests location as separate)."`
 }
 
 type repoRefIn struct {
-	Owner string `json:"owner" jsonschema:"The repository owner."`
-	Name  string `json:"name" jsonschema:"The repository name."`
+	Owner string `json:"owner" jsonschema:"Repo owner."`
+	Name  string `json:"name" jsonschema:"Repo name."`
 }
 
 type statusChanges struct {

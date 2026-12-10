@@ -303,7 +303,8 @@ type LinkedTicket struct {
 	Status    Status `json:"status"`
 	Done      bool   `json:"done"`
 	Finished  bool   `json:"finished"`
-	// Mailed is a ticket filed from a received email, read for prompts that must fence its title; set on found-in and blocked-by ends.
+	// Mailed is a ticket a stranger wrote (a received email, or a chat message no person wrote), read for prompts that must
+	// fence its title; set on found-in and blocked-by ends.
 	Mailed bool `json:"-"`
 }
 

@@ -29,6 +29,7 @@ import {
   type BranchLink,
   type LinkBranchFormData,
   type LinkPRFormData,
+  type MessageTicketFormData,
   type PRLink,
   type SaveTicketFormData,
   type Ticket,
@@ -103,6 +104,20 @@ export const useReportDoc = () => {
     onSuccess: async ({ ticket, joined }) => {
       await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
       toast.success(joined ? "Added to the doc's open feedback ticket" : "Feedback ticket opened");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// A message files one ticket: asked again, the server answers the one it already has (joined).
+export const useTicketFromMessage = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", async (input: MessageTicketFormData & { message_id: string }) =>
+      (await api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", input)).data),
+    onSuccess: async ({ ticket, joined }) => {
+      await (joined ? ticketChanged(client, ticket.id) : ticketCreated(client, ticket));
+      toast.success(joined ? "This message already has a ticket" : "Ticket created");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

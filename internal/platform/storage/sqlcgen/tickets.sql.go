@@ -626,6 +626,45 @@ func (q *Queries) ListReadableLabelNames(ctx context.Context, arg ListReadableLa
 	return items, nil
 }
 
+const listStrangerWrittenTickets = `-- name: ListStrangerWrittenTickets :many
+SELECT t.id FROM tickets t WHERE t.id IN (/*SLICE:ids*/?)
+  AND (t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))
+`
+
+// A stranger wrote a ticket's text when it was mailed in, or filed from a chat message no person wrote (ADR 0253, ADR 0262).
+func (q *Queries) ListStrangerWrittenTickets(ctx context.Context, ids []string) ([]string, error) {
+	query := listStrangerWrittenTickets
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketBranchLinks = `-- name: ListTicketBranchLinks :many
 SELECT branch_owner, branch_repo, branch_name FROM ticket_branch_links WHERE ticket_id = ? ORDER BY linked_at
 `
