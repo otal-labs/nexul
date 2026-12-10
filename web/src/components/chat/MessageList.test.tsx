@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -16,6 +16,7 @@ import type { Handoff } from "@/models/Handoff";
 import type { ActivityEntry, Trail } from "@/models/Trail";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { loadRichtext } from "@/components/play/TrailReplyProse";
 
 // Every message and the stream bubble sit in a scroller item, so counting item renders counts what one update repaints.
 const items = vi.hoisted(() => ({ renders: 0 }));
@@ -73,6 +74,9 @@ beforeEach(() => {
   useAgentStreamStore.setState({ streams: {} });
   usePlayRunStore.setState({ frames: {}, steps: {}, activeByTarget: {} });
 });
+
+// The Agent's prose renders through the docs' pipeline, loaded on first use; here it is in before the first render.
+beforeAll(() => loadRichtext());
 
 describe("MessageList agent stream bubble lifecycle", () => {
   it("renders the in-progress bubble once a frame lands in the store, with a stop button while streaming, and replaces its text as later frames arrive", () => {

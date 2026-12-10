@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { unknownPerson } from "@nexul/client-core/person";
 
@@ -71,6 +71,9 @@ const renderNote = (permissions: string[], markdown = "# Rollout\n\nShip behind 
     </QueryClientProvider>,
   );
 };
+
+// The note opens a lazily loaded editor; importing it first keeps each open within findBy's wait.
+beforeAll(() => import("@/components/note/NoteFileView"));
 
 const openNote = async () => {
   const user = userEvent.setup();

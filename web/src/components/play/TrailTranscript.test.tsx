@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { getTrailKey } from "@/hooks/TrailHooks";
 import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { loadRichtext } from "@/components/play/TrailReplyProse";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -72,6 +73,9 @@ const renderTranscript = (t: Trail, live: { state: Trail["state"]; question: Tra
 };
 
 beforeEach(() => usePlayRunStore.setState({ frames: {}, steps: {}, activeByTarget: {} }));
+
+// The Agent's prose renders through the docs' pipeline, loaded on first use; here it is in before the first render.
+beforeAll(() => loadRichtext());
 
 describe("TrailTranscript as a conversation", () => {
   it("reads bubble, turn group, question card, answer bubble, second group, then the reply as prose, in order", async () => {
