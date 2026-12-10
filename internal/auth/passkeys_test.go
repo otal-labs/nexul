@@ -460,5 +460,5 @@ func TestHandler_PasskeyRoutes_AddThenSignInOverHTTP(t *testing.T) {
 	assert.Empty(t, h.passkeys.byID)
 
 	rec = call(public, httptest.NewRequest(http.MethodPost, "/api/auth/passkeys/login/finish", strings.NewReader(`{"ceremony":"`+strings.Repeat("x", passkeyBodyMax)+`"}`)))
-	assert.Equal(t, http.StatusBadRequest, rec.Code, "an oversized body is refused before it is read")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, "an oversized body is refused before it is read")
 }
