@@ -144,6 +144,109 @@ func TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves(t *tes
 	assert.Empty(t, e.Checks)
 }
 
+// TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressionOnce fails, passes, then fails one ticket
+// twice: the history lists all four newest first with their notes, and only the fail right after the pass regresses,
+// once however often its event is delivered.
+func TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressionOnce(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := context.Background()
+	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+	id := f.ticket.ID
+	regressions := func() []tickets.RegressedEvent {
+		t.Helper()
+		rows, err := f.db.Query(`SELECT payload FROM outbox WHERE topic = ?`, tickets.TopicTestRegressed)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, rows.Close()) }()
+		var out []tickets.RegressedEvent
+		for rows.Next() {
+			var payload []byte
+			require.NoError(t, rows.Scan(&payload))
+			var ev tickets.RegressedEvent
+			require.NoError(t, json.Unmarshal(payload, &ev))
+			out = append(out, ev)
+		}
+		require.NoError(t, rows.Err())
+		return out
+	}
+
+	// test records a result from Open, the fixture board's only column before progress, as a tester would from Testing.
+	test := func(pass bool, report tickets.TestReport) {
+		t.Helper()
+		_, err := f.svc.ticketsSvc.UpdateStatus(owner, id, "open")
+		require.NoError(t, err)
+		if pass {
+			_, err = f.svc.ticketsSvc.TestPass(owner, id, report, true)
+		}
+		if !pass {
+			_, err = f.svc.ticketsSvc.TestFail(owner, id, report, false)
+		}
+		require.NoError(t, err)
+		deliverEvidence(t, f)
+	}
+
+	test(false, tickets.TestReport{Actual: "Blank page"})
+	assert.Empty(t, regressions(), "a first fail has no pass to regress from")
+	test(true, tickets.TestReport{Screenshots: []string{"shot-1"}, Checked: []string{"Sign in works"}})
+	test(false, tickets.TestReport{Steps: "Open /login", Actual: "Blank again"})
+	test(false, tickets.TestReport{Actual: "Still blank"})
+
+	e, err := f.svc.ticketsSvc.Evidence(owner, id)
+	require.NoError(t, err)
+	var got []string
+	for _, r := range e.Tests {
+		got = append(got, fmt.Sprintf("%t|%t|%s", r.Passed, r.ByAgent, r.Note))
+	}
+	assert.Equal(t, []string{
+		"false|false|**Actual result**\nStill blank",
+		"false|false|**Steps to reproduce**\nOpen /login\n**Actual result**\nBlank again",
+		"true|true|- Sign in works",
+		"false|false|**Actual result**\nBlank page",
+	}, got, "every result, newest first, each with its note")
+
+	regressed := regressions()
+	require.Len(t, regressed, 1, "a fail after a fail announces nothing new")
+	assert.Equal(t, e.Tests[2].ID, regressed[0].Pass.ID)
+	assert.Equal(t, e.Tests[1].ID, regressed[0].Fail.ID)
+	assert.Equal(t, id, regressed[0].Ticket.ID)
+
+	var payload []byte
+	require.NoError(t, f.db.QueryRow(`SELECT payload FROM outbox WHERE id = ?`, regressed[0].Fail.ID).Scan(&payload))
+	require.NoError(t, f.svc.ticketsSvc.HandleTestResult(ctx, eventbus.Event{ID: regressed[0].Fail.ID, Topic: tickets.TopicTestFailed, Payload: payload, Timestamp: time.Now()}))
+	assert.Len(t, regressions(), 1, "a redelivered fail regresses once")
+	assert.False(t, regressed[0].Pass.Stale, "the pass was recorded on the heads the fail was")
+
+	// A pass, a new commit, then a fail whose event is handled before the pass's: the rows' order decides, not the
+	// handlers'. Each event carries the moment the relay published it, in the order the results were made.
+	other, err := f.svc.ticketsSvc.Create(ctx, "project-general", "Signup", "", "", "")
+	require.NoError(t, err)
+	require.NoError(t, f.store.Tickets.LinkPR(ctx, other.ID, tickets.PRRef{Owner: "acme", Repo: "app", Number: 8, SHA: "ccc3333"}, tickets.PRStateOpen))
+	_, err = f.svc.ticketsSvc.TestPass(owner, other.ID, tickets.TestReport{Screenshots: []string{"shot-2"}}, true)
+	require.NoError(t, err)
+	_, err = f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 8, checkRun(9, "ddd4444", "queued", ""))
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.UpdateStatus(owner, other.ID, "open")
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.TestFail(owner, other.ID, tickets.TestReport{Actual: "Form resets"}, false)
+	require.NoError(t, err)
+	event := func(topic string) eventbus.Event {
+		t.Helper()
+		var id string
+		var payload []byte
+		require.NoError(t, f.db.QueryRow(`SELECT id, payload FROM outbox WHERE topic = ? AND json_extract(payload, '$.ticket.id') = ?`, topic, other.ID).Scan(&id, &payload))
+		return eventbus.Event{ID: id, Topic: topic, Payload: payload}
+	}
+	pass, fail := event(tickets.TopicTestPassed), event(tickets.TopicTestFailed)
+	pass.Timestamp, fail.Timestamp = time.Now(), time.Now().Add(time.Second)
+	require.NoError(t, f.svc.ticketsSvc.HandleTestResult(ctx, fail))
+	require.NoError(t, f.svc.ticketsSvc.HandleTestResult(ctx, pass))
+	require.NoError(t, f.svc.ticketsSvc.HandleTestResult(ctx, pass))
+	regressed = regressions()
+	require.Len(t, regressed, 2, "a pass handled after the fail that followed it still announces it, once")
+	assert.Equal(t, []string{pass.ID, fail.ID}, []string{regressed[1].Pass.ID, regressed[1].Fail.ID})
+	assert.True(t, regressed[1].Pass.Stale, "the pass was recorded before the commit the fail was made on")
+}
+
 // TestStatements_TicketEvidenceCostsTheSameAtAnyLength: a ticket's evidence and the board's proven set cost the same
 // statements with one pull request, note and test result per ticket as with many.
 func TestStatements_TicketEvidenceCostsTheSameAtAnyLength(t *testing.T) {
@@ -167,7 +270,7 @@ func TestStatements_TicketEvidenceCostsTheSameAtAnyLength(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, f.store.Tickets.RecordEvidence(ctx, tickets.EvidenceItem{
 					ID: fmt.Sprintf("test-%s-%d", id, i), TicketID: id, Kind: tickets.EvidenceTest, Passed: true, Heads: []string{"aaa111"}, CreatedAt: time.Now(),
-				}))
+				}, nil))
 			}
 		}
 		for i := range n {

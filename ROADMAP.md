@@ -685,6 +685,15 @@ each deploy, and `stack_get` returns each service's latest and peak. A machine
 reports at most 64 containers, and all of them land in one write a minute.
 ADR 0244.
 
+### Test history and regressions
+
+A ticket lists every test result it has had, newest first, each with who ran
+it, the deploy and commit it ran against and what the tester wrote, greyed once
+the pull request moves on. A pass the pull request has moved past shows a
+banner that only warns. A fail right after a pass publishes
+`ticket.test_regressed` once, for an automation to act on. Moving a ticket back
+to Testing on a stale pass comes later. ADR 0251.
+
 ---
 
 ## Now — improving what's built

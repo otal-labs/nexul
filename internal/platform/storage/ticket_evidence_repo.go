@@ -15,17 +15,19 @@ import (
 
 var _ tickets.EvidenceStore = (*TicketsRepo)(nil)
 
-// RecordEvidence writes evts only when the row is new, so a redelivered event announces nothing twice.
-func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceItem, evts ...eventbus.OutboxEvent) error {
+// RecordEvidence writes evts, and what announce makes of the row's neighbours, only when the row is new, so a redelivered
+// event announces nothing twice.
+func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceItem, announce tickets.Announce, evts ...eventbus.OutboxEvent) error {
 	attachments, err := json.Marshal(item.Attachments)
 	if err != nil {
 		return fmt.Errorf("encode evidence %s attachments: %w", item.ID, err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).InsertTicketEvidence(ctx, sqlcgen.InsertTicketEvidenceParams{
+		q := r.q.WithTx(tx)
+		n, err := q.InsertTicketEvidence(ctx, sqlcgen.InsertTicketEvidenceParams{
 			ID: item.ID, TicketID: item.TicketID, Kind: item.Kind, Passed: boolToInt(item.Passed), ByAgent: boolToInt(item.ByAgent),
 			Author: item.Author, Summary: item.Summary, Heads: strings.Join(item.Heads, ","), MessageID: item.MessageID,
-			Attachments: string(attachments), CreatedAt: item.CreatedAt.Unix(), DeployID: item.DeployID, DeployCommit: item.Commit,
+			Attachments: string(attachments), CreatedAt: item.CreatedAt.Unix(), DeployID: item.DeployID, DeployCommit: item.Commit, Note: item.Note,
 		})
 		if err != nil {
 			return fmt.Errorf("insert evidence %s: %w", item.ID, classifyWriteErr(err))
@@ -33,8 +35,48 @@ func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceI
 		if n == 0 {
 			return nil
 		}
+		if announce != nil {
+			more, err := announceNeighbours(ctx, q, item, announce)
+			if err != nil {
+				return err
+			}
+			evts = append(evts, more...)
+		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
+}
+
+// announceNeighbours reads the test results just before and after item, inside its insert's transaction.
+func announceNeighbours(ctx context.Context, q *sqlcgen.Queries, item tickets.EvidenceItem, announce tickets.Announce) ([]eventbus.OutboxEvent, error) {
+	at := sqlcgen.TicketTestBeforeParams{TicketID: item.TicketID, CreatedAt: item.CreatedAt.Unix(), ID: item.ID}
+	before, err := q.TicketTestBefore(ctx, at)
+	if err != nil {
+		return nil, fmt.Errorf("result before evidence %s: %w", item.ID, err)
+	}
+	after, err := q.TicketTestAfter(ctx, sqlcgen.TicketTestAfterParams(at))
+	if err != nil {
+		return nil, fmt.Errorf("result after evidence %s: %w", item.ID, err)
+	}
+	b, err := firstEvidence(before)
+	if err != nil {
+		return nil, err
+	}
+	a, err := firstEvidence(after)
+	if err != nil {
+		return nil, err
+	}
+	return announce(b, a), nil
+}
+
+func firstEvidence(rows []sqlcgen.TicketEvidence) (*tickets.EvidenceItem, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	items, err := toEvidence(rows)
+	if err != nil {
+		return nil, err
+	}
+	return &items[rows[0].TicketID][0], nil
 }
 
 func (r *TicketsRepo) LatestEvidence(ctx context.Context, ticketIDs []string) (map[string][]tickets.EvidenceItem, error) {
@@ -46,6 +88,21 @@ func (r *TicketsRepo) LatestEvidence(ctx context.Context, ticketIDs []string) (m
 		return nil, fmt.Errorf("latest evidence of %d tickets: %w", len(ticketIDs), err)
 	}
 	return toEvidence(rows)
+}
+
+func (r *TicketsRepo) TestHistory(ctx context.Context, ticketID string) ([]tickets.EvidenceItem, error) {
+	rows, err := r.q.TicketTestHistory(ctx, ticketID)
+	if err != nil {
+		return nil, fmt.Errorf("test history of ticket %s: %w", ticketID, err)
+	}
+	byTicket, err := toEvidence(rows)
+	if err != nil {
+		return nil, err
+	}
+	if byTicket[ticketID] == nil {
+		return []tickets.EvidenceItem{}, nil
+	}
+	return byTicket[ticketID], nil
 }
 
 func (r *TicketsRepo) LatestEvidenceInProject(ctx context.Context, projectID string) (map[string][]tickets.EvidenceItem, error) {
@@ -73,7 +130,7 @@ func toEvidence(rows []sqlcgen.TicketEvidence) (map[string][]tickets.EvidenceIte
 	for _, row := range rows {
 		item := tickets.EvidenceItem{
 			ID: row.ID, TicketID: row.TicketID, Kind: row.Kind, Passed: row.Passed != 0, ByAgent: row.ByAgent != 0,
-			Author: row.Author, Summary: row.Summary, Heads: []string{}, MessageID: row.MessageID, DeployID: row.DeployID, Commit: row.DeployCommit,
+			Author: row.Author, Summary: row.Summary, Heads: []string{}, MessageID: row.MessageID, DeployID: row.DeployID, Commit: row.DeployCommit, Note: row.Note,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		}
 		if row.Heads != "" {

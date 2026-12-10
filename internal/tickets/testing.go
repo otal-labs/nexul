@@ -113,6 +113,22 @@ func (r TestReport) markdown(heading string, target TestTarget, viaMCP bool) (st
 	return strings.Join(append(parts, strings.Join(lines, "\n")), "\n\n"), nil
 }
 
+// note is the report's written part as the test history shows it: what was checked, then each section under a bold label.
+func (r TestReport) note() string {
+	var parts []string
+	for _, line := range r.Checked {
+		if text := strings.TrimSpace(line); text != "" {
+			parts = append(parts, "- "+text)
+		}
+	}
+	for _, sec := range [][2]string{{"Steps to reproduce", r.Steps}, {"Expected result", r.Expected}, {"Actual result", r.Actual}} {
+		if text := strings.TrimSpace(sec[1]); text != "" {
+			parts = append(parts, "**"+sec[0]+"**\n"+text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
 // TestTarget resolves where to test a ticket from its linked branches; production is never offered.
 func (s *Service) TestTarget(ctx context.Context, id string) (TestTarget, error) {
 	t, err := s.Get(ctx, id)
@@ -162,7 +178,7 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
-	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.Screenshots, heads, target, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.note(), report.Screenshots, heads, target, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +233,7 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 		return nil, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.Screenshots, heads, target, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.note(), report.Screenshots, heads, target, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -278,10 +294,10 @@ func testActor(ctx context.Context, viaMCP bool) Actor {
 	return actor
 }
 
-func testedEvent(topic, tester, report string, screenshots, heads []string, target TestTarget, actor Actor) func(Ticket) eventbus.OutboxEvent {
+func testedEvent(topic, tester, report, note string, screenshots, heads []string, target TestTarget, actor Actor) func(Ticket) eventbus.OutboxEvent {
 	return func(t Ticket) eventbus.OutboxEvent {
 		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{
-			Ticket: t, Tester: tester, Report: report, Actor: actor, Screenshots: screenshots, Heads: heads,
+			Ticket: t, Tester: tester, Report: report, Note: note, Actor: actor, Screenshots: screenshots, Heads: heads,
 			DeployID: target.DeployID, Commit: target.Commit,
 		}}
 	}

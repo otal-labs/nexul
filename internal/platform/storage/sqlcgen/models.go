@@ -1870,6 +1870,7 @@ type TicketEvidence struct {
 	CreatedAt    int64
 	DeployID     string
 	DeployCommit string
+	Note         string
 }
 
 type TicketLabel struct {
