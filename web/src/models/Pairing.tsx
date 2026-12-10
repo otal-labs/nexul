@@ -111,6 +111,9 @@ export interface ComputerTunnel {
 // Go's zero time: a computer holds no session until T3 Code pairs through its runner.
 export const stillPairing = (computer: Computer) => !(Date.parse(computer.token_expires_at) > 0);
 
+// A computer Nexul can call: paired, and its session not yet expired (pairing.sessionComputer refuses any other).
+export const hasLiveSession = (computer: Computer) => Date.parse(computer.token_expires_at) > Date.now();
+
 // T3 Code lets no client end its own session, so a removed or replaced pairing's session lives on until it expires.
 export const leftoverSessionNote = (computer: Computer, replaced = false): string | undefined => {
   const expiresAt = Date.parse(computer.token_expires_at);

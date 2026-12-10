@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { useHarnessReadiness, pairingFollower } from "@/hooks/PairingHooks";
+import { computersQuery, pairingFollower, useFetchHarnessProviders, useHarnessReadiness } from "@/hooks/PairingHooks";
+import type { Computer } from "@/models/Pairing";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 vi.mock("@/api/client", () => ({
@@ -196,5 +197,17 @@ describe("the pairing follower", () => {
     await followFrame(pairingFollower, "computer.presence_changed", { computer_id: "c2", user_id: "u1", state: "" }, client);
     expect(client.getQueryData(["getPairingPresence"])).toEqual({ c1: "connected" });
     expect(isStale(client, ["getPairingPresence"])).toBe(false);
+  });
+});
+
+describe("useFetchHarnessProviders", () => {
+  it("asks no computer whose session has expired, which the server would refuse, and fails as a refusal would", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(computersQuery.queryKey, [{ id: "c1", token_expires_at: "2020-01-01T00:00:00Z" } as Computer]);
+    const { result } = renderHook(() => useFetchHarnessProviders("c1"), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(api.get).not.toHaveBeenCalled();
   });
 });

@@ -64,7 +64,7 @@ describe("SetupComputerDialog", () => {
       { id: "high", label: "High" },
     ],
   };
-  const paired: Computer = { ...created, token_expires_at: "2026-10-24T00:00:00Z", harness_version: "0.0.40" };
+  const paired: Computer = { ...created, token_expires_at: "2099-01-01T00:00:00Z", harness_version: "0.0.40" };
   const turn = (provider: string, name: string, state: SetupTurnState, status: string, run_id = "r0", turn_id = `t-${provider}`) => ({
     run_id,
     turn_id,
