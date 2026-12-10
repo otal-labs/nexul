@@ -361,3 +361,21 @@ func TestProjectScope_LinksOnlyItsProjectsPullRequests(t *testing.T) {
 	require.NoError(t, c.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM ticket_pr_links WHERE ticket_id = ?`, c.alphaTicket).Scan(&linked))
 	assert.Zero(t, linked)
 }
+
+// TestProjectScope_ItCommentsOnItsProjectsDocs: a token held to Alpha edits Alpha's docs, so it reads and posts their
+// comments too, while Bravo's doc thread answers as one that does not exist.
+func TestProjectScope_ItCommentsOnItsProjectsDocs(t *testing.T) {
+	t.Parallel()
+	c := newScopedCast(t)
+	doc := toolJSON(t, c.h, c.alice, "doc_create", `{"project_id":"`+c.alpha+`","title":"Alpha spec","body":"Ship it on Friday."}`)["id"].(string)
+	toolJSON(t, c.h, c.alice, "message_post", `{"doc_id":"`+doc+`","workspace_id":"workspace-default","body":"Which Friday?","anchor":"Ship it on Friday."}`)
+
+	listed := toolJSON(t, c.h, c.scoped, "message_list", `{"doc_id":"`+doc+`","comments":"open"}`)
+	assert.EqualValues(t, 1, listed["total"], "the scoped token reads the comment on its project's doc")
+	text, failed := c.call(t, c.scoped, "message_post", `{"doc_id":"`+doc+`","body":"The 14th.","anchor":"Ship it on Friday."}`)
+	assert.False(t, failed, text)
+
+	text, failed = c.call(t, c.scoped, "message_post", `{"doc_id":"`+c.bravoDoc+`","workspace_id":"workspace-default","body":"probe","anchor":"`+bravoMark+`"}`)
+	assert.True(t, failed)
+	assert.NotContains(t, text, bravoMark)
+}
