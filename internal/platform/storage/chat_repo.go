@@ -300,6 +300,7 @@ func insertMessage(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) err
 		AuthorName: nullStringOrNil(m.AuthorName), AuthorAvatarUrl: nullStringOrNil(m.AuthorAvatarURL),
 		Body: m.Body, Mentions: string(mentionsJSON), AttachmentID: nullStringOrNil(m.AttachmentID),
 		Handoffs: handoffs, Embeds: nullStringOrNil(string(m.Embeds)), Via: m.Via, CreatedAt: m.CreatedAt.Unix(), UpdatedAt: m.UpdatedAt.Unix(),
+		Anchor: nullStringOrNil(m.Anchor), ReplyTo: nullStringOrNil(m.ReplyTo),
 	})
 	if err != nil {
 		return fmt.Errorf("insert message %s: %w", m.ID, classifyWriteErr(err))
@@ -615,6 +616,43 @@ func (r *ChatRepo) SetMessageTicket(ctx context.Context, id, ticketID string, at
 	})
 }
 
+// SetMessageResolved resolves a live comment as by, or reopens it when at is nil, enqueueing evts in the same transaction.
+func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error {
+	params := sqlcgen.SetMessageResolvedParams{ID: id, UpdatedAt: updatedAt.Unix()}
+	if at != nil {
+		params.ResolvedAt = sql.NullInt64{Int64: at.Unix(), Valid: true}
+		params.ResolvedBy = sql.NullString{String: by, Valid: true}
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetMessageResolved(ctx, params)
+		if err != nil {
+			return fmt.Errorf("resolve comment %s: %w", id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("resolve comment %s: %w", id, apperrs.ErrNotFound)
+		}
+		return enqueueChatOutbox(ctx, tx, evts)
+	})
+}
+
+// ListDocComments returns one window of a doc thread's live comments and replies oldest first, only the open ones when
+// openOnly, and how many there are.
+func (r *ChatRepo) ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*chat.Message, int, error) {
+	rows, err := r.q.ListDocComments(ctx, sqlcgen.ListDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly, MaxRows: int64(w.Limit), Skip: int64(w.Offset)})
+	if err != nil {
+		return nil, 0, fmt.Errorf("list comments of conversation %s: %w", conversationID, err)
+	}
+	total, err := r.q.CountDocComments(ctx, sqlcgen.CountDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly})
+	if err != nil {
+		return nil, 0, fmt.Errorf("count comments of conversation %s: %w", conversationID, err)
+	}
+	ms, err := toMessages(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return ms, int(total), r.attachReactions(ctx, ms)
+}
+
 func writeReaction(ctx context.Context, q *sqlcgen.Queries, messageID, userID, emoji string, reacted bool, at time.Time) (int64, error) {
 	if !reacted {
 		return q.DeleteMessageReaction(ctx, sqlcgen.DeleteMessageReactionParams{MessageID: messageID, Emoji: emoji, UserID: userID})
@@ -676,7 +714,11 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 		ID: row.ID, ConversationID: row.ConversationID, AuthorID: row.AuthorID, AuthorKind: chat.AuthorKind(row.AuthorKind),
 		Body: row.Body, AttachmentID: row.AttachmentID.String, Via: row.Via, TicketID: row.TicketID.String,
 		AuthorName: row.AuthorName.String, AuthorAvatarURL: row.AuthorAvatarUrl.String,
+		Anchor: row.Anchor.String, ReplyTo: row.ReplyTo.String, ResolvedBy: row.ResolvedBy.String,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+	}
+	if row.ResolvedAt.Valid {
+		m.ResolvedAt = atPtr(time.Unix(row.ResolvedAt.Int64, 0).UTC())
 	}
 	if row.Embeds.Valid {
 		m.Embeds = json.RawMessage(row.Embeds.String)

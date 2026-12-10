@@ -8,6 +8,7 @@ import { DocAutoPlaysSection } from "@/components/doc/DocAutoPlaysSection";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBodySection } from "@/components/doc/DocBodySection";
 import { DocChangesPanel } from "@/components/doc/DocChangesPanel";
+import { DocCommentsSection } from "@/components/doc/comments/DocCommentsSection";
 import { DocLockedSignal } from "@/components/doc/DocLockedSignal";
 import { DocPublicSignal } from "@/components/doc/DocPublicSignal";
 import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
@@ -129,6 +130,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           <article
             ref={articleRef}
             hidden={view !== "doc"}
+            data-doc-body
             className="relative"
             onPointerMove={onPointerMove}
             onPointerLeave={onPointerLeave}
@@ -138,6 +140,8 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
               <DocBodySection doc={doc} session={session} onBodyChange={onBodyChange} onHeadingsChange={setHeadings} />
             </CalendarTitleContext>
           </article>
+          {/* One section under the body at every width: a second copy for the rail would parse and follow the doc twice. */}
+          {canThread && view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
 
           {/* The rail holds the trail once it is drawn; both read the same query, so there is one request. */}
           {canThread && (

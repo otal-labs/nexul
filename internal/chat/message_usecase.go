@@ -654,3 +654,164 @@ func (s *Service) UnreadCounts(ctx context.Context, workspaceID, userID string) 
 	}
 	return counts, nil
 }
+
+// maxAnchorRunes bounds the quoted text a doc comment is about; a longer quote is a passage, not a sentence to fix.
+const maxAnchorRunes = 1000
+
+// Comment is a doc comment as posted: Anchor quotes the doc text it is about, or ReplyTo names the comment it answers.
+type Comment struct {
+	ConversationID, AuthorID, Body, Anchor, ReplyTo string
+}
+
+// PostComment posts a doc comment or a reply to one in a doc's thread, under the same check as any post there; a
+// resolved comment takes no reply until it is reopened.
+func (s *Service) PostComment(ctx context.Context, in Comment) (*Message, error) {
+	anchor, replyTo := strings.TrimSpace(in.Anchor), strings.TrimSpace(in.ReplyTo)
+	if (anchor == "") == (replyTo == "") {
+		return nil, fmt.Errorf("%w: a comment needs either the text it is about or the comment it replies to", apperrs.ErrInvalid)
+	}
+	if len([]rune(anchor)) > maxAnchorRunes {
+		return nil, fmt.Errorf("%w: the commented text is over %d characters", apperrs.ErrInvalid, maxAnchorRunes)
+	}
+	c, err := s.repo.GetConversation(ctx, strings.TrimSpace(in.ConversationID))
+	if err != nil {
+		return nil, fmt.Errorf("comment in conversation %s: %w", in.ConversationID, err)
+	}
+	if c.Kind != KindDocThread {
+		return nil, fmt.Errorf("%w: comments belong to a doc's thread", apperrs.ErrInvalid)
+	}
+	if err := s.requireDocRead(ctx, in.AuthorID, c.DocID); err != nil {
+		return nil, err
+	}
+	if replyTo != "" {
+		root, err := s.repo.GetMessage(ctx, replyTo)
+		if err != nil {
+			return nil, fmt.Errorf("reply to comment %s: %w", replyTo, err)
+		}
+		if root.ConversationID != c.ID || root.Anchor == "" || root.DeletedAt != nil {
+			return nil, fmt.Errorf("%w: comment %s", apperrs.ErrNotFound, replyTo)
+		}
+		if root.ResolvedAt != nil {
+			return nil, fmt.Errorf("%w: comment %s is resolved; reopen it to reply", apperrs.ErrInvalid, replyTo)
+		}
+	}
+	m, err := s.newMessage(c.ID, in.AuthorID, in.Body, AuthorUser)
+	if err != nil {
+		return nil, err
+	}
+	m.Anchor, m.ReplyTo = anchor, replyTo
+	// A comment is review, not a request: it never starts an @Agent turn on its own.
+	m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
+	return s.post(ctx, m, m.AuthorID, AgentTurn{})
+}
+
+// ResolveComment resolves a doc comment, or reopens it when resolved is false; whoever may post in the doc's thread may,
+// so an agent working through the comments closes each one it fixed.
+func (s *Service) ResolveComment(ctx context.Context, messageID, callerID string, resolved bool) (*Message, error) {
+	messageID, callerID = strings.TrimSpace(messageID), strings.TrimSpace(callerID)
+	if messageID == "" || callerID == "" {
+		return nil, fmt.Errorf("%w: comment id and caller are required", apperrs.ErrInvalid)
+	}
+	m, err := s.repo.GetMessage(ctx, messageID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve comment %s: %w", messageID, err)
+	}
+	if m.Anchor == "" || m.DeletedAt != nil {
+		return nil, fmt.Errorf("%w: comment %s", apperrs.ErrNotFound, messageID)
+	}
+	c, err := s.repo.GetConversation(ctx, m.ConversationID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve comment %s: %w", messageID, err)
+	}
+	if err := s.requirePost(ctx, c, callerID); err != nil {
+		return nil, err
+	}
+	if err := s.requireDocRead(ctx, callerID, c.DocID); err != nil {
+		return nil, err
+	}
+	if err := s.requireResolvable(ctx, c.DocID, m, callerID); err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	m.ResolvedAt, m.ResolvedBy, m.UpdatedAt = nil, "", now
+	if resolved {
+		m.ResolvedAt, m.ResolvedBy = &now, callerID
+	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageUpdated, Payload: MessageUpdatedEvent{Message: *m, MembersOnly: c.MembersOnly()}}
+	if err := s.repo.SetMessageResolved(ctx, messageID, callerID, m.ResolvedAt, now, evt); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// CommentsOfDoc is ListDocComments by the doc's id; a doc nobody has commented on has an empty list, and no thread is started.
+func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, openOnly bool) (DocComments, error) {
+	c, err := s.ExistingThread(ctx, KindDocThread, docID, callerID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return DocComments{Comments: []*Message{}}, nil
+	}
+	if err != nil {
+		return DocComments{}, err
+	}
+	if err := s.requireDocRead(ctx, callerID, docID); err != nil {
+		return DocComments{}, err
+	}
+	ms, _, err := s.repo.ListDocComments(ctx, c.ID, openOnly, paging.Window{Limit: maxDocComments})
+	if err != nil {
+		return DocComments{}, err
+	}
+	return DocComments{ConversationID: c.ID, Comments: ms}, nil
+}
+
+// maxDocComments bounds the web's one read of a doc's comments; a doc with more is a conversation, not a review.
+const maxDocComments = 500
+
+// requireDocRead: a comment's anchor is the doc's own text, so its comments need docs:read beside the thread's docs:thread.
+func (s *Service) requireDocRead(ctx context.Context, userID, docID string) error {
+	if s.docAccess == nil || docID == "" {
+		return fmt.Errorf("%w: docs:read required", apperrs.ErrForbidden)
+	}
+	ok, err := s.docAccess.Can(ctx, strings.TrimSpace(userID), docID, permissions.DocsRead)
+	if err != nil {
+		return fmt.Errorf("check docs:read on doc %s: %w", docID, err)
+	}
+	if !ok {
+		return fmt.Errorf("%w: docs:read required on doc %s", apperrs.ErrForbidden, docID)
+	}
+	return nil
+}
+
+// requireResolvable: in a folder that requires review, only a person on their own session resolves someone else's
+// comment, so an agent can't hide an objection from whoever accepts its change (ADR 0286).
+func (s *Service) requireResolvable(ctx context.Context, docID string, m *Message, callerID string) error {
+	if s.review == nil || m.AuthorID == callerID {
+		return nil
+	}
+	required, err := s.review.ReviewRequired(ctx, docID)
+	if err != nil {
+		return fmt.Errorf("check review on doc %s: %w", docID, err)
+	}
+	if required {
+		return fmt.Errorf("%w: this doc's folder requires review, so only a person signed in as themselves resolves someone else's comment", apperrs.ErrForbidden)
+	}
+	return nil
+}
+
+// ListDocComments returns one window of the comments and replies in a doc's thread oldest first, only the open ones
+// when openOnly, and how many there are.
+func (s *Service) ListDocComments(ctx context.Context, conversationID, callerID string, openOnly bool, w paging.Window) ([]*Message, int, error) {
+	c, err := s.repo.GetConversation(ctx, strings.TrimSpace(conversationID))
+	if err != nil {
+		return nil, 0, fmt.Errorf("list comments of conversation %s: %w", conversationID, err)
+	}
+	if c.Kind != KindDocThread {
+		return nil, 0, fmt.Errorf("%w: comments belong to a doc's thread", apperrs.ErrInvalid)
+	}
+	if err := s.requireRead(ctx, c, callerID); err != nil {
+		return nil, 0, err
+	}
+	if err := s.requireDocRead(ctx, callerID, c.DocID); err != nil {
+		return nil, 0, err
+	}
+	return s.repo.ListDocComments(ctx, c.ID, openOnly, w.Clamped())
+}

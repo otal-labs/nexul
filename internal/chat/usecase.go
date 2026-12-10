@@ -20,6 +20,7 @@ import (
 type Service struct {
 	repo      Repo
 	docAccess DocAccess
+	review    ReviewFolders
 	gate      Gate
 	threads   ThreadGate
 	standing  Standing
@@ -253,6 +254,11 @@ func NewService(repo Repo) *Service {
 // SetDocAccess wires the access domain's docs:thread check (ADR 0017); a nil checker fails closed.
 func (s *Service) SetDocAccess(a DocAccess) {
 	s.docAccess = a
+}
+
+// SetReviewFolders wires the docs domain's Require review check, which keeps an agent from resolving a person's comment.
+func (s *Service) SetReviewFolders(r ReviewFolders) {
+	s.review = r
 }
 
 // CreateChannel creates a workspace-scoped public channel; it takes channels:write in the workspace.

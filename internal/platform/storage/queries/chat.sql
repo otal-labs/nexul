@@ -62,7 +62,7 @@ ORDER BY c.created_at;
 SELECT conversation_id, user_id FROM conversation_participants WHERE conversation_id IN (sqlc.slice('ids'));
 
 -- name: CreateMessage :exec
-INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
+INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, reply_to, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
 
 -- name: SetAgentThread :execrows
 UPDATE conversations SET agent_thread_id = ? WHERE id = ?;
@@ -107,6 +107,25 @@ SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND crea
 
 -- name: UpdateMessage :execrows
 UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetMessageResolved :execrows
+UPDATE messages SET resolved_at = ?, resolved_by = ?, updated_at = ? WHERE id = ? AND anchor IS NOT NULL AND deleted_at IS NULL;
+
+-- name: ListDocComments :many
+-- A doc's comments and the replies under live ones, oldest first; open_only keeps the unresolved comments and their replies.
+SELECT m.* FROM messages m
+LEFT JOIN messages root ON root.id = m.reply_to
+WHERE m.conversation_id = sqlc.arg(conversation_id) AND m.deleted_at IS NULL
+  AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
+  AND (NOT sqlc.arg(open_only) OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
+ORDER BY m.created_at, m.id LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
+
+-- name: CountDocComments :one
+SELECT COUNT(*) FROM messages m
+LEFT JOIN messages root ON root.id = m.reply_to
+WHERE m.conversation_id = sqlc.arg(conversation_id) AND m.deleted_at IS NULL
+  AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
+  AND (NOT sqlc.arg(open_only) OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL));
 
 -- name: SetMessageTicket :execrows
 UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;

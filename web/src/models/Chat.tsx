@@ -9,7 +9,20 @@ import type { PlayType } from "@/models/Play";
 
 export interface Message extends ChatMessage {
   handoffs?: Handoff[];
+  // A doc comment quotes the doc text it is about; a reply names its comment (ADR 0286).
+  anchor?: string;
+  reply_to?: string;
+  resolved_at?: string;
+  resolved_by?: string;
 }
+
+// A doc's comments and replies, oldest first, and the thread holding them; the thread is empty until someone comments.
+export interface DocComments {
+  conversation_id: string;
+  comments: Message[];
+}
+
+export const isDocComment = (m: Message) => !!m.anchor || !!m.reply_to;
 
 // A ticket's notes, newest first, and the thread holding them; the thread is empty until the ticket has one.
 export interface TicketNotes {

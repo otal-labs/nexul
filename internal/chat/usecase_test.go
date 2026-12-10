@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -439,6 +440,39 @@ func (f *fakeRepo) GetConversationByAgentThread(_ context.Context, threadID stri
 	return nil, apperrs.ErrNotFound
 }
 
+func (f *fakeRepo) SetMessageResolved(_ context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.messages[id]
+	if !ok || m.Anchor == "" || m.DeletedAt != nil {
+		return apperrs.ErrNotFound
+	}
+	m.ResolvedAt, m.ResolvedBy, m.UpdatedAt = at, "", updatedAt
+	if at != nil {
+		m.ResolvedBy = by
+	}
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []*Message{}
+	for _, m := range f.messages {
+		root := f.messages[cmp.Or(m.ReplyTo, m.ID)]
+		if m.ConversationID != conversationID || m.DeletedAt != nil || root == nil || root.Anchor == "" || (openOnly && root.ResolvedAt != nil) {
+			continue
+		}
+		cp := *m
+		out = append(out, &cp)
+	}
+	slices.SortFunc(out, func(a, b *Message) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	total := len(out)
+	out = out[min(w.Offset, total):min(w.Offset+w.Limit, total)]
+	return out, total, nil
+}
+
 func (f *fakeRepo) SetMessageTicket(_ context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -641,7 +675,9 @@ func (allowGate) RequireProject(context.Context, string, permissions.Action) err
 // fakeDocAccess is an in-memory chat.DocAccess for doc thread permission tests; allowed keys "userID:docID".
 type fakeDocAccess struct {
 	allowed map[string]bool
-	err     error
+	// denied holds "user:doc:action" checks refused even where allowed grants the doc.
+	denied map[string]bool
+	err    error
 }
 
 func newFakeDocAccess(allowed ...string) *fakeDocAccess {
@@ -652,11 +688,11 @@ func newFakeDocAccess(allowed ...string) *fakeDocAccess {
 	return &fakeDocAccess{allowed: set}
 }
 
-func (f *fakeDocAccess) Can(_ context.Context, userID, docID string, _ permissions.Action) (bool, error) {
+func (f *fakeDocAccess) Can(_ context.Context, userID, docID string, action permissions.Action) (bool, error) {
 	if f.err != nil {
 		return false, f.err
 	}
-	return f.allowed[userID+":"+docID], nil
+	return f.allowed[userID+":"+docID] && !f.denied[userID+":"+docID+":"+string(action)], nil
 }
 
 func (f *fakeDocAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
