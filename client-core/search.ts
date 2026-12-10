@@ -1,7 +1,7 @@
 // Mirrors internal/mentions/find.go: what GET /api/search returns.
-export type SearchKind = "ticket" | "doc" | "pull_request" | "stack" | "automation" | "channel" | "memory";
+export type SearchKind = "ticket" | "doc" | "pull_request" | "stack" | "automation" | "channel" | "memory" | "meeting";
 
-// One hit of the workspace search; in_body marks a ticket or doc found only through its text.
+// One hit of the workspace search; in_body marks a ticket, doc or meeting found only through its text or call notes.
 export interface SearchHit {
   type: SearchKind;
   id: string;
@@ -37,6 +37,7 @@ export const searchKinds: { kind: SearchKind; heading: string }[] = [
   { kind: "automation", heading: "Automations" },
   { kind: "channel", heading: "Channels" },
   { kind: "memory", heading: "Memories" },
+  { kind: "meeting", heading: "Meetings" },
 ];
 
 // A group per kind of title hits, then the tickets and docs found only in their text under In text; only the kinds

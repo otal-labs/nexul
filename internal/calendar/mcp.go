@@ -31,6 +31,9 @@ type meetingResult struct {
 	ReplacesAt     *time.Time   `json:"replaces_at,omitempty"`
 	Cancelled      bool         `json:"cancelled"`
 	Invitees       []Invitee    `json:"invitees"`
+	CallNotes      string       `json:"call_notes,omitempty"`
+	CallNoteLinks  []NoteLink   `json:"call_note_links,omitempty"`
+	CallNotesAt    *time.Time   `json:"call_notes_at,omitempty"`
 	Occurrences    []Occurrence `json:"occurrences"`
 }
 
@@ -42,7 +45,8 @@ func toMeetingResult(m *Meeting, occurrences []Occurrence) meetingResult {
 		ID: m.ID, WorkspaceID: m.WorkspaceID, OrganiserID: m.OrganiserID, Title: m.Title, Notes: m.Notes,
 		StartsAt: m.StartsAt, EndsAt: m.EndsAt, Timezone: m.Timezone, VoiceChannelID: m.VoiceChannelID, Link: m.Link,
 		Repeats: m.Repeats, RepeatUntil: m.RepeatUntil, RemindMinutes: m.RemindMinutes, SeriesID: m.SeriesID,
-		ReplacesAt: m.ReplacesAt, Cancelled: m.Cancelled(), Invitees: m.Invitees, Occurrences: occurrences,
+		ReplacesAt: m.ReplacesAt, Cancelled: m.Cancelled(), Invitees: m.Invitees, CallNotes: m.CallNotes,
+		CallNoteLinks: m.CallNoteLinks, CallNotesAt: m.CallNotesAt, Occurrences: occurrences,
 	}
 }
 
@@ -58,7 +62,7 @@ type meetingFields struct {
 	Notes          *string `json:"notes,omitempty" jsonschema:"Notes as markdown, at most 10000 characters."`
 	StartsAt       *string `json:"starts_at,omitempty" jsonschema:"When it starts, an RFC 3339 time such as 2026-11-03T10:00:00Z."`
 	EndsAt         *string `json:"ends_at,omitempty" jsonschema:"When it ends, an RFC 3339 time after starts_at and at most 7 days later."`
-	Timezone       *string `json:"timezone,omitempty" jsonschema:"The IANA timezone the meeting repeats in, so a weekly 10:00 stays 10:00 across clock changes, such as Europe/London. Defaults to UTC."`
+	Timezone       *string `json:"timezone,omitempty" jsonschema:"The IANA timezone it repeats in, keeping its wall-clock time across clock changes, such as Europe/London. Defaults to UTC."`
 	VoiceChannelID *string `json:"voice_channel_id,omitempty" jsonschema:"A voice channel the meeting takes place in, from conversation_list; a private one must hold every invitee. An empty string clears it."`
 	Link           *string `json:"link,omitempty" jsonschema:"An http or https address the meeting takes place at instead of a voice channel. An empty string clears it."`
 	Repeats        *string `json:"repeats,omitempty" jsonschema:"none, daily, weekly or monthly; a monthly meeting skips a month without its day. Defaults to none."`
@@ -75,12 +79,15 @@ type meetingCreateIn struct {
 type meetingUpdateIn struct {
 	ID string `json:"id" jsonschema:"The meeting id, from meeting_list."`
 	meetingFields
-	AddInviteeIDs    []string `json:"add_invitee_ids,omitempty" jsonschema:"Account ids of workspace members to invite."`
-	RemoveInviteeIDs []string `json:"remove_invitee_ids,omitempty" jsonschema:"Account ids of invitees to uninvite."`
-	Cancelled        *bool    `json:"cancelled,omitempty" jsonschema:"true cancels the meeting and tells its invitees; false restores a cancelled one."`
-	Slot             string   `json:"slot,omitempty" jsonschema:"For a repeating meeting, the slot of the occurrence to change, as meeting_list's occurrences give it. Omit to change every occurrence."`
-	Scope            string   `json:"scope,omitempty" jsonschema:"With slot: this changes that occurrence alone, following changes it and every later one."`
-	Reply            string   `json:"reply,omitempty" jsonschema:"Your own answer as an invitee, accepted or declined; it takes no other field in the same call."`
+	AddInviteeIDs    []string    `json:"add_invitee_ids,omitempty" jsonschema:"Account ids of workspace members to invite."`
+	RemoveInviteeIDs []string    `json:"remove_invitee_ids,omitempty" jsonschema:"Account ids of invitees to uninvite."`
+	Cancelled        *bool       `json:"cancelled,omitempty" jsonschema:"true cancels the meeting and tells its invitees; false restores a cancelled one."`
+	Slot             string      `json:"slot,omitempty" jsonschema:"For a repeating meeting, the slot of the occurrence to change, as meeting_list's occurrences give it. Omit to change every occurrence."`
+	Scope            string      `json:"scope,omitempty" jsonschema:"With slot: this changes that occurrence alone, following changes it and every later one."`
+	Reply            string      `json:"reply,omitempty" jsonschema:"Your own answer as an invitee, accepted or declined; it takes no other field in the same call."`
+	CallNotes        *string     `json:"call_notes,omitempty" jsonschema:"Replaces the call notes, markdown up to 10000 characters, which any invitee may write; takes only call_note_links and slot, which on a repeating meeting names a started occurrence."`
+	CallNoteLinks    *[]NoteLink `json:"call_note_links,omitempty" jsonschema:"Replaces the tickets and docs the call notes link, at most 50; [] clears them."`
+	CallNotesAt      string      `json:"call_notes_at,omitempty" jsonschema:"The call_notes_at of the notes you read; a save over notes saved since is refused with their text. Omit when there were none."`
 }
 
 // MCPTools returns the calendar tools: meetings and the caller's booking page.
@@ -90,7 +97,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 
 func meetingListTool(s *Service) mcptool.Tool {
 	return mcptool.New("meeting_list", "List meetings",
-		"Lists the meetings on your workspace calendar that you organise or are invited to, by start time, each with its invitees and their replies. "+
+		"Lists the meetings on your workspace calendar that you organise or are invited to, by start time, each with its invitees, their replies and its call notes. "+
 			"A repeating meeting is one item; with both from and to its occurrences lists every time it takes place between them, otherwise only the next one, and each occurrence's slot is what meeting_update takes to change it alone. "+
 			"A cancelled meeting stays listed with cancelled true. Tickets that are due show through ticket_list's due filters, not here.",
 		mcptool.Hints{ReadOnly: true, Local: true},
@@ -143,7 +150,7 @@ func meetingCreateTool(s *Service) mcptool.Tool {
 
 func meetingUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("meeting_update", "Update meeting",
-		"Changes a meeting, cancels or restores it, or records your reply to it. "+
+		"Changes a meeting, cancels or restores it, records your reply to it, or writes its call notes. "+
 			"Changing or cancelling needs you to be the organiser, or to hold calendar:delete; replying needs you to be invited. "+
 			"On a repeating meeting, slot and scope this change one occurrence alone and scope following changes it and every later one, which ends the series there and returns the new series that carries on; without a slot the change covers every occurrence. "+
 			"Cancelling tells the invitees, and a cancelled meeting stays on the calendar until cancelled false restores it. "+
@@ -152,6 +159,9 @@ func meetingUpdateTool(s *Service) mcptool.Tool {
 		func(ctx context.Context, in meetingUpdateIn) (any, error) {
 			if in.Reply != "" {
 				return s.replyOnly(ctx, in)
+			}
+			if in.CallNotes != nil || in.CallNoteLinks != nil {
+				return s.callNotesOnly(ctx, in)
 			}
 			d, err := in.details()
 			if err != nil {
@@ -183,6 +193,36 @@ func (s *Service) replyOnly(ctx context.Context, in meetingUpdateIn) (any, error
 		return nil, err
 	}
 	return s.result(ctx, m)
+}
+
+func (s *Service) callNotesOnly(ctx context.Context, in meetingUpdateIn) (any, error) {
+	if in.meetingFields != (meetingFields{}) || in.Cancelled != nil || in.Scope != "" || len(in.AddInviteeIDs)+len(in.RemoveInviteeIDs) > 0 {
+		return nil, fmt.Errorf("%w: call notes take only slot; send other changes in their own call", apperrs.ErrInvalid)
+	}
+	slot, err := optionalTime(in.Slot, "slot")
+	if err != nil {
+		return nil, err
+	}
+	base, err := optionalTime(in.CallNotesAt, "call_notes_at")
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.SaveCallNotes(ctx, in.ID, slot, base, in.CallNotes, in.CallNoteLinks)
+	if err != nil {
+		return nil, err
+	}
+	return s.result(ctx, m)
+}
+
+func optionalTime(v, name string) (*time.Time, error) {
+	if v == "" {
+		return nil, nil
+	}
+	t, err := parseTime(v, name)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
 }
 
 // result is m with its next occurrence.

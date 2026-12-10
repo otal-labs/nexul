@@ -70,6 +70,7 @@ var routePermissions = map[string][]string{
 	"POST /api/workspaces/{workspaceID}/meetings": {"calendar:write"},
 	"PATCH /api/meetings/{id}":                    {"calendar:write", "calendar:delete"},
 	"PUT /api/meetings/{id}/reply":                none,
+	"PUT /api/meetings/{id}/call-notes":           none,
 	"PATCH /api/booking-page":                     {"calendar:write"},
 	"POST /api/booking-pages/{slug}/bookings":     none,
 	"POST /api/bookings/{id}/view":                none,

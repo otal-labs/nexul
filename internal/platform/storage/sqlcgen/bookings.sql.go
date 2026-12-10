@@ -196,7 +196,7 @@ func (q *Queries) BookingPageUpsert(ctx context.Context, arg BookingPageUpsertPa
 }
 
 const meetingListBusy = `-- name: MeetingListBusy :many
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings
 WHERE cancelled_at IS NULL
   AND (organiser_id = ?1
     OR id IN (SELECT meeting_id FROM meeting_invitees WHERE user_id = ?1 AND reply != 'declined'))
@@ -242,6 +242,10 @@ func (q *Queries) MeetingListBusy(ctx context.Context, arg MeetingListBusyParams
 			&i.NextOccurrence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CallNotes,
+			&i.CallNoteLinks,
+			&i.CallNotesBy,
+			&i.CallNotesAt,
 		); err != nil {
 			return nil, err
 		}

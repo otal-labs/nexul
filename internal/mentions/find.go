@@ -21,10 +21,11 @@ const (
 	KindAutomation  Kind = "automation"
 	KindChannel     Kind = "channel"
 	KindMemory      Kind = "memory"
+	KindMeeting     Kind = "meeting"
 )
 
 // findKinds is the order the box shows its kinds in.
-var findKinds = []Kind{KindTicket, KindDoc, KindPullRequest, KindStack, KindAutomation, KindChannel, KindMemory}
+var findKinds = []Kind{KindTicket, KindDoc, KindPullRequest, KindStack, KindAutomation, KindChannel, KindMemory, KindMeeting}
 
 // keyTier ranks a ticket its key names above any title match.
 const keyTier = 4
@@ -39,7 +40,9 @@ type Named struct {
 	Hint      string
 	ProjectID string
 	// TicketID is the ticket a pull request opens, since pull requests have no page of their own.
-	TicketID  string
+	TicketID string
+	// Body is text a hit may match instead of its title, such as a meeting's call notes; empty for most kinds.
+	Body      string
 	UpdatedAt time.Time
 }
 
@@ -123,7 +126,7 @@ func checkFind(words []string, workspaceID, kind string) error {
 		return fmt.Errorf("%w: workspace_id is required", apperrs.ErrInvalid)
 	}
 	if kind != "" && !slices.Contains(findKinds, Kind(kind)) {
-		return fmt.Errorf("%w: kind %q must be one of ticket, doc, pull_request, stack, automation, channel, or memory", apperrs.ErrInvalid, kind)
+		return fmt.Errorf("%w: kind %q must be one of ticket, doc, pull_request, stack, automation, channel, memory, or meeting", apperrs.ErrInvalid, kind)
 	}
 	return nil
 }
@@ -149,11 +152,12 @@ func (s *Service) findKind(ctx context.Context, actorID, workspaceID, query stri
 	out := make([]rankedHit, 0, len(named))
 	for _, n := range named {
 		tier := titleTier(n.Title, words)
-		if tier < 0 {
+		inBody := tier < 0 && titleTier(n.Body, words) >= 0
+		if tier < 0 && !inBody {
 			continue
 		}
 		out = append(out, rankedHit{tier: tier, hit: Hit{
-			Type: string(kind), ID: n.ID, Title: n.Title, Hint: n.Hint, ProjectID: n.ProjectID, TicketID: n.TicketID, UpdatedAt: n.UpdatedAt,
+			Type: string(kind), ID: n.ID, Title: n.Title, Hint: n.Hint, ProjectID: n.ProjectID, TicketID: n.TicketID, InBody: inBody, UpdatedAt: n.UpdatedAt,
 		}})
 	}
 	return out, nil

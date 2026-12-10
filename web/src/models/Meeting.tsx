@@ -134,3 +134,11 @@ export const meetingBody = (form: MeetingFormData, kind: MeetingBodyKind): Meeti
   ...(kind === "change" && { repeat_until: form.repeat_until ? endOfDayInstant(form.repeat_until) : "" }),
   ...(kind === "create" && !!form.repeat_until && { repeat_until: endOfDayInstant(form.repeat_until) }),
 });
+
+// A meeting's call notes as the panel edits them; the server keeps the same 10000-character limit.
+export const CallNotesFormSchema = z.object({
+  call_notes: z.string().max(10000, "Keep the notes under 10000 characters"),
+  call_note_links: z.array(z.object({ type: z.enum(["ticket", "doc"]), id: z.string() })),
+});
+
+export type CallNotesFormData = z.infer<typeof CallNotesFormSchema>;

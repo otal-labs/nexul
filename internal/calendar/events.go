@@ -14,6 +14,7 @@ const (
 	TopicMeetingCancelled = "meeting.cancelled"
 	TopicMeetingRestored  = "meeting.restored"
 	TopicMeetingReplied   = "meeting.replied"
+	TopicCallNotesSaved   = "meeting.call_notes_saved"
 	TopicReminderDue      = "meeting.reminder_due"
 	TopicDueDateReminder  = "due_date.reminder_due"
 )
@@ -26,6 +27,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMeetingCancelled, Payload: MeetingEvent{}},
 		{Name: TopicMeetingRestored, Payload: MeetingEvent{}},
 		{Name: TopicMeetingReplied, Payload: ReplyEvent{}},
+		{Name: TopicCallNotesSaved, Payload: CallNotesEvent{}},
 		{Name: TopicReminderDue, Payload: ReminderEvent{}},
 		{Name: TopicDueDateReminder, Payload: DueDateReminderEvent{}},
 	}
@@ -73,6 +75,15 @@ type ReplyEvent struct {
 	ActorID     string   `json:"actor_id"`
 	Reply       string   `json:"reply" enum:"accepted,declined"`
 	UserIDs     []string `json:"user_ids"`
+}
+
+// CallNotesEvent is the payload for meeting.call_notes_saved; it never carries the notes, which only the meeting's
+// people read.
+type CallNotesEvent struct {
+	Meeting MeetingRef `json:"meeting"`
+	ActorID string     `json:"actor_id"`
+	UserIDs []string   `json:"user_ids"`
+	Cleared bool       `json:"cleared,omitempty" jsonschema:"Set when the save left the meeting with no call notes."`
 }
 
 // ReminderEvent is the payload for meeting.reminder_due: one occurrence is about to start for UserIDs.

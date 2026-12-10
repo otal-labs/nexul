@@ -3,7 +3,10 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/calendar"
@@ -97,25 +100,152 @@ func (r *MeetingsRepo) Replacements(ctx context.Context, seriesIDs []string) ([]
 
 func (r *MeetingsRepo) Save(ctx context.Context, meetings []*calendar.Meeting, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := saveMeetings(ctx, r.q.WithTx(tx), meetings); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.Meeting, split *calendar.Meeting, writes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
+	links := make([][]byte, len(writes))
+	for i, w := range writes {
+		b, err := json.Marshal(w.Meeting.CallNoteLinks)
+		if err != nil {
+			return fmt.Errorf("encode call note links of meeting %s: %w", w.Meeting.ID, err)
+		}
+		links[i] = b
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		for _, m := range meetings {
-			if err := q.MeetingUpsert(ctx, meetingParams(m)); err != nil {
-				return fmt.Errorf("save meeting %s: %w", m.ID, classifyWriteErr(err))
+		// Checked inside the write lock, so two saves at once never both split one occurrence.
+		if split != nil {
+			taken, err := q.MeetingSlotTaken(ctx, sqlcgen.MeetingSlotTakenParams{SeriesID: split.SeriesID, ReplacesAt: nullUnixPtr(split.ReplacesAt)})
+			if err != nil {
+				return fmt.Errorf("check occurrence of meeting %s: %w", split.SeriesID, err)
 			}
-			if err := q.MeetingInviteesDeleteExcept(ctx, sqlcgen.MeetingInviteesDeleteExceptParams{MeetingID: m.ID, UserIds: idsJSON(m.InviteeIDs())}); err != nil {
-				return fmt.Errorf("uninvite from meeting %s: %w", m.ID, err)
+			if taken > 0 {
+				return fmt.Errorf("occurrence of meeting %s already stands on its own: %w", split.SeriesID, apperrs.ErrConflict)
 			}
-			for _, inv := range m.Invitees {
-				err := q.MeetingInviteeInsert(ctx, sqlcgen.MeetingInviteeInsertParams{
-					MeetingID: m.ID, UserID: inv.UserID, Reply: string(inv.Reply), RepliedAt: nullUnixPtr(inv.RepliedAt),
-				})
-				if err != nil {
-					return fmt.Errorf("invite %s to meeting %s: %w", inv.UserID, m.ID, classifyWriteErr(err))
-				}
+		}
+		if err := saveMeetings(ctx, q, meetings); err != nil {
+			return err
+		}
+		for i, w := range writes {
+			if err := saveNotes(ctx, q, w, string(links[i])); err != nil {
+				return err
 			}
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
+}
+
+// saveNotes writes one meeting's call notes; a checked write over notes saved since its base is ErrConflict.
+func saveNotes(ctx context.Context, q *sqlcgen.Queries, w calendar.NotesWrite, links string) error {
+	m := w.Meeting
+	var n int64
+	var err error
+	if w.Checked {
+		n, err = q.MeetingCallNotesSaveIf(ctx, sqlcgen.MeetingCallNotesSaveIfParams{
+			CallNotes: m.CallNotes, CallNoteLinks: links, CallNotesBy: m.CallNotesBy, CallNotesAt: nullUnixPtr(m.CallNotesAt), ID: m.ID, Base: nullUnixPtr(w.Base),
+		})
+	}
+	if !w.Checked {
+		n, err = q.MeetingCallNotesSave(ctx, sqlcgen.MeetingCallNotesSaveParams{
+			CallNotes: m.CallNotes, CallNoteLinks: links, CallNotesBy: m.CallNotesBy, CallNotesAt: nullUnixPtr(m.CallNotesAt), ID: m.ID,
+		})
+	}
+	if err != nil {
+		return fmt.Errorf("save call notes of meeting %s: %w", m.ID, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	exists, err := q.MeetingExists(ctx, m.ID)
+	if err != nil {
+		return fmt.Errorf("check meeting %s: %w", m.ID, err)
+	}
+	if exists == 0 {
+		return fmt.Errorf("save call notes of meeting %s: %w", m.ID, apperrs.ErrNotFound)
+	}
+	return fmt.Errorf("call notes of meeting %s were saved since: %w", m.ID, apperrs.ErrConflict)
+}
+
+// FindVisible starts from the person's own meetings, through the organiser and invitee indexes, so a search reads
+// none of the notes of meetings they are not in, and matches every word in SQL.
+// hand-written: sqlc cannot express one condition per word of the query.
+func (r *MeetingsRepo) FindVisible(ctx context.Context, workspaceID, userID string, words []string, limit int) ([]*calendar.Meeting, error) {
+	stmt, args := meetingFindQuery(workspaceID, userID, words, limit)
+	rows, err := r.db.QueryContext(ctx, stmt, args...)
+	if err != nil {
+		return nil, fmt.Errorf("find meetings: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, errors.Join(fmt.Errorf("read found meeting: %w", err), rows.Close())
+		}
+		ids = append(ids, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("find meetings: %w", err)
+	}
+	if len(ids) == 0 {
+		return []*calendar.Meeting{}, nil
+	}
+	found, err := r.q.MeetingsByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, fmt.Errorf("read found meetings: %w", err)
+	}
+	byID := make(map[string]sqlcgen.Meeting, len(found))
+	for _, row := range found {
+		byID[row.ID] = row
+	}
+	ordered := make([]sqlcgen.Meeting, 0, len(ids))
+	for _, id := range ids {
+		if row, ok := byID[id]; ok {
+			ordered = append(ordered, row)
+		}
+	}
+	return r.withInvitees(ctx, ordered)
+}
+
+// meetingFindQuery selects the ids of the meetings in a workspace userID organises or is invited to whose title or
+// call notes hold each word.
+func meetingFindQuery(workspaceID, userID string, words []string, limit int) (string, []any) {
+	var b strings.Builder
+	b.WriteString(`SELECT m.id FROM meetings m
+		WHERE m.id IN (SELECT id FROM meetings WHERE organiser_id = ? UNION SELECT meeting_id FROM meeting_invitees WHERE user_id = ?)
+		AND m.workspace_id = ?`)
+	args := []any{userID, userID, workspaceID}
+	for _, w := range words {
+		b.WriteString(` AND (instr(lower(m.title), ?) > 0 OR instr(lower(m.call_notes), ?) > 0)`)
+		args = append(args, w, w)
+	}
+	b.WriteString(` ORDER BY m.updated_at DESC, m.id LIMIT ?`)
+	return b.String(), append(args, limit)
+}
+
+// saveMeetings upserts each meeting with its invitees inside the caller's transaction, keeping a reply already stored.
+func saveMeetings(ctx context.Context, q *sqlcgen.Queries, meetings []*calendar.Meeting) error {
+	for _, m := range meetings {
+		if err := q.MeetingUpsert(ctx, meetingParams(m)); err != nil {
+			return fmt.Errorf("save meeting %s: %w", m.ID, classifyWriteErr(err))
+		}
+		if err := q.MeetingInviteesDeleteExcept(ctx, sqlcgen.MeetingInviteesDeleteExceptParams{MeetingID: m.ID, UserIds: idsJSON(m.InviteeIDs())}); err != nil {
+			return fmt.Errorf("uninvite from meeting %s: %w", m.ID, err)
+		}
+		for _, inv := range m.Invitees {
+			err := q.MeetingInviteeInsert(ctx, sqlcgen.MeetingInviteeInsertParams{
+				MeetingID: m.ID, UserID: inv.UserID, Reply: string(inv.Reply), RepliedAt: nullUnixPtr(inv.RepliedAt),
+			})
+			if err != nil {
+				return fmt.Errorf("invite %s to meeting %s: %w", inv.UserID, m.ID, classifyWriteErr(err))
+			}
+		}
+	}
+	return nil
 }
 
 func (r *MeetingsRepo) SaveReply(ctx context.Context, meetingID, userID string, reply calendar.Reply, at time.Time, evts ...eventbus.OutboxEvent) error {
@@ -220,7 +350,11 @@ func (r *MeetingsRepo) withInvitees(ctx context.Context, rows []sqlcgen.Meeting)
 }
 
 func toMeeting(row sqlcgen.Meeting) *calendar.Meeting {
+	links := []calendar.NoteLink{}
+	// A row this server wrote always decodes; a bad one shows no links rather than hiding the meeting.
+	_ = json.Unmarshal([]byte(row.CallNoteLinks), &links)
 	return &calendar.Meeting{
+		CallNotes: row.CallNotes, CallNoteLinks: links, CallNotesBy: row.CallNotesBy, CallNotesAt: unixPtrFromNull(row.CallNotesAt),
 		ID: row.ID, WorkspaceID: row.WorkspaceID, OrganiserID: row.OrganiserID, Title: row.Title, Notes: row.Notes,
 		StartsAt: time.Unix(row.StartsAt, 0).UTC(), EndsAt: time.Unix(row.EndsAt, 0).UTC(), Timezone: row.Timezone,
 		VoiceChannelID: row.VoiceChannelID, Link: row.Link, Repeats: calendar.Repeat(row.Repeats),

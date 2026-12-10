@@ -232,4 +232,48 @@ describe("editing", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("a private channel needs everyone invited");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
   });
+
+  it("writes call notes on a started occurrence, sends its slot and moves to the meeting that holds them", async () => {
+    const user = userEvent.setup();
+    renderDialog([], weekly, SLOT);
+    vi.mocked(api.put).mockResolvedValue({ data: { ...weekly, id: "m-one", repeats: "none", series_id: "m-w", replaces_at: SLOT, call_notes: "Ship on Friday" } });
+    await user.click(await screen.findByRole("button", { name: "Write notes" }));
+    await user.type(screen.getByLabelText("What the call decided"), "Ship on Friday");
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+    await waitFor(() =>
+      expect(vi.mocked(api.put).mock.calls.at(-1)).toEqual(["/api/meetings/m-w/call-notes", { call_notes: "Ship on Friday", call_note_links: [], slot: SLOT }]),
+    );
+    await waitFor(() => expect(screen.getByLabelText("where")).toHaveTextContent(/^\?meeting=m-one$/));
+  });
+
+  it("keeps the draft when someone saved first, shows their notes, and saves over theirs on the next try", async () => {
+    const user = userEvent.setup();
+    const noted = { ...mine, call_notes: "Decided: ship Friday", call_notes_at: "2026-11-04T10:40:00Z" };
+    vi.mocked(api.get).mockImplementation(
+      calendarReads([], { range: { meetings: [], occurrences: [] }, due: [], meetings: [noted] }) as never,
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[`/acme/calendar?meeting=${noted.id}`]}>
+          <MeetingDialog />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const theirs = { ...noted, call_notes: "Bob owns the release", call_notes_at: "2026-11-04T10:41:00Z" };
+    vi.mocked(api.put)
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: "conflict", code: "CONFLICT", details: theirs } } })
+      .mockResolvedValueOnce({ data: { ...theirs, call_notes: "merged", call_notes_at: "2026-11-04T10:42:00Z" } });
+
+    await user.click(await screen.findByRole("button", { name: "Edit notes" }));
+    await user.type(screen.getByLabelText("What the call decided"), " and Monday");
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+
+    expect(await screen.findByText("Someone saved these notes while you were writing")).toBeInTheDocument();
+    expect(screen.getByText("Bob owns the release")).toBeInTheDocument();
+    expect(screen.getByLabelText("What the call decided")).toHaveValue("Decided: ship Friday and Monday");
+    expect(vi.mocked(api.put).mock.calls[0]?.[1]).toMatchObject({ call_notes_at: "2026-11-04T10:40:00Z" });
+
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+    await waitFor(() => expect(vi.mocked(api.put).mock.calls[1]?.[1]).toMatchObject({ call_notes_at: "2026-11-04T10:41:00Z" }));
+  });
 });

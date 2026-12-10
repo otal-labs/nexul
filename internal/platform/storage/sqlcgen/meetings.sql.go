@@ -10,6 +10,61 @@ import (
 	"database/sql"
 )
 
+const meetingCallNotesSave = `-- name: MeetingCallNotesSave :execrows
+UPDATE meetings SET call_notes = ?, call_note_links = ?, call_notes_by = ?, call_notes_at = ? WHERE id = ?
+`
+
+type MeetingCallNotesSaveParams struct {
+	CallNotes     string
+	CallNoteLinks string
+	CallNotesBy   string
+	CallNotesAt   sql.NullInt64
+	ID            string
+}
+
+func (q *Queries) MeetingCallNotesSave(ctx context.Context, arg MeetingCallNotesSaveParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, meetingCallNotesSave,
+		arg.CallNotes,
+		arg.CallNoteLinks,
+		arg.CallNotesBy,
+		arg.CallNotesAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const meetingCallNotesSaveIf = `-- name: MeetingCallNotesSaveIf :execrows
+UPDATE meetings SET call_notes = ?, call_note_links = ?, call_notes_by = ?, call_notes_at = ?
+WHERE id = ?5 AND call_notes_at IS ?6
+`
+
+type MeetingCallNotesSaveIfParams struct {
+	CallNotes     string
+	CallNoteLinks string
+	CallNotesBy   string
+	CallNotesAt   sql.NullInt64
+	ID            string
+	Base          sql.NullInt64
+}
+
+func (q *Queries) MeetingCallNotesSaveIf(ctx context.Context, arg MeetingCallNotesSaveIfParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, meetingCallNotesSaveIf,
+		arg.CallNotes,
+		arg.CallNoteLinks,
+		arg.CallNotesBy,
+		arg.CallNotesAt,
+		arg.ID,
+		arg.Base,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const meetingDueTickets = `-- name: MeetingDueTickets :many
 SELECT t.id, t.project_id, p.workspace_id, p.prefix, t.number, t.title, t.due_on, u.id AS developer_id, u.timezone
 FROM tickets t
@@ -73,8 +128,19 @@ func (q *Queries) MeetingDueTickets(ctx context.Context, arg MeetingDueTicketsPa
 	return items, nil
 }
 
+const meetingExists = `-- name: MeetingExists :one
+SELECT COUNT(*) FROM meetings WHERE id = ?
+`
+
+func (q *Queries) MeetingExists(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, meetingExists, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const meetingGet = `-- name: MeetingGet :one
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings WHERE id = ?
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings WHERE id = ?
 `
 
 func (q *Queries) MeetingGet(ctx context.Context, id string) (Meeting, error) {
@@ -101,6 +167,10 @@ func (q *Queries) MeetingGet(ctx context.Context, id string) (Meeting, error) {
 		&i.NextOccurrence,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CallNotes,
+		&i.CallNoteLinks,
+		&i.CallNotesBy,
+		&i.CallNotesAt,
 	)
 	return i, err
 }
@@ -175,7 +245,7 @@ func (q *Queries) MeetingInviteesOf(ctx context.Context, ids interface{}) ([]Mee
 }
 
 const meetingListVisible = `-- name: MeetingListVisible :many
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings
 WHERE workspace_id = ?1
   AND (organiser_id = ?2 OR id IN (SELECT meeting_id FROM meeting_invitees WHERE user_id = ?2))
   AND starts_at < ?3
@@ -226,6 +296,10 @@ func (q *Queries) MeetingListVisible(ctx context.Context, arg MeetingListVisible
 			&i.NextOccurrence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CallNotes,
+			&i.CallNoteLinks,
+			&i.CallNotesBy,
+			&i.CallNotesAt,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +350,7 @@ func (q *Queries) MeetingNextReminder(ctx context.Context) (interface{}, error) 
 }
 
 const meetingRemindersDue = `-- name: MeetingRemindersDue :many
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings WHERE next_remind_at IS NOT NULL AND next_remind_at <= ? ORDER BY next_remind_at, id
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings WHERE next_remind_at IS NOT NULL AND next_remind_at <= ? ORDER BY next_remind_at, id
 `
 
 func (q *Queries) MeetingRemindersDue(ctx context.Context, nextRemindAt sql.NullInt64) ([]Meeting, error) {
@@ -309,6 +383,10 @@ func (q *Queries) MeetingRemindersDue(ctx context.Context, nextRemindAt sql.Null
 			&i.NextOccurrence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CallNotes,
+			&i.CallNoteLinks,
+			&i.CallNotesBy,
+			&i.CallNotesAt,
 		); err != nil {
 			return nil, err
 		}
@@ -324,7 +402,7 @@ func (q *Queries) MeetingRemindersDue(ctx context.Context, nextRemindAt sql.Null
 }
 
 const meetingReplacements = `-- name: MeetingReplacements :many
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings
 WHERE series_id != '' AND series_id IN (SELECT value FROM json_each(?1))
 ORDER BY replaces_at, id
 `
@@ -359,6 +437,10 @@ func (q *Queries) MeetingReplacements(ctx context.Context, seriesIds interface{}
 			&i.NextOccurrence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CallNotes,
+			&i.CallNoteLinks,
+			&i.CallNotesBy,
+			&i.CallNotesAt,
 		); err != nil {
 			return nil, err
 		}
@@ -395,6 +477,22 @@ func (q *Queries) MeetingReplySave(ctx context.Context, arg MeetingReplySavePara
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const meetingSlotTaken = `-- name: MeetingSlotTaken :one
+SELECT COUNT(*) FROM meetings WHERE series_id = ? AND replaces_at = ?
+`
+
+type MeetingSlotTakenParams struct {
+	SeriesID   string
+	ReplacesAt sql.NullInt64
+}
+
+func (q *Queries) MeetingSlotTaken(ctx context.Context, arg MeetingSlotTakenParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, meetingSlotTaken, arg.SeriesID, arg.ReplacesAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const meetingTicketReminded = `-- name: MeetingTicketReminded :exec
@@ -476,7 +574,7 @@ func (q *Queries) MeetingUpsert(ctx context.Context, arg MeetingUpsertParams) er
 }
 
 const meetingsByIDs = `-- name: MeetingsByIDs :many
-SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at FROM meetings WHERE id IN (SELECT value FROM json_each(?1))
+SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings WHERE id IN (SELECT value FROM json_each(?1))
 `
 
 func (q *Queries) MeetingsByIDs(ctx context.Context, ids interface{}) ([]Meeting, error) {
@@ -509,6 +607,10 @@ func (q *Queries) MeetingsByIDs(ctx context.Context, ids interface{}) ([]Meeting
 			&i.NextOccurrence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CallNotes,
+			&i.CallNoteLinks,
+			&i.CallNotesBy,
+			&i.CallNotesAt,
 		); err != nil {
 			return nil, err
 		}

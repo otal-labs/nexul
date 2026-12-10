@@ -1,4 +1,4 @@
-import { BoxIcon, BrainIcon, FileTextIcon, GitPullRequestIcon, HashIcon, TicketIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
+import { BoxIcon, BrainIcon, CalendarIcon, FileTextIcon, GitPullRequestIcon, HashIcon, TicketIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 
 import { groupSearchHits, searchCut, type SearchHit, type SearchKind } from "@nexul/client-core/search";
@@ -10,6 +10,7 @@ import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useSidebarProject } from "@/hooks/useSidebarProject";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import type { CommandGroup, CommandItem } from "@/models/Command";
+import { meetingPath } from "@/models/Meeting";
 import { memoryPath, projectTokenById, type Project } from "@/models/Project";
 import { ticketPath } from "@/models/Ticket";
 
@@ -23,10 +24,11 @@ const kindIcon: Record<SearchKind, LucideIcon> = {
   automation: WorkflowIcon,
   channel: HashIcon,
   memory: BrainIcon,
+  meeting: CalendarIcon,
 };
 
 // The kind in words, for rows whose meta has no key to say it.
-const kindWord: Partial<Record<SearchKind, string>> = { doc: "Doc", stack: "Stack", automation: "Automation", channel: "Channel", memory: "Memory" };
+const kindWord: Partial<Record<SearchKind, string>> = { doc: "Doc", stack: "Stack", automation: "Automation", channel: "Channel", memory: "Memory", meeting: "Meeting" };
 
 const hitPath = (hit: SearchHit, projects: Project[]): string => {
   if (hit.type === "ticket") return `/tickets/${hit.hint || hit.id}`;
@@ -35,6 +37,7 @@ const hitPath = (hit: SearchHit, projects: Project[]): string => {
   if (hit.type === "stack") return `/stacks/${hit.id}`;
   if (hit.type === "automation") return `/automations/${hit.id}`;
   if (hit.type === "channel") return `/chat/${hit.id}`;
+  if (hit.type === "meeting") return meetingPath(hit.id);
   return memoryPath(projectTokenById(projects, hit.project_id ?? ""), hit.id);
 };
 

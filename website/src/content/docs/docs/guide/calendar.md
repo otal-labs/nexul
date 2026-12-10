@@ -26,13 +26,26 @@ Creating meetings takes **Create meetings** (`calendar:write`). Every role start
 
 In the month, tickets due sit in small boxes above the day's meetings. When a day has more than fits, the count beside its date (such as **+1 due · +3**) says what is hidden and opens that week. In the week, a dot marks a meeting that overlaps another, and **+1** one that runs past midnight.
 
-Select a meeting to open it beside the calendar. It shows where it takes place, who is coming, who declined and who hasn't replied yet, then the notes.
+Select a meeting to open it beside the calendar. It shows where it takes place, who is coming, who declined and who hasn't replied yet, then the notes and the [call notes](#call-notes).
 
 - **Accept** or **Decline** if you're invited. Your reply covers every occurrence of a repeating meeting.
 - **Edit** changes a meeting. Its organiser can change it, and so can anyone holding **Change or cancel anyone's meetings** (`calendar:delete`).
 - **Cancel** tells everyone invited. A cancelled meeting stays on the calendar, crossed out, until someone restores it with **Restore**.
 
 For a repeating meeting, an edit or a cancel asks whether it's for **This meeting** or **This and following meetings**. Changing only this one leaves the rest as they were. Changing the following ones ends the series there and carries on with your change from that date.
+
+## Call notes
+
+Call notes are shared notes on a meeting: what its call decided, action items, who does what, with links to the tickets and docs it touched. Nexul does not take them for you. Nothing in a call is recorded, transcribed or summarised; the notes are what people, or an agent working for one of them, write.
+
+Open a meeting and press **Write notes** (or **Edit notes** once there are some), write them in markdown, add **Link a ticket or doc** for each ticket or doc, and **Save notes**. A linked ticket shows its status, and one you can't open shows locked. Long notes show their first eight lines, with **Show all**.
+
+- They belong to the meeting, so only its organiser and the people invited read or write them. Everyone invited can write them, without **Create meetings**.
+- If someone else saves while you're writing, your save is stopped rather than replacing theirs. Their notes appear above yours, which stay in the box: merge what you need and save again.
+- On a repeating meeting, notes go on one occurrence, once it has started. That occurrence then stands on its own, so the notes stay with that day when the series moves later. A meeting with notes that you make repeat keeps them on its first occurrence.
+- The search box finds a meeting by words in its title or call notes, only among the meetings you can see.
+- Someone viewing Nexul as you doesn't see your meetings or their notes.
+- Clear the text and remove the links to take the notes away.
 
 ## Reminders
 
@@ -66,4 +79,4 @@ A visitor picks a day and a time, then gives their name, company, email and a sh
 
 ## For agents
 
-An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).
+An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It writes a meeting's call notes with `meeting_update`'s `call_notes` and `call_note_links` (with `slot` for one occurrence of a repeating meeting, and the `call_notes_at` of the notes it read, so it never overwrites someone's newer notes) and reads them back from `meeting_list`; `mention_search` with kind `meeting` finds meetings by their notes. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).

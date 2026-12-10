@@ -127,7 +127,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Meeting, error) {
 	if err := s.gate.Require(ctx, m.WorkspaceID, permissions.Member); err != nil {
 		return nil, err
 	}
-	if !m.Sees(actorID(ctx)) {
+	if !m.Sees(actorID(ctx)) || inView(ctx) {
 		return nil, fmt.Errorf("get meeting %s: %w", id, apperrs.ErrNotFound)
 	}
 	return m, nil
@@ -140,6 +140,9 @@ func (s *Service) Calendar(ctx context.Context, workspaceID string, from, to tim
 	}
 	if err := s.gate.Require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, nil, err
+	}
+	if inView(ctx) {
+		return nil, nil, nil
 	}
 	ms, err := s.repo.ListVisible(ctx, workspaceID, actorID(ctx), RangeFilter{From: from, To: to})
 	if err != nil {
@@ -169,6 +172,9 @@ func (s *Service) Page(ctx context.Context, workspaceID string, f RangeFilter, w
 	}
 	if err := s.gate.Require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, 0, err
+	}
+	if inView(ctx) {
+		return []*Meeting{}, 0, nil
 	}
 	ms, total, err := s.repo.PageVisible(ctx, workspaceID, actorID(ctx), f, w.Clamped())
 	if err != nil {
@@ -297,11 +303,38 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 		}
 		replaced = slotSet(rs)
 	}
+	moved := moveNotesOffSeries(before, m, now)
+	if moved != nil {
+		saved = append(saved, moved)
+		replaced[moved.ReplacesAt.Unix()] = true
+	}
 	m.planReminder(now, replaced)
-	if err := s.repo.Save(ctx, saved, evts...); err != nil {
-		return nil, fmt.Errorf("update meeting %s: %w", m.ID, err)
+	if moved == nil {
+		if err := s.repo.Save(ctx, saved, evts...); err != nil {
+			return nil, fmt.Errorf("update meeting %s: %w", m.ID, err)
+		}
+		return m, nil
+	}
+	writes := []NotesWrite{{Meeting: moved}, {Meeting: m, Base: before.CallNotesAt, Checked: true}}
+	if err := s.repo.SaveCallNotes(ctx, saved, moved, writes, evts...); err != nil {
+		return nil, fmt.Errorf("update meeting %s and move its call notes to its first occurrence: %w", m.ID, err)
 	}
 	return m, nil
+}
+
+// moveNotesOffSeries is, when a meeting holding call notes starts repeating, its first occurrence as a meeting of its
+// own holding them, since a series holds none; m's are cleared. nil when nothing moves.
+func moveNotesOffSeries(before, m *Meeting, now time.Time) *Meeting {
+	if before.Repeating() || !m.Repeating() || (before.CallNotes == "" && len(before.CallNoteLinks) == 0) {
+		return nil
+	}
+	first := m.occurrenceCopy(m.StartsAt, now)
+	start := m.StartsAt
+	first.SeriesID, first.ReplacesAt = m.ID, &start
+	first.CallNotes, first.CallNoteLinks, first.CallNotesBy, first.CallNotesAt = before.CallNotes, before.CallNoteLinks, before.CallNotesBy, before.CallNotesAt
+	first.planReminder(now, nil)
+	m.CallNotes, m.CallNoteLinks, m.CallNotesBy, m.CallNotesAt = "", []NoteLink{}, "", nil
+	return first
 }
 
 // changeOne changes one occurrence of the series m alone, as a meeting of its own standing in for slot.
@@ -471,6 +504,7 @@ func (m *Meeting) occurrenceCopy(slot, now time.Time) *Meeting {
 	c.ID = ids.New()
 	c.StartsAt, c.EndsAt = slot, slot.Add(m.EndsAt.Sub(m.StartsAt))
 	c.Repeats, c.RepeatUntil, c.SeriesID, c.ReplacesAt = RepeatNone, nil, "", nil
+	c.CallNotes, c.CallNoteLinks, c.CallNotesBy, c.CallNotesAt = "", []NoteLink{}, "", nil
 	c.CreatedAt, c.UpdatedAt = now, now
 	return c
 }

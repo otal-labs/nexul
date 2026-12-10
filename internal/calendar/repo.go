@@ -23,8 +23,23 @@ type Repo interface {
 	Replacements(ctx context.Context, seriesIDs []string) ([]*Meeting, error)
 	// Save inserts or updates each meeting with its invitees, keeping a reply already stored, in one transaction.
 	Save(ctx context.Context, meetings []*Meeting, evts ...eventbus.OutboxEvent) error
+	// SaveCallNotes stores meetings as Save does, then each write's call notes, in one transaction. split, one of
+	// meetings, is a series' occurrence becoming a meeting of its own: ErrConflict when its slot already has one. A
+	// checked write whose meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
+	SaveCallNotes(ctx context.Context, meetings []*Meeting, split *Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error
+	// FindVisible returns up to limit meetings in a workspace userID organises or is invited to whose title or call
+	// notes hold every one of words, lowercase, most recently changed first.
+	FindVisible(ctx context.Context, workspaceID, userID string, words []string, limit int) ([]*Meeting, error)
 	// SaveReply stores an invitee's reply; ErrNotFound when they are not invited.
 	SaveReply(ctx context.Context, meetingID, userID string, reply Reply, at time.Time, evts ...eventbus.OutboxEvent) error
+}
+
+// NotesWrite is one meeting's call notes to store; Checked stores them only when the ones stored were saved at Base,
+// nil meaning none were.
+type NotesWrite struct {
+	Meeting *Meeting
+	Base    *time.Time
+	Checked bool
 }
 
 // ReminderRepo is what the reminder loop reads and marks.

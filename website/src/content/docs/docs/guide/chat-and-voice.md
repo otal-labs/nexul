@@ -97,4 +97,6 @@ A voice channel is a call with its own text chat. Its row shows who's in the cal
 
 If you're alone in a call for 5 minutes you leave it automatically, and the channel offers **Rejoin**.
 
+Nexul doesn't record, transcribe or summarise a call. To keep what a call decided, plan it as a [meeting](/docs/guide/calendar/) in the voice channel and write shared notes on it, its [call notes](/docs/guide/calendar/#call-notes).
+
 Voice runs on your own LiveKit server. Until someone connects it in **Settings → Connectors**, joining shows "Voice isn't set up", with a link to set it up for those who can, and tells everyone else who to ask. A failed connection says "Couldn't connect" and offers **Retry**.

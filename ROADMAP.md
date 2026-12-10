@@ -537,6 +537,17 @@ destination reaches public addresses only, sends only what its owner can read,
 tries each send five times and switches itself off after three sends fail in a
 row. Email can join later as one more kind on the same queue. ADR 0227.
 
+### Shared notes on a meeting
+
+A meeting keeps shared notes, its call notes: what was decided, in markdown,
+with links to the tickets and docs it touched. Its organiser and the people
+invited read and write them from the meeting's panel, an agent writes them
+through `meeting_update`, a save never replaces notes someone saved since it
+was opened, and the search box finds a meeting by them. On a repeating meeting
+they go on one started occurrence. Capturing a call is not built: no Take
+notes switch, consent notice, transcription or summary, which wait on a
+decision about where speech to text runs. ADR 0232.
+
 ---
 
 ## Now — improving what's built

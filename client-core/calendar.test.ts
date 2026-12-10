@@ -11,6 +11,7 @@ import {
   occurrencesByDay,
   occurrenceTimes,
   shouldReportTimezone,
+  takesCallNotes,
   stepAnchor,
   viewDays,
   viewRange,
@@ -120,5 +121,17 @@ describe("the times of an occurrence", () => {
 
   it.each([["no slot", undefined], ["a slot that isn't a time", "later"]])("fall back to the meeting's own for %s", (_, slot) => {
     expect(occurrenceTimes(meeting(), slot)).toEqual({ starts_at: "2026-11-02T10:00:00Z", ends_at: "2026-11-02T10:30:00Z" });
+  });
+});
+
+describe("where call notes go", () => {
+  const now = Date.parse("2026-11-10T09:00:00Z");
+  it.each([
+    ["a meeting that takes place once, even before it starts", meeting(), undefined, true],
+    ["a repeating meeting's occurrence that has started", meeting({ repeats: "weekly" }), "2026-11-09T10:00:00Z", true],
+    ["a repeating meeting's occurrence still to come", meeting({ repeats: "weekly" }), "2026-11-16T10:00:00Z", false],
+    ["a repeating meeting with no occurrence named", meeting({ repeats: "weekly" }), undefined, false],
+  ])("%s", (_, m, slot, want) => {
+    expect(takesCallNotes(m, slot, now)).toBe(want);
   });
 });
