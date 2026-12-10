@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
@@ -84,6 +85,7 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 		ID: ids.New(), WorkspaceID: play.WorkspaceID, ProjectID: f.ProjectID, TargetType: TargetTicket, TargetID: in.TicketID,
 		PlayID: play.ID, PlayLabel: play.Label, AutomationID: automationID, PersonID: f.Developer, RunOn: in.RunOn,
 		Moment: MomentAutomation, Priority: in.Priority, Status: QueueQueued, Via: ViaAutomation, QueuedAt: now, NotBefore: now,
+		HeldTo:     eventbus.HeldTo(ctx),
 		Repository: in.Repository,
 	}
 	if in.RunOn == RunOnTester {

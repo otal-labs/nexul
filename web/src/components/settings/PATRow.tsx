@@ -1,6 +1,7 @@
 import { LogIn, Monitor, Trash2 } from "lucide-react";
 
 import { ConfirmDestroyButton } from "@/components/settings/ConfirmDestroyButton";
+import { PATAskToolsMenu } from "@/components/settings/PATAskToolsMenu";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useRevokePAT } from "@/hooks/AuthHooks";
 import type { PersonalAccessToken } from "@/models/User";
@@ -44,7 +45,9 @@ export const PATRow = ({ token }: PATRowProps) => {
         </p>
       </div>
       {!token.revoked_at && (
-        <ConfirmDestroyButton
+        <div className="flex shrink-0 items-center gap-1">
+          <PATAskToolsMenu token={token} />
+          <ConfirmDestroyButton
           icon={Trash2}
           idleLabel="Revoke"
           label={`Revoke ${token.name}`}
@@ -52,7 +55,8 @@ export const PATRow = ({ token }: PATRowProps) => {
           labelled
           loading={revoke.isPending}
           onConfirm={() => revoke.mutate(token.id)}
-        />
+          />
+        </div>
       )}
     </li>
   );

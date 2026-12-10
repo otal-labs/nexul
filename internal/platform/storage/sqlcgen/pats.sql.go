@@ -11,8 +11,8 @@ import (
 )
 
 const createPAT = `-- name: CreatePAT :exec
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset, ask_tools)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreatePATParams struct {
@@ -27,6 +27,7 @@ type CreatePATParams struct {
 	RefreshHash   sql.NullString
 	ExpiresAt     sql.NullInt64
 	Toolset       string
+	AskTools      string
 }
 
 func (q *Queries) CreatePAT(ctx context.Context, arg CreatePATParams) error {
@@ -42,12 +43,13 @@ func (q *Queries) CreatePAT(ctx context.Context, arg CreatePATParams) error {
 		arg.RefreshHash,
 		arg.ExpiresAt,
 		arg.Toolset,
+		arg.AskTools,
 	)
 	return err
 }
 
 const getActiveComputerPAT = `-- name: GetActiveComputerPAT :one
-SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset FROM personal_access_tokens
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens
 WHERE user_id = ? AND computer_id = ? AND computer_id != '' AND revoked_at IS NULL
 `
 
@@ -74,12 +76,47 @@ func (q *Queries) GetActiveComputerPAT(ctx context.Context, arg GetActiveCompute
 		&i.ExpiresAt,
 		&i.PreviousRefreshHash,
 		&i.Toolset,
+		&i.AskTools,
+	)
+	return i, err
+}
+
+const getNewestComputerPAT = `-- name: GetNewestComputerPAT :one
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens
+WHERE user_id = ? AND computer_id = ? AND computer_id != ''
+ORDER BY created_at DESC, rowid DESC LIMIT 1
+`
+
+type GetNewestComputerPATParams struct {
+	UserID     string
+	ComputerID string
+}
+
+func (q *Queries) GetNewestComputerPAT(ctx context.Context, arg GetNewestComputerPATParams) (PersonalAccessToken, error) {
+	row := q.db.QueryRowContext(ctx, getNewestComputerPAT, arg.UserID, arg.ComputerID)
+	var i PersonalAccessToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.TokenHash,
+		&i.Prefix,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.ComputerID,
+		&i.OauthClientID,
+		&i.RefreshHash,
+		&i.ExpiresAt,
+		&i.PreviousRefreshHash,
+		&i.Toolset,
+		&i.AskTools,
 	)
 	return i, err
 }
 
 const getPATByHash = `-- name: GetPATByHash :one
-SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset FROM personal_access_tokens WHERE token_hash = ?
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens WHERE token_hash = ?
 `
 
 func (q *Queries) GetPATByHash(ctx context.Context, tokenHash string) (PersonalAccessToken, error) {
@@ -100,12 +137,13 @@ func (q *Queries) GetPATByHash(ctx context.Context, tokenHash string) (PersonalA
 		&i.ExpiresAt,
 		&i.PreviousRefreshHash,
 		&i.Toolset,
+		&i.AskTools,
 	)
 	return i, err
 }
 
 const getPATByPreviousRefresh = `-- name: GetPATByPreviousRefresh :one
-SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset FROM personal_access_tokens WHERE previous_refresh_hash = ? AND revoked_at IS NULL
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens WHERE previous_refresh_hash = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetPATByPreviousRefresh(ctx context.Context, previousRefreshHash sql.NullString) (PersonalAccessToken, error) {
@@ -126,12 +164,13 @@ func (q *Queries) GetPATByPreviousRefresh(ctx context.Context, previousRefreshHa
 		&i.ExpiresAt,
 		&i.PreviousRefreshHash,
 		&i.Toolset,
+		&i.AskTools,
 	)
 	return i, err
 }
 
 const listActiveRunPATs = `-- name: ListActiveRunPATs :many
-SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset FROM personal_access_tokens WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND oauth_client_id = ''
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND oauth_client_id = ''
 `
 
 // A run's own token is the only kind with an expiry and no sign-in client (ADR 0210, ADR 0228).
@@ -159,6 +198,7 @@ func (q *Queries) ListActiveRunPATs(ctx context.Context) ([]PersonalAccessToken,
 			&i.ExpiresAt,
 			&i.PreviousRefreshHash,
 			&i.Toolset,
+			&i.AskTools,
 		); err != nil {
 			return nil, err
 		}
@@ -174,7 +214,7 @@ func (q *Queries) ListActiveRunPATs(ctx context.Context) ([]PersonalAccessToken,
 }
 
 const listPATsByUser = `-- name: ListPATsByUser :many
-SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC
+SELECT id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC, rowid DESC
 `
 
 func (q *Queries) ListPATsByUser(ctx context.Context, userID string) ([]PersonalAccessToken, error) {
@@ -201,10 +241,44 @@ func (q *Queries) ListPATsByUser(ctx context.Context, userID string) ([]Personal
 			&i.ExpiresAt,
 			&i.PreviousRefreshHash,
 			&i.Toolset,
+			&i.AskTools,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunAskTools = `-- name: ListRunAskTools :many
+SELECT p.ask_tools FROM personal_access_tokens p
+WHERE p.user_id = ?1 AND p.ask_tools != '[]' AND NOT (p.expires_at IS NOT NULL AND p.oauth_client_id = '')
+    AND (p.revoked_at IS NULL OR (p.computer_id != '' AND p.id = (
+        SELECT n.id FROM personal_access_tokens n WHERE n.user_id = p.user_id AND n.computer_id = p.computer_id
+        ORDER BY n.created_at DESC, n.rowid DESC LIMIT 1)))
+`
+
+// The ask-first lists a new run of the person takes: every token of theirs but a run's own, unrevoked or the newest of
+// its computer, since setting that computer up again carries it on.
+func (q *Queries) ListRunAskTools(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRunAskTools, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var ask_tools string
+		if err := rows.Scan(&ask_tools); err != nil {
+			return nil, err
+		}
+		items = append(items, ask_tools)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -239,7 +313,7 @@ SET token_hash = ?1, refresh_hash = ?2, expires_at = ?3, prefix = ?4,
     previous_refresh_hash = refresh_hash
 WHERE refresh_hash = ?5 AND oauth_client_id = ?6 AND revoked_at IS NULL
     AND expires_at > ?7
-RETURNING id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset
+RETURNING id, user_id, name, token_hash, prefix, created_at, last_used_at, revoked_at, computer_id, oauth_client_id, refresh_hash, expires_at, previous_refresh_hash, toolset, ask_tools
 `
 
 type RotatePATByRefreshParams struct {
@@ -278,8 +352,27 @@ func (q *Queries) RotatePATByRefresh(ctx context.Context, arg RotatePATByRefresh
 		&i.ExpiresAt,
 		&i.PreviousRefreshHash,
 		&i.Toolset,
+		&i.AskTools,
 	)
 	return i, err
+}
+
+const setPATAskTools = `-- name: SetPATAskTools :execrows
+UPDATE personal_access_tokens SET ask_tools = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL
+`
+
+type SetPATAskToolsParams struct {
+	AskTools string
+	ID       string
+	UserID   string
+}
+
+func (q *Queries) SetPATAskTools(ctx context.Context, arg SetPATAskToolsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPATAskTools, arg.AskTools, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const touchPATLastUsed = `-- name: TouchPATLastUsed :exec

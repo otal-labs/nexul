@@ -159,6 +159,10 @@ It posts one comment per pull request, through Nexul's own GitHub connection, op
 
 Its auto play, "When a ticket **enters Review**", if the ticket has a linked pull request, starts off. Turn it on under the play on the Agent page; it runs on the computer of whoever moved the card. Posting needs `tickets:write` on the ticket and `repos:read` on the repository.
 
+## Ask before a risky call
+
+A run reaches Nexul with its computer's token. Mark tools on that token **Ask first** and every run on that computer stops before calling them until you approve the exact call in the web app's Inbox; a denial tells the agent why. Once any tool is ticked, the run also asks before running commands, starting other plays or @Agent turns, pairing computers or granting access, and cannot set up a computer or hand out a sign-in. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call).
+
 ## Investigate a crash
 
 **Investigate a crash** is a built-in stack play with one auto play, "When a stack **service crashes**", that starts off. A service crashes when its container dies with a non-zero exit code or is killed for running out of memory, outside a deploy; a service that keeps restarting counts once. To switch it on, open **Plays**, open **Investigate a crash**, press its auto play under **Starts by itself**, pick the computers it runs on, and turn it on. You can add conditions on the project, the stack or the service, such as only `api`.

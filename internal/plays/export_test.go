@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -113,6 +114,19 @@ func (q *QueueRig) LastPlayBlocks(ctx context.Context) []string {
 	q.turns.mu.Lock()
 	defer q.turns.mu.Unlock()
 	return q.turns.last.Play.Blocks
+}
+
+// LastTurnHeldTo waits for the first started run and returns the ask-first tools its turn ran held to; nil when ctx
+// ends first.
+func (q *QueueRig) LastTurnHeldTo(ctx context.Context) []string {
+	select {
+	case <-q.turns.started:
+	case <-ctx.Done():
+		return nil
+	}
+	q.turns.mu.Lock()
+	defer q.turns.mu.Unlock()
+	return q.turns.heldTo
 }
 
 // LastChoice is the computer and T3 project the last start was asked to run on.
@@ -357,13 +371,15 @@ func (h *switchableHarness) ListProjects(context.Context, string, string) ([]har
 type idleTurns struct {
 	mu      sync.Mutex
 	last    agent.TurnRequest
+	heldTo  []string
 	started chan struct{}
 	once    sync.Once
 }
 
-func (t *idleTurns) RunTurn(_ context.Context, req agent.TurnRequest) {
+func (t *idleTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 	t.mu.Lock()
 	t.last = req
+	t.heldTo = eventbus.HeldTo(ctx)
 	t.mu.Unlock()
 	t.once.Do(func() { close(t.started) })
 }

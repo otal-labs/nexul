@@ -22,7 +22,35 @@ const (
 	TopicGitHubLinkChanged  = "github_link.changed"
 	TopicPasskeyAdded       = "passkey.added"
 	TopicPasskeyRemoved     = "passkey.removed"
+	TopicApprovalRequested  = "approval.requested"
+	TopicApprovalDecided    = "approval.decided"
 )
+
+// ApprovalEvent is the payload for both approval topics; it never carries the call's arguments, which hold bodies and secrets.
+type ApprovalEvent struct {
+	ApprovalID string         `json:"approval_id"`
+	UserID     string         `json:"user_id"`
+	TokenID    string         `json:"token_id"`
+	TokenName  string         `json:"token_name"`
+	Tool       string         `json:"tool"`
+	Status     ApprovalStatus `json:"status" enum:"pending,approved,denied" jsonschema:"pending when asked; approved or denied once its owner answers."`
+	// First marks the ask that found its token with nothing else waiting: the one its owner is told about.
+	First bool `json:"first,omitempty" jsonschema:"On approval.requested, true when the token had no other call waiting, so its owner is notified once per wait."`
+}
+
+func approvalRequested(a Approval, first bool) eventbus.OutboxEvent {
+	ev := approvalEvent(TopicApprovalRequested, a)
+	p := ev.Payload.(ApprovalEvent)
+	p.First = first
+	ev.Payload = p
+	return ev
+}
+
+func approvalEvent(topic string, a Approval) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ApprovalEvent{
+		ApprovalID: a.ID, UserID: a.UserID, TokenID: a.TokenID, TokenName: a.TokenName, Tool: a.Tool, Status: a.Status,
+	}}
+}
 
 // GitHubLinkEvent is a person's GitHub link being made, needing a reconnect, or forgotten; it never carries a token.
 type GitHubLinkEvent struct {
@@ -91,5 +119,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicGitHubLinkChanged, Payload: GitHubLinkEvent{}},
 		{Name: TopicPasskeyAdded, Payload: PasskeyChangedEvent{}},
 		{Name: TopicPasskeyRemoved, Payload: PasskeyChangedEvent{}},
+		{Name: TopicApprovalRequested, Payload: ApprovalEvent{}},
+		{Name: TopicApprovalDecided, Payload: ApprovalEvent{}},
 	}
 }

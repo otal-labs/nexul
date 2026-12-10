@@ -7,6 +7,8 @@
   "account.reactivated",
   "account.removed",
   "account.restored",
+  "approval.decided",
+  "approval.requested",
   "auto_play.created",
   "auto_play.deleted",
   "auto_play.limits_updated",

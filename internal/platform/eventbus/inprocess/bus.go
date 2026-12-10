@@ -297,6 +297,7 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 	return eventbus.Event{
 		ID:        logging.NewTraceID(),
 		TraceID:   traceID,
+		HeldTo:    eventbus.HeldTo(ctx),
 		Topic:     topic,
 		Timestamp: time.Now().UTC(),
 		Payload:   data,

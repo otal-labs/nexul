@@ -122,11 +122,29 @@ export const useCopyConnectionToken = () =>
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+interface PATList {
+  tokens: PersonalAccessToken[];
+  // The tools a token may ask before; absent from an older server.
+  askable_tools?: string[];
+  // The tools a token with any ask-first tool always asks before too.
+  always_asked?: string[];
+}
+
 export const useListPATs = () =>
   useQuery({
     queryKey: [getPATsKey],
-    queryFn: async () => (await api.get<{ tokens: PersonalAccessToken[] }>("/api/auth/tokens")).data,
+    queryFn: async () => (await api.get<PATList>("/api/auth/tokens")).data,
   });
+
+// The answer is the whole list, so the cache takes it as is instead of refetching.
+export const useSetAskTools = (id: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async (askTools: string[]) => (await api.patch<PATList>(`/api/auth/tokens/${id}`, { ask_tools: askTools })).data),
+    onSuccess: (list) => client.setQueryData([getPATsKey], list),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
 
 export const useMintPAT = () => {
   const client = useQueryClient();

@@ -17,6 +17,7 @@ import {
   MessageCircleQuestionIcon,
   MessageSquareReplyIcon,
   MoonStarIcon,
+  ShieldQuestionIcon,
   SparklesIcon,
   UserPlusIcon,
   type LucideIcon,
@@ -26,6 +27,7 @@ import { NotificationKind } from "@/models/Notification";
 
 // What happened, at a glance down the list; the summary line still says it in words.
 export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
+  [NotificationKind.ApprovalRequested]: ShieldQuestionIcon,
   [NotificationKind.TicketAssigned]: UserPlusIcon,
   [NotificationKind.TicketMentioned]: AtSignIcon,
   [NotificationKind.TicketStatusChanged]: ArrowRightLeftIcon,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -29,7 +30,7 @@ func (r *OutboxRepo) Unpublished(ctx context.Context, limit int) ([]outbox.Entry
 	for _, row := range rows {
 		out = append(out, outbox.Entry{
 			ID: row.ID, Topic: row.Topic, Payload: row.Payload,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), HeldTo: splitHeldTo(row.HeldTo),
 		})
 	}
 	return out, nil
@@ -70,8 +71,17 @@ func insertOutboxRow(ctx context.Context, tx *sql.Tx, id, topic string, payload 
 	if err != nil {
 		return fmt.Errorf("marshal outbox payload: %w", err)
 	}
-	if err := sqlcgen.New(tx).EnqueueOutbox(ctx, sqlcgen.EnqueueOutboxParams{ID: id, Topic: topic, Payload: b}); err != nil {
+	held := strings.Join(eventbus.HeldTo(ctx), ",")
+	if err := sqlcgen.New(tx).EnqueueOutbox(ctx, sqlcgen.EnqueueOutboxParams{ID: id, Topic: topic, Payload: b, HeldTo: held}); err != nil {
 		return fmt.Errorf("enqueue outbox %s: %w", id, classifyWriteErr(err))
 	}
 	return nil
+}
+
+// splitHeldTo reads the comma-joined ask-first tools an outbox row was written under; tool names hold no commas.
+func splitHeldTo(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }

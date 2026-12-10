@@ -541,6 +541,15 @@ a manifest, holding only what the person exporting may read. Only the Owner
 exports by default, and only whoever started an export downloads it, for 24
 hours. `workspace_update` starts and reads one. ADR 0233.
 
+### Approval gates
+
+A personal access token, a paired computer's included, can mark MCP tools
+ask-first. A call to one, or to a tool doing its work, waits for its owner to
+approve that exact call in the web app's Inbox, runs once when approved, and
+fails when denied, with the reason, or after 30 minutes. A gated token works
+only over MCP and also asks before running code or starting agents elsewhere.
+ADR 0236.
+
 ---
 ### Notifications that leave Nexul
 

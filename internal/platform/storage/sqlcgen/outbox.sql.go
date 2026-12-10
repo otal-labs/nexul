@@ -10,22 +10,28 @@ import (
 )
 
 const enqueueOutbox = `-- name: EnqueueOutbox :exec
-INSERT INTO outbox (id, topic, payload) VALUES (?, ?, ?)
+INSERT INTO outbox (id, topic, payload, held_to) VALUES (?, ?, ?, ?)
 `
 
 type EnqueueOutboxParams struct {
 	ID      string
 	Topic   string
 	Payload []byte
+	HeldTo  string
 }
 
 func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) error {
-	_, err := q.db.ExecContext(ctx, enqueueOutbox, arg.ID, arg.Topic, arg.Payload)
+	_, err := q.db.ExecContext(ctx, enqueueOutbox,
+		arg.ID,
+		arg.Topic,
+		arg.Payload,
+		arg.HeldTo,
+	)
 	return err
 }
 
 const listUnpublishedOutbox = `-- name: ListUnpublishedOutbox :many
-SELECT id, topic, payload, created_at FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?
+SELECT id, topic, payload, created_at, held_to FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?
 `
 
 type ListUnpublishedOutboxRow struct {
@@ -33,6 +39,7 @@ type ListUnpublishedOutboxRow struct {
 	Topic     string
 	Payload   []byte
 	CreatedAt int64
+	HeldTo    string
 }
 
 func (q *Queries) ListUnpublishedOutbox(ctx context.Context, limit int64) ([]ListUnpublishedOutboxRow, error) {
@@ -49,6 +56,7 @@ func (q *Queries) ListUnpublishedOutbox(ctx context.Context, limit int64) ([]Lis
 			&i.Topic,
 			&i.Payload,
 			&i.CreatedAt,
+			&i.HeldTo,
 		); err != nil {
 			return nil, err
 		}

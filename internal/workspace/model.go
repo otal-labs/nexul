@@ -297,9 +297,10 @@ const (
 	KindMachineThreshold     Kind = "machine.threshold_crossed"
 	KindMachineRecovered     Kind = "machine.threshold_recovered"
 	// KindDestinationOff tells a notification destination's owner it was switched off after its sends kept failing.
-	KindDestinationOff Kind = "notification.destination_switched_off"
-	KindBackupFailed   Kind = "instance.backup_failed"
-	KindRestoreChanged Kind = "instance.restore_changed"
+	KindDestinationOff    Kind = "notification.destination_switched_off"
+	KindBackupFailed      Kind = "instance.backup_failed"
+	KindRestoreChanged    Kind = "instance.restore_changed"
+	KindApprovalRequested Kind = "approval.requested"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -333,6 +334,8 @@ const (
 	SubjectDestination SubjectType = "destination"
 	// SubjectBackups opens Settings, Instance, Backups; its id is the backup's name.
 	SubjectBackups SubjectType = "backups"
+	// SubjectApproval opens the calls one of the recipient's tokens asked before; its id is the token's.
+	SubjectApproval SubjectType = "approval"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

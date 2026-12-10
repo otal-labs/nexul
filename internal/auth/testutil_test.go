@@ -949,3 +949,45 @@ func (f *fakeConnectCodes) ConsumeConnectCode(_ context.Context, hash string, no
 	delete(f.byHash, hash)
 	return c.userID, c.sso, nil
 }
+
+func (f *fakePATStore) SetAskTools(_ context.Context, id, userID string, tools []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.byID[id]
+	if p == nil || p.UserID != userID || p.RevokedAt != nil {
+		return apperrs.ErrNotFound
+	}
+	p.AskTools = tools
+	return nil
+}
+
+func (f *fakePATStore) GetNewestForComputer(_ context.Context, userID, computerID string) (*PersonalAccessToken, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	var newest *PersonalAccessToken
+	for _, p := range f.byID {
+		if p.UserID == userID && p.ComputerID == computerID && (newest == nil || p.CreatedAt.After(newest.CreatedAt) || p.RevokedAt == nil) {
+			newest = p
+		}
+	}
+	if newest == nil {
+		return nil, apperrs.ErrNotFound
+	}
+	cp := *newest
+	return &cp, nil
+}
+
+func (f *fakePATStore) RunAskTools(_ context.Context, userID string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, p := range f.byID {
+		if p.UserID == userID && p.RevokedAt == nil && (p.ExpiresAt == nil || p.OAuthClientID != "") {
+			out = append(out, p.AskTools...)
+		}
+	}
+	return out, nil
+}

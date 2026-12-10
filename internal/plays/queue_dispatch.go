@@ -331,7 +331,8 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		}
 		return
 	}
-	runCtx, cancel := context.WithTimeout(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), dispatchTimeout)
+	// A run its event's call queued under ask-first tools is held to them, whoever's computer takes it (ADR 0236).
+	runCtx, cancel := context.WithTimeout(eventbus.WithHeldTo(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.HeldTo), dispatchTimeout)
 	defer cancel()
 	trail := &Trail{
 		ID: it.TrailID, WorkspaceID: it.WorkspaceID, PlayID: play.ID, PlayLabel: play.Label, TargetType: it.TargetType,

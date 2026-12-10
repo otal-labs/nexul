@@ -92,6 +92,18 @@ With Cloudflare Access, add a Bypass policy for them. A proxy must pass the `Aut
 
 Each address may register 60 apps an hour, and an app that registers but is never approved is dropped after a day. Behind a proxy or tunnel every request arrives from the proxy's address, so set `NEXUL_TRUSTED_PROXIES` in the server's environment to the proxy's IPs or CIDR ranges, comma-separated (for example `127.0.0.1,172.17.0.0/16` for a tunnel running on the same machine or in Docker). Nexul then reads the client's address from the `X-Forwarded-For` header those peers send, and ignores it from anyone else.
 
+## Ask before a risky call
+
+A token can read freely and still ask you before it changes something. In **Settings → Security**, under **Personal access tokens**, open **Ask first** on a token (a paired computer's token included) and tick the tools it must ask before, such as `stack_deploy` or `ticket_delete`.
+
+A call with that token to a ticked tool doesn't run. Nexul tells you in your Inbox, with one push to your phone however many calls wait. Open the notice in the web app's Inbox to see each call with the tool and its exact arguments; deciding on the phone comes later. **Approve once** lets that one call, with exactly those arguments, run once; **Deny** fails it, with the reason you type passed to the agent. Nobody answering within 30 minutes fails it as expired. The agent's call waits up to 45 seconds for your answer, then returns saying it is waiting; calling it again with the same arguments waits on the same approval. A token has at most 5 calls waiting; past that a call is refused until you answer one.
+
+Ticking a tool also gates the calls that do its work under another name: `stack_create` with `deploy` or a branch rule, a `stack_update` that changes what the next deploy runs or exposes, `gateway_create`, `exposure_create` and a tunnel's hostname count as `stack_deploy`; a DNS record counts as `exposure_create`; an `@Agent` mention, continuing or answering a run, or changing a play's instructions or auto plays count as `play_run`; archiving a doc or a workspace counts as deleting it. Once any tool is ticked, the token also asks before every tool or argument that runs code, starts an agent, grants access, or sends something outside Nexul, such as `command_run`, `play_run`, `permission_overwrite_update`, role permissions, or a missed-items email address, and it is refused the ones that would hand out a sign-in or send the instance's mail or audit log elsewhere: single sign-on and SAML settings, mail settings, the audit stream, and moving a sign-in. Reads never wait. An auto play or an @Agent turn that a gated token's write sets off, such as a ticket moved into a column with one switched on or a test report that mentions @Agent, runs held to the same ask-first tools, on any computer; a gated token cannot schedule an @Agent post. What this does not cover yet: work set off from outside Nexul (a pull request's check, a container crash), schedule sweeps, a replayed failed event, and automations.
+
+If a run keeps asking, **Deny all waiting** on the notice clears every waiting call at once; revoking the token is the way to stop it asking.
+
+Only you decide, signed in to the web app: no token, signed-in app, or automation can approve a call or change a token's list, and nobody else sees it. A token with ask-first tools works only with MCP, and cannot create credentials or set up a computer. A computer set up again keeps its list, even after its token was revoked, and a run on someone else's computer asks before every tool any of your tokens asks before.
+
 ## What an agent can do
 
 121 tools, each named `<object>_<verb>` and shaped around a task rather than a button.

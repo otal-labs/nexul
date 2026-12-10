@@ -178,6 +178,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 // so it waits for room as any full computer's run does.
 func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choice HarnessChoice) error {
 	trail.Toolset = cmp.Or(play.Toolset, mcptool.ToolsetFull)
+	trail.HeldTo = eventbus.HeldTo(ctx)
 	err := r.trails.CreateTrail(ctx, trail)
 	if errors.Is(err, ErrComputerFull) {
 		pass := PassedOver{ComputerID: choice.ComputerID, Name: choice.ComputerName, Why: "full", Text: choice.ComputerName + " is full"}
@@ -877,7 +878,8 @@ func (r *Runner) startTurn(ctx context.Context, trail *Trail, targetTitle string
 // start runs o's turn; o names the trail and how its start is recorded, start wires the rest.
 func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequest) <-chan struct{} {
 	trail := o.trail
-	runCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under.
+	runCtx, cancel := context.WithCancelCause(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
 	o.timer = time.AfterFunc(r.silence, o.onSilence)
 	r.setRun(trail.ID, o)

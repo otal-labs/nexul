@@ -87,6 +87,8 @@ var liveRules = map[string]liveRule{
 
 	auth.TopicTokenMinted:            ownFrame,
 	auth.TopicTokenRevoked:           ownFrame,
+	auth.TopicApprovalRequested:      ownFrame,
+	auth.TopicApprovalDecided:        ownFrame,
 	auth.TopicSessionCreated:         ownFrame,
 	auth.TopicSessionRevoked:         ownFrame,
 	pairing.TopicComputerPaired:      ownFrame,

@@ -100,6 +100,8 @@ export interface PersonalAccessToken {
   computer_id?: string;
   // Set when an MCP client got the token by signing in; the name is the one the client registered.
   oauth_client_id?: string;
+  // The MCP tools a call with this token waits on its owner's approval for; absent from an older server.
+  ask_tools?: string[];
 }
 
 export type SessionClient = "browser" | "desktop" | "phone";

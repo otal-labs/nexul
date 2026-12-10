@@ -930,3 +930,14 @@ func (s *NotificationService) onSweepFinished(ctx context.Context, e sweepFinish
 	n := notice{subjectType: SubjectSweep, subjectID: e.Sweep.ID, subjectTitle: title, workspaceID: e.Sweep.WorkspaceID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindSweepFinished, e.People)
 }
+
+// onApprovalRequested files the token owner's notice in the first workspace they belong to, as an instance notice is.
+func (s *NotificationService) onApprovalRequested(ctx context.Context, e approvalRequestedEvent) error {
+	workspaceID, err := s.firstWorkspace(ctx, e.UserID)
+	if err != nil {
+		return err
+	}
+	title := fmt.Sprintf("%s asks to run %s. Answer in Nexul's web app.", e.TokenName, e.Tool)
+	n := notice{subjectType: SubjectApproval, subjectID: e.TokenID, subjectTitle: title, workspaceID: workspaceID}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindApprovalRequested, []string{e.UserID})
+}

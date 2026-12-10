@@ -101,7 +101,8 @@ func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session ha
 	require.NoError(t, f.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: "computer", UserID: uOwner, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: session.ServerURL, BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, f.store.Pairing.SetSetupConfirmedAt(ctx, uOwner, "computer", &now, eventbus.OutboxEvent{ID: "setup-overall", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
 	require.NoError(t, f.store.Pairing.SaveProviderSetup(ctx, "computer", pairing.ProviderSetup{Provider: "provider", ConfirmedAt: &now}, now, eventbus.OutboxEvent{ID: "setup-provider", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
-	svc := pairing.NewService(pairing.Config{Repo: f.store.Pairing, Harnesses: registry, EncryptionKey: switchTestKey, Projects: f.svc.accessSvc})
+	svc := pairing.NewService(pairing.Config{Repo: f.store.Pairing, Harnesses: registry, EncryptionKey: switchTestKey, Projects: f.svc.accessSvc,
+		Instance: dnsSettingsAdapter{f.store.Settings}, RunTokens: pairingMCPTokens{auth: f.svc.authSvc}})
 	_, err = svc.SetDefaults(ctx, uOwner, pairing.Defaults{Provider: "provider", StartIn: pairing.StartInFolder})
 	require.NoError(t, err)
 	_, err = svc.SetProjectLink(ctx, uOwner, f.ticket.ProjectID, pairing.ProjectLink{Checkouts: []pairing.Checkout{{ComputerID: "computer", HarnessProjectID: "checkout-a"}}, Provider: "provider", Model: "model-a", ModelOptions: []harness.OptionSetting{{ID: "effort", Value: "high"}}, StartIn: pairing.StartInWorktree})

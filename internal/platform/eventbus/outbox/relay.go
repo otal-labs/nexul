@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // Publisher delivers an entry onto the bus under the row's ID, so a redelivered row dedupes, and calls settled once
@@ -112,7 +114,7 @@ func (r *Relay) flush(ctx context.Context) error {
 		if busy {
 			continue
 		}
-		if err := r.publisher.PublishTracked(ctx, e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
+		if err := r.publisher.PublishTracked(eventbus.WithHeldTo(ctx, e.HeldTo), e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
 			return fmt.Errorf("outbox publish %s: %w", e.ID, err)
 		}
 	}

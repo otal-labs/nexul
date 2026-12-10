@@ -73,6 +73,8 @@ type QueueItem struct {
 	Wake string `json:"-"`
 	// LockKey is what the run holds while it goes, from its auto play's one-at-a-time setting; empty when runs may overlap.
 	LockKey string `json:"-"`
+	// HeldTo are the ask-first tools of the call whose event queued the run; its run is held to them (ADR 0236).
+	HeldTo []string `json:"-"`
 }
 
 // Queue is a target's auto runs as its page shows them: every item newest first.

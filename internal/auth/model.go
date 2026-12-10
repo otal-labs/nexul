@@ -292,6 +292,8 @@ type PersonalAccessToken struct {
 	ComputerID string `json:"computer_id,omitempty"`
 	// OAuthClientID names the MCP client a sign-in grant was approved for; empty for a token minted any other way.
 	OAuthClientID string `json:"oauth_client_id,omitempty"`
+	// AskTools are the MCP tools a call with this token waits on its owner's approval for (ADR 0236).
+	AskTools []string `json:"ask_tools"`
 	// Toolset narrows the MCP tools a run's token is served, and keeps it off every other endpoint (ADR 0228).
 	Toolset     mcptool.Toolset `json:"toolset,omitempty"`
 	ExpiresAt   *time.Time      `json:"-"`

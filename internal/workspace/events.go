@@ -727,3 +727,29 @@ func HandleDestinationAlert(ctx context.Context, svc *NotificationService, ev ev
 	}
 	return nil
 }
+
+// approvalRequestedEvent is the slice of approval.requested the notifier reads.
+type approvalRequestedEvent struct {
+	ApprovalID string `json:"approval_id"`
+	UserID     string `json:"user_id"`
+	TokenID    string `json:"token_id"`
+	TokenName  string `json:"token_name"`
+	Tool       string `json:"tool"`
+	First      bool   `json:"first"`
+}
+
+// HandleApprovalRequested tells a token's owner that a call with it waits on their approval (ADR 0236).
+func HandleApprovalRequested(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e approvalRequestedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse approval.requested: %w", err))
+	}
+	if e.ApprovalID == "" || e.UserID == "" || e.TokenID == "" {
+		return apperrs.Fatal(fmt.Errorf("approval.requested missing its approval, user or token"))
+	}
+	// One notice, and so one push, per token while any of its calls waits; the card lists the rest.
+	if !e.First {
+		return nil
+	}
+	return svc.onApprovalRequested(CtxWithEventKey(ctx, ev.ID), e)
+}

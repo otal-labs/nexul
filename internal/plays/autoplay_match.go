@@ -444,6 +444,7 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 		TargetType: m.targetType, TargetID: m.targetID, PlayID: play.ID, PlayLabel: play.Label, AutoPlayID: a.ID,
 		PersonID: a.person(f, m), RunOn: a.RunOn, Moment: m.name, Service: m.service, OutageID: m.outageID,
 		Priority: a.Priority.level(f), Status: QueueQueued, Via: m.via, QueuedAt: now, NotBefore: now,
+		HeldTo: eventbus.HeldTo(ctx),
 	}
 	if m.targetType == TargetTicket {
 		swept, err := r.queue.SweepWorkingOn(ctx, m.targetType, m.targetID)

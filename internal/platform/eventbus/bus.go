@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -20,6 +21,27 @@ type Event struct {
 	Topic     string          `json:"topic"`
 	Timestamp time.Time       `json:"timestamp"`
 	Payload   json.RawMessage `json:"payload"`
+	// HeldTo are the ask-first tools of the token whose call wrote the event; work it sets off is held to them (ADR 0236).
+	HeldTo []string `json:"held_to,omitempty"`
+}
+
+type heldToKey struct{}
+
+// WithHeldTo marks ctx as acting for a token that asks before tools, so every event written under it carries them; a
+// list already on ctx is kept, so a chain of work only ever gains asks.
+func WithHeldTo(ctx context.Context, tools []string) context.Context {
+	if len(tools) == 0 {
+		return ctx
+	}
+	held := slices.Concat(HeldTo(ctx), tools)
+	slices.Sort(held)
+	return context.WithValue(ctx, heldToKey{}, slices.Compact(held))
+}
+
+// HeldTo returns the ask-first tools ctx acts under, or none.
+func HeldTo(ctx context.Context) []string {
+	t, _ := ctx.Value(heldToKey{}).([]string)
+	return t
 }
 
 // Handler processes a single event; ErrRetryable/ErrFatal route it, anything else is treated as retryable.

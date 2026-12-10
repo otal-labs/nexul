@@ -412,7 +412,7 @@ func TestToolHandler_ASignInGrant_MayNotCallAToolThatMintsACredential(t *testing
 	called := 0
 	tool := mcptool.New("thing_token_create", "Mint", "Mints.", mcptool.Hints{Local: true, MintsCredential: true},
 		func(context.Context, struct{}) (any, error) { called++; return "dep_secret", nil })
-	handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, nil, slog.New(slog.DiscardHandler))
+	handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, nil, nil, slog.New(slog.DiscardHandler))
 	req := &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name, Arguments: json.RawMessage(`{}`)}}
 
 	res, err := handler(identity.WithActor(t.Context(), identity.Actor{ID: "u1", Grant: "client-1"}), req)

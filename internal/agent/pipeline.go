@@ -309,7 +309,7 @@ const leftRunningLine = "Part of this work is still running in T3 Code."
 const chatSilence = 15 * time.Minute
 
 // HandleMessageCreated is the chat.message.created bus subscription.
-func (s *Service) HandleMessageCreated(_ context.Context, ev eventbus.Event) error {
+func (s *Service) HandleMessageCreated(ctx context.Context, ev eventbus.Event) error {
 	var p messageCreatedPayload
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
@@ -324,19 +324,20 @@ func (s *Service) HandleMessageCreated(_ context.Context, ev eventbus.Event) err
 	if p.ComputerID != "" {
 		req.Target = &TargetOverride{ComputerID: p.ComputerID}
 	}
-	go s.answerMention(req)
+	// The turn outlives the handler, but keeps the asks of the call that posted the mention (ADR 0236).
+	go s.answerMention(eventbus.WithHeldTo(context.Background(), eventbus.HeldTo(ctx)), req)
 	return nil
 }
 
 // answerMention continues the conversation's ended run when the continuer takes the mention, else runs a chat turn.
-func (s *Service) answerMention(req TurnRequest) {
+func (s *Service) answerMention(ctx context.Context, req TurnRequest) {
 	s.mu.Lock()
 	continuer := s.continuer
 	s.mu.Unlock()
-	if continuer != nil && continuer.ContinueThread(context.Background(), s.mentionOf(req)) {
+	if continuer != nil && continuer.ContinueThread(ctx, s.mentionOf(req)) {
 		return
 	}
-	s.runChatTurn(req)
+	s.runChatTurn(ctx, req)
 }
 
 // mentionOf is req as the continuer weighs it; a conversation that can't be read names no thread, and its turn reports why.
@@ -352,8 +353,8 @@ func (s *Service) mentionOf(req TurnRequest) Mention {
 }
 
 // runChatTurn runs a chat-started turn under chat's silence window; cancelling on return releases a turn the window ended.
-func (s *Service) runChatTurn(req TurnRequest) {
-	ctx, cancel := context.WithCancel(context.Background())
+func (s *Service) runChatTurn(parent context.Context, req TurnRequest) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	req.Silence = chatSilence
 	s.RunTurn(ctx, req)
