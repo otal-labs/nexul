@@ -66,8 +66,8 @@ func (a Actor) OnOwnDevice() bool {
 // that person decided takes it where others take a context, so no caller holding only a token reaches it (ADR 0309).
 type OwnDevice struct{ ctx context.Context }
 
-// OwnDeviceFrom narrows ctx to its person on their own device; false for a token, a grant, an automation, a view-as
-// and the server's own work. Only an HTTP adapter asks: an MCP call is an agent's whatever credential it carries.
+// OwnDeviceFrom narrows ctx to its person on their own device; false for a token, a grant, an automation, a view-as,
+// a call over MCP and the server's own work. Only httpx.OwnDevice calls it, for an HTTP handler.
 func OwnDeviceFrom(ctx context.Context) (OwnDevice, bool) {
 	if a, _ := ActorFromCtx(ctx); a.ID == "" || !a.OnOwnDevice() {
 		return OwnDevice{}, false

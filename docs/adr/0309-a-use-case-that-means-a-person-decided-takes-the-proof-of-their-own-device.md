@@ -11,33 +11,110 @@ needed a second, separate test that the call was not over MCP, which serves a se
 use-case that forgot either test compiled, passed its own tests and gave an agent a person's decision; reviews found
 that about twenty times in one day.
 
-Decision: `identity.OwnDevice` is the request of a person signed in to a device as themselves. It wraps that
-request's context and only `identity.OwnDeviceFrom(ctx)` makes one. A use-case whose act means a person decided takes
-it as its first parameter, where every other use-case takes a `context.Context`, and reads the context back with
-`own.Context()`. A caller with no such request has nothing to pass, so the forgotten check is a compile error at the
-caller instead of a finding in review.
+Decision, in two parts.
 
-- **The adapter proves it.** The HTTP handler calls `httpx.OwnDevice(w, r, refusal)`, which writes the act's own
+**How a request came in is a fact on its actor, written in one place.** The gateway that read the credential sets
+`Actor.Session` for a device session, and the MCP endpoint's wrapper sets `Actor.MCP` on every call it serves. An MCP
+call is an agent's whatever credential carries it, a session's bearer included, so `OnOwnDevice()` answers false for
+it. Every hand-written combination of the fields is gone; `OnOwnDevice()` is the one spelling of the question.
+
+**A use-case whose act means a person decided cannot be called without that person.** `identity.OwnDevice` is the
+request of a person signed in to a device as themselves. It wraps that request's context and only
+`identity.OwnDeviceFrom(ctx)` makes one. Such a use-case takes it as its first parameter, where every other use-case
+takes a `context.Context`, and reads the context back with `own.Context()`. A caller with no such request has nothing
+to pass, so the forgotten check is a compile error at the caller instead of a finding in review.
+
+- **The HTTP adapter proves it.** The handler calls `httpx.OwnDevice(w, r, refusal)`, which writes the act's own
   refusal for anything but a device session, and passes the proof on. The refusal's words stay one error value beside
   the use-case, which the MCP adapter answers with as well, so both adapters say the same thing.
-- **MCP never holds one.** An MCP call is an agent's whatever credential carries it, so no MCP adapter may make the
-  proof. A test in `internal/platform/boundaries` fails when a file under `internal/mcp`, or one named `mcp`, asks for
-  it. This replaces the per-package "not over MCP" flags the consent checks carried.
 - **The zero value does nothing.** Go lets any package write `identity.OwnDevice{}`. It holds no context, and
   `Context()` panics on it, so a use-case handed one stops before it reads or writes. A proof that carried only a
   user id beside a separate context would have let a handler that dropped the `ok` call the use-case anyway.
 - **One request, one proof.** Because the proof is the context, a use-case cannot be handed one person's proof with
   another request's context.
+- **A proof is never built, kept, queued, returned or sent to a goroutine.** Outside `identity`, `httpx` and
+  `identitytest` the type is written only as a parameter's type. Work that outlives the request does not carry the
+  proof: it records the fact and replays it. The one case is an import a person started in their own session, which
+  stores `imports.Import.FromSession` and whose runner sets `Actor.Session` from it when the import runs later.
 - **A test gets it the way a request does.** `identitytest.OwnDevice(ctx)` makes it from a context whose actor has a
   session and panics for any other, so a use-case test cannot state a token's refusal any more: that test moves to the
-  handler, where the refusal now happens. The same boundaries test keeps the helper out of production files.
-- **What stays a question.** Some use-cases serve both callers and only branch: a list hides drafts from a token, a
-  label records that a person set it, a merge by a token becomes a proposal, a save in a reviewed folder becomes a
-  change request, a CI report token is minted only when reports are switched on. Those still ask
-  `Actor.OnOwnDevice()`, now the one spelling, because the answer depends on what the use-case has read. Splitting
-  each into a person's use-case and a token's is a change to its adapters, taken one at a time.
-- **A replayed decision.** An import a person started in their own session runs later with that fact stored on it
-  (`imports.Import.FromSession`); its runner is the one place outside the HTTP gateway that sets `Actor.Session`.
+  handler, where the refusal now happens.
+
+## The guard
+
+`internal/platform/boundaries` reads every non-test Go file under `internal`, `ee`, `server`, `cmd` and `runner` and
+fails on any of these outside its two short lists:
+
+- `OwnDeviceFrom` named anywhere but `identity`, `httpx` and `identitytest`. A helper that makes the proof for an MCP
+  tool, or an adapter outside `internal`, is refused like the tool itself.
+- `httpx.OwnDevice` in a file or package whose path names MCP.
+- `Actor.Session` or `Actor.MCP` set, in a literal or an assignment, anywhere but the gateway (`server/cmd/main.go`)
+  and the import runner. The proof is exactly as hard to forge as those two fields, so they have the same fence.
+- `identity.OwnDevice` written where it is not a parameter's type: a literal, a variable, a struct field, a channel, a
+  result.
+- `_` for `httpx.OwnDevice`'s second result.
+- `identitytest` imported outside a test. It has no build tag, so this is its only fence.
+
+The guard has a table test of its own that runs it over each of these as source text, and over what it must let
+through. The fields stay exported: unexporting `Session` behind a constructor would rewrite several hundred test
+literals in every package, and the constructor would be an exported function any package could call, so it would
+need this same list.
+
+## What each credential yields
+
+| The request | `OnOwnDevice()` | Proof |
+| --- | --- | --- |
+| A web or phone session on the API | yes | yes |
+| The same session's bearer sent to `/mcp` | no (`MCP`) | no |
+| A personal access token, one held to projects, a run's own token, a paired computer's token | no (no session) | no |
+| A sign-in grant (ADR 0204) | no (no session; `Grant`) | no |
+| A session viewing as someone (ADR 0160) | no (`Viewer`) | no |
+| An automation's token: its own gateway attaches the actor with `Automation` and never a session | no | no |
+| An integration's token: `integrations.RequireIntegration` attaches its installer with the token's scopes and never a session, and never passes the session gateway | no | no |
+| The setup pass: no actor is attached | no | no |
+| The server's own work: no actor | no | no |
+| An import running later that a person started in their own session | yes, replayed | no: the runner holds no request |
+
+## The use-cases that take the proof
+
+Each refuses at its handler with the words it had.
+
+- docs: `Purge`, `CreateShareLink`, `SetFolderReview`, `AcceptChange`, `DeclineChange`, `SaveMirror`, `SyncMirror`,
+  `DeleteMirror`.
+- memories: `Publish`, `Discard`, `SetReviewRequired`, `AcceptProposal`.
+- tickets: `SaveIntakeForm`, `SaveFeedbackBoard`, `PromoteFeedbackRequest`, `ArchiveFeedbackRequest`, `Unmerge`.
+- deploy: `SaveStatusPage`, `SaveIncidentSummary`, `AcknowledgeEpisode`, `UnacknowledgeEpisode`.
+- exports: `Download`.
+- plays and agent: `Runner.Answer`, `AnswerFromChat`.
+- chat: `DecideAsk`.
+- pairing: `AddComputer`, `EnrollComputer`.
+- calendar: `Feed`, `MakeFeed`, `DeleteFeed`. Their gate also refused a token held to projects, which has no session
+  and so no proof.
+- auth: `SetAskTools`, `SetProjects`, `DecideApproval`, `DenyWaitingApprovals`. These read auth's own session from the
+  context and did not test a grant; a grant is a token and carries no session, so the proof refuses the same callers.
+
+## The places that still ask the question
+
+These serve both callers and branch on what they have read, so they call `Actor.OnOwnDevice()`:
+
+- docs: `ReviewRequired`, `requireReviewed`, `requireCreateReviewed` (a save in a folder that requires review becomes a
+  change request unless a person makes it), and whether a reader may decide a change request.
+- memories: `List` (drafts are hidden from anything but a person), and whether a save publishes.
+- tickets: `Merge` (a person merges, anything else leaves a proposal), `SetCIReports` (the token is minted only when
+  reports are switched on), and whether a test label was set by a person.
+- deploy: `CreateCheck` and `UpdateCheck` (only a heartbeat's ping URL is held back), and the memory proposal line of an
+  episode. The ping URL check lets a context with no actor through, so the server's own callers may still create a
+  heartbeat; under the proof they would be refused, which is why it stays a question.
+- plays: starting or assigning a play on a stranger-written ticket, steering another person's run, and letting
+  teammates steer.
+- voice: `Join` (only a huddle takes the person).
+- imports: `Start` (records whether a person started it).
+
+Three of the hand-written tests (`exports.Download`, `memories.AcceptProposal`, deploy's ping URL check) did not test
+`Automation`. That was harmless: the automations gateway never sets `Session`. They test it now like every other.
+
+Splitting a branching use-case into a person's use-case and a token's is a change to its adapters, taken one at a
+time; `Merge` and `SetCIReports` are the first candidates.
 
 ## What the type does not do
 
@@ -45,22 +122,6 @@ It cannot make the author of a new use-case declare the parameter. It removes th
 someone knew it applied: a weaker hand-written test, a test in one adapter and not the other, a second caller (an MCP
 tool, a composite tool, an event consumer, another use-case) reaching a guarded use-case around its guard. Whether a
 new act is a person's decision is still a reviewer's question, and it is now answered by reading one signature.
-
-## Text no member wrote
-
-The second commonest finding was a stranger's text reaching a prompt unfenced. A `fence.Untrusted` string that only
-the fence turns into prompt text was weighed and not built, because it is not the same mechanical change:
-
-- The text has no type at its source. A ticket's title and body, a message's body and a comment are plain strings in
-  the same columns whether a member or a stranger wrote them; which it is is a fact about the row (`fence.StrangerMessage`
-  for messages, the one stranger-written predicate for tickets), read when the prompt is built. Typing the fields would
-  type every member's text too and touch every reader of a title or a body.
-- A prompt has no type at its sink. Prompts are assembled as strings with `fmt.Sprintf` and `strings.Builder` in the
-  agent pipeline and in each play's prompt builder, and the harness takes strings. "Only the fence makes prompt text"
-  needs a prompt type at that seam and every builder rewritten onto it, which is a design of its own.
-- What is mechanical is smaller: five prompt builders call `fence.Markers` and lay the begin line, the text and the end
-  line out by hand, where the nine named fences do it in one place. One function that takes the kind and the text would
-  remove the hand-laid ones. It is left as its own change.
 
 ## Considered Options
 
@@ -72,13 +133,19 @@ the fence turns into prompt text was weighed and not built, because it is not th
   guards the adapters and leaves the use-case open to its next caller, and the rule belongs to the use-case.
 - **Check inside the use-case and pass the proof to an inner function.** Rejected: that is today's check under
   another name.
+- **Leave `Session` unset over MCP instead of marking the call.** Rejected: `Session` would then mean two things, the
+  credential and the road it came in by, and "over MCP" is a fact other checks can read.
 
 ## Consequences
 
+- A session's bearer sent to `/mcp` is an agent's call everywhere: it is refused what a person's own device is handed,
+  where five checks without an MCP test of their own used to let it through.
 - A consent use-case's first parameter is `own identity.OwnDevice`; interfaces and fakes that name it change with it.
 - A caller that is not on its own device is refused before the use-case runs. Where the use-case used to validate its
   input or load its target first, such a caller now reads the refusal where it read `invalid` or `not found`. A person
   on their own device sees no difference.
+- A panic from a zero proof reaches `net/http`, which drops the connection; the guard keeps that shape out of the
+  tree, and whether the server should recover from handler panics at all is its own question.
 - The change is made by a syntax-tree rewrite kept outside the repository, one pull request per group of packages.
 
 Decided 2026-12-10.

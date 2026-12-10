@@ -113,22 +113,54 @@ func named(e ast.Expr, pkg, name string) bool {
 	return ok && x.Name == pkg
 }
 
-// ownDeviceMisuse lists every way a non-test file at rel makes, keeps or forges the proof outside the allowed places.
-func ownDeviceMisuse(file *ast.File, rel string) []string {
-	var found []string
-	flag := func(what string) { found = append(found, rel+" "+what) }
-	maker, writer := slices.Contains(proofMakers, rel), slices.Contains(sessionWriters, rel)
-	mcp := strings.Contains(strings.ToLower(rel), "mcp")
-	for _, spec := range file.Imports {
-		if strings.HasSuffix(strings.Trim(spec.Path.Value, `"`), "/identity/identitytest") {
-			flag("imports identitytest outside a test")
+// ownGuard reads one non-test file at rel for every way it makes, keeps or forges the proof outside the allowed places.
+type ownGuard struct {
+	rel                string
+	maker, writer, mcp bool
+	params             map[ast.Expr]bool
+	found              []string
+}
+
+func (g *ownGuard) flag(what string) { g.found = append(g.found, g.rel+" "+what) }
+
+func (g *ownGuard) selector(x *ast.SelectorExpr) {
+	if x.Sel.Name == "OwnDeviceFrom" && !g.maker {
+		g.flag("makes an identity.OwnDevice: only httpx.OwnDevice hands one out, to an HTTP handler")
+	}
+	if g.mcp && named(x, "httpx", "OwnDevice") {
+		g.flag("asks for the proof in an MCP adapter: an MCP call is an agent's, so the tool answers the act's refusal")
+	}
+	if named(x, "identity", "OwnDevice") && !g.params[x] && !g.maker {
+		g.flag("writes identity.OwnDevice where it is not a parameter: a proof is never built, kept, queued or returned")
+	}
+}
+
+func (g *ownGuard) assign(x *ast.AssignStmt) {
+	if call, ok := x.Rhs[0].(*ast.CallExpr); ok && len(x.Lhs) == 2 && named(call.Fun, "httpx", "OwnDevice") {
+		if id, ok := x.Lhs[1].(*ast.Ident); ok && id.Name == "_" {
+			g.flag("drops whether the proof was made: return when httpx.OwnDevice reports false")
 		}
 	}
-	params := map[ast.Expr]bool{}
+	for _, l := range x.Lhs {
+		sel, ok := l.(*ast.SelectorExpr)
+		if ok && !g.writer && (sel.Sel.Name == "Session" || sel.Sel.Name == "MCP") {
+			g.flag("writes Actor." + sel.Sel.Name + ": only the gateway that read the credential says how a request came in")
+		}
+	}
+}
+
+func ownDeviceMisuse(file *ast.File, rel string) []string {
+	g := &ownGuard{rel: rel, maker: slices.Contains(proofMakers, rel), writer: slices.Contains(sessionWriters, rel),
+		mcp: strings.Contains(strings.ToLower(rel), "mcp"), params: map[ast.Expr]bool{}}
+	for _, spec := range file.Imports {
+		if strings.HasSuffix(strings.Trim(spec.Path.Value, `"`), "/identity/identitytest") {
+			g.flag("imports identitytest outside a test")
+		}
+	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		if ft, ok := n.(*ast.FuncType); ok && ft.Params != nil {
 			for _, p := range ft.Params.List {
-				params[p.Type] = true
+				g.params[p.Type] = true
 			}
 		}
 		return true
@@ -136,35 +168,17 @@ func ownDeviceMisuse(file *ast.File, rel string) []string {
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
-			if x.Sel.Name == "OwnDeviceFrom" && !maker {
-				flag("makes an identity.OwnDevice: only httpx.OwnDevice hands one out, to an HTTP handler")
-			}
-			if mcp && named(x, "httpx", "OwnDevice") {
-				flag("asks for the proof in an MCP adapter: an MCP call is an agent's, so the tool answers the act's refusal")
-			}
-			if named(x, "identity", "OwnDevice") && !params[x] && !maker {
-				flag("writes identity.OwnDevice where it is not a parameter: a proof is never built, kept, queued or returned")
-			}
+			g.selector(x)
 		case *ast.CompositeLit:
-			if !writer {
-				found = append(found, actorWrites(x, rel, false)...)
+			if !g.writer {
+				g.found = append(g.found, actorWrites(x, rel, false)...)
 			}
 		case *ast.AssignStmt:
-			if call, ok := x.Rhs[0].(*ast.CallExpr); ok && len(x.Lhs) == 2 && named(call.Fun, "httpx", "OwnDevice") {
-				if id, ok := x.Lhs[1].(*ast.Ident); ok && id.Name == "_" {
-					flag("drops whether the proof was made: return when httpx.OwnDevice reports false")
-				}
-			}
-			for _, l := range x.Lhs {
-				sel, ok := l.(*ast.SelectorExpr)
-				if ok && !writer && (sel.Sel.Name == "Session" || sel.Sel.Name == "MCP") {
-					flag("writes Actor." + sel.Sel.Name + ": only the gateway that read the credential says how a request came in")
-				}
-			}
+			g.assign(x)
 		}
 		return true
 	})
-	return found
+	return g.found
 }
 
 // actorWrites finds Session and MCP set in an identity.Actor literal, the elements of a list or map of them included.
