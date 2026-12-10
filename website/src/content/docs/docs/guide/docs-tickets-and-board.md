@@ -113,6 +113,19 @@ A ticket is finished once it has at least one merged pull request and none still
 
 **Inbox** lists what happened to the tickets, docs, memories and stacks you follow, newest first, in a list with the row you open beside it. Opening a row marks it read. **Unread** at the top right shows only what you haven't read yet, plus the row you have open; **All** shows everything again, and the browser remembers your pick. To put a read row back as unread, so it stays bold and counts in your badge until you come back to it, right-click it and pick **Mark unread**. A doc's notifications share one row, and so do a ticket's, its play runs included; **Mark unread** puts the row's newest one back. Agents use `notification_update` with `unread: true`.
 
+### Needs you
+
+The top of the inbox sorts your open tickets in the workspace by what they wait on, so you can see at a glance where your move is. A ticket is yours when you build it, test it while it sits in a Testing column, or started a play run on it. Each is in one lane at most:
+
+- **Needs you**: a play you started (or an auto play nobody started, on your ticket) stopped on a question, it is yours to test, or a linked open pull request has a requested change or a failing check.
+- **Working**: a play is running on it (or waits on someone else's answer), or its checks are still running.
+- **In review**: a linked open pull request waits on a review, or the ticket sits in a review column.
+- **To merge** (**Ready to merge** on the board): every linked open pull request is approved and nothing fails or runs.
+
+Pick a lane to see its tickets, newest change first, with how many each lane holds. Each row says why it is there; the row opens the ticket, and the pull request icon beside it opens the pull request it names. A ticket leaves a lane when the work moves: answer the question, push the fix, merge. Nothing is stored, so a lane is always what the runs, pull requests, checks and reviews say now, and it updates while you look. You only ever see tickets you can open; someone viewing Nexul as you sees your lanes, not theirs.
+
+Agents ask the same thing with `lane` on `ticket_list` (`needs_you`, `working`, `in_review` or `ready_to_merge`, for `next_move` or you), and each ticket says why it is there. Over HTTP, `GET /api/tickets/lanes?lane=` reads one lane of a project (`project_id`) or a workspace (`workspace_id`) with every lane's count.
+
 A stack you watch adds a row when one of its services crashes and another when it comes back; opening the row takes you to the stack. Every reader of a stack watches it unless they turn off **Watching** on its page, see [Watching a stack](/docs/guide/stacks-and-deploys/#watching-a-stack). A second crash while the first row is still unread lifts that row with the newer service's name instead of adding another.
 
 ## The board
@@ -125,14 +138,14 @@ A stack you watch adds a row when one of its services crashes and another when i
 - Right-click a card to change its status, developer, tester, due date, labels, category or type without opening it. Each row shows the current value; labels stay open so you can tick several. The same menu opens the ticket, copies its link, and deletes it after asking. Changing properties needs `tickets:write` and deleting needs `tickets:delete`; without them the menu only opens the ticket and copies its link.
 - A green shield beside a card's key means the ticket is **proven**: its checks pass and its newest test passed and note were recorded on the current commit (see **Evidence** above).
 - A card shows a spinner and how long it's been going beside its key while a play runs on the ticket, or while `@Agent` answers in its thread. Once that turn ends, a pulsing amber dot stays there while something the agent started keeps running in T3 Code, such as a test run it watches or a helper agent. Nexul hears this while the computer's owner has Nexul open.
-- **Filter** by category, label, type, and status, or **Search**. **Not blocked** under Blockers hides the cards still waiting on another ticket. **Needs answer** under Plays keeps the tickets whose play stopped on a question for you.
+- **Filter** by category, label, type, and status, or **Search**. **Not blocked** under Blockers hides the cards still waiting on another ticket. **Needs answer** under Plays keeps the tickets whose play stopped on a question for you. **Yours** keeps your tickets in one lane: **Needs you**, **Working**, **In review** or **Ready to merge** (see [Needs you](#needs-you)).
 - **Playing** narrows the board to tickets with a play running or waiting on an answer. It shows while at least one is.
 
 ### Saved views
 
 **Views**, beside **Create**, keeps a board filter under a name so you don't rebuild it every morning.
 
-- Set the filters and search you want, open **Views**, name the view and **Save view**. It keeps the category, labels, type, columns, developers, **Not blocked** and the search; **Playing**, **Needs answer** and **Mine to test** follow live plays, so a view doesn't keep them.
+- Set the filters and search you want, open **Views**, name the view and **Save view**. It keeps the category, labels, type, columns, developers, **Not blocked** and the search; **Playing**, **Needs answer**, **Mine to test** and the lanes under **Yours** follow live work, so a view doesn't keep them.
 - Pick a view to open it, and pick it again (or **Clear all**) to close it. The open view is in the page's address, so a reload or a shared link opens it too. Each view shows how many tickets it holds for you.
 - Change a filter while a view is open and the button says **edited**. **Save current filters** in the view's **⋯** keeps the change; a new name under the list saves it as another view.
 - A view is yours alone until you turn on **Shared with the project** in its **⋯** (or when saving), which needs `tickets:write`. Everyone who can read the project then sees it under **Shared with the project**. A view holds filters, not tickets, so each person only ever sees, and counts, the tickets they can open.

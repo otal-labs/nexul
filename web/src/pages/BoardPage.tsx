@@ -47,6 +47,7 @@ export const BoardPage = () => {
     toggleWaitingForMeToTest,
     togglePlaying,
     toggleNeedsAnswer,
+    selectLane,
     toggleUnblocked,
     setSearch,
     clearAll,
@@ -100,6 +101,7 @@ export const BoardPage = () => {
           onToggleWaitingForMeToTest={toggleWaitingForMeToTest}
           onTogglePlaying={togglePlaying}
           onToggleNeedsAnswer={toggleNeedsAnswer}
+          onSelectLane={selectLane}
           onToggleUnblocked={toggleUnblocked}
           onSearch={setSearch}
           onClear={clearAll}

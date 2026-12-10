@@ -174,6 +174,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "tickets.evidence", chat.TopicMessageCreated, "", svc.ticketsSvc.HandleNotePosted)
 	mustSubscribe(ctx, bus, "tickets.evidence", chat.TopicMessageDeleted, "", svc.ticketsSvc.HandleMessageDeleted)
 	mustSubscribe(ctx, bus, "tickets.evidence", codereview.TopicChecksChanged, "", svc.ticketsSvc.HandleChecksChanged)
+	mustSubscribe(ctx, bus, "tickets.evidence", codereview.TopicStatusChanged, " so a review's move reaches the ticket's lanes", svc.ticketsSvc.HandleChecksChanged)
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicCheckRun, "", func(ctx context.Context, ev eventbus.Event) error {
 		return codereview.HandleCheckRun(ctx, svc.reviewSvc, ev)
 	})

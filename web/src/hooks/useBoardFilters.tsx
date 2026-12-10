@@ -8,9 +8,11 @@ import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
+import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
+import { laneLabel, type Lane } from "@/models/TicketLane";
 import type { TicketView, TicketViewFilter } from "@/models/TicketView";
 
 const EMPTY_FILTERS: BoardFilters = {
@@ -23,6 +25,7 @@ const EMPTY_FILTERS: BoardFilters = {
   waitingForMeToTest: false,
   playing: false,
   needsAnswer: false,
+  lane: null,
   unblocked: false,
   search: "",
 };
@@ -77,6 +80,7 @@ const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: Filte
   (!filters.waitingForMeToTest || (ticketTester(ticket).key === sets.myId && sets.testingStatusIds.has(ticket.status))) &&
   (!filters.playing || sets.playingIds.has(ticket.id)) &&
   (!filters.needsAnswer || sets.waitingIds.has(ticket.id)) &&
+  (!filters.lane || sets.laneIds.has(ticket.id)) &&
   (!filters.unblocked || !sets.blockedIds.has(ticket.id)) &&
   matchesSearch(ticket, filters.search);
 
@@ -88,6 +92,7 @@ interface FilterSets {
   testingStatusIds: Set<string>;
   playingIds: Set<string>;
   waitingIds: Set<string>;
+  laneIds: Set<string>;
   blockedIds: Set<string>;
   myId: string;
 }
@@ -131,6 +136,8 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const waitingIds = useTicketsWaitingOnAnswer(projectId, projectTickets.map((t) => t.id));
 
   const { data: blockers } = useFetchBlockers();
+  // shortcut: one page of 100, the most a person has in one lane of one project; page through it if that ever binds.
+  const { data: lanePage } = useFetchLane({ projectId: projectId ?? "" }, filters.lane, 100);
 
   const setsFor = useMemo(() => {
     const testingStatusIds = new Set((statuses ?? []).filter((s) => s.kind === StatusKind.Testing).map((s) => s.id));
@@ -143,10 +150,11 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
       testingStatusIds,
       playingIds: new Set(playingIds),
       waitingIds: new Set(waitingIds),
+      laneIds: new Set(lanePage?.items.map((it) => it.ticket.id)),
       blockedIds,
       myId,
     });
-  }, [statuses, blockers, playingIds, waitingIds, myId]);
+  }, [statuses, blockers, playingIds, waitingIds, lanePage, myId]);
 
   const filteredTickets = useMemo(() => {
     const sets = setsFor(filters);
@@ -227,6 +235,8 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const toggleNeedsAnswer = () => setFilters((current) => ({ ...current, needsAnswer: !current.needsAnswer }));
 
+  const selectLane = (lane: Lane) => setFilters((current) => ({ ...current, lane: current.lane === lane ? null : lane }));
+
   const toggleUnblocked = () => setFilters((current) => ({ ...current, unblocked: !current.unblocked }));
 
   const setSearch = (search: string) => setFilters((current) => ({ ...current, search }));
@@ -248,6 +258,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     toggleWaitingForMeToTest,
     togglePlaying,
     toggleNeedsAnswer,
+    selectLane,
     toggleUnblocked,
     setSearch,
     clearAll,
@@ -264,6 +275,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
         filters.waitingForMeToTest && "Mine to test",
         filters.playing && "Playing",
         filters.needsAnswer && "Needs answer",
+        filters.lane && laneLabel[filters.lane],
       ].filter((name): name is string => !!name),
       open: openView,
     },

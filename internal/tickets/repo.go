@@ -91,6 +91,10 @@ type Repo interface {
 	// Page reads one window of the tickets f and scope keep, oldest first or by relevance with a query, and how many
 	// they keep in all.
 	Page(ctx context.Context, f TicketFilter, scope TicketScope, w paging.Window) ([]*Ticket, int, error)
+	// LaneCounts counts the tickets f and scope keep for f.WaitingOn's lanes by reason, f.Lane aside (ADR 0235).
+	LaneCounts(ctx context.Context, f TicketFilter, scope TicketScope) (map[LaneReason]int, error)
+	// LaneDetails reads why each of ids is in login's lane, in one statement.
+	LaneDetails(ctx context.Context, login string, ids []string) (map[string]LaneDetail, error)
 	// UpdateStatus appends the ticket to the end of the new status's manual order, not its old position.
 	UpdateStatus(ctx context.Context, id string, status Status, unblocked UnblockedEvents, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdateType changes a ticket's type id in place; the ticket keeps its identity.
