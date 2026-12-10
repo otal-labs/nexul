@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { microheaderClass } from "@/components/Microheader";
 import { TicketCategoryRow } from "@/components/ticket/TicketCategoryRow";
+import { TicketClaimRow } from "@/components/ticket/TicketClaimRow";
 import { TicketDueRow } from "@/components/ticket/TicketDueRow";
 import { TicketLabelsRow } from "@/components/ticket/TicketLabelsRow";
 import { TicketPersonRow } from "@/components/ticket/TicketPersonRow";
@@ -37,6 +38,7 @@ export const TicketPropertiesPanel = ({
       <h2 className={cn(microheaderClass, "px-2 pb-1")}>Properties</h2>
       <div className="flex flex-col">
         <TicketStatusRow ticket={ticket} onTransition={onTransition} />
+        <TicketClaimRow ticket={ticket} />
         <TicketPersonRow ticket={ticket} role={TicketRole.Developer} />
         <TicketPersonRow ticket={ticket} role={TicketRole.Tester} />
         <TicketDueRow ticket={ticket} />

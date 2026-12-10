@@ -17,9 +17,11 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -144,6 +146,10 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
 			_, _ = s.Email.MissedOptedIn(ctx)
 			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
+		}},
+		{"ticket claim expiry", ClaimExpiryWrites, nil, func(ctx context.Context, s *Store) {
+			_, _, _ = s.Tickets.NextClaimDeadline(ctx)
+			_, _ = s.Tickets.LapseClaims(ctx, now, func([]*tickets.Ticket) []eventbus.OutboxEvent { return nil })
 		}},
 		{"shipped digest", ShippedDigestWrites, []string{"tickets", "statuses", "ticket_changes", "deploys", "stacks", "machines"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Shipped.ShippedDigestReaders(ctx)

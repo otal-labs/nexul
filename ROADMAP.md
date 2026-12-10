@@ -315,6 +315,13 @@ board marks Urgent and High cards beside their key, filters and saves views by
 priority, and can list each column highest priority first; `ticket_list` filters
 and orders by it in SQL. Linear imports and returning crashes set it. ADR 0246.
 
+### Ticket claims
+
+An agent claims a ticket before it works it, for a lease it renews, so two agents
+never pick the same one; `ticket_list`'s `ready` names the next free ticket. A
+lease nobody renews lapses on its own and puts the ticket in its holder's Needs
+you lane, and a run that went quiet tells its starter it stalled. ADR 0260.
+
 ### Doc feedback
 
 **Report a problem** on a doc, or `ticket_create` with `feedback: true` from an

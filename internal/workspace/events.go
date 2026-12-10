@@ -340,6 +340,8 @@ type playRunFinishedEvent struct {
 	Was         string `json:"was"`
 	// Reminder marks a play.run_waiting sent again while the question stays unanswered.
 	Reminder bool `json:"reminder"`
+	// Stalled marks a play.run_finished whose silence window failed the run.
+	Stalled bool `json:"stalled"`
 }
 
 // HandlePlayRunFinished notifies the run's starter once per terminal outcome, linking to the target.

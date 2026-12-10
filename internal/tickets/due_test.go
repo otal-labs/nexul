@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,6 +42,27 @@ func (f *fakeRepo) UpdatePriority(_ context.Context, id string, p Priority, _ []
 	t.Priority = p
 	f.events = append(f.events, evts...)
 	return nil
+}
+
+// The claim methods are exercised on real SQLite (server/cmd/ticket_claims_integration_test.go); this fake holds none.
+func (f *fakeRepo) TakeClaim(context.Context, string, string, Claim, time.Time, ...eventbus.OutboxEvent) error {
+	return apperrs.ErrConflict
+}
+
+func (f *fakeRepo) RenewClaim(context.Context, string, string, string, time.Time, ...eventbus.OutboxEvent) error {
+	return apperrs.ErrConflict
+}
+
+func (f *fakeRepo) ReleaseClaim(context.Context, string, ...eventbus.OutboxEvent) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepo) LapseClaims(context.Context, time.Time, func([]*Ticket) []eventbus.OutboxEvent) (int, error) {
+	return 0, nil
+}
+
+func (f *fakeRepo) NextClaimDeadline(context.Context) (time.Time, bool, error) {
+	return time.Time{}, false, nil
 }
 
 // ListDue mirrors the real read: the workspace's tickets the scope keeps, due in the range, by due date then id.

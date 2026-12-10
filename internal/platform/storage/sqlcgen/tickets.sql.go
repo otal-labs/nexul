@@ -329,7 +329,7 @@ func (q *Queries) DeleteUnusedLabelColor(ctx context.Context, arg DeleteUnusedLa
 }
 
 const getTicket = `-- name: GetTicket :one
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -371,6 +371,9 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error
 		&i.Ticket.DueOn,
 		&i.Ticket.ReporterSource,
 		&i.Ticket.Priority,
+		&i.Ticket.ClaimID,
+		&i.Ticket.ClaimedBy,
+		&i.Ticket.ClaimedUntil,
 		&i.DeveloperID,
 		&i.DeveloperLogin,
 		&i.TesterID,
@@ -393,6 +396,16 @@ func (q *Queries) GetTicketStatusAndCategory(ctx context.Context, id string) (Ge
 	var i GetTicketStatusAndCategoryRow
 	err := row.Scan(&i.Status, &i.CategoryID)
 	return i, err
+}
+
+const lapseTicketClaims = `-- name: LapseTicketClaims :exec
+UPDATE tickets SET claimed_until = NULL WHERE claimed_until IS NOT NULL AND claimed_until <= ?
+`
+
+// A lapsed claim keeps its holder, which puts the ticket in their Needs you lane, until someone releases or retakes it.
+func (q *Queries) LapseTicketClaims(ctx context.Context, claimedUntil sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, lapseTicketClaims, claimedUntil)
+	return err
 }
 
 const linkTicketBranch = `-- name: LinkTicketBranch :exec
@@ -514,6 +527,33 @@ func (q *Queries) ListLabelColors(ctx context.Context, arg ListLabelColorsParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLapsingTicketClaims = `-- name: ListLapsingTicketClaims :many
+SELECT id FROM tickets WHERE claimed_until IS NOT NULL AND claimed_until <= ?
+`
+
+func (q *Queries) ListLapsingTicketClaims(ctx context.Context, claimedUntil sql.NullInt64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLapsingTicketClaims, claimedUntil)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -916,7 +956,7 @@ func (q *Queries) ListTicketProjects(ctx context.Context, ids []string) ([]ListT
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -963,6 +1003,9 @@ func (q *Queries) ListTickets(ctx context.Context) ([]ListTicketsRow, error) {
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -982,7 +1025,7 @@ func (q *Queries) ListTickets(ctx context.Context) ([]ListTicketsRow, error) {
 }
 
 const listTicketsByDoc = `-- name: ListTicketsByDoc :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -1029,6 +1072,9 @@ func (q *Queries) ListTicketsByDoc(ctx context.Context, docID sql.NullString) ([
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1048,7 +1094,7 @@ func (q *Queries) ListTicketsByDoc(ctx context.Context, docID sql.NullString) ([
 }
 
 const listTicketsByIDs = `-- name: ListTicketsByIDs :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -1105,6 +1151,9 @@ func (q *Queries) ListTicketsByIDs(ctx context.Context, ids []string) ([]ListTic
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1124,7 +1173,7 @@ func (q *Queries) ListTicketsByIDs(ctx context.Context, ids []string) ([]ListTic
 }
 
 const listTicketsByPrefixAndNumber = `-- name: ListTicketsByPrefixAndNumber :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login,
        workspaces.id AS workspace_id, workspaces.slug AS workspace_slug
@@ -1184,6 +1233,9 @@ func (q *Queries) ListTicketsByPrefixAndNumber(ctx context.Context, arg ListTick
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1205,7 +1257,7 @@ func (q *Queries) ListTicketsByPrefixAndNumber(ctx context.Context, arg ListTick
 }
 
 const listTicketsByProject = `-- name: ListTicketsByProject :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -1252,6 +1304,9 @@ func (q *Queries) ListTicketsByProject(ctx context.Context, projectID sql.NullSt
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1274,7 +1329,8 @@ const listTicketsByProjectWithoutBody = `-- name: ListTicketsByProjectWithoutBod
 SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
        tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
        tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
-       tickets.priority, CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
+       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 WHERE tickets.project_id = ? ORDER BY tickets.created_at
@@ -1303,6 +1359,9 @@ type ListTicketsByProjectWithoutBodyRow struct {
 	ReporterSource         string
 	DueOn                  string
 	Priority               int64
+	ClaimID                string
+	ClaimedBy              string
+	ClaimedUntil           sql.NullInt64
 	DeveloperID            string
 	DeveloperLogin         string
 	TesterID               string
@@ -1342,6 +1401,9 @@ func (q *Queries) ListTicketsByProjectWithoutBody(ctx context.Context, projectID
 			&i.ReporterSource,
 			&i.DueOn,
 			&i.Priority,
+			&i.ClaimID,
+			&i.ClaimedBy,
+			&i.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1361,7 +1423,7 @@ func (q *Queries) ListTicketsByProjectWithoutBody(ctx context.Context, projectID
 }
 
 const listTicketsDueBetween = `-- name: ListTicketsDueBetween :many
-SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority,
+SELECT tickets.id, tickets.title, tickets.body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at, tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester, tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.due_on, tickets.reporter_source, tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -1426,6 +1488,9 @@ func (q *Queries) ListTicketsDueBetween(ctx context.Context, arg ListTicketsDueB
 			&i.Ticket.DueOn,
 			&i.Ticket.ReporterSource,
 			&i.Ticket.Priority,
+			&i.Ticket.ClaimID,
+			&i.Ticket.ClaimedBy,
+			&i.Ticket.ClaimedUntil,
 			&i.DeveloperID,
 			&i.DeveloperLogin,
 			&i.TesterID,
@@ -1495,6 +1560,17 @@ func (q *Queries) MoveTicketCategory(ctx context.Context, arg MoveTicketCategory
 	return result.RowsAffected()
 }
 
+const nextTicketClaimDeadline = `-- name: NextTicketClaimDeadline :one
+SELECT MIN(claimed_until) FROM tickets WHERE claimed_until IS NOT NULL
+`
+
+func (q *Queries) NextTicketClaimDeadline(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextTicketClaimDeadline)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
 const openFeedbackTicketForDoc = `-- name: OpenFeedbackTicketForDoc :one
 SELECT t.id FROM tickets t
 JOIN ticket_labels l ON l.ticket_id = t.id AND l.label = ?1
@@ -1516,6 +1592,18 @@ func (q *Queries) OpenFeedbackTicketForDoc(ctx context.Context, arg OpenFeedback
 	return id, err
 }
 
+const releaseTicketClaim = `-- name: ReleaseTicketClaim :execrows
+UPDATE tickets SET claim_id = '', claimed_by = '', claimed_until = NULL WHERE id = ? AND claim_id != ''
+`
+
+func (q *Queries) ReleaseTicketClaim(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, releaseTicketClaim, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const removeTicketLabel = `-- name: RemoveTicketLabel :execrows
 DELETE FROM ticket_labels WHERE ticket_id = ? AND label = ?
 `
@@ -1527,6 +1615,32 @@ type RemoveTicketLabelParams struct {
 
 func (q *Queries) RemoveTicketLabel(ctx context.Context, arg RemoveTicketLabelParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, removeTicketLabel, arg.TicketID, arg.Label)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const renewTicketClaim = `-- name: RenewTicketClaim :execrows
+UPDATE tickets SET claimed_until = ?1
+WHERE id = ?2 AND claim_id != '' AND claim_id = ?3 AND claimed_by = ?4
+`
+
+type RenewTicketClaimParams struct {
+	ClaimedUntil sql.NullInt64
+	ID           string
+	ClaimID      string
+	ClaimedBy    string
+}
+
+// Moves the lease on only for the id the ticket's claim holds and its own holder, so an id is never adopted.
+func (q *Queries) RenewTicketClaim(ctx context.Context, arg RenewTicketClaimParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renewTicketClaim,
+		arg.ClaimedUntil,
+		arg.ID,
+		arg.ClaimID,
+		arg.ClaimedBy,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1641,6 +1755,34 @@ type SetTicketPositionParams struct {
 
 func (q *Queries) SetTicketPosition(ctx context.Context, arg SetTicketPositionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setTicketPosition, arg.Position, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const takeTicketClaim = `-- name: TakeTicketClaim :execrows
+UPDATE tickets SET claim_id = ?1, claimed_by = ?2, claimed_until = ?3
+WHERE id = ?4 AND (claimed_until IS NULL OR claimed_until <= ?5)
+`
+
+type TakeTicketClaimParams struct {
+	ClaimID      string
+	ClaimedBy    string
+	ClaimedUntil sql.NullInt64
+	ID           string
+	Now          sql.NullInt64
+}
+
+// Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260).
+func (q *Queries) TakeTicketClaim(ctx context.Context, arg TakeTicketClaimParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeTicketClaim,
+		arg.ClaimID,
+		arg.ClaimedBy,
+		arg.ClaimedUntil,
+		arg.ID,
+		arg.Now,
+	)
 	if err != nil {
 		return 0, err
 	}

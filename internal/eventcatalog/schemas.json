@@ -9067,6 +9067,10 @@
       },
       "reply_message_id": {
         "type": "string"
+      },
+      "stalled": {
+        "type": "boolean",
+        "description": "True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11831,6 +11835,24 @@
               "type": "string"
             }
           },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
           "assignee": {
             "type": "string",
             "description": "Deprecated in favour of developer; always carries the same value.",
@@ -11904,6 +11926,669 @@
     "required": [
       "ticket_id",
       "category_id"
+    ]
+  },
+  "ticket.claim_expired": {
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "type_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "developer": {
+            "type": "string"
+          },
+          "developer_id": {
+            "type": "string",
+            "description": "The developer's user id; empty when there is none or nobody has signed in with the developer's login."
+          },
+          "tester": {
+            "type": "string"
+          },
+          "tester_id": {
+            "type": "string",
+            "description": "The tester's user id; empty when there is none or nobody has signed in with the tester's login."
+          },
+          "reporter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "user:mcp",
+                  "automation",
+                  "github",
+                  "import",
+                  "email"
+                ]
+              },
+              "login": {
+                "type": "string"
+              },
+              "automation_id": {
+                "type": "string"
+              },
+              "automation_name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "due_on": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Deprecated in favour of developer; always carries the same value.",
+            "deprecated": true
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "category_id",
+          "type_id",
+          "title",
+          "body",
+          "status",
+          "position",
+          "number",
+          "doc_id",
+          "developer",
+          "developer_id",
+          "tester",
+          "tester_id",
+          "reporter",
+          "due_on",
+          "priority",
+          "created_at",
+          "updated_at",
+          "labels",
+          "assignee"
+        ]
+      },
+      "claim": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The login of who holds it."
+          },
+          "until": {
+            "type": "string",
+            "description": "When it lapses unless renewed; absent once it has.",
+            "format": "date-time"
+          }
+        },
+        "description": "The claim this event is about: the one taken or renewed, released, or lapsed.",
+        "required": [
+          "by"
+        ]
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "description": "Who claimed or released it; absent when it lapsed.",
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A ticket's claim lapsed unrenewed, once per claim; the ticket is free to claim again and nothing else about it changed, so no run starts.",
+    "required": [
+      "ticket",
+      "claim"
+    ]
+  },
+  "ticket.claim_released": {
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "type_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "developer": {
+            "type": "string"
+          },
+          "developer_id": {
+            "type": "string",
+            "description": "The developer's user id; empty when there is none or nobody has signed in with the developer's login."
+          },
+          "tester": {
+            "type": "string"
+          },
+          "tester_id": {
+            "type": "string",
+            "description": "The tester's user id; empty when there is none or nobody has signed in with the tester's login."
+          },
+          "reporter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "user:mcp",
+                  "automation",
+                  "github",
+                  "import",
+                  "email"
+                ]
+              },
+              "login": {
+                "type": "string"
+              },
+              "automation_id": {
+                "type": "string"
+              },
+              "automation_name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "due_on": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Deprecated in favour of developer; always carries the same value.",
+            "deprecated": true
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "category_id",
+          "type_id",
+          "title",
+          "body",
+          "status",
+          "position",
+          "number",
+          "doc_id",
+          "developer",
+          "developer_id",
+          "tester",
+          "tester_id",
+          "reporter",
+          "due_on",
+          "priority",
+          "created_at",
+          "updated_at",
+          "labels",
+          "assignee"
+        ]
+      },
+      "claim": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The login of who holds it."
+          },
+          "until": {
+            "type": "string",
+            "description": "When it lapses unless renewed; absent once it has.",
+            "format": "date-time"
+          }
+        },
+        "description": "The claim this event is about: the one taken or renewed, released, or lapsed.",
+        "required": [
+          "by"
+        ]
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "description": "Who claimed or released it; absent when it lapsed.",
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A ticket's claim was released, by its holder or by anyone who may change the ticket; claim is the one that ended.",
+    "required": [
+      "ticket",
+      "claim"
+    ]
+  },
+  "ticket.claimed": {
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "type_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "developer": {
+            "type": "string"
+          },
+          "developer_id": {
+            "type": "string",
+            "description": "The developer's user id; empty when there is none or nobody has signed in with the developer's login."
+          },
+          "tester": {
+            "type": "string"
+          },
+          "tester_id": {
+            "type": "string",
+            "description": "The tester's user id; empty when there is none or nobody has signed in with the tester's login."
+          },
+          "reporter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "user:mcp",
+                  "automation",
+                  "github",
+                  "import",
+                  "email"
+                ]
+              },
+              "login": {
+                "type": "string"
+              },
+              "automation_id": {
+                "type": "string"
+              },
+              "automation_name": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "due_on": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
+          "assignee": {
+            "type": "string",
+            "description": "Deprecated in favour of developer; always carries the same value.",
+            "deprecated": true
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "category_id",
+          "type_id",
+          "title",
+          "body",
+          "status",
+          "position",
+          "number",
+          "doc_id",
+          "developer",
+          "developer_id",
+          "tester",
+          "tester_id",
+          "reporter",
+          "due_on",
+          "priority",
+          "created_at",
+          "updated_at",
+          "labels",
+          "assignee"
+        ]
+      },
+      "claim": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The login of who holds it."
+          },
+          "until": {
+            "type": "string",
+            "description": "When it lapses unless renewed; absent once it has.",
+            "format": "date-time"
+          }
+        },
+        "description": "The claim this event is about: the one taken or renewed, released, or lapsed.",
+        "required": [
+          "by"
+        ]
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "description": "Who claimed or released it; absent when it lapsed.",
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone claimed a ticket or renewed their claim; the ticket's claim says who holds it and until when. Each renewal publishes it again.",
+    "required": [
+      "ticket",
+      "claim"
     ]
   },
   "ticket.created": {
@@ -12018,6 +12703,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -12198,6 +12901,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -12399,6 +13120,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -12623,6 +13362,24 @@
               "type": "string"
             }
           },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
           "assignee": {
             "type": "string",
             "description": "Deprecated in favour of developer; always carries the same value.",
@@ -12771,6 +13528,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -13126,6 +13901,24 @@
               "type": "string"
             }
           },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
           "assignee": {
             "type": "string",
             "description": "Deprecated in favour of developer; always carries the same value.",
@@ -13318,6 +14111,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -13537,6 +14348,24 @@
               "type": "string"
             }
           },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
           "assignee": {
             "type": "string",
             "description": "Deprecated in favour of developer; always carries the same value.",
@@ -13754,6 +14583,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",
@@ -14049,6 +14896,24 @@
               "type": "string"
             }
           },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
+          },
           "assignee": {
             "type": "string",
             "description": "Deprecated in favour of developer; always carries the same value.",
@@ -14316,6 +15181,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "The login of who holds it."
+              },
+              "until": {
+                "type": "string",
+                "description": "When it lapses unless renewed; absent once it has.",
+                "format": "date-time"
+              }
+            },
+            "description": "Who holds the ticket and until when; absent when nobody has claimed it.",
+            "required": [
+              "by"
+            ]
           },
           "assignee": {
             "type": "string",

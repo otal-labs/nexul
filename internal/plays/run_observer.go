@@ -192,7 +192,7 @@ func (o *trailObserver) onSilence() {
 		return
 	}
 	o.done = true
-	reason := "no harness update for " + formatDuration(o.r.silence)
+	reason := stalledError + formatDuration(o.r.silence)
 	o.r.finish(o.ctx, o.trail, o.targetTitle, harness.TurnResult{State: harness.TurnError, LastError: reason}, "", "Run failed: "+reason)
 	ctx, cancel := context.WithTimeout(o.ctx, silenceInterruptTimeout)
 	defer cancel()

@@ -1,6 +1,7 @@
 package composite
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -253,6 +254,25 @@ func TestTicketCreate(t *testing.T) {
 	})
 }
 
+// TestTicketUpdate_ClaimReturnsItsIdOnlyBesideTheTicket: the claim call is the one place its id comes back, so only its
+// holder can renew it; the ticket in the same result carries no id, and claim_minutes 0 releases it.
+func TestTicketUpdate_ClaimReturnsItsIdOnlyBesideTheTicket(t *testing.T) {
+	f := newFixture(t)
+	got, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", `{"id":"t-1","claim_minutes":30}`)
+	require.NoError(t, err)
+	res := got.(ticketUpdateResult)
+	assert.NotEmpty(t, res.ClaimID)
+	require.NotNil(t, res.Ticket.Claim)
+	raw, err := json.Marshal(res.Ticket)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), res.ClaimID)
+
+	got, err = call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", `{"id":"t-1","claim_minutes":0}`)
+	require.NoError(t, err)
+	assert.Nil(t, got.(ticketUpdateResult).Ticket.Claim)
+	assert.Empty(t, got.(ticketUpdateResult).ClaimID)
+}
+
 func TestTicketUpdate_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -275,6 +295,8 @@ func TestTicketUpdate_Errors(t *testing.T) {
 		{"edits for many tickets are invalid", `{"ids":["t-1"],"edits":[{"find":"slow","replace":"fast"}]}`, apperrs.ErrInvalid},
 		{"a position for many tickets is invalid", `{"ids":["t-1"],"position":0}`, apperrs.ErrInvalid},
 		{"a missing ticket in ids is not found", `{"ids":["t-1","REF-99"],"category_id":""}`, apperrs.ErrNotFound},
+		{"a claim id without claim_minutes is invalid", `{"id":"t-1","claim_id":"c-1"}`, apperrs.ErrInvalid},
+		{"a claim on many tickets is invalid, its ids would go nowhere", `{"ids":["t-1","t-2"],"claim_minutes":30}`, apperrs.ErrInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

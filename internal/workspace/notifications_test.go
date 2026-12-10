@@ -891,31 +891,33 @@ func TestExtractMentions(t *testing.T) {
 }
 
 func TestHandlePlayRunFinished(t *testing.T) {
-	payload := func(targetType, outcome string) map[string]any {
+	payload := func(targetType, outcome string, stalled bool) map[string]any {
 		return map[string]any{
 			"trail_id": "tr-1", "play_id": "play-1", "play_label": "Fix with AI", "target_type": targetType,
-			"target_id": "t-1", "target_title": "NEX-12", "starter_id": "u1", "via": "web", "outcome": outcome,
+			"target_id": "t-1", "target_title": "NEX-12", "starter_id": "u1", "via": "web", "outcome": outcome, "stalled": stalled,
 		}
 	}
 	tests := []struct {
 		name       string
 		targetType string
 		outcome    string
+		stalled    bool
 		wantType   SubjectType
 		wantTitle  string
 	}{
-		{"done on a ticket", "ticket", "done", SubjectTicket, "Fix with AI finished on NEX-12"},
-		{"failed on a ticket", "ticket", "failed", SubjectTicket, "Fix with AI failed on NEX-12"},
-		{"interrupted on a doc", "doc", "interrupted", SubjectDoc, "Fix with AI interrupted on NEX-12"},
-		{"done on an interview", "interview", "done", SubjectInterview, "Fix with AI finished on NEX-12"},
-		{"done on a stack", "stack", "done", SubjectStack, "Fix with AI finished on NEX-12"},
+		{"done on a ticket", "ticket", "done", false, SubjectTicket, "Fix with AI finished on NEX-12"},
+		{"failed on a ticket", "ticket", "failed", false, SubjectTicket, "Fix with AI failed on NEX-12"},
+		{"stalled on a ticket", "ticket", "failed", true, SubjectTicket, "Fix with AI stalled on NEX-12"},
+		{"interrupted on a doc", "doc", "interrupted", false, SubjectDoc, "Fix with AI interrupted on NEX-12"},
+		{"done on an interview", "interview", "done", false, SubjectInterview, "Fix with AI finished on NEX-12"},
+		{"done on a stack", "stack", "done", false, SubjectStack, "Fix with AI finished on NEX-12"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFakeNotifRepo()
 			s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97"), notifUser("u2", "alice")))
 
-			require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", payload(tt.targetType, tt.outcome))))
+			require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", payload(tt.targetType, tt.outcome, tt.stalled))))
 
 			require.Len(t, repo.notifsFor("u1"), 1, "exactly one notification for the starter")
 			n := repo.notifsFor("u1")[0]
@@ -941,12 +943,24 @@ func TestHandlePlayRunResumed(t *testing.T) {
 			"target_title": "NEX-12", "starter_id": "u1", "workspace_id": "ws-1", "outcome": was, "was": was,
 		}
 	}
-	setup := func(t *testing.T, ended string) (*fakeNotifRepo, *NotificationService) {
+	setup := func(t *testing.T, ended string, stalled ...bool) (*fakeNotifRepo, *NotificationService) {
 		repo := newFakeNotifRepo()
 		s := newTestNotifService(repo, newFakeNotifUsers(notifUser("u1", "onik97")))
-		require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", payload(ended))))
+		p := payload(ended)
+		p["stalled"] = len(stalled) > 0
+		require.NoError(t, HandlePlayRunFinished(context.Background(), s, notifEvFor(t, "play.run_finished", p)))
 		return repo, s
 	}
+
+	t.Run("a stalled notice reads resumed", func(t *testing.T) {
+		repo, s := setup(t, "failed", true)
+		require.Equal(t, "Fix with AI stalled on NEX-12", repo.notifsFor("u1")[0].SubjectTitle)
+
+		require.NoError(t, HandlePlayRunResumed(context.Background(), s, notifEvFor(t, "play.run_resumed", payload("failed"))))
+
+		require.Len(t, repo.notifsFor("u1"), 1)
+		assert.Equal(t, "Fix with AI resumed on NEX-12", repo.notifsFor("u1")[0].SubjectTitle, "the resumed event cannot tell a stall, so both titles are looked for")
+	})
 
 	t.Run("missing starter is fatal", func(t *testing.T) {
 		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())

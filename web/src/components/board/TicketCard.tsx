@@ -9,6 +9,7 @@ import { findTicketPerson } from "@nexul/client-core/ticketPeople";
 import type { DropTargetData } from "@/components/board/dragMove";
 import { CardPerson } from "@/components/board/CardPerson";
 import { CardRunMarks } from "@/components/board/CardRunMarks";
+import { ClaimMark } from "@/components/board/ClaimMark";
 import { PriorityMark } from "@/components/board/PriorityIcon";
 import { TicketCardMenu } from "@/components/board/TicketCardMenu";
 import { animateNearSlot } from "@/components/board/dragPreview";
@@ -114,6 +115,7 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
         {/* Whole or not at all: when a long key leaves no room the marks take a line of their own, so none is ever cut off. */}
         <span className="ml-auto flex h-4 shrink-0 items-center gap-x-1.5">
           <CardRunMarks ticketId={ticket.id} />
+          <ClaimMark claim={ticket.claim} />
           {proven}
           {thread}
         </span>

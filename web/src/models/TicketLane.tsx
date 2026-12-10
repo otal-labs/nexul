@@ -29,6 +29,8 @@ export type LaneReason =
   | "checks_pending"
   | "approved"
   | "pr_open"
+  | "claimed"
+  | "claim_lapsed"
   | "review";
 
 export interface LanePR {
@@ -71,6 +73,10 @@ export const laneWhy = (item: Pick<LaneItem, "reason" | "trail_state">): string 
       return "Approved on";
     case "pr_open":
       return "Waiting on review of";
+    case "claimed":
+      return "You hold its claim";
+    case "claim_lapsed":
+      return "Your claim lapsed unrenewed";
     case "review":
       return "In a review column";
   }

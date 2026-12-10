@@ -168,6 +168,12 @@ The server also offers resources (`docs://{id}`, `tickets://{id}`, and `topology
 
 Work an agent starts is recorded as yours, marked as started over MCP. Nexul hides any `dep_` token as `[redacted token]` before it saves a play's trail or an agent's reply.
 
+### Working through a queue
+
+Several agents can take tickets from one queue without picking the same one. Each asks `ticket_list` with `ready` (open, no open blocker, no live claim, highest priority first) narrowed by `status_id`, `view_id` or `priority`, then claims the first with `ticket_update`'s `claim_minutes`. A claim another agent holds is refused with who holds it and until when, so the agent takes the next one. It renews with the same `claim_minutes` and the `claim_id` its claim returned, before the lease runs out, and releases with `claim_minutes: 0` when it is done. Only the claim call returns that id; no ticket read shows it, so nobody else can renew the claim. An agent that stops renewing loses the claim when the lease ends, and the ticket is ready again. Each agent holds its own claim even when they all act as the same person.
+
+`ready` also leaves out a ticket a play run is already building, a ticket filed from a received mail, and a ticket Nexul filed itself from a crash or an error group, because their text was written outside the team. A person can still claim one of those by its key.
+
 ## Protocol
 
 The server runs on the official MCP Go SDK over Streamable HTTP, statelessly: each `POST /mcp` gets one JSON response, with no sessions or open streams. A browser request is accepted only from your instance's own URL.

@@ -132,6 +132,7 @@ type RunFinishedEvent struct {
 	Outcome        TrailState `json:"outcome" enum:"done,failed,interrupted"`
 	LastError      string     `json:"last_error,omitempty"`
 	ReplyMessageID string     `json:"reply_message_id,omitempty"`
+	Stalled        bool       `json:"stalled,omitempty" jsonschema:"True when the run failed because its harness sent nothing for the whole silence window, rather than reporting an error."`
 }
 
 // RunFrame is TopicPlayRun's payload: the trail's current state plus its latest step.

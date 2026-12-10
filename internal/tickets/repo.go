@@ -107,6 +107,16 @@ type Repo interface {
 	UpdateDueOn(ctx context.Context, id, dueOn string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdatePriority sets the ticket's priority, enqueueing evts in the same transaction; PriorityNone clears it.
 	UpdatePriority(ctx context.Context, id string, p Priority, changes []Change, evts ...eventbus.OutboxEvent) error
+	// TakeClaim sets the ticket's claim under claimID unless another live at now holds it, which is apperrs.ErrConflict.
+	TakeClaim(ctx context.Context, id, claimID string, c Claim, now time.Time, evts ...eventbus.OutboxEvent) error
+	// RenewClaim moves the lease of the claim claimID names and by holds to until; anything else is apperrs.ErrConflict.
+	RenewClaim(ctx context.Context, id, claimID, by string, until time.Time, evts ...eventbus.OutboxEvent) error
+	// ReleaseClaim drops the ticket's claim, reporting false when it held none.
+	ReleaseClaim(ctx context.Context, id string, evts ...eventbus.OutboxEvent) (bool, error)
+	// LapseClaims ends every claim due by now and writes the events lapsed builds for those tickets, in one transaction.
+	LapseClaims(ctx context.Context, now time.Time, lapsed func([]*Ticket) []eventbus.OutboxEvent) (int, error)
+	// NextClaimDeadline is when the next live claim lapses; ok is false when none is live.
+	NextClaimDeadline(ctx context.Context) (at time.Time, ok bool, err error)
 	// ListDue reads the tickets of workspaceID that scope keeps and that are due from..to inclusive, by due date then id.
 	ListDue(ctx context.Context, workspaceID, from, to string, scope TicketScope) ([]*Ticket, error)
 	// UpdateTicket edits a ticket's title and body in place, keeping its identity; the ticket must exist. A non-nil credit

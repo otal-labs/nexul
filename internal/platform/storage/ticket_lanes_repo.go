@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -36,6 +37,9 @@ const (
 	checksSucceeded = `EXISTS (SELECT 1 FROM code_review_checks c WHERE c.review_id = rv.id AND c.conclusion = 'success')`
 )
 
+// claimedBy matches a ticket's claim holder, a login, against one login.
+const claimedBy = "t.claim_id != '' AND t.claimed_by = ?"
+
 // laneReason is the reason ticket t is in login's lane, the first that holds in tickets.LaneReason's order, or empty.
 // A waiting run is the person's question when they started it; Ready to merge needs approval and a passing check.
 func laneReason(login string) (string, []any) {
@@ -48,16 +52,18 @@ func laneReason(login string) (string, []any) {
 		WHEN EXISTS (` + openPRs + ` AND ` + checksPending + `) THEN 'checks_pending'
 		WHEN EXISTS (` + openPRs + `) AND NOT EXISTS (` + openPRs + ` AND (COALESCE(rv.status, '') != 'approved' OR NOT ` + checksSucceeded + `)) THEN 'approved'
 		WHEN EXISTS (` + openPRs + `) THEN 'pr_open'
+		WHEN ` + claimedBy + ` AND COALESCE(t.claimed_until, 0) > ? THEN 'claimed'
+		WHEN ` + claimedBy + ` THEN 'claim_lapsed'
 		WHEN ` + ticketStage + ` = 'review' THEN 'review'
-		ELSE '' END)`, []any{login, login, login}
+		ELSE '' END)`, []any{login, login, login, login, time.Now().Unix(), login}
 }
 
-// laneCandidates narrows the page to login's open tickets: those whose next move is theirs, as waitingOn reads it, and
-// those carrying a run they started.
+// laneCandidates narrows the page to login's open tickets: those whose next move is theirs, as waitingOn reads it, those
+// carrying a run they started, and those they claimed.
 func (q *pageQuery) laneCandidates(login string) {
 	q.where(ticketStage + " != 'done'")
 	q.where("((CASE "+ticketStage+" WHEN 'testing' THEN t.tester ELSE t.developer END) "+personIn+
-		" OR EXISTS ("+activeRun+" AND "+starterIn+"))", login, login, login)
+		" OR EXISTS ("+activeRun+" AND "+starterIn+") OR ("+claimedBy+"))", login, login, login, login)
 }
 
 // inLane narrows the page to login's tickets in lane; ordered, without a query, newest change first.
