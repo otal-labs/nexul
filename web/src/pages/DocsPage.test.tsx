@@ -271,7 +271,7 @@ describe("DocsPage", () => {
   });
 
   it.each([
-    ["a writer", ["docs:read", "docs:write"], ["New doc", "New folder", "Move to folder", "Rename", "Permissions…", "Delete"], false],
+    ["a writer", ["docs:read", "docs:write"], ["New doc", "New folder", "Require review", "Move to folder", "Rename", "Permissions…", "Delete"], false],
     ["a reader", ["docs:read"], ["Permissions…"], true],
   ])("offers %s who manages a folder's access Permissions… on its right-click menu", async (_, permissions, items, needsAccessRead) => {
     const user = userEvent.setup();
