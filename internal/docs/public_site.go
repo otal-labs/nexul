@@ -41,9 +41,12 @@ type Site struct {
 	// Base is the site's address with a trailing slash: absolute when the instance has an address, else Path.
 	Base string
 	// Path is the site's path on the instance, which its own pages link by.
-	Path     string
-	Pages    []*Doc
+	Path  string
+	Pages []*Doc
+	// Link marks a doc's share link (ADR 0261): one page, with no search, llms.txt, MCP or files.
+	Link     bool
 	folderID string
+	docID    string
 }
 
 // PublicPage is one doc of a site, its body rewritten as markdown for a stranger.
@@ -57,6 +60,9 @@ var fileID = regexp.MustCompile(`^[0-9a-fA-F-]{32,36}$`)
 
 // PublicSite reads a published folder's site; anything else, a former site id included, is not found.
 func (s *Service) PublicSite(ctx context.Context, site string) (*Site, error) {
+	if shareToken.MatchString(site) {
+		return s.sharedSite(ctx, site)
+	}
 	p, err := s.publication(ctx, site)
 	if err != nil {
 		return nil, err
@@ -96,6 +102,9 @@ func (s *Service) PublicPage(ctx context.Context, st *Site, docID string) (*Publ
 // search does is the same whatever private text a page's links and mentions hide, so neither its answer nor its timing
 // can confirm a private word.
 func (s *Service) SearchPublic(ctx context.Context, st *Site, query string) ([]*Doc, error) {
+	if st.Link {
+		return nil, fmt.Errorf("search: %w", apperrs.ErrNotFound)
+	}
 	words := searchWords(query)
 	if len(words) == 0 {
 		return []*Doc{}, nil
@@ -289,10 +298,10 @@ func startsWords(have, words []string) bool {
 
 func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
-// PublicFile serves an attachment of a site's doc only when that doc's own body shows or links it.
+// PublicFile serves an attachment of a site's doc only when that doc's own body shows or links it; a share link serves none.
 func (s *Service) PublicFile(ctx context.Context, st *Site, docID, id string) (*PublicFile, error) {
 	notFound := fmt.Errorf("file %s: %w", id, apperrs.ErrNotFound)
-	if s.publishing.Files == nil || !fileID.MatchString(id) {
+	if s.publishing.Files == nil || st.Link || !fileID.MatchString(id) {
 		return nil, notFound
 	}
 	d, err := s.publishedDoc(ctx, st, docID)
@@ -314,7 +323,7 @@ func (s *Service) PublicFile(ctx context.Context, st *Site, docID, id string) (*
 	return f, nil
 }
 
-// publishedDoc reads a doc the site lists now: in its folder and not archived.
+// publishedDoc reads a doc the site lists now: in its folder, or the link's own doc, and not archived.
 func (s *Service) publishedDoc(ctx context.Context, st *Site, docID string) (*Doc, error) {
 	notFound := fmt.Errorf("doc %s: %w", docID, apperrs.ErrNotFound)
 	d, err := s.repo.GetByID(ctx, docID)
@@ -324,7 +333,7 @@ func (s *Service) publishedDoc(ctx context.Context, st *Site, docID string) (*Do
 	if err != nil {
 		return nil, fmt.Errorf("get doc %s: %w", docID, err)
 	}
-	if d.FolderID != st.folderID || d.Archived {
+	if d.Archived || (st.Link && d.ID != st.docID) || (!st.Link && d.FolderID != st.folderID) {
 		return nil, notFound
 	}
 	return d, nil
@@ -337,7 +346,7 @@ func (s *Service) siteLinks(ctx context.Context, st *Site) publicLinks {
 	for _, p := range st.Pages {
 		listed[p.ID] = true
 	}
-	l := publicLinks{prefix: st.Path, listed: listed}
+	l := publicLinks{prefix: st.Path, listed: listed, noFiles: st.Link}
 	if s.publishing.InstanceURL == nil {
 		return l
 	}

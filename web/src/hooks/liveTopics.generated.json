@@ -74,6 +74,8 @@
   "doc.folder.updated",
   "doc.moved",
   "doc.restored",
+  "doc.share_link.created",
+  "doc.share_link.revoked",
   "doc.trashed",
   "doc.updated",
   "doc.watchers.changed",

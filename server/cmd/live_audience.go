@@ -161,6 +161,8 @@ var liveRules = map[string]liveRule{
 	docs.TopicFolderUpdated:                  docFolderFrame,
 	docs.TopicFolderDeleted:                  docFolderFrame,
 	docs.TopicWatchersChanged:                docFrame,
+	docs.TopicShareLinkCreated:               shareLinkFrame,
+	docs.TopicShareLinkRevoked:               shareLinkFrame,
 	docs.TopicClarificationRoundStarted:      docFrame,
 	docs.TopicClarificationRoundPosted:       docFrame,
 	docs.TopicClarificationRoundEnded:        docFrame,
@@ -574,6 +576,15 @@ var docFolderFrame = perPerson(func(ctx context.Context, a liveAudience, p struc
 	Folder projectPayload `json:"folder"`
 }) bool {
 	return a.access.RequireProject(ctx, p.Folder.ProjectID, permissions.DocsRead) == nil
+})
+
+// shareLinkFrame reaches the doc's readers, who see its live links in its menu; the frame never holds a link's secret.
+var shareLinkFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	Link struct {
+		DocID string `json:"doc_id"`
+	} `json:"link"`
+}) bool {
+	return readsDoc(ctx, a, p.Link.DocID)
 })
 
 func readsDoc(ctx context.Context, a liveAudience, id string) bool {

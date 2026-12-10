@@ -35,6 +35,8 @@ type AccessChecker interface {
 	DocsWith(ctx context.Context, userID, projectID string, action permissions.Action) (permissions.DocReach, error)
 	// RefuseDoc is the forbidden answer to userID's action on docID, naming the rule or role that refused it.
 	RefuseDoc(ctx context.Context, userID, docID string, action permissions.Action) error
+	// CanBeforeTrash answers Can as if docID were not in the trash.
+	CanBeforeTrash(ctx context.Context, userID, docID string, action permissions.Action) bool
 }
 
 // AttachmentsCopier duplicates a doc's attachments under a clone's id; docs never imports attachments (ADR 0017).
@@ -540,6 +542,9 @@ func (s *Service) setArchived(ctx context.Context, id string, archived bool) (*D
 		if err := s.requireIntoPublic(ctx, current.ProjectID, current.FolderID); err != nil {
 			return nil, err
 		}
+		if err := s.requireLinksRevived(ctx, current); err != nil {
+			return nil, err
+		}
 	}
 	current.Archived = archived
 	current.UpdatedAt = s.now().UTC()
@@ -652,7 +657,7 @@ func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
 // purged in one step, so it must be deleted to the trash first. It takes a person's own browser session (ADR 0248).
 func (s *Service) Purge(ctx context.Context, id string) error {
 	// Consent a person gives: an agent able to trash and then purge would make the trash promise nothing.
-	if a, _ := identity.ActorFromCtx(ctx); ctx.Value(viaMCPKey{}) != nil || !a.Session || a.Grant != "" || a.Viewer != nil {
+	if !ownSession(ctx) {
 		return fmt.Errorf("%w: delete a doc for good from the Trash in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	d, err := s.trashed(ctx, id)
@@ -683,6 +688,9 @@ func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc
 	}
 	if !d.Archived {
 		if err := s.requireIntoPublic(ctx, d.ProjectID, folderID); err != nil {
+			return nil, err
+		}
+		if err := s.requireLinksRevived(ctx, d); err != nil {
 			return nil, err
 		}
 	}

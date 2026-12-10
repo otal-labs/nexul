@@ -1,8 +1,9 @@
-import { ArchiveIcon, ArchiveRestoreIcon, Ellipsis, FlagIcon, HistoryIcon, LockIcon, LockOpenIcon, ShieldIcon, TicketPlusIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, Ellipsis, FlagIcon, HistoryIcon, Link2Icon, LockIcon, LockOpenIcon, ShieldIcon, TicketPlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { DocHistoryDialog } from "@/components/doc/DocHistoryDialog";
 import { DocMoveToFolderItem } from "@/components/doc/DocMoveToFolderItem";
+import { DocShareDialog } from "@/components/doc/DocShareDialog";
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -24,6 +25,7 @@ export const DocActionsMenu = ({ doc, onCreateTicket, onPermissions, onArchive, 
   const setLocked = useSetDocLocked();
   const reportProblem = useDocFeedbackDialog();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -40,6 +42,9 @@ export const DocActionsMenu = ({ doc, onCreateTicket, onPermissions, onArchive, 
         </ActionMenuItem>
         <ActionMenuItem permission="docs:read" answer={answer("docs:read")} verb="read this doc's history" icon={HistoryIcon} onSelect={() => setHistoryOpen(true)}>
           History
+        </ActionMenuItem>
+        <ActionMenuItem permission="docs:read" answer={answer("docs:read")} verb="see this doc's share links" icon={Link2Icon} onSelect={() => setShareOpen(true)}>
+          Share link…
         </ActionMenuItem>
         <ActionMenuItem permission="permissions:write" answer={answer("permissions:write")} verb="manage this doc's permissions" icon={ShieldIcon} onSelect={onPermissions}>
           Permissions…
@@ -67,6 +72,7 @@ export const DocActionsMenu = ({ doc, onCreateTicket, onPermissions, onArchive, 
         )}
       </PopoverContent>
       {historyOpen && <DocHistoryDialog doc={doc} onClose={() => setHistoryOpen(false)} />}
+      {shareOpen && <DocShareDialog doc={doc} onClose={() => setShareOpen(false)} />}
     </Popover>
   );
 };

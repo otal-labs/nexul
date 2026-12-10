@@ -144,6 +144,13 @@ endpoint. Publishing takes `docs:publish`; the site id is random and a new publi
 404 from the next request. A page links only to the site's own docs and shows no author (ADR 0255).
 _Avoid_: Shared doc, public link, docs portal
 
+**Share link**:
+A secret address that opens one doc, read-only, for anyone holding it, at `/pub/<secret>/`: a public site of one page,
+with no files, search, `llms.txt` or MCP endpoint. Made only in the web app by someone with `docs:publish`, shown once,
+stored as a hash, and dead on expiry (30 days unless chosen, a year at most), revoke, or the doc's archive or trash
+(ADR 0261). Not a guest: nobody signs in.
+_Avoid_: Public link, guest link, magic link
+
 **Instance**:
 One self-hosted install of Nexul, owned by one person or group.
 Single-tenant by design.

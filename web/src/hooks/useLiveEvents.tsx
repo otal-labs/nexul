@@ -17,6 +17,7 @@ import { computerSetupFollower } from "@/hooks/ComputerSetupHooks";
 import { deployFollower } from "@/hooks/DeployHooks";
 import { dnsFollower } from "@/hooks/DnsHooks";
 import { docFolderFollower } from "@/hooks/DocFolderHooks";
+import { docShareLinkFollower } from "@/hooks/DocShareLinkHooks";
 import { docFollower } from "@/hooks/DocHooks";
 import { docTrashFollower } from "@/hooks/DocTrashHooks";
 import { exportFollower } from "@/hooks/ExportHooks";
@@ -112,6 +113,7 @@ const followers: LiveFollower[] = [
   deployFollower,
   dnsFollower,
   docFolderFollower,
+  docShareLinkFollower,
   docFollower,
   docTrashFollower,
   errorFollower,

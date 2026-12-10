@@ -23,7 +23,7 @@ const (
 	DocsThread Action = "docs:thread"
 	DocsClone  Action = "docs:clone"
 	DocsLock   Action = "docs:lock"
-	// DocsPublish publishes a doc folder as a public site anyone can read, which only an Owner holds until a role is given it.
+	// DocsPublish publishes a doc folder as a public site, or one doc by link, which only an Owner holds until a role is given it.
 	DocsPublish      Action = "docs:publish"
 	PermissionsWrite Action = "permissions:write"
 	ProjectsRead     Action = "projects:read"
@@ -168,7 +168,7 @@ var verbLabel = map[Action]string{
 	DocsThread:       "See doc threads",
 	DocsClone:        "Clone docs into another project",
 	DocsLock:         "Lock and unlock docs",
-	DocsPublish:      "Publish doc folders as a public site",
+	DocsPublish:      "Publish doc folders as a public site and share docs by link",
 	StacksLogs:       "Read container logs",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",

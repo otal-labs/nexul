@@ -253,3 +253,21 @@ func TestPublicRoutes_ServeOnlyTheSite(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, call(http.MethodGet, path, "").Code, path)
 	}
 }
+
+// Publish denied on a folder, by a rule on it, refuses publishing that folder and putting a doc into it once it is
+// public, though the caller's role holds Publish in the project.
+func TestPublishFolder_ADenyOnTheFolderRefusesPublish(t *testing.T) {
+	s, _, _ := publishing(t)
+	_, err := s.PublishFolder(testCtx(), "f-guides", false)
+	require.NoError(t, err)
+	s.access = fakeAccess{can: true, deniedFolders: []string{"f-guides"}}
+
+	_, err = s.PublishFolder(testCtx(), "f-guides", true)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = s.CreateInFolder(testCtx(), "project-1", "f-guides", "Pricing", "draft")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = s.MoveToFolder(testCtx(), "d-memo", "f-guides")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = s.PublishFolder(testCtx(), "f-drafts", false)
+	require.NoError(t, err, "a folder without the deny still publishes")
+}

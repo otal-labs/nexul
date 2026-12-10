@@ -35,6 +35,8 @@ type publicLinks struct {
 	listed map[string]bool
 	// host is the instance's, whose other pages a stranger can't open; empty when it has no address yet.
 	host string
+	// noFiles drops the page's attachments, as a share link shows none.
+	noFiles bool
 }
 
 // forDoc is l for one page, whose files its links point at.
@@ -59,7 +61,7 @@ func (l publicLinks) href(raw string) (string, bool) {
 	if !l.onInstance(u) {
 		return offInstance(raw, u.Scheme)
 	}
-	if id, ok := strings.CutPrefix(u.Path, attachmentPath); ok && fileID.MatchString(id) {
+	if id, ok := strings.CutPrefix(u.Path, attachmentPath); ok && fileID.MatchString(id) && !l.noFiles {
 		return l.prefix + l.docID + "/files/" + id, true
 	}
 	if id := linkedDocID(u.Path); l.listed[id] {

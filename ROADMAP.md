@@ -710,6 +710,16 @@ each page, an `llms.txt` index and a read-only MCP endpoint for agents. Only
 the site's own docs and names no author, and unpublishing takes the site down
 on the next request. A custom domain and root discovery come later. ADR 0255.
 
+### Share a doc by link
+
+A doc's menu makes a read-only link anyone holding it can open without an
+account: the doc's text only, as a one-page public site, never its files,
+comments or names. A link is made in the web app by someone with
+`docs:publish`, shows once, expires (30 days unless chosen, a year at most),
+and is listed with who made it and the last day it was opened until revoked.
+Guest accounts, links to folders, boards and tickets, and passwords on a link
+come later. ADR 0261.
+
 ---
 
 ### Notifications that leave Nexul
