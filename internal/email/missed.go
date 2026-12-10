@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,11 +71,27 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 			next = minTime(next, at)
 			continue
 		}
+		items, held := unheld(items, now)
+		if len(items) == 0 {
+			next = minTime(next, held)
+			continue
+		}
 		if err := s.mailMissed(ctx, p, items, now); err != nil {
 			return 0, err
 		}
 	}
 	return next.Sub(now), nil
+}
+
+// unheld is the items before the first one an acknowledged episode holds back (ADR 0259), and when that hold ends. The
+// mail stops short of the held item's second, since what is mailed moves the cursor past everything up to it.
+func unheld(items []Item, now time.Time) ([]Item, time.Time) {
+	i := slices.IndexFunc(items, func(it Item) bool { return it.HeldUntil.After(now) })
+	if i < 0 {
+		return items, time.Time{}
+	}
+	held := items[i]
+	return slices.DeleteFunc(items[:i:i], func(it Item) bool { return !it.CreatedAt.Before(held.CreatedAt) }), held.HeldUntil
 }
 
 // visibleMissed is p's unmailed unread items their inbox shows now, so an item from a workspace they left or a project

@@ -38,6 +38,10 @@ func (f *fakeNotices) TicketURL(_ context.Context, ticketID string) (string, err
 	return "https://nexul.example.com/acme/tickets/" + ticketID, f.urlErr
 }
 
+func (f *fakeNotices) StackURL(_ context.Context, _, path string) (string, error) {
+	return "https://nexul.example.com/acme" + path, f.urlErr
+}
+
 func newNoticeFixture(t *testing.T, mutate ...func(*Stack)) (crashFixture, *fakeNotices) {
 	t.Helper()
 	on := func(s *Stack) { s.CrashNoticeConversationID, s.CrashNoticeBotID = "c-alerts", "bot-1" }

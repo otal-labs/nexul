@@ -28,12 +28,12 @@ var (
 	DestinationRelayWrites = []TableWrite{Writes("notification_deliveries"), Writes("notification_destinations")}
 	ScheduleWrites         = []TableWrite{Writes("scheduled_messages")}
 
-	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server or
-	// an account's status; the next due item wakes it by timer. What a subject belongs to only narrows a mail, so it wakes
-	// nothing.
+	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server,
+	// an account's status, or an episode acknowledged, withdrawn or over, which holds or frees its notice; the next due
+	// item and a hold's end wake it by timer. What a subject belongs to only narrows a mail, so it wakes nothing.
 	MissedMailWrites = []TableWrite{
 		Writes("notifications"), Writes("email_preferences"), Writes("email_settings"), Writes("connector_credentials"), Writes("users"),
-		Writes("workspaces"), Writes("email_unsubscribed"),
+		Writes("workspaces"), Writes("email_unsubscribed"), Writes("service_outages"), Writes("error_rate_episodes"),
 	}
 	// ShippedDigestWrites wakes the weekly digest for someone turning it on or changing the timezone their week ends in;
 	// the next week's end wakes it by timer. What shipped only fills a digest, so it wakes nothing.

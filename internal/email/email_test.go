@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/mail/mailtest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -343,4 +344,43 @@ func header(raw, name string) string {
 		}
 	}
 	return ""
+}
+
+// An acknowledged outage holds its unread notice's mail back for 30 minutes from the acknowledgement, and it goes out
+// once that ends: the one notice of an open episode that repeats is this mail (ADR 0259).
+func TestSendMissed_HoldsAnAcknowledgedEpisodesNoticeForThirtyMinutes(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
+	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	require.NoError(t, err)
+	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(email.LevelAll)})
+	require.NoError(t, err)
+	down := f.now.Add(time.Minute)
+	_, err = f.db.Exec(`INSERT INTO stacks (id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-shop', 'shop', 'shop', 'm1', 'compose', 1, 1);
+		INSERT INTO service_outages (id, stack_id, service, container, started_at) VALUES ('o-1', 's-shop', 'api', 'shop-api-1', ?);
+		INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+		VALUES ('n-down', 'alice', 'workspace-default', 'service.container_stopped', 'stack', 's-shop', 'api crashed on shop: exit 137', 0, ?)`, down.Unix(), down.Unix())
+	require.NoError(t, err)
+	store := storage.New(f.db, []byte("0123456789abcdef0123456789abcdef"))
+	ep, err := store.Episodes.Get(ctx, "o-1")
+	require.NoError(t, err)
+	acked := down.Add(5 * time.Minute)
+	silence := 30 * time.Minute
+	changed, err := store.Episodes.Acknowledge(ctx, ep, "bob", acked, acked.Add(-silence), eventbus.OutboxEvent{ID: "e-1", Topic: "stack.episode_acknowledged", Payload: map[string]string{}})
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	f.now = down.Add(email.MissedDelay)
+	wait, err := f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, f.sink.Mails(), "inside the 30 minutes the repeat is not sent")
+	assert.Equal(t, acked.Add(silence).Sub(f.now), wait, "the loop wakes when the hold ends")
+
+	f.now = acked.Add(silence)
+	_, err = f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+	mails := f.sink.Mails()
+	require.Len(t, mails, 1, "after it, the unread notice is mailed")
+	assert.Contains(t, mails[0].Data, "api crashed on shop")
 }

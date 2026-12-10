@@ -85,7 +85,16 @@ func (d crashNoticeDesk) TicketURL(ctx context.Context, ticketID string) (string
 	if err != nil {
 		return "", err
 	}
-	project, err := d.projects.Get(ctx, t.ProjectID)
+	return d.pageURL(ctx, t.ProjectID, "/tickets/"+t.ID)
+}
+
+func (d crashNoticeDesk) StackURL(ctx context.Context, projectID, path string) (string, error) {
+	return d.pageURL(ctx, projectID, path)
+}
+
+// pageURL is absolute once the instance has an address, and workspace-rooted before it.
+func (d crashNoticeDesk) pageURL(ctx context.Context, projectID, path string) (string, error) {
+	project, err := d.projects.Get(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +106,7 @@ func (d crashNoticeDesk) TicketURL(ctx context.Context, ticketID string) (string
 	if err != nil {
 		return "", fmt.Errorf("read the instance URL: %w", err)
 	}
-	return strings.TrimRight(base, "/") + "/" + ws.Slug + "/tickets/" + t.ID, nil
+	return strings.TrimRight(base, "/") + "/" + ws.Slug + path, nil
 }
 
 // destinationPlaces adapts stacks and projects to workspace's StackPlaces seam (ADR 0017), for a failed deploy's message.

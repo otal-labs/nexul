@@ -62,6 +62,30 @@ func readableRuns[T any](ctx context.Context, r *Runner, list []T, owner func(T)
 	})
 }
 
+// RunOwner is who a run belongs to, which decides who may read it.
+type RunOwner struct {
+	WorkspaceID, ProjectID, PlayID, StarterID string
+}
+
+// ReadableRuns is which of runs, by trail id, the caller may read, as a target's trail list decides it.
+func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map[string]bool {
+	type run struct {
+		id string
+		o  RunOwner
+	}
+	list := make([]run, 0, len(runs))
+	for id, o := range runs {
+		list = append(list, run{id, o})
+	}
+	out := make(map[string]bool, len(runs))
+	for _, kept := range readableRuns(ctx, r, list, func(x run) runOwner {
+		return runOwner{x.o.WorkspaceID, x.o.ProjectID, x.o.PlayID, x.o.StarterID}
+	}) {
+		out[kept.id] = true
+	}
+	return out
+}
+
 // readable is readableRuns for trails, with the computers a run passed over left to its starter alone, since they are theirs.
 func (r *Runner) readable(ctx context.Context, list []*Trail) []*Trail {
 	out := readableRuns(ctx, r, list, func(t *Trail) runOwner { return runOwner{t.WorkspaceID, t.ProjectID, t.PlayID, t.StarterID} })

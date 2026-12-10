@@ -29,8 +29,17 @@ WHERE e.level <> 'off' AND e.address COLLATE NOCASE NOT IN (SELECT address FROM 
 -- One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link. It
 -- leaves out what their inbox hides, a notice from a workspace they left or about a project they cannot open, with
 -- ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
+-- acknowledged_at is when a person acknowledged the open episode a stack notice announced (ADR 0259), 0 for none: an
+-- outage's by its service, which the notice's title leads with, an error-rate episode by its stack, which holds one.
 SELECT n.id, n.kind, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
-       CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name
+       CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name,
+       CAST(COALESCE(CASE n.kind
+         WHEN 'service.container_stopped' THEN (SELECT MAX(o.acknowledged_at) FROM service_outages o
+           WHERE o.stack_id = n.subject_id AND o.ended_at IS NULL AND o.acknowledged_at > 0 AND o.started_at <= n.created_at
+             AND substr(n.subject_title, 1, length(o.service) + 12) = o.service || ' crashed on ')
+         WHEN 'stack.error_rate_crossed' THEN (SELECT e.acknowledged_at FROM error_rate_episodes e
+           WHERE e.stack_id = n.subject_id AND e.ended_at IS NULL AND e.acknowledged_at > 0 AND e.started_at <= n.created_at)
+       END, 0) AS INTEGER) AS acknowledged_at
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = sqlc.arg(user_id) AND n.created_at > sqlc.arg(after) AND n.read = 0

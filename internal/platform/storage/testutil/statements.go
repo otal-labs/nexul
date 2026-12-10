@@ -20,6 +20,20 @@ type Statements struct {
 	last    string
 	texts   []string
 	args    []any
+	calls   []Call
+}
+
+// Call is one statement with the values it bound.
+type Call struct {
+	Text string
+	Args []any
+}
+
+// Calls is every statement since the last Reset with its arguments, ready to run again under EXPLAIN QUERY PLAN.
+func (s *Statements) Calls() []Call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Call(nil), s.calls...)
 }
 
 // Count is how many statements ran since the last Reset.
@@ -48,7 +62,7 @@ func (s *Statements) Texts() []string {
 // Reset starts the count over.
 func (s *Statements) Reset() {
 	s.mu.Lock()
-	s.texts = nil
+	s.texts, s.calls = nil, nil
 	s.mu.Unlock()
 	s.n.Store(0)
 	s.rows.Store(0)
@@ -63,6 +77,7 @@ func (s *Statements) record(query string, args []driver.NamedValue) {
 	for i, a := range args {
 		s.args[i] = a.Value
 	}
+	s.calls = append(s.calls, Call{Text: query, Args: s.args})
 	s.mu.Unlock()
 	for {
 		cur := s.maxArgs.Load()

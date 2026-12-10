@@ -1,5 +1,7 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
 
+import { Link } from "react-router";
+
 import { HealthDot } from "@/components/service/HealthDot";
 import { formatRelativeTime } from "@/components/service/DeployTime";
 import { MonoRef } from "@/components/MonoRef";
@@ -9,6 +11,7 @@ import { useFetchStackChecks } from "@/hooks/StackCheckHooks";
 import { useFetchStackServices } from "@/hooks/StackHooks";
 import { useNow } from "@/hooks/useNow";
 import { useActorNamer } from "@/hooks/usePersonNamer";
+import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { isServiceDown, type Container, type Deploy, type StackWithBranches } from "@/models/Stack";
 import { errorRateHealth, errorRateOf } from "@/utils/ErrorRateUtility";
@@ -30,6 +33,8 @@ const downNames = (services: Container[], stack: StackWithBranches): string[] =>
   ...new Set([...(stack.outages ?? []).map((o) => o.service), ...services.filter((c) => isServiceDown(c, stack.outages)).map((c) => c.name)]),
 ];
 
+const episodeLink = "hover:underline hover:underline-offset-2";
+
 const newestObservation = (services: Container[]): string => services.map((c) => c.observed_at ?? "").reduce((a, b) => (a > b ? a : b), "");
 
 const Health = ({ services, stack }: { services: Container[] | undefined; stack: StackWithBranches }) => {
@@ -43,6 +48,11 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const stale = !!observed && now - Date.parse(observed) > STALE_MS;
   const seen = stale ? `observed ${formatRelativeTime(observed)}` : "";
   const clear = !!services && names.length === 0 && !rate && failing.length === 0;
+  const wsPath = useWorkspacePath();
+  const episodePath = (id: string) => wsPath(`/stacks/${stack.id}/episodes/${id}`);
+  // One service down opens its outage's page; with several, each service's row below links its own.
+  const outage = names.length === 1 ? stack.outages?.find((o) => o.service === names[0]) : undefined;
+  const openRate = rate?.tone === "warning" ? stack.error_rate_episode : undefined;
   return (
     <HeroCell label="Health">
       {!services && <HeroDetail>—</HeroDetail>}
@@ -53,7 +63,12 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
       {clear && <HeroDetail indent>{[`${total} of ${total} up`, seen].filter(Boolean).join(" · ")}</HeroDetail>}
       {names.length > 0 && (
         <HeroLine dot="bg-destructive">
-          {names.length === 1 && `${names[0]} down`}
+          {outage && (
+            <Link to={episodePath(outage.id)} className={episodeLink}>
+              {`${names[0]} down`}
+            </Link>
+          )}
+          {names.length === 1 && !outage && `${names[0]} down`}
           {names.length > 1 && (
             <OverflowCount label={`${names.length} of ${total} down`} items={names} className="font-sans">
               {`${names.length} of ${total} down`}
@@ -74,7 +89,12 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
       {/* The rule's own window, which the Requests cell's hour would otherwise contradict. */}
       {rate && (
         <HeroLine dot={rate.tone === "warning" ? "bg-warning-mark" : "bg-success"}>
-          {rate.tone === "warning" ? `${rate.text} · ${errorRateOf(stack).minutes} min` : rate.text}
+          {openRate && (
+            <Link to={episodePath(openRate.id)} className={episodeLink}>
+              {`${rate.text} · ${errorRateOf(stack).minutes} min`}
+            </Link>
+          )}
+          {!openRate && rate.text}
         </HeroLine>
       )}
       {rate && <HeroDetail indent>{`${rate.tone === "warning" ? "since" : "at"} ${formatClockTime(rate.at)}`}</HeroDetail>}

@@ -32,6 +32,7 @@ export const CalendarPage = page(() => import("@/pages/CalendarPage"), (m) => m.
 export const ChatPage = page(() => import("@/pages/ChatPage"), (m) => m.ChatPage);
 export const ConfigurationPage = page(() => import("@/pages/ConfigurationPage"), (m) => m.ConfigurationPage);
 export const DeployPage = page(() => import("@/pages/DeployPage"), (m) => m.DeployPage);
+export const EpisodePage = page(() => import("@/pages/EpisodePage"), (m) => m.EpisodePage);
 export const DnsOnboardingPage = page(() => import("@/pages/DnsOnboardingPage"), (m) => m.DnsOnboardingPage);
 export const DocsPage = page(() => import("@/pages/DocsPage"), (m) => m.DocsPage);
 export const HomePage = page(() => import("@/pages/HomePage"), (m) => m.HomePage);
@@ -67,6 +68,7 @@ const warmed: (() => Promise<unknown>)[] = [
   ChatPage.preload,
   ConfigurationPage.preload,
   DeployPage.preload,
+  EpisodePage.preload,
   DnsOnboardingPage.preload,
   DocsPage.preload,
   HomePage.preload,

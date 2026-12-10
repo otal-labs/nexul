@@ -66,7 +66,7 @@ export interface EventPayloads {
   "deploy.requested": { "id": string; "kind": "build" | "deploy"; "service"?: string; "target"?: string; "image"?: string; "env"?: Record<string, string>; "strategy"?: string; "repo"?: string; "ref"?: string; "compose_path"?: string; "network"?: string; "ports"?: string[]; "mounts"?: string[]; "command"?: string[]; "dockerfile"?: string; "stack_slug"?: string; "stack_root"?: string; "gateway_container"?: string; "join_networks"?: string[]; "swap_services"?: string[]; "triggered_by"?: string; "requested_at"?: string; "secret_managers"?: string[]; };
   "deploy.retried": { "id": string; "retry_of": string; "stack_id": string; "ref"?: string; "image"?: string; };
   "deploy.status_changed": { "id": string; "status": "pending" | "running" | "healthy" | "failed"; "error"?: string; "address"?: string; "commit"?: string; "services"?: { "name": string; "container_name": string; "image"?: string; "status": string; "networks"?: { "name": string; "address"?: string; "gateway_container"?: string; "join_networks"?: string[]; }[]; "ports"?: string[]; "healthcheck"?: boolean; }[]; };
-  "deploy.updated": { "id": string; "status": "pending" | "running" | "healthy" | "failed"; "stack_id": string; };
+  "deploy.updated": { "id": string; "status": "pending" | "running" | "healthy" | "failed"; "stack_id": string; "created_at"?: string; };
   "dns.exposure_changed": { "exposure_id": string; "gateway_id": string; "hostname"?: string; "service"?: string; "port"?: number; "action": "created" | "deleted"; };
   "dns.gateway_changed": { "gateway_id": string; "kind"?: string; "docker_network"?: string; "action": "created" | "deleted"; };
   "dns.record_changed": { "zone_id": string; "zone"?: string; "record_id"?: string; "action": "created" | "updated" | "deleted"; "type"?: string; "name"?: string; "service"?: string; };
@@ -204,6 +204,8 @@ export interface EventPayloads {
   "stack.check_recovered": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "check_id": string; "check_name": string; "kind": "http" | "heartbeat"; "hostname"?: string; "episode_id": string; "status": "up" | "down" | "unreachable"; "status_code"?: number; "started_at": string; "ended_at"?: string; };
   "stack.check_switched_off": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "check_id": string; "check_name": string; "hostname": string; };
   "stack.checks_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
+  "stack.episode_acknowledged": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
+  "stack.episode_unacknowledged": { "project_id"?: string; "stack_id": string; "episode_id": string; "actor_id": string; };
   "stack.error_rate_crossed": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
   "stack.error_rate_recovered": { "workspace_id"?: string; "project_id"?: string; "stack_id": string; "stack_name": string; "episode_id": string; "peak_percent": number; "requests": number; "errors": number; "limit_percent": number; "window_minutes": number; "min_requests": number; "started_at": string; "ended_at"?: string; };
   "stack.runbooks_changed": { "project_id": string; "stack_id": string; };
@@ -449,6 +451,8 @@ export const TOPICS: Topic[] = [
   "stack.check_recovered",
   "stack.check_switched_off",
   "stack.checks_changed",
+  "stack.episode_acknowledged",
+  "stack.episode_unacknowledged",
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",
   "stack.runbooks_changed",
@@ -554,7 +558,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "deploy.requested": {"id":"fixture-id","kind":"build","service":"fixture-service","target":"fixture-target","image":"fixture-image","env":{},"strategy":"fixture-strategy","repo":"fixture-repo","ref":"fixture-ref","compose_path":"fixture-compose_path","network":"fixture-network","ports":["fixture-ports"],"mounts":["fixture-mounts"],"command":["fixture-command"],"dockerfile":"fixture-dockerfile","stack_slug":"fixture-stack_slug","stack_root":"fixture-stack_root","gateway_container":"fixture-gateway_container","join_networks":["fixture-join_networks"],"swap_services":["fixture-swap_services"],"triggered_by":"fixture-triggered_by","requested_at":"2026-01-01T00:00:00Z","secret_managers":["fixture-secret_managers"]},
   "deploy.retried": {"id":"fixture-id","retry_of":"fixture-retry_of","stack_id":"fixture-stack_id","ref":"fixture-ref","image":"fixture-image"},
   "deploy.status_changed": {"id":"fixture-id","status":"pending","error":"fixture-error","address":"fixture-address","commit":"fixture-commit","services":[{"name":"fixture-name","container_name":"fixture-container_name","image":"fixture-image","status":"fixture-status","networks":[{"name":"fixture-name","address":"fixture-address","gateway_container":"fixture-gateway_container","join_networks":["fixture-join_networks"]}],"ports":["fixture-ports"],"healthcheck":false}]},
-  "deploy.updated": {"id":"fixture-id","status":"pending","stack_id":"fixture-stack_id"},
+  "deploy.updated": {"id":"fixture-id","status":"pending","stack_id":"fixture-stack_id","created_at":"2026-01-01T00:00:00Z"},
   "dns.exposure_changed": {"exposure_id":"fixture-exposure_id","gateway_id":"fixture-gateway_id","hostname":"fixture-hostname","service":"fixture-service","port":1,"action":"created"},
   "dns.gateway_changed": {"gateway_id":"fixture-gateway_id","kind":"fixture-kind","docker_network":"fixture-docker_network","action":"created"},
   "dns.record_changed": {"zone_id":"fixture-zone_id","zone":"fixture-zone","record_id":"fixture-record_id","action":"created","type":"fixture-type","name":"fixture-name","service":"fixture-service"},
@@ -692,6 +696,8 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.check_recovered": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","check_id":"fixture-check_id","check_name":"fixture-check_name","kind":"http","hostname":"fixture-hostname","episode_id":"fixture-episode_id","status":"up","status_code":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.check_switched_off": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","check_id":"fixture-check_id","check_name":"fixture-check_name","hostname":"fixture-hostname"},
   "stack.checks_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
+  "stack.episode_acknowledged": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
+  "stack.episode_unacknowledged": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id","episode_id":"fixture-episode_id","actor_id":"fixture-actor_id"},
   "stack.error_rate_crossed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.error_rate_recovered": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","episode_id":"fixture-episode_id","peak_percent":1,"requests":1,"errors":1,"limit_percent":1,"window_minutes":1,"min_requests":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "stack.runbooks_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
