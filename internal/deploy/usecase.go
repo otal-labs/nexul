@@ -894,18 +894,11 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 			return fmt.Errorf("append deploy %s log: %w", p.ID, err)
 		}
 	}
-	if p.Commit != "" {
-		if err := s.repo.SetCommit(ctx, p.ID, p.Commit); err != nil {
-			return fmt.Errorf("set deploy %s commit: %w", p.ID, err)
-		}
+	if err := s.recordCheckout(ctx, p, status); err != nil {
+		return err
 	}
 	if err := s.transition(ctx, p.ID, status); err != nil {
 		return err
-	}
-	if p.Address != "" {
-		if err := s.repo.SetAddress(ctx, p.ID, p.Address); err != nil {
-			return fmt.Errorf("set deploy %s address: %w", p.ID, err)
-		}
 	}
 	if len(p.Services) > 0 {
 		if err := s.reconcileServices(ctx, p.ID, p.Services); err != nil {
@@ -915,6 +908,29 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 	if status == StatusHealthy {
 		s.endOutagesAfterDeploy(ctx, p)
 		s.clearSecretsChanged(ctx, p.ID)
+	}
+	return nil
+}
+
+// recordCheckout stores the commit and address the runner reported, before the status lands so that write is the
+// deploy's last; a redelivered event for a deploy already in that status leaves updated_at, its live time, alone (ADR 0237).
+func (s *Service) recordCheckout(ctx context.Context, p DeployStatusChangedEvent, to Status) error {
+	cur, err := s.repo.GetByID(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("land deploy %s status: %w", p.ID, err)
+	}
+	if cur.Status == to {
+		return nil
+	}
+	if p.Commit != "" {
+		if err := s.repo.SetCommit(ctx, p.ID, p.Commit); err != nil {
+			return fmt.Errorf("set deploy %s commit: %w", p.ID, err)
+		}
+	}
+	if p.Address != "" {
+		if err := s.repo.SetAddress(ctx, p.ID, p.Address); err != nil {
+			return fmt.Errorf("set deploy %s address: %w", p.ID, err)
+		}
 	}
 	return nil
 }

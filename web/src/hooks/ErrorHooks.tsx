@@ -40,6 +40,6 @@ export const useSetErrorGroupStatus = () => {
 };
 
 // A frame names the stack and no counts, so its group list refetches; a burst's count arrives at most once a minute.
-export const errorFollower: LiveFollower = followEach(["error.group_created", "error.group_updated"], ({ stack_id }: { stack_id: string }, { client }) =>
+export const errorFollower: LiveFollower = followEach(["error.group_created", "error.group_updated", "error.regressed"], ({ stack_id }: { stack_id: string }, { client }) =>
   client.invalidateQueries({ queryKey: [getStackErrorsKey, stack_id] }),
 );

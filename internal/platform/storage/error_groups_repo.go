@@ -94,7 +94,21 @@ func (r *ErrorGroupsRepo) insertGroup(ctx context.Context, q *sqlcgen.Queries, g
 	}
 	return q.RecordErrorEvent(ctx, sqlcgen.RecordErrorEventParams{ID: g.ID, StackID: g.StackID, Fingerprint: g.Fingerprint,
 		Title: g.Title, Culprit: g.Culprit, Level: g.Level, FirstSeen: g.FirstSeen.Unix(), LastSeen: g.LastSeen.Unix(),
-		Latest: latest, NotedAt: g.NotedAt.Unix()})
+		Latest: latest, NotedAt: g.NotedAt.Unix(), FirstDeployID: deployID(g.FirstDeploy), FirstCommit: deployCommit(g.FirstDeploy)})
+}
+
+func deployID(d *crashintake.DeployRef) string {
+	if d == nil {
+		return ""
+	}
+	return d.ID
+}
+
+func deployCommit(d *crashintake.DeployRef) string {
+	if d == nil {
+		return ""
+	}
+	return d.Commit
 }
 
 func (r *ErrorGroupsRepo) Groups(ctx context.Context, stackID string, archived bool, since time.Time, w paging.Window) ([]crashintake.Group, int, error) {
@@ -126,9 +140,9 @@ func (r *ErrorGroupsRepo) Group(ctx context.Context, id string) (crashintake.Gro
 	return toGroup(row)
 }
 
-func (r *ErrorGroupsRepo) SetStatus(ctx context.Context, id, status string, evts ...eventbus.OutboxEvent) error {
+func (r *ErrorGroupsRepo) SetStatus(ctx context.Context, id, status string, resolvedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetErrorGroupStatus(ctx, sqlcgen.SetErrorGroupStatusParams{Status: status, ID: id})
+		n, err := r.q.WithTx(tx).SetErrorGroupStatus(ctx, sqlcgen.SetErrorGroupStatusParams{Status: status, ResolvedAt: resolvedAt.Unix(), ID: id})
 		if err != nil {
 			return fmt.Errorf("set status of error group %s: %w", id, err)
 		}
@@ -137,6 +151,22 @@ func (r *ErrorGroupsRepo) SetStatus(ctx context.Context, id, status string, evts
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
+}
+
+func (r *ErrorGroupsRepo) Regress(ctx context.Context, id string, d crashintake.DeployRef, evts ...eventbus.OutboxEvent) (bool, error) {
+	var claimed bool
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).RegressErrorGroup(ctx, sqlcgen.RegressErrorGroupParams{DeployID: d.ID, CommitSha: d.Commit, ID: id})
+		if err != nil || n == 0 {
+			return err
+		}
+		claimed = true
+		return insertOutboxRows(ctx, tx, evts)
+	})
+	if err != nil {
+		return false, fmt.Errorf("reopen error group %s under deploy %s: %w", id, d.ID, err)
+	}
+	return claimed, nil
 }
 
 func (r *ErrorGroupsRepo) SetTicket(ctx context.Context, id, ticketID string, evts ...eventbus.OutboxEvent) error {
@@ -172,7 +202,14 @@ func toDSN(row sqlcgen.ErrorDsn) crashintake.DSN {
 func toGroup(row sqlcgen.ErrorGroup) (crashintake.Group, error) {
 	g := crashintake.Group{ID: row.ID, StackID: row.StackID, Fingerprint: row.Fingerprint, Title: row.Title, Culprit: row.Culprit,
 		Level: row.Level, Status: row.Status, Count: row.EventCount, FirstSeen: time.Unix(row.FirstSeen, 0).UTC(),
-		LastSeen: time.Unix(row.LastSeen, 0).UTC(), TicketID: row.TicketID.String, NotedAt: time.Unix(row.NotedAt, 0).UTC()}
+		LastSeen: time.Unix(row.LastSeen, 0).UTC(), TicketID: row.TicketID.String, NotedAt: time.Unix(row.NotedAt, 0).UTC(),
+		ResolvedAt: time.Unix(row.ResolvedAt, 0).UTC()}
+	if row.FirstDeployID != "" {
+		g.FirstDeploy = &crashintake.DeployRef{ID: row.FirstDeployID, Commit: row.FirstCommit}
+	}
+	if row.RegressedDeployID != "" {
+		g.RegressedIn = &crashintake.DeployRef{ID: row.RegressedDeployID, Commit: row.RegressedCommit}
+	}
 	if err := json.Unmarshal([]byte(row.Latest), &g.Latest); err != nil {
 		return crashintake.Group{}, fmt.Errorf("decode the latest event of error group %s: %w", row.ID, err)
 	}

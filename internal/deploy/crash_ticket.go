@@ -34,7 +34,11 @@ func (s *Service) HandleContainerStopped(ctx context.Context, ev eventbus.Event)
 	if err != nil || stack == nil {
 		return err
 	}
-	ticketID, err := s.FileOrComment(ctx, stack, p.Service, crashTitle(p), crashBody(p), crashRepeat(p))
+	suspect, err := s.suspect(ctx, stack.ID, p.StartedAt)
+	if err != nil {
+		return err
+	}
+	ticketID, err := s.FileOrComment(ctx, stack, p.Service, crashTitle(p), crashBody(p)+suspect, crashRepeat(p)+suspect)
 	if err != nil {
 		return err
 	}
@@ -73,7 +77,11 @@ func (s *Service) HandleErrorRateCrossed(ctx context.Context, ev eventbus.Event)
 	if err != nil || stack == nil {
 		return err
 	}
-	ticketID, err := s.FileOrComment(ctx, stack, errorRateSubject, errorRateTitle(p), errorRateBody(p), errorRateRepeat(p))
+	suspect, err := s.suspect(ctx, stack.ID, p.StartedAt)
+	if err != nil {
+		return err
+	}
+	ticketID, err := s.FileOrComment(ctx, stack, errorRateSubject, errorRateTitle(p), errorRateBody(p)+suspect, errorRateRepeat(p)+suspect)
 	if err != nil {
 		return err
 	}
@@ -120,6 +128,26 @@ func (s *Service) alertStack(ctx context.Context, stackID string) (*Stack, error
 		return nil, nil
 	}
 	return stack, nil
+}
+
+// suspect names the stack's last deploy live before an episode started, from the server's own deploy records (ADR
+// 0237): the commit it built is the suspect, as Nexul keeps no commit range per deploy.
+func (s *Service) suspect(ctx context.Context, stackID string, at time.Time) (string, error) {
+	d, err := s.repo.HealthyAt(ctx, stackID, at)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return "\n\nNo deploy of this stack was live before it.", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	built := "an image, no commit"
+	if d.Commit != "" {
+		built = "commit `" + d.Commit + "`"
+	}
+	if d.Commit != "" && d.Ref != "" {
+		built += " from `" + d.Ref + "`"
+	}
+	return fmt.Sprintf("\n\nLast deploy before it: `%s`, live since %s, built %s. That commit is the suspect.", d.ID, d.UpdatedAt.UTC().Format(time.RFC3339), built), nil
 }
 
 func (s *Service) ticketsOn(stack *Stack) bool { return s.desk != nil && stack.CrashTickets }

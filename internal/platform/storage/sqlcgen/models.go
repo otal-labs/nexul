@@ -593,19 +593,24 @@ type ErrorDsn struct {
 }
 
 type ErrorGroup struct {
-	ID          string
-	StackID     string
-	Fingerprint string
-	Title       string
-	Culprit     string
-	Level       string
-	Status      string
-	EventCount  int64
-	FirstSeen   int64
-	LastSeen    int64
-	TicketID    sql.NullString
-	Latest      string
-	NotedAt     int64
+	ID                string
+	StackID           string
+	Fingerprint       string
+	Title             string
+	Culprit           string
+	Level             string
+	Status            string
+	EventCount        int64
+	FirstSeen         int64
+	LastSeen          int64
+	TicketID          sql.NullString
+	Latest            string
+	NotedAt           int64
+	ResolvedAt        int64
+	FirstDeployID     string
+	FirstCommit       string
+	RegressedDeployID string
+	RegressedCommit   string
 }
 
 type ErrorRateEpisode struct {

@@ -22,6 +22,8 @@ type Repo interface {
 	Page(ctx context.Context, f DeployFilter, scope DeployScope, w paging.Window) ([]*Deploy, int, error)
 	HasActive(ctx context.Context, stackID string) (bool, error)
 	LastHealthy(ctx context.Context, stackID string) (*Deploy, error)
+	// HealthyAt returns the stack's newest deploy that had gone healthy by at; its UpdatedAt is when it did.
+	HealthyAt(ctx context.Context, stackID string, at time.Time) (*Deploy, error)
 	// UpdateStatus sets the status and writes evts in the same transaction.
 	UpdateStatus(ctx context.Context, id string, status Status, evts ...eventbus.OutboxEvent) error
 	// SetAddress records the container's address on its docker network, reported by the runner at start.

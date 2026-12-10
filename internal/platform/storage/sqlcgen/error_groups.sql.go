@@ -130,7 +130,7 @@ func (q *Queries) GetErrorDSN(ctx context.Context, id int64) (ErrorDsn, error) {
 }
 
 const getErrorGroup = `-- name: GetErrorGroup :one
-SELECT id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at FROM error_groups WHERE id = ?
+SELECT id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at, resolved_at, first_deploy_id, first_commit, regressed_deploy_id, regressed_commit FROM error_groups WHERE id = ?
 `
 
 func (q *Queries) GetErrorGroup(ctx context.Context, id string) (ErrorGroup, error) {
@@ -150,6 +150,11 @@ func (q *Queries) GetErrorGroup(ctx context.Context, id string) (ErrorGroup, err
 		&i.TicketID,
 		&i.Latest,
 		&i.NotedAt,
+		&i.ResolvedAt,
+		&i.FirstDeployID,
+		&i.FirstCommit,
+		&i.RegressedDeployID,
+		&i.RegressedCommit,
 	)
 	return i, err
 }
@@ -171,7 +176,7 @@ func (q *Queries) GetStackErrorDSN(ctx context.Context, stackID string) (ErrorDs
 }
 
 const listErrorGroups = `-- name: ListErrorGroups :many
-SELECT id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at FROM error_groups
+SELECT id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at, resolved_at, first_deploy_id, first_commit, regressed_deploy_id, regressed_commit FROM error_groups
 WHERE stack_id = ?1 AND last_seen >= ?2 AND (status = 'archived') = CAST(?3 AS INTEGER)
 ORDER BY last_seen DESC, id
 LIMIT ?5 OFFSET ?4
@@ -214,6 +219,11 @@ func (q *Queries) ListErrorGroups(ctx context.Context, arg ListErrorGroupsParams
 			&i.TicketID,
 			&i.Latest,
 			&i.NotedAt,
+			&i.ResolvedAt,
+			&i.FirstDeployID,
+			&i.FirstCommit,
+			&i.RegressedDeployID,
+			&i.RegressedCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -229,24 +239,26 @@ func (q *Queries) ListErrorGroups(ctx context.Context, arg ListErrorGroupsParams
 }
 
 const recordErrorEvent = `-- name: RecordErrorEvent :one
-INSERT INTO error_groups (id, stack_id, fingerprint, title, culprit, level, first_seen, last_seen, latest, noted_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO error_groups (id, stack_id, fingerprint, title, culprit, level, first_seen, last_seen, latest, noted_at, first_deploy_id, first_commit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (stack_id, fingerprint) DO UPDATE SET
     event_count = event_count + 1, last_seen = excluded.last_seen, level = excluded.level, latest = excluded.latest
-RETURNING id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at
+RETURNING id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at, resolved_at, first_deploy_id, first_commit, regressed_deploy_id, regressed_commit
 `
 
 type RecordErrorEventParams struct {
-	ID          string
-	StackID     string
-	Fingerprint string
-	Title       string
-	Culprit     string
-	Level       string
-	FirstSeen   int64
-	LastSeen    int64
-	Latest      string
-	NotedAt     int64
+	ID            string
+	StackID       string
+	Fingerprint   string
+	Title         string
+	Culprit       string
+	Level         string
+	FirstSeen     int64
+	LastSeen      int64
+	Latest        string
+	NotedAt       int64
+	FirstDeployID string
+	FirstCommit   string
 }
 
 func (q *Queries) RecordErrorEvent(ctx context.Context, arg RecordErrorEventParams) (ErrorGroup, error) {
@@ -261,6 +273,8 @@ func (q *Queries) RecordErrorEvent(ctx context.Context, arg RecordErrorEventPara
 		arg.LastSeen,
 		arg.Latest,
 		arg.NotedAt,
+		arg.FirstDeployID,
+		arg.FirstCommit,
 	)
 	var i ErrorGroup
 	err := row.Scan(
@@ -277,6 +291,11 @@ func (q *Queries) RecordErrorEvent(ctx context.Context, arg RecordErrorEventPara
 		&i.TicketID,
 		&i.Latest,
 		&i.NotedAt,
+		&i.ResolvedAt,
+		&i.FirstDeployID,
+		&i.FirstCommit,
+		&i.RegressedDeployID,
+		&i.RegressedCommit,
 	)
 	return i, err
 }
@@ -284,7 +303,7 @@ func (q *Queries) RecordErrorEvent(ctx context.Context, arg RecordErrorEventPara
 const recordErrorRepeat = `-- name: RecordErrorRepeat :one
 UPDATE error_groups SET event_count = event_count + 1, last_seen = ?, level = ?, latest = ?
 WHERE stack_id = ? AND fingerprint = ?
-RETURNING id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at
+RETURNING id, stack_id, fingerprint, title, culprit, level, status, event_count, first_seen, last_seen, ticket_id, latest, noted_at, resolved_at, first_deploy_id, first_commit, regressed_deploy_id, regressed_commit
 `
 
 type RecordErrorRepeatParams struct {
@@ -318,21 +337,46 @@ func (q *Queries) RecordErrorRepeat(ctx context.Context, arg RecordErrorRepeatPa
 		&i.TicketID,
 		&i.Latest,
 		&i.NotedAt,
+		&i.ResolvedAt,
+		&i.FirstDeployID,
+		&i.FirstCommit,
+		&i.RegressedDeployID,
+		&i.RegressedCommit,
 	)
 	return i, err
 }
 
+const regressErrorGroup = `-- name: RegressErrorGroup :execrows
+UPDATE error_groups SET status = 'open', regressed_deploy_id = ?1, regressed_commit = ?2
+WHERE id = ?3 AND status = 'resolved' AND regressed_deploy_id != ?1
+`
+
+type RegressErrorGroupParams struct {
+	DeployID  string
+	CommitSha string
+	ID        string
+}
+
+func (q *Queries) RegressErrorGroup(ctx context.Context, arg RegressErrorGroupParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, regressErrorGroup, arg.DeployID, arg.CommitSha, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setErrorGroupStatus = `-- name: SetErrorGroupStatus :execrows
-UPDATE error_groups SET status = ? WHERE id = ?
+UPDATE error_groups SET status = ?, resolved_at = ? WHERE id = ?
 `
 
 type SetErrorGroupStatusParams struct {
-	Status string
-	ID     string
+	Status     string
+	ResolvedAt int64
+	ID         string
 }
 
 func (q *Queries) SetErrorGroupStatus(ctx context.Context, arg SetErrorGroupStatusParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setErrorGroupStatus, arg.Status, arg.ID)
+	result, err := q.db.ExecContext(ctx, setErrorGroupStatus, arg.Status, arg.ResolvedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

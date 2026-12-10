@@ -8,6 +8,12 @@ export const ErrorGroupStatus = {
 
 export type ErrorGroupStatus = (typeof ErrorGroupStatus)[keyof typeof ErrorGroupStatus];
 
+// A deploy the server made of the stack; its commit is the suspect when a group appears or comes back under it.
+export interface ErrorDeploy {
+  id: string;
+  commit?: string;
+}
+
 export interface ErrorGroup {
   id: string;
   stack_id: string;
@@ -20,6 +26,8 @@ export interface ErrorGroup {
   last_seen: string;
   ticket_id?: string;
   latest: { release?: string; environment?: string };
+  first_deploy?: ErrorDeploy;
+  regressed_in?: ErrorDeploy;
 }
 
 export interface ErrorTracking {

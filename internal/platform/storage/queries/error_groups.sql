@@ -11,8 +11,8 @@ INSERT INTO error_dsns (stack_id, public_key, created_at) VALUES (?, ?, ?) RETUR
 DELETE FROM error_dsns WHERE stack_id = ?;
 
 -- name: RecordErrorEvent :one
-INSERT INTO error_groups (id, stack_id, fingerprint, title, culprit, level, first_seen, last_seen, latest, noted_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO error_groups (id, stack_id, fingerprint, title, culprit, level, first_seen, last_seen, latest, noted_at, first_deploy_id, first_commit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (stack_id, fingerprint) DO UPDATE SET
     event_count = event_count + 1, last_seen = excluded.last_seen, level = excluded.level, latest = excluded.latest
 RETURNING *;
@@ -42,7 +42,11 @@ WHERE stack_id = sqlc.arg(stack_id) AND last_seen >= sqlc.arg(since) AND (status
 SELECT * FROM error_groups WHERE id = ?;
 
 -- name: SetErrorGroupStatus :execrows
-UPDATE error_groups SET status = ? WHERE id = ?;
+UPDATE error_groups SET status = ?, resolved_at = ? WHERE id = ?;
+
+-- name: RegressErrorGroup :execrows
+UPDATE error_groups SET status = 'open', regressed_deploy_id = sqlc.arg(deploy_id), regressed_commit = sqlc.arg(commit_sha)
+WHERE id = sqlc.arg(id) AND status = 'resolved' AND regressed_deploy_id != sqlc.arg(deploy_id);
 
 -- name: SetErrorGroupTicket :exec
 UPDATE error_groups SET ticket_id = ? WHERE id = ?;

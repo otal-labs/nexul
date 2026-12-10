@@ -360,10 +360,12 @@ gateway or Cloudflare's analytics, and a rule on its 5xx share does what a
 crash does when it trips. An app's own exceptions reach its stack through the
 stock Sentry SDK pointed at the stack's DSN: each new error group opens one
 ticket with its stack trace, repeats count on it, and a hard rate limit and 30
-days of retention keep a crash loop from filling the database. A stack links
-docs of its project as runbooks, the team's own steps, which its crash tickets
-name and the investigating agent reads first, each reader seeing only the ones
-they can open. A bug in Nexul itself becomes a diagnosed issue
+days of retention keep a crash loop from filling the database. A resolved group
+that comes back after a later deploy reopens its ticket, naming that deploy's
+commit as the suspect, and crash tickets name the last deploy before the crash.
+A stack links docs of its project as runbooks, the team's own steps, which its
+crash tickets name and the investigating agent reads first, each reader seeing
+only the ones they can open. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 
