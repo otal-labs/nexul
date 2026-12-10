@@ -307,7 +307,7 @@ const (
 	KindApprovalRequested Kind = "approval.requested"
 	KindMemoryProposed    Kind = "memory.proposed"
 	KindAutoRunCapCrossed Kind = "auto_play.cap_crossed"
-	// KindMailDropped tells a project's managers its mail address dropped mail, once an hour (ADR 0243, ADR 0247).
+	// KindMailDropped tells a project's managers its mail address dropped mail, once an hour (ADR 0243, ADR 0251).
 	KindMailDropped Kind = "mail.dropped"
 	// KindShippedDigest is a week's what-shipped notice for one project, filed only for someone who turned it on.
 	KindShippedDigest Kind = "shipped.digest"
