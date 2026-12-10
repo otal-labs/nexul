@@ -325,7 +325,7 @@ func (t *turn) start(ctx context.Context, title string, prompts harness.TurnProm
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
 	}
-	if t.projectChanged(fresh, prompts) || t.instanceChanged(fresh, prompts) {
+	if t.needsOwnThread(fresh, prompts) {
 		src.Close()
 		t.target.SessionID = ""
 		return t.start(ctx, title, prompts)
@@ -349,6 +349,11 @@ func (t *turn) start(ctx context.Context, title string, prompts harness.TurnProm
 		return nil, nil, nil, err
 	}
 	return src, w, append(notes, more...), nil
+}
+
+// needsOwnThread is a reused thread the turn cannot carry on in: another T3 project's, or another instance's.
+func (t *turn) needsOwnThread(fresh bool, prompts harness.TurnPrompts) bool {
+	return t.projectChanged(fresh, prompts) || t.instanceChanged(fresh, prompts)
 }
 
 // projectChanged is a reused thread in another T3 project than the turn's; an answer belongs to the thread that asked it, wherever.
