@@ -1,8 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { requires } from "@nexul/client-core/requires";
-
 import { api, errorMessage } from "@/api/client";
 import type { ChainReport } from "@/models/AuditChain";
 
@@ -21,14 +19,14 @@ const walk = async (): Promise<ChainReport> => {
 
 export const useCheckAuditChain = () =>
   useMutation({
-    mutationFn: requires("audit:read", walk),
+    mutationFn: walk,
     onError: (error) => toast.error(errorMessage(error)),
   });
 
 // The link takes the Bearer token a plain <a href> can't send, so the zip comes down as a blob first.
 export const useExportAuditProof = () =>
   useMutation({
-    mutationFn: requires("audit:read", async () => {
+    mutationFn: async () => {
       const blob = (await api.get<Blob>("/api/audit/proof", { responseType: "blob" })).data;
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -36,6 +34,6 @@ export const useExportAuditProof = () =>
       a.download = "audit-proof.zip";
       a.click();
       URL.revokeObjectURL(href);
-    }),
+    },
     onError: (error) => toast.error(errorMessage(error)),
   });
