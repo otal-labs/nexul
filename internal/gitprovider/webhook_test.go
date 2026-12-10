@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,6 +246,24 @@ func TestWebhookHandler_Ping_PublishesEnvelope(t *testing.T) {
 	assert.Equal(t, "ping", env.EventType)
 	assert.Empty(t, env.Action)
 	assert.Equal(t, json.RawMessage(`{"zen":"ok"}`), env.Payload)
+}
+
+// A signed delivery at the host's own ceiling is taken whole, and one byte more is told it is too large, never that
+// its signature is wrong.
+func TestWebhookHandler_TakesADeliveryUpToTheHostsCeiling(t *testing.T) {
+	bus := newFakeBus()
+	h := NewWebhookHandler("shhh", bus)
+	delivery := func(size int) []byte {
+		return []byte(`{"zen":"` + strings.Repeat("a", size-len(`{"zen":""}`)) + `"}`)
+	}
+
+	rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "ping", delivery(maxWebhookBody)))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Len(t, bus.published, 1)
+
+	rec = serveWebhook(t, h, signedWebhookRequest(t, "shhh", "ping", delivery(maxWebhookBody+1)))
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.Len(t, bus.published, 1, "nothing of the larger one is published")
 }
 
 func TestWebhookHandler_InvalidSignature_Rejected(t *testing.T) {

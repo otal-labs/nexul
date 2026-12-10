@@ -21,8 +21,11 @@ func NewWebhookHandler(svc *Service, credentials CredentialSource, logger *slog.
 	return &WebhookHandler{svc: svc, credentials: credentials, log: logger}
 }
 
+// maxWebhookBody is far above a LiveKit event, which names a room and a participant.
+const maxWebhookBody = 1 << 20
+
 func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBody))
 	if err != nil {
 		http.Error(w, "read webhook body", http.StatusBadRequest)
 		return
