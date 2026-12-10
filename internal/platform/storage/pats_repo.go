@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -34,6 +36,7 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 			OauthClientID: p.OAuthClientID,
 			RefreshHash:   sql.NullString{String: p.RefreshHash, Valid: p.RefreshHash != ""},
 			ExpiresAt:     nullUnixPtr(p.ExpiresAt),
+			Toolset:       cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
 		})
 		if err != nil {
 			return fmt.Errorf("insert pat %s: %w", p.ID, classifyWriteErr(err))
@@ -56,6 +59,18 @@ func (r *PATsRepo) GetByHash(ctx context.Context, hash string) (*auth.PersonalAc
 		return nil, fmt.Errorf("get pat: %w", notFoundIfNoRows(err))
 	}
 	return toPAT(row), nil
+}
+
+func (r *PATsRepo) ListActiveRun(ctx context.Context) ([]auth.PersonalAccessToken, error) {
+	rows, err := r.q.ListActiveRunPATs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list run pats: %w", err)
+	}
+	out := make([]auth.PersonalAccessToken, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *toPAT(row))
+	}
+	return out, nil
 }
 
 func (r *PATsRepo) ListByUser(ctx context.Context, userID string) ([]auth.PersonalAccessToken, error) {
@@ -137,6 +152,7 @@ func toPAT(row sqlcgen.PersonalAccessToken) *auth.PersonalAccessToken {
 		ComputerID:    row.ComputerID,
 		OAuthClientID: row.OauthClientID,
 		RefreshHash:   row.RefreshHash.String,
+		Toolset:       mcptool.Toolset(row.Toolset),
 	}
 	if row.ExpiresAt.Valid {
 		t := time.Unix(row.ExpiresAt.Int64, 0).UTC()

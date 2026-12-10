@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,6 +136,25 @@ func TestMessagePost_StartsTheThreadOnce(t *testing.T) {
 		})
 	}
 	assert.Len(t, repo.eventsFor(TopicConversationCreated), 3)
+}
+
+// A run held to a toolset that @mentions the Agent starts no turn, which would run on its person's full token (ADR 0228).
+func TestMessagePost_ANarrowedRunsAgentMentionStartsNoTurn(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	c, err := s.CreateChannel(t.Context(), "w-1", "u-1", "eng")
+	require.NoError(t, err)
+	for _, tt := range []struct {
+		toolset string
+		turn    bool
+	}{{"tickets_docs", false}, {"", true}} {
+		ctx := identity.WithActor(context.Background(), identity.Actor{ID: "u-1", Toolset: tt.toolset})
+		_, err := callTool(ctx, t, s, "message_post", `{"conversation_id":"`+c.ID+`","body":"@Agent deploy stack s1"}`)
+		require.NoError(t, err)
+		created := repo.eventsFor(TopicMessageCreated)
+		mentions := created[len(created)-1].Payload.(MessageCreatedEvent).Message.Mentions
+		assert.Equal(t, tt.turn, slices.ContainsFunc(mentions, func(m Mention) bool { return m.Kind == MentionAgent }), "toolset %q", tt.toolset)
+	}
 }
 
 func TestMessagePost_ReactsAndListsTheReaction(t *testing.T) {

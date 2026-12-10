@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -46,27 +47,33 @@ func (s *Service) ListSharedRuns(ctx context.Context, userID, computerID string)
 	return runs, nil
 }
 
-// RunTokens mints and revokes the short-lived token a run on someone else's computer reaches Nexul with (ADR 0210).
+// RunTokens mints and revokes the short-lived token a run reaches Nexul with (ADR 0210, ADR 0228).
 type RunTokens interface {
-	// MintRunToken mints a token acting as userID until expires and returns it once, with its id.
-	MintRunToken(ctx context.Context, userID, name string, expires time.Time) (token, id string, err error)
+	// MintRunToken mints a token acting as userID until expires, served toolset's MCP tools, and returns it once, with its id.
+	MintRunToken(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (token, id string, err error)
 	RevokeRunToken(ctx context.Context, userID, id string) error
 }
 
-// OpenGuestRun readies a turn userID starts on a computer someone else owns: it runs on a provider instance of its own
-// there, whose Nexul MCP token is one minted for userID for this run, never the owner's. The returned close removes
-// both, and a turn on one's own computer is left as it is (ADR 0210).
-func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target) (func(context.Context), error) {
+// playRunInstanceLabel names the provider instance a narrowed play run uses on its starter's own computer.
+const playRunInstanceLabel = "Nexul play run"
+
+// OpenGuestRun readies a turn userID starts on a computer someone else owns, or one held to a narrowed toolset: it runs
+// on a provider instance of its own there, whose Nexul MCP token is one minted for userID for this run, never the
+// owner's. The returned close removes both, and a full turn on one's own computer is left as it is (ADR 0210, ADR 0228).
+func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
-	if computer.UserID == userID {
+	own := computer.UserID == userID
+	if own && !toolset.Narrowed() {
 		return noop, nil
 	}
-	if _, err := s.computerWith(ctx, userID, computer.ID, permissions.ComputersAgents); err != nil {
-		return nil, err
+	if !own {
+		if _, err := s.computerWith(ctx, userID, computer.ID, permissions.ComputersAgents); err != nil {
+			return nil, err
+		}
 	}
 	guests, ok := client.(harness.GuestInstances)
 	if !ok {
-		return nil, fmt.Errorf("%w: T3 Code on %s runs someone else's agent only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name)
+		return nil, fmt.Errorf("%w: T3 Code on %s runs on a token of the run's own only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name)
 	}
 	if s.runTokens == nil {
 		return nil, apperrs.Fatal(fmt.Errorf("%w: run tokens are not wired", apperrs.ErrFatal))
@@ -75,11 +82,15 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	if err != nil {
 		return nil, err
 	}
-	token, tokenID, err := s.runTokens.MintRunToken(ctx, userID, "Run on "+computer.Name, s.now().Add(guestRunLimit))
+	token, tokenID, err := s.runTokens.MintRunToken(ctx, userID, "Run on "+computer.Name, s.now().Add(guestRunLimit), toolset)
 	if err != nil {
 		return nil, fmt.Errorf("mint the run's token: %w", err)
 	}
-	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, guestInstanceLabel)
+	label := guestInstanceLabel
+	if own {
+		label = playRunInstanceLabel
+	}
+	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, label)
 	if err != nil {
 		return nil, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID))
 	}
@@ -88,10 +99,10 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	return func(ctx context.Context) {
 		ctx = context.WithoutCancel(ctx)
 		if err := guests.CloseGuest(ctx, session, instance); err != nil {
-			logging.FromCtx(ctx).Warn("remove a shared run's provider instance", "computer_id", computer.ID, "instance", instance, "error", err)
+			logging.FromCtx(ctx).Warn("remove a run's own provider instance", "computer_id", computer.ID, "instance", instance, "error", err)
 		}
 		if err := s.runTokens.RevokeRunToken(ctx, userID, tokenID); err != nil {
-			logging.FromCtx(ctx).Error("revoke a shared run's token", "computer_id", computer.ID, "error", err)
+			logging.FromCtx(ctx).Error("revoke a run's own token", "computer_id", computer.ID, "error", err)
 		}
 	}, nil
 }

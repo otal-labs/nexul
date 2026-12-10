@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -195,7 +196,7 @@ type fakeTargets struct {
 	guestClosed   atomic.Int32
 }
 
-func (f *fakeTargets) OpenGuestRun(_ context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target) (func(context.Context), error) {
+func (f *fakeTargets) OpenGuestRun(_ context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
 	if computer.UserID == userID || computer.UserID == "" {
 		return func(context.Context) {}, nil
 	}

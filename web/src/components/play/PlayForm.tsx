@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { playLabelError, useCreatePlay } from "@/hooks/PlayHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TYPE_LABELS, PLAY_TYPES, type SavePlayFormData } from "@/models/Play";
+import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_HINTS, PLAY_TOOLSET_OPTIONS, PLAY_TYPE_LABELS, PLAY_TYPES, type SavePlayFormData } from "@/models/Play";
 
 const TYPE_OPTIONS = PLAY_TYPES.map((type) => ({ value: type, label: PLAY_TYPE_LABELS[type] }));
 
@@ -26,6 +26,7 @@ export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
   const createPlay = useCreatePlay(workspaceId);
   const type = watch("type");
   const excludedProjectIds = watch("excluded_project_ids");
+  const toolset = watch("toolset");
 
   onSubmit(async (input) => {
     const play = await createPlay.mutateAsync(input).catch((error: unknown) => {
@@ -67,6 +68,11 @@ export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
       )}
 
       <FormSelect control={control} name="repository" label="Works in" options={REPOSITORY_OPTIONS} />
+
+      <div className="space-y-1">
+        <FormSelect control={control} name="toolset" label="Nexul tools" options={PLAY_TOOLSET_OPTIONS} />
+        <p className="text-xs text-muted-foreground">{PLAY_TOOLSET_HINTS[toolset]}</p>
+      </div>
 
       <PlayNeedsField control={control} />
 

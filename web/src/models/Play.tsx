@@ -22,6 +22,24 @@ export const PLAY_REPOSITORY_LABELS: Record<PlayRepository, string> = {
   tests: "Tests repository",
 };
 
+// The Nexul tools a play's runs are served; a narrowed run reaches Nexul on a token of its own (ADR 0228).
+export const PLAY_TOOLSETS = ["full", "read_only", "tickets_docs"] as const;
+export type PlayToolset = (typeof PLAY_TOOLSETS)[number];
+
+export const PLAY_TOOLSET_LABELS: Record<PlayToolset, string> = {
+  full: "Every tool",
+  read_only: "Read only",
+  tickets_docs: "Tickets and docs",
+};
+
+export const PLAY_TOOLSET_OPTIONS = PLAY_TOOLSETS.map((toolset) => ({ value: toolset, label: PLAY_TOOLSET_LABELS[toolset] }));
+
+export const PLAY_TOOLSET_HINTS: Record<PlayToolset, string> = {
+  full: "Its runs get every Nexul tool",
+  read_only: "Its runs read anything and change nothing in Nexul",
+  tickets_docs: "Its runs change tickets, docs, memories and messages and post pull request reviews; they read projects and pull requests",
+};
+
 // The built-in interview play that drafts answers from sources; it is never the interview's run.
 export const DRAFT_INTERVIEW_KEY = "interview-draft";
 
@@ -50,6 +68,8 @@ export interface Play {
   repository: PlayRepository;
   // The labels a computer must have to take its runs (ADR 0197); absent from an older server.
   needs?: string[];
+  // Absent from an older server, which serves every run every tool.
+  toolset?: PlayToolset;
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
   auto_plays_on?: number;
   // The seeded play this one is (fix-with-ai, to-tickets-via-ai, interview, test-with-ai, interview-draft, clarify, update-doc, audit, decisions-check, review-with-ai, investigate-crash), kept through renames; "" for a play a person made.
@@ -80,6 +100,7 @@ export const SavePlayFormSchema = z
     excluded_project_ids: z.array(z.string()),
     repository: z.enum(PLAY_REPOSITORIES),
     needs: z.array(z.string()),
+    toolset: z.enum(PLAY_TOOLSETS),
   })
   .refine(
     (data) =>
@@ -104,6 +125,7 @@ export const emptyPlayForm = (): SavePlayFormData => ({
   excluded_project_ids: [],
   repository: "app",
   needs: [],
+  toolset: "full",
 });
 
 export const playToFormData = (play: Play): SavePlayFormData => ({
@@ -116,6 +138,7 @@ export const playToFormData = (play: Play): SavePlayFormData => ({
   excluded_project_ids: play.excluded_project_ids,
   repository: play.repository,
   needs: play.needs ?? [],
+  toolset: play.toolset ?? "full",
 });
 
 // The wire shape the gateway accepts: show_when_stage travels as null, never "".
@@ -129,6 +152,7 @@ export interface SavePlayRequest {
   excluded_project_ids: string[];
   repository: PlayRepository;
   needs: string[];
+  toolset: PlayToolset;
 }
 
 export const toSavePlayRequest = (data: SavePlayFormData): SavePlayRequest => ({

@@ -126,6 +126,13 @@ func addComputer(t *testing.T, c privacyCast, token, name string) (id, enrollTok
 // callToolResult sends one tools/call and returns the tool's result text, error or not.
 func callToolResult(t *testing.T, h http.Handler, token, tool, args string) string {
 	t.Helper()
+	rec := sendToolCall(h, token, tool, args)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return rec.Body.String()
+}
+
+// sendToolCall sends one tools/call as it is, a protocol error included.
+func sendToolCall(h http.Handler, token, tool, args string) *httptest.ResponseRecorder {
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
 		`"io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
 	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
@@ -137,8 +144,7 @@ func callToolResult(t *testing.T, h http.Handler, token, tool, args string) stri
 	req.Header.Set("Mcp-Name", tool)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	return rec.Body.String()
+	return rec
 }
 
 // TestComputers_AnotherPersonsComputerIsNotFound: alice's computer answers not found, never forbidden, to the

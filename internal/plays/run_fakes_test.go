@@ -16,6 +16,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -820,6 +821,6 @@ func (f *fakeTrailRepo) ListMemoryReads(_ context.Context, trailID string) ([]Fo
 	return slices.Clone(f.found[trailID]), nil
 }
 
-func (agentTargets) OpenGuestRun(context.Context, string, pairing.Computer, harness.Client, *harness.Target) (func(context.Context), error) {
+func (agentTargets) OpenGuestRun(context.Context, string, pairing.Computer, harness.Client, *harness.Target, mcptool.Toolset) (func(context.Context), error) {
 	return func(context.Context) {}, nil
 }

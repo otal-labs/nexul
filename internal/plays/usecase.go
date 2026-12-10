@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -147,6 +148,8 @@ type CreateInput struct {
 	// Repository is app when empty.
 	Repository Repository
 	Needs      []string
+	// Toolset is full when empty.
+	Toolset mcptool.Toolset
 }
 
 // UpdateInput is the owner-edited surface of an existing play; type is immutable after create (not included here).
@@ -161,6 +164,8 @@ type UpdateInput struct {
 	Repository Repository
 	// Needs replaces the play's when set; nil keeps them.
 	Needs *[]string
+	// Toolset keeps the play's when empty.
+	Toolset mcptool.Toolset
 }
 
 // List returns the plays of workspaceID the caller can see, sorted by label, each saying whether they can run it and
@@ -253,6 +258,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		ExcludedProjectIDs: normalizeIDs(in.ExcludedProjectIDs),
 		Repository:         cmp.Or(in.Repository, RepositoryApp),
 		Needs:              in.Needs,
+		Toolset:            cmp.Or(in.Toolset, mcptool.ToolsetFull),
 		CreatedBy:          actorID(ctx),
 		CreatedAt:          now,
 		UpdatedAt:          now,
@@ -308,6 +314,7 @@ func (s *Service) update(ctx context.Context, workspaceID, id string, in UpdateI
 	if in.Needs != nil {
 		p.Needs = *in.Needs
 	}
+	p.Toolset = cmp.Or(in.Toolset, p.Toolset)
 	p.UpdatedAt = s.now().UTC()
 	if err := p.Validate(); err != nil {
 		return nil, err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 // guestClient is a harness client whose computer gives each run an instance of its own, recording the token it got.
@@ -31,12 +32,17 @@ func (g *guestClient) CloseGuest(_ context.Context, _ harness.Session, id string
 
 func (c sharingCast) openGuestRun(t *testing.T, userID string, client *guestClient) (*harness.Target, func(context.Context), error) {
 	t.Helper()
+	return c.openRun(t, userID, client, mcptool.ToolsetFull)
+}
+
+func (c sharingCast) openRun(t *testing.T, userID string, client *guestClient, toolset mcptool.Toolset) (*harness.Target, func(context.Context), error) {
+	t.Helper()
 	_, err := c.store.Settings.Set(t.Context(), "https://nexul.example.com")
 	require.NoError(t, err)
 	computer, err := c.store.Pairing.GetComputer(t.Context(), "u-alice", c.laptop)
 	require.NoError(t, err)
 	target := &harness.Target{Provider: "claudeAgent"}
-	closeRun, err := c.svc.pairingSvc.OpenGuestRun(as(userID), userID, *computer, client, target)
+	closeRun, err := c.svc.pairingSvc.OpenGuestRun(as(userID), userID, *computer, client, target, toolset)
 	return target, closeRun, err
 }
 
@@ -82,6 +88,48 @@ func TestRunAgents_AnOwnersOwnRunIsLeftAsItIs(t *testing.T) {
 	closeRun(t.Context())
 	assert.Equal(t, "claudeAgent", target.Provider)
 	assert.Empty(t, client.token, "no token is minted for the owner")
+}
+
+// A narrowed play run on its starter's own computer reaches Nexul on a token of its own, which lists and runs only its
+// toolset's tools, opens nothing outside MCP, and ends with the run (ADR 0228).
+func TestRunAgents_ANarrowedRunIsHeldToItsToolset(t *testing.T) {
+	t.Parallel()
+	c := newSharingCast(t)
+	client := &guestClient{}
+
+	target, closeRun, err := c.openRun(t, "u-alice", client, mcptool.ToolsetTicketsDocs)
+	require.NoError(t, err)
+
+	assert.Equal(t, "nexul-guest-claudeAgent", target.Provider, "the run gets an instance of its own")
+	listed := mcpStatus(t, c.h, client.token)
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	assert.Contains(t, listed.Body.String(), `"name":"ticket_update"`)
+	assert.NotContains(t, listed.Body.String(), `"name":"stack_deploy"`, "a tool outside the toolset is not listed")
+	assert.Contains(t, sendToolCall(c.h, client.token, "stack_deploy", `{"id":"s1"}`).Body.String(), `unknown tool \"stack_deploy\"`, "nor run")
+	assert.Equal(t, http.StatusUnauthorized, callAPI(t, c.h, http.MethodGet, "/api/auth/me", client.token, "").Code, "the token holds only MCP")
+
+	closeRun(t.Context())
+	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, client.token).Code, "the token ends with the run")
+}
+
+// A run whose process stopped before its end keeps no live token: startup revokes every run token, and only those
+// (ADR 0228).
+func TestRunAgents_StartupRevokesTheRunTokensALostProcessLeft(t *testing.T) {
+	t.Parallel()
+	c := newSharingCast(t)
+	client := &guestClient{}
+	_, _, err := c.openRun(t, "u-alice", client, mcptool.ToolsetTicketsDocs)
+	require.NoError(t, err)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/auth/tokens", c.alice, `{"name":"Laptop"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	personal := decodeBody[map[string]any](t, rec)["token"].(string)
+
+	revoked, err := c.svc.authSvc.RevokeRunPATs(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, revoked)
+	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, client.token).Code, "the run's token is gone")
+	assert.Equal(t, http.StatusOK, mcpStatus(t, c.h, personal).Code, "a person's own token stays")
 }
 
 func TestRunAgents_DoesNotShowTheOwnerTheTranscript(t *testing.T) {

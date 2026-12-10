@@ -8,6 +8,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 type ctxKey string
@@ -17,7 +18,14 @@ const (
 	sessionCtxKey ctxKey = "session"
 	viewerCtxKey  ctxKey = "viewer"
 	grantCtxKey   ctxKey = "grant"
+	toolsetCtxKey ctxKey = "toolset"
 )
+
+// ToolsetFromCtx returns the MCP toolset the request's token is held to; "" for a token that is served every tool.
+func ToolsetFromCtx(ctx context.Context) mcptool.Toolset {
+	t, _ := ctx.Value(toolsetCtxKey).(mcptool.Toolset)
+	return t
+}
 
 // GrantFromCtx returns the MCP client whose sign-in grant the request came in on; "" for any other credential.
 func GrantFromCtx(ctx context.Context) string {
@@ -74,21 +82,25 @@ func (s *Service) RequireMCPAuth(next http.Handler) http.Handler {
 
 const bearerChallenge = `Bearer realm="nexul"`
 
-func (s *Service) requireAuth(next http.Handler, allowGrant bool, challenge func(*http.Request) string) http.Handler {
+// requireAuth with mcp also takes a sign-in grant and a run's narrowed token, both of which hold only MCP.
+func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		if s.cfg.Users == nil || token == "" {
 			unauthorized(w, challenge(r))
 			return
 		}
-		user, ses, grant, err := s.authenticate(r, token)
-		if err != nil || grant != "" && !allowGrant {
+		user, ses, held, err := s.authenticate(r, token)
+		if err != nil || held.mcpOnly() && !mcp {
 			unauthorized(w, challenge(r))
 			return
 		}
 		ctx := withPrincipal(r.Context(), user, ses)
-		if grant != "" {
-			ctx = context.WithValue(ctx, grantCtxKey, grant)
+		if held.grant != "" {
+			ctx = context.WithValue(ctx, grantCtxKey, held.grant)
+		}
+		if held.toolset.Narrowed() {
+			ctx = context.WithValue(ctx, toolsetCtxKey, held.toolset)
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -100,25 +112,35 @@ func unauthorized(w http.ResponseWriter, challenge string) {
 	httpx.WriteError(w, apperrs.ErrUnauthorized)
 }
 
-// authenticate resolves a Bearer token (session, PAT or setup pass) to its user, and a sign-in grant to its client;
+// heldTo is what a personal access token is held to: the MCP client of a sign-in grant, and a run's toolset.
+type heldTo struct {
+	grant   string
+	toolset mcptool.Toolset
+}
+
+func (h heldTo) mcpOnly() bool {
+	return h.grant != "" || h.toolset.Narrowed()
+}
+
+// authenticate resolves a Bearer token (session, PAT or setup pass) to its user, and a PAT to what it is held to;
 // every path re-reads its store.
-func (s *Service) authenticate(r *http.Request, token string) (*User, *Session, string, error) {
+func (s *Service) authenticate(r *http.Request, token string) (*User, *Session, heldTo, error) {
 	if isSetupPass(token) {
 		user, err := s.authenticateSetupPass(r, token)
-		return user, nil, "", err
+		return user, nil, heldTo{}, err
 	}
 	if isPAT(token) {
 		if s.cfg.PATs == nil {
-			return nil, nil, "", apperrs.ErrUnauthorized
+			return nil, nil, heldTo{}, apperrs.ErrUnauthorized
 		}
 		user, pat, err := s.authenticatePAT(r.Context(), token)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, heldTo{}, err
 		}
-		return user, nil, pat.OAuthClientID, nil
+		return user, nil, heldTo{grant: pat.OAuthClientID, toolset: pat.Toolset}, nil
 	}
 	user, ses, err := s.AuthenticateSession(r.Context(), token, httpx.ClientAddr(r))
-	return user, ses, "", err
+	return user, ses, heldTo{}, err
 }
 
 // RequireWS guards a WS endpoint: a browser can't set Authorization on a WS upgrade, so the SPA uses a query param.
@@ -133,8 +155,8 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		user, ses, grant, err := s.authenticate(r, token)
-		if err != nil || grant != "" {
+		user, ses, held, err := s.authenticate(r, token)
+		if err != nil || held.mcpOnly() {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}

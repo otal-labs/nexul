@@ -432,6 +432,13 @@ mail is marked auto-generated and carries a stable Message-ID; missed-item
 mails carry an unsubscribe link that works without signing in. Agents set it
 all over MCP. ADR 0224.
 
+### A smaller toolset per play
+
+A play picks the Nexul tools its runs get: every tool, read only, or tickets
+and docs. A narrowed run connects on a token of its own that lists and allows
+only those tools and ends with the run, so its agent carries about a quarter
+of the tool definitions. The trail shows what it got. ADR 0228.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

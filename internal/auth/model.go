@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
@@ -290,10 +291,12 @@ type PersonalAccessToken struct {
 	// ComputerID names the paired computer the token was minted for; empty for a token the user named themselves.
 	ComputerID string `json:"computer_id,omitempty"`
 	// OAuthClientID names the MCP client a sign-in grant was approved for; empty for a token minted any other way.
-	OAuthClientID string     `json:"oauth_client_id,omitempty"`
-	ExpiresAt     *time.Time `json:"-"`
-	TokenHash     string     `json:"-"`
-	RefreshHash   string     `json:"-"`
+	OAuthClientID string `json:"oauth_client_id,omitempty"`
+	// Toolset narrows the MCP tools a run's token is served, and keeps it off every other endpoint (ADR 0228).
+	Toolset     mcptool.Toolset `json:"toolset,omitempty"`
+	ExpiresAt   *time.Time      `json:"-"`
+	TokenHash   string          `json:"-"`
+	RefreshHash string          `json:"-"`
 }
 
 // OAuthClient is an MCP client that registered itself to ask for sign-in grants; a public client, holding no secret.

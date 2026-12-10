@@ -19,7 +19,7 @@ import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, playToFormData, SavePlayFormSchema, type Play, type SavePlayFormData } from "@/models/Play";
+import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_HINTS, PLAY_TOOLSET_OPTIONS, playToFormData, SavePlayFormSchema, type Play, type PlayToolset, type SavePlayFormData } from "@/models/Play";
 
 interface PlayProjectsPickerProps {
   excluded: string[];
@@ -86,6 +86,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
   const { onDelete } = usePlayMenu(play);
   const stage = watch("show_when_stage");
   const repository = watch("repository");
+  const toolset = watch("toolset");
   const excluded = watch("excluded_project_ids");
 
   const save = form.handleSubmit(async (input) => {
@@ -122,6 +123,10 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       </ComposerSection>
       <ComposerSection title="Works in">
         <InlineSelect label="Works in" value={repository} options={REPOSITORY_OPTIONS} onChange={(value) => setValue("repository", value as Play["repository"], { shouldDirty: true })} disabled={formState.disabled} />
+      </ComposerSection>
+      <ComposerSection title="Nexul tools">
+        <InlineSelect label="Nexul tools" value={toolset} options={PLAY_TOOLSET_OPTIONS} onChange={(value) => setValue("toolset", value as PlayToolset, { shouldDirty: true })} disabled={formState.disabled} />
+        <p className="text-xs text-muted-foreground">{PLAY_TOOLSET_HINTS[toolset]}</p>
       </ComposerSection>
       <ComposerSection title="Projects">
         <PlayProjectsPicker excluded={excluded} onChange={(next) => setValue("excluded_project_ids", next, { shouldDirty: true })} disabled={!!formState.disabled} />

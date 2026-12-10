@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,12 +57,39 @@ type server struct {
 	projectID func(ctx context.Context, idOrKey string) (string, error)
 }
 
-// handler builds the SDK server and wraps its stateless handler in the origin check.
+// handler builds one SDK server per toolset and serves each request the one its token is held to, so a tool a
+// narrowed toolset leaves out is neither listed nor callable (ADR 0228); all of them sit behind the origin check.
 func (s server) handler(instanceURL func(context.Context) (string, error)) http.Handler {
 	logger := s.logger
 	if logger == nil {
 		logger = slog.Default()
 	}
+	limits := &limiters{byActor: map[string]*rate.Limiter{}}
+	servers := map[mcptool.Toolset]*sdk.Server{}
+	for _, toolset := range mcptool.Toolsets {
+		servers[toolset] = s.sdkServer(toolset, limits, logger)
+	}
+	closed := s.sdkServer("closed", limits, logger)
+	h := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
+		actor, _ := identity.ActorFromCtx(r.Context())
+		srv, ok := servers[mcptool.Toolset(cmp.Or(actor.Toolset, string(mcptool.ToolsetFull)))]
+		if !ok {
+			return closed
+		}
+		return srv
+	}, &sdk.StreamableHTTPOptions{
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
+		MaxRequestBodyBytes:          maxRequestBody,
+		// Bearer auth on every request makes DNS rebinding useless, and the guard would 403 a same-host reverse proxy.
+		DisableLocalhostProtection: true,
+	})
+	return originGuard(instanceURL, h)
+}
+
+// sdkServer is the SDK server for one toolset: the tools it allows, and every resource and prompt.
+func (s server) sdkServer(toolset mcptool.Toolset, limits *limiters, logger *slog.Logger) *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "nexul", Title: "Nexul", Version: version.Version}, &sdk.ServerOptions{
 		Instructions: s.instructions,
 		Capabilities: &sdk.ServerCapabilities{
@@ -72,8 +100,10 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 		SetCacheable: setCacheable,
 	})
 	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo))
-	limits := &limiters{byActor: map[string]*rate.Limiter{}}
 	for _, t := range s.tools {
+		if !toolset.Allows(t) {
+			continue
+		}
 		if s.projectID != nil {
 			t.Call = projectKeys(t.Call, s.projectID)
 		}
@@ -85,15 +115,7 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 	for _, p := range s.prompts {
 		srv.AddPrompt(p.sdkPrompt(), p.handler())
 	}
-	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, &sdk.StreamableHTTPOptions{
-		Stateless:                    true,
-		JSONResponse:                 true,
-		PropagateRequestCancellation: true,
-		MaxRequestBodyBytes:          maxRequestBody,
-		// Bearer auth on every request makes DNS rebinding useless, and the guard would 403 a same-host reverse proxy.
-		DisableLocalhostProtection: true,
-	})
-	return originGuard(instanceURL, h)
+	return srv
 }
 
 // recoverPanics keeps one handler's panic from taking the process down: the SDK runs handlers on goroutines with no
@@ -323,13 +345,14 @@ func resultText(out any) (string, error) {
 	return string(b), nil
 }
 
-// setCacheable gives the fixed lists and discovery a short public TTL; resource reads set their own zero TTL.
+// setCacheable gives the lists and discovery a short private TTL, private since a run's token lists fewer tools;
+// resource reads set their own zero TTL.
 func setCacheable(_ context.Context, req sdk.Request, c *sdk.Cacheable) {
 	if _, ok := req.(*sdk.ReadResourceRequest); ok {
 		return
 	}
 	c.TTLMs = int(listTTL / time.Millisecond)
-	c.CacheScope = "public"
+	c.CacheScope = "private"
 }
 
 // limiters holds one token bucket per actor; single-tenant, so the map is bounded by the instance's accounts.
