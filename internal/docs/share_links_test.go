@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
 )
 
 // memLinks keeps share links by their hash beside a fakeRepo's docs, as storage does.
@@ -311,7 +312,7 @@ func TestShareLink_ADenyOnTheDocRefusesPublish(t *testing.T) {
 func TestShareLinkHandlers_AnswerAsTheRoutesPromise(t *testing.T) {
 	s, _, _ := sharing(t)
 	api := NewHandler(s).Routes()
-	pub := NewPublicHandler(s, slog.New(slog.NewTextHandler(io.Discard, nil))).Routes()
+	pub := NewPublicHandler(s, publicweb.NewGate(), slog.New(slog.NewTextHandler(io.Discard, nil))).Routes()
 	call := func(h http.Handler, actor *identity.Actor, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if actor != nil {

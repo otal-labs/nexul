@@ -11650,6 +11650,34 @@
       "minute"
     ]
   },
+  "stack.status_page_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the page's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The project whose status page changed."
+      },
+      "public": {
+        "type": "boolean",
+        "description": "Whether strangers may read the page now."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "public",
+      "actor_id"
+    ]
+  },
   "status.created": {
     "type": "object",
     "properties": {

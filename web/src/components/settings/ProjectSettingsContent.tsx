@@ -10,6 +10,7 @@ import { ProjectMailCard } from "@/components/settings/ProjectMailCard";
 import { ProjectPeopleSection } from "@/components/settings/ProjectPeopleSection";
 import { ProjectSettingsNav, type ProjectSettingsSection } from "@/components/settings/ProjectSettingsNav";
 import { SettingsShell } from "@/components/settings/SettingsShell";
+import { StatusPageSection } from "@/components/status/StatusPageSection";
 import type { Project } from "@/models/Project";
 
 interface ProjectSettingsContentProps {
@@ -29,6 +30,7 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "labels" && <BoardLabelColorsSection projectId={project.id} />}
     {section === "repositories" && <ProjectRepos projectId={project.id} />}
     {section === "services" && <ProjectServices projectId={project.id} />}
+    {section === "status" && <StatusPageSection projectId={project.id} />}
     {section === "danger" && <ProjectDangerZoneSection project={project} />}
   </SettingsShell>
 );

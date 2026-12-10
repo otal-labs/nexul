@@ -39,6 +39,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/openapi"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/presence"
@@ -163,6 +164,10 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("PUT /api/machines/{id}/shell", runnerRoutes)
 	apiMux.Handle("POST /api/machines/{id}/import", deployHandler)
 	apiMux.Handle("GET /api/machines/deployable", deployHandler)
+	// Exact patterns, more specific than the "/api/projects/" subtree the workspace domain claims.
+	apiMux.Handle("GET /api/projects/{id}/status-page", deployHandler)
+	apiMux.Handle("PUT /api/projects/{id}/status-page", deployHandler)
+	apiMux.Handle("PUT /api/projects/{id}/status-page/incidents/{incident_id}", deployHandler)
 	mountGateway(apiMux, "/api/dns", svc.dnsHandler.Routes())
 	mountGateway(apiMux, "/api/pairing", svc.pairingHandler.Routes())
 	mountGateway(apiMux, "/api/me", welcome.NewHandler(svc.welcomeSvc).Routes())
@@ -336,8 +341,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/bookings/{id}/view", bookingPublic)
 	httpMux.Handle("POST /api/bookings/{id}/cancel", bookingPublic)
 	httpMux.Handle("POST /api/bookings/{id}/reschedule", bookingPublic)
-	// A published folder's site is for anyone: no session, cookie or audit of the signed-in API reaches it (ADR 0255).
-	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, logger).Routes())
+	// A doc site and a status page are for anyone: no session, cookie or audit of the signed-in API reaches them, and one
+	// gate gives both one budget per address and one ceiling (ADR 0255, ADR 0270).
+	publicGate := publicweb.NewGate()
+	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, publicGate, logger).Routes())
+	httpMux.Handle("GET /pub/status/{site}", deploy.NewStatusPageHandler(svc.deploySvc, publicGate, logger).Routes())
 	brandingPublic := branding.NewHandler(svc.brandingSvc).PublicRoutes()
 	httpMux.Handle("GET /api/branding", brandingPublic)
 	httpMux.Handle("GET /api/branding/logo", brandingPublic)

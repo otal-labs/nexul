@@ -247,6 +247,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicCheckRecovered:         outageFrame,
 	deploy.TopicCertificateExpiring:    outageFrame,
 	deploy.TopicChecksChanged:          outageFrame,
+	deploy.TopicStatusPageChanged:      statusPageFrame,
 	deploy.TopicCheckSwitchedOff:       outageFrame,
 	deploy.TopicStatsSampled:           statsFrame,
 	deploy.TopicDeployUpdated:          deployFrame,
@@ -760,6 +761,11 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
 	return err == nil
+})
+
+// statusPageFrame reaches whoever reads the project's stacks, as the page's settings do.
+var statusPageFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
 })
 
 // statsFrame reaches whoever reads one of the machine's stacks it names, checked through the stack's own read and

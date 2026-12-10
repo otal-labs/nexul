@@ -147,6 +147,8 @@ var routePermissions = map[string][]string{
 	"POST /api/stacks/{id}/checks":                                  {"stacks:write"},
 	"PATCH /api/stacks/{id}/checks/{check_id}":                      {"stacks:write"},
 	"DELETE /api/stacks/{id}/checks/{check_id}":                     {"stacks:write"},
+	"PUT /api/projects/{id}/status-page":                            {"stacks:publish"},
+	"PUT /api/projects/{id}/status-page/incidents/{incident_id}":    {"stacks:publish"},
 	"POST /api/heartbeats/{token}":                                  none,
 
 	"POST /api/dns/exposures":                           {"dns:write"},

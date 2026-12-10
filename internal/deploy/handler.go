@@ -53,6 +53,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/stacks/{id}/checks", h.createCheck)
 	mux.HandleFunc("PATCH /api/stacks/{id}/checks/{check_id}", h.updateCheck)
 	mux.HandleFunc("DELETE /api/stacks/{id}/checks/{check_id}", h.deleteCheck)
+	mux.HandleFunc("GET /api/projects/{id}/status-page", h.getStatusPage)
+	mux.HandleFunc("PUT /api/projects/{id}/status-page", h.saveStatusPage)
+	mux.HandleFunc("PUT /api/projects/{id}/status-page/incidents/{incident_id}", h.saveIncidentSummary)
 	mux.HandleFunc("POST /api/machines/{id}/import", h.importMachine)
 	mux.HandleFunc("GET /api/machines/deployable", h.deployableMachines)
 	return mux

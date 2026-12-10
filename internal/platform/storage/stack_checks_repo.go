@@ -104,6 +104,9 @@ func (r *StackChecksRepo) UpdateCheck(ctx context.Context, id string, change fun
 		}); err != nil {
 			return fmt.Errorf("update check %s: %w", id, classifyWriteErr(err))
 		}
+		if err := keepClosedEpisode(ctx, q, row, c); err != nil {
+			return err
+		}
 		out = c
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -113,9 +116,17 @@ func (r *StackChecksRepo) UpdateCheck(ctx context.Context, id string, change fun
 	return out, err
 }
 
-func (r *StackChecksRepo) DeleteCheck(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
+func (r *StackChecksRepo) DeleteCheck(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeleteStackCheck(ctx, id)
+		q := r.q.WithTx(tx)
+		row, err := q.GetStackCheck(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete check %s: %w", id, notFoundIfNoRows(err))
+		}
+		if err := keepEpisode(ctx, q, row, at.Unix()); err != nil {
+			return err
+		}
+		n, err := q.DeleteStackCheck(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete check %s: %w", id, err)
 		}
@@ -181,4 +192,32 @@ func toCheck(row sqlcgen.StackCheck) (*deploy.Check, error) {
 		return nil, fmt.Errorf("decode history of check %s: %w", row.ID, err)
 	}
 	return c, nil
+}
+
+// keepClosedEpisode keeps an episode the change ended, by a recovery or by switching the check off, since the row
+// forgets it and a status page's history reads it (ADR 0270). It ends at the check's last result.
+func keepClosedEpisode(ctx context.Context, q *sqlcgen.Queries, before sqlcgen.StackCheck, after *deploy.Check) error {
+	if after.EpisodeID == before.EpisodeID {
+		return nil
+	}
+	ended := before.FailingSince.Int64
+	if after.CheckedAt != nil && after.CheckedAt.Unix() > ended {
+		ended = after.CheckedAt.Unix()
+	}
+	return keepEpisode(ctx, q, before, ended)
+}
+
+// keepEpisode keeps the open episode of row, if it has one, as ended at ended; a deleted check's ends at its delete,
+// so its incident stays in a status page's history with the line an Owner wrote for it.
+func keepEpisode(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.StackCheck, ended int64) error {
+	if !row.FailingSince.Valid || row.EpisodeID == "" {
+		return nil
+	}
+	err := q.InsertCheckEpisode(ctx, sqlcgen.InsertCheckEpisodeParams{
+		ID: row.EpisodeID, CheckID: row.ID, StackID: row.StackID, StartedAt: row.FailingSince.Int64, EndedAt: max(ended, row.FailingSince.Int64),
+	})
+	if err != nil {
+		return fmt.Errorf("keep episode %s of check %s: %w", row.EpisodeID, row.ID, err)
+	}
+	return nil
 }

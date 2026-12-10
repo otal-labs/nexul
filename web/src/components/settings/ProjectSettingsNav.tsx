@@ -11,6 +11,7 @@ export const PROJECT_SETTINGS_SECTIONS = [
   "labels",
   "repositories",
   "services",
+  "status",
   "danger",
 ] as const;
 
@@ -30,6 +31,7 @@ export const sectionLabels: Record<ProjectSettingsSection, string> = {
   labels: "Labels",
   repositories: "Repositories",
   services: "Services",
+  status: "Status page",
   danger: "Danger zone",
 };
 
@@ -42,6 +44,7 @@ const sectionGroups: Record<ProjectSettingsSection, string | undefined> = {
   labels: "Board",
   repositories: "Delivery",
   services: "Delivery",
+  status: "Delivery",
   danger: undefined,
 };
 

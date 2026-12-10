@@ -198,7 +198,7 @@ func TestStackRules_ExplainAndHoldWhatYouGive(t *testing.T) {
 			assert.False(t, answer.Fallback.Allowed, "at Fallback the roles answer")
 		}
 	}
-	assert.Equal(t, []permissions.Action{"stacks:read", "stacks:write", "stacks:delete", "stacks:logs", "deploys:read", "deploys:write"}, actions)
+	assert.Equal(t, []permissions.Action{"stacks:read", "stacks:write", "stacks:delete", "stacks:logs", "stacks:publish", "deploys:read", "deploys:write"}, actions)
 
 	err = a.SetRules(as(uDeveloper), uDeveloper, "stack", []string{stackProd}, access.Targets{RoleIDs: []string{"role-front"}}, []permissions.Action{permissions.StacksDelete}, access.StateAllow)
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "stacks:delete is not theirs to give")

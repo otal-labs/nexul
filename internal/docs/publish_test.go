@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
 )
 
 // memPublications keeps publications beside a fakeRepo's folders and docs, as storage does.
@@ -194,7 +195,7 @@ func TestPublicRoutes_ServeOnlyTheSite(t *testing.T) {
 	s, _, _ := publishing(t)
 	f, err := s.PublishFolder(testCtx(), "f-guides", false)
 	require.NoError(t, err)
-	h := NewPublicHandler(s, slog.New(slog.NewTextHandler(io.Discard, nil))).Routes()
+	h := NewPublicHandler(s, publicweb.NewGate(), slog.New(slog.NewTextHandler(io.Discard, nil))).Routes()
 	n := 0
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		n++

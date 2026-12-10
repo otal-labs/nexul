@@ -38,15 +38,17 @@ const (
 	StacksWrite      Action = "stacks:write"
 	StacksDelete     Action = "stacks:delete"
 	StacksLogs       Action = "stacks:logs"
-	DeploysRead      Action = "deploys:read"
-	DeploysWrite     Action = "deploys:write"
-	TopologyRead     Action = "topology:read"
-	TopologyWrite    Action = "topology:write"
-	TopologyDelete   Action = "topology:delete"
-	MachinesWrite    Action = "machines:write"
-	MachinesDeploy   Action = "machines:deploy"
-	MachinesDelete   Action = "machines:delete"
-	MachinesCreate   Action = "machines:create"
+	// StacksPublish puts a project's status page in front of strangers, which only an Owner holds until a role is given it.
+	StacksPublish  Action = "stacks:publish"
+	DeploysRead    Action = "deploys:read"
+	DeploysWrite   Action = "deploys:write"
+	TopologyRead   Action = "topology:read"
+	TopologyWrite  Action = "topology:write"
+	TopologyDelete Action = "topology:delete"
+	MachinesWrite  Action = "machines:write"
+	MachinesDeploy Action = "machines:deploy"
+	MachinesDelete Action = "machines:delete"
+	MachinesCreate Action = "machines:create"
 	// MachinesShell runs commands on a machine's runners, as the user each runs as: root on Linux (ADR 0209).
 	MachinesShell    Action = "machines:shell"
 	DNSRead          Action = "dns:read"
@@ -170,6 +172,7 @@ var verbLabel = map[Action]string{
 	DocsLock:         "Lock and unlock docs",
 	DocsPublish:      "Publish doc folders as a public site and share docs by link",
 	StacksLogs:       "Read container logs",
+	StacksPublish:    "Publish the project's status page",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",
 	WorkspacesExport: "Export projects",
@@ -216,7 +219,7 @@ var domainTable = []domainInfo{
 	{"memories", "memories", []string{read, write, delete, clone, template}, AreaProject},
 	{"tickets", "tickets", []string{read, write, delete}, AreaProject},
 	{"deploys", "deploys", []string{read, write}, AreaProject},
-	{"stacks", "stacks", []string{read, write, delete, logs}, AreaProject},
+	{"stacks", "stacks", []string{read, write, delete, logs, publish}, AreaProject},
 	{"topology", "topology", []string{read, write, delete}, AreaInstance},
 	{"reviews", "code reviews", []string{read}, AreaProject},
 	{"repos", "pull requests", []string{read}, AreaProject},

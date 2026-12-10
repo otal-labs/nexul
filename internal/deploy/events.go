@@ -46,6 +46,8 @@ const (
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
 	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
+	// TopicStatusPageChanged is a project's status page saved, switched on or off, or an incident's summary changed.
+	TopicStatusPageChanged = "stack.status_page_changed"
 	// TopicDeployLog is consumed, not published: the runner domain streams output batches on it.
 	TopicDeployLog = "deploy.log"
 )
@@ -74,6 +76,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
 		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
 		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
+		{Name: TopicStatusPageChanged, Payload: StatusPageChangedEvent{}},
 	}
 }
 
