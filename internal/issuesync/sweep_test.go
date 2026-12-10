@@ -39,6 +39,24 @@ func TestSweep_Backfill_LinksTheOpenLabelledIssuesOnce(t *testing.T) {
 	assert.Len(t, f.issues.queries, 2, "a wake sweeps only syncs not yet backfilled")
 }
 
+func TestSweep_Backfill_FilesQuietly_ALaterIssueDoesNot(t *testing.T) {
+	f := newFixture(onSync())
+	for n := range 5 {
+		f.issues.pages[1] = append(f.issues.pages[1], newIssue(func(i *Issue) { i.Number, i.ID = 20+n, int64(9100+n) }))
+	}
+
+	require.NoError(t, f.svc.Sweep(t.Context(), false))
+	handle(t, f, "opened", newIssue(func(i *Issue) { i.Number, i.ID = 40, 9200 }))
+
+	quiet := 0
+	for _, tk := range f.desk.tickets {
+		if tk.Backfilled {
+			quiet++
+		}
+	}
+	assert.Equal(t, []int{6, 5}, []int{len(f.desk.tickets), quiet}, "the 5 backfilled issues file quietly; one opened afterwards does not")
+}
+
 func TestSweep_Since_CatchesWhatWebhooksMissed(t *testing.T) {
 	f := newFixture(onSync())
 	handle(t, f, "opened", newIssue())

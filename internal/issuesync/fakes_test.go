@@ -291,6 +291,8 @@ type fakeTicket struct {
 	Reporter  string
 	Stage     Stage
 	Changed   time.Time
+	// Backfilled is a ticket a repository's first sweep filed, which starts no auto play.
+	Backfilled bool
 }
 
 // fakeDesk is the tickets side: Desk, Board, Notes, Comments and Source in one.
@@ -353,14 +355,14 @@ func (d *fakeDesk) edit(id string, change func(*fakeTicket)) {
 	change(d.tickets[id])
 }
 
-func (d *fakeDesk) File(_ context.Context, _ string, f TicketFields, developer, reporter string) (string, error) {
+func (d *fakeDesk) File(ctx context.Context, _ string, f TicketFields, developer, reporter string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.fail != nil {
 		return "", d.fail
 	}
 	id := fmt.Sprintf("t-%d", len(d.tickets)+1)
-	d.tickets[id] = &fakeTicket{Fields: f, Developer: developer, Reporter: reporter, Stage: StageBacklog}
+	d.tickets[id] = &fakeTicket{Fields: f, Developer: developer, Reporter: reporter, Stage: StageBacklog, Backfilled: Backfilling(ctx)}
 	return id, nil
 }
 

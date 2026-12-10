@@ -40,6 +40,7 @@ func (s *subscriber) handle(d delivery) {
 	ctx = logging.CtxWithLogger(ctx, s.bus.log)
 	// What a handler writes in answer to a held call's event is held to the same tools (ADR 0236).
 	ctx = eventbus.WithHeldTo(ctx, ev.HeldTo)
+	ctx = eventbus.WithNarrowed(ctx, ev.Narrowed)
 	err := s.chain(ctx, ev)
 	if err != nil {
 		s.bus.log.Error("event handler failed", "topic", ev.Topic, "id", ev.ID, "err", err)

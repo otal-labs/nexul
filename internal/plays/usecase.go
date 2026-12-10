@@ -395,13 +395,15 @@ type Builtin struct {
 	ShowWhenStage *Stage
 	// Toolset is full when empty (ADR 0228).
 	Toolset mcptool.Toolset
+	// KeepsToolset seeds Toolset even under instance instructions an admin rewrote: the play reads text a stranger may write.
+	KeepsToolset bool
 	// AutoPlays are seeded on the play switched off, so a workspace turns them on rather than composing them.
 	AutoPlays []AutoPlayInput
 }
 
 // Builtins lists the seeded plays in seeding order; their instructions are the instance templates' code defaults.
 func Builtins() []Builtin {
-	progress, review, testingStage, done := StageProgress, StageReview, StageTesting, StageDone
+	backlog, progress, review, testingStage, done := StageBacklog, StageProgress, StageReview, StageTesting, StageDone
 	return []Builtin{
 		{Key: "fix-with-ai", Label: "Fix with AI", Type: TypeTicket, ShowWhenStage: &progress,
 			Description:  "Builds the ticket on its own branch, proves it, and opens a pull request; the project's memories say how it finishes.",
@@ -436,6 +438,8 @@ func Builtins() []Builtin {
 			Toolset: mcptool.ToolsetTicketsDocs},
 		{Key: FixPRKey, Label: fixPRLabel, Type: TypeTicket, ShowWhenStage: &review,
 			Description: fixPRDescription, Instructions: fixPRInstructions, AutoPlays: fixPRAutoPlays()},
+		{Key: TriageKey, Label: triageLabel, Type: TypeTicket, ShowWhenStage: &backlog, Toolset: mcptool.ToolsetTicketsDocs,
+			KeepsToolset: true, Description: triageDescription, Instructions: triageInstructions, AutoPlays: []AutoPlayInput{triageAutoPlay()}},
 	}
 }
 
@@ -464,7 +468,7 @@ func (s *Service) SeedDefaults(ctx context.Context, workspaceID string) error {
 			Toolset: mcptool.ToolsetFull, CreatedAt: now, UpdatedAt: now,
 		}
 		// Instance instructions an admin wrote may call tools the built-in toolset leaves out.
-		if instructions == b.Instructions {
+		if instructions == b.Instructions || b.KeepsToolset {
 			p.Toolset = cmp.Or(b.Toolset, mcptool.ToolsetFull)
 		}
 		if err := p.Validate(); err != nil {

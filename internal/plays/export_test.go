@@ -105,6 +105,15 @@ func (q *QueueRig) SetTicket(id string, f Facts) {
 	q.targets.tickets[id] = TicketTarget{ProjectID: f.ProjectID, Key: id, Stage: f.Stage}
 }
 
+// SetTicketText gives a ticket the title and body a triage run is handed.
+func (q *QueueRig) SetTicketText(id, title, body string) {
+	q.targets.mu.Lock()
+	defer q.targets.mu.Unlock()
+	t := q.targets.tickets[id]
+	t.Title, t.Body = title, body
+	q.targets.tickets[id] = t
+}
+
 // SetStack gives a stack its facts now, and the project and name a run reads.
 func (q *QueueRig) SetStack(id, projectID, name string) {
 	q.facts.set(id, Facts{ProjectID: projectID, StackID: id})

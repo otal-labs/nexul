@@ -114,7 +114,7 @@ func (r *Relay) flush(ctx context.Context) error {
 		if busy {
 			continue
 		}
-		if err := r.publisher.PublishTracked(eventbus.WithHeldTo(ctx, e.HeldTo), e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
+		if err := r.publisher.PublishTracked(eventbus.WithNarrowed(eventbus.WithHeldTo(ctx, e.HeldTo), e.Narrowed), e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
 			return fmt.Errorf("outbox publish %s: %w", e.ID, err)
 		}
 	}

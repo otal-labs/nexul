@@ -10,14 +10,15 @@ import (
 )
 
 const enqueueOutbox = `-- name: EnqueueOutbox :exec
-INSERT INTO outbox (id, topic, payload, held_to) VALUES (?, ?, ?, ?)
+INSERT INTO outbox (id, topic, payload, held_to, narrowed) VALUES (?, ?, ?, ?, ?)
 `
 
 type EnqueueOutboxParams struct {
-	ID      string
-	Topic   string
-	Payload []byte
-	HeldTo  string
+	ID       string
+	Topic    string
+	Payload  []byte
+	HeldTo   string
+	Narrowed int64
 }
 
 func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) error {
@@ -26,12 +27,13 @@ func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) er
 		arg.Topic,
 		arg.Payload,
 		arg.HeldTo,
+		arg.Narrowed,
 	)
 	return err
 }
 
 const listUnpublishedOutbox = `-- name: ListUnpublishedOutbox :many
-SELECT id, topic, payload, created_at, held_to FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?
+SELECT id, topic, payload, created_at, held_to, narrowed FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?
 `
 
 type ListUnpublishedOutboxRow struct {
@@ -40,6 +42,7 @@ type ListUnpublishedOutboxRow struct {
 	Payload   []byte
 	CreatedAt int64
 	HeldTo    string
+	Narrowed  int64
 }
 
 func (q *Queries) ListUnpublishedOutbox(ctx context.Context, limit int64) ([]ListUnpublishedOutboxRow, error) {
@@ -57,6 +60,7 @@ func (q *Queries) ListUnpublishedOutbox(ctx context.Context, limit int64) ([]Lis
 			&i.Payload,
 			&i.CreatedAt,
 			&i.HeldTo,
+			&i.Narrowed,
 		); err != nil {
 			return nil, err
 		}

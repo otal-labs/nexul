@@ -1179,6 +1179,7 @@ type Outbox struct {
 	CreatedAt int64
 	Published int64
 	HeldTo    string
+	Narrowed  int64
 }
 
 type PairingComputer struct {

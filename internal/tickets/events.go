@@ -56,6 +56,8 @@ type CreatedEvent struct {
 	Ticket Ticket `json:"ticket"`
 	// MentionedUserIDs are the people the body @-mentions, each told once in their inbox.
 	MentionedUserIDs []string `json:"mentioned_user_ids,omitempty" jsonschema:"People the body @-mentions, by user id."`
+	// Quiet marks one of a bulk filing, which no ticket.created auto play starts on.
+	Quiet bool `json:"quiet,omitempty" jsonschema:"True when it was filed in bulk, such as a GitHub issue sync's first backfill of a repository; no ticket.created auto play starts on it."`
 }
 
 // UpdatedEvent is the payload for ticket.updated: a title, body, source doc or priority edit; Ticket reflects the post-edit state.
