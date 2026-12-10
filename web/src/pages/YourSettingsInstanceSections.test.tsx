@@ -42,6 +42,8 @@ const routeGet = (anywhere: string[], permissions: string[] = []) => (url: strin
   if (url === "/api/instance/backups/settings") {
     return Promise.resolve({ data: { enabled: false, endpoint: "", region: "", bucket: "", prefix: "", access_key_id: "", secret_access_key_set: false, keep: 7 } });
   }
+  if (url === "/api/instance/sso/moves") return Promise.resolve({ data: { protocol: "", provider_name: "", people: [], unmatched: [], expected: [] } });
+  if (url === "/api/pairing/computers") return Promise.resolve({ data: { computers: [] } });
   if (url === "/api/connectors") {
     return Promise.resolve({ data: [{ connector: { id: "github", name: "GitHub" }, status: { configured: true } }] });
   }
@@ -98,6 +100,20 @@ describe("Settings page instance sections", () => {
     expect(nav.getByText("You")).toBeInTheDocument();
     const instanceLinks = ["Instance", "Team", "Sign-in providers", "Connectors", "DNS", "Templates"].filter((name) => nav.queryByRole("link", { name }));
     expect(instanceLinks).toEqual(shown);
+  });
+
+  it("lands the section nav and the section together once the role answers, so the nav never grows above the content", async () => {
+    renderPage("/settings");
+    const answer = mocks.get.getMockImplementation()!;
+    let roleArrives = () => {};
+    mocks.get.mockImplementation((url: string) =>
+      url === "/api/workspaces/ws-1/me" ? new Promise((resolve) => (roleArrives = () => resolve(answer(url)))) : answer(url),
+    );
+    await vi.waitFor(() => expect(mocks.get.mock.calls.some(([url]) => url === "/api/auth/me")).toBe(true));
+    expect([screen.queryByRole("navigation", { name: "Settings sections" }), screen.queryByText("profile card")]).toEqual([null, null]);
+    roleArrives();
+    expect(await screen.findByText("profile card")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
   });
 
   it("gives a plain member no Instance settings group and no label on their own list", async () => {

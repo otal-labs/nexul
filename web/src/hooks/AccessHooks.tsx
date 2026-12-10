@@ -118,7 +118,8 @@ export const useVisibleSettingsSections = (): SettingsSection[] | undefined => {
   const { data: me } = useFetchMe();
   const { data: role, isFetched: roleFetched } = useFetchMyRole(selectedWorkspaceId);
 
-  if (!me || !roleFetched) return undefined;
+  // With no workspace chosen there is no workspace role to wait for; the query behind it never runs.
+  if (!me || (selectedWorkspaceId && !roleFetched)) return undefined;
   return settingsSectionsFor(me.instance_permissions, role?.permissions ?? [], !!role?.roles?.some((r) => r.is_owner));
 };
 

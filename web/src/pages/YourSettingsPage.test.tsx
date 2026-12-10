@@ -65,7 +65,7 @@ describe("YourSettingsPage", () => {
 
   it("opens on Profile with the saved display name in the form", async () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(await screen.findByLabelText("Display name")).toHaveValue("Onik N");
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();

@@ -22,8 +22,9 @@ export const YourSettingsPage = () => {
   const instanceSections = useInstanceSettingsSections();
   const readsProviders = useHasInstancePermission("instance:read");
   const instanceSection = isSettingsSection(rawSection) && instanceSections?.includes(rawSection) ? rawSection : undefined;
-  // An instance link holds its place until permissions answer, so a deep link never flashes Profile first.
-  const resolving = !instanceSections && isSettingsSection(rawSection);
+  // The page holds its place until permissions answer, so a deep link never flashes Profile first and the section nav,
+  // stacked above the content below lg, never grows under it.
+  const resolving = !instanceSections;
   const section = isYourSettingsSection(rawSection) ? rawSection : DEFAULT_YOUR_SETTINGS_SECTION;
   // The open section names the page, so the title says where you are instead of repeating "Settings".
   const yourTitle = resolving ? "Settings" : sectionLabels[section];
@@ -41,7 +42,7 @@ export const YourSettingsPage = () => {
         title={title}
         meta={!resolving && <SettingsHeaderMeta section={instanceSection ?? section} moving={moving} />}
       />
-      <SettingsShell section={instanceSection ?? section} nav={<YourSettingsNav active={instanceSection ?? section} />}>
+      <SettingsShell section={instanceSection ?? section} nav={!resolving && <YourSettingsNav active={instanceSection ?? section} />}>
         {resolving && <LoadingDisplay />}
         {!resolving && instanceSection && <InstanceSettingsContent section={instanceSection} moving={moving} />}
         {!resolving && !instanceSection && <YourSettingsContent section={section} />}
