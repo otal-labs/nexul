@@ -44,10 +44,12 @@ func ProjectsFromCtx(ctx context.Context) []string {
 }
 
 // mcpOnly reports a token that works only on MCP: a sign-in grant (ADR 0204), a token with ask-first tools, which the
-// HTTP API would let skip its gate (ADR 0236), a run's token held to a narrowed toolset (ADR 0228), or a token held to
-// projects, whose scope the MCP tools alone are classified for (ADR 0249).
+// HTTP API would let skip its gate (ADR 0236), a run's own token or a computer's, minted for its providers' MCP and on
+// HTTP able to mint a standing token that outlives them, or a token held to projects, whose scope the MCP tools alone
+// are classified for (ADR 0249).
 func mcpOnly(pat *PersonalAccessToken) bool {
-	return pat != nil && (pat.OAuthClientID != "" || len(pat.AskTools) > 0 || pat.Toolset.Narrowed() || len(pat.ProjectIDs) > 0)
+	return pat != nil && (pat.OAuthClientID != "" || len(pat.AskTools) > 0 || pat.Toolset.Narrowed() || len(pat.ProjectIDs) > 0 ||
+		pat.RunComputerID != "" || pat.RunTrailID != "" || pat.ComputerID != "")
 }
 
 // Via is how an authenticated request reached Nexul, which its audit row records (ADR 0257).
