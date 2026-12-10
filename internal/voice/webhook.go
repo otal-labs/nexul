@@ -4,6 +4,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"golang.org/x/time/rate"
 )
 
 // WebhookHandler verifies LiveKit webhook deliveries and applies them to occupancy; a public route.
@@ -11,6 +14,9 @@ type WebhookHandler struct {
 	svc         *Service
 	credentials CredentialSource
 	log         *slog.Logger
+	// refused writes a refused delivery's log line at most once a second: anyone can post here, and a flood must not
+	// fill the log.
+	refused rate.Sometimes
 }
 
 // NewWebhookHandler wires the receiver; credentials is consulted per request, so no restart is needed after a save.
@@ -18,7 +24,7 @@ func NewWebhookHandler(svc *Service, credentials CredentialSource, logger *slog.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &WebhookHandler{svc: svc, credentials: credentials, log: logger}
+	return &WebhookHandler{svc: svc, credentials: credentials, log: logger, refused: rate.Sometimes{Interval: time.Second}}
 }
 
 // maxWebhookBody is far above a LiveKit event, which names a room and a participant.
@@ -33,13 +39,13 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	client, err := h.credentials.LiveKit(r.Context())
 	if err != nil {
 		// No connector configured; 200 so LiveKit doesn't spend its retry budget on a delivery we can't use.
-		h.log.Warn("livekit webhook received with no connector configured", "error", err)
+		h.refused.Do(func() { h.log.Warn("livekit webhook received with no connector configured", "error", err) })
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	ev, err := client.VerifyWebhook(body, r.Header.Get("Authorization"))
 	if err != nil {
-		h.log.Warn("livekit webhook verification failed", "error", err)
+		h.refused.Do(func() { h.log.Warn("livekit webhook verification failed", "error", err) })
 		http.Error(w, "invalid webhook signature", http.StatusUnauthorized)
 		return
 	}

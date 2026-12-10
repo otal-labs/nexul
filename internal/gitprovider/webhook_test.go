@@ -266,6 +266,20 @@ func TestWebhookHandler_TakesADeliveryUpToTheHostsCeiling(t *testing.T) {
 	assert.Len(t, bus.published, 1, "nothing of the larger one is published")
 }
 
+// Anyone can post to the webhook, so a flood of deliveries with a bad signature writes a line a second, not one each.
+func TestWebhookHandler_AFloodOfBadDeliveriesWritesFewLogLines(t *testing.T) {
+	h := NewWebhookHandler("shhh", newFakeBus())
+	var logged bytes.Buffer
+	for range 50 {
+		req := signedWebhookRequest(t, "wrong-secret", "ping", []byte(`{"zen":"ok"}`))
+		req = req.WithContext(logging.CtxWithLogger(req.Context(), slog.New(slog.NewTextHandler(&logged, nil))))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+	}
+	assert.LessOrEqual(t, strings.Count(logged.String(), "\n"), 2)
+}
+
 func TestWebhookHandler_InvalidSignature_Rejected(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("shhh", bus)

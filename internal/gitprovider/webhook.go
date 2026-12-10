@@ -10,6 +10,7 @@ import (
 	"time"
 
 	githubapi "github.com/google/go-github/v71/github"
+	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -34,11 +35,14 @@ type WebhookHandler struct {
 	secret  []byte
 	events  Recorder
 	tickets TicketResolver
+	// refused writes a refused delivery's log line at most once a second: anyone can post here, and a flood must not
+	// fill the log.
+	refused rate.Sometimes
 }
 
 // NewWebhookHandler wires a webhook receiver; an empty secret skips signature checks (dev only) and logs a warning.
 func NewWebhookHandler(secret string, events Recorder) *WebhookHandler {
-	return &WebhookHandler{secret: []byte(secret), events: events}
+	return &WebhookHandler{secret: []byte(secret), events: events, refused: rate.Sometimes{Interval: time.Second}}
 }
 
 // WithTicketResolver links each PR event to the tickets its keys name; without one, a PR event links none.
@@ -59,12 +63,12 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	payload, err := githubapi.ValidatePayload(r, h.secret)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		logger.Warn("webhook delivery is larger than the host sends", "limit", maxWebhookBody)
+		h.refused.Do(func() { logger.Warn("webhook delivery is larger than the host sends", "limit", maxWebhookBody) })
 		http.Error(w, "webhook delivery too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 	if err != nil {
-		logger.Warn("webhook signature validation failed", "error", err)
+		h.refused.Do(func() { logger.Warn("webhook signature validation failed", "error", err) })
 		http.Error(w, "invalid webhook signature", http.StatusBadRequest)
 		return
 	}
