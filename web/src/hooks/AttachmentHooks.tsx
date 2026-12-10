@@ -78,6 +78,15 @@ export const useAttachmentCsv = (attachment: Attachment) =>
     select: (text) => parseCsv(text, csvDelimiter(attachment.name), csvPreviewRows + 1, csvPreviewColumns),
   });
 
+// An attachment never changes after upload, so its text is fetched once.
+export const useAttachmentText = (src: string | null) =>
+  useQuery({
+    queryKey: [getAttachmentTextKey, src],
+    queryFn: async () => (await api.get<string>(src ?? "", { responseType: "text" })).data,
+    enabled: !!src,
+    staleTime: Infinity,
+  });
+
 export const downloadAttachment = (attachment: Attachment): Promise<void> => downloadFile(attachmentPath(attachment.id), attachment.name);
 
 // Bytes come through the authenticated client, as useAttachmentBlob's do; a bare link would 401.

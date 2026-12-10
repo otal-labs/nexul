@@ -984,6 +984,14 @@ of Nexul, or streaming rows with their hashes, is what catches someone who can
 rewrite the whole database. Retention prunes from a checkpoint without breaking
 it. Signed checkpoints and chained trails come later. ADR 0277.
 
+### Drawings in docs
+
+The `/` menu's Drawing opens a whiteboard with shapes, arrows, text and free
+draw in a doc or ticket. Save stores the scene and a PNG of it as the doc's
+attachments and shows the PNG to readers, the phone and agents; an editor
+reopens it with Edit drawing, and doc history restores an earlier drawing.
+Live co-editing of one drawing and phone pinch zoom come later. ADR 0288.
+
 ---
 
 ## Now — improving what's built

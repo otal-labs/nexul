@@ -1,12 +1,22 @@
-import { defineConfig } from "vite";
+import { cpSync } from "fs";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
+// The whiteboard's fonts ship inside the app, so a drawing never fetches from a CDN; dev serves them from node_modules.
+const drawingFonts = (): Plugin => ({
+  name: "drawing-fonts",
+  apply: "build",
+  writeBundle: ({ dir }) => {
+    cpSync(path.resolve(__dirname, "node_modules/@excalidraw/excalidraw/dist/prod/fonts"), path.join(dir ?? "dist", "excalidraw/fonts"), { recursive: true });
+  },
+});
+
 const DEV_PROXY_HOST = process.env.VITE_PROXY_HOST || "localhost";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), drawingFonts()],
   build: {
     rolldownOptions: {
       output: {

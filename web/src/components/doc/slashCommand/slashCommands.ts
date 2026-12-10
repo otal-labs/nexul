@@ -9,6 +9,7 @@ import {
   ListIcon,
   ListOrderedIcon,
   MinusIcon,
+  PenToolIcon,
   QuoteIcon,
   TableIcon,
   TerminalIcon,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
+import { openNewDrawing } from "@/components/doc/drawing/newDrawing";
 import { isolateSelectedLines } from "@/components/doc/selectedLines";
 
 export interface SlashCommandItem {
@@ -121,6 +123,14 @@ export const slashCommandItems: SlashCommandItem[] = [
     keywords: ["image", "picture", "photo", "screenshot", "upload", "file"],
     requiresUpload: true,
     run: (editor, range) => chain(editor, range).pickImage().run(),
+  },
+  {
+    id: "drawing",
+    label: "Drawing",
+    icon: PenToolIcon,
+    keywords: ["drawing", "draw", "whiteboard", "sketch", "diagram", "excalidraw"],
+    requiresUpload: true,
+    run: (editor, range) => openNewDrawing(editor, range),
   },
   {
     id: "divider",
