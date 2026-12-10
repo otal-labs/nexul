@@ -9,6 +9,7 @@ import {
   ListIcon,
   ListOrderedIcon,
   MinusIcon,
+  PenToolIcon,
   QuoteIcon,
   TableIcon,
   TerminalIcon,
@@ -121,6 +122,15 @@ export const slashCommandItems: SlashCommandItem[] = [
     keywords: ["image", "picture", "photo", "screenshot", "upload", "file"],
     requiresUpload: true,
     run: (editor, range) => chain(editor, range).pickImage().run(),
+  },
+  {
+    id: "drawing",
+    label: "Drawing",
+    icon: PenToolIcon,
+    keywords: ["drawing", "draw", "whiteboard", "sketch", "diagram", "excalidraw"],
+    requiresUpload: true,
+    // Lazy, so a body that never draws never loads the drawing dialog.
+    run: (editor, range) => void import("@/components/doc/drawing/newDrawing").then((m) => m.openNewDrawing(editor, range)),
   },
   {
     id: "divider",

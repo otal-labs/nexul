@@ -1,0 +1,185 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api } from "@/api/client";
+import { DocBodyView } from "@/components/doc/DocBodyView";
+import { RichTextEditor } from "@/components/doc/RichTextEditor";
+
+// Counts loads of the whiteboard library across this file (modules cache): the guard that keeps it off pages that don't draw.
+const board = vi.hoisted(() => ({ loads: 0, props: null as Record<string, unknown> | null, saved: [] as { type: string; link?: unknown }[] }));
+
+vi.mock("@excalidraw/excalidraw", () => {
+  board.loads += 1;
+  const sceneApi = {
+    getSceneElements: () => [
+      { type: "rectangle", isDeleted: false, link: "https://outside.example/login#http://localhost" },
+      { type: "iframe", isDeleted: false },
+    ],
+    getAppState: () => ({}),
+    getFiles: () => ({}),
+  };
+  return {
+    Excalidraw: (props: { excalidrawAPI: (api: unknown) => void }) => {
+      board.props = props;
+      useEffect(() => props.excalidrawAPI(sceneApi), [props]);
+      return <div>whiteboard</div>;
+    },
+    exportToBlob: async () => new Blob(["png"], { type: "image/png" }),
+    serializeAsJSON: (elements: { type: string; link?: unknown }[]) => {
+      board.saved = elements;
+      return '{"type":"excalidraw","elements":[]}';
+    },
+  };
+});
+
+vi.mock("@/api/client", () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  errorMessage: (error: unknown) => String(error),
+}));
+
+const bodyWith = (title: string) =>
+  JSON.stringify({ type: "doc", content: [{ type: "image", attrs: { src: "/api/attachments/p-1", alt: "Drawing", title } }] });
+
+const drawingBody = bodyWith("drawing:/api/attachments/s-1");
+
+const ownFiles = [
+  { id: "p-1", name: "drawing.png", content_type: "image/png", size: 3, uploaded_by: "u-1" },
+  { id: "s-1", name: "drawing.excalidraw.json", content_type: "text/plain", size: 2, uploaded_by: "u-1" },
+];
+
+let sceneText = '{"type":"excalidraw","elements":[]}';
+let listed = ownFiles;
+
+const wrap = (ui: React.ReactNode) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => "blob:drawing");
+  vi.mocked(api.post).mockReset();
+  vi.mocked(api.get).mockReset();
+  sceneText = '{"type":"excalidraw","elements":[]}';
+  listed = ownFiles;
+  vi.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url === "/api/attachments") return { data: listed };
+    if (url === "/api/attachments/s-1") return { data: sceneText };
+    return { data: new Blob(["png"]) };
+  });
+});
+
+describe("drawings in a doc body", () => {
+  it("shows a reader the PNG alone and never loads the whiteboard", async () => {
+    wrap(<DocBodyView body={drawingBody} />);
+
+    expect(await screen.findByRole("img", { name: "Drawing" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit drawing/i })).not.toBeInTheDocument();
+    expect(board.loads).toBe(0);
+  });
+
+  it("loads the whiteboard only when an editor asks, and Save swaps in the new PNG and scene", async () => {
+    const onChange = vi.fn();
+    const uploaded = [
+      { id: "s-2", name: "drawing.excalidraw.json", content_type: "text/plain", size: 2, uploaded_by: "u-1" },
+      { id: "p-2", name: "drawing.png", content_type: "image/png", size: 3, uploaded_by: "u-1" },
+    ];
+    let next = 0;
+    vi.mocked(api.post).mockImplementation(async () => {
+      const file = uploaded[next++]!;
+      listed = [...listed, file];
+      return { data: file };
+    });
+    wrap(<RichTextEditor value={drawingBody} onChange={onChange} attachTo={{ doc_id: "d-1" }} />);
+
+    const edit = await screen.findByRole("button", { name: /edit drawing/i });
+    expect(board.loads).toBe(0);
+    await userEvent.click(edit);
+    expect(await screen.findByText("whiteboard")).toBeInTheDocument();
+    expect(board.loads).toBe(1);
+    const listFetches = () => vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/attachments").length;
+    const before = listFetches();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onChange.mock.calls.at(-1)?.[0]).toContain('"src":"/api/attachments/p-2"'));
+    expect(board.saved).toEqual([expect.objectContaining({ type: "rectangle", link: null })]);
+    await waitFor(() => expect(listFetches()).toBeGreaterThan(before));
+    expect(await screen.findByRole("button", { name: /edit drawing/i })).toBeInTheDocument();
+    expect(onChange.mock.calls.at(-1)?.[0]).toContain('"title":"drawing:/api/attachments/s-2"');
+    expect(api.get).toHaveBeenCalledWith("/api/attachments/s-1", { responseType: "text" });
+  });
+  it("keeps the body and the open board when saving fails", async () => {
+    const onChange = vi.fn();
+    vi.mocked(api.post).mockRejectedValue(new Error("file exceeds 10485760 bytes"));
+    wrap(<RichTextEditor value={drawingBody} onChange={onChange} attachTo={{ doc_id: "d-1" }} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /edit drawing/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("whiteboard")).toBeInTheDocument();
+    expect(onChange.mock.calls.flat().join()).not.toContain("drawing:/api/attachments/s-2");
+  });
+
+  it.each([
+    ["another host", "drawing:https://outside.example/x.json"],
+    ["a protocol-relative host", "drawing://outside.example/x"],
+    ["another route", "drawing:/api/anything-else"],
+    ["a file of another doc", "drawing:/api/attachments/foreign-1"],
+  ])("offers no Edit drawing and fetches nothing for a title naming %s", async (_name, title) => {
+    wrap(<RichTextEditor value={bodyWith(title)} onChange={() => {}} attachTo={{ doc_id: "d-1" }} />);
+
+    await screen.findByRole("img", { name: "Drawing" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("button", { name: /edit drawing/i })).not.toBeInTheDocument();
+    const fetched = vi.mocked(api.get).mock.calls.map(([url]) => url);
+    expect(fetched.every((url) => url === "/api/attachments" || url === "/api/attachments/p-1")).toBe(true);
+  });
+
+  it("offers no Edit drawing on files no member uploaded, such as a mailed scene", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) =>
+      url === "/api/attachments" ? { data: ownFiles.map((file) => ({ ...file, uploaded_by: "" })) } : { data: new Blob(["png"]) },
+    );
+    wrap(<RichTextEditor value={drawingBody} onChange={() => {}} attachTo={{ ticket_id: "t-1" }} />);
+
+    await screen.findByRole("img", { name: "Drawing" });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/attachments", { params: { ticket_id: "t-1" } }));
+    expect(screen.queryByRole("button", { name: /edit drawing/i })).not.toBeInTheDocument();
+  });
+
+  it("opens a scene without frames, embeds or outside images, and with embeds refused", async () => {
+    sceneText = JSON.stringify({
+      elements: [{ type: "rectangle", link: "https://outside.example/login#http://localhost" }, { type: "iframe" }, { type: "embeddable" }],
+      files: {
+        png: { dataURL: "data:image/png;base64,AAAA" },
+        remote: { dataURL: "https://outside.example/track.png" },
+        svg: { dataURL: "data:image/svg+xml;base64,PHN2Zz4=" },
+        upperSvg: { dataURL: " DATA:image/SVG+xml;base64,PHN2Zz4=" },
+      },
+    });
+    wrap(<RichTextEditor value={drawingBody} onChange={() => {}} attachTo={{ doc_id: "d-1" }} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /edit drawing/i }));
+    await screen.findByText("whiteboard");
+    const initial = board.props?.initialData as { elements: { type: string; link?: unknown }[]; files: Record<string, unknown> };
+    expect(initial.elements).toEqual([{ type: "rectangle", link: null }]);
+    expect(Object.keys(initial.files)).toEqual(["png"]);
+    expect(board.props?.validateEmbeddable).toBe(false);
+  });
+
+  it("refuses to open a scene past the shape cap", async () => {
+    sceneText = JSON.stringify({ elements: Array.from({ length: 20_001 }, () => ({ type: "line" })) });
+    wrap(<RichTextEditor value={drawingBody} onChange={() => {}} attachTo={{ doc_id: "d-1" }} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: /edit drawing/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/too many to open/);
+    expect(screen.queryByText("whiteboard")).not.toBeInTheDocument();
+  });
+});

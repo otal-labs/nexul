@@ -119,3 +119,9 @@ export const canUploadAttachments = (editor: Editor): boolean => {
   const ext = editor.extensionManager.extensions.find((e) => e.name === AttachmentUpload.name);
   return !!ext && acceptsFiles(ext.options as AttachmentUploadOptions);
 };
+
+// The owner a drawing uploads against; a create form's stage can't hold one, since its scene and PNG name each other.
+export const attachmentOwnerOf = (editor: Editor): AttachmentOwner | null => {
+  const ext = editor.extensionManager.extensions.find((e) => e.name === AttachmentUpload.name);
+  return (ext?.options as AttachmentUploadOptions | undefined)?.owner ?? null;
+};

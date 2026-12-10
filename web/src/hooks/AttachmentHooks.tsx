@@ -14,10 +14,18 @@ export const getAttachmentTextKey = "getAttachmentText";
 export const csvPreviewRows = 100;
 export const csvPreviewColumns = 50;
 
+const fetchAttachments = async (owner: AttachmentOwner) => (await api.get<Attachment[]>("/api/attachments", { params: owner })).data;
+
 export const useFetchAttachments = (owner: AttachmentOwner) =>
+  useQuery({ queryKey: [getAttachmentsKey, owner], queryFn: () => fetchAttachments(owner) });
+
+// True only when every id is one of the owner's own files and a member uploaded it, never a mailed or planted one.
+export const useOwnsMemberFiles = (owner: AttachmentOwner | null, ids: string[]) =>
   useQuery({
     queryKey: [getAttachmentsKey, owner],
-    queryFn: async () => (await api.get<Attachment[]>("/api/attachments", { params: owner })).data,
+    queryFn: () => fetchAttachments(owner as AttachmentOwner),
+    enabled: !!owner,
+    select: (files) => ids.every((id) => files.some((file) => file.id === id && file.uploaded_by !== "")),
   });
 
 // The raw call the editor's paste/drop path uses outside React; the hook below wraps it for buttons.
@@ -76,6 +84,15 @@ export const useAttachmentCsv = (attachment: Attachment) =>
     queryKey: [getAttachmentTextKey, attachment.id],
     queryFn: async () => (await api.get<string>(attachmentPath(attachment.id), { responseType: "text" })).data,
     select: (text) => parseCsv(text, csvDelimiter(attachment.name), csvPreviewRows + 1, csvPreviewColumns),
+  });
+
+// An attachment never changes after upload, so its text is fetched once.
+export const useAttachmentText = (src: string | null) =>
+  useQuery({
+    queryKey: [getAttachmentTextKey, src],
+    queryFn: async () => (await api.get<string>(src ?? "", { responseType: "text" })).data,
+    enabled: !!src,
+    staleTime: Infinity,
   });
 
 export const downloadAttachment = (attachment: Attachment): Promise<void> => downloadFile(attachmentPath(attachment.id), attachment.name);
