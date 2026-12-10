@@ -3,7 +3,6 @@ import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import { lazy, Suspense, useState } from "react";
 
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
-import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { codeLanguageOptions } from "@/components/doc/codeBlock/lowlight";
 import { HtmlPageSourceToggle } from "@/components/doc/codeBlock/HtmlPageSourceToggle";
 import { cn } from "@/lib/utils";
@@ -13,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const MermaidDiagram = lazy(() =>
   import("@/components/doc/codeBlock/MermaidDiagram").then((m) => ({ default: m.MermaidDiagram })),
 );
+const ChatHtmlPage = lazy(() => import("@/components/chat/ChatHtmlPage").then((m) => ({ default: m.ChatHtmlPage })));
 const HtmlPageFrame = lazy(() =>
   import("@/components/doc/codeBlock/HtmlPageFrame").then((m) => ({ default: m.HtmlPageFrame })),
 );
@@ -68,12 +68,10 @@ export const CodeBlockView = ({ node, updateAttributes, editor, extension }: Nod
       )}
       {page && (
         <div className={cn(editor.isEditable && "mt-2")} contentEditable={false}>
-          {pageAuthor !== undefined && <ChatHtmlPage code={node.textContent} author={pageAuthor} />}
-          {pageAuthor === undefined && (
-            <Suspense fallback={null}>
-              <HtmlPageFrame code={node.textContent} />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            {pageAuthor !== undefined && <ChatHtmlPage code={node.textContent} author={pageAuthor} />}
+            {pageAuthor === undefined && <HtmlPageFrame code={node.textContent} />}
+          </Suspense>
         </div>
       )}
     </NodeViewWrapper>
