@@ -157,3 +157,25 @@ func TestLoad_TrustedProxies(t *testing.T) {
 	_, err = Load()
 	require.ErrorContains(t, err, "NEXUL_TRUSTED_PROXIES")
 }
+
+func TestLoad_GivenSecretAndAMissingFolder_CreatesTheDatabaseFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "fresh", "data")
+	t.Setenv("NEXUL_DB_PATH", filepath.Join(dir, "nexul.db"))
+	t.Setenv("NEXUL_AUTH_SECRET", "s")
+
+	_, err := Load()
+
+	require.NoError(t, err)
+	assert.DirExists(t, dir)
+}
+
+func TestLoad_DatabaseFolderCannotBeMade_NamesTheSetting(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "a-file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	t.Setenv("NEXUL_DB_PATH", filepath.Join(file, "nexul.db"))
+	t.Setenv("NEXUL_AUTH_SECRET", "s")
+
+	_, err := Load()
+
+	require.ErrorContains(t, err, "NEXUL_DB_PATH")
+}
