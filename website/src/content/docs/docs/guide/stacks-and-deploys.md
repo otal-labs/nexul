@@ -170,6 +170,22 @@ To hear about a failed deploy, a service going down or an error-rate trip in Sla
 
 Agents change it with `stack_update` and `watching`, which needs only read access, and see it as `watching` on `stack_get`. They read the notifications with `notification_list`, where a stack's notice has the kind `service.container_stopped`, `service.container_recovered`, `stack.error_rate_crossed`, `stack.error_rate_recovered`, `stack.check_failed`, `stack.check_recovered`, `stack.check_certificate_expiring` or `stack.check_switched_off` and the stack as its subject. The [error-rate rule](#error-rate) sends `stack.error_rate_crossed` and `stack.error_rate_recovered`, and [checks](#checks) the last four.
 
+## Catalog and scorecards
+
+**Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, the repository it builds from, its last deploy, its health, its open crash tickets, its runbooks and its score. A stack you can't read never shows. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule, and **Up** otherwise. Filter by name, owner or repository, by project, by health, or by a rule the stack fails, such as **No runbook**. The filters stay in the address, so a filtered view is a link you can share.
+
+The score counts how many of seven rules a stack passes, such as `5/7`; select it to see the ones it misses:
+
+- **Owner**: its [ownership](#ownership) names an owner.
+- **Runbook**: at least one [runbook](#runbooks) is linked.
+- **Health check**: at least one [check](#checks) is switched on.
+- **Crash tickets**: [crash tickets](#crash-tickets) are on.
+- **Error-rate rule**: the [error-rate rule](#error-rate) is on.
+- **Backups**: the instance's backups are on. They cover every stack at once, so this rule passes or fails for all of them together.
+- **Status page**: a status page lists the stack.
+
+Each rule is read from those settings when the catalog opens, so fixing one shows straight away; nothing is stored and nothing runs on a schedule. The rules are fixed, and the score has no history. Agents read the same score on each stack from `stack_list`, under `scorecard`, and `stack_list` with `failing` set to a rule, such as `runbook`, lists only the stacks that fail it.
+
 ## When a machine's disk fills
 
 A stack goes down with the machine under it. Each machine's disk and memory over the last day show on the **Runners** page, and its disk alert tells whoever manages the machine when the disk stays over 85%. See [Disk and memory](/docs/guide/runners/#disk-and-memory).

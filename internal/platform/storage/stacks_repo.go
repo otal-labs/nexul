@@ -435,3 +435,25 @@ func enqueueServicesOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.Outb
 	}
 	return nil
 }
+
+// Catalog derives the given stacks' scorecard and catalog facts in one statement (ADR 0292).
+func (r *StacksRepo) Catalog(ctx context.Context, stackIDs []string) ([]deploy.CatalogFacts, error) {
+	rows, err := r.q.ListStackCatalog(ctx, idsJSON(stackIDs))
+	if err != nil {
+		return nil, fmt.Errorf("read the stack catalog: %w", err)
+	}
+	out := make([]deploy.CatalogFacts, 0, len(rows))
+	for _, row := range rows {
+		f := deploy.CatalogFacts{
+			StackID: row.ID, OwnerLogin: row.OwnerLogin, HasOwner: row.HasOwner == 1, Runbooks: int(row.Runbooks),
+			HasCheck: row.HasCheck == 1, CrashTickets: row.CrashTickets == 1, ErrorRate: row.ErrorRateEnabled == 1,
+			BackupsOn: row.BackupsOn == 1, OnStatusPage: row.OnStatusPage == 1, OpenTickets: int(row.OpenTickets),
+			Down: row.Down == 1, Degraded: row.Degraded == 1, LastDeployStatus: row.LastDeployStatus,
+		}
+		if row.LastDeployAt > 0 {
+			f.LastDeployAt = time.Unix(row.LastDeployAt, 0).UTC()
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}

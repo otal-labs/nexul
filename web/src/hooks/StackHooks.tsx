@@ -12,6 +12,8 @@ import { latestDeploy, type Container, type CreateStackInput, type CreateStackRe
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { StackStats } from "@/models/StackStats";
+import type { CatalogEntry } from "@/models/Catalog";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export const getStacksKey = "getStacks";
 export const getStackKey = "getStack";
@@ -32,6 +34,16 @@ export const stacksQuery = (projectId?: string) =>
   });
 
 export const useFetchStacks = (projectId?: string) => useQuery(stacksQuery(projectId));
+
+// Under getStacksKey, so whatever refetches the stack lists refetches the catalog too.
+export const useFetchCatalog = () => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  return useQuery({
+    queryKey: [getStacksKey, "catalog", workspaceId],
+    queryFn: async () => (await api.get<CatalogEntry[]>("/api/stacks/catalog", { params: { workspace_id: workspaceId } })).data,
+    enabled: !!workspaceId,
+  });
+};
 
 export const useFetchStack = (id: string | undefined) =>
   useQuery({

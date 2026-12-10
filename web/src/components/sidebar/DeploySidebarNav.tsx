@@ -1,4 +1,4 @@
-import { CalendarDays, Cpu, Network, ShieldCheck, SlidersHorizontal, Sparkles, Workflow } from "lucide-react";
+import { CalendarDays, Cpu, LayoutList, Network, ShieldCheck, SlidersHorizontal, Sparkles, Workflow } from "lucide-react";
 import { useLocation } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 
@@ -13,6 +13,7 @@ const deployNav: SidebarNavEntry[] = [
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/runners", label: "Runners", icon: Cpu },
   { to: "/topology", label: "Topology", icon: Network, area: "topology" },
+  { to: "/catalog", label: "Catalog", icon: LayoutList, area: "stacks" },
   { to: "/agent", label: "Agent", icon: Sparkles },
   { to: "/automations", label: "Automations", icon: Workflow, area: "automations" },
   { to: "/access", label: "Access", icon: ShieldCheck, area: "access" },
