@@ -9,7 +9,7 @@ import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { AcceptProposalSchema, type AcceptProposalFormData, type MemoryProposal } from "@/models/MemoryProposal";
-import { showInvisible } from "@/utils/InvisibleUtility";
+import { showInvisible } from "@/utils/VisibleTextUtility";
 import { formatDateParts } from "@/utils/TimeUtility";
 
 interface MemoryProposalCardProps {
