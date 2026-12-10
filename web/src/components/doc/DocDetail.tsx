@@ -24,6 +24,7 @@ import { useCollabCommit } from "@/components/doc/collab/useCollabCommit";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
 import { extractDocHeadings, type DocHeading } from "@/components/doc/docHeadings";
 import { PageHeader, stickyRailClass } from "@/components/PageHeader";
+import { ActiveRunLine } from "@/components/play/ActiveRunLine";
 import { PlaysMenu } from "@/components/play/PlaysMenu";
 import { TrailSection } from "@/components/play/TrailSection";
 import { useFetchMe } from "@/hooks/AuthHooks";
@@ -119,6 +120,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
         <div className="min-w-0 max-w-[42rem] flex-1 space-y-4">
           {switchable && <DocViewSwitch view={view} ticketCount={ticketCount} questions={questions} waiting={waiting} onChange={setView} />}
           {canThread && (view === "tickets" || !switchable) && <DocTicketsRunLine workspaceId={workspaceId} docId={doc.id} projectId={doc.project_id} />}
+          {canThread && <ActiveRunLine targetType="doc" targetId={doc.id} />}
           {view === "tickets" && <DocTicketsView docId={doc.id} projectId={doc.project_id} />}
           {view === "questions" && <DocQuestionsPanel docId={doc.id} />}
           {/* Hidden, not unmounted, behind the other views so the editor keeps its session. */}

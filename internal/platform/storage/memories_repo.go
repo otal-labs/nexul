@@ -132,13 +132,18 @@ func (r *MemoriesRepo) PageByProject(ctx context.Context, projectID string, w pa
 	return ms, int(total), err
 }
 
-func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia string, evts ...eventbus.OutboxEvent) error {
+func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia string, expectedVersion int, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		// Two saves that read the same version would both claim the next one; numbering inside the write keeps both.
 		cur, err := q.GetMemory(ctx, m.ID)
 		if err != nil {
 			return fmt.Errorf("update memory %s: %w", m.ID, notFoundIfNoRows(err))
+		}
+		// Compared here, not in the use-case, so two saves from one read cannot both pass before either writes.
+		if expectedVersion > 0 && int(cur.Memory.Version) != expectedVersion {
+			return fmt.Errorf("%w: version %d was saved at %s, after the version %d you read; read it again and reapply your change",
+				apperrs.ErrConflict, cur.Memory.Version, time.Unix(cur.Memory.UpdatedAt, 0).UTC().Format(time.RFC3339), expectedVersion)
 		}
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{

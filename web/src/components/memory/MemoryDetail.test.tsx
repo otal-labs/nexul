@@ -47,26 +47,21 @@ const memory: Memory = {
 const renderDetail = async (overrides: Partial<React.ComponentProps<typeof MemoryDetail>> = {}, viewer = asOwner()) => {
   mocks.get.mockImplementation(viewer);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = (props: Partial<React.ComponentProps<typeof MemoryDetail>>) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/memories/m1"]}>
         <Routes>
           <Route
             path="/memories/:memoryId/:tab?"
-            element={
-              <MemoryDetail
-                memory={memory}
-                onSave={vi.fn()}
-                onDelete={vi.fn()}
-                saving={false}
-                {...overrides}
-              />
-            }
+            element={<MemoryDetail memory={memory} onSave={vi.fn()} onDelete={vi.fn()} saving={false} {...props} />}
           />
         </Routes>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const result = render(tree(overrides));
+  // A newer memory arriving, as the live refetch hands it to the page.
+  return { ...result, arrive: (next: Memory) => result.rerender(tree({ ...overrides, memory: next })) };
 };
 
 beforeEach(() => {
@@ -115,6 +110,33 @@ describe("MemoryDetail", () => {
     expect(screen.getByText("when deploying")).toBeInTheDocument();
     expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Folder/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps an unsaved edit over a newer version, says who saved it, and saves with the version the edit started from", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const { arrive } = await renderDetail({ onSave });
+    await user.type(await screen.findByLabelText("Title"), " v2");
+    arrive({ ...memory, title: "Their title", version: 4, updated_at: new Date().toISOString() });
+
+    expect(screen.getByLabelText("Title")).toHaveValue("Deploy quirks v2");
+    expect(await screen.findByText(/saved version 4 just now/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Deploy quirks v2", expected_version: 3 }));
+    await user.click(screen.getByRole("button", { name: "Save mine" }));
+    // Over the version the notice named, so a save made after it drew is refused rather than overwritten.
+    expect(onSave).toHaveBeenLastCalledWith({ title: "Deploy quirks v2", when_to_use: "when deploying", body: "body", expected_version: 4 });
+    await user.click(screen.getByRole("button", { name: "Load theirs" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Their title");
+    expect(screen.queryByText(/saved version 4/)).not.toBeInTheDocument();
+  });
+
+  it("shows a newer version at once when nothing is unsaved", async () => {
+    const { arrive } = await renderDetail();
+    await screen.findByLabelText("Title");
+    arrive({ ...memory, title: "Their title", version: 4 });
+    expect(screen.getByLabelText("Title")).toHaveValue("Their title");
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("switches Always included from the record", async () => {

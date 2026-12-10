@@ -62,6 +62,8 @@ interface UpdateMemoryInput {
   when_to_use: string;
   body: string;
   always_included: boolean;
+  // The version the edit started from; the server refuses the save once the memory has moved past it.
+  expected_version?: number;
 }
 
 export const useUpdateMemory = () => {
@@ -69,12 +71,18 @@ export const useUpdateMemory = () => {
   return useMutation({
     mutationFn: requires("memories:write", async ({ id, ...input }: UpdateMemoryInput) =>
       (await api.put<Memory>(`/api/memories/${id}`, input)).data),
-    onSuccess: async (_, { id }) => {
+    onSuccess: async (saved) => {
+      // Seeded first, so the page never shows the older text between the save and the refetch.
+      client.setQueryData<Memory>([getMemoryKey, saved.id], saved);
       await client.invalidateQueries({ queryKey: [getMemoriesKey] });
-      await client.invalidateQueries({ queryKey: [getMemoryKey, id] });
+      await client.invalidateQueries({ queryKey: [getMemoryKey, saved.id] });
       toast.success("Memory saved");
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: async (error, { id }) => {
+      toast.error(errorMessage(error));
+      // A refused stale save fetches the newer version, which raises the page's notice.
+      await client.invalidateQueries({ queryKey: [getMemoryKey, id] });
+    },
   });
 };
 

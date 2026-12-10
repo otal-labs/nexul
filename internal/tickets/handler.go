@@ -45,6 +45,8 @@ type updateStatusRequest struct {
 type updateTicketRequest struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	// ExpectedUpdatedAt is the updated_at the edit started from, so a newer save refuses it; omitted skips the check.
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 type setTypeRequest struct {
@@ -435,7 +437,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	t, err := h.svc.UpdateTicket(r.Context(), r.PathValue("id"), req.Title, req.Body)
+	t, err := h.svc.UpdateTicketFrom(r.Context(), r.PathValue("id"), req.Title, req.Body, req.ExpectedUpdatedAt)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

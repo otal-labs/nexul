@@ -26,6 +26,8 @@ type saveMemoryRequest struct {
 	AlwaysIncluded bool   `json:"always_included"`
 	// Footer is update only; omitted keeps the memory's current setting.
 	Footer *bool `json:"footer"`
+	// ExpectedVersion is update only: the version the edit started from, so a newer save refuses it; 0 skips the check.
+	ExpectedVersion int `json:"expected_version"`
 	// Kind is empty for an ordinary memory or decisions_log for the project's decisions log; create only.
 	Kind string `json:"kind"`
 }
@@ -115,7 +117,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.UpdateWithFooter(r.Context(), r.PathValue("id"), req.Title, req.WhenToUse, req.Body, req.AlwaysIncluded, req.Footer, "")
+	m, err := h.svc.UpdateWithFooter(r.Context(), r.PathValue("id"), req.Title, req.WhenToUse, req.Body, req.AlwaysIncluded, req.Footer, "", req.ExpectedVersion)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

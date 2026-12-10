@@ -245,17 +245,18 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 // footer flag; requires memories:write on the memory's project. via is "mcp" for an MCP tool call (ADR 0049),
 // empty for the browser.
 func (s *Service) Update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, via string) (*Memory, error) {
-	return s.UpdateWithFooter(ctx, id, title, whenToUse, body, alwaysIncluded, nil, via)
+	return s.UpdateWithFooter(ctx, id, title, whenToUse, body, alwaysIncluded, nil, via, 0)
 }
 
 // UpdateWithFooter is Update that also sets whether a play run names the memory last, to conclude it (ADR 0112); a
-// nil footer keeps the current setting, and only an ordinary memory can be one.
-func (s *Service) UpdateWithFooter(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string) (*Memory, error) {
-	return s.update(ctx, id, title, whenToUse, body, alwaysIncluded, footer, via, 0)
+// nil footer keeps the current setting, and only an ordinary memory can be one. A non-zero expectedVersion refuses
+// the save with a conflict once the memory has moved past the version the caller read (ADR 0269).
+func (s *Service) UpdateWithFooter(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, expectedVersion int) (*Memory, error) {
+	return s.update(ctx, id, title, whenToUse, body, alwaysIncluded, footer, via, 0, expectedVersion)
 }
 
 // update is UpdateWithFooter that also records the version a restore copied the content from, zero for an ordinary save.
-func (s *Service) update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, restoredFrom int) (*Memory, error) {
+func (s *Service) update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, restoredFrom, expectedVersion int) (*Memory, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -298,7 +299,7 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: toRef(current), AuthorID: actor.ID, AuthorVia: via}}
-	if err := s.repo.Update(ctx, current, via, evt); err != nil {
+	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
 	}
 	return current, nil
@@ -361,7 +362,7 @@ func (s *Service) Revert(ctx context.Context, id string, version int, via string
 	if err != nil {
 		return nil, err
 	}
-	return s.update(ctx, id, target.Title, target.WhenToUse, target.Body, target.AlwaysIncluded, nil, via, version)
+	return s.update(ctx, id, target.Title, target.WhenToUse, target.Body, target.AlwaysIncluded, nil, via, version, 0)
 }
 
 // Delete removes a memory; requires memories:delete on its project.

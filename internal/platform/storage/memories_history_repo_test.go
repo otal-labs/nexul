@@ -16,7 +16,7 @@ func editMemory(t *testing.T, s *Store, m *memories.Memory, edit func(*memories.
 	t.Helper()
 	m.UpdatedAt = m.UpdatedAt.Add(time.Minute)
 	edit(m)
-	require.NoError(t, s.Memories.Update(t.Context(), m, ""))
+	require.NoError(t, s.Memories.Update(t.Context(), m, "", 0))
 }
 
 func memoryVersionNumbers(t *testing.T, s *Store, id string) []int {

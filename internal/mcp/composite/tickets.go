@@ -755,6 +755,8 @@ type ticketUpdateIn struct {
 	MergeInto        string        `json:"merge_into,omitempty" jsonschema:"Fold this duplicate into that id or key, in its project; from an agent, a person confirms it."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
+	// ExpectedUpdatedAt guards title, body and edits only; ids refuses it like them, since one read time fits one ticket.
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at,omitzero" jsonschema:"The updated_at you read; a newer save refuses title, body or edits."`
 }
 
 // revertsAlone reports a revert sent with no other field, which would otherwise be half applied.
@@ -871,6 +873,7 @@ func (in ticketUpdateIn) checkTargets() error {
 		{"title", in.Title != nil}, {"body", in.Body != nil}, {"edits", len(in.Edits) > 0},
 		{"position", in.Position != nil}, {"revert_to_version", in.RevertToVersion != nil}, {"claim_id", in.ClaimID != ""},
 		{"claim_minutes", in.ClaimMinutes != nil && *in.ClaimMinutes != 0}, {"merge_into", in.MergeInto != ""},
+		{"expected_updated_at", !in.ExpectedUpdatedAt.IsZero()},
 	} {
 		if f.sent {
 			return fmt.Errorf("%w: %s changes one ticket; send it with id, not ids", apperrs.ErrInvalid, f.name)
@@ -985,13 +988,19 @@ func (u ticketUpdate) allSteps(in ticketUpdateIn) []step {
 
 func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 	var steps []step
+	// Before the claim, so a stale call takes no claim and moves nothing; the content step checks again inside its write.
+	if !in.ExpectedUpdatedAt.IsZero() {
+		steps = append(steps, step{field: "expected_updated_at", run: func(ctx context.Context) error { return u.unchangedSince(ctx, in.ExpectedUpdatedAt) }})
+	}
 	// First, so a ticket another worker holds is left as it was.
 	if in.ClaimMinutes != nil {
 		steps = append(steps, step{field: "claim_minutes", run: func(ctx context.Context) error { return u.claim(ctx, *in.ClaimMinutes, in.ClaimID) }})
 	}
 	edits := len(in.Edits) > 0
 	if in.Title != nil || in.Body != nil || edits {
-		steps = append(steps, step{field: pairLabel("title", in.Title != nil, "body", in.Body != nil || edits), run: func(ctx context.Context) error { return u.content(ctx, in.Title, in.Body, in.Edits) }})
+		steps = append(steps, step{field: pairLabel("title", in.Title != nil, "body", in.Body != nil || edits), run: func(ctx context.Context) error {
+			return u.content(ctx, in.Title, in.Body, in.Edits, in.ExpectedUpdatedAt)
+		}})
 	}
 	fields := []struct {
 		sent bool
@@ -1073,8 +1082,20 @@ func (u ticketUpdate) place(ctx context.Context, index int) error {
 	return nil
 }
 
+func (u ticketUpdate) unchangedSince(ctx context.Context, readAt time.Time) error {
+	current, err := u.t.Get(ctx, u.id)
+	if err != nil {
+		return err
+	}
+	if current.UpdatedAt.Unix() <= readAt.Unix() {
+		return nil
+	}
+	return fmt.Errorf("%w: saved at %s, after the %s you read; read it again and reapply your change",
+		apperrs.ErrConflict, current.UpdatedAt.UTC().Format(time.RFC3339), readAt.UTC().Format(time.RFC3339))
+}
+
 // content overlays the sent title and body (or the body with edits applied) on the stored ones, since the use-case replaces both.
-func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []textedit.Edit) error {
+func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []textedit.Edit, readAt time.Time) error {
 	current, err := u.t.Get(ctx, u.id)
 	if err != nil {
 		return err
@@ -1086,7 +1107,7 @@ func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []
 		}
 		body = &edited
 	}
-	return discard(u.t.UpdateTicket(ctx, u.id, valueOr(title, current.Title), valueOr(body, current.Body)))
+	return discard(u.t.UpdateTicketFrom(ctx, u.id, valueOr(title, current.Title), valueOr(body, current.Body), readAt))
 }
 
 func (u ticketUpdate) labelSteps(in ticketUpdateIn) []step {

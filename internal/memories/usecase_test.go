@@ -117,7 +117,7 @@ func (f *fakeRepo) PageByProject(ctx context.Context, projectID string, w paging
 	return all[min(w.Offset, len(all)):min(w.Offset+w.Limit, len(all))], len(all), nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, _ int, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
@@ -421,7 +421,7 @@ func TestUpdateWithFooter_SetsIt_NilKeepsIt(t *testing.T) {
 	require.NoError(t, err)
 	footer := true
 
-	got, err := s.UpdateWithFooter(testCtx(), m.ID, m.Title, "", "body", false, &footer, "")
+	got, err := s.UpdateWithFooter(testCtx(), m.ID, m.Title, "", "body", false, &footer, "", 0)
 	require.NoError(t, err)
 	assert.True(t, got.Footer)
 
@@ -436,7 +436,7 @@ func TestUpdateWithFooter_SpecialKinds_NeverFooters(t *testing.T) {
 	require.NoError(t, err)
 	footer := true
 
-	got, err := s.UpdateWithFooter(testCtx(), log.ID, log.Title, log.WhenToUse, "x", false, &footer, "")
+	got, err := s.UpdateWithFooter(testCtx(), log.ID, log.Title, log.WhenToUse, "x", false, &footer, "", 0)
 	require.NoError(t, err)
 	assert.False(t, got.Footer)
 }

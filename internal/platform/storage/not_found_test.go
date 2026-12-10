@@ -57,7 +57,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"MachinesRepo.Touch", func(ctx context.Context) error { return s.Machines.Touch(ctx, "missing", "x", time.Now()) }},
 		{"MemoriesRepo.GetByID", func(ctx context.Context) error { return ign(s.Memories.GetByID(ctx, "missing")) }},
 		{"MemoriesRepo.Update", func(ctx context.Context) error {
-			return s.Memories.Update(ctx, newTestMemory("missing", "project-general"), "")
+			return s.Memories.Update(ctx, newTestMemory("missing", "project-general"), "", 0)
 		}},
 		{"MemoriesRepo.Delete", func(ctx context.Context) error { return s.Memories.Delete(ctx, "missing") }},
 		{"OutagesRepo.GetOpen", func(ctx context.Context) error { return ign(s.Outages.GetOpen(ctx, "stack-1", "web")) }},
@@ -82,7 +82,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"WorkspacesRepo.Get", func(ctx context.Context) error { return ign(s.Workspaces.Get(ctx, "missing")) }},
 		{"TicketsRepo.GetByID", func(ctx context.Context) error { return ign(s.Tickets.GetByID(ctx, "missing")) }},
 		{"TicketsRepo.UpdateTicket", func(ctx context.Context) error {
-			return s.Tickets.UpdateTicket(ctx, "missing", "New title", "New body", nil, nil)
+			return s.Tickets.UpdateTicket(ctx, "missing", "New title", "New body", time.Time{}, nil, nil)
 		}},
 		{"TicketsRepo.UpdateStatus", func(ctx context.Context) error {
 			return s.Tickets.UpdateStatus(ctx, "missing", tickets.StatusDone, nil, nil)

@@ -109,6 +109,14 @@ The ticket page has everything else. The line under the title shows where the ti
 
 A ticket opened inside the Inbox has the same tabs.
 
+### When someone else is on it
+
+A ticket's title and description are edited live, like a doc: everyone who can edit it and has it open shows as an avatar in the line under the title, and leaves it when they close the page. People who can only read a ticket or doc don't join, so they neither see the avatars nor show in them.
+
+While a play run is working on a ticket or a doc, a line above the description says which play, who started it and how long ago, with **Open the run**. A save the run makes replaces the description and your open page reloads it, dropping whatever you typed that the page hadn't sent yet, so this is the moment to wait or to stop the run. The line goes away when the run ends, and turns into **is waiting for an answer** while the run waits on one. With no run on it, a ticket someone has claimed shows the same line with who holds it and until when.
+
+An agent, or a script on the API, can make its own save safe: `ticket_update` and `PATCH /api/tickets/{id}` take `expected_updated_at`, the `updated_at` it read. If anyone saved the ticket after that, a live edit the editor has already sent included, a change to its title, body or `edits` is refused with a conflict and nothing changes, so it reads the ticket again and reapplies its change. On `ticket_update` the whole call is refused before anything applies, a claim included. Without it, a save works as before. The check counts whole seconds: when the ticket's last save fell in the same second as your read, another save made after your read still gets through.
+
 ### Delete a ticket
 
 The **⋯** in the ticket page's header has **Delete**, for whoever holds `tickets:delete`. The confirm names the ticket. Deleting is permanent: the ticket goes with its labels, links, attachments and thread, and any ticket it blocked is no longer blocked. A ticket other tickets were merged into can't be deleted until they are un-merged. A ticket page returns to the project's board afterwards; one opened inside the Inbox stays there.
