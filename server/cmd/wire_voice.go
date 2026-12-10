@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/livekit"
@@ -14,6 +16,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/roles"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/voice"
 )
 
@@ -128,5 +132,18 @@ func voiceCallRemoveHandler(svc *voice.Service) eventbus.Handler {
 			return nil
 		}
 		return svc.RemoveFromCall(ctx, e.ConversationID, e.RemovedUserIDs)
+	}
+}
+
+// voiceAccessTopics change who reads a conversation without naming it: a rule or a role, a member's roles, or a member
+// or an account gone.
+var voiceAccessTopics = []string{access.TopicGrantChanged, roles.TopicUpdated, tenancy.TopicWorkspaceMemberUpdated,
+	tenancy.TopicWorkspaceMemberRemoved, auth.TopicAccountDisabled, auth.TopicAccountRemoved}
+
+// voiceAccessSweepHandler takes whoever lost the read of a call's conversation out of the call, such as a ticket thread's
+// huddle when their role leaves the ticket's project.
+func voiceAccessSweepHandler(svc *voice.Service) eventbus.Handler {
+	return func(ctx context.Context, _ eventbus.Event) error {
+		return svc.SweepCalls(ctx)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -209,6 +210,23 @@ func (s *Service) RemoveFromCall(ctx context.Context, conversationID string, use
 		}
 		occupants, changed := s.occupancy.leave(conversationID, userID)
 		if err := s.publishIfChanged(ctx, conversationID, occupants, changed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SweepCalls takes out of every call whoever can no longer read its conversation, after a change to rules, roles or
+// membership that names no conversation; one read per person in a call.
+func (s *Service) SweepCalls(ctx context.Context) error {
+	for room, occupants := range s.occupancy.snapshot() {
+		userIDs := make([]string, 0, len(occupants))
+		for _, o := range occupants {
+			if id := strings.TrimPrefix(o.Identity, livekit.ListenerIdentity("")); !slices.Contains(userIDs, id) {
+				userIDs = append(userIDs, id)
+			}
+		}
+		if err := s.RemoveFromCall(ctx, room, userIDs); err != nil {
 			return err
 		}
 	}
