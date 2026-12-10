@@ -24,20 +24,32 @@ func adfMarkdown(raw json.RawMessage) string {
 	if len(raw) == 0 || json.Unmarshal(raw, &doc) != nil {
 		return ""
 	}
-	return strings.TrimSpace(adfBlocks(doc.Content))
+	return strings.TrimSpace(adfBlocks(doc.Content, 0))
 }
 
-func adfBlocks(nodes []adfNode) string {
+// adfMaxNesting is how many quotes and lists deep a block keeps its markers: each level prefixes every line below it,
+// so an unbounded depth costs depth times lines.
+const adfMaxNesting = 8
+
+func adfBlocks(nodes []adfNode, depth int) string {
 	var out []string
 	for _, n := range nodes {
-		if b := adfBlock(n); strings.TrimSpace(b) != "" {
+		if b := adfBlock(n, depth); strings.TrimSpace(b) != "" {
 			out = append(out, b)
 		}
 	}
 	return strings.Join(out, "\n\n")
 }
 
-func adfBlock(n adfNode) string {
+func adfBlock(n adfNode, depth int) string {
+	nests := n.Type == "bulletList" || n.Type == "orderedList" || n.Type == "blockquote"
+	if nests && depth >= adfMaxNesting {
+		var parts []string
+		for _, item := range n.Content {
+			parts = append(parts, adfBlock(item, depth))
+		}
+		return strings.Join(parts, "\n")
+	}
 	switch n.Type {
 	case "paragraph":
 		return adfInline(n.Content)
@@ -45,26 +57,26 @@ func adfBlock(n adfNode) string {
 		level := min(max(adfInt(n.Attrs["level"], 1), 1), 6)
 		return strings.Repeat("#", level) + " " + adfInline(n.Content)
 	case "bulletList", "orderedList":
-		return adfList(n)
+		return adfList(n, depth+1)
 	case "codeBlock":
 		code := adfText(n.Content)
 		fence := strings.Repeat("`", max(3, longestRun(code, '`')+1))
 		lang, _ := n.Attrs["language"].(string)
 		return fence + strings.TrimSpace(lang) + "\n" + code + "\n" + fence
 	case "blockquote":
-		return "> " + strings.ReplaceAll(adfBlocks(n.Content), "\n", "\n> ")
+		return "> " + strings.ReplaceAll(adfBlocks(n.Content, depth+1), "\n", "\n> ")
 	case "rule":
 		return "---"
 	}
 	// A container such as a panel or a table keeps its blocks; an inline node met here is a line of its own.
 	if len(n.Content) > 0 && n.Content[0].Type != "text" {
-		return adfBlocks(n.Content)
+		return adfBlocks(n.Content, depth)
 	}
 	return adfInline([]adfNode{n})
 }
 
 // adfList is a list's items, each item's later lines indented under its marker so nested lists stay nested.
-func adfList(n adfNode) string {
+func adfList(n adfNode, depth int) string {
 	start := adfInt(n.Attrs["order"], 1)
 	lines := make([]string, 0, len(n.Content))
 	for i, item := range n.Content {
@@ -74,7 +86,7 @@ func adfList(n adfNode) string {
 		}
 		var parts []string
 		for _, b := range item.Content {
-			parts = append(parts, adfBlock(b))
+			parts = append(parts, adfBlock(b, depth))
 		}
 		body := strings.Join(parts, "\n")
 		lines = append(lines, marker+strings.ReplaceAll(body, "\n", "\n"+strings.Repeat(" ", len(marker))))
@@ -99,26 +111,33 @@ func adfInline(nodes []adfNode) string {
 	return b.String()
 }
 
-// adfMarked is a text node with its marks; a link keeps only a web or mail address, anything else is its text.
+// adfMarked is a text node with its marks, each applied once, since a code fence around a fence doubles it; a link keeps
+// only a web or mail address, anything else is its text.
 func adfMarked(n adfNode) string {
 	t := n.Text
 	href := ""
+	marks := map[string]bool{}
 	for _, m := range n.Marks {
-		if m.Type == "code" {
-			fence := strings.Repeat("`", longestRun(t, '`')+1)
-			t = fence + t + fence
+		marks[m.Type] = true
+		if m.Type == "link" {
+			href = adfAttr(m, "href")
 		}
 	}
-	for _, m := range n.Marks {
-		switch m.Type {
+	if marks["code"] {
+		fence := strings.Repeat("`", longestRun(t, '`')+1)
+		t = fence + t + fence
+	}
+	for _, typ := range []string{"strong", "em", "strike"} {
+		if !marks[typ] {
+			continue
+		}
+		switch typ {
 		case "strong":
 			t = "**" + t + "**"
 		case "em":
 			t = "_" + t + "_"
 		case "strike":
 			t = "~~" + t + "~~"
-		case "link":
-			href = adfAttr(m, "href")
 		}
 	}
 	u, err := url.Parse(href)

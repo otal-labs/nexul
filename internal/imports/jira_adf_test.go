@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,4 +47,19 @@ func TestADFMarkdown(t *testing.T) {
 			assert.Equal(t, tt.want, adfMarkdown([]byte(tt.doc)))
 		})
 	}
+}
+
+// TestADFMarkdown_GrowsWithTheDocumentNotFaster: a Jira document is anyone's JSON. A fence around a fence doubled per
+// repeated code mark, so 40 marks asked for a terabyte; a quote per level prefixed every line below it.
+func TestADFMarkdown_GrowsWithTheDocumentNotFaster(t *testing.T) {
+	marks := strings.Repeat(`{"type":"code"},{"type":"strong"},`, 40)
+	repeated := `{"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[` + strings.TrimSuffix(marks, ",") + `]}]}]}`
+	lines := strings.Repeat(`{"type":"text","text":"line"},{"type":"hardBreak"},`, 500)
+	deep := `{"content":[` + strings.Repeat(`{"type":"blockquote","content":[`, 500) + `{"type":"paragraph","content":[` + strings.TrimSuffix(lines, ",") + `]}` + strings.Repeat(`]}`, 500) + `]}`
+	for name, doc := range map[string]string{"repeated marks": repeated, "deep quotes": deep} {
+		t.Run(name, func(t *testing.T) {
+			assert.Less(t, len(adfMarkdown([]byte(doc))), 4*len(doc))
+		})
+	}
+	assert.Equal(t, "**`x`**", adfMarkdown([]byte(`{"content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"code"},{"type":"code"},{"type":"strong"}]}]}]}`)))
 }
