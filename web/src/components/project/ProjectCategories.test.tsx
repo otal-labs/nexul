@@ -19,8 +19,8 @@ vi.mock("@/api/client", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const categories: Category[] = [
-  { id: "c-1", project_id: "p-1", name: "Sprint 1", position: 0, color: "", created_at: "", updated_at: "" },
-  { id: "c-2", project_id: "p-1", name: "Bugs", position: 1, color: "", created_at: "", updated_at: "" },
+  { id: "c-1", project_id: "p-1", name: "Sprint 1", position: 0, color: "", starts_on: "", ends_on: "", created_at: "", updated_at: "" },
+  { id: "c-2", project_id: "p-1", name: "Bugs", position: 1, color: "", starts_on: "", ends_on: "", created_at: "", updated_at: "" },
 ];
 
 const counts = ticketCounts({ tickets_by_category: { "c-1": 1, "c-2": 2 } });
@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe("ProjectCategories", () => {
   it("lists categories with what each holds, saying so when one holds nothing", async () => {
-    renderCategories([...categories, { id: "c-3", project_id: "p-1", name: "Later", position: 2, color: "", created_at: "", updated_at: "" }]);
+    renderCategories([...categories, { id: "c-3", project_id: "p-1", name: "Later", position: 2, color: "", starts_on: "", ends_on: "", created_at: "", updated_at: "" }]);
 
     expect(await screen.findByText("Sprint 1")).toBeInTheDocument();
     expect(await screen.findByText("1 ticket")).toBeInTheDocument();

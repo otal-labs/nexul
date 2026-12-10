@@ -84,7 +84,7 @@ describe("error paths", () => {
 });
 
 describe("the category follower", () => {
-  const billing: Category = { id: "cat-1", project_id: "p-1", name: "Billing", position: 0, color: "", created_at: "", updated_at: "" };
+  const billing: Category = { id: "cat-1", project_id: "p-1", name: "Billing", position: 0, color: "", starts_on: "", ends_on: "", created_at: "", updated_at: "" };
   const lists = () =>
     seeded([
       [["getCategories"], [billing]],

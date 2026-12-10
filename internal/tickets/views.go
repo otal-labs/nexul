@@ -16,7 +16,8 @@ import (
 
 // ViewFilter is a saved view's board filter (ADR 0222); each set field narrows, and the zero value keeps every ticket.
 type ViewFilter struct {
-	// CategoryID keeps one category's tickets, or when empty the uncategorized ones; nil keeps every category.
+	// CategoryID keeps one category's tickets, or when empty the uncategorized ones, or with CurrentCycle those of each
+	// project's cycle running today; nil keeps every category.
 	CategoryID *string  `json:"category_id"`
 	StatusIDs  []string `json:"status_ids"`
 	// Labels keeps the tickets carrying any of them.

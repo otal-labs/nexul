@@ -1678,6 +1678,12 @@
           "color": {
             "type": "string"
           },
+          "starts_on": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -1693,6 +1699,8 @@
           "name",
           "position",
           "color",
+          "starts_on",
+          "ends_on",
           "created_at",
           "updated_at"
         ]
@@ -1724,6 +1732,12 @@
           "color": {
             "type": "string"
           },
+          "starts_on": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -1739,6 +1753,8 @@
           "name",
           "position",
           "color",
+          "starts_on",
+          "ends_on",
           "created_at",
           "updated_at"
         ]
@@ -1770,6 +1786,12 @@
           "color": {
             "type": "string"
           },
+          "starts_on": {
+            "type": "string"
+          },
+          "ends_on": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -1785,6 +1807,8 @@
           "name",
           "position",
           "color",
+          "starts_on",
+          "ends_on",
           "created_at",
           "updated_at"
         ]

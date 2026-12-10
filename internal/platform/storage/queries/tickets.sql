@@ -243,7 +243,9 @@ ORDER BY tickets.due_on, tickets.id;
 SELECT status AS name, COUNT(*) AS n FROM tickets WHERE project_id = ? GROUP BY status;
 
 -- name: CountProjectTicketsByCategory :many
-SELECT CAST(category_id AS TEXT) AS name, COUNT(*) AS n FROM tickets WHERE project_id = ? AND category_id IS NOT NULL AND category_id != '' GROUP BY category_id;
+SELECT CAST(t.category_id AS TEXT) AS name, COUNT(*) AS n, CAST(COALESCE(SUM(s.kind = 'done'), 0) AS INTEGER) AS done
+FROM tickets t LEFT JOIN statuses s ON s.id = t.status
+WHERE t.project_id = ? AND t.category_id IS NOT NULL AND t.category_id != '' GROUP BY t.category_id;
 
 -- name: CountProjectTicketsByType :many
 SELECT CAST(type_id AS TEXT) AS name, COUNT(*) AS n FROM tickets WHERE project_id = ? AND type_id IS NOT NULL AND type_id != '' GROUP BY type_id;

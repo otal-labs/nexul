@@ -24,9 +24,12 @@ type CategoriesRepo struct {
 
 func (r *CategoriesRepo) Create(ctx context.Context, c *workspace.Category, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := refuseCycleClash(ctx, r.q.WithTx(tx), c.ProjectID, c); err != nil {
+			return err
+		}
 		err := r.q.WithTx(tx).CreateCategory(ctx, sqlcgen.CreateCategoryParams{
 			ID: c.ID, ProjectID: c.ProjectID, Name: c.Name, Position: int64(c.Position),
-			Color: string(c.Color), CreatedAt: c.CreatedAt.Unix(), UpdatedAt: c.UpdatedAt.Unix(),
+			Color: string(c.Color), StartsOn: c.StartsOn, EndsOn: c.EndsOn, CreatedAt: c.CreatedAt.Unix(), UpdatedAt: c.UpdatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("insert category %s: %w", c.ID, classifyWriteErr(err))
@@ -61,8 +64,16 @@ func (r *CategoriesRepo) List(ctx context.Context) ([]*workspace.Category, error
 
 func (r *CategoriesRepo) Update(ctx context.Context, c *workspace.Category, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		// The stored row names the project, so a caller's struct cannot point the check at another one.
+		stored, err := r.q.WithTx(tx).GetCategory(ctx, c.ID)
+		if err != nil {
+			return fmt.Errorf("update category %s: %w", c.ID, notFoundIfNoRows(err))
+		}
+		if err := refuseCycleClash(ctx, r.q.WithTx(tx), stored.ProjectID, c); err != nil {
+			return err
+		}
 		n, err := r.q.WithTx(tx).UpdateCategory(ctx, sqlcgen.UpdateCategoryParams{
-			Name: c.Name, Color: string(c.Color), UpdatedAt: c.UpdatedAt.Unix(), ID: c.ID,
+			Name: c.Name, Color: string(c.Color), StartsOn: c.StartsOn, EndsOn: c.EndsOn, UpdatedAt: c.UpdatedAt.Unix(), ID: c.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update category %s: %w", c.ID, err)
@@ -125,6 +136,21 @@ func (r *CategoriesRepo) SetTicketCategory(ctx context.Context, ticketID, catego
 	})
 }
 
+// refuseCycleClash names the cycle of projectID that c's days overlap; a plain category clashes with nothing.
+func refuseCycleClash(ctx context.Context, q *sqlcgen.Queries, projectID string, c *workspace.Category) error {
+	if c.StartsOn == "" {
+		return nil
+	}
+	rows, err := q.CategoryCycleClash(ctx, sqlcgen.CategoryCycleClashParams{ProjectID: projectID, ID: c.ID, StartsOn: c.StartsOn, EndsOn: c.EndsOn})
+	if err != nil {
+		return fmt.Errorf("check cycle days of category %s: %w", c.ID, err)
+	}
+	if len(rows) > 0 {
+		return fmt.Errorf("%w: the cycle %q runs %s to %s; a project's cycles cannot overlap", apperrs.ErrConflict, rows[0].Name, rows[0].StartsOn, rows[0].EndsOn)
+	}
+	return nil
+}
+
 func toCategory(row sqlcgen.Category) *workspace.Category {
 	return &workspace.Category{
 		ID:        row.ID,
@@ -132,6 +158,8 @@ func toCategory(row sqlcgen.Category) *workspace.Category {
 		Name:      row.Name,
 		Position:  int(row.Position),
 		Color:     colors.Color(row.Color),
+		StartsOn:  row.StartsOn,
+		EndsOn:    row.EndsOn,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}

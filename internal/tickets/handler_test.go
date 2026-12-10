@@ -130,6 +130,15 @@ func TestTicketsHandler_List_RowsPageAndCountWhatARowShows(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
 	require.Len(t, page.Items, 1)
 	assert.Equal(t, "A", page.Items[0]["title"])
+
+	// A category, current included, reaches the store as the filter, never as no filter at all.
+	rec = serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&category_id="+CurrentCycle, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	assert.Zero(t, page.Total)
+	rec = serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&category_id=", "")
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	assert.Equal(t, 2, page.Total, "an empty category keeps the uncategorized ones")
 }
 
 func TestTicketsHandler_Get(t *testing.T) {

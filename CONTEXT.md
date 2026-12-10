@@ -1504,6 +1504,14 @@ list what is in it, each ticket with its pull requests, into a doc a person
 writes the notes from; nothing is published by it.
 _Avoid_: Version (that is a doc's or a ticket's saved copy), milestone, sprint
 
+**Cycle**:
+A category with a first and a last day, so its swimlane shows the days left
+and its progress, done tickets against all of them. A project's cycles never
+overlap; the current one holds today, read as the UTC day. Clearing both days
+makes it a plain category again. Nothing moves a ticket out of a cycle that
+ended.
+_Avoid_: Sprint, iteration (a cycle is the one word)
+
 **Body template**:
 The markdown sections a ticket type pre-fills into a new ticket's body, edited
 on the type in project settings. A new project's task, bug, and feature types

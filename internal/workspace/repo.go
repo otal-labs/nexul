@@ -76,6 +76,7 @@ type ProjectReader interface {
 }
 
 // CategoryRepo mutations carry events to write to the transactional outbox in the same transaction.
+// Create and Update refuse with ErrConflict a cycle overlapping another of its project's, inside the write.
 type CategoryRepo interface {
 	Create(ctx context.Context, c *Category, evts ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Category, error)

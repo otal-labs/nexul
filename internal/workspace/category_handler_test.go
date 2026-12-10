@@ -184,6 +184,22 @@ func TestHandler_CategoryDetailRoutes(t *testing.T) {
 		c := decodeCategory(t, rec)
 		assert.Equal(t, "Sprint 1", c.Name)
 	})
+	t.Run("an empty name refuses the whole save, days included", func(t *testing.T) {
+		h, _ := newTestHandler(t, true)
+		cats := h.svc.cats.(*fakeCategoryRepo).cats
+		cats["c-2"] = &Category{ID: "c-2", ProjectID: "p-1", Name: "Sprint 2"}
+		rec := do(t, h.Routes(), http.MethodPatch, "/api/categories/c-2", `{"name":"","starts_on":"2026-12-15","ends_on":"2026-12-28"}`, "u-1")
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Empty(t, cats["c-2"].StartsOn)
+
+		rec = do(t, h.Routes(), http.MethodPatch, "/api/categories/c-2", `{"name":"Sprint 2","starts_on":"2026-12-15","ends_on":"2026-12-28"}`, "u-1")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "2026-12-15", decodeCategory(t, rec).StartsOn)
+
+		rec = do(t, h.Routes(), http.MethodPatch, "/api/categories/c-2", `{"name":"Sprint 2"}`, "u-1")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "2026-12-28", decodeCategory(t, rec).EndsOn, "a save without days keeps them")
+	})
 }
 
 func TestHandler_TicketTypeDetailRoutes(t *testing.T) {

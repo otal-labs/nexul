@@ -271,7 +271,7 @@ func (f *fakeRepo) CountTicketUsage(context.Context, string) (TicketUsage, error
 	if f.usageErr != nil {
 		return TicketUsage{}, f.usageErr
 	}
-	return TicketUsage{ByStatus: map[string]int{}, ByCategory: map[string]int{}, ByType: map[string]int{}, ByLabel: map[string]int{}}, nil
+	return TicketUsage{ByStatus: map[string]int{}, ByCategory: map[string]int{}, DoneByCategory: map[string]int{}, ByType: map[string]int{}, ByLabel: map[string]int{}}, nil
 }
 
 func (f *fakeRepo) AddRepo(_ context.Context, projectID string, r RepoRef) error {
@@ -430,6 +430,7 @@ func (f *fakeCategoryRepo) Update(_ context.Context, c *Category, _ ...eventbus.
 		return apperrs.ErrNotFound
 	}
 	cur.Name = c.Name
+	cur.StartsOn, cur.EndsOn = c.StartsOn, c.EndsOn
 	cur.UpdatedAt = c.UpdatedAt
 	return nil
 }

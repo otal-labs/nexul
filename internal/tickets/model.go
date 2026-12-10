@@ -250,6 +250,9 @@ type TicketLink struct {
 	MaxChildren int `json:"-"`
 }
 
+// CurrentCycle is the category id that names each project's cycle running today (ADR 0275).
+const CurrentCycle = "current"
+
 // TicketFilter narrows a ticket list; empty fields narrow nothing, and the filters combine.
 type TicketFilter struct {
 	ProjectID string
@@ -263,7 +266,8 @@ type TicketFilter struct {
 	BlockedOnly bool
 	// DueFrom and DueTo keep tickets due within those YYYY-MM-DD days, inclusive; an empty end is open.
 	DueFrom, DueTo string
-	// CategoryID keeps one category's tickets, or when empty the uncategorized ones; nil keeps every category.
+	// CategoryID keeps one category's tickets, or when empty the uncategorized ones, or with CurrentCycle those of each
+	// project's cycle running today; nil keeps every category.
 	CategoryID *string
 	StatusID   string
 	// Developer keeps the tickets of the developer with this login, or when empty the unassigned ones; nil keeps all.

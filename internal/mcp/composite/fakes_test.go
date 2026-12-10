@@ -90,6 +90,7 @@ type world struct {
 	repos      map[string][]workspace.RepoRef
 	statuses   rows[*workspace.Status]
 	categories rows[*workspace.Category]
+	usage      workspace.TicketUsage
 	types      rows[*workspace.TicketType]
 	reviews    map[string][]*codereview.CodeReview
 	owner      bool
@@ -760,7 +761,7 @@ func (r projectRepo) CountServices(context.Context, string) (int, error) { retur
 func (r projectRepo) CountDocs(context.Context, string) (int, error) { return 0, nil }
 
 func (r projectRepo) CountTicketUsage(context.Context, string) (workspace.TicketUsage, error) {
-	return workspace.TicketUsage{}, nil
+	return r.w.usage, nil
 }
 
 func (r projectRepo) AddRepo(_ context.Context, projectID string, ref workspace.RepoRef) error {

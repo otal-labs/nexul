@@ -2,8 +2,10 @@ package composite
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -330,4 +332,30 @@ func TestProjectTools_DocFolders_PublishAndUnpublish(t *testing.T) {
 	got, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"update":[{"id":"f-guides","public":false}]}}`)
 	require.NoError(t, err)
 	assert.Contains(t, got.(projectUpdateResult).Project.DocFolders, docFolderResult{ID: "f-guides", Name: "Guides"}, "false unpublishes it")
+}
+
+// TestProjectUpdate_MakesACategoryACycleThatProjectGetReads sets a cycle around today through project_update, then
+// reads it back as the current one with its progress; a plain category carries neither.
+func TestProjectUpdate_MakesACategoryACycleThatProjectGetReads(t *testing.T) {
+	f := newFixture(t)
+	f.w.usage = workspace.TicketUsage{ByCategory: map[string]int{"c-1": 3}, DoneByCategory: map[string]int{"c-1": 1}}
+	day := func(offset int) string { return time.Now().UTC().AddDate(0, 0, offset).Format(time.DateOnly) }
+	args := fmt.Sprintf(`{"id":"p-1","categories":{"update":[{"id":"c-1","starts_on":%q,"ends_on":%q}],"create":[{"name":"Next","starts_on":%q,"ends_on":%q}]}}`,
+		day(-3), day(3), day(4), day(10))
+	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", args)
+	require.NoError(t, err)
+
+	got, err := call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
+	require.NoError(t, err)
+	cats := got.(projectDetail).Categories
+	require.Len(t, cats, 2)
+	one, three := 1, 3
+	assert.Equal(t, categoryResult{ID: "c-1", Name: "Sprint 1", Color: colors.Lime, StartsOn: day(-3), EndsOn: day(3), Current: true, Done: &one, Total: &three}, cats[0])
+	assert.False(t, cats[1].Current, "the next cycle has not started")
+
+	_, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","categories":{"update":[{"id":"c-1","starts_on":"","ends_on":""}]}}`)
+	require.NoError(t, err)
+	got, err = call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
+	require.NoError(t, err)
+	assert.Equal(t, categoryResult{ID: "c-1", Name: "Sprint 1", Color: colors.Lime}, got.(projectDetail).Categories[0], "cleared days leave a plain category")
 }

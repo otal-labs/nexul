@@ -282,10 +282,11 @@ func (r *ProjectsRepo) CountTicketUsage(ctx context.Context, projectID string) (
 		return workspace.TicketUsage{}, fmt.Errorf("count tickets by label for project %s: %w", projectID, err)
 	}
 	return workspace.TicketUsage{
-		ByStatus:   usageMap(byStatus, func(r sqlcgen.CountProjectTicketsByStatusRow) (string, int64) { return r.Name, r.N }),
-		ByCategory: usageMap(byCategory, func(r sqlcgen.CountProjectTicketsByCategoryRow) (string, int64) { return r.Name, r.N }),
-		ByType:     usageMap(byType, func(r sqlcgen.CountProjectTicketsByTypeRow) (string, int64) { return r.Name, r.N }),
-		ByLabel:    usageMap(byLabel, func(r sqlcgen.CountProjectTicketsByLabelRow) (string, int64) { return r.Name, r.N }),
+		ByStatus:       usageMap(byStatus, func(r sqlcgen.CountProjectTicketsByStatusRow) (string, int64) { return r.Name, r.N }),
+		ByCategory:     usageMap(byCategory, func(r sqlcgen.CountProjectTicketsByCategoryRow) (string, int64) { return r.Name, r.N }),
+		DoneByCategory: usageMap(byCategory, func(r sqlcgen.CountProjectTicketsByCategoryRow) (string, int64) { return r.Name, r.Done }),
+		ByType:         usageMap(byType, func(r sqlcgen.CountProjectTicketsByTypeRow) (string, int64) { return r.Name, r.N }),
+		ByLabel:        usageMap(byLabel, func(r sqlcgen.CountProjectTicketsByLabelRow) (string, int64) { return r.Name, r.N }),
 	}, nil
 }
 

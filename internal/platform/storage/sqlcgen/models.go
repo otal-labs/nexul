@@ -286,6 +286,8 @@ type Category struct {
 	CreatedAt int64
 	UpdatedAt int64
 	Color     string
+	StartsOn  string
+	EndsOn    string
 }
 
 type CodeReview struct {

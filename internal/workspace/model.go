@@ -113,8 +113,22 @@ type Category struct {
 	Name      string       `json:"name"`
 	Position  int          `json:"position"`
 	Color     colors.Color `json:"color"`
-	CreatedAt time.Time    `json:"created_at"`
-	UpdatedAt time.Time    `json:"updated_at"`
+	// StartsOn and EndsOn are YYYY-MM-DD days, both set on a cycle and both empty otherwise (ADR 0275).
+	StartsOn  string    `json:"starts_on"`
+	EndsOn    string    `json:"ends_on"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// CycleDays are a cycle's first and last YYYY-MM-DD days; both empty clears them back to a plain category.
+type CycleDays struct {
+	StartsOn string
+	EndsOn   string
+}
+
+// CurrentOn reports a cycle whose days hold day, a YYYY-MM-DD.
+func (c Category) CurrentOn(day string) bool {
+	return c.StartsOn != "" && c.StartsOn <= day && day <= c.EndsOn
 }
 
 // TicketType is referenced by id so renaming a type never rewrites ticket rows.
@@ -253,8 +267,10 @@ type DeleteImpact struct {
 type TicketUsage struct {
 	ByStatus   map[string]int `json:"tickets_by_status"`
 	ByCategory map[string]int `json:"tickets_by_category"`
-	ByType     map[string]int `json:"tickets_by_type"`
-	ByLabel    map[string]int `json:"tickets_by_label"`
+	// DoneByCategory counts the tickets at the done stage, a cycle's progress against ByCategory.
+	DoneByCategory map[string]int `json:"done_tickets_by_category"`
+	ByType         map[string]int `json:"tickets_by_type"`
+	ByLabel        map[string]int `json:"tickets_by_label"`
 }
 
 // RestrictedMember is a Restricted member holding access to a project, by id and the name People shows.

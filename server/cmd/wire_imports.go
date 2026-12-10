@@ -249,7 +249,7 @@ func (b importBoard) Categories(ctx context.Context, projectID string) ([]import
 }
 
 func (b importBoard) AddCategory(ctx context.Context, projectID, name string) (imports.Category, error) {
-	c, err := b.svc.CreateCategory(ctx, projectID, name, "")
+	c, err := b.svc.CreateCategory(ctx, projectID, name, "", nil)
 	if err != nil {
 		return imports.Category{}, err
 	}

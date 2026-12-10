@@ -30,7 +30,7 @@ func TestCreateCategory(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Backend"}
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Position: 0}
-		c, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", "")
+		c, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", "", nil)
 		require.NoError(t, err)
 		assert.Equal(t, "Sprint 1", c.Name)
 		assert.Equal(t, "p-1", c.ProjectID)
@@ -39,14 +39,14 @@ func TestCreateCategory(t *testing.T) {
 	t.Run("repo error propagates", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		catRepo(s).createErr = errors.New("db down")
-		_, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", "")
+		_, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", "", nil)
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "db down")
 	})
 	t.Run("color from suggested list is valid", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1"}
-		c, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", colors.Cyan)
+		c, err := s.CreateCategory(context.Background(), "p-1", "Sprint 1", colors.Cyan, nil)
 		require.NoError(t, err)
 		assert.Equal(t, colors.Cyan, c.Color)
 	})
@@ -80,7 +80,7 @@ func TestRenameCategory(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1"}
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		c, err := s.RenameCategory(context.Background(), "c-1", "Sprint 2", "")
+		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 2", "", nil)
 		require.NoError(t, err)
 		assert.Equal(t, "Sprint 2", c.Name)
 		assert.Equal(t, "c-1", c.ID)
@@ -88,11 +88,11 @@ func TestRenameCategory(t *testing.T) {
 	t.Run("sets and clears color", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", Name: "Sprint 1", Color: colors.Cyan}
-		c, err := s.RenameCategory(context.Background(), "c-1", "Sprint 2", colors.Emerald)
+		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 2", colors.Emerald, nil)
 		require.NoError(t, err)
 		assert.Equal(t, colors.Emerald, c.Color)
 
-		c, err = s.RenameCategory(context.Background(), "c-1", "Sprint 3", "")
+		c, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 3", "", nil)
 		require.NoError(t, err)
 		assert.Equal(t, colors.Color(""), c.Color)
 	})
@@ -328,17 +328,23 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 		call  func(s *Service) error
 		want  error
 	}{
-		{"create a category without a project", true, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "  ", "Sprint 1", ""); return err }, apperrs.ErrInvalid},
-		{"create a category without a name", true, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "p-1", "  ", ""); return err }, apperrs.ErrInvalid},
-		{"create a category as a non-owner", false, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "p-1", "Sprint 1", ""); return err }, apperrs.ErrForbidden},
-		{"create a category with a bogus color", true, seedCats, func(s *Service) error { _, err := s.CreateCategory(ctx, "p-1", "Sprint 1", bogusColor); return err }, apperrs.ErrInvalid},
+		{"create a category without a project", true, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "  ", "Sprint 1", "", nil); return err }, apperrs.ErrInvalid},
+		{"create a category without a name", true, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "p-1", "  ", "", nil); return err }, apperrs.ErrInvalid},
+		{"create a category as a non-owner", false, nil, func(s *Service) error { _, err := s.CreateCategory(ctx, "p-1", "Sprint 1", "", nil); return err }, apperrs.ErrForbidden},
+		{"create a category with a bogus color", true, seedCats, func(s *Service) error {
+			_, err := s.CreateCategory(ctx, "p-1", "Sprint 1", bogusColor, nil)
+			return err
+		}, apperrs.ErrInvalid},
 		{"get a category without an id", true, nil, func(s *Service) error { _, err := s.GetCategory(ctx, " "); return err }, apperrs.ErrInvalid},
 		{"get a missing category", true, nil, func(s *Service) error { _, err := s.GetCategory(ctx, "nope"); return err }, apperrs.ErrNotFound},
 		{"list categories without a project", true, nil, func(s *Service) error { _, err := s.ListCategoriesByProject(ctx, "  "); return err }, apperrs.ErrInvalid},
-		{"rename a category without a name", true, nil, func(s *Service) error { _, err := s.RenameCategory(ctx, "c-1", "  ", ""); return err }, apperrs.ErrInvalid},
-		{"rename a missing category", true, nil, func(s *Service) error { _, err := s.RenameCategory(ctx, "nope", "Sprint 2", ""); return err }, apperrs.ErrNotFound},
-		{"rename a category as a non-owner", false, seedCats, func(s *Service) error { _, err := s.RenameCategory(ctx, "c-1", "Sprint 2", ""); return err }, apperrs.ErrForbidden},
-		{"rename a category with a bogus color", true, nil, func(s *Service) error { _, err := s.RenameCategory(ctx, "c-1", "Sprint 2", bogusColor); return err }, apperrs.ErrInvalid},
+		{"rename a category without a name", true, nil, func(s *Service) error { _, err := s.UpdateCategory(ctx, "c-1", "  ", "", nil); return err }, apperrs.ErrInvalid},
+		{"rename a missing category", true, nil, func(s *Service) error { _, err := s.UpdateCategory(ctx, "nope", "Sprint 2", "", nil); return err }, apperrs.ErrNotFound},
+		{"rename a category as a non-owner", false, seedCats, func(s *Service) error { _, err := s.UpdateCategory(ctx, "c-1", "Sprint 2", "", nil); return err }, apperrs.ErrForbidden},
+		{"rename a category with a bogus color", true, nil, func(s *Service) error {
+			_, err := s.UpdateCategory(ctx, "c-1", "Sprint 2", bogusColor, nil)
+			return err
+		}, apperrs.ErrInvalid},
 		{"reorder categories without a project", true, nil, func(s *Service) error { return s.ReorderCategories(ctx, " ", []string{"c-1"}) }, apperrs.ErrInvalid},
 		{"reorder categories with duplicate ids", true, seedCats, func(s *Service) error { return s.ReorderCategories(ctx, "p-1", []string{"c-1", "c-1"}) }, apperrs.ErrInvalid},
 		{"reorder categories leaving one out", true, seedCats, func(s *Service) error { return s.ReorderCategories(ctx, "p-1", []string{"c-1"}) }, apperrs.ErrInvalid},
@@ -451,4 +457,49 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 			require.ErrorIs(t, tt.call(s), tt.want)
 		})
 	}
+}
+
+func TestUpdateCategory_CycleDays(t *testing.T) {
+	refusals := []struct {
+		name, title, starts, ends string
+		want                      error
+	}{
+		{"one day without the other", "Sprint 2", "2026-12-15", "", apperrs.ErrInvalid},
+		{"a day that is not a date", "Sprint 2", "2026-02-30", "2026-03-10", apperrs.ErrInvalid},
+		{"start after end", "Sprint 2", "2026-12-28", "2026-12-15", apperrs.ErrInvalid},
+		{"good days with an empty name", " ", "2026-12-15", "2026-12-28", apperrs.ErrInvalid},
+	}
+	for _, tc := range refusals {
+		t.Run(tc.name+" saves nothing", func(t *testing.T) {
+			s, _, _ := newOwnerRepo(t, true)
+			catRepo(s).cats["c-2"] = &Category{ID: "c-2", ProjectID: "p-1", Name: "Sprint 2"}
+			_, err := s.UpdateCategory(context.Background(), "c-2", tc.title, "", &CycleDays{StartsOn: tc.starts, EndsOn: tc.ends})
+			require.ErrorIs(t, err, tc.want)
+			assert.Empty(t, catRepo(s).cats["c-2"].StartsOn)
+		})
+	}
+	t.Run("refused without projects:write", func(t *testing.T) {
+		s, _, _ := newOwnerRepo(t, false)
+		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
+		_, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", &CycleDays{StartsOn: "2026-12-01", EndsOn: "2026-12-14"})
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+	})
+	t.Run("sets days with the name, keeps them on a save without days, then clears them", func(t *testing.T) {
+		s, _, _ := newOwnerRepo(t, true)
+		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
+		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 1b", "", &CycleDays{StartsOn: " 2026-12-01 ", EndsOn: "2026-12-14"})
+		require.NoError(t, err)
+		assert.Equal(t, "2026-12-01", catRepo(s).cats["c-1"].StartsOn)
+		assert.Equal(t, "Sprint 1b", catRepo(s).cats["c-1"].Name)
+		assert.True(t, c.CurrentOn("2026-12-14"))
+		assert.False(t, c.CurrentOn("2026-12-15"))
+
+		_, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", nil)
+		require.NoError(t, err)
+		assert.Equal(t, "2026-12-14", catRepo(s).cats["c-1"].EndsOn, "a save without days keeps them")
+
+		_, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", &CycleDays{})
+		require.NoError(t, err)
+		assert.False(t, catRepo(s).cats["c-1"].CurrentOn("2026-12-01"))
+	})
 }

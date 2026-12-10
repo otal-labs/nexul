@@ -26,6 +26,7 @@ import { resolveDragMove, ticketsInCell, type DragMoveAction, type DropTargetDat
 import { applyDragPreview, applyDropResult, resolveDragCell, sameDragCell, type DragCell } from "@/components/board/dragPreview";
 import { TicketCardOverlay } from "@/components/board/TicketCardOverlay";
 import { dropAnimationFor, landsInDone, startLanding } from "@/components/board/dropMotion";
+import type { Category } from "@/models/Category";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
@@ -48,6 +49,8 @@ export interface Swimlane {
   key: string;
   label: string;
   categoryId: string | null;
+  /** The lane's category, for its cycle days; absent on the uncategorized lane. */
+  category?: Category;
   tickets: Ticket[];
 }
 

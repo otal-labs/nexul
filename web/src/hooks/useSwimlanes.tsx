@@ -2,7 +2,7 @@ import { useMemo } from "react";
 
 import type { Swimlane } from "@/components/board/KanbanBoard";
 import type { BoardFilters } from "@/components/board/BoardFilterBar";
-import type { Category } from "@/models/Category";
+import { isCurrentCycle, type Category } from "@/models/Category";
 import type { Ticket } from "@/models/Ticket";
 
 // Every category gets a lane up front, even empty ones, or a new lane can't be dragged into before its first ticket.
@@ -11,9 +11,10 @@ const seedCategoryLanes = (categories: Category[], filters: BoardFilters): Map<s
   for (const category of categories) {
     if (filters.projectIds.length > 0 && !filters.projectIds.includes(category.project_id)) continue;
     if (filters.categoryId === "uncategorized") continue;
-    if (filters.categoryId && filters.categoryId !== category.id) continue;
+    if (filters.categoryId === "current" && !isCurrentCycle(category)) continue;
+    if (filters.categoryId && filters.categoryId !== "current" && filters.categoryId !== category.id) continue;
     if (byName.has(category.name)) continue;
-    byName.set(category.name, { key: category.name, label: category.name, categoryId: category.id, tickets: [] });
+    byName.set(category.name, { key: category.name, label: category.name, categoryId: category.id, category, tickets: [] });
   }
   return byName;
 };
@@ -27,7 +28,7 @@ const assignTicketToLane = (byName: Map<string, Swimlane>, ticket: Ticket, categ
     lane.tickets.push(ticket);
     return;
   }
-  byName.set(key, { key, label: name ?? "Uncategorized", categoryId: category?.id ?? null, tickets: [ticket] });
+  byName.set(key, { key, label: name ?? "Uncategorized", categoryId: category?.id ?? null, ...(category ? { category } : {}), tickets: [ticket] });
 };
 
 // Groups tickets by category name; same-named lanes merge across selected projects, uncategorized gets its own.

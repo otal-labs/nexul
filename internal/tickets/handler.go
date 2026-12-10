@@ -300,7 +300,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" || q.Get("similar_to") != "" {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" || q.Get("similar_to") != "" || q.Has("category_id") {
 		h.rows(w, r)
 		return
 	}
@@ -335,9 +335,9 @@ type ticketRowsPage struct {
 }
 
 // rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id, parent_id,
-// priority (comma separated, empty for none, highest first), ready=true (free to pick up, next first) or similar_to (a
-// title being typed, most alike first) keep, as rows, and how many they keep in all: the home's lists, which read a few
-// rows where the board reads the whole project.
+// priority (comma separated, empty for none, highest first), ready=true (free to pick up, next first), similar_to (a
+// title being typed, most alike first) or category_id (empty for uncategorized, current for the running cycle) keep, as
+// rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
@@ -346,6 +346,10 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 		Ready: q.Get("ready") == "true", SimilarTo: q.Get("similar_to")}
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
+	}
+	if q.Has("category_id") {
+		category := q.Get("category_id")
+		f.CategoryID = &category
 	}
 	if q.Has("priority") {
 		for _, p := range strings.Split(q.Get("priority"), ",") {

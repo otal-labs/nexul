@@ -12,7 +12,7 @@ import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { leavingRowClass } from "@/hooks/useRowGlide";
 import { EASE_OUT, lastInputWasKeyboard, ROW_GLIDE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { Category } from "@/models/Category";
+import { cycleRange, type Category } from "@/models/Category";
 import { countLabel } from "@/utils/CountUtility";
 
 interface CategoryRowProps {
@@ -95,6 +95,7 @@ export const CategoryRow = ({ category, index, lifted, count, first, last, onMov
                 {category.name}
               </span>
               {!hasColor(category.color) && <span className="shrink-0 text-xs text-muted-foreground">No color</span>}
+              {!!category.starts_on && <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{cycleRange(category)}</span>}
               {count !== undefined && <span className="ml-auto shrink-0 pl-2 font-mono text-xs text-muted-foreground tabular-nums">{countLabel(count, "ticket")}</span>}
             </span>
           </div>

@@ -11,15 +11,25 @@ interface CategoryEditFormProps {
   onDone: () => void;
 }
 
-// The rename endpoint is full-replacement, so every save carries the color from the form, changed or not.
+interface CategoryEditValues {
+  name: string;
+  color: string;
+  starts_on: string;
+  ends_on: string;
+}
+
+// The rename endpoint is full-replacement, so every save carries the color from the form, changed or not; the days go only when they changed.
 export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) => {
   const renameCategory = useRenameCategory();
-  const form = useForm<{ name: string; color: string }>({ defaultValues: { name: category.name, color: category.color } });
+  const form = useForm<CategoryEditValues>({
+    defaultValues: { name: category.name, color: category.color, starts_on: category.starts_on, ends_on: category.ends_on },
+  });
 
-  const save = form.handleSubmit(async ({ name, color }) => {
+  const save = form.handleSubmit(async ({ name, color, starts_on, ends_on }) => {
     const trimmed = name.trim();
-    if (trimmed && (trimmed !== category.name || color !== category.color)) {
-      await renameCategory.mutateAsync({ id: category.id, name: trimmed, color });
+    const daysChanged = starts_on !== category.starts_on || ends_on !== category.ends_on;
+    if (trimmed && (trimmed !== category.name || color !== category.color || daysChanged)) {
+      await renameCategory.mutateAsync({ id: category.id, name: trimmed, color, ...(daysChanged ? { starts_on, ends_on } : {}) });
     }
     onDone();
   });
@@ -40,6 +50,22 @@ export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) =>
           />
         )}
       />
+      {/* Both days make the category a cycle; clearing both turns it back into a plain category. */}
+      <fieldset className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <legend className="sr-only">Cycle dates</legend>
+        <span>Cycle</span>
+        <Controller
+          control={form.control}
+          name="starts_on"
+          render={({ field }) => <Input type="date" aria-label="Cycle start" className="h-8 w-auto text-xs" {...field} />}
+        />
+        <span aria-hidden>to</span>
+        <Controller
+          control={form.control}
+          name="ends_on"
+          render={({ field }) => <Input type="date" aria-label="Cycle end" className="h-8 w-auto text-xs" {...field} />}
+        />
+      </fieldset>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Controller
           control={form.control}
