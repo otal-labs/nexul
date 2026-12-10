@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
@@ -41,6 +42,8 @@ type Service struct {
 	runs     RunningPlays
 	views    ViewRepo
 	now      func() time.Time
+
+	feedbackMu sync.Mutex
 }
 
 // LiveSessions fences a body write against the ticket's open editing room and resets the room after it, so the
@@ -175,6 +178,8 @@ type CreateOptions struct {
 	Reporter *Reporter
 	// Import files the ticket for an import: its id and labels come from it, and its reporter names the source.
 	Import *ImportedTicket
+	// Labels are attached in the same write as the ticket, so ticket.created already carries them.
+	Labels []string
 }
 
 // ImportedTicket is what an import fixes about a ticket it files (ADR 0201).
@@ -248,6 +253,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		Tester:      tester.Login,
 		TesterID:    tester.ID,
 		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
+		Labels:      normalizeLabels(opt.Labels),
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}

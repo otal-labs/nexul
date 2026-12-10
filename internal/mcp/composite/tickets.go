@@ -460,6 +460,7 @@ type ticketCreateIn struct {
 	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the id or key of the ticket it was found in, such as REF-98."`
 	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows which ticket it was found in."`
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
+	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket, else filed in its project. Ignores other fields."`
 }
 
 type newTicketIn struct {
@@ -487,6 +488,13 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			"that fails, and returns their keys.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in ticketCreateIn) (any, error) {
+			if in.Feedback {
+				res, err := t.ReportDoc(ctx, tickets.DocReport{DocID: in.DocID, Text: in.Body, ViaMCP: true})
+				if err != nil {
+					return nil, err
+				}
+				return newNames(w).ticket(ctx, res.Ticket)
+			}
 			if err := meToLogin(ctx, t, &in.Developer, &in.Tester); err != nil {
 				return nil, err
 			}

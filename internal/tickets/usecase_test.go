@@ -131,6 +131,8 @@ func (f *fakeRepo) ListByDoc(_ context.Context, docID string) ([]*Ticket, error)
 	return out, nil
 }
 
+func (f *fakeRepo) OpenFeedbackTicket(context.Context, string) (string, error) { return "", nil }
+
 func (f *fakeRepo) ListByProject(_ context.Context, projectID string) ([]*Ticket, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

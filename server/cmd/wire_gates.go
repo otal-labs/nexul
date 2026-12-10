@@ -441,8 +441,16 @@ type ticketSourceDocs struct {
 }
 
 func (g ticketSourceDocs) RequireReadable(ctx context.Context, docID string) error {
-	_, err := g.svc.Get(ctx, docID)
+	_, err := g.ProjectOf(ctx, docID)
 	return err
+}
+
+func (g ticketSourceDocs) ProjectOf(ctx context.Context, docID string) (string, error) {
+	d, err := g.svc.Get(ctx, docID)
+	if err != nil {
+		return "", err
+	}
+	return d.ProjectID, nil
 }
 
 // membershipGate adapts tenancy's raw membership store to chat's membership seam (a DM's participants), ADR 0017.

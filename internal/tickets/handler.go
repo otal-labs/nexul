@@ -115,6 +115,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/tickets/labels/{label}/color", h.setLabelColor)
 	mux.HandleFunc("DELETE /api/tickets/labels/colors/{label}", h.deleteLabel)
 	mux.HandleFunc("POST /api/tickets/dev-status", h.devStatus)
+	mux.HandleFunc("POST /api/tickets/doc-feedback", h.reportDoc)
 	mux.HandleFunc("GET /api/tickets/blockers", h.unclearedBlockers)
 	mux.HandleFunc("GET /api/tickets/sub-progress", h.subProgress)
 	mux.HandleFunc("GET /api/tickets/due", h.due)
@@ -199,6 +200,31 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, t)
+}
+
+type docFeedbackRequest struct {
+	DocID string `json:"doc_id"`
+	Text  string `json:"text"`
+	Quote string `json:"quote"`
+}
+
+// reportDoc answers 201 when the report opened the doc's feedback ticket and 200 when it joined the open one.
+func (h *Handler) reportDoc(w http.ResponseWriter, r *http.Request) {
+	var req docFeedbackRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	res, err := h.svc.ReportDoc(r.Context(), DocReport{DocID: req.DocID, Text: req.Text, Quote: req.Quote})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if res.Joined {
+		httpx.WriteJSON(w, http.StatusOK, res)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, res)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
