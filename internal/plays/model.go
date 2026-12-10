@@ -111,7 +111,7 @@ type LastRun struct {
 const healthWindow = 7 * 24 * time.Hour
 
 // RunStats is how a play's runs the caller can see went over its last 7 and 30 days, read from their trails, never
-// stored (ADR 0244).
+// stored (ADR 0245).
 type RunStats struct {
 	Week  RunWindow `json:"week"`
 	Month RunWindow `json:"month"`

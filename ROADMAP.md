@@ -244,7 +244,7 @@ A play's row on the Agent page says how its runs went over the last 7 and 30
 days: runs, the share that succeeded (ended done and not run again on the same
 target within a day, scheduled and doc-change runs aside), redone, failed and
 stopped, and the median time, counting only runs the reader may open. Nexul
-shows no tokens or cost. ADR 0244.
+shows no tokens or cost. ADR 0245.
 
 ### What needs you
 
