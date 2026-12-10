@@ -248,7 +248,7 @@ exact head commit it was started on, without pushing or moving anything, and
 posts one advisory comment through Nexul's own GitHub connection. The comment
 is refused once the pull request moved on or that commit was already reviewed,
 so each commit gets one review. Its auto play, switched off, reviews a ticket
-that enters Review with a linked pull request. ADR 0222.
+that enters Review with a linked pull request. ADR 0224.
 
 ### Saved views on the board
 
@@ -427,7 +427,7 @@ have inbox items still unread after 15 minutes mailed to them in one batch,
 mentions only or everything, with titles and links and never the text. Every
 mail is marked auto-generated and carries a stable Message-ID; missed-item
 mails carry an unsubscribe link that works without signing in. Agents set it
-all over MCP. ADR 0222.
+all over MCP. ADR 0224.
 
 ### Change history
 

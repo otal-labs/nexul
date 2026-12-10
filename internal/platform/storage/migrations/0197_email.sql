@@ -1,4 +1,4 @@
--- Mail leaves only while the instance's switch is on (ADR 0222); the SMTP server itself stays the email connector's credential.
+-- Mail leaves only while the instance's switch is on (ADR 0224); the SMTP server itself stays the email connector's credential.
 CREATE TABLE IF NOT EXISTS email_settings (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
     enabled     INTEGER NOT NULL DEFAULT 0,

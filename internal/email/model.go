@@ -1,5 +1,5 @@
 // Package email sends the instance's mail through the SMTP server on its email connector, once an admin turns mail on
-// (ADR 0222): test mails, invitation links, booking invites and each person's missed-item mails.
+// (ADR 0224): test mails, invitation links, booking invites and each person's missed-item mails.
 package email
 
 import "time"
