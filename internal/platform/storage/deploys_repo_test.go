@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -336,4 +338,50 @@ func TestDeploysRepo_ListRecentByStackID_IsTheNewestPrefixOfListByStackID(t *tes
 	for i := range got {
 		assert.Equal(t, all[i].ID, got[i].ID)
 	}
+}
+
+// TestDeploysRepo_HealthyAt_IsTheStacksOwnDeployLiveThen: a deploy that went healthy later, another stack's and a failed
+// one never count, and the read walks the stack's own index, which a planner without statistics can pass over.
+func TestDeploysRepo_HealthyAt_IsTheStacksOwnDeployLiveThen(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := newTestStore(t)
+	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
+	for _, id := range []string{"s-web", "s-other"} {
+		require.NoError(t, s.Stacks.Create(ctx, &deploy.Stack{ID: id, Name: id, Slug: id, Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
+	}
+	for i, d := range []struct {
+		id, stack string
+		status    deploy.Status
+	}{
+		{"d-old", "s-web", deploy.StatusHealthy}, {"d-good", "s-web", deploy.StatusHealthy}, {"d-fail-1", "s-web", deploy.StatusFailed},
+		{"d-elsewhere", "s-other", deploy.StatusHealthy}, {"d-bad", "s-web", deploy.StatusFailed}, {"d-later", "s-web", deploy.StatusHealthy},
+	} {
+		row := newTestDeploy(d.id)
+		row.StackID, row.Status = d.stack, d.status
+		row.CreatedAt = now.Add(time.Duration(i) * time.Minute)
+		row.UpdatedAt = row.CreatedAt.Add(30 * time.Second)
+		require.NoError(t, s.Deploys.Create(ctx, row))
+	}
+
+	got, err := s.Deploys.HealthyAt(ctx, "s-web", now.Add(4*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, "d-good", got.ID)
+	_, err = s.Deploys.HealthyAt(ctx, "s-web", now)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nothing was live before the first deploy went healthy")
+
+	raw, err := os.ReadFile("queries/deploys.sql")
+	require.NoError(t, err)
+	query := strings.SplitN(strings.SplitN(string(raw), "-- name: HealthyDeployAt :one\n", 2)[1], ";", 2)[0]
+	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, "s-web", now.Unix())
+	require.NoError(t, err)
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+		plan = append(plan, detail)
+	}
+	require.NoError(t, rows.Err())
+	assert.Regexp(t, `USING INDEX idx_deploys_stack_`, strings.Join(plan, "\n"), "the stack's own index, never the status one")
 }

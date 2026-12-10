@@ -76,7 +76,7 @@ export const SUBJECT_MOMENTS: Record<AutoPlaySubject, AutoPlayMoment[]> = {
     "schedule",
   ],
   doc: ["doc.created", "doc.changed"],
-  stack: ["stack.service_crashed", "stack.service_recovered", "stack.error_rate_crossed"],
+  stack: ["stack.service_crashed", "stack.service_recovered", "stack.error_rate_crossed", "stack.deploy_failed"],
 };
 
 export const MOMENT_LABELS: Record<AutoPlayMoment, string> = {
@@ -93,6 +93,7 @@ export const MOMENT_LABELS: Record<AutoPlayMoment, string> = {
   "stack.service_crashed": "Service crashes",
   "stack.service_recovered": "Service recovers",
   "stack.error_rate_crossed": "Error rate goes over its limit",
+  "stack.deploy_failed": "Deploy fails",
   schedule: "On a schedule",
 };
 

@@ -113,6 +113,13 @@ export const useDocBuiltinPlays = (projectId: string) => {
   };
 };
 
+// The stack's seeded Investigate a crash play, when the caller may run it on this project.
+export const useInvestigatePlay = (projectId: string) => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: plays } = useFetchApplicablePlays(workspaceId, projectId, "stack", undefined);
+  return plays?.find((p) => p.builtin_key === "investigate-crash");
+};
+
 // A ticket's stage is its current column's kind; the rail, the bottom bar and the decisions check notice read this one query.
 export const useApplicableTicketPlays = (ticket: Ticket | undefined) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);

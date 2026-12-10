@@ -76,6 +76,8 @@ A failed deploy's page has **Retry**. It starts a new deploy of the same commit 
 - The failed deploy stays in **Deploys**, and the new one is a separate entry. **Retry** takes the `deploys:write` permission on the stack, the same as a deploy, and a stack runs one deploy at a time, so it is refused while another is pending or running.
 - Agents retry with `stack_deploy` and `retry` set to the failed deploy's id, and read each deploy's `ref` and `commit` with `deploy_list` and the deploy's `id`.
 
+A failed deploy's row in **Deploys** and its page also have **Diagnose**, which runs [Investigate a crash](/docs/guide/plays/#investigate-a-crash) on that deploy: the run is handed the deploy's log, its commit and the last healthy deploy's commit, and writes the cause on a ticket. It reads and reports only; it never retries or deploys. Agents do the same with `play_run` and `deploy_id`. A stack auto play can also wait for **Deploy fails**.
+
 ## Who can see and deploy a stack
 
 A stack follows its project: whoever is in the project gets what their roles allow on its stacks. To narrow or widen that for one stack, such as letting only one role deploy production, right-click the stack in its project's services, or open **⋯** on the stack page, and pick **Permissions…**. It shows only to someone who holds `stacks:write` on the stack.

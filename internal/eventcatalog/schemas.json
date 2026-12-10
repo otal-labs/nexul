@@ -271,6 +271,7 @@
               "stack.service_crashed",
               "stack.service_recovered",
               "stack.error_rate_crossed",
+              "stack.deploy_failed",
               "schedule"
             ]
           },
@@ -912,6 +913,7 @@
               "stack.service_crashed",
               "stack.service_recovered",
               "stack.error_rate_crossed",
+              "stack.deploy_failed",
               "schedule"
             ]
           },
@@ -8153,6 +8155,7 @@
           "stack.service_crashed",
           "stack.service_recovered",
           "stack.error_rate_crossed",
+          "stack.deploy_failed",
           "schedule",
           "automation"
         ]
@@ -8228,6 +8231,10 @@
       "outage_id": {
         "type": "string",
         "description": "For a stack moment, the outage it opened or closed; empty otherwise."
+      },
+      "deploy_id": {
+        "type": "string",
+        "description": "For stack.deploy_failed, the deploy that failed; empty otherwise."
       },
       "waiting_on": {
         "type": "array",
@@ -8324,6 +8331,7 @@
       "computer_id",
       "service",
       "outage_id",
+      "deploy_id",
       "sweep_id",
       "sweep_position",
       "start_by",
@@ -8398,6 +8406,7 @@
           "stack.service_crashed",
           "stack.service_recovered",
           "stack.error_rate_crossed",
+          "stack.deploy_failed",
           "schedule",
           "automation"
         ]
@@ -8473,6 +8482,10 @@
       "outage_id": {
         "type": "string",
         "description": "For a stack moment, the outage it opened or closed; empty otherwise."
+      },
+      "deploy_id": {
+        "type": "string",
+        "description": "For stack.deploy_failed, the deploy that failed; empty otherwise."
       },
       "waiting_on": {
         "type": "array",
@@ -8569,6 +8582,7 @@
       "computer_id",
       "service",
       "outage_id",
+      "deploy_id",
       "sweep_id",
       "sweep_position",
       "start_by",

@@ -355,7 +355,9 @@ password. A personal runner keeps its own log, read live by its owner and by
 anyone its share allows to read logs. A service that crashes outside a deploy
 opens an outage: everyone watching the stack is told, the stack can open a
 ticket, and stack plays such as "Investigate a crash" start on a computer
-someone picked. Each stack counts its requests per minute, from its proxy
+someone picked; a failed deploy starts them too, and its page has
+**Diagnose**, which hands the run the deploy's log and the commit of the last
+healthy deploy. Each stack counts its requests per minute, from its proxy
 gateway or Cloudflare's analytics, and a rule on its 5xx share does what a
 crash does when it trips. An app's own exceptions reach its stack through the
 stock Sentry SDK pointed at the stack's DSN: each new error group opens one

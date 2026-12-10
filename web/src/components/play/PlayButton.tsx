@@ -17,6 +17,8 @@ interface PlayButtonProps {
   projectId: string;
   targetType: PlayType;
   targetId: string;
+  // A stack run's deploy to diagnose.
+  deployId?: string | undefined;
   variant?: "outline" | "ghost" | "default";
   // Replaces the play's own label on the idle button, as the Interview page's Run and Re-run do.
   label?: string;
@@ -36,7 +38,7 @@ const disabledReason = (running: boolean, waiting: boolean, blocked: string | un
 };
 
 // Hidden unless the play's can_run says the viewer may run it; while it runs it opens the run, and the starter or a plays:write holder gets Stop beside it.
-export const PlayButton = ({ play, projectId, targetType, targetId, variant = "outline", label, outOfDate = false, className, mainClassName, compact = false }: PlayButtonProps) => {
+export const PlayButton = ({ play, projectId, targetType, targetId, deployId, variant = "outline", label, outOfDate = false, className, mainClassName, compact = false }: PlayButtonProps) => {
   const canWrite = useHasPermission("plays:write");
   const { data: me } = useFetchMe();
   const blocked = useRunBlockedReason(projectId, play.repository === "tests");
@@ -106,6 +108,7 @@ export const PlayButton = ({ play, projectId, targetType, targetId, variant = "o
         projectId={projectId}
         targetType={targetType}
         targetId={targetId}
+        deployId={deployId}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
       />

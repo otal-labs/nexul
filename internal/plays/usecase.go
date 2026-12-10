@@ -393,6 +393,8 @@ type Builtin struct {
 	Description   string
 	Instructions  string
 	ShowWhenStage *Stage
+	// Toolset is full when empty (ADR 0228).
+	Toolset mcptool.Toolset
 	// AutoPlays are seeded on the play switched off, so a workspace turns them on rather than composing them.
 	AutoPlays []AutoPlayInput
 }
@@ -430,7 +432,8 @@ func Builtins() []Builtin {
 		{Key: ReviewKey, Label: reviewLabel, Type: TypeTicket, ShowWhenStage: &review,
 			Description: reviewDescription, Instructions: reviewInstructions, AutoPlays: []AutoPlayInput{reviewAutoPlay()}},
 		{Key: InvestigateCrashKey, Label: investigateCrashLabel, Type: TypeStack,
-			Description: investigateCrashDescription, Instructions: investigateCrashInstructions, AutoPlays: []AutoPlayInput{investigateCrashAutoPlay()}},
+			Description: investigateCrashDescription, Instructions: investigateCrashInstructions, AutoPlays: investigateCrashAutoPlays(),
+			Toolset: mcptool.ToolsetTicketsDocs},
 		{Key: FixPRKey, Label: fixPRLabel, Type: TypeTicket, ShowWhenStage: &review,
 			Description: fixPRDescription, Instructions: fixPRInstructions, AutoPlays: fixPRAutoPlays()},
 	}
@@ -458,7 +461,11 @@ func (s *Service) SeedDefaults(ctx context.Context, workspaceID string) error {
 		p := &Play{
 			ID: ids.New(), WorkspaceID: workspaceID, Label: b.Label, Type: b.Type, Description: b.Description,
 			Instructions: instructions, Enabled: true, ShowWhenStage: b.ShowWhenStage, BuiltinKey: b.Key, Repository: RepositoryApp,
-			CreatedAt: now, UpdatedAt: now,
+			Toolset: mcptool.ToolsetFull, CreatedAt: now, UpdatedAt: now,
+		}
+		// Instance instructions an admin wrote may call tools the built-in toolset leaves out.
+		if instructions == b.Instructions {
+			p.Toolset = cmp.Or(b.Toolset, mcptool.ToolsetFull)
 		}
 		if err := p.Validate(); err != nil {
 			return err

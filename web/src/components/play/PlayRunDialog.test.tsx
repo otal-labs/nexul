@@ -84,12 +84,12 @@ const mockApi = (permissions: string[], memoriesOverride: unknown[] = memories) 
     return { data: [] };
   });
 
-const renderDialog = (open = true) => {
+const renderDialog = (open = true, deployId?: string) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   const ui = (isOpen: boolean) => (
     <QueryClientProvider client={client}>
-      <PlayRunDialog play={play} projectId="p-1" targetType="ticket" targetId="t-1" open={isOpen} onClose={onClose} />
+      <PlayRunDialog play={play} projectId="p-1" targetType="ticket" targetId="t-1" deployId={deployId} open={isOpen} onClose={onClose} />
     </QueryClientProvider>
   );
   const utils = render(ui(open));
@@ -140,6 +140,17 @@ describe("PlayRunDialog", () => {
     expect(screen.queryByRole("heading", { name: "Footer" })).not.toBeInTheDocument();
     expect(api.post).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ memory_ids: [] }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("hands the run the deploy it diagnoses", async () => {
+    const user = userEvent.setup();
+    mockApi(["plays:run", "tickets:write"]);
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "tr-2", play_id: "play-1", play_label: "Fix with AI", target_type: "ticket", target_id: "t-1", project_id: "p-1", state: "starting" } });
+    renderDialog(true, "d-1");
+
+    await user.click(await screen.findByRole("button", { name: "Run Fix with AI" }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ deploy_id: "d-1" }));
   });
 
   it("normalises a description ending in a period instead of doubling the full stop", async () => {

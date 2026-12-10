@@ -280,8 +280,10 @@ type RunnerConfig struct {
 	Facts FactReader
 	// PullRequests is optional; nil means no auto play wakes on a failed check or a review.
 	PullRequests PullRequestReader
-	Logger       *slog.Logger
-	Now          func() time.Time
+	// Stacks is optional; nil means a stack run is handed only its stack's name.
+	Stacks StackReader
+	Logger *slog.Logger
+	Now    func() time.Time
 	// SilenceTimeout defaults to HarnessSilenceTimeout; tests shorten it.
 	SilenceTimeout time.Duration
 }
@@ -312,6 +314,7 @@ type Runner struct {
 	queue     QueueRepo
 	facts     FactReader
 	pulls     PullRequestReader
+	stacks    StackReader
 	log       *slog.Logger
 	now       func() time.Time
 	silence   time.Duration
@@ -348,8 +351,8 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
-		pulls: cfg.PullRequests,
-		log:   cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1),
+		pulls: cfg.PullRequests, stacks: cfg.Stacks,
+		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1),
 		runs: map[string]*trailObserver{},
 	}
 }
@@ -370,6 +373,8 @@ type RunInput struct {
 	Model        string
 	ModelOptions []harness.OptionSetting
 	Via          Via
+	// DeployID names the deploy a stack run diagnoses; it must be the stack's own.
+	DeployID string
 }
 
 // Choices is what the run dialog pre-selects from the starter's latest trail of a play in a project.
@@ -390,6 +395,9 @@ type target struct {
 	testsLocation string
 	service       string
 	outageID      string
+	// deployID and stack are the deploy a stack run diagnoses and what Nexul read about its stack as the run started.
+	deployID string
+	stack    []string
 	// wake is what a pull request moment hands its run: the failing checks or the review's text.
 	wake string
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.

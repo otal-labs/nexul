@@ -43,7 +43,7 @@ func toAutoPlayResults(list []*AutoPlay) []autoPlayResult {
 }
 
 type autoPlayIn struct {
-	Moment            Moment               `json:"moment" jsonschema:"When it fires. Ticket plays: ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed (a linked pull request's check fails), ticket.changes_requested (a review asks for changes), or schedule (a cron sweep of matching tickets). Doc plays: doc.created, or doc.changed once edits settle. Stack plays: stack.service_crashed, stack.service_recovered once steady again, or stack.error_rate_crossed when 5xx answers pass its rule."`
+	Moment            Moment               `json:"moment" jsonschema:"When it fires. Ticket plays: ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed (a linked pull request's check fails), ticket.changes_requested (a review asks for changes), or schedule (a cron sweep of matching tickets). Doc plays: doc.created, or doc.changed once edits settle. Stack plays: stack.service_crashed, stack.service_recovered when steady, stack.error_rate_crossed (5xx answers pass its rule), or stack.deploy_failed."`
 	Schedule          *Schedule            `json:"schedule,omitempty" jsonschema:"With schedule only."`
 	MomentStage       Stage                `json:"moment_stage,omitempty" jsonschema:"Required with ticket.entered_stage, refused otherwise: backlog, progress, review, testing, or done."`
 	Conditions        *Conditions          `json:"conditions,omitempty" jsonschema:"What must also hold; omit to fire on every match of the moment."`

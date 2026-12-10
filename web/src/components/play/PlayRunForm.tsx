@@ -37,6 +37,7 @@ interface PlayRunFormProps {
   projectId: string;
   targetType: PlayType;
   targetId: string;
+  deployId?: string | undefined;
   // Undefined when the person cannot read the project's memories: the pickers are left out and none are chosen.
   memories: Memory[] | undefined;
   choices: LatestChoices;
@@ -56,6 +57,7 @@ export const PlayRunForm = ({
   projectId,
   targetType,
   targetId,
+  deployId,
   memories,
   choices,
   resolvedHarness,
@@ -112,6 +114,7 @@ export const PlayRunForm = ({
           provider: harness.provider,
           model: harness.model,
           model_options: harness.model_options,
+          ...(deployId && { deploy_id: deployId }),
         },
       },
       { onSuccess: onDone },

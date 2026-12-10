@@ -433,6 +433,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Logger:    logger,
 
 		PullRequests: playsPullRequests{store: store},
+		Stacks:       playsStackReader{deploy: svc.deploySvc},
 
 		Background: agentSvc,
 	})
@@ -447,7 +448,12 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 
 	// A moment an auto play waits for queues its run; a run ending frees a slot in someone's queue (ADR 0132).
 	for _, topic := range plays.MomentTopics {
-		mustSubscribe(ctx, bus, "plays.auto_match", topic, " for auto plays", svc.playsRunner.HandleAutoPlayMoment)
+		// A failed deploy queues one row per deploy, so a receipt per log batch of deploy.updated buys nothing.
+		var opts []inprocess.SubscribeOption
+		if topic == deploy.TopicDeployUpdated {
+			opts = append(opts, inprocess.WithoutDedupe())
+		}
+		mustSubscribe(ctx, bus, "plays.auto_match", topic, " for auto plays", svc.playsRunner.HandleAutoPlayMoment, opts...)
 	}
 	mustSubscribe(ctx, bus, "plays.queue", plays.TopicRunFinished, " for the run queue", svc.playsRunner.HandleSlotsFreed)
 	// A run stopping on a question lets go of its one-at-a-time lock and may close its sweep.

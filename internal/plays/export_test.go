@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ type QueueRig struct {
 	memories *fakeMemories
 	threads  *fakeThreads
 	pulls    *fakePulls
+	stacks   *fakeStacks
 }
 
 // NewQueueRig wires a runner whose plays, trails, and queue are the given stores; projectID is in workspaceID.
@@ -40,12 +42,13 @@ func NewQueueRig(playsRepo Repo, trails TrailRepo, queue QueueRepo, workspaceID,
 		memories: &fakeMemories{byProject: map[string][]Memory{}},
 		threads:  &fakeThreads{},
 		pulls:    &fakePulls{prs: map[string]PullRequest{}, tickets: map[string][]string{}},
+		stacks:   &fakeStacks{states: map[string]StackState{}},
 	}
 	q.Runner = NewRunner(RunnerConfig{
 		Plays: playsRepo, Trails: trails, Queue: queue, Facts: q.facts, Perm: q.perm, Targets: q.targets,
 		Projects: &fakeProjects{workspaces: map[string]string{projectID: workspaceID}},
 		Harness:  q.harness, Checkouts: q.harness, Memories: q.memories, Threads: q.threads, Turns: q.turns, Users: fakeUsers{}, Now: now,
-		PullRequests: q.pulls,
+		PullRequests: q.pulls, Stacks: q.stacks,
 	})
 	return q
 }
@@ -78,6 +81,13 @@ func (f *fakePulls) PullRequest(_ context.Context, repo string, number int) (Pul
 		return PullRequest{Open: true}, nil
 	}
 	return pr, nil
+}
+
+// SetStackState is what a run on stackID is handed about it, its deploy included.
+func (q *QueueRig) SetStackState(stackID string, st StackState) {
+	q.stacks.mu.Lock()
+	defer q.stacks.mu.Unlock()
+	q.stacks.states[stackID] = st
 }
 
 // SetMemories gives a project the memories with these ids, none always included.
@@ -387,3 +397,19 @@ func (t *idleTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 func (*idleTurns) Interrupt(context.Context, string) error { return nil }
 
 func (*idleTurns) Answer(context.Context, string, string, harness.QuestionAnswer) error { return nil }
+
+// FencedBody returns the text between a kind's markers and what follows its closing marker, paired by their nonce;
+// false when there is no such fence.
+func FencedBody(blocks, kind string) (inside, after string, ok bool) {
+	m := regexp.MustCompile(`----- BEGIN ` + kind + ` (\S+) -----\n`).FindStringSubmatchIndex(blocks)
+	if m == nil {
+		return "", "", false
+	}
+	end := "\n----- END " + kind + " " + blocks[m[2]:m[3]] + " -----"
+	rest := blocks[m[1]:]
+	i := strings.Index(rest, end)
+	if i < 0 {
+		return "", "", false
+	}
+	return rest[:i], rest[i+len(end):], true
+}

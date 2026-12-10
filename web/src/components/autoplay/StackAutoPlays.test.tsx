@@ -115,7 +115,7 @@ describe("a stack play's auto plays", () => {
 
     expect(screen.getByRole("combobox", { name: "Moment" })).toHaveTextContent("Service crashes");
     await user.click(screen.getByRole("combobox", { name: "Moment" }));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Service crashes", "Service recovers", "Error rate goes over its limit"]);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Service crashes", "Service recovers", "Error rate goes over its limit", "Deploy fails"]);
     await user.keyboard("{Escape}");
 
     const runOn = screen.getByRole("region", { name: "Runs as" });

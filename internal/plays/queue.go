@@ -49,7 +49,7 @@ type QueueItem struct {
 	AutomationID  string       `json:"automation_id" jsonschema:"The automation whose runPlay queued the run; empty for an auto play's."`
 	PersonID      string       `json:"person_id" jsonschema:"Whose computer the run lands on; empty when there was nobody to run it on."`
 	RunOn         RunOn        `json:"run_on" enum:"developer,tester,causer,computer"`
-	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule,automation"`
+	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule,automation"`
 	Priority      Level        `json:"priority" enum:"high,normal,low"`
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
 	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`
@@ -62,6 +62,7 @@ type QueueItem struct {
 	ComputerID    string       `json:"computer_id" deprecated:"true" jsonschema:"Always empty: an auto play runs as a person on their order now (ADR 0197)."`
 	Service       string       `json:"service" jsonschema:"For a stack moment, the service that went down or came back; empty otherwise."`
 	OutageID      string       `json:"outage_id" jsonschema:"For a stack moment, the outage it opened or closed; empty otherwise."`
+	DeployID      string       `json:"deploy_id" jsonschema:"For stack.deploy_failed, the deploy that failed; empty otherwise."`
 	WaitingOn     []PassedOver `json:"waiting_on,omitempty" jsonschema:"While queued, to its person alone: each of their computers and why it cannot take the run. Never in an event, since a computer is its owner's."`
 	SweepID       string       `json:"sweep_id" jsonschema:"The scheduled sweep that queued it; empty for a run a moment or an automation queued."`
 	SweepPosition int          `json:"sweep_position" jsonschema:"Its place in its sweep, which orders the sweep's runs within one priority."`

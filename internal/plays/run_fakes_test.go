@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -823,4 +824,23 @@ func (f *fakeTrailRepo) ListMemoryReads(_ context.Context, trailID string) ([]Fo
 
 func (agentTargets) OpenGuestRun(context.Context, string, pairing.Computer, harness.Client, *harness.Target, mcptool.Toolset) (func(context.Context), error) {
 	return func(context.Context) {}, nil
+}
+
+// fakeStacks hands each stack its state; with no deploy in it a named one is not found, and another is another stack's.
+type fakeStacks struct {
+	mu     sync.Mutex
+	states map[string]StackState
+}
+
+func (f *fakeStacks) StackState(_ context.Context, stackID, deployID, _ string) (StackState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.states[stackID]
+	if deployID != "" && st.Deploy == nil {
+		return StackState{}, fmt.Errorf("deploy %s: %w", deployID, apperrs.ErrNotFound)
+	}
+	if deployID != "" && st.Deploy.ID != deployID {
+		return StackState{}, fmt.Errorf("%w: deploy %s is not this stack's", apperrs.ErrInvalid, deployID)
+	}
+	return st, nil
 }
