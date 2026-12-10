@@ -46,11 +46,11 @@ type Memory struct {
 	Published PublishedCopy `json:"-"`
 	// Publish makes a save publish the copy it writes, in the same transaction.
 	Publish bool `json:"-"`
-	// PublishIfClean, set while review is on, publishes only when the stored row had no unpublished changes before
-	// the save, so a person's save never carries someone else's pending draft out unseen.
+	// PublishIfClean publishes only when the stored row had no unpublished changes before the save, so no save carries
+	// a waiting draft out unseen, a person's flag flip included.
 	PublishIfClean bool `json:"-"`
-	// KeepOthersDraft, set while review is on for a caller who reads no drafts, refuses the save inside the write when
-	// someone else's unpublished changes wait.
+	// KeepOthersDraft, set for a caller who reads no drafts, refuses the save inside the write when someone else's
+	// unpublished changes wait.
 	KeepOthersDraft bool `json:"-"`
 }
 

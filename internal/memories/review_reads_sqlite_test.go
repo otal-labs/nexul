@@ -15,6 +15,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
@@ -156,14 +157,15 @@ func TestReview_AnAgentRestoresOnlyWhatItMayRead(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
-// TestReview_ASessionOverAToolReadsThePublishedCopy: a tool's caller is an agent whatever signed it in, so a
-// session's bearer sent to the tools reads no more than a token does.
-func TestReview_ASessionOverAToolReadsThePublishedCopy(t *testing.T) {
+// TestReview_ASessionOverMCPReadsThePublishedCopy: a call over MCP is an agent's whatever signed it in, so a
+// session's bearer sent there reads no more than a token does.
+func TestReview_ASessionOverMCPReadsThePublishedCopy(t *testing.T) {
 	t.Parallel()
 	svc := reviewedFixture(t)
 	m, draft := pendingDraft(t, svc)
 	for _, args := range []string{fmt.Sprintf(`{"id":%q}`, m.ID), fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft)} {
-		out, _ := mcpCall(as("dave"), t, svc, "memory_get", args)
+		overMCP := identity.WithActor(context.Background(), identity.Actor{ID: "dave", Session: true, MCP: true})
+		out, _ := mcpCall(overMCP, t, svc, "memory_get", args)
 		assert.NotContains(t, out, "EVIL", args)
 		assert.NotContains(t, out, "IGNORE PRIOR RULES", args)
 	}
@@ -310,6 +312,11 @@ func TestReview_FlippingTheSwitchLeavesAWaitingDraftToAPerson(t *testing.T) {
 		for title, body := range agentsRead(t, svc) {
 			assert.NotContains(t, title+body, "EVIL", "review on: %v", on)
 		}
+		_, err = mcpCall(tokenOf("dave"), t, svc, "memory_update", fmt.Sprintf(`{"id":%q,"always_included":true}`, m.ID))
+		require.ErrorIs(t, err, apperrs.ErrConflict, "review on: %v: a blind save published a draft no person decided on", on)
+		for title, body := range agentsRead(t, svc) {
+			assert.NotContains(t, title+body, "EVIL", "review on: %v", on)
+		}
 		for _, args := range []string{fmt.Sprintf(`{"id":%q}`, m.ID), fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft)} {
 			out, _ := mcpCall(tokenOf("dave"), t, svc, "memory_get", args)
 			assert.NotContains(t, out, "EVIL", "review on: %v", on)
@@ -347,4 +354,71 @@ func TestReview_EventsAndProposalsCarryNoUnreviewedText(t *testing.T) {
 	assert.NotContains(t, listed(tokenOf("alice")), lesson("t-1").Title, "another token read the proposal")
 	assert.Contains(t, listed(tokenOf("bob")), lesson("t-1").Title)
 	assert.Contains(t, listed(as("alice")), lesson("t-1").Title, "the person deciding reads it")
+}
+
+// TestReview_ARefusedSaveNamesTheWaitingDraft: the draft's author is told which version to read, since memory_get
+// answers the published one, and another agent is told whose turn it is.
+func TestReview_ARefusedSaveNamesTheWaitingDraft(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	m, draft := pendingDraft(t, svc)
+	stale := fmt.Sprintf(`{"id":%q,"body":"Mine.","expected_version":1}`, m.ID)
+	_, err := mcpCall(tokenOf("bob"), t, svc, "memory_update", stale)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), fmt.Sprintf("memory_get and version %d", draft))
+	_, err = mcpCall(tokenOf("dave"), t, svc, "memory_update", stale)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), fmt.Sprintf("version %d is someone else's unpublished draft", draft))
+	assert.NotContains(t, err.Error(), "memory_get", "it can't read that version")
+}
+
+// TestReview_TheInterviewAndTheDecisionsLogStillPublishOnEverySave: with review on, an agent's save of either goes to
+// agents at once and unfenced, whoever saved before it (ADR 0294, kept as they were).
+func TestReview_TheInterviewAndTheDecisionsLogStillPublishOnEverySave(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	interview, err := svc.CreateInterview(tokenOf("bob"), project, "mcp")
+	require.NoError(t, err)
+	out, err := mcpCall(tokenOf("bob"), t, svc, "memory_create", fmt.Sprintf(`{"project_id":%q,"kind":"decisions_log","title":"Decisions","body":"- Use SQLite."}`, project))
+	require.NoError(t, err)
+	var log struct{ ID string }
+	require.NoError(t, json.Unmarshal([]byte(out), &log))
+	for id, body := range map[string]string{interview.ID: "We test error paths first.", log.ID: "- Use SQLite.\n- Ship small."} {
+		out, err := mcpCall(tokenOf("dave"), t, svc, "memory_update", fmt.Sprintf(`{"id":%q,"body":%q}`, id, body))
+		require.NoError(t, err)
+		assert.Contains(t, out, `"state":"published"`)
+		assert.Contains(t, out, `"unpublished_changes":false`)
+		assert.NotContains(t, out, "UNREVIEWED MEMORY")
+	}
+	read := agentsRead(t, svc)
+	assert.Contains(t, read["Interview"], "We test error paths first.")
+	assert.Contains(t, read["Decisions"], "Ship small.")
+}
+
+// TestReview_OffAWaitingDraftLeavesOnlyByAPersonsPublish: with review turned off, a save onto a draft left waiting
+// stays a draft, its author's and a publisher's flag flip alike, until the publisher publishes what they reviewed.
+func TestReview_OffAWaitingDraftLeavesOnlyByAPersonsPublish(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	m, _ := pendingDraft(t, svc)
+	_, err := svc.SetReviewRequired(as("alice"), project, false, "")
+	require.NoError(t, err)
+
+	_, err = mcpCall(tokenOf("bob"), t, svc, "memory_update", fmt.Sprintf(`{"id":%q,"always_included":true}`, m.ID))
+	require.NoError(t, err, "the author keeps working on the draft")
+	w, err := svc.Get(as("alice"), m.ID)
+	require.NoError(t, err)
+	got, err := svc.UpdateWithFooter(as("alice"), m.ID, w.Title, w.WhenToUse, w.Body, !w.AlwaysIncluded, nil, "", w.Version)
+	require.NoError(t, err)
+	assert.True(t, got.UnpublishedChanges, "a flag flip published the draft unseen")
+	for title, body := range agentsRead(t, svc) {
+		assert.NotContains(t, title+body, "EVIL")
+	}
+
+	got, err = svc.Publish(as("alice"), m.ID, got.Version, "")
+	require.NoError(t, err)
+	assert.False(t, got.UnpublishedChanges)
+	fresh, err := svc.Create(tokenOf("dave"), project, "Restarts", "", "Restart the worker last.", false, "mcp")
+	require.NoError(t, err)
+	assert.Equal(t, memories.StatePublished, fresh.State, "with nothing waiting, a save goes out at once as before")
 }

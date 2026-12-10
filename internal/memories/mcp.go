@@ -195,7 +195,6 @@ func memoryListTool(s *Service) mcptool.Tool {
 			"Read them with memory_get.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in memoryListIn) (any, error) {
-			ctx = asToolCall(ctx)
 			ms, total, err := s.PageForProject(ctx, in.ProjectID, in.Window())
 			if err != nil {
 				return nil, err
@@ -217,7 +216,6 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			"unpublished_changes: agents read an older one.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in memoryGetIn) (any, error) {
-			ctx = asToolCall(ctx)
 			m, err := s.Get(ctx, in.ID)
 			if err != nil {
 				return nil, err
@@ -254,7 +252,6 @@ func memoryCreateTool(s *Service) mcptool.Tool {
 			"kind interview also returns the Interview template's questions.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in memoryCreateIn) (any, error) {
-			ctx = asToolCall(ctx)
 			if in.FromTicket != "" {
 				return propose(ctx, s, in)
 			}
@@ -309,7 +306,6 @@ func memoryUpdateTool(s *Service) mcptool.Tool {
 			"the sources fields change what it is pointed at, and drafts write or delete draft answers, which never count as answers.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryUpdateIn) (any, error) {
-			ctx = asToolCall(ctx)
 			in, err := overlayEdits(ctx, s, in)
 			if err != nil {
 				return nil, err
@@ -371,7 +367,6 @@ func memoryDeleteTool(s *Service) mcptool.Tool {
 			"Returns the deleted id.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryDeleteIn) (any, error) {
-			ctx = asToolCall(ctx)
 			if err := s.Delete(ctx, in.ID); err != nil {
 				return nil, err
 			}
