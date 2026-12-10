@@ -421,8 +421,9 @@ FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = ?1 AND n.created_at > ?2 AND n.read = 0
   AND (CAST(?3 AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
-  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283).
-  AND n.kind <> 'secret_scan.found'
+  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283). An agent's ask expires in the
+  -- 15 minutes a notice waits before it is mailed (ADR 0302), so its mail could only arrive too late.
+  AND n.kind NOT IN ('secret_scan.found', 'chat.agent_asked')
   AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?4)))
   AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?5)))
        OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
