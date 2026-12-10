@@ -94,7 +94,7 @@ func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 	assert.Equal(t, "dl-1", dl.ID)
 }
 
-// watchedDeadLetters counts dead-letter writes; Delete waits for the second, the replayed event failing again.
+// watchedDeadLetters counts dead-letter writes.
 type watchedDeadLetters struct {
 	*storage.DeadLettersRepo
 	puts atomic.Int32
@@ -103,14 +103,6 @@ type watchedDeadLetters struct {
 func (w *watchedDeadLetters) Put(ctx context.Context, dl deadletter.DeadLetter) error {
 	defer w.puts.Add(1)
 	return w.DeadLettersRepo.Put(ctx, dl)
-}
-
-func (w *watchedDeadLetters) Delete(ctx context.Context, id string) error {
-	deadline := time.Now().Add(2 * time.Second)
-	for w.puts.Load() < 2 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	return w.DeadLettersRepo.Delete(ctx, id)
 }
 
 func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
@@ -130,7 +122,12 @@ func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
 		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
 	}()
 	require.NoError(t, st.Outbox.Record(ctx, "", eventbus.OutboxEvent{ID: "ev-1", Topic: "ticket.created", Payload: map[string]string{}}))
-	require.Eventually(t, func() bool { return dls.puts.Load() == 1 }, 2*time.Second, time.Millisecond)
+	// Replay refuses a row still being delivered, and the relay marks it only after the chain that dead-lettered it returns.
+	require.Eventually(t, func() bool {
+		rows, err := st.Outbox.Unpublished(ctx, 1)
+		return err == nil && len(rows) == 0
+	}, 2*time.Second, time.Millisecond)
+	require.Equal(t, int32(1), dls.puts.Load())
 
 	require.NoError(t, deadletter.Replay(ctx, dls, bus, "ev-1"))
 	require.Eventually(t, func() bool { return dls.puts.Load() == 2 }, 2*time.Second, time.Millisecond)
