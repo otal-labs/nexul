@@ -5,6 +5,9 @@
   // A doc's HTML page runs here, at its own address, so it answers to this file's policy and never the app's: it asks
   // the frame's host for its page once, then becomes it.
   addEventListener("message", function take(event) {
+    // Only ever on an opaque origin: were the sandbox missing (a proxy that drops this file's policy header, a dev
+    // server that sends none), becoming a page here would run it with the app's own storage.
+    if (self.origin !== "null") return;
     var data = event.data;
     if (event.source !== parent || !data || data.source !== "nexul-html-page-host" || typeof data.html !== "string") return;
     removeEventListener("message", take);

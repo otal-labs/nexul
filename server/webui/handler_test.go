@@ -85,7 +85,7 @@ func TestHandler_Page_AsksForCrashReportsWithCallStacks(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs/guide", nil))
 		assert.Equal(t, "include-js-call-stacks-in-crash-reports", rec.Header().Get("Document-Policy"), name)
-		assert.Equal(t, `crash-reporting="/api/browser-reports"`, rec.Header().Get("Reporting-Endpoints"), name)
+		assert.Equal(t, `crash-reporting="/api/browser-reports", policy="/api/browser-reports"`, rec.Header().Get("Reporting-Endpoints"), name)
 	}
 }
 
@@ -151,6 +151,7 @@ func TestHandler_Page_AllowsOnlyItsOwnScripts(t *testing.T) {
 		assert.Contains(t, policy, "default-src 'self'", name)
 		assert.Contains(t, policy, "object-src 'none'", name)
 		assert.Contains(t, policy, "frame-ancestors 'none'", name)
+		assert.Contains(t, policy, "report-to policy", name)
 	}
 }
 

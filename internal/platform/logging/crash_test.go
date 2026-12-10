@@ -3,6 +3,7 @@ package logging
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,7 @@ func TestCrashReportHandler_RejectsMalformedAndOversizedUploads(t *testing.T) {
 	for name, body := range map[string]string{
 		"malformed":  `[{"type":`,
 		"not a list": `{"type":"crash"}`,
-		"oversized":  `[` + strings.Repeat(`{"type":"crash"},`, maxCrashReports) + `{"type":"crash"}]`,
+		"oversized":  `[{"type":"crash","body":{"stack":"` + strings.Repeat("a", MaxBrowserBody) + `"}}]`,
 	} {
 		var out bytes.Buffer
 		rec := postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))), body)
@@ -65,4 +66,58 @@ func TestCrashReportHandler_LogsEachCrashWithItsStackAndSkipsOtherReports(t *tes
 	assert.Equal(t, map[string]any{
 		"reason": "unresponsive", "stack": "at findDiffStart (app.js:2:10)", "is_top_level": true, "page_visibility": "visible",
 	}, line["attrs"])
+}
+
+// An upload with more crashes than a page can have logs the first twenty and no more.
+func TestCrashReportHandler_LogsAtMostTwentyCrashesOfOneUpload(t *testing.T) {
+	var out bytes.Buffer
+	rec := postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))),
+		`[`+strings.Repeat(`{"type":"crash","body":{"reason":"oom"}},`, maxCrashReports+5)+`{"type":"crash"}]`)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, maxCrashReports, strings.Count(out.String(), "\n"))
+}
+
+// What the page's policy refused is logged one line per kind with its count: the directive, what was refused cut to
+// its origin, and the page's and the script's paths without their queries. The two refusals every instance makes are
+// left out, an upload writes at most five lines, and a flood of uploads writes a line every two seconds.
+func TestCrashReportHandler_LogsWhatThePagePolicyRefusedOncePerKind(t *testing.T) {
+	var out bytes.Buffer
+	h := CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil)))
+	report := func(directive, blocked, source string) string {
+		return `{"type":"csp-violation","url":"https://nexul.example.com/acme/docs/1?token=dep_secret","body":{"effectiveDirective":"` + directive +
+			`","blockedURL":"` + blocked + `","sourceFile":"` + source + `","disposition":"enforce"}}`
+	}
+	rec := postCrashReports(h, `[`+strings.Join([]string{
+		report("script-src-elem", "https://evil.example/x.js?steal=1", "https://nexul.example.com/assets/app.js"),
+		report("script-src-elem", "https://evil.example/y.js", "https://nexul.example.com/assets/app.js"),
+		report("font-src", "https://esm.sh/@excalidraw/font.woff2", "https://nexul.example.com/assets/DrawingCanvas-abc.js"),
+		report("script-src", "eval", "https://nexul.example.com/assets/LiveLightField-abc.js"),
+	}, ",")+`]`)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	require.Len(t, lines, 1, out.String())
+	var line struct {
+		Level, Msg, URL string
+		Attrs           map[string]any
+	}
+	require.NoError(t, json.Unmarshal([]byte(lines[0]), &line))
+	assert.Equal(t, "WARN", line.Level)
+	assert.Equal(t, "page policy refused a load (script-src-elem)", line.Msg)
+	assert.Equal(t, "/acme/docs/1", line.URL)
+	assert.Equal(t, map[string]any{"blocked": "https://evil.example", "source": "/assets/app.js", "disposition": "enforce", "count": float64(2)}, line.Attrs)
+
+	out.Reset()
+	var kinds []string
+	for i := range 8 {
+		kinds = append(kinds, report("img-src", fmt.Sprintf("https://host%d.example/", i), ""))
+	}
+	require.Equal(t, http.StatusNoContent, postCrashReports(h, `[`+strings.Join(kinds, ",")+`]`).Code)
+	assert.Equal(t, maxPolicyLines, strings.Count(out.String(), "\n"), "one upload writes at most five lines")
+
+	out.Reset()
+	for range 10 {
+		postCrashReports(h, `[`+report("img-src", "https://again.example/", "")+`]`)
+	}
+	assert.LessOrEqual(t, strings.Count(out.String(), "\n"), policyLinesBurst-1-maxPolicyLines+1, "and uploads together are bounded")
 }

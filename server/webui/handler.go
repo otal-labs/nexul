@@ -21,6 +21,9 @@ const framePage = "html-page-frame.html"
 // load from anywhere, as it always could.
 const framePolicy = "sandbox allow-scripts; frame-ancestors 'self'"
 
+// policyReports names the endpoint the page's policy reports its refusals to.
+const policyReports = "policy"
+
 // inlineScript is a script written into the index itself; one with attributes is a module or a data block.
 var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
 
@@ -51,6 +54,8 @@ func PagePolicy(index []byte) string {
 		// Setup posts the App's manifest to GitHub, or to a GitHub Enterprise address.
 		"form-action 'self' https:",
 		"frame-ancestors 'none'",
+		// A refused load is reported to the instance's own logs, beside the crash reports.
+		"report-to " + policyReports,
 	}, "; ")
 }
 
@@ -104,7 +109,7 @@ func Handler(assets fs.FS, transforms ...IndexTransform) http.Handler {
 		}
 		// A tab the browser kills as unresponsive reports its JavaScript call stack, the one trace a frozen page leaves.
 		w.Header().Set("Document-Policy", "include-js-call-stacks-in-crash-reports")
-		w.Header().Set("Reporting-Endpoints", `crash-reporting="/api/browser-reports"`)
+		w.Header().Set("Reporting-Endpoints", `crash-reporting="/api/browser-reports", `+policyReports+`="/api/browser-reports"`)
 		if len(transforms) > 0 && serveTransformed(r.Context(), w, assets, transforms) {
 			return
 		}

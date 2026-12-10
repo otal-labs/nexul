@@ -98,6 +98,12 @@ describe("HtmlPageFrame", () => {
     expect(frameFile).toContain('{ source: "nexul-html-page", type: "ready" }');
   });
 
+  it("lets the frame's file become a page only on an opaque origin, whatever headers it was served with", () => {
+    const listener = frameFile.slice(frameFile.indexOf("function take(event) {") + "function take(event) {".length);
+    const firstStatement = listener.split("\n").map((line) => line.trim()).find((line) => line !== "" && !line.startsWith("//"));
+    expect(firstStatement).toBe('if (self.origin !== "null") return;');
+  });
+
   it("folds a written page's source while editing until it is asked for", async () => {
     wrap(<RichTextEditor value={page} onChange={() => {}} />);
     await screen.findByTitle("HTML page");
