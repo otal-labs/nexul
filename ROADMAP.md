@@ -574,7 +574,7 @@ sign-in and each live token's kind, projects and last use, stale ones first
 (no sign-in or a token unused for 30, 60 or 90 days), with Disable and Remove
 on each row. No token value is shown and nothing is removed on its own. A
 scheduled review, a recorded sign-off, reminders, export and the other
-credential kinds come later. ADR 0273.
+credential kinds come later. ADR 0274.
 
 ### Plays that answer their pull request
 
