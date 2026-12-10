@@ -175,7 +175,9 @@ func TestMemoryGet(t *testing.T) {
 	mustCall(t, s, "memory_update", `{"id":"`+m.ID+`","title":"Renamed","body":"# v2"}`)
 
 	got := mustCall(t, s, "memory_get", `{"id":"`+m.ID+`"}`).(memoryResult)
-	assert.Equal(t, "# v2", got.Body)
+	assert.Equal(t, "# v2", got.Body, "with review off, the default, an agent's save is what the next run reads")
+	assert.False(t, got.UnpublishedChanges)
+	assert.Equal(t, 2, got.PublishedVersion)
 	assert.Equal(t, 2, got.Version)
 	assert.Zero(t, got.CurrentVersion)
 	require.Len(t, got.Versions, 2)

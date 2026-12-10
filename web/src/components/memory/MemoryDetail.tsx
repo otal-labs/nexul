@@ -16,6 +16,7 @@ import { PageHeader, stickyRailClass } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useActionState } from "@/hooks/useActionState";
 import { useEmbeddedCrumbs } from "@/hooks/useEmbeddedCrumbs";
+import { useDiscardMemoryDraft, usePublishMemory } from "@/hooks/MemoryHistoryHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { isInterviewMemory, type Memory } from "@/models/Memory";
@@ -34,6 +35,9 @@ export const MemoryDetail = ({ memory, onSave, onDelete, saving }: MemoryDetailP
   const { title, when_to_use: whenToUse, body } = fields;
   const [cloneOpen, setCloneOpen] = useState(false);
   const canWrite = useActionState({ permission: "memories:write", projectId: memory.project_id }).state === "live";
+  const canPublish = useActionState({ permission: "memories:publish", projectId: memory.project_id }).state === "live";
+  const publish = usePublishMemory(memory.id);
+  const discardDraft = useDiscardMemoryDraft(memory.id);
   const wsPath = useWorkspacePath();
   const folder = memoryFolderOptions.find((o) => o.id === (memory.footer ? "footer" : "main"))?.name ?? "";
   const crumbs = useEmbeddedCrumbs([{ label: "Memories", to: wsPath("/memories") }, { label: folder }]);
@@ -53,6 +57,16 @@ export const MemoryDetail = ({ memory, onSave, onDelete, saving }: MemoryDetailP
             {canWrite && (changed || saving) && (
               <Button size="sm" className="h-7" loading={saving} disabled={!changed} onClick={() => onSave({ ...fields, expected_version: base })}>
                 Save
+              </Button>
+            )}
+            {canPublish && memory.unpublished_changes && memory.published_version > 0 && !changed && (
+              <Button size="sm" variant="ghost" className="h-7" loading={discardDraft.isPending} onClick={() => discardDraft.mutate()}>
+                Discard
+              </Button>
+            )}
+            {canPublish && memory.unpublished_changes && !changed && (
+              <Button size="sm" variant="outline" className="h-7" loading={publish.isPending} onClick={() => publish.mutate(memory.version)}>
+                Publish
               </Button>
             )}
             <MemoryActionsMenu memory={memory} onClone={() => setCloneOpen(true)} onDelete={onDelete} />

@@ -123,6 +123,8 @@
   "memory.created",
   "memory.deleted",
   "memory.proposed",
+  "memory.published",
+  "memory.review_changed",
   "memory.updated",
   "memory_proposal.accepted",
   "memory_proposal.dismissed",

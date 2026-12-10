@@ -235,7 +235,7 @@ func toPlayMemories(ms []*memories.Memory, err error) ([]plays.Memory, error) {
 		return nil, err
 	}
 	out := make([]plays.Memory, 0, len(ms))
-	for _, m := range ms {
+	for _, m := range memories.PublishedOnly(ms) {
 		out = append(out, plays.Memory{ID: m.ID, Title: m.Title, AlwaysIncluded: m.AlwaysIncluded, Interview: m.Kind == memories.KindInterview, Footer: m.Footer})
 	}
 	return out, nil

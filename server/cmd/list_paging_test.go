@@ -101,8 +101,8 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 			SELECT printf('dep-%05d', i), 'web', 'm1', 'web:' || i, 'healthy', 'run', 1700000000 + i, 1700000000 + i, 'stack-1' FROM n`,
 		`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
 			SELECT printf('n-%05d', i), 'u-owner', 'workspace-default', 'ticket_assigned', 'ticket', printf('t-%05d', i), 'Ticket', 0, 1700000000 + i FROM n`,
-		`INSERT INTO memories (id, workspace_id, project_id, title, when_to_use, body, created_at, updated_at)
-			SELECT printf('mem-%05d', i), 'workspace-default', 'project-general', 'Note ' || i, 'when ' || i, 'body', 1700000000 + i, 1700000000 + i FROM n`,
+		`INSERT INTO memories (id, workspace_id, project_id, title, when_to_use, body, created_at, updated_at, published_version, published_title)
+			SELECT printf('mem-%05d', i), 'workspace-default', 'project-general', 'Note ' || i, 'when ' || i, 'body', 1700000000 + i, 1700000000 + i, 1, 'Note ' || i FROM n`,
 		`INSERT INTO meetings (id, workspace_id, organiser_id, title, starts_at, ends_at, created_at, updated_at)
 			SELECT printf('meet-%05d', i), 'workspace-default', 'u-owner', 'Sync ' || i, 1700000000 + i * 3600, 1700001800 + i * 3600, 1, 1 FROM n`,
 		fmt.Sprintf(`INSERT INTO scheduled_messages (id, conversation_id, author_id, body, starts_at, send_at, created_at, updated_at)

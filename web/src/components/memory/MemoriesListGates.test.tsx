@@ -30,6 +30,9 @@ const memory: Memory = {
   updated_by: "u-1",
   updated_at: "2026-09-16T12:00:00Z",
   last_read_at: null,
+  state: "published",
+  unpublished_changes: false,
+  published_version: 1,
 };
 
 const renderPane = (showLocked: boolean) => {

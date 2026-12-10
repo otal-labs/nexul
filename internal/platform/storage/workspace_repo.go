@@ -117,7 +117,7 @@ func seedProjectDefaults(ctx context.Context, q *sqlcgen.Queries, workspaceID, p
 	return nil
 }
 
-// seedMemory writes one of a new project's memories at version 1 with its history row; no author, since no user wrote it.
+// seedMemory writes one of a new project's memories at version 1, published, with its history row; no author, since no user wrote it.
 func seedMemory(ctx context.Context, q *sqlcgen.Queries, workspaceID, projectID string, m workspace.SeedMemory, at int64) error {
 	id := ids.New()
 	if err := q.CreateMemory(ctx, sqlcgen.CreateMemoryParams{
@@ -125,6 +125,10 @@ func seedMemory(ctx context.Context, q *sqlcgen.Queries, workspaceID, projectID 
 		Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body,
 		AlwaysIncluded: boolToInt(m.AlwaysIncluded), Footer: boolToInt(m.Footer), Version: 1, CreatedAt: at, UpdatedAt: at,
 	}); err != nil {
+		return err
+	}
+	// A project's starting memories are the instance's own text, so agents read them from the start (ADR 0294).
+	if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedAt: at, ID: id}); err != nil {
 		return err
 	}
 	return q.InsertMemoryVersion(ctx, sqlcgen.InsertMemoryVersionParams{

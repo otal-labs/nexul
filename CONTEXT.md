@@ -524,7 +524,13 @@ evidence (log lines, errors) it rests on. No agent turn names it until someone w
 saves an ordinary memory, never always included, and never with the evidence. Accepting needs the web app, signed in as
 yourself. One per ticket ever, five open per project, and it expires after 14 days. The Investigate a crash play
 proposes one (ADR 0238).
-_Avoid_: Draft memory, suggested memory, auto-memory, lesson (as a stored thing)
+_Avoid_: Draft memory (a draft is a saved memory not yet published), suggested memory, auto-memory, lesson (as a stored thing)
+
+**Published copy**:
+The copy of a memory agents read, kept beside the one people and agents save. Every save publishes at once unless the
+project's memory review is on (off by default); then a memory is a draft until a person holding `memories:publish`
+publishes it in the web app, and has unpublished changes while the saved text differs (ADR 0294).
+_Avoid_: Approved memory, live version
 
 **Decisions check**:
 A seeded ticket play, shown on done tickets, with one seeded auto play: a

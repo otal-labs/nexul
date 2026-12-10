@@ -1147,20 +1147,28 @@ type MemberRole struct {
 }
 
 type Memory struct {
-	ID             string
-	WorkspaceID    string
-	ProjectID      sql.NullString
-	Title          string
-	WhenToUse      string
-	Body           string
-	AlwaysIncluded int64
-	Version        int64
-	CreatedBy      string
-	CreatedAt      int64
-	UpdatedBy      string
-	UpdatedAt      int64
-	Kind           string
-	Footer         int64
+	ID                      string
+	WorkspaceID             string
+	ProjectID               sql.NullString
+	Title                   string
+	WhenToUse               string
+	Body                    string
+	AlwaysIncluded          int64
+	Version                 int64
+	CreatedBy               string
+	CreatedAt               int64
+	UpdatedBy               string
+	UpdatedAt               int64
+	Kind                    string
+	Footer                  int64
+	PublishedVersion        int64
+	PublishedTitle          string
+	PublishedWhenToUse      string
+	PublishedBody           string
+	PublishedAlwaysIncluded int64
+	PublishedFooter         int64
+	PublishedBy             string
+	PublishedAt             int64
 }
 
 type MemoryProposal struct {
@@ -1181,6 +1189,12 @@ type MemoryProposal struct {
 	ExpiresAt   int64
 	DecidedBy   string
 	DecidedAt   sql.NullInt64
+}
+
+type MemoryReviewProject struct {
+	ProjectID  string
+	TurnedOnBy string
+	TurnedOnAt int64
 }
 
 type MemoryVersion struct {

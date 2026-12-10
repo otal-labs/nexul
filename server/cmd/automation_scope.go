@@ -77,7 +77,7 @@ var scopeRules = map[string]scopeRule{
 	"auto_play.sweep_started": nestedWorkspaceScope("sweep"), "auto_play.sweep_finished": nestedWorkspaceScope("sweep"),
 	"auto_play.caps_updated": workspaceScope, "auto_play.cap_crossed": workspaceScope,
 	"auto_play.breaker_tripped": workspaceScope, "auto_play.breaker_reset": workspaceScope,
-	"memory.created": nestedWorkspaceScope("memory"), "memory.updated": nestedWorkspaceScope("memory"),
+	"memory.created": nestedWorkspaceScope("memory"), "memory.updated": nestedWorkspaceScope("memory"), "memory.published": nestedWorkspaceScope("memory"), "memory.review_changed": workspaceScope,
 	"chat.conversation.created": nestedWorkspaceScope("conversation"),
 	"chat.message.created":      conversationScope, "chat.message.updated": conversationScope,
 	"chat.message.deleted": conversationScope, "chat.message.reactions_changed": conversationScope,

@@ -123,6 +123,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 		UpdatedBy:      actor.ID,
 		UpdatedAt:      now,
 	}
+	m.Publish = s.publishes(ctx, projectID, "", via)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
 		return nil, fmt.Errorf("create memory: %w", err)
@@ -164,9 +165,14 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Memory, erro
 	if err != nil {
 		return nil, fmt.Errorf("list memories for workspace %s: %w", workspaceID, err)
 	}
-	return permissions.Filter(ms, func(m *Memory) string { return m.ProjectID }, func(projectID string) error {
+	ms, err = permissions.Filter(ms, func(m *Memory) string { return m.ProjectID }, func(projectID string) error {
 		return s.requireProject(ctx, projectID, permissions.MemoriesRead)
 	})
+	// Search and every token read this list: only a person in their own browser sees drafts and working titles.
+	if actor, _ := identity.ActorFromCtx(ctx); err != nil || actor.OnOwnDevice() {
+		return ms, err
+	}
+	return PublishedOnly(ms), nil
 }
 
 // ListForProject returns the project's memories; requires memories:read on the project.
@@ -213,11 +219,22 @@ func (s *Service) ListMemoryItems(ctx context.Context, projectID string) ([]Memo
 	if err != nil {
 		return nil, fmt.Errorf("list memory items for project %s: %w", projectID, err)
 	}
-	out := make([]MemoryItem, len(ms))
-	for i, m := range ms {
-		out[i] = MemoryItem{ID: m.ID, Title: m.Title, AlwaysIncluded: m.AlwaysIncluded, Kind: m.Kind}
+	out := make([]MemoryItem, 0, len(ms))
+	for _, m := range PublishedOnly(ms) {
+		out = append(out, MemoryItem{ID: m.ID, Title: m.Title, AlwaysIncluded: m.AlwaysIncluded, Kind: m.Kind})
 	}
 	return out, nil
+}
+
+// PublishedOnly is ms as agents read them: each published copy, drafts left out (ADR 0294).
+func PublishedOnly(ms []*Memory) []*Memory {
+	out := make([]*Memory, 0, len(ms))
+	for _, m := range ms {
+		if p, ok := m.AsPublished(); ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // ApplyEdits is the body memory_get shows with edits applied, ready for Update; it needs memories:write.
@@ -229,6 +246,10 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	current, err := s.getChecked(ctx, id, permissions.MemoriesWrite)
 	if err != nil {
 		return "", err
+	}
+	// memory_get shows the published copy, so find/replace pairs would land on a draft the caller never saw.
+	if current.UnpublishedChanges {
+		return "", fmt.Errorf("%w: this memory has unpublished changes the copy you read doesn't show; read the newest version and send the whole body with expected_version instead of edits", apperrs.ErrConflict)
 	}
 	md, err := richtext.ToMarkdown(current.Body)
 	if err != nil {
@@ -298,6 +319,8 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.RestoredFrom = restoredFrom
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
+	current.Publish = s.publishes(ctx, current.ProjectID, current.Kind, via)
+	current.PublishIfClean = current.Kind == "" && s.reviewOn(ctx, current.ProjectID)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: toRef(current), AuthorID: actor.ID, AuthorVia: via}}
 	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
@@ -357,6 +380,7 @@ func (s *Service) getVersion(ctx context.Context, id string, version int) (*Memo
 
 // Revert copies a historical version's content back onto the memory as a new version that names the version it came
 // from; it never deletes history. Requires memories:write on the memory's project. via is "mcp" for an MCP tool call.
+// Like any save, it reaches agents only when a person who may publish makes it in their own browser session (ADR 0294).
 func (s *Service) Revert(ctx context.Context, id string, version int, via string) (*Memory, error) {
 	_, target, err := s.getVersion(ctx, id, version)
 	if err != nil {
@@ -446,6 +470,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		UpdatedBy:      actor.ID,
 		UpdatedAt:      now,
 	}
+	clone.Publish = s.publishes(ctx, destinationProjectID, "", "")
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(clone), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, clone, "", evt); err != nil {
 		return nil, fmt.Errorf("clone memory %s: %w", id, err)
@@ -456,6 +481,118 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		}
 	}
 	return clone, nil
+}
+
+// Publish makes the working copy a person reviewed at expectedVersion the copy agents read (ADR 0294). Only a person
+// holding memories:publish, in their own browser session, publishes: MCP, any token, an agent's sign-in and view-as can't.
+func (s *Service) Publish(ctx context.Context, id string, expectedVersion int, via string) (*Memory, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+	}
+	if expectedVersion < 1 {
+		return nil, fmt.Errorf("%w: expected_version is required: the version you reviewed", apperrs.ErrInvalid)
+	}
+	actor, ok := identity.ActorFromCtx(ctx)
+	if !ok || actor.ID == "" {
+		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
+	}
+	if via == viaMCP || !actor.OnOwnDevice() {
+		return nil, fmt.Errorf("%w: publish a memory in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+	}
+	m, err := s.getChecked(ctx, id, permissions.MemoriesPublish)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	m.Version = expectedVersion
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPublished, Payload: PublishedEvent{Memory: toRef(m), AuthorID: actor.ID}}
+	published, err := s.repo.Publish(ctx, id, expectedVersion, actor.ID, now, evt)
+	if err != nil {
+		return nil, fmt.Errorf("publish memory %s: %w", id, err)
+	}
+	return published, nil
+}
+
+// ReviewRequired says whether the project's memory changes wait for a person to publish them; memories:read.
+func (s *Service) ReviewRequired(ctx context.Context, projectID string) (bool, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return false, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
+	}
+	if err := s.requireProject(ctx, projectID, permissions.MemoriesRead); err != nil {
+		return false, err
+	}
+	on, err := s.repo.ReviewRequired(ctx, projectID)
+	if err != nil {
+		return false, fmt.Errorf("memory review for project %s: %w", projectID, err)
+	}
+	return on, nil
+}
+
+// SetReviewRequired turns the project's memory review on or off (ADR 0294). Only a person holding memories:publish, in
+// their own browser session, flips it; turning it off publishes nothing by itself, so drafts waiting stay drafts.
+func (s *Service) SetReviewRequired(ctx context.Context, projectID string, on bool, via string) (bool, error) {
+	actor, ok := identity.ActorFromCtx(ctx)
+	if !ok || actor.ID == "" {
+		return false, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
+	}
+	if via == viaMCP || !actor.OnOwnDevice() {
+		return false, fmt.Errorf("%w: turn memory review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
+	}
+	projectID = strings.TrimSpace(projectID)
+	workspaceID, err := s.projectForWrite(ctx, projectID, permissions.MemoriesPublish)
+	if err != nil {
+		return false, err
+	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicReviewChanged, Payload: ReviewEvent{WorkspaceID: workspaceID, ProjectID: projectID, ReviewRequired: on, AuthorID: actor.ID}}
+	if err := s.repo.SetReviewRequired(ctx, projectID, on, actor.ID, s.now().UTC(), evt); err != nil {
+		return false, fmt.Errorf("set memory review for project %s: %w", projectID, err)
+	}
+	return on, nil
+}
+
+// Discard drops a memory's unpublished changes by saving its published copy again as the newest version; a memory
+// never published has nothing to go back to and is deleted instead. Same rule as Publish: memories:publish, own session.
+func (s *Service) Discard(ctx context.Context, id string, via string) (*Memory, error) {
+	actor, ok := identity.ActorFromCtx(ctx)
+	if !ok || actor.ID == "" {
+		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
+	}
+	if via == viaMCP || !actor.OnOwnDevice() {
+		return nil, fmt.Errorf("%w: discard a memory's draft in the web app, signed in as yourself", apperrs.ErrForbidden)
+	}
+	m, err := s.getChecked(ctx, strings.TrimSpace(id), permissions.MemoriesPublish)
+	if err != nil {
+		return nil, err
+	}
+	if m.PublishedVersion == 0 {
+		return nil, fmt.Errorf("%w: this memory was never published, so there is nothing to go back to; delete it instead", apperrs.ErrConflict)
+	}
+	p := m.Published
+	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, nil, via, 0, 0)
+}
+
+// publishes says whether a save goes to agents at once: always while the project's review is off (the default), and
+// for the interview memory and the decisions log; with review on, only when a person holding memories:publish saves it
+// in their own browser session. A review setting that can't be read counts as on, so nothing goes out unreviewed.
+func (s *Service) publishes(ctx context.Context, projectID, kind, via string) bool {
+	if kind != "" {
+		return true
+	}
+	if !s.reviewOn(ctx, projectID) {
+		return true
+	}
+	actor, _ := identity.ActorFromCtx(ctx)
+	if via == viaMCP || !actor.OnOwnDevice() {
+		return false
+	}
+	return s.requireProject(ctx, projectID, permissions.MemoriesPublish) == nil
+}
+
+// reviewOn reads the project's review switch; one that can't be read counts as on, so nothing goes out unreviewed.
+func (s *Service) reviewOn(ctx context.Context, projectID string) bool {
+	on, err := s.repo.ReviewRequired(ctx, projectID)
+	return err != nil || on
 }
 
 // projectForWrite checks action on projectID and returns its workspace, which a new memory denormalizes.

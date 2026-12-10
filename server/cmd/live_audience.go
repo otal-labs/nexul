@@ -184,6 +184,8 @@ var liveRules = map[string]liveRule{
 
 	memories.TopicCreated:           memoryFrame,
 	memories.TopicUpdated:           memoryFrame,
+	memories.TopicPublished:         memoryFrame,
+	memories.TopicReviewChanged:     memoryProjectFrame,
 	memories.TopicDeleted:           memoryProjectFrame,
 	memories.TopicAnswerSaved:       memoryProjectFrame,
 	memories.TopicAnswerCleared:     memoryProjectFrame,

@@ -1029,6 +1029,15 @@ attachments and shows the PNG to readers, the phone and agents; an editor
 reopens it with Edit drawing, and doc history restores an earlier drawing.
 Live co-editing of one drawing and phone pinch zoom come later. ADR 0288.
 
+### Published memories
+
+A memory keeps a published copy, the one agents read, beside the one people
+and agents save. A project can turn on review (off by default, so every save
+still goes out at once): then an agent's save, or one by someone without
+`memories:publish`, waits as a draft, the memory page says which version
+agents read, and an Owner publishes or discards it from the web app only. A
+revocation list, two-person approval and expiry come later. ADR 0294.
+
 ---
 
 ## Now — improving what's built

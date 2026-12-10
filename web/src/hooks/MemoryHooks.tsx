@@ -103,6 +103,7 @@ export const useSetMemoryFlag = (flag: "always_included" | "footer") => {
           when_to_use: memory.when_to_use,
           body: memory.body,
           always_included: memory.always_included,
+          expected_version: memory.version,
           [flag]: value,
         })
       ).data),
@@ -254,9 +255,14 @@ const refetchLists = (client: QueryClient, m: MemoryPlace) =>
 const refetchMemory = (client: QueryClient, m: MemoryPlace) =>
   Promise.all([refetchLists(client, m), refetch(client, [getMemoryKey, m.id]), refetch(client, [getHistoryKey, memoryHistoryUrl(m.id)])]);
 
+// A project's memory review switch (memories:read), refetched when an Owner flips it.
+export const getMemoryReviewKey = "getMemoryReview";
+
 export const memoryFollower: LiveFollower = {
   "memory.created": ({ memory }: { memory: MemoryPlace }, { client }) => refetchLists(client, memory),
   "memory.updated": ({ memory }: { memory: MemoryPlace }, { client }) => refetchMemory(client, memory),
+  "memory.published": ({ memory }: { memory: MemoryPlace }, { client }) => refetchMemory(client, memory),
+  "memory.review_changed": ({ project_id }: { project_id: string }, { client }) => refetch(client, [getMemoryReviewKey, project_id]),
   "memory.deleted": (memory: MemoryPlace, { client }) => refetchMemory(client, memory),
   ...followEach(["interview_answer.saved", "interview_answer.cleared"], ({ project_id }: { project_id: string }, { client }) =>
     refetch(client, [getInterviewAnswersKey, project_id]),

@@ -11,7 +11,7 @@ import (
 
 func TestCatalog_GridShape(t *testing.T) {
 	catalog := Catalog()
-	require.Len(t, catalog, 110)
+	require.Len(t, catalog, 111)
 	assert.Equal(t, Info{Value: "docs:read", Label: "Read docs", Domain: "docs", Action: "read", Area: AreaProject}, catalog[0])
 	assert.Equal(t, Info{Value: "docs:write", Label: "Create and update docs", Domain: "docs", Action: "write", Area: AreaProject}, catalog[1])
 	assert.Equal(t, Info{Value: "docs:delete", Label: "Delete docs", Domain: "docs", Action: "delete", Area: AreaProject}, catalog[2])
@@ -90,6 +90,7 @@ func TestCatalog_DomainDeclaredVerbs(t *testing.T) {
 		{MemoriesDelete, "Delete memories", "memories", "delete"},
 		{MemoriesClone, "Clone memories to another project", "memories", "clone"},
 		{MemoriesTemplate, "Edit the workspace Interview template", "memories", "template"},
+		{MemoriesPublish, "Publish memories to agents", "memories", "publish"},
 		{DocsThread, "See doc threads", "docs", "thread"},
 		{DocsClone, "Clone docs into another project", "docs", "clone"},
 		{DocsLock, "Lock and unlock docs", "docs", "lock"},

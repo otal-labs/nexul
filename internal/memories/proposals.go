@@ -255,6 +255,7 @@ func (s *Service) AcceptProposal(ctx context.Context, id string, edit ProposalTe
 		WhenToUse: capWhenToUse(whenToUse), Body: body, Version: 1,
 		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
 	}
+	m.Publish = s.publishes(ctx, p.ProjectID, "", via)
 	p.MemoryID = m.ID
 	evts := []eventbus.OutboxEvent{
 		{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}},

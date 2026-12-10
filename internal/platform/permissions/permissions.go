@@ -95,8 +95,10 @@ const (
 	MemoriesDelete    Action = "memories:delete"
 	MemoriesClone     Action = "memories:clone"
 	MemoriesTemplate  Action = "memories:template"
-	InstanceRead      Action = "instance:read"
-	InstanceWrite     Action = "instance:write"
+	// MemoriesPublish makes a memory's draft the copy agents read, which only an Owner holds until a role is given it.
+	MemoriesPublish Action = "memories:publish"
+	InstanceRead    Action = "instance:read"
+	InstanceWrite   Action = "instance:write"
 	// InstanceRestore replaces the instance database with a backup, so only an Owner holds it unless a role is given it.
 	InstanceRestore    Action = "instance:restore"
 	SignInsMove        Action = "sign_ins:move"
@@ -172,6 +174,7 @@ var verbLabel = map[Action]string{
 	// The grid names a row after its read label, and the Interview page follows this row.
 	MemoriesRead:     "Read memories and interview",
 	MemoriesClone:    "Clone memories to another project",
+	MemoriesPublish:  "Publish memories to agents",
 	MemoriesTemplate: "Edit the workspace Interview template",
 	RolesClone:       "Clone roles to another workspace",
 	DocsThread:       "See doc threads",
@@ -225,7 +228,7 @@ var domainTable = []domainInfo{
 	{"attachments", "attachments", []string{read, write, delete}, AreaProject},
 	{"plays", "plays", []string{read, write, delete, run}, AreaWorkspace},
 	{"autoplays", "auto plays", []string{read, write, delete}, AreaWorkspace},
-	{"memories", "memories", []string{read, write, delete, clone, template}, AreaProject},
+	{"memories", "memories", []string{read, write, delete, clone, template, publish}, AreaProject},
 	{"tickets", "tickets", []string{read, write, delete}, AreaProject},
 	{"deploys", "deploys", []string{read, write}, AreaProject},
 	{"stacks", "stacks", []string{read, write, delete, logs, publish}, AreaProject},

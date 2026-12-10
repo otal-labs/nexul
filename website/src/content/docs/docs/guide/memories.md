@@ -26,6 +26,26 @@ The line under an open memory's title holds its two settings, which save as soon
 
 A memory keeps its last 10 versions, and a save that changes nothing adds none. Pick a version under **Versions** to open the same **History** dialog a doc has: the text as it read next to the list of versions, each compared word by word with the one before it, with **Restore** naming the picked version's time. Restoring saves that version again as the newest, so nothing in the list is rewritten. It needs `memories:write`, and anyone who can read the memory can open the dialog.
 
+## Review memory changes
+
+By default, every save goes to agents at once, whoever makes it: an agent saves what it learned and the next run reads it. A project can require a person to look first. At the top of the project's **Memories** list, someone holding `memories:publish` sees **Review memory changes**, off until they turn it on. Only an Owner holds that permission until a role is given it, and the switch only flips in the web app, signed in as yourself.
+
+With review on, a memory has two copies: the one you save, and the published one agents read. The line under a memory's title says which copy agents read:
+
+- **Published**: agents read what you see.
+- **Unpublished changes · agents read version N**: someone saved since it was published; agents keep reading version N until it is published again.
+- **Draft · agents don't read it yet**: it was never published, so no agent turn names it and `memory_list` leaves it out.
+
+Your own save goes out at once when you hold `memories:publish` and save in the web app. Any other save waits as a draft: an agent's, anything over MCP or a token, and the save of someone who may write memories but not publish them. Accepting a [proposed memory](#proposed-memories) is a publish too: it waits as a draft unless the person accepting may publish. A memory with unpublished changes has an amber dot on its row, and the top of the list counts them.
+
+To publish, open the memory and press **Publish** at the top right. Open **Versions** first to see what changed: each version is compared word by word with the one before it. Publish sends the version you are looking at. If someone saved after you opened it, Publish is refused and the page shows the newer version, so nothing goes out that you didn't see. **Discard** puts the published copy back as the newest version. A draft that was never published has nothing to go back to, so delete it instead. Both need `memories:publish` and the web app, signed in as yourself: no token, agent sign-in or view-as can publish or discard.
+
+Turning review off publishes nothing by itself. Drafts that are waiting stay drafts, still counted at the top of the list, until you publish or discard each one; from then on every save goes out at once, as before.
+
+To take back a bad change, restore an older version from **Versions** and publish it. With review on, a restore an agent makes waits as a draft too.
+
+The interview memory and the decisions log are always published as they are saved.
+
 ## How agents find memories
 
 An agent turn never carries a memory's text. It names memories for the agent to read:
@@ -39,7 +59,7 @@ Because only names travel, a long memory never stops a turn.
 
 A run's trail lists the memories it found and read itself under **Read by itself**, apart from the ones it was told to read; one deleted since keeps its name there, without a link. Each memory says when a run last read it, on its row and on its page, or on its page that no run has yet. That is how you tell a **When to use** line that works from one no run ever opens.
 
-Every computer's [setup](/docs/guide/computer-setup/) installs the nexul-memory skill (and nexul-triage, which [files bugs in Nexul itself](/docs/guide/triage/)), which tells agents how to look memories up and when to write or update one. Agents may write memories too; every save keeps its author.
+Every computer's [setup](/docs/guide/computer-setup/) installs the nexul-memory skill (and nexul-triage, which [files bugs in Nexul itself](/docs/guide/triage/)), which tells agents how to look memories up and when to write or update one. Agents may write memories too; every save keeps its author, and with [review](#review-memory-changes) on, an agent's save waits as a draft until someone publishes it. `memory_get` gives agents the published copy, with `unpublished_changes` set when a draft waits; the draft is the newest of its versions.
 
 ## Default memories
 
@@ -67,7 +87,7 @@ Everyone who can write memories in the project gets an inbox item, and the top o
 - the **evidence**, the log lines or errors it rests on, quoted as they were. Evidence stays on the proposal and is never copied into the memory, so text from a log can't become guidance by itself;
 - the **Title**, **When to use** and **Lesson** the memory would get, which you can edit first.
 
-**Accept** saves it as an ordinary memory in **Main**, never always included; switch that on afterwards if every turn should read it. **Dismiss** drops it. Either needs `memories:write`, and accepting needs the web app, signed in as yourself: an agent can propose, but no token, agent sign-in or view-as can accept.
+**Accept** saves it as an ordinary memory in **Main**, never always included (with review on, a draft unless you hold `memories:publish`); switch that on afterwards if every turn should read it. **Dismiss** drops it. Either needs `memories:write`, and accepting needs the web app, signed in as yourself: an agent can propose, but no token, agent sign-in or view-as can accept.
 
 The title, **When to use** and lesson can't hold invisible characters (zero-width characters, text-direction controls and the like), which a browser draws as nothing but an agent reads, and a title is at most 120 characters. In the evidence such characters show as `\u{…}`. The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket, so read both before you accept.
 
@@ -109,4 +129,4 @@ A copied template shows whether it matches or differs from the instance's, with 
 
 ## Permissions
 
-`memories:read`, `memories:write`, `memories:delete`, and `memories:clone`, each checked on the memory's project. Cloning also needs `memories:write` on the project it lands in. Proposing, seeing, accepting and dismissing a proposed memory need `memories:write`. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create`, `memory_update`, and `memory_delete`.
+`memories:read`, `memories:write`, `memories:delete`, `memories:clone`, and `memories:publish`, each checked on the memory's project. Only an Owner holds `memories:publish` (publish, discard, and the review switch) until a role is given it. Cloning also needs `memories:write` on the project it lands in. Proposing, seeing, accepting and dismissing a proposed memory need `memories:write`. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create`, `memory_update`, and `memory_delete`.

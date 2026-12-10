@@ -300,7 +300,7 @@ func growMeetings(t *testing.T, f permFixture, suffix string, now time.Time) {
 func growMemoryRead(t *testing.T, f permFixture, suffix string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
-	m := &memories.Memory{ID: "mem-" + suffix, WorkspaceID: wsDefault, ProjectID: pGeneral, Title: "Deploys " + suffix, Body: "Body", Version: 1, CreatedAt: now, UpdatedAt: now}
+	m := &memories.Memory{ID: "mem-" + suffix, WorkspaceID: wsDefault, ProjectID: pGeneral, Title: "Deploys " + suffix, Body: "Body", Version: 1, CreatedAt: now, UpdatedAt: now, Publish: true}
 	require.NoError(t, f.store.Memories.Create(ctx, m, ""))
 	trail := &plays.Trail{ID: "tr-read-" + suffix, WorkspaceID: wsDefault, PlayID: "play-read", PlayLabel: "Fix", TargetType: plays.TargetTicket,
 		TargetID: f.ticket.ID, ProjectID: pGeneral, StarterID: uOwner, Via: plays.ViaWeb, State: plays.TrailDone, StartedAt: now}

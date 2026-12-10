@@ -52,7 +52,52 @@ func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, a
 	if err != nil {
 		return fmt.Errorf("insert memory %s: %w", m.ID, classifyWriteErr(err))
 	}
-	return insertMemoryVersion(ctx, q, m, authorVia)
+	if err := insertMemoryVersion(ctx, q, m, authorVia); err != nil {
+		return err
+	}
+	return publishOnSave(ctx, q, m)
+}
+
+// publishOnSave publishes the copy a save just wrote when the use-case asked it to (ADR 0294).
+func publishOnSave(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory) error {
+	if !m.Publish {
+		var at time.Time
+		if m.PublishedAt != nil {
+			at = *m.PublishedAt
+		}
+		m.SetPublished(m.PublishedVersion, m.PublishedBy, at, m.Published)
+		return nil
+	}
+	if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedBy: m.UpdatedBy, PublishedAt: m.UpdatedAt.Unix(), ID: m.ID}); err != nil {
+		return fmt.Errorf("publish memory %s: %w", m.ID, err)
+	}
+	m.MarkPublished(m.UpdatedBy, m.UpdatedAt)
+	return nil
+}
+
+// Publish makes a memory's working copy the one agents read; it refuses with ErrConflict, inside the write, once the
+// memory has moved past expectedVersion, so what a person reviewed is what goes out (ADR 0269).
+func (r *MemoriesRepo) Publish(ctx context.Context, id string, expectedVersion int, by string, at time.Time, evts ...eventbus.OutboxEvent) (*memories.Memory, error) {
+	var out *memories.Memory
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		cur, err := q.GetMemory(ctx, id)
+		if err != nil {
+			return fmt.Errorf("publish memory %s: %w", id, notFoundIfNoRows(err))
+		}
+		if int(cur.Memory.Version) != expectedVersion {
+			return fmt.Errorf("%w: version %d was saved after the version %d you reviewed; review it again before publishing", apperrs.ErrConflict, cur.Memory.Version, expectedVersion)
+		}
+		if _, err := q.PublishMemory(ctx, sqlcgen.PublishMemoryParams{PublishedBy: by, PublishedAt: at.Unix(), ID: id}); err != nil {
+			return fmt.Errorf("publish memory %s: %w", id, err)
+		}
+		if out, err = withLastRead(cur.Memory, cur.LastReadAt); err != nil {
+			return err
+		}
+		out.MarkPublished(by, at)
+		return enqueueMemoriesOutbox(ctx, tx, evts)
+	})
+	return out, err
 }
 
 func (r *MemoriesRepo) GetByID(ctx context.Context, id string) (*memories.Memory, error) {
@@ -145,6 +190,10 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 			return fmt.Errorf("%w: version %d was saved at %s, after the version %d you read; read it again and reapply your change",
 				apperrs.ErrConflict, cur.Memory.Version, time.Unix(cur.Memory.UpdatedAt, 0).UTC().Format(time.RFC3339), expectedVersion)
 		}
+		// Read here, in the write: a reviewed save that would carry a pending draft out stays a draft (ADR 0294).
+		if m.PublishIfClean && toMemory(cur.Memory).UnpublishedChanges {
+			m.Publish = false
+		}
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{
 			Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body,
@@ -160,6 +209,9 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 			return fmt.Errorf("update memory %s: %w", m.ID, apperrs.ErrNotFound)
 		}
 		if err := writeSaveMemoryVersion(ctx, q, m, authorVia); err != nil {
+			return err
+		}
+		if err := publishOnSave(ctx, q, m); err != nil {
 			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
@@ -270,7 +322,7 @@ func toMemoryVersion(row sqlcgen.GetMemoryVersionRow) *memories.MemoryVersion {
 }
 
 func toMemory(row sqlcgen.Memory) *memories.Memory {
-	return &memories.Memory{
+	m := &memories.Memory{
 		ID:             row.ID,
 		WorkspaceID:    row.WorkspaceID,
 		ProjectID:      row.ProjectID.String,
@@ -286,6 +338,10 @@ func toMemory(row sqlcgen.Memory) *memories.Memory {
 		UpdatedBy:      row.UpdatedBy,
 		UpdatedAt:      time.Unix(row.UpdatedAt, 0).UTC(),
 	}
+	m.SetPublished(int(row.PublishedVersion), row.PublishedBy, time.Unix(row.PublishedAt, 0).UTC(), memories.PublishedCopy{
+		Title: row.PublishedTitle, WhenToUse: row.PublishedWhenToUse, Body: row.PublishedBody, AlwaysIncluded: row.PublishedAlwaysIncluded != 0, Footer: row.PublishedFooter != 0,
+	})
+	return m
 }
 
 // withLastRead is a memory row with its last read, the MAX a list reads beside it (NULL when no run has read it).
@@ -321,4 +377,28 @@ func enqueueMemoriesOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.Outb
 		}
 	}
 	return nil
+}
+
+// ReviewRequired says whether the project's memory changes wait for a person to publish them (ADR 0294).
+func (r *MemoriesRepo) ReviewRequired(ctx context.Context, projectID string) (bool, error) {
+	on, err := r.q.MemoryReviewRequired(ctx, projectID)
+	if err != nil {
+		return false, fmt.Errorf("memory review for project %s: %w", projectID, err)
+	}
+	return on, nil
+}
+
+// SetReviewRequired turns the project's memory review on or off; drafts already waiting stay drafts either way.
+func (r *MemoriesRepo) SetReviewRequired(ctx context.Context, projectID string, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		err := q.TurnOffMemoryReview(ctx, projectID)
+		if on {
+			err = q.TurnOnMemoryReview(ctx, sqlcgen.TurnOnMemoryReviewParams{ProjectID: projectID, TurnedOnBy: by, TurnedOnAt: at.Unix()})
+		}
+		if err != nil {
+			return fmt.Errorf("set memory review for project %s: %w", projectID, classifyWriteErr(err))
+		}
+		return enqueueMemoriesOutbox(ctx, tx, evts)
+	})
 }

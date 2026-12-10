@@ -8312,6 +8312,90 @@
       "at"
     ]
   },
+  "memory.published": {
+    "type": "object",
+    "properties": {
+      "memory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "when_to_use": {
+            "type": "string"
+          },
+          "always_included": {
+            "type": "boolean"
+          },
+          "footer": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "title",
+          "when_to_use",
+          "always_included",
+          "footer",
+          "version",
+          "updated_at"
+        ]
+      },
+      "author_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "memory",
+      "author_id"
+    ]
+  },
+  "memory.review_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "review_required": {
+        "type": "boolean"
+      },
+      "author_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "review_required",
+      "author_id"
+    ]
+  },
   "memory.updated": {
     "type": "object",
     "properties": {
