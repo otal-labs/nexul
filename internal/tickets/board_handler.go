@@ -164,7 +164,6 @@ func (h *BoardHandler) render(w http.ResponseWriter, r *http.Request, name strin
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := boardTemplates.ExecuteTemplate(w, name, data); err != nil {
 		h.log.ErrorContext(r.Context(), "render feedback board", "error", err)

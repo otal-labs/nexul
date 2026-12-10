@@ -10,7 +10,8 @@ import (
 
 const (
 	publicTimeout = 10 * time.Second
-	publicBody    = 16 << 10
+	// PublicBody caps a visitor's request body.
+	PublicBody = 16 << 10
 )
 
 // bookingPageResponse is a booking page with the public address it is served at.
@@ -108,7 +109,7 @@ func (h *Handler) updateBookingPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func publicRequest(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc) {
-	r.Body = http.MaxBytesReader(w, r.Body, publicBody)
+	r.Body = http.MaxBytesReader(w, r.Body, PublicBody)
 	return context.WithTimeout(r.Context(), publicTimeout)
 }
 

@@ -71,7 +71,6 @@ func (h *StatusPageHandler) Routes() http.Handler {
 }
 
 func (h *StatusPageHandler) page(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	st, err := h.svc.PublicStatus(r.Context(), r.PathValue("site"))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		http.Error(w, "Not found.", http.StatusNotFound)
