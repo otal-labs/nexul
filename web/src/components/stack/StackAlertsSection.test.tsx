@@ -54,6 +54,7 @@ describe("StackAlertsSection", () => {
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/permissions/explain") return { data: { effective: [] } };
       if (url === "/api/chat/conversations") return { data: conversations };
+      if (url === "/api/stacks/stack-1/checks") return { data: { checks: [], hostnames: [] } };
       if (url === "/api/conversations/c-eng/botwebhooks") return { data: [{ id: "bot-1", conversation_id: "c-eng", name: "Alerts", created_by: "u-1", created_at: "", updated_at: "", post_count: 0 }] };
       return { data: { role_name: "Member", permissions: [], projects: [{ project_id: "proj-1", actions: mocks.held }] } };
     });
