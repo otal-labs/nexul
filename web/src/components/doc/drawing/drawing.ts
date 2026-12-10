@@ -30,15 +30,23 @@ export const attachmentIdOf = (path: string | null | undefined): string | null =
 export const drawingSceneIdOf = (title: string | null | undefined): string | null =>
   title?.startsWith(DRAWING_TITLE_PREFIX) ? attachmentIdOf(title.slice(DRAWING_TITLE_PREFIX.length)) : null;
 
-// Frames and embeds run or load outside pages, so a scene keeps neither, on open or on save.
-export const withoutFrames = <E extends { type: string }>(elements: readonly E[]): E[] =>
-  elements.filter((element) => element.type !== "iframe" && element.type !== "embeddable");
+// Frames and embeds run or load outside pages, and a link can navigate the editor's own tab, so a scene keeps none of
+// them, on open or on save.
+export const safeElements = <E extends { type: string }>(elements: readonly E[]): E[] =>
+  elements
+    .filter((element) => element.type !== "iframe" && element.type !== "embeddable")
+    .map((element) => ("link" in element ? { ...element, link: null } : element));
+
+const isInlineRaster = (dataURL: string) => {
+  const head = dataURL.trimStart().slice(0, 32).toLowerCase();
+  return head.startsWith("data:image/") && !head.startsWith("data:image/svg");
+};
 
 // Only inline raster images: a remote URL would be a request on open, and an SVG can carry script.
 export const inlineRasterFiles = <F extends { dataURL?: unknown }>(files: Record<string, F>): Record<string, F> =>
   Object.fromEntries(
     Object.entries(files).filter(
-      ([, file]) => typeof file?.dataURL === "string" && file.dataURL.startsWith("data:image/") && !file.dataURL.startsWith("data:image/svg"),
+      ([, file]) => typeof file?.dataURL === "string" && isInlineRaster(file.dataURL),
     ),
   );
 
@@ -62,7 +70,7 @@ export function readScene(text: string | null): CleanScene | "too-large" | null 
   const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, { dataURL?: unknown }>) : {};
   const background = raw.appState?.viewBackgroundColor;
   return {
-    elements: withoutFrames(elements),
+    elements: safeElements(elements),
     files: inlineRasterFiles(files),
     appState: typeof background === "string" ? { viewBackgroundColor: background } : {},
   };

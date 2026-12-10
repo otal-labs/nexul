@@ -3,7 +3,7 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
 import { useMemo, useState } from "react";
 
-import { inlineRasterFiles, MAX_SCENE_ELEMENTS, readScene, withoutFrames, type DrawingExport } from "@/components/doc/drawing/drawing";
+import { inlineRasterFiles, MAX_SCENE_ELEMENTS, readScene, safeElements, type DrawingExport } from "@/components/doc/drawing/drawing";
 import { Button } from "@/components/ui/button";
 import { ThemeName } from "@/enums/Theme";
 import { useThemeStore } from "@/stores/themeStore";
@@ -27,7 +27,7 @@ interface DrawingCanvasProps {
 
 // A light, padded PNG reads the same on either theme and to an agent.
 async function exportDrawing(api: ExcalidrawImperativeAPI): Promise<DrawingExport> {
-  const elements = withoutFrames(api.getSceneElements());
+  const elements = safeElements(api.getSceneElements());
   const appState = api.getAppState();
   const files = inlineRasterFiles(api.getFiles());
   const png = await exportToBlob({
