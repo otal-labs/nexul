@@ -73,3 +73,12 @@ func TestWrapUpload_OneAddressHoldsOnlyItsShareOfTheUploads(t *testing.T) {
 	assert.Equal(t, http.StatusOK, post("203.0.113.2"), "another address still posts while one stalls every place it can")
 	assert.Equal(t, http.StatusTooManyRequests, post("203.0.113.1"), "the stalling address is told it has too many arriving")
 }
+
+// A body's time to arrive follows the length it declares: a form that stalls is cut in seconds, so holding a place
+// costs a sender a new request every few seconds, while an upload of several megabytes keeps the whole wait.
+func TestUploadWait_FollowsTheDeclaredLength(t *testing.T) {
+	assert.Equal(t, uploadGrace, uploadWait(0))
+	assert.Equal(t, uploadGrace+500*time.Millisecond, uploadWait(16<<10), "a feedback form")
+	assert.Equal(t, uploadGrace+2*time.Second, uploadWait(64<<10), "a docs MCP call")
+	assert.Equal(t, UploadWait, uploadWait(6<<20), "an intake report with its images")
+}

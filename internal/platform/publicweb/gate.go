@@ -30,8 +30,12 @@ const (
 	Requests = 4
 	// Wait is how long a request waits for one of those places before it is told to retry.
 	Wait = 2 * time.Second
-	// UploadWait is how long a stranger's body may take to arrive, before it holds a place or starts its Timeout.
+	// UploadWait is the longest a stranger's body may take to arrive, before it holds a place or starts its Timeout.
 	UploadWait = 30 * time.Second
+	// A body gets uploadGrace plus the time its declared length takes at uploadRate bytes a second, so a stalled form
+	// is cut in seconds while a few megabytes of images keep the whole UploadWait.
+	uploadGrace = 5 * time.Second
+	uploadRate  = 32 << 10
 	// Uploads is how many bodies arrive at once across every route; one more is told to retry.
 	Uploads = 16
 	// AddressUploads is how many of them one address may hold, so stalling its own shuts nobody else's.
@@ -126,7 +130,7 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, max
 		return false
 	}
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(UploadWait))
+	_ = rc.SetReadDeadline(time.Now().Add(uploadWait(r.ContentLength)))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	_ = rc.SetReadDeadline(time.Time{})
 	if err != nil {
@@ -135,6 +139,11 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, max
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	return true
+}
+
+// uploadWait is how long a body of length bytes may take to arrive.
+func uploadWait(length int64) time.Duration {
+	return min(UploadWait, uploadGrace+time.Duration(length)*time.Second/uploadRate)
 }
 
 // arrive counts a body of addr starting (1) or done (-1), refusing one past AddressUploads.
