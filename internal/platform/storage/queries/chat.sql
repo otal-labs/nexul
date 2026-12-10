@@ -185,6 +185,13 @@ SELECT message_id, emoji, user_id FROM message_reactions WHERE message_id IN (sq
 UPDATE messages SET ask_status = @to_status, ask_decided_at = @decided_at, updated_at = @decided_at
 WHERE id = @id AND ask_status = 'asked' AND deleted_at IS NULL;
 
+-- name: FailAsk :execrows
+UPDATE messages SET ask_status = 'failed', updated_at = @at
+WHERE id = @id AND ask_status = 'accepted' AND deleted_at IS NULL;
+
+-- name: ListAcceptedAsks :many
+SELECT id FROM messages WHERE ask_status = 'accepted' AND deleted_at IS NULL ORDER BY ask_decided_at;
+
 -- name: ReplyToAsk :one
 UPDATE messages SET ask_status = 'replied', ask_reply_id = @reply_id, updated_at = @at
 WHERE id = @ask_id AND conversation_id = @conversation_id AND ask_target_id = @target_id

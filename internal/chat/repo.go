@@ -84,6 +84,10 @@ type Repo interface {
 	// DecideAsk moves an asked ask to status and returns the message, enqueueing evt in the same transaction; ErrConflict
 	// when it is no longer asked.
 	DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (*Message, error)
+	// FailAsk moves an accepted ask to failed and writes evt for it; false when it was no longer accepted.
+	FailAsk(ctx context.Context, id string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (bool, error)
+	// ListAcceptedAsks lists the ids of the asks a member agreed to that have no answer yet.
+	ListAcceptedAsks(ctx context.Context) ([]string, error)
 	// CreateAgentReply stores an Agent reply and, when askID names the accepted ask to its author in its conversation,
 	// closes that ask with it in the same transaction; an empty askID closes none.
 	CreateAgentReply(ctx context.Context, m *Message, askID string, askEvt, createdEvt func(*Message) eventbus.OutboxEvent) error

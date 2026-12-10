@@ -99,6 +99,8 @@ type Conversations interface {
 	MarkSynced(ctx context.Context, conversationID string, at time.Time) error
 	// PostAgentReply stores the reply and the work it handed off, nil for none, and returns the posted message's id.
 	PostAgentReply(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (string, error)
+	// FailAsk ends agreed ask askID, still unanswered, with why its answering turn gave none.
+	FailAsk(ctx context.Context, askID, reason string) error
 	// PostAskReply is PostAgentReply for the final reply of the turn answering ask askID, which it closes, and no other.
 	PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error)
 	PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error
@@ -363,7 +365,40 @@ func (s *Service) answerMention(ctx context.Context, req TurnRequest) {
 	if req.AskID == "" && continuer != nil && continuer.ContinueThread(ctx, s.mentionOf(req)) {
 		return
 	}
+	if req.AskID == "" {
+		s.runChatTurn(ctx, req)
+		return
+	}
+	s.answerAsk(ctx, req)
+}
+
+// askOutcome records how the turn answering an ask ended.
+type askOutcome struct {
+	nopObserver
+	result  *harness.TurnResult
+	replyID string
+}
+
+func (o *askOutcome) OnFinished(result harness.TurnResult, replyMessageID string) {
+	o.result, o.replyID = &result, replyMessageID
+}
+
+// answerAsk runs the turn answering an agreed ask and, when it ends with no reply posted (no computer, an offline one,
+// a turn that failed or was stopped), ends the ask at once with the reason rather than leave it to expire (ADR 0302).
+func (s *Service) answerAsk(ctx context.Context, req TurnRequest) {
+	outcome := &askOutcome{}
+	req.Observer = outcome
 	s.runChatTurn(ctx, req)
+	if outcome.replyID != "" {
+		return
+	}
+	reason := "its turn ended without a reply"
+	if outcome.result != nil && outcome.result.LastError != "" {
+		reason = outcome.result.LastError
+	}
+	if err := s.conversations.FailAsk(context.WithoutCancel(ctx), req.AskID, reason); err != nil {
+		s.log.Error("agent: end an unanswered ask failed", "ask", req.AskID, "error", err)
+	}
 }
 
 // mentionOf is req as the continuer weighs it; a conversation that can't be read names no thread, and its turn reports why.

@@ -309,3 +309,50 @@ func TestPostAgentMessage_AFailedReplyLeavesTheAskOpen(t *testing.T) {
 	assert.Equal(t, chat.AskAccepted, got.Status)
 	assert.Empty(t, got.ReplyMessageID)
 }
+
+// TestFailAsk_EndsAnAgreedAskAtOnceWithWhy: an agreed ask whose Agent cannot answer (no computer, an offline one, a
+// restart mid-answer) reads failed straight away with the reason in the conversation, and the pair may ask again; an
+// ask nobody agreed to, or one already answered, is left as it is.
+func TestFailAsk_EndsAnAgreedAskAtOnceWithWhy(t *testing.T) {
+	a := newAsks(t)
+	q := a.ask(t, "alice", "bob")
+	require.NoError(t, a.svc.FailAsk(t.Context(), q.ID, "whatever"))
+	assert.Equal(t, chat.AskAsked, a.read(t, q.ID).Ask.Status, "nobody agreed yet, so nothing failed")
+	_, err := a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", true)
+	require.NoError(t, err)
+	require.NoError(t, a.svc.FailAsk(t.Context(), q.ID, "bob-laptop is offline: it isn't connected to Nexul."))
+
+	assert.Equal(t, chat.AskFailed, a.read(t, q.ID).Ask.Status)
+	ms, err := a.svc.ListMessages(onDevice("alice"), a.conv, "alice", 50)
+	require.NoError(t, err)
+	var said string
+	for _, m := range ms {
+		if m.AuthorKind == chat.AuthorSystem {
+			said = m.Body
+		}
+	}
+	assert.Equal(t, "The Agent could not answer the agent's question above: bob-laptop is offline: it isn't connected to Nexul. Ask again once that is fixed.", said)
+	*a.clock = a.clock.Add(time.Hour)
+	assert.Equal(t, chat.AskFailed, a.read(t, q.ID).Ask.Status, "a failed ask stays failed, it does not expire")
+	again := a.ask(t, "alice", "bob")
+	assert.Equal(t, chat.AskAsked, again.Ask.Status, "the pair is free to ask again")
+
+	_, err = a.svc.DecideAsk(onDevice("bob"), again.ID, "bob", true)
+	require.NoError(t, err)
+	_, err = a.svc.PostAskReply(token("bob"), a.conv, "bob", again.ID, "It pages by cursor.", nil)
+	require.NoError(t, err)
+	require.NoError(t, a.svc.FailAsk(t.Context(), again.ID, "late"))
+	assert.Equal(t, chat.AskReplied, a.read(t, again.ID).Ask.Status, "an answered ask is not failed afterwards")
+}
+
+// TestFailInterruptedAsks_EndsEveryAgreedAskAtBoot: the turn answering an agreed ask died with the last process.
+func TestFailInterruptedAsks_EndsEveryAgreedAskAtBoot(t *testing.T) {
+	a := newAsks(t)
+	q := a.ask(t, "alice", "bob")
+	_, err := a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", true)
+	require.NoError(t, err)
+
+	require.NoError(t, a.svc.FailInterruptedAsks(t.Context()))
+
+	assert.Equal(t, chat.AskFailed, a.read(t, q.ID).Ask.Status)
+}

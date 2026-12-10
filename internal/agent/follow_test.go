@@ -13,6 +13,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
+	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
@@ -266,6 +267,53 @@ func TestHandleMessageCreated_AnAgreedAskIsNeverHandedToTheThreadsRun(t *testing
 		assert.Empty(t, c.calls, "the run of whoever started it is not offered the question")
 		assert.NotEmpty(t, client.lastPrompt, "the member's own Agent answers in a turn of its own")
 	})
+}
+
+// An agreed ask whose answering turn cannot produce an answer is ended at once with the reason, so the asker's agent is
+// not left waiting for the ask to expire; an answered one is left to its reply.
+func TestHandleMessageCreated_AnAgreedAskItsAgentCannotAnswerIsEndedAtOnceWithWhy(t *testing.T) {
+	askEvent := func(t *testing.T) eventbus.Event {
+		payload, err := json.Marshal(map[string]any{"ask_id": "ask-1", "message": map[string]any{
+			"id": "msg-1", "conversation_id": "conv-1", "author_id": "u-bob", "author_kind": "user", "body": "@Agent answer the agent's question above.",
+			"mentions": []map[string]string{{"kind": "agent"}},
+		}})
+		require.NoError(t, err)
+		return eventbus.Event{Topic: "chat.message.created", Payload: payload}
+	}
+	tests := []struct {
+		name    string
+		targets *fakeTargets
+		client  *fakeHarness
+		want    []string
+	}{
+		{"no computer can take the turn", &fakeTargets{err: &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "laptop", Why: "it isn't connected to Nexul"}}, &fakeHarness{},
+			[]string{"ask-1: laptop is offline: it isn't connected to Nexul."}},
+		{"the turn fails", &fakeTargets{target: testTarget()}, &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(
+			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnError, LastError: "the provider refused the request"}})}},
+			[]string{"ask-1: the provider refused the request"}},
+		{"the turn ends without a word", &fakeTargets{target: testTarget()}, &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(
+			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}},
+			[]string{"ask-1: its turn ended without a reply"}},
+		{"the turn answers", &fakeTargets{target: testTarget()}, &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(
+			harness.Update{Snapshot: &harness.Snapshot{MessageID: "m-1", Text: "It pages by cursor.", Streaming: false}},
+			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				convs := newFakeConversations(Conversation{ID: "conv-1", WorkspaceID: "ws-1", TicketID: "t-1", IsTicketThread: true})
+				convs.liveAsks = map[string]bool{"ask-1": true}
+				svc := NewService(Config{Conversations: convs, Targets: tt.targets, Harnesses: registryOf(tt.client), Live: &fakeLive{}})
+
+				require.NoError(t, svc.HandleMessageCreated(t.Context(), askEvent(t)))
+				synctest.Wait()
+
+				convs.mu.Lock()
+				defer convs.mu.Unlock()
+				assert.Equal(t, tt.want, convs.failedAsks)
+			})
+		})
+	}
 }
 
 func TestHandleMessageCreated_PickedComputer_ReachesTheRunAndTheTurn(t *testing.T) {

@@ -14,6 +14,7 @@ const statusText = (ask: AgentAsk, name: string) =>
     declined: "Declined",
     replied: "The Agent replied below",
     expired: "Expired after 15 minutes",
+    failed: "The Agent couldn't answer",
   })[ask.status];
 
 // Under a question one member's agent asked another's: its status, and Answer or Decline for the member asked.

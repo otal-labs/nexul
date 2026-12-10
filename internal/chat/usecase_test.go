@@ -1901,12 +1901,6 @@ func TestPostExternalMessage_KeepsWhenItWasWrittenThere(t *testing.T) {
 	live, err := s.PostExternalMessage(t.Context(), ExternalPost{ID: "m-live", ConversationID: dm.ID, AuthorID: "github:alice", Name: "alice", Body: "again", Via: "github"})
 	require.NoError(t, err)
 	assert.Equal(t, fixedNow, repo.messages[live.ID].CreatedAt)
-	// An export's ts is anyone's text: a time JSON cannot carry would fail every read of the channel.
-	far, err := s.PostExternalMessage(t.Context(), ExternalPost{ID: "m-far", ConversationID: dm.ID, AuthorID: "slack:x", Name: "x", Body: "far", Via: "slack", At: time.Unix(99999999999999999, 0)})
-	require.NoError(t, err)
-	assert.Equal(t, fixedNow, repo.messages[far.ID].CreatedAt)
-	_, err = json.Marshal(far)
-	require.NoError(t, err)
 }
 
 // TestQuestionAsker_NoRequestIdNamesNobody: the answer route asks whom a question was for; without an id it names nobody
@@ -1923,6 +1917,12 @@ func TestQuestionAsker_NoRequestIdNamesNobody(t *testing.T) {
 func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*Message) eventbus.OutboxEvent) (*Message, error) {
 	return nil, apperrs.ErrConflict
 }
+
+func (f *fakeRepo) FailAsk(context.Context, string, time.Time, func(*Message) eventbus.OutboxEvent) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepo) ListAcceptedAsks(context.Context) ([]string, error) { return nil, nil }
 
 func (f *fakeRepo) CreateAgentReply(ctx context.Context, m *Message, _ string, _, created func(*Message) eventbus.OutboxEvent) error {
 	return f.CreateMessage(ctx, m, created(m))

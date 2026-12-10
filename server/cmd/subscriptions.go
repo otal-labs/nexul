@@ -419,12 +419,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	liveHub.SetAudience(memoizedAudience(svc))
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
-			for _, frame := range liveFrames(ev.Topic, ev.Payload) {
-				if err := liveHub.Publish(ctx, ev.Topic, frame); err != nil {
-					return err
-				}
-			}
-			return nil
+			return liveHub.Publish(ctx, ev.Topic, ev.Payload)
 		}, inprocess.WithoutDedupe()) // in-memory frames only: a duplicate after a crash reaches no socket
 	}
 
@@ -485,6 +480,10 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	svc.playsSvc.SetRunner(svc.playsRunner)
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
 		logger.Error("plays: resume runs after restart", "error", err)
+	}
+	// A chat turn is not followed again after a restart, so an ask one was answering would wait out its 15 minutes.
+	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {
+		logger.Error("chat: end the asks a restart left unanswered", "error", err)
 	}
 	// News on a harness thread nobody here watches is caught up: a play's trail first, else a plain turn (ADR 0127).
 	agentSvc.SetFollower(svc.playsRunner)
