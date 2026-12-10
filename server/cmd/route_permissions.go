@@ -364,11 +364,12 @@ var routePermissions = map[string][]string{
 	"DELETE /api/templates/{kind}": {"templates:write"},
 	"PUT /api/templates/{kind}":    {"templates:write"},
 
-	"POST /api/ticket-types":              {"projects:write"},
-	"POST /api/ticket-types/reorder":      {"projects:write"},
-	"DELETE /api/ticket-types/{id}":       {"projects:delete"},
-	"PATCH /api/ticket-types/{id}":        {"projects:write"},
-	"PUT /api/ticket-types/{id}/template": {"projects:write"},
+	"POST /api/ticket-types":                    {"projects:write"},
+	"POST /api/ticket-types/reorder":            {"projects:write"},
+	"DELETE /api/ticket-types/{id}":             {"projects:delete"},
+	"PATCH /api/ticket-types/{id}":              {"projects:write"},
+	"PUT /api/ticket-types/{id}/template":       {"projects:write"},
+	"PUT /api/ticket-types/{id}/done-checklist": {"projects:write"},
 
 	"POST /api/crash-reports": {"tickets:write"},
 

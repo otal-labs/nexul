@@ -24,7 +24,7 @@ func TestBuildEvidence_APassOnAnOlderDeploy_IsNeverProven(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			test := EvidenceItem{Kind: EvidenceTest, Passed: true, Heads: []string{"ccc"}, Commit: tt.commit}
-			assert.Equal(t, tt.proven, buildEvidence(links, checks, []EvidenceItem{test, note}).Proven)
+			assert.Equal(t, tt.proven, buildEvidence(links, checks, []EvidenceItem{test, note}, nil).Proven)
 		})
 	}
 }

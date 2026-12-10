@@ -8,7 +8,7 @@ SELECT * FROM ticket_types WHERE id = ?;
 SELECT * FROM ticket_types WHERE project_id = ? ORDER BY position, id;
 
 -- name: UpdateTicketTypeMeta :execrows
-UPDATE ticket_types SET name = ?, color = ?, body_template = ?, updated_at = ? WHERE id = ?;
+UPDATE ticket_types SET name = ?, color = ?, body_template = ?, done_checklist = ?, updated_at = ? WHERE id = ?;
 
 -- name: DeleteTicketType :execrows
 DELETE FROM ticket_types WHERE id = ?;

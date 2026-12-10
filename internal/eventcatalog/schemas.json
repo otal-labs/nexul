@@ -12428,13 +12428,14 @@
       },
       "cause": {
         "type": "string",
-        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, or a linked pull request's review was approved or asked for changes.",
+        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, or a definition-of-done line was ticked or unticked.",
         "enum": [
           "test",
           "note",
           "checks",
           "link",
-          "review"
+          "review",
+          "checklist"
         ]
       },
       "head_sha": {
@@ -14327,6 +14328,12 @@
           "body_template": {
             "type": "string"
           },
+          "done_checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -14343,6 +14350,7 @@
           "position",
           "color",
           "body_template",
+          "done_checklist",
           "created_at",
           "updated_at"
         ]
@@ -14377,6 +14385,12 @@
           "body_template": {
             "type": "string"
           },
+          "done_checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -14393,6 +14407,7 @@
           "position",
           "color",
           "body_template",
+          "done_checklist",
           "created_at",
           "updated_at"
         ]
@@ -14427,6 +14442,12 @@
           "body_template": {
             "type": "string"
           },
+          "done_checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -14443,6 +14464,7 @@
           "position",
           "color",
           "body_template",
+          "done_checklist",
           "created_at",
           "updated_at"
         ]

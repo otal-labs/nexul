@@ -151,6 +151,19 @@ func TestProjectUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 	assert.Equal(t, ticketTypeResult{ID: "tt-task", Name: "chore", Color: colors.Cyan, BodyTemplate: "## What needs doing\n"}, d.TicketTypes[0])
 }
 
+func TestProjectUpdate_SetsAndClearsATypesDefinitionOfDone(t *testing.T) {
+	f := newFixture(t)
+	got, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1",
+		"ticket_types":{"update":[{"id":"tt-task","done_checklist":["- [ ] Tests added","Docs updated"]}]}}`)
+	require.NoError(t, err)
+	d := got.(projectUpdateResult).Project
+	assert.Equal(t, []string{"Tests added", "Docs updated"}, d.TicketTypes[0].DoneChecklist)
+	assert.Equal(t, "## What needs doing\n", d.TicketTypes[0].BodyTemplate, "the template is left alone")
+	got, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","ticket_types":{"update":[{"id":"tt-task","done_checklist":[]}]}}`)
+	require.NoError(t, err)
+	assert.Empty(t, got.(projectUpdateResult).Project.TicketTypes[0].DoneChecklist)
+}
+
 func TestProjectUpdate_EveryField(t *testing.T) {
 	f := newFixture(t)
 	must(t, f.w.projects.put(&workspace.Project{ID: "p-3", Name: "Ops", WorkspaceID: "ws-1"}))

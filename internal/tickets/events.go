@@ -208,6 +208,6 @@ type RegressedEvent struct {
 type EvidenceChangedEvent struct {
 	TicketID  string `json:"ticket_id"`
 	ProjectID string `json:"project_id"`
-	Cause     string `json:"cause" enum:"test,note,checks,link,review" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, or a linked pull request's review was approved or asked for changes."`
+	Cause     string `json:"cause" enum:"test,note,checks,link,review,checklist" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, or a definition-of-done line was ticked or unticked."`
 	HeadSHA   string `json:"head_sha,omitempty" jsonschema:"For checks, the pull request's head commit now."`
 }

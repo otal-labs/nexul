@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
@@ -54,7 +55,8 @@ func (r *TicketTypesRepo) ListByProject(ctx context.Context, projectID string) (
 func (r *TicketTypesRepo) Update(ctx context.Context, t *workspace.TicketType, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateTicketTypeMeta(ctx, sqlcgen.UpdateTicketTypeMetaParams{
-			Name: t.Name, Color: string(t.Color), BodyTemplate: t.BodyTemplate, UpdatedAt: t.UpdatedAt.Unix(), ID: t.ID,
+			Name: t.Name, Color: string(t.Color), BodyTemplate: t.BodyTemplate, DoneChecklist: strings.Join(t.DoneChecklist, "\n"),
+			UpdatedAt: t.UpdatedAt.Unix(), ID: t.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update ticket type %s: %w", t.ID, err)
@@ -114,6 +116,15 @@ func (r *TicketTypesRepo) BodyTemplate(ctx context.Context, typeID string) (stri
 	return t.BodyTemplate, nil
 }
 
+// DoneChecklist returns a type's definition of done; satisfies tickets' consumer-side TicketTypes seam.
+func (r *TicketTypesRepo) DoneChecklist(ctx context.Context, typeID string) ([]string, error) {
+	t, err := r.Get(ctx, typeID)
+	if err != nil {
+		return nil, err
+	}
+	return t.DoneChecklist, nil
+}
+
 // TypeName returns a type's name, which tickets reads to recognise the bug type.
 func (r *TicketTypesRepo) TypeName(ctx context.Context, typeID string) (string, error) {
 	t, err := r.Get(ctx, typeID)
@@ -137,15 +148,24 @@ func (r *TicketTypesRepo) FirstType(ctx context.Context, projectID string) (stri
 
 func toTicketType(row sqlcgen.TicketType) *workspace.TicketType {
 	return &workspace.TicketType{
-		ID:           row.ID,
-		ProjectID:    row.ProjectID,
-		Name:         row.Name,
-		Position:     int(row.Position),
-		Color:        colors.Color(row.Color),
-		BodyTemplate: row.BodyTemplate,
-		CreatedAt:    time.Unix(row.CreatedAt, 0).UTC(),
-		UpdatedAt:    time.Unix(row.UpdatedAt, 0).UTC(),
+		ID:            row.ID,
+		ProjectID:     row.ProjectID,
+		Name:          row.Name,
+		Position:      int(row.Position),
+		Color:         colors.Color(row.Color),
+		BodyTemplate:  row.BodyTemplate,
+		DoneChecklist: splitChecklist(row.DoneChecklist),
+		CreatedAt:     time.Unix(row.CreatedAt, 0).UTC(),
+		UpdatedAt:     time.Unix(row.UpdatedAt, 0).UTC(),
 	}
+}
+
+// splitChecklist reads the stored lines; a type without a checklist reads as an empty list, never null.
+func splitChecklist(stored string) []string {
+	if stored == "" {
+		return []string{}
+	}
+	return strings.Split(stored, "\n")
 }
 
 func toTicketTypes(rows []sqlcgen.TicketType) []*workspace.TicketType {

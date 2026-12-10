@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -41,7 +42,7 @@ func (s *Service) CreateTicketType(ctx context.Context, projectID, name string, 
 		}
 	}
 	now := s.now().UTC()
-	tt := &TicketType{ID: ids.New(), ProjectID: projectID, Name: name, Position: position, Color: color, CreatedAt: now, UpdatedAt: now}
+	tt := &TicketType{ID: ids.New(), ProjectID: projectID, Name: name, Position: position, Color: color, DoneChecklist: []string{}, CreatedAt: now, UpdatedAt: now}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeCreated, Payload: TicketTypeEvent{TicketType: *tt}}
 	if err := s.types.Create(ctx, tt, evt); err != nil {
 		return nil, fmt.Errorf("create ticket type: %w", err)
@@ -152,6 +153,49 @@ func (s *Service) SetTicketTypeTemplate(ctx context.Context, id, template string
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: updated}}
 	if err := s.types.Update(ctx, &updated, evt); err != nil {
 		return nil, fmt.Errorf("set ticket type template %s: %w", id, err)
+	}
+	return &updated, nil
+}
+
+// Limits on a definition of done, which every new ticket of the type carries in its body.
+const (
+	maxDoneLines   = 30
+	maxDoneLineLen = 200
+)
+
+// doneMarker is a list or task marker pasted ahead of a line; the copy into a ticket adds its own.
+var doneMarker = regexp.MustCompile(`^(?:[-*+]\s+)?(?:\[[ xX]\]\s+)?`)
+
+// SetTicketTypeDoneChecklist replaces a type's definition of done (projects:write); an empty list clears it, and
+// existing tickets keep the lines they were born with.
+func (s *Service) SetTicketTypeDoneChecklist(ctx context.Context, id string, lines []string) (*TicketType, error) {
+	current, err := s.types.Get(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("set ticket type definition of done %s: %w", id, err)
+	}
+	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
+		return nil, err
+	}
+	clean := []string{}
+	for _, l := range lines {
+		l = strings.TrimSpace(doneMarker.ReplaceAllString(strings.TrimSpace(l), ""))
+		if l == "" {
+			continue
+		}
+		if strings.ContainsAny(l, "\r\n") || len([]rune(l)) > maxDoneLineLen {
+			return nil, fmt.Errorf("%w: a definition of done line is one line of at most %d characters", apperrs.ErrInvalid, maxDoneLineLen)
+		}
+		clean = append(clean, l)
+	}
+	if len(clean) > maxDoneLines {
+		return nil, fmt.Errorf("%w: a definition of done has at most %d lines", apperrs.ErrInvalid, maxDoneLines)
+	}
+	updated := *current
+	updated.DoneChecklist = clean
+	updated.UpdatedAt = s.now().UTC()
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: updated}}
+	if err := s.types.Update(ctx, &updated, evt); err != nil {
+		return nil, fmt.Errorf("set ticket type definition of done %s: %w", id, err)
 	}
 	return &updated, nil
 }

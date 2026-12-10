@@ -748,6 +748,16 @@ commits. Every test result stays in its test history; a fail right after a pass
 is a regression.
 _Avoid_: Proof, verification (that is a test result's Verified by AI mark)
 
+**Definition of done**:
+A ticket type's list of closing steps, copied once into each new ticket of the
+type as a **Definition of done** section of boxes to tick. The ticket's
+Evidence counts the ticked lines in that section, and open lines keep it from
+proven. The ticks are self-reported by anyone with ticket write and advisory;
+who ticked shows only in the body's history, and removing the section drops
+the condition.
+_Avoid_: Checklist (any task list in a body), acceptance criteria (what the
+change must do, not the steps to close it)
+
 **Lane**:
 Where one of a person's open tickets stands for them, read from its runs,
 pull requests, checks, reviews and column every time it is shown, never

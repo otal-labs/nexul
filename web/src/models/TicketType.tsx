@@ -8,6 +8,8 @@ export interface TicketType {
   color: string;
   /** Markdown pre-filled into a new ticket's body; guidance only, "" when the type has none. */
   body_template: string;
+  /** The definition of done, one line per item, appended to each new ticket as a task list; older servers omit it. */
+  done_checklist?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -26,3 +28,10 @@ export const SaveTicketTypeTemplateFormSchema = z.object({
 });
 
 export type SaveTicketTypeTemplateFormData = z.infer<typeof SaveTicketTypeTemplateFormSchema>;
+
+// One line per item in the form; the server drops blank lines and pasted list markers.
+export const SaveTicketTypeDoneChecklistFormSchema = z.object({
+  lines: z.string(),
+});
+
+export type SaveTicketTypeDoneChecklistFormData = z.infer<typeof SaveTicketTypeDoneChecklistFormSchema>;

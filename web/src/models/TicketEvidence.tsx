@@ -29,13 +29,20 @@ export interface EvidenceItem {
   note?: string;
 }
 
-// A ticket's proof of work (ADR 0225): proven once every check passes and the test passed and note sit on the heads.
-// tests is every test result, newest first (ADR 0251).
+// How many of the body's definition-of-done lines are ticked (ADR 0258); absent when the body has none.
+export interface EvidenceChecklist {
+  done: number;
+  total: number;
+}
+
+// A ticket's proof of work (ADR 0225): proven once every check passes, the test passed and note sit on the heads, and
+// every line in the body's Definition of done section is ticked. tests is every test result, newest first (ADR 0251).
 export interface TicketEvidence {
   heads: string[];
   checks: EvidenceCheck[];
   test?: EvidenceItem;
   note?: EvidenceItem;
+  checklist?: EvidenceChecklist;
   proven: boolean;
   tests: EvidenceItem[];
 }

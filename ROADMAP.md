@@ -646,6 +646,16 @@ recorded on and greys out once the pull request moves on, and a board card
 shows a shield when all three are green on the current commit. Agents read the
 same on `ticket_get`. ADR 0225.
 
+### Definition of done
+
+A ticket type can carry a definition of done: lines such as tests added or the
+guide page updated, set from the type's settings row or `project_update`. A
+new ticket of the type gets them at the end of its body as boxes to tick, once,
+and an agent ticks them with a `ticket_update` edit. The Evidence list counts
+them, and a ticket is proven only once every line in that section is ticked;
+the ticks are self-reported and advisory. Test cases with a
+result each, and a Done gate, come later. ADR 0258.
+
 ### Backups and restore
 
 The instance database is copied to an S3-compatible bucket every night, from

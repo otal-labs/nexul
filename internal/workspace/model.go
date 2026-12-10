@@ -125,9 +125,11 @@ type TicketType struct {
 	Position  int          `json:"position"`
 	Color     colors.Color `json:"color"`
 	// BodyTemplate is markdown that pre-fills a new ticket's body; guidance only, never validated or reapplied.
-	BodyTemplate string    `json:"body_template"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	BodyTemplate string `json:"body_template"`
+	// DoneChecklist is the type's definition of done, copied once into each new ticket's body as a task list.
+	DoneChecklist []string  `json:"done_checklist"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // TemplateKind names ticket type body templates among the instance templates, keyed by type name (ADR 0103).

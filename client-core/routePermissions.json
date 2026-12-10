@@ -401,6 +401,7 @@
   "PUT /api/stacks/{id}/runbooks/{doc_id}": ["stacks:write"],
   "PUT /api/stacks/{id}/watchers/me": ["stacks:read"],
   "PUT /api/templates/{kind}": ["templates:write"],
+  "PUT /api/ticket-types/{id}/done-checklist": ["projects:write"],
   "PUT /api/ticket-types/{id}/template": ["projects:write"],
   "PUT /api/tickets/labels/{label}/color": ["tickets:write"],
   "PUT /api/tickets/{id}/found-in": ["tickets:write"],

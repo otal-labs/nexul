@@ -115,7 +115,7 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 }
 
 const latestTicketEvidenceInProject = `-- name: LatestTicketEvidenceInProject :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
 WHERE t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -124,30 +124,37 @@ WHERE t.project_id = ? AND e.id = (
 )
 `
 
-func (q *Queries) LatestTicketEvidenceInProject(ctx context.Context, projectID sql.NullString) ([]TicketEvidence, error) {
+type LatestTicketEvidenceInProjectRow struct {
+	TicketEvidence TicketEvidence
+	DoneBody       string
+}
+
+// done_body is the ticket's body only where it may hold a Definition of done, so the board reads no other body.
+func (q *Queries) LatestTicketEvidenceInProject(ctx context.Context, projectID sql.NullString) ([]LatestTicketEvidenceInProjectRow, error) {
 	rows, err := q.db.QueryContext(ctx, latestTicketEvidenceInProject, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TicketEvidence
+	var items []LatestTicketEvidenceInProjectRow
 	for rows.Next() {
-		var i TicketEvidence
+		var i LatestTicketEvidenceInProjectRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.TicketID,
-			&i.Kind,
-			&i.Passed,
-			&i.ByAgent,
-			&i.Author,
-			&i.Summary,
-			&i.Heads,
-			&i.MessageID,
-			&i.Attachments,
-			&i.CreatedAt,
-			&i.DeployID,
-			&i.DeployCommit,
-			&i.Note,
+			&i.TicketEvidence.ID,
+			&i.TicketEvidence.TicketID,
+			&i.TicketEvidence.Kind,
+			&i.TicketEvidence.Passed,
+			&i.TicketEvidence.ByAgent,
+			&i.TicketEvidence.Author,
+			&i.TicketEvidence.Summary,
+			&i.TicketEvidence.Heads,
+			&i.TicketEvidence.MessageID,
+			&i.TicketEvidence.Attachments,
+			&i.TicketEvidence.CreatedAt,
+			&i.TicketEvidence.DeployID,
+			&i.TicketEvidence.DeployCommit,
+			&i.TicketEvidence.Note,
+			&i.DoneBody,
 		); err != nil {
 			return nil, err
 		}

@@ -201,6 +201,11 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 		}, 15*time.Second, 10*time.Millisecond, what)
 	}
 
+	firstType, err := store.TicketTypes.FirstType(ctx, pGeneral)
+	require.NoError(t, err)
+	_, err = svc.workspaceSvc.SetTicketTypeDoneChecklist(as(uOwner), firstType, []string{"Internal: rotate staging keys"})
+	require.NoError(t, err)
+
 	deliver("issues", issueEvent("opened", "alice"))
 	var ticket *tickets.Ticket
 	require.Eventually(t, func() bool {
@@ -213,6 +218,14 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond)
 	settled("the filed ticket's own events are handled")
 	assert.Empty(t, stub.wrote(), "a ticket filed from GitHub writes nothing back")
+	_, err = svc.ticketsSvc.UpdateTicket(as(uOwner), ticket.ID, "Login fails on Safari, triaged", ticket.Body)
+	require.NoError(t, err)
+	settled("the rename is written")
+	stub.mu.Lock()
+	assert.Equal(t, "Login fails on Safari, triaged", stub.issue["title"])
+	assert.NotContains(t, stub.issue["body"], "Definition of done", "the team's definition of done never leaves for the issue")
+	stub.writes = nil
+	stub.mu.Unlock()
 
 	// The sync's clock stands still through the burst, so a stall between two edits never ends their quiet spell.
 	burst := time.Now()

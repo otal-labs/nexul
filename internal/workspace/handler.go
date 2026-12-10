@@ -82,6 +82,10 @@ type setTicketTypeTemplateRequest struct {
 	BodyTemplate string `json:"body_template"`
 }
 
+type setTicketTypeDoneChecklistRequest struct {
+	Lines []string `json:"lines"`
+}
+
 type saveStatusRequest struct {
 	ProjectID string `json:"project_id"`
 	Name      string `json:"name"`
@@ -125,6 +129,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/ticket-types/{id}", h.getTicketType)
 	mux.HandleFunc("PATCH /api/ticket-types/{id}", h.renameTicketType)
 	mux.HandleFunc("PUT /api/ticket-types/{id}/template", h.setTicketTypeTemplate)
+	mux.HandleFunc("PUT /api/ticket-types/{id}/done-checklist", h.setTicketTypeDoneChecklist)
 	mux.HandleFunc("DELETE /api/ticket-types/{id}", h.deleteTicketType)
 
 	mux.HandleFunc("GET /api/statuses", h.listStatuses)
@@ -475,6 +480,20 @@ func (h *Handler) setTicketTypeTemplate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	tt, err := h.svc.SetTicketTypeTemplate(r.Context(), r.PathValue("id"), req.BodyTemplate)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, tt)
+}
+
+func (h *Handler) setTicketTypeDoneChecklist(w http.ResponseWriter, r *http.Request) {
+	var req setTicketTypeDoneChecklistRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	tt, err := h.svc.SetTicketTypeDoneChecklist(r.Context(), r.PathValue("id"), req.Lines)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

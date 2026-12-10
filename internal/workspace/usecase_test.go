@@ -554,6 +554,7 @@ func (f *fakeTicketTypeRepo) Update(_ context.Context, t *TicketType, _ ...event
 	}
 	cur.Name = t.Name
 	cur.Color = t.Color
+	cur.BodyTemplate, cur.DoneChecklist = t.BodyTemplate, t.DoneChecklist
 	cur.UpdatedAt = t.UpdatedAt
 	return nil
 }
