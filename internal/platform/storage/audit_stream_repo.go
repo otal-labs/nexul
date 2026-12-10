@@ -68,6 +68,7 @@ func (r *AuditStreamRepo) Due(ctx context.Context, limit int, now time.Time) ([]
 		out = append(out, auditlog.Pending{
 			ID: row.AuditID, ActorType: row.ActorType, ActorID: row.ActorID, TokenID: row.TokenID.String, Action: row.Action,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Attempts: int(row.Attempts),
+			Via: row.Via.String, ViaComputerID: row.ViaComputerID.String, ViaTrailID: row.ViaTrailID.String,
 		})
 	}
 	return out, nil

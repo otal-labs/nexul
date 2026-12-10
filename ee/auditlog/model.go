@@ -67,6 +67,8 @@ type Pending struct {
 	Action    string
 	CreatedAt time.Time
 	Attempts  int
+	// Via, ViaComputerID and ViaTrailID are how the change came in (ADR 0257); empty when not recorded.
+	Via, ViaComputerID, ViaTrailID string
 }
 
 // delivery is the body of one POST: the audit row, a delivery_id fresh per attempt, and the instance it came from;
@@ -80,6 +82,10 @@ type delivery struct {
 	TokenID     string    `json:"token_id"`
 	Action      string    `json:"action"`
 	InstanceURL string    `json:"instance_url"`
+	// Added after the first fields, which never change: receivers built before them read on unaffected.
+	Via           string `json:"via"`
+	ViaComputerID string `json:"via_computer_id"`
+	ViaTrailID    string `json:"via_trail_id"`
 }
 
 // TestResult is what a test delivery got back: the receiver's status, or why nothing came back.

@@ -74,6 +74,7 @@ func (r *AuditRepo) Append(ctx context.Context, entry integrations.AuditEntry) e
 			Action:     entry.Action,
 			CreatedAt:  entry.CreatedAt.Unix(),
 			ComputerID: entry.ComputerID, ComputerOwnerID: entry.ComputerOwnerID, JobID: entry.JobID,
+			Via: nullStringOrNil(entry.Via), ViaComputerID: nullStringOrNil(entry.ViaComputerID), ViaTrailID: nullStringOrNil(entry.ViaTrailID),
 		}, stream)
 		if err != nil {
 			return fmt.Errorf("append audit: %w", err)
@@ -127,6 +128,7 @@ func toAuditEntry(row sqlcgen.AuditLog) integrations.AuditEntry {
 	if row.TokenID.Valid {
 		entry.TokenID = row.TokenID.String
 	}
+	entry.Via, entry.ViaComputerID, entry.ViaTrailID = row.Via.String, row.ViaComputerID.String, row.ViaTrailID.String
 	return entry
 }
 

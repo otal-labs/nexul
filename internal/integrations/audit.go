@@ -22,8 +22,15 @@ const auditPurgeBatch = 500
 
 const auditRetentionInterval = 24 * time.Hour
 
-// ActorResolver returns the audit identity: actorType, actorID, tokenID (ADR 0017).
-type ActorResolver func(ctx context.Context) (actorType, actorID, tokenID string)
+// AuditActor is who a change is recorded under (ADR 0017) and how it came in (ADR 0257).
+type AuditActor struct {
+	Type, ID, TokenID string
+	// Via is session, token, computer, run, grant, setup, automation, integration or webhook.
+	Via, ViaComputerID, ViaTrailID string
+}
+
+// ActorResolver returns the audit identity of the request ctx carries; an empty ID records nothing.
+type ActorResolver func(ctx context.Context) AuditActor
 
 // readOnlyRoutes are the non-GET routes that only read; every other non-GET route changes state (ADR 0138).
 var readOnlyRoutes = []string{
@@ -89,19 +96,20 @@ func (s *Service) AuditTool(resolve ActorResolver) func(ctx context.Context, too
 }
 
 func (s *Service) record(ctx context.Context, resolve ActorResolver, action string) {
-	actorType, actorID, tokenID := resolve(ctx)
-	if actorID == "" {
+	actor := resolve(ctx)
+	if actor.ID == "" {
 		return
 	}
 	note := auditnote.Read(ctx)
 	entry := AuditEntry{
 		ID:         ids.New(),
-		ActorType:  actorType,
-		ActorID:    actorID,
-		TokenID:    tokenID,
+		ActorType:  actor.Type,
+		ActorID:    actor.ID,
+		TokenID:    actor.TokenID,
 		Action:     action,
 		CreatedAt:  s.cfg.Now().UTC(),
 		ComputerID: note.ComputerID, ComputerOwnerID: note.OwnerID, JobID: note.JobID,
+		Via: actor.Via, ViaComputerID: actor.ViaComputerID, ViaTrailID: actor.ViaTrailID,
 	}
 	if err := s.cfg.Audit.Append(ctx, entry); err != nil {
 		logging.FromCtx(ctx).Error("audit append failed", "action", entry.Action, "err", err)

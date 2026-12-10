@@ -44,8 +44,8 @@ func toMCPToken(p *auth.PersonalAccessToken) *pairing.MCPToken {
 }
 
 // MintRunToken is pairing's seam for the token a run reaches Nexul with (ADR 0210, ADR 0228).
-func (a pairingMCPTokens) MintRunToken(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (string, string, error) {
-	raw, pat, err := a.auth.MintRunPAT(ctx, userID, name, expires, toolset)
+func (a pairingMCPTokens) MintRunToken(ctx context.Context, userID, name, computerID string, expires time.Time, toolset mcptool.Toolset) (string, string, error) {
+	raw, pat, err := a.auth.MintRunPAT(ctx, userID, name, computerID, expires, toolset)
 	if err != nil {
 		return "", "", err
 	}

@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -32,7 +33,7 @@ func (s *Service) MintPAT(ctx context.Context, userID, name string, projectIDs .
 	if err != nil {
 		return "", nil, err
 	}
-	return s.mintPAT(ctx, userID, name, "", nil, nil, "", projects)
+	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ProjectIDs: projects})
 }
 
 // SetProjects replaces the projects one of userID's tokens is held to; an empty list lifts its scope. Only a person
@@ -91,8 +92,9 @@ func splitHeld(list []string) (tools, projects []string) {
 // MintRunPAT mints the token one run reaches Nexul with as userID, served only toolset's MCP tools (ADR 0210, ADR
 // 0228); it expires at expires, and the run revokes it sooner when it ends. It asks before every tool any of userID's
 // tokens asks before, and before every tool the call that set the run off was held to, which ctx carries (ADR 0236); it
-// is held to the projects that call's token was held to too (ADR 0249).
-func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
+// is held to the projects that call's token was held to too (ADR 0249). It records computerID and the play run ctx
+// names, so the run's calls are audited as its own (ADR 0257).
+func (s *Service) MintRunPAT(ctx context.Context, userID, name, computerID string, expires time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
 	if toolset != "" && !toolset.Valid() {
 		return "", nil, fmt.Errorf("%w: unknown toolset %q", apperrs.ErrInvalid, toolset)
 	}
@@ -102,7 +104,8 @@ func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires t
 	}
 	_, projects := splitHeld(eventbus.HeldTo(ctx))
 	slices.Sort(projects)
-	return s.mintPAT(ctx, userID, name, "", &expires, ask, toolset, slices.Compact(projects))
+	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: ask, Toolset: toolset,
+		ProjectIDs: slices.Compact(projects), RunComputerID: computerID, RunTrailID: identity.Trail(ctx)})
 }
 
 // RunAskTools is the ask-first list a run token of userID is minted with: every list of theirs but a run token's own,
@@ -137,34 +140,24 @@ func (s *Service) MintComputerPAT(ctx context.Context, userID, computerID, compu
 	if err := s.RevokeComputerPAT(ctx, userID, computerID); err != nil {
 		return "", nil, err
 	}
-	return s.mintPAT(ctx, userID, "Nexul MCP on "+strings.TrimSpace(computerName), computerID, nil, ask, "", projects)
+	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: "Nexul MCP on " + strings.TrimSpace(computerName), ComputerID: computerID, AskTools: ask,
+		ProjectIDs: projects})
 }
 
-func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, expires *time.Time, ask []string, toolset mcptool.Toolset, projects []string) (string, *PersonalAccessToken, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+func (s *Service) mintPAT(ctx context.Context, seed PersonalAccessToken) (string, *PersonalAccessToken, error) {
+	seed.Name = strings.TrimSpace(seed.Name)
+	if seed.Name == "" {
 		return "", nil, fmt.Errorf("%w: token name is required", apperrs.ErrInvalid)
 	}
-	if _, err := s.cfg.Users.GetUserByID(ctx, userID); err != nil {
-		return "", nil, fmt.Errorf("get user %s: %w", userID, err)
+	if _, err := s.cfg.Users.GetUserByID(ctx, seed.UserID); err != nil {
+		return "", nil, fmt.Errorf("get user %s: %w", seed.UserID, err)
 	}
 	raw, err := newToken(patPrefix)
 	if err != nil {
 		return "", nil, err
 	}
-	pat := &PersonalAccessToken{
-		ID:         newUserID(),
-		UserID:     userID,
-		Name:       name,
-		Prefix:     raw[len(raw)-6:],
-		CreatedAt:  s.cfg.Now(),
-		ComputerID: computerID,
-		TokenHash:  hashToken(raw),
-		ExpiresAt:  expires,
-		AskTools:   ask,
-		Toolset:    toolset,
-		ProjectIDs: projects,
-	}
+	pat := &seed
+	pat.ID, pat.Prefix, pat.CreatedAt, pat.TokenHash = newUserID(), raw[len(raw)-6:], s.cfg.Now(), hashToken(raw)
 	if err := s.cfg.PATs.Create(ctx, pat, tokenEvent(TopicTokenMinted, *pat)); err != nil {
 		return "", nil, fmt.Errorf("create pat: %w", err)
 	}

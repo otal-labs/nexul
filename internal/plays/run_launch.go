@@ -904,8 +904,9 @@ func (r *Runner) startTurn(ctx context.Context, trail *Trail, targetTitle string
 // start runs o's turn; o names the trail and how its start is recorded, start wires the rest.
 func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequest) <-chan struct{} {
 	trail := o.trail
-	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under.
-	runCtx, cancel := context.WithCancelCause(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo))
+	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under, and a
+	// token minted for it records the run (ADR 0257).
+	runCtx, cancel := context.WithCancelCause(identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
 	o.timer = time.AfterFunc(r.silence, o.onSilence)
 	r.setRun(trail.ID, o)

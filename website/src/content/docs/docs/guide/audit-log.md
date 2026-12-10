@@ -17,6 +17,22 @@ One row per change:
 
 A row names who made the change (a person, an integration, an automation or a bot), the token it came with, the action (`PATCH /api/tickets/…` or `mcp ticket_update`) and when. It holds no request body.
 
+It also says how the change came in, as `via`:
+
+| `via` | The change came from |
+| --- | --- |
+| `session` | someone signed in, in the browser or the phone app |
+| `token` | a personal access token, from a script or an agent |
+| `computer` | the agent on a [paired computer](/docs/guide/paired-computers/), with `via_computer_id` |
+| `run` | an agent run with a token of its own, with `via_computer_id` and, for a [play](/docs/guide/plays/) run, `via_trail_id` |
+| `grant` | an MCP client someone signed in to Nexul |
+| `automation`, `integration` | an automation or an integration's token |
+| `webhook` | a bot's post |
+
+Nexul reads `via` from the credential, never from anything the caller sends, so an agent cannot claim to be a different run. A play run gets a token of its own when it runs on someone else's computer, is held to fewer Nexul tools, or was set off by a call that waited for approval. A play run with every tool on your own computer uses that computer's token, so its rows say `computer`. Look a run up by its trail id with `trail_list`.
+
+Rows written before Nexul recorded `via` have none, which means not recorded.
+
 Not recorded: reads (opening a page, listing tickets, a `_get` tool), and what people do on their own computers, which is [computer activity](/docs/guide/paired-computers/) and has its own permission.
 
 ## Keep it longer
@@ -49,9 +65,14 @@ One `POST` per row, with `Content-Type: application/json`:
   "actor_id": "01a214cb-84a2-7026-b70a-12dc1b02b9a2",
   "token_id": "",
   "action": "PATCH /api/projects/abc",
-  "instance_url": "https://nexul.example.com"
+  "instance_url": "https://nexul.example.com",
+  "via": "run",
+  "via_computer_id": "01a214cb-2c11-7a40-9e1f-0b8d3a6c5e77",
+  "via_trail_id": "01a214cc-07b9-7d22-b3e4-6a1f2c9d8e01"
 }
 ```
+
+`via`, `via_computer_id` and `via_trail_id` are empty when not recorded. Fields are only ever added to this body, never renamed or removed, so ignore any you do not know.
 
 `X-Nexul-Signature` carries `sha256=` and the hex HMAC-SHA256 of the raw body under the signing secret, the same header [integrations](/docs/guide/api-and-tokens/) receive. Check it before you trust the body:
 

@@ -76,6 +76,11 @@ type AuditEntry struct {
 	TokenID   string    `json:"token_id,omitempty"`
 	Action    string    `json:"action"`
 	CreatedAt time.Time `json:"created_at"`
+	// Via is how the change came in, with the paired computer and play run behind it; absent on a row written before
+	// it was recorded (ADR 0257).
+	Via           string `json:"via,omitempty"`
+	ViaComputerID string `json:"via_computer_id,omitempty"`
+	ViaTrailID    string `json:"via_trail_id,omitempty"`
 	// ComputerID, ComputerOwnerID and JobID name the person's computer an action was on and any command it started;
 	// such a row is computer activity, read only with computer_activity:read.
 	ComputerID      string `json:"-"`

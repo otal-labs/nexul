@@ -121,11 +121,11 @@ func TestAuditLog(t *testing.T) {
 
 		// Composition mirrors the gateway: audit innermost, integration auth
 		// outermost so the audited request context carries the install.
-		audited := svc.AuditLog(func(ctx context.Context) (string, string, string) {
+		audited := svc.AuditLog(func(ctx context.Context) AuditActor {
 			if ia := IntegrationFromCtx(ctx); ia != nil {
-				return "integration", ia.Install.ID, ia.Token.ID
+				return AuditActor{Type: "integration", ID: ia.Install.ID, TokenID: ia.Token.ID}
 			}
-			return "user", "owner-1", ""
+			return AuditActor{Type: "user", ID: "owner-1"}
 		}, okHandler())
 		handler := svc.RequireIntegration(fakeUserAuth, audited)
 
@@ -146,8 +146,8 @@ func TestAuditLog(t *testing.T) {
 	t.Run("records user request", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		handler := svc.AuditLog(func(ctx context.Context) (string, string, string) {
-			return "user", "owner-1", ""
+		handler := svc.AuditLog(func(ctx context.Context) AuditActor {
+			return AuditActor{Type: "user", ID: "owner-1"}
 		}, okHandler())
 		req := httptest.NewRequest(http.MethodPatch, "/api/tickets/t1", nil)
 		rec := httptest.NewRecorder()
@@ -164,7 +164,7 @@ func TestAuditLog_WrappedHandler_CanFlushAndHijack(t *testing.T) {
 	svc := newTestServiceWithOwner(newFakeData(), true)
 	var flushErr, hijackErr error
 	handled := make(chan struct{})
-	srv := httptest.NewServer(svc.AuditLog(func(context.Context) (string, string, string) { return "user", "owner-1", "" },
+	srv := httptest.NewServer(svc.AuditLog(func(context.Context) AuditActor { return AuditActor{Type: "user", ID: "owner-1"} },
 		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			defer close(handled)
 			rc := http.NewResponseController(w)

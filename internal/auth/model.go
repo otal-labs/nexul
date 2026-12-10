@@ -298,10 +298,13 @@ type PersonalAccessToken struct {
 	Toolset mcptool.Toolset `json:"toolset,omitempty"`
 	// ProjectIDs hold the token to these projects, refusing it everything outside them; empty reaches every project its
 	// person can (ADR 0249).
-	ProjectIDs  []string   `json:"project_ids"`
-	ExpiresAt   *time.Time `json:"-"`
-	TokenHash   string     `json:"-"`
-	RefreshHash string     `json:"-"`
+	ProjectIDs []string `json:"project_ids"`
+	// RunComputerID and RunTrailID name the computer and play run a run's own token was minted for (ADR 0257).
+	RunComputerID string     `json:"-"`
+	RunTrailID    string     `json:"-"`
+	ExpiresAt     *time.Time `json:"-"`
+	TokenHash     string     `json:"-"`
+	RefreshHash   string     `json:"-"`
 }
 
 // OAuthClient is an MCP client that registered itself to ask for sign-in grants; a public client, holding no secret.
