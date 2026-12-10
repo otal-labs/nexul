@@ -23,14 +23,17 @@ func postCrashReports(h http.Handler, body string) *httptest.ResponseRecorder {
 }
 
 func TestCrashReportHandler_RejectsMalformedAndOversizedUploads(t *testing.T) {
-	for name, body := range map[string]string{
-		"malformed":  `[{"type":`,
-		"not a list": `{"type":"crash"}`,
-		"oversized":  `[{"type":"crash","body":{"stack":"` + strings.Repeat("a", MaxBrowserBody) + `"}}]`,
+	for name, tt := range map[string]struct {
+		body string
+		want int
+	}{
+		"malformed":  {`[{"type":`, http.StatusBadRequest},
+		"not a list": {`{"type":"crash"}`, http.StatusBadRequest},
+		"oversized":  {`[{"type":"crash","body":{"stack":"` + strings.Repeat("a", MaxBrowserBody) + `"}}]`, http.StatusRequestEntityTooLarge},
 	} {
 		var out bytes.Buffer
-		rec := postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))), body)
-		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+		rec := postCrashReports(CrashReportHandler(slog.New(slog.NewJSONHandler(&out, nil))), tt.body)
+		assert.Equal(t, tt.want, rec.Code, name)
 		assert.Empty(t, out.String(), name)
 	}
 }
