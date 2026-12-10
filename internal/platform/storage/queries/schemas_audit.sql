@@ -10,7 +10,7 @@ INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, c
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AuditChainHead :many
--- The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0274).
+-- The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0275).
 SELECT seq, hash FROM (
     SELECT chain_seq AS seq, chain_hash AS hash FROM audit_log WHERE chain_seq IS NOT NULL ORDER BY chain_seq DESC LIMIT 1
 ) UNION ALL SELECT seq, hash FROM audit_chain_checkpoint
@@ -57,5 +57,5 @@ WHERE a.computer_id != ''
 ORDER BY a.created_at DESC, a.id DESC LIMIT ?;
 
 -- name: DeleteAuditBefore :execrows
--- Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0274).
+-- Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0275).
 DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.chain_seq IS NULL AND a.created_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));

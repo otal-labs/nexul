@@ -19,7 +19,7 @@ and the chain can be checked in Nexul or offline from an export.
   forking the chain. A statement-count guard pins the cost at one read per write. If the head cannot be read or its
   hash is damaged, the row is still written, off the chain, with an error in the log: a hand-edited cell must never
   silence the audit log or fail a bot's post. The check then names the damaged row.
-- **Old rows are not rewritten.** Migration 0239 adds nullable `chain_seq`, `chain_hash` and `chain_version`. The chain
+- **Old rows are not rewritten.** Migration 0240 adds nullable `chain_seq`, `chain_hash` and `chain_version`. The chain
   starts at the first row written after the upgrade, from a genesis hash of zeros; earlier rows stay unchained and the
   check counts them.
 - **Computer activity stays out.** Rows about actions on people's computers are a separate record read with Read

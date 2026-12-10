@@ -100,7 +100,7 @@ type AuditChainHeadRow struct {
 	Hash sql.NullString
 }
 
-// The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0274).
+// The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0275).
 func (q *Queries) AuditChainHead(ctx context.Context) ([]AuditChainHeadRow, error) {
 	rows, err := q.db.QueryContext(ctx, auditChainHead)
 	if err != nil {
@@ -225,7 +225,7 @@ type DeleteAuditBeforeParams struct {
 	MaxRows int64
 }
 
-// Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0274).
+// Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0275).
 func (q *Queries) DeleteAuditBefore(ctx context.Context, arg DeleteAuditBeforeParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteAuditBefore, arg.Before, arg.MaxRows)
 	if err != nil {
