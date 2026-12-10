@@ -258,7 +258,7 @@ func TestDestinations_AURLChangeMakesTheChangerTheOwnerWhoseAccessSendsAreChecke
 		down.Service = fmt.Sprintf("api-%d", i)
 		require.NoError(t, workspace.HandleDestinationAlert(ctx, f.svc.notifSvc, eventOf(fmt.Sprintf("queued-%d", i), deploy.TopicContainerStopped, down)))
 	}
-	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, now))
+	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, time.Now()))
 	f.svc.notifSvc.WaitDestinationSends()
 	require.Len(t, r.messages("/broken"), 1, "the Owner's endpoint is failing, its queue waiting")
 
@@ -320,8 +320,10 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 
 	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, time.Now()))
 	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 && len(r.messages("/ok")) == 1 }, 3*time.Second, 5*time.Millisecond)
-	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, time.Now()))
-	require.Eventually(t, func() bool { return len(r.messages("/ok")) == 2 }, 3*time.Second, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
+	// A pass skips a destination until its last send is recorded and cleared, so passes repeat as the relay's would.
+	require.Eventually(t, func() bool {
+		return f.svc.notifSvc.FlushDestinations(ctx, time.Now()) == nil && len(r.messages("/ok")) == 2
+	}, 3*time.Second, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
 	assert.Len(t, r.messages("/hang"), 1, "a destination with a send in flight gets no second one")
 }
 
