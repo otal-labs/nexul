@@ -63,10 +63,11 @@ type People interface {
 	Members(ctx context.Context, projectID string) ([]Member, error)
 }
 
-// NewTicket is one ticket the import files; ID is derived, so filing it again is ErrConflict.
+// NewTicket is one ticket the import files; ID is derived, so filing it again is ErrConflict. Type names the
+// project's ticket type to use, ignoring case, falling back to its default.
 type NewTicket struct {
-	ID, ProjectID, Title, Body, Status, Developer, Source, CategoryID, DueOn, Priority string
-	Labels                                                                             []string
+	ID, ProjectID, Title, Body, Status, Developer, Source, CategoryID, DueOn, Priority, Type string
+	Labels                                                                                   []string
 }
 
 // NewComment is one comment copied into a ticket's thread; ID is derived, so posting it again is ErrConflict.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // maxRateWaits is how many 429s in a row one request waits out before the import pauses and retries later.
@@ -58,6 +59,9 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 			return err
 		}
 		resp, err := c.do(ctx, u)
+		if errors.Is(err, netguard.ErrRefused) {
+			return fmt.Errorf("%w: %s at %s is not a public address", apperrs.ErrInvalid, c.title, c.api.base)
+		}
 		if err != nil {
 			return fmt.Errorf("%w: read %s: %w", apperrs.ErrRetryable, c.title, err)
 		}

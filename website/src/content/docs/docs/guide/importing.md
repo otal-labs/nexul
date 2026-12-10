@@ -7,12 +7,13 @@ sidebar:
 
 An import copies another tool's records into one [project](/docs/guide/projects-and-repositories/) as tickets or docs. It reads first and writes only once you confirm, so you see how many records there are and where people and statuses will land before anything changes.
 
-It reads five sources:
+It reads six sources:
 
 - **GitHub issues**: one repository attached to the project, with each issue's comments, labels and first assignee.
 - **Linear**: one team, with each issue's comments, labels, priority, project, due date, assignee, files and blocking links.
 - **Trello boards**: one board's open lists and cards, with checklists, comments, labels, uploaded files, members and due dates.
 - **Asana projects**: one project's sections and tasks, with their subtasks, comments, tags, files, assignees and due dates.
+- **Jira Cloud projects**: one project's issues, with their comments, labels, type, priority, parent, assignee and due date.
 - **Notion pages**, into docs.
 
 Only the workspace's Owner can run an import.
@@ -20,7 +21,7 @@ Only the workspace's Owner can run an import.
 ## Run one
 
 1. Open **Configuration → Import**.
-2. Pick the source and the project. For GitHub, a project with several repositories asks which one, and a project with none needs one [attached](/docs/guide/projects-and-repositories/) first. For Linear, paste a personal API key and name the team by its key, such as `ENG`; leave the team empty when the key reaches only one. For Trello and Asana, paste the board's or project's URL and your token; see [Tokens](#tokens).
+2. Pick the source and the project. For GitHub, a project with several repositories asks which one, and a project with none needs one [attached](/docs/guide/projects-and-repositories/) first. For Linear, paste a personal API key and name the team by its key, such as `ENG`; leave the team empty when the key reaches only one. For Trello, Asana and Jira, paste the board's or project's URL and your token; see [Tokens](#tokens).
 3. Press **Scan**. Nexul counts the records and works out how they map; an Asana scan counts tasks but not their comments. The page updates by itself.
 4. Check the summary, then press **Import**. Progress shows as it goes, and **Cancel import** stops it at any point.
 
@@ -32,6 +33,7 @@ GitHub issues are read as Nexul's [GitHub App](/docs/guide/github-app/), so that
 
 - **Trello** takes your API key and a token, joined by a colon as `key:token`. Leave the board empty to import your only open board; with several, the scan lists them so you can paste one.
 - **Asana** takes a personal access token. Leave the project empty to import your only project; with several workspaces or projects, the scan lists them so you can paste a project's URL or id.
+- **Jira** takes the email you sign in to Atlassian with and an API token from your Atlassian account's security settings, joined by a colon as `email:token`. Paste any link into the project, such as `https://acme.atlassian.net/browse/ABC` or its board; the site must be at a public address. Only Jira Cloud is read.
 
 A token is stored encrypted while the import runs and deleted the moment it ends. Nexul sends it only to the tool it came from.
 
@@ -79,6 +81,16 @@ A repository whose [issue sync](/docs/guide/projects-and-repositories/#sync-gith
 
 If Linear asks Nexul to slow down, the import waits and carries on by itself, from where it stopped.
 
+### From Jira
+
+- **Tickets.** Each issue becomes a ticket with its summary and description, a list of its attachments, and a line linking back to the issue and naming who reported it. An issue under an epic, and a sub-task, becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket, one level deep.
+- **Text.** Jira's rich text becomes markdown: paragraphs, headings, lists, quotes, code blocks and links. A mention becomes the person's name as plain text, and anything else, such as a panel or a table, keeps its text.
+- **Statuses.** Each status lands by its category: to do in the project's first backlog column, in progress in its first in-progress column, and done in its first done column. A status with no category goes to the first backlog column.
+- **Types and priority.** An issue's type becomes the project's [ticket type](/docs/guide/docs-tickets-and-board/#tickets) of the same name, such as Bug, and otherwise its default type. Highest becomes urgent, High high, Medium normal, and Low and Lowest low.
+- **People.** The assignee becomes the developer when their email matches someone who can open the project. Jira hides some people's emails; they stay unassigned, and the body says who held it.
+- **Comments and labels.** Comments land in the thread under their author's name on Jira, and labels carry over. Custom fields, sprints and history stay in Jira.
+- **Files.** Attachments stay links to Jira, since Jira serves them only to people signed in there.
+
 Importing tells nobody: no notification goes out and no [auto play](/docs/guide/plays/) starts for an imported ticket. Once it is in, it is an ordinary ticket.
 
 ## From Notion
@@ -106,4 +118,4 @@ Records that could not come in are listed with the reason, up to 200, and the co
 
 ## From an agent
 
-An agent runs the same import through one [MCP tool](/docs/guide/mcp-server/), `import_run`: with `source` (`github`, `linear`, `trello`, `asana` or `notion`), `project_id` and, for every source but GitHub, `credential`, it starts a scan; with the import's `id` it returns progress, and `confirm` or `cancel` act on it.
+An agent runs the same import through one [MCP tool](/docs/guide/mcp-server/), `import_run`: with `source` (`github`, `linear`, `trello`, `asana`, `jira` or `notion`), `project_id` and, for every source but GitHub, `credential`, it starts a scan; with the import's `id` it returns progress, and `confirm` or `cancel` act on it.

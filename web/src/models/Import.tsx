@@ -115,6 +115,14 @@ export const IMPORT_SOURCES: ImportSource[] = [
     credential: { label: "Personal access token", placeholder: "Token", hint: "From the Asana developer console." },
   },
   {
+    id: "jira",
+    label: "Jira Cloud project",
+    asks: "link",
+    hint: "One project: its issues with their comments, labels, type, priority, parent, assignee and due date; statuses by category.",
+    from: { label: "Jira project", placeholder: "https://…atlassian.net/browse/…", hint: "Any link into the project: its board or one of its issues." },
+    credential: { label: "Email and API token", placeholder: "email:token", hint: "Your Atlassian email and an API token, joined by a colon." },
+  },
+  {
     id: "notion",
     label: "Notion pages",
     hint: "The pages shared with an internal integration, as docs: one folder per root page, with their images and database rows.",
