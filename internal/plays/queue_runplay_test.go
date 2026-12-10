@@ -61,6 +61,22 @@ func TestQueuePlay_QueuesByLabelOnTheDeveloperThroughTheQueue(t *testing.T) {
 	assert.Equal(t, []any{dev, plays.ViaAutomation}, []any{trail.StarterID, trail.Via})
 }
 
+func TestQueuePlay_OnAMailedTicket_IsSkippedAndNeverStarts(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.play(t, "Fix it")
+	r.ticket("t-1", func(f *plays.Facts) { f.Reporter = "email" })
+
+	it, err := r.Runner.QueuePlay(asAutomation(t.Context(), dev), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-1"})
+	require.NoError(t, err)
+	r.dispatch(t)
+
+	got := r.only(t, "t-1")
+	assert.Equal(t, it.ID, got.ID)
+	assert.Equal(t, plays.QueueSkipped, got.Status)
+	assert.Contains(t, got.Reason, "filed from an email")
+	assert.Empty(t, got.TrailID)
+}
+
 func TestQueuePlay_ARunFromAGitEventWorksOnItsRepository(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -30,7 +30,7 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 			end.Ticket = &tickets.LinkedTicket{
 				ID: row.TargetID.String, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
 				Number: int(row.Number.Int64), Title: row.Title.String, Status: tickets.Status(row.Status.String), Done: isDoneStage(row.Stage),
-				Finished: row.FinishedAt.Valid,
+				Finished: row.FinishedAt.Valid, Mailed: row.ReporterKind.String == tickets.ReporterKindEmail,
 			}
 		}
 		from = append(from, end)

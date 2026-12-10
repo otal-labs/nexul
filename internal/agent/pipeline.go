@@ -164,6 +164,8 @@ type Ticket struct {
 	Body string
 	// Done is true when the ticket's column is in the done stage; its thread is then settled once no turn runs.
 	Done bool
+	// Mailed is a ticket filed from a received email, whose title and body a stranger wrote.
+	Mailed bool
 }
 
 // TicketReader is the agent pipeline's seam onto tickets (ADR 0017).
@@ -645,6 +647,10 @@ func (s *Service) loadThreadTarget(ctx context.Context, conv Conversation, viaUs
 		if err != nil {
 			s.log.Warn("agent: get ticket for thread context failed", "ticket", conv.TicketID, "error", err)
 			return nil, ""
+		}
+		if t.Mailed {
+			// No body: its images would be fetched from links a stranger typed.
+			return &threadTarget{line: mailedTicket(t.Key, t.Title), title: t.Key}, t.ProjectID
 		}
 		return &threadTarget{line: fmt.Sprintf(ticketLine, t.Key, t.Title), title: t.Title, body: t.Body}, t.ProjectID
 	}

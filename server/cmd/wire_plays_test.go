@@ -43,7 +43,7 @@ func (allowTickets) CallerProjectsIn(context.Context, string, permissions.Action
 	return nil, true, nil
 }
 
-// TestIntegration_PlaysLinkReader_OneHop names a bug's origin by its key, never the origin's own origin, and its blockers.
+// TestIntegration_PlaysLinkReader_OneHop names a bug's origin by its key, never the origin's own origin, and its blockers, marking a mailed one.
 func TestIntegration_PlaysLinkReader_OneHop(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -63,6 +63,8 @@ func TestIntegration_PlaysLinkReader_OneHop(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ticketsSvc.AddBlocker(ctx, bug.ID, grand.ID)
 	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE tickets SET reporter_kind = 'email' WHERE id = ?`, grand.ID)
+	require.NoError(t, err)
 
 	got, err := playsLinkReader{tickets: ticketsSvc}.TicketLinks(ctx, bug.ID)
 	require.NoError(t, err)
@@ -72,6 +74,7 @@ func TestIntegration_PlaysLinkReader_OneHop(t *testing.T) {
 	require.Len(t, got.Blockers, 1)
 	assert.Equal(t, "older work", got.Blockers[0].Title)
 	assert.False(t, got.Blockers[0].Done)
+	assert.Equal(t, []bool{false, true}, []bool{got.Origin.Mailed, got.Blockers[0].Mailed}, "a mailed blocker is marked, so its title is fenced")
 }
 
 func TestPlaysInterviewAnswers_RoundsLandInOrderAsStoredAnswers(t *testing.T) {

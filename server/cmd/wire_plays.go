@@ -370,7 +370,7 @@ func (a playsLinkReader) PullRequestHeads(ctx context.Context, id string) ([]pla
 }
 
 func playsLinkedTicket(t tickets.LinkedTicket) plays.LinkedTicket {
-	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: t.Title, Done: t.Done}
+	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: t.Title, Done: t.Done, Mailed: t.Mailed}
 }
 
 // playsFacts reads a ticket's, doc's, or stack's fields for auto play conditions straight from storage: matching runs in the

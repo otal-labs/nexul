@@ -26,8 +26,8 @@ type MailEvent struct {
 	Error     string `json:"error,omitempty" jsonschema:"Why the server refused it or could not be reached, on mail.failed."`
 }
 
-// MailDroppedEvent names the project whose address dropped mail at a cap, and why, never a sender or the mail.
+// MailDroppedEvent names the project whose address dropped mail, and why, never a sender or the mail.
 type MailDroppedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The project whose address dropped the mail."`
-	Reason    string `json:"reason" jsonschema:"Which cap it reached, such as its sender already filed 10 mails in the last hour."`
+	Reason    string `json:"reason" jsonschema:"Why it was dropped: a cap it reached, such as its sender already filed 10 mails in the last hour, or that a machine sent it, such as an automatic reply or a bounce."`
 }

@@ -156,7 +156,7 @@ func (q *Queries) ListTicketBlockerIDs(ctx context.Context, ticketID string) ([]
 }
 
 const listTicketLinksFrom = `-- name: ListTicketLinksFrom :many
-SELECT l.kind, l.target_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at
+SELECT l.kind, l.target_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at, t.reporter_kind
 FROM ticket_links l
 LEFT JOIN tickets t ON t.id = l.target_id
 LEFT JOIN projects p ON p.id = t.project_id
@@ -166,15 +166,16 @@ ORDER BY l.created_at, l.target_id
 `
 
 type ListTicketLinksFromRow struct {
-	Kind       string
-	TargetID   sql.NullString
-	ProjectID  sql.NullString
-	Number     sql.NullInt64
-	Title      sql.NullString
-	Status     sql.NullString
-	Prefix     sql.NullString
-	Stage      sql.NullString
-	FinishedAt sql.NullInt64
+	Kind         string
+	TargetID     sql.NullString
+	ProjectID    sql.NullString
+	Number       sql.NullInt64
+	Title        sql.NullString
+	Status       sql.NullString
+	Prefix       sql.NullString
+	Stage        sql.NullString
+	FinishedAt   sql.NullInt64
+	ReporterKind sql.NullString
 }
 
 func (q *Queries) ListTicketLinksFrom(ctx context.Context, ticketID string) ([]ListTicketLinksFromRow, error) {
@@ -196,6 +197,7 @@ func (q *Queries) ListTicketLinksFrom(ctx context.Context, ticketID string) ([]L
 			&i.Prefix,
 			&i.Stage,
 			&i.FinishedAt,
+			&i.ReporterKind,
 		); err != nil {
 			return nil, err
 		}

@@ -245,6 +245,9 @@ type momentPayload struct {
 // itself (ADR 0243).
 const mailedReporter = "email"
 
+// mailedSkip is why no auto play or automation runs a play on a mailed ticket; a person may still run one on it (ADR 0253).
+const mailedSkip = "it was filed from an email, whose text a stranger wrote; run a play on it yourself to work on it"
+
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
 var quietReporters = map[string]bool{"import": true, mailedReporter: true}
 
@@ -578,12 +581,8 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 		Priority: a.Priority.level(f), Status: QueueQueued, Via: m.via, QueuedAt: now, NotBefore: now,
 		HeldTo: eventbus.HeldTo(ctx),
 	}
-	// A token held to projects is trusted less than the computer an auto play runs on, which holds its own unscoped token
-	// and would read what the token wrote, so its changes start none (ADR 0249).
-	if eventbus.HeldToProjects(ctx) {
-		it.Status, it.Reason, it.DecidedAt = QueueSkipped, "a token held to projects made this change, and its changes start no auto play", &now
-		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
-		return false, err
+	if reason := skipReason(ctx, f); reason != "" {
+		return false, r.recordSkip(ctx, it, reason)
 	}
 	if m.refused != "" {
 		return false, r.didntRun(ctx, it, m.refused)
@@ -614,7 +613,7 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 		return false, err
 	}
 	if other != "" {
-		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
+		return false, r.recordSkip(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
 	}
 	id := it.ID
 	it.ID = pullRequestRunID(it, m.pr.key)
@@ -624,13 +623,26 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 	}
 	if waiting != "" {
 		it.ID = id
-		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
+		return false, r.recordSkip(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
 	}
 	return r.offer(ctx, a, it)
 }
 
-// skipPullRequest records it skipped with reason, so the ticket's thread says why the pull request woke nothing.
-func (r *Runner) skipPullRequest(ctx context.Context, it *QueueItem, reason string) error {
+// skipReason is why a matched auto play records a skipped line instead of a run, "" for none.
+func skipReason(ctx context.Context, f Facts) string {
+	// A token held to projects is trusted less than the computer an auto play runs on, which holds its own unscoped token
+	// and would read what the token wrote, so its changes start none (ADR 0249).
+	if eventbus.HeldToProjects(ctx) {
+		return "a token held to projects made this change, and its changes start no auto play"
+	}
+	if f.Reporter == mailedReporter {
+		return mailedSkip
+	}
+	return ""
+}
+
+// recordSkip records it skipped with reason, so the ticket's thread says why the moment started nothing.
+func (r *Runner) recordSkip(ctx context.Context, it *QueueItem, reason string) error {
 	now := it.QueuedAt
 	it.Status, it.Reason, it.DecidedAt = QueueSkipped, reason, &now
 	_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))

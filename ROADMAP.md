@@ -522,6 +522,13 @@ instance, files once per Message-ID, and starts nothing on its own: no
 mentions, no notices, no auto play or sweep. The first mail a project drops in
 an hour tells its managers. ADR 0243.
 
+Auto-replies, list mail, bounces and Nexul's own mail coming back are dropped
+without a word, so two mail systems can't loop through an address. No auto
+play or automation starts a run on a mailed ticket, and a run a person starts
+on one, or on a ticket it blocks, is told a stranger wrote it, with its title
+set apart. Letting auto plays run on mailed tickets waits for a read-only
+profile for those runs. ADR 0253.
+
 ### Triage new tickets
 
 A built-in **Triage with AI** play sorts a ticket as it is filed: it suggests
