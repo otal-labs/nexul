@@ -107,6 +107,7 @@ var scopeRules = map[string]scopeRule{
 	"service.created": stackScope, "service.updated": stackScope, "service.deleted": stackScope,
 	"service.container_stopped": stackScope, "service.container_recovered": stackScope, "service.secrets_changed": stackScope,
 	"stack.error_rate_crossed": stackScope, "stack.error_rate_recovered": stackScope, "stack.runbooks_changed": stackScope,
+	"stack.check_failed": stackScope, "stack.check_recovered": stackScope, "stack.check_certificate_expiring": stackScope, "stack.checks_changed": stackScope, "stack.check_switched_off": stackScope,
 	"error.group_created": stackScope, "error.group_updated": stackScope, "error.regressed": stackScope,
 	"deploy.requested": deployScope, "deploy.status_changed": deployScope, "deploy.cancel_requested": deployScope,
 	"deploy.retried": deployScope,

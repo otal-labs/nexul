@@ -1664,6 +1664,32 @@ type Stack struct {
 	SecretsChanged            string
 }
 
+type StackCheck struct {
+	ID              string
+	StackID         string
+	Kind            string
+	Name            string
+	Hostname        string
+	Path            string
+	TokenHash       string
+	IntervalSeconds int64
+	GraceSeconds    int64
+	Enabled         int64
+	Status          string
+	StatusCode      int64
+	CheckedAt       sql.NullInt64
+	NextRunAt       sql.NullInt64
+	FailStreak      int64
+	OkStreak        int64
+	FailingSince    sql.NullInt64
+	EpisodeID       string
+	CertExpiresAt   sql.NullInt64
+	CertWarned      int64
+	History         string
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
 type StackCrashTicket struct {
 	StackID  string
 	Subject  string

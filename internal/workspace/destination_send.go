@@ -189,6 +189,15 @@ func (s *NotificationService) alertErrorRate(ctx context.Context, e errorRateEve
 	})
 }
 
+// alertCheckFailed goes to the destinations taking service_down: a stack failing its check from outside is down too.
+func (s *NotificationService) alertCheckFailed(ctx context.Context, e checkEvent) error {
+	st := e.stack()
+	return s.sendAlert(ctx, alert{
+		event: AlertServiceDown, key: evtKey(ctx), n: notice{subjectType: SubjectStack, subjectID: st.ID, workspaceID: st.WorkspaceID, projectID: st.ProjectID},
+		title: checkFailedText(e), path: "/stacks/" + st.ID,
+	})
+}
+
 // alertPlayWaiting names the play, never its target's title, which may be a ticket's or a doc's.
 func (s *NotificationService) alertPlayWaiting(ctx context.Context, e playRunFinishedEvent) error {
 	n := playNotice(e, "")

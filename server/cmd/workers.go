@@ -127,6 +127,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger)
 	go svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger)
 	go svc.deploySvc.RunRequestCounts(ctx, logger)
+	go svc.deploySvc.RunChecks(ctx, logger)
 	go svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)
 	go svc.auditlogSvc.NewRelay(store.CommitsTo(storage.AuditStreamWrites...).Next, logger).Run(ctx)
 	go svc.notifSvc.RunDestinationRelay(ctx, store.CommitsTo(storage.DestinationRelayWrites...).Next, logger)

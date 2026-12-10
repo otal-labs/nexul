@@ -8,6 +8,10 @@ import { playRunOutcome, type PlayRunOutcome } from "@/utils/InboxUtility";
 export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.ServiceStopped]: "text-destructive",
   [NotificationKind.ErrorRateCrossed]: "text-destructive",
+  [NotificationKind.CheckFailed]: "text-destructive",
+  [NotificationKind.CheckRecovered]: "text-success",
+  [NotificationKind.CertificateExpiring]: "text-warning",
+  [NotificationKind.CheckSwitchedOff]: "text-warning",
   [NotificationKind.ServiceRecovered]: "text-success",
   [NotificationKind.ErrorRateRecovered]: "text-success",
   [NotificationKind.PlayRunWaiting]: "text-warning",

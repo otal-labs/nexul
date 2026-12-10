@@ -22,9 +22,9 @@ Open a stack from its project's services, or from its node on **Topology**. The 
 | **Overview** | See each service's image, status and how it is reached, which services are down, the stack's runbooks, and the last hour of requests |
 | **Deploys** | Every build and deploy, newest first, with its log, which is kept for 45 days (an older deploy stays listed with an empty log); **Failed** narrows the list |
 | **Logs** | Read each container's output live |
-| **Settings** | **Environment** (the stack's variables), **Alerts** (crash tickets, crash notices in a channel, the error-rate rule, runbooks), **Exposures** (route hostnames to the stack's containers, see [Topology and DNS](/docs/guide/topology-and-dns/#exposures)), **Branch deploys** (deploy other branches as their own copies) and **Danger zone** (delete the stack) |
+| **Settings** | **Environment** (the stack's variables), **Alerts** (crash tickets, crash notices in a channel, the error-rate rule, [checks](#checks), runbooks), **Exposures** (route hostnames to the stack's containers, see [Topology and DNS](/docs/guide/topology-and-dns/#exposures)), **Branch deploys** (deploy other branches as their own copies) and **Danger zone** (delete the stack) |
 
-Above the tabs, a status strip reads **Health** (what is down or over its error-rate rule now, and how long ago the runner last looked when that was over an hour ago), **Last deploy**, **Requests** and **Hostnames**. Last deploy says how the latest deploy went (Succeeded, Failed, Running or Pending) and when, never how the stack is doing; Health does that. Under it, **live** names the image that runs now. Requests is the last hour's total and its 5xx share. Hover a shortened name or image to read it whole; **+2 more** under Hostnames lists every hostname.
+Above the tabs, a status strip reads **Health** (what is down, over its error-rate rule or failing a check now, and how long ago the runner last looked when that was over an hour ago), **Last deploy**, **Requests** and **Hostnames**. Last deploy says how the latest deploy went (Succeeded, Failed, Running or Pending) and when, never how the stack is doing; Health does that. Under it, **live** names the image that runs now. Requests is the last hour's total and its 5xx share. Hover a shortened name or image to read it whole; **+2 more** under Hostnames lists every hostname.
 
 The containers table is read-only. To change a container, change the compose file or Dockerfile and deploy again.
 
@@ -132,7 +132,7 @@ Everyone who can read a stack in a project watches it. A watcher gets one [notif
 
 To hear about a failed deploy, a service going down or an error-rate trip in Slack, Discord or your own webhook, add a [notification destination](/docs/guide/notifications/).
 
-Agents change it with `stack_update` and `watching`, which needs only read access, and see it as `watching` on `stack_get`. They read the notifications with `notification_list`, where a stack's notice has the kind `service.container_stopped`, `service.container_recovered`, `stack.error_rate_crossed` or `stack.error_rate_recovered` and the stack as its subject. The [error-rate rule](#error-rate) sends the last two.
+Agents change it with `stack_update` and `watching`, which needs only read access, and see it as `watching` on `stack_get`. They read the notifications with `notification_list`, where a stack's notice has the kind `service.container_stopped`, `service.container_recovered`, `stack.error_rate_crossed`, `stack.error_rate_recovered`, `stack.check_failed`, `stack.check_recovered`, `stack.check_certificate_expiring` or `stack.check_switched_off` and the stack as its subject. The [error-rate rule](#error-rate) sends `stack.error_rate_crossed` and `stack.error_rate_recovered`, and [checks](#checks) the last four.
 
 ## When a machine's disk fills
 
@@ -163,6 +163,26 @@ Tripping and recovering publish `stack.error_rate_crossed` and `stack.error_rate
 - **Crash tickets**, when that switch is on, open one ticket for the episode, titled like `api errors: 5xx at 12%`. While that ticket is open, a later episode adds a comment instead, and a recovery adds a comment and leaves it open. A crashed service and an error-rate episode each have their own ticket.
 - **Crash notices**, when the stack names a channel, post the episode and its recovery there. See [Crash notices](#crash-notices).
 - **Stack plays** can start on the moment **Error rate goes over its limit**. See [Plays](/docs/guide/plays/).
+
+## Checks
+
+A check watches a stack from outside it. Open **Settings → Alerts**, find the **Checks** card and choose **Add check**. A check needs a stack in a project, starts switched off, and adding, changing or removing one takes permission to change the stack. A workspace keeps at most 50.
+
+- **Uptime and certificate** probes one of the stack's own hostnames over HTTPS from the Nexul server, every minute by default and once an hour at most often: pick the hostname (the ones the stack's [exposures](/docs/guide/topology-and-dns/#exposures) route to it) and type a path such as `/health`. A query in the path stays in the check's settings, seen only by people who can change the stack; its default name and its alerts leave it out. Any answer below 400 is up, a redirect included, which is not followed. The same probe reads the certificate it was served, and the stack's watchers and channel are told once when it comes within 21 days of expiring and once more within 7.
+- **Heartbeat** gives a job a URL to call each time it finishes, with `GET` or `POST`, such as `curl -fsS -X POST <url>` at the end of a nightly backup. Set how often it runs (a minute to a week) and how late it may be (up to a day, 5 minutes by default). The URL is shown once, when the check is added; **New ping URL** in the row's menu makes another and stops the old one counting. The URL needs no sign-in and answers the same whether its token is live, unknown or switched off. Each address may ping once a second with a burst of 20; behind a proxy or a tunnel, set `NEXUL_TRUSTED_PROXIES` to the proxy's addresses, or every job looks like the proxy and they share that burst. A ping URL is handed only to a person signed in to the web app: an agent or a token can add an uptime check but not a heartbeat, and can't make a new ping URL.
+
+Each row shows the newest result (**Up · 200**, **Down · 503**, **Could not be reached**, **Pinged** or **No ping in time**) beside a strip of the last 30, and the certificate's end once a probe has read one. Nothing else of an answer is kept or shown: no body, no header, no error. The probe reaches public addresses only, so a hostname that resolves to a private address reads **Could not be reached**.
+
+Three failures in a row open an episode and two passes in a row close it, so a blip of a minute or two tells nobody; a heartbeat opens one at its first missed deadline and closes it at the next ping. An episode survives a server restart and is told once:
+
+- **Watchers** get a notification when it opens, such as `app.example.com/health on api failed: down (503)`, and one when it closes. Health on the stack page names the failing check meanwhile.
+- **Crash tickets**, when that switch is on, open one ticket per check, commented on while it stays open.
+- **Crash notices**, when the stack names a channel, post the failure and the recovery there.
+- **Notification destinations** subscribed to **Service down** get the failure. See [Notifications](/docs/guide/notifications/).
+
+If an uptime check's hostname stops routing to the stack (its exposure removed or moved to another stack), the check switches itself off and the watchers are told. After the server restarts, each heartbeat gets a full period and grace before a ping counts as missed, since its job couldn't reach the server meanwhile.
+
+Switching a check off ends its episode without a recovery; removing it drops its results and leaves its ticket. Opening and closing publish `stack.check_failed` and `stack.check_recovered`, a certificate warning `stack.check_certificate_expiring`, and a check switching itself off `stack.check_switched_off`. Agents read the checks on `stack_get` as `checks`, with the hostnames a new one may probe as `check_hostnames`, and change them with `stack_update`'s `add_check`, `update_check` (`rotate_token` for a new ping URL) and `remove_check_id`.
 
 ## Logs
 

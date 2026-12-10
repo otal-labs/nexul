@@ -318,6 +318,10 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.HandleFunc("GET /api/about", aboutHandler)
 	// A browser uploads a crash report without the page's credentials, so the route checks none (ADR 0198).
 	httpMux.Handle("POST /api/browser-reports", logging.CrashReportHandler(logger))
+	// An outside job pings its heartbeat check with only the token in the path (ADR 0240).
+	heartbeats := deploy.NewHeartbeatHandler(svc.deploySvc)
+	httpMux.Handle("GET /api/heartbeats/{token}", heartbeats)
+	httpMux.Handle("POST /api/heartbeats/{token}", heartbeats)
 	// Visitors book without an account; a booking's own link carries its token in the body, never the path (ADR 0217).
 	bookingPublic := calendar.NewHandler(svc.calendarSvc).PublicBookingRoutes()
 	httpMux.Handle("GET /api/booking-pages/{slug}", bookingPublic)

@@ -87,6 +87,10 @@ type Service struct {
 	watchers    StackWatchRepo
 	requests    *requestState
 	errorRates  ErrorRateRepo
+	checks      CheckRepo
+	probe       Prober
+	instanceURL func(context.Context) (string, error)
+	checkWake   chan struct{}
 	// outageMu serializes outage changes with the recovery timers; recoveries are the steady-state waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery

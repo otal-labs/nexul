@@ -5,6 +5,7 @@ import { formatRelativeTime } from "@/components/service/DeployTime";
 import { MonoRef } from "@/components/MonoRef";
 import { OverflowCount } from "@/components/OverflowCount";
 import { HeroCell, HeroDetail, HeroLine, StackHostnamesCell, StackRequestsCell } from "@/components/stack/StackHeroCells";
+import { useFetchStackChecks } from "@/hooks/StackCheckHooks";
 import { useFetchStackServices } from "@/hooks/StackHooks";
 import { useNow } from "@/hooks/useNow";
 import { useActorNamer } from "@/hooks/usePersonNamer";
@@ -35,11 +36,13 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const names = services ? downNames(services, stack) : [];
   const total = services?.length ?? 0;
   const rate = errorRateHealth(stack);
+  const { data: checks } = useFetchStackChecks(stack.id);
+  const failing = (checks?.checks ?? []).filter((c) => c.enabled && c.failing_since).map((c) => c.name);
   const observed = services ? newestObservation(services) : "";
   const now = useNow(false);
   const stale = !!observed && now - Date.parse(observed) > STALE_MS;
   const seen = stale ? `observed ${formatRelativeTime(observed)}` : "";
-  const clear = !!services && names.length === 0 && !rate;
+  const clear = !!services && names.length === 0 && !rate && failing.length === 0;
   return (
     <HeroCell label="Health">
       {!services && <HeroDetail>—</HeroDetail>}
@@ -54,6 +57,16 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
           {names.length > 1 && (
             <OverflowCount label={`${names.length} of ${total} down`} items={names} className="font-sans">
               {`${names.length} of ${total} down`}
+            </OverflowCount>
+          )}
+        </HeroLine>
+      )}
+      {failing.length > 0 && (
+        <HeroLine dot="bg-destructive">
+          {failing.length === 1 && `${failing[0]} failing`}
+          {failing.length > 1 && (
+            <OverflowCount label={`${failing.length} checks failing`} items={failing} className="font-sans">
+              {`${failing.length} checks failing`}
             </OverflowCount>
           )}
         </HeroLine>

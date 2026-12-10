@@ -3,6 +3,7 @@ import { TicketIcon } from "lucide-react";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsHint } from "@/components/settings/SettingsHint";
+import { StackChecksCard } from "@/components/stack/StackChecksCard";
 import { StackCrashNoticesCard } from "@/components/stack/StackCrashNoticesCard";
 import { StackErrorRateCard } from "@/components/stack/StackErrorRateCard";
 import { StackRunbooksCard } from "@/components/stack/StackRunbooksCard";
@@ -54,6 +55,7 @@ export const StackAlertsSection = ({ stack }: StackAlertsSectionProps) => {
       </SettingsCard>
       <StackCrashNoticesCard stack={stack} off={off} />
       <StackErrorRateCard stack={stack} />
+      <StackChecksCard stack={stack} />
       <StackRunbooksCard stack={stack} />
     </>
   );

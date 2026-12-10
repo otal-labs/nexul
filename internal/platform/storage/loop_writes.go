@@ -27,6 +27,7 @@ var (
 	// destination switched on.
 	DestinationRelayWrites = []TableWrite{Writes("notification_deliveries"), Writes("notification_destinations")}
 	ScheduleWrites         = []TableWrite{Writes("scheduled_messages")}
+
 	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server or
 	// an account's status; the next due item wakes it by timer. What a subject belongs to only narrows a mail, so it wakes
 	// nothing.
