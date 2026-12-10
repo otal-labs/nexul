@@ -125,6 +125,8 @@ type PATStore interface {
 	RunAskTools(ctx context.Context, userID string) ([]string, error)
 	// SetAskTools replaces an unrevoked token's ask-first tools; another user's or a revoked token is ErrNotFound.
 	SetAskTools(ctx context.Context, id, userID string, tools []string) error
+	// SetProjects replaces an unrevoked token's projects; another user's or a revoked token is ErrNotFound.
+	SetProjects(ctx context.Context, id, userID string, projectIDs []string) error
 }
 
 // AskResult is what asking for an approval did.

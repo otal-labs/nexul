@@ -1322,6 +1322,7 @@ type PersonalAccessToken struct {
 	PreviousRefreshHash sql.NullString
 	Toolset             string
 	AskTools            string
+	ProjectIds          string
 }
 
 type Play struct {

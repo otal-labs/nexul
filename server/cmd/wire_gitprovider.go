@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -58,6 +60,21 @@ func (r prTicketResolver) TicketIDs(ctx context.Context, owner, repo string, key
 		ids = append(ids, t.ID)
 	}
 	return ids, nil
+}
+
+// projectRepoLookup answers whether a repository is one of a project's, for a token held to projects (ADR 0249).
+type projectRepoLookup struct {
+	projects *storage.ProjectsRepo
+}
+
+func (l projectRepoLookup) HasRepo(ctx context.Context, projectID, owner, repo string) (bool, error) {
+	repos, err := l.projects.ListRepos(ctx, projectID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(repos, func(r workspace.RepoRef) bool {
+		return strings.EqualFold(r.Owner, owner) && strings.EqualFold(r.Name, repo)
+	}), nil
 }
 
 // ticketPRStates reads a pull request's merged, closed or open state for a ticket link made after the webhook fired.

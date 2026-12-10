@@ -107,10 +107,20 @@ func (s *Service) requireGate(ctx context.Context, c *Conversation) error {
 		}
 		return s.threads.RequireProject(ctx, c.ProjectID, permissions.StacksRead)
 	case KindDM:
-		// A DM is read by its participants from any workspace they share, not only the one it started in (ADR 0141).
+		// A DM is read by its participants from any workspace they share, not only the one it started in (ADR 0141),
+		// but never through a token held to projects, which no DM is in (ADR 0249).
+		if heldToProjects(ctx) {
+			return fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, c.ID)
+		}
 		return nil
 	}
 	return s.require(ctx, c.WorkspaceID, permissions.Member)
+}
+
+// heldToProjects reports a request on a project-scoped token (ADR 0249).
+func heldToProjects(ctx context.Context) bool {
+	a, _ := identity.ActorFromCtx(ctx)
+	return len(a.Projects) > 0
 }
 
 // requireRead checks callerID (the actor when empty) may read c: the gate's part, then the person's own.

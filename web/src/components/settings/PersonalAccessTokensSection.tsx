@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 
 import { EnterList } from "@/components/EnterList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -8,6 +8,7 @@ import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { EmptyRow } from "@/components/EmptyRow";
 import { CopyButton } from "@/components/settings/CopyButton";
+import { PATProjectsMenu } from "@/components/settings/PATProjectsMenu";
 import { PATRow } from "@/components/settings/PATRow";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
@@ -23,13 +24,13 @@ export const PersonalAccessTokensSection = () => {
   const tokens = data && [...data.tokens].sort((a, b) => Number(Boolean(a.revoked_at)) - Number(Boolean(b.revoked_at)));
 
   const form = useForm<PATNameFormData>({
-    defaultValues: { name: "" },
+    defaultValues: { name: "", project_ids: [] },
     resolver: zodResolver(PATNameFormSchema),
   });
 
   const onSubmit = async (data: PATNameFormData) => {
     try {
-      const res = await mint.mutateAsync(data.name);
+      const res = await mint.mutateAsync(data);
       form.reset();
       setNewToken(res.token);
     } catch {
@@ -41,12 +42,17 @@ export const PersonalAccessTokensSection = () => {
     <SettingsCard
       id="personal-tokens"
       title="Personal access tokens"
-      description="For scripts and agents that call this instance as you, with all your permissions. Revoking one cuts it off at once."
+      description="For scripts and agents that call this instance as you, with all your permissions or only inside the projects you pick. Revoking one cuts it off at once."
       footer={
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex w-full flex-wrap items-start gap-2">
           <div className="min-w-0 flex-1 basis-56">
             <FormInput control={form.control} name="name" id="token-name" label="Token name" hideLabel placeholder="Token name, such as CI agent" />
           </div>
+          <Controller
+            control={form.control}
+            name="project_ids"
+            render={({ field }) => <PATProjectsMenu name="the new token" selected={field.value} onChange={field.onChange} />}
+          />
           <Button type="submit" variant="outline" loading={mint.isPending}>
             Create token
           </Button>

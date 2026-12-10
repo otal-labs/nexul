@@ -35,10 +35,19 @@ func tokenFromCtx(ctx context.Context) *PersonalAccessToken {
 	return p
 }
 
+// ProjectsFromCtx returns the projects the request's token is held to; none for any other credential (ADR 0249).
+func ProjectsFromCtx(ctx context.Context) []string {
+	if p := tokenFromCtx(ctx); p != nil {
+		return p.ProjectIDs
+	}
+	return nil
+}
+
 // mcpOnly reports a token that works only on MCP: a sign-in grant (ADR 0204), a token with ask-first tools, which the
-// HTTP API would let skip its gate (ADR 0236), or a run's token held to a narrowed toolset (ADR 0228).
+// HTTP API would let skip its gate (ADR 0236), a run's token held to a narrowed toolset (ADR 0228), or a token held to
+// projects, whose scope the MCP tools alone are classified for (ADR 0249).
 func mcpOnly(pat *PersonalAccessToken) bool {
-	return pat != nil && (pat.OAuthClientID != "" || len(pat.AskTools) > 0 || pat.Toolset.Narrowed())
+	return pat != nil && (pat.OAuthClientID != "" || len(pat.AskTools) > 0 || pat.Toolset.Narrowed() || len(pat.ProjectIDs) > 0)
 }
 
 // GrantFromCtx returns the MCP client whose sign-in grant the request came in on; "" for any other credential.
@@ -112,7 +121,7 @@ func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.
 		ctx := withPrincipal(r.Context(), user, ses)
 		if pat != nil {
 			ctx = context.WithValue(ctx, tokenCtxKey, pat)
-			ctx = eventbus.WithHeldTo(ctx, pat.AskTools)
+			ctx = eventbus.WithHeldTo(ctx, held(pat))
 		}
 		if pat != nil && pat.OAuthClientID != "" {
 			ctx = context.WithValue(ctx, grantCtxKey, pat.OAuthClientID)

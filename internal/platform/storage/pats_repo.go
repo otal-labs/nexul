@@ -29,6 +29,10 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 	if err != nil {
 		return err
 	}
+	projects, err := askToolsJSON(p.ProjectIDs)
+	if err != nil {
+		return err
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreatePAT(ctx, sqlcgen.CreatePATParams{
 			ID:            p.ID,
@@ -43,6 +47,7 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 			ExpiresAt:     nullUnixPtr(p.ExpiresAt),
 			Toolset:       cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
 			AskTools:      ask,
+			ProjectIds:    projects,
 		})
 		if err != nil {
 			return fmt.Errorf("insert pat %s: %w", p.ID, classifyWriteErr(err))
@@ -180,6 +185,23 @@ func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []s
 	})
 }
 
+func (r *PATsRepo) SetProjects(ctx context.Context, id, userID string, projectIDs []string) error {
+	projects, err := askToolsJSON(projectIDs)
+	if err != nil {
+		return err
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetPATProjects(ctx, sqlcgen.SetPATProjectsParams{ProjectIds: projects, ID: id, UserID: userID})
+		if err != nil {
+			return fmt.Errorf("set projects of pat %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("set projects of pat %s: %w", id, apperrs.ErrNotFound)
+		}
+		return nil
+	})
+}
+
 func (r *PATsRepo) RunAskTools(ctx context.Context, userID string) ([]string, error) {
 	lists, err := r.q.ListRunAskTools(ctx, userID)
 	if err != nil {
@@ -223,6 +245,10 @@ func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
 	// An unreadable list refuses the token rather than letting it skip its gate.
 	if err := json.Unmarshal([]byte(row.AskTools), &p.AskTools); err != nil {
 		return nil, fmt.Errorf("decode ask tools of pat %s: %w", row.ID, err)
+	}
+	// Likewise an unreadable scope refuses the token rather than letting it reach every project.
+	if err := json.Unmarshal([]byte(row.ProjectIds), &p.ProjectIDs); err != nil {
+		return nil, fmt.Errorf("decode projects of pat %s: %w", row.ID, err)
 	}
 	if row.ExpiresAt.Valid {
 		t := time.Unix(row.ExpiresAt.Int64, 0).UTC()

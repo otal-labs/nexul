@@ -624,6 +624,14 @@ fails when denied, with the reason, or after 30 minutes. A gated token works
 only over MCP and also asks before running code or starting agents elsewhere.
 ADR 0236.
 
+### Tokens held to projects
+
+A personal access token can be held to one or more projects, from Settings →
+Security. It then sees, lists, searches and changes only those projects, is
+served only the MCP tools that stay inside one, works only over MCP, and
+starts no agent: no @Agent turn and no auto play. Only its owner, signed in,
+changes them. ADR 0249.
+
 ---
 ### Notifications that leave Nexul
 

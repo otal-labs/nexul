@@ -2,10 +2,12 @@ import { LogIn, Monitor, Trash2 } from "lucide-react";
 
 import { ConfirmDestroyButton } from "@/components/settings/ConfirmDestroyButton";
 import { PATAskToolsMenu } from "@/components/settings/PATAskToolsMenu";
+import { PATProjectsMenu } from "@/components/settings/PATProjectsMenu";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
-import { useRevokePAT } from "@/hooks/AuthHooks";
+import { useRevokePAT, useSetPATProjects } from "@/hooks/AuthHooks";
 import type { PersonalAccessToken } from "@/models/User";
 import { formatRelativeTime, formatShortDate } from "@/utils/TimeUtility";
+import { projectsLabel } from "@/utils/TokenUtility";
 
 interface PATRowProps {
   token: PersonalAccessToken;
@@ -14,6 +16,8 @@ interface PATRowProps {
 // Revoking is irreversible, so it's gated behind ConfirmDestroyButton; a revoked token stays listed, greyed by its status.
 export const PATRow = ({ token }: PATRowProps) => {
   const revoke = useRevokePAT();
+  const setProjects = useSetPATProjects(token.id);
+  const projectIds = token.project_ids ?? [];
   const lastUsed = token.last_used_at ? `last used ${formatRelativeTime(token.last_used_at)}` : "never used";
 
   return (
@@ -41,11 +45,12 @@ export const PATRow = ({ token }: PATRowProps) => {
           {!token.revoked_at && <SettingsStatus tone="success" detail={lastUsed}>Active</SettingsStatus>}
         </p>
         <p className="truncate text-xs text-muted-foreground tabular-nums">
-          <span className="font-mono">dep_…{token.prefix}</span> · created {formatShortDate(token.created_at)}
+          <span className="font-mono">dep_…{token.prefix}</span> · created {formatShortDate(token.created_at)} · {projectsLabel(projectIds.length).toLowerCase()}
         </p>
       </div>
       {!token.revoked_at && (
         <div className="flex shrink-0 items-center gap-1">
+          <PATProjectsMenu name={token.name} selected={projectIds} onChange={(ids) => setProjects.mutate(ids)} disabled={setProjects.isPending} />
           <PATAskToolsMenu token={token} />
           <ConfirmDestroyButton
           icon={Trash2}

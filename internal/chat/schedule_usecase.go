@@ -42,6 +42,9 @@ type ScheduleChange struct {
 
 // ScheduleMessage saves a message to post in a conversation later as authorID, who must be able to post there now.
 func (s *Service) ScheduleMessage(ctx context.Context, conversationID, authorID string, in ScheduleInput) (*ScheduledMessage, error) {
+	if err := refuseScheduleHeld(ctx); err != nil {
+		return nil, err
+	}
 	c, err := s.repo.GetConversation(ctx, strings.TrimSpace(conversationID))
 	if err != nil {
 		return nil, fmt.Errorf("schedule message in conversation %s: %w", conversationID, err)
@@ -77,6 +80,9 @@ func (s *Service) PageScheduledMessages(ctx context.Context, conversationID, cal
 
 // UpdateScheduledMessage changes callerID's scheduled message; a new send time also becomes the start its repeat steps from.
 func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID string, ch ScheduleChange) (*ScheduledMessage, error) {
+	if err := refuseScheduleHeld(ctx); err != nil {
+		return nil, err
+	}
 	m, c, err := s.ownScheduled(ctx, id, callerID)
 	if err != nil {
 		return nil, err
@@ -265,4 +271,12 @@ func scheduledChanged(m *ScheduledMessage, c *Conversation, removed bool) eventb
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicScheduledMessageChanged, Payload: ScheduledMessageChangedEvent{
 		ID: m.ID, ConversationID: c.ID, WorkspaceID: c.WorkspaceID, UserID: m.AuthorID, Removed: removed, MembersOnly: true,
 	}}
+}
+
+// refuseScheduleHeld refuses a project-scoped token a scheduled post, which a loop sends later with no scope (ADR 0249).
+func refuseScheduleHeld(ctx context.Context) error {
+	if heldToProjects(ctx) {
+		return fmt.Errorf("%w: a token held to projects cannot schedule a post; post it now", apperrs.ErrInvalid)
+	}
+	return nil
 }

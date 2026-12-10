@@ -147,11 +147,11 @@ func (s *Service) chain(ctx context.Context, resourceType, resourceID, userID st
 
 // decide answers from layers already read, then from chain, read only if they leave it open, the nearest rule winning.
 func decide(ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
-	if ws.owner {
-		return true, sourceOf(SourceOwner, resourceTypeWorkspace, ws.workspaceID, TargetRole, ws.roles.sourceRole(""), true)
-	}
 	if ws.hidden() {
 		return false, sourceOf(SourceNotInProject, resourceTypeProject, ws.projectID, TargetPerson, ws.userID, false)
+	}
+	if ws.owner {
+		return true, sourceOf(SourceOwner, resourceTypeWorkspace, ws.workspaceID, TargetRole, ws.roles.sourceRole(""), true)
 	}
 	if action == permissions.Member {
 		return ws.member, sourceOf(SourceMember, resourceTypeWorkspace, ws.workspaceID, TargetPerson, ws.userID, ws.member)
@@ -174,6 +174,8 @@ type workspaceLayers struct {
 	project     *Rules
 	// listed is whether the project's rules let the person in: Allow of In this project, for a role or for them.
 	listed bool
+	// scope is the projects a project-scoped token holds the person to, nil for any other request (ADR 0249).
+	scope []string
 }
 
 // layers reads userID's roles in workspaceID and projectID's rules for them and their roles, built
@@ -186,6 +188,7 @@ func (s *Service) layers(ctx context.Context, userID, workspaceID, projectID str
 	ws, _ := remember(ctx, layersKey{userID, workspaceID, projectID}, func() (workspaceLayers, error) {
 		return s.readLayers(ctx, userID, workspaceID, projectID)
 	})
+	ws.scope = scopeOf(ctx, userID)
 	return ws
 }
 
@@ -226,8 +229,12 @@ func (ws workspaceLayers) in(projectID string, r *Rules) workspaceLayers {
 }
 
 // hidden is a project someone other than the Owner is not in, a non-member never being: it, and everything in it, reads
-// as not found, a stale rule naming them inside it included.
+// as not found, a stale rule naming them inside it included. For a project-scoped token, so does every project outside
+// its scope and the workspace itself, the Owner's included (ADR 0249).
 func (ws workspaceLayers) hidden() bool {
+	if ws.scope != nil && !slices.Contains(ws.scope, ws.projectID) {
+		return true
+	}
 	return !ws.owner && ws.projectID != "" && (!ws.member || !ws.listed)
 }
 
@@ -269,6 +276,9 @@ func (ws workspaceLayers) granted(action permissions.Action) (bool, Source) {
 func (ws workspaceLayers) actions(byRole bool) []string {
 	all := permissions.AllActions()
 	out := make([]string, 0, len(all))
+	if ws.hidden() {
+		return out
+	}
 	for _, a := range all {
 		held, _ := ws.has(a)
 		if byRole {
@@ -354,6 +364,7 @@ func (s *Service) InProject(ctx context.Context, userID, projectID string, actio
 	if err != nil {
 		return false, fmt.Errorf("read the access of %s in project %s: %w", userID, projectID, err)
 	}
+	ws.scope = scopeOf(ctx, userID)
 	held, _ := decide(ws, action, func() []*Rules { return nil })
 	return held, nil
 }
@@ -655,7 +666,7 @@ func (s *Service) DeleteByDoc(ctx context.Context, docID string) error {
 // rules, which only take it away or give it back (ADR 0148); with own false the rule naming them says nothing.
 func (s *Service) channelRead(ctx context.Context, userID, workspaceID, channelID string, own bool) (bool, Source) {
 	ws := s.layers(ctx, userID, workspaceID, "")
-	if ws.owner || !ws.member {
+	if ws.owner || !ws.member || ws.hidden() {
 		return decide(ws, permissions.ChannelsRead, noRules)
 	}
 	scope, err := s.channelScope(ctx, channelID)

@@ -14,6 +14,9 @@ type Actor struct {
 	Grant string
 	// Toolset is the narrowed MCP toolset a run's token is held to (ADR 0228); "" serves every tool.
 	Toolset string
+	// Projects hold a project-scoped token's request to these projects, refusing it everything outside them (ADR 0249);
+	// empty for every other request.
+	Projects []string
 	// Session is set when the request came in on a person's device session, never a personal access token or a grant.
 	Session bool
 }

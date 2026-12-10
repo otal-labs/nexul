@@ -1,6 +1,6 @@
 -- name: CreatePAT :exec
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset, ask_tools)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset, ask_tools, project_ids)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetPATByHash :one
 SELECT * FROM personal_access_tokens WHERE token_hash = ?;
@@ -35,6 +35,9 @@ SELECT * FROM personal_access_tokens WHERE previous_refresh_hash = ? AND revoked
 
 -- name: SetPATAskTools :execrows
 UPDATE personal_access_tokens SET ask_tools = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL;
+
+-- name: SetPATProjects :execrows
+UPDATE personal_access_tokens SET project_ids = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL;
 
 -- name: GetNewestComputerPAT :one
 SELECT * FROM personal_access_tokens

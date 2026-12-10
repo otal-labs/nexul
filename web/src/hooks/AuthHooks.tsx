@@ -146,10 +146,21 @@ export const useSetAskTools = (id: string) => {
   });
 };
 
+// An empty list lifts the token's scope; the answer is the whole list, as with ask-first tools.
+export const useSetPATProjects = (id: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async (projectIds: string[]) => (await api.patch<PATList>(`/api/auth/tokens/${id}`, { project_ids: projectIds })).data),
+    onSuccess: (list) => client.setQueryData([getPATsKey], list),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 export const useMintPAT = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("none", async (name: string) => (await api.post<MintPATResponse>("/api/auth/tokens", { name })).data),
+    mutationFn: requires("none", async ({ name, project_ids }: { name: string; project_ids: string[] }) =>
+      (await api.post<MintPATResponse>("/api/auth/tokens", { name, project_ids })).data),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getPATsKey] });
       toast.success("Token created. Copy it now. It won't be shown again.");

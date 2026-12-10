@@ -730,7 +730,8 @@ func (h *Handler) connectionToken(w http.ResponseWriter, r *http.Request) {
 }
 
 type mintPATRequest struct {
-	Name string `json:"name"`
+	Name       string   `json:"name"`
+	ProjectIDs []string `json:"project_ids"`
 }
 
 // mintPAT returns the raw token exactly once, alongside its metadata; the raw value is never stored or listable again.
@@ -740,17 +741,18 @@ func (h *Handler) mintPAT(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	raw, pat, err := h.svc.MintPAT(r.Context(), currentUserID(r), req.Name)
+	raw, pat, err := h.svc.MintPAT(r.Context(), currentUserID(r), req.Name, req.ProjectIDs...)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"token":      raw,
-		"id":         pat.ID,
-		"name":       pat.Name,
-		"prefix":     pat.Prefix,
-		"created_at": pat.CreatedAt,
+		"token":       raw,
+		"id":          pat.ID,
+		"name":        pat.Name,
+		"prefix":      pat.Prefix,
+		"created_at":  pat.CreatedAt,
+		"project_ids": pat.ProjectIDs,
 	})
 }
 
@@ -763,10 +765,11 @@ func (h *Handler) listPATs(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tokens, "askable_tools": h.svc.AskableTools(), "always_asked": AlwaysAsked()})
 }
 
-// updatePAT changes a token's ask-first tools; an omitted ask_tools keeps them.
+// updatePAT changes a token's ask-first tools and projects; an omitted field keeps its value.
 func (h *Handler) updatePAT(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		AskTools *[]string `json:"ask_tools"`
+		AskTools   *[]string `json:"ask_tools"`
+		ProjectIDs *[]string `json:"project_ids"`
 	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
@@ -774,6 +777,12 @@ func (h *Handler) updatePAT(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.AskTools != nil {
 		if err := h.svc.SetAskTools(r.Context(), currentUserID(r), r.PathValue("id"), *req.AskTools); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	if req.ProjectIDs != nil {
+		if err := h.svc.SetProjects(r.Context(), currentUserID(r), r.PathValue("id"), *req.ProjectIDs); err != nil {
 			httpx.WriteError(w, err)
 			return
 		}

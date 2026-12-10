@@ -961,6 +961,17 @@ func (f *fakePATStore) SetAskTools(_ context.Context, id, userID string, tools [
 	return nil
 }
 
+func (f *fakePATStore) SetProjects(_ context.Context, id, userID string, projectIDs []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.byID[id]
+	if p == nil || p.UserID != userID || p.RevokedAt != nil {
+		return apperrs.ErrNotFound
+	}
+	p.ProjectIDs = projectIDs
+	return nil
+}
+
 func (f *fakePATStore) GetNewestForComputer(_ context.Context, userID, computerID string) (*PersonalAccessToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

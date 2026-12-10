@@ -86,6 +86,9 @@ func (s *Service) HoldsArea(ctx context.Context, userID, area string, action per
 
 // decideArea is HoldsArea with its source; with own false, the area's rule naming userID holds action at Fallback.
 func (s *Service) decideArea(ctx context.Context, userID, area string, action permissions.Action, own bool) (bool, Source, error) {
+	if scoped(ctx, userID) {
+		return false, sourceOf(SourceNotInProject, resourceTypeInstanceArea, area, TargetPerson, userID, false), nil
+	}
 	workspaceIDs, err := s.workspacesOf(ctx, userID)
 	if err != nil {
 		return false, Source{}, err

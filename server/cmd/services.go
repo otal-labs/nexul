@@ -209,6 +209,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	}
 	projects := hookedProjects{Repo: store.Projects, hooks: repoHooks, scope: githubScope}
 	ticketsSvc.SetPRStates(ticketPRStates{git: repoHooks.git})
+	ticketsSvc.SetProjectRepos(projectRepoLookup{projects: store.Projects})
 	ticketsSvc.SetPRReviews(ticketPRHost{git: repoHooks.git, gate: projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}}, store.Tickets)
 	topoSvc := topology.NewService(store.Topology)
 	deploySvc := deploy.NewService(store.Deploys, store.Stacks, store.Services, deployProjectStore{projects: projects})
@@ -253,6 +254,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		EnrollDir:           filepath.Join(filepath.Dir(cfg.DBPath), "enroll"),
 		Local:               cfg.Local,
 		Permissions:         accessSvc,
+		Projects:            accessSvc,
 		GitHubLinks:         store.GitHubUserLinks,
 		Passkeys:            store.Passkeys,
 		Secrets:             secretCache,

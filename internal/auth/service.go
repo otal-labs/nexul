@@ -215,6 +215,8 @@ type Config struct {
 	PublicAddress PublicAddressLookup
 	// Permissions answers the instance-level checks; nil refuses every one of them.
 	Permissions PermissionGate
+	// Projects checks the person may open each project a token is held to; nil refuses any project scope.
+	Projects ProjectGate
 	// GitHubLinks keeps each person's GitHub user token (ADR 0147); nil keeps none, so nobody can list repositories.
 	GitHubLinks GitHubLinkStore
 	// Passkeys stores each person's passkeys; nil turns passkeys off.
@@ -238,6 +240,11 @@ type PermissionGate interface {
 	HoldsArea(ctx context.Context, userID, area string, action permissions.Action) (bool, error)
 	PermissionsAnywhere(ctx context.Context, userID string) ([]string, error)
 	IsInstanceOwner(ctx context.Context, userID string) (bool, error)
+}
+
+// ProjectGate is the access domain's project check, as RequireProject answers it for the caller on ctx.
+type ProjectGate interface {
+	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 }
 
 // Service is the auth use-case layer: OAuth, device sessions, and the user/onboarding/allowlist use-cases.

@@ -17,11 +17,31 @@ The web app runs on the same HTTP/JSON API under `/api` that you can call yourse
    curl -H "Authorization: Bearer dep_…" https://nexul.example.com/api/permissions/catalog
    ```
 
-The list shows each token as **Active** with when it was last used, or **Revoked**. A personal access token carries exactly your permissions and lasts until you revoke it. Revoking cuts access at once. Use one for scripts, personal integrations and an agent's MCP connection.
+The list shows each token as **Active** with when it was last used, or **Revoked**. A personal access token carries exactly your permissions, or fewer when you [hold it to projects](#holding-a-token-to-projects), and lasts until you revoke it. Revoking cuts access at once. Use one for scripts, personal integrations and an agent's MCP connection.
 
 Each paired computer also gets a token of its own, "Nexul MCP on <computer>", listed here and marked as the computer's. Un-confirming the computer's setup or removing the computer revokes it.
 
 A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) works only with MCP; the API answers it `401`.
+
+### Holding a token to projects
+
+A token for an agent that works on one repository need not reach your other projects. Before **Create token**, pick them under **All projects**; for a token you already have, pick them from its row. The row then reads **1 project** or **N projects**, beside when it was last used.
+
+A token held to projects:
+
+- sees only those projects in lists, searches and their totals, and answers anything else as not found, exactly as a project that doesn't exist;
+- is served only the MCP tools that stay inside a project: tickets, docs, memories, files, a ticket's thread, pull requests and the shipped skills. Every other tool, such as chat, the inbox, plays, stacks, computers and instance settings, answers that it reaches outside a project;
+- works only with MCP; the API and live updates answer it `401`, so it can't change its own projects or create a token;
+- starts no agent: a post or a test report that mentions @Agent is refused, and a change it makes starts no auto play. The play's run shows as skipped, with the reason. To have auto plays react to an agent's changes, give it a token with no projects;
+- links only pull requests of its ticket's project's repositories.
+
+A scope does not bound everything:
+
+- Runs set off from outside Nexul (a failed check, a requested change, a crash), scheduled sweeps and automations run on your computer's own token, and read what the scoped token wrote.
+- The whole HTTP API answers it `401`; it works over MCP alone.
+- Stacks, deploys, repositories, project settings, channels, mention search, plays and their runs are refused, not filtered to its projects.
+
+Only you, signed in, change a token's projects, and you may widen them again. A token with none picked reaches every project you can. Over the API, `POST /api/auth/tokens` and `PATCH /api/auth/tokens/{id}` take `project_ids`. Setting a paired computer up again keeps its token's projects and ask-first tools.
 
 An MCP client you [signed in](/docs/guide/mcp-server/#connect) is listed here too, under the name it gave and marked as a signed-in app. Revoke it like any other token.
 

@@ -153,10 +153,14 @@ func (s *Service) Get(ctx context.Context, id string) (*Project, error) {
 		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
 	p, err := s.repo.Get(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("get project %s: %w", id, err)
+	if err == nil {
+		err = s.requireOn(ctx, id, permissions.Member)
 	}
-	if err := s.requireOn(ctx, id, permissions.Member); err != nil {
+	// One answer for a project that is missing and one the caller is not in, so it never tells them apart.
+	if permissions.Refused(err) {
+		err = apperrs.ErrNotFound
+	}
+	if err != nil {
 		return nil, fmt.Errorf("get project %s: %w", id, err)
 	}
 	return s.forViewer(ctx, p), nil
@@ -194,8 +198,9 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Project, err
 	if workspaceID == "" {
 		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
 	}
-	if err := s.requireIn(ctx, workspaceID, permissions.Member); err != nil {
-		return nil, err
+	refused := s.requireIn(ctx, workspaceID, permissions.Member)
+	if refused != nil && (s.gate == nil || !permissions.Refused(refused)) {
+		return nil, refused
 	}
 	projects, err := s.repo.List(ctx, workspaceID)
 	if err != nil {
@@ -204,6 +209,10 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Project, err
 	visible, err := s.openable(ctx, workspaceID, projects)
 	if err != nil {
 		return nil, err
+	}
+	// A project-scoped token is refused the workspace yet lists the projects it is held to there (ADR 0249).
+	if refused != nil && len(visible) == 0 {
+		return nil, refused
 	}
 	for i, p := range visible {
 		visible[i] = s.forViewer(ctx, p)
