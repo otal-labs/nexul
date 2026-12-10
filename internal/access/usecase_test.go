@@ -145,7 +145,7 @@ func (f *fakeRepo) DocRules(_ context.Context, docIDs []string, userID string) (
 }
 
 // DocRuleTurns decides the person's own doc rules alone; the storage tests cover roles and folders.
-func (f *fakeRepo) DocRuleTurns(_ context.Context, userID string, action permissions.Action, ruled, readable []string) (permissions.DocReach, error) {
+func (f *fakeRepo) DocRuleTurns(_ context.Context, userID string, action permissions.Action, ruled, readable, _ []string) (permissions.DocReach, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
