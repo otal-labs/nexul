@@ -89,6 +89,8 @@ type Bug struct {
 	FoundIn string
 	// Label, when set, is added and the bug moves to the top of its column.
 	Label string
+	// High files it at high priority: a crash that came back after its fix.
+	High bool
 	// Reporter, when set, names the instance's own automation that files it instead of the caller.
 	Reporter string
 }
@@ -229,7 +231,7 @@ func cantTellReason(pr PR, build string, err error) string {
 func (s *Service) file(ctx context.Context, cfg Config, r Report, foundIn string, outcome Outcome) (Result, error) {
 	bug := Bug{ProjectID: cfg.ProjectID, TypeName: cfg.BugType, Title: bugTitle(r), Body: bugBody(r, foundIn != ""), FoundIn: foundIn}
 	if foundIn != "" {
-		bug.Label = cfg.Label
+		bug.Label, bug.High = cfg.Label, true
 	}
 	id, err := s.desk.File(ctx, bug)
 	if err != nil {

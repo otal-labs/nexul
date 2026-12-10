@@ -280,6 +280,13 @@ filters, never tickets, so each person sees and counts only what they can open;
 agents list views with `project_get` and run one with `ticket_list`'s `view_id`.
 ADR 0222.
 
+### Ticket priority
+
+A ticket can be Urgent, High, Normal or Low, or have none, the default. The
+board marks Urgent and High cards beside their key, filters and saves views by
+priority, and can list each column highest priority first; `ticket_list` filters
+and orders by it in SQL. Linear imports and returning crashes set it. ADR 0246.
+
 ### Doc feedback
 
 **Report a problem** on a doc, or `ticket_create` with `feedback: true` from an

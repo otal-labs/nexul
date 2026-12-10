@@ -28,6 +28,8 @@ type ViewFilter struct {
 	Unblocked bool `json:"unblocked"`
 	// Search keeps the tickets whose title holds it, or whose number it names ("12", "WEB-12"), as the board's text filter does.
 	Search string `json:"search"`
+	// Priorities keeps the tickets at any of them, "" for those without one; a view saved before priority has none.
+	Priorities []Priority `json:"priorities"`
 }
 
 // WithLists is f with every list it leaves out as an empty one, so a client reading a view never meets null where it
@@ -37,6 +39,9 @@ func (f ViewFilter) WithLists() ViewFilter {
 		if *list == nil {
 			*list = []string{}
 		}
+	}
+	if f.Priorities == nil {
+		f.Priorities = []Priority{}
 	}
 	return f
 }
@@ -296,5 +301,7 @@ func cleanViewFilter(f ViewFilter) (ViewFilter, error) {
 			return f, fmt.Errorf("%w: a view filters by at most %d values of each kind", apperrs.ErrInvalid, maxViewValues)
 		}
 	}
-	return f, nil
+	var err error
+	f.Priorities, err = cleanPriorities(f.Priorities)
+	return f, err
 }

@@ -9,6 +9,7 @@ import { findTicketPerson } from "@nexul/client-core/ticketPeople";
 import type { DropTargetData } from "@/components/board/dragMove";
 import { CardPerson } from "@/components/board/CardPerson";
 import { CardRunMarks } from "@/components/board/CardRunMarks";
+import { PriorityMark } from "@/components/board/PriorityIcon";
 import { TicketCardMenu } from "@/components/board/TicketCardMenu";
 import { animateNearSlot } from "@/components/board/dragPreview";
 import { TicketBlockedLine } from "@/components/board/TicketBlockedLine";
@@ -26,6 +27,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/models/Project";
 import { cardPerson, ticketPath, type Ticket } from "@/models/Ticket";
+import { ticketPriority } from "@/models/TicketPriority";
 import { isBugType } from "@/models/TicketType";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -103,15 +105,21 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
   return (
     <>
       {/* The key leads like an eyebrow so the title gets the card's full width; who acts next closes the same line, leaving the labels a row of their own. */}
-      <span className="flex h-4 items-center gap-1.5 font-mono text-micro leading-4 text-muted-foreground">
-        <span className="shrink-0 tabular-nums">{prefix}-{ticket.number}</span>
-        {/* Marks wrap out of the clipped line from the end, the thread first, then the timer; the empty before keeps a lone icon on the key's line. */}
-        <span className="flex h-4 min-w-0 flex-1 flex-wrap content-start items-center justify-end gap-x-1.5 overflow-hidden before:h-4 before:content-['']">
+      <span className="relative flex min-h-4 flex-wrap items-center gap-x-1.5 pr-[22px] font-mono text-micro leading-4 text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="tabular-nums">{prefix}-{ticket.number}</span>
+          {/* Beside the key, where the eye starts: urgent and high only, so most cards carry nothing new. */}
+          <PriorityMark priority={ticketPriority(ticket)} />
+        </span>
+        {/* Whole or not at all: when a long key leaves no room the marks take a line of their own, so none is ever cut off. */}
+        <span className="ml-auto flex h-4 shrink-0 items-center gap-x-1.5">
           <CardRunMarks ticketId={ticket.id} />
           {proven}
           {thread}
         </span>
-        <CardPerson ticket={ticket} person={person} shown={shown} assignable={assignable} />
+        <span className="absolute top-0 right-0 flex h-4 items-center">
+          <CardPerson ticket={ticket} person={person} shown={shown} assignable={assignable} />
+        </span>
       </span>
       {/* Balanced, not pretty: pretty leaves a title like "…with open blockers" on a one-word last line. */}
       <span dir="auto" title={ticket.title} className="line-clamp-3 text-row font-book leading-snug break-words text-balance">{ticket.title}</span>

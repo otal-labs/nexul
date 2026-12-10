@@ -279,6 +279,7 @@ func TestErrorTracking_AResolvedGroupReopensItsTicketOnceUnderTheDeployAfterIt(t
 	first, err := f.store.Statuses.FirstStatus(ctx, "project-general")
 	require.NoError(t, err)
 	assert.Equal(t, tickets.Status(first), reopened.Status, "the done ticket is back in the first column")
+	assert.Equal(t, tickets.PriorityHigh, reopened.Priority, "a regression raises its ticket to high")
 	bodies := threadBodies(t, f, ticket.ID)
 	require.Len(t, bodies, 1)
 	assert.Contains(t, bodies[0], "deploy `d-2`")

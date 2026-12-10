@@ -35,6 +35,7 @@ type saveTicketRequest struct {
 	OriginID      string `json:"origin_id"`
 	OriginUnknown bool   `json:"origin_unknown"`
 	ParentID      string `json:"parent_id"`
+	Priority      string `json:"priority"`
 }
 
 type updateStatusRequest struct {
@@ -56,6 +57,10 @@ type setSourceRequest struct {
 
 type setDueOnRequest struct {
 	DueOn string `json:"due_on"`
+}
+
+type setPriorityRequest struct {
+	Priority string `json:"priority"`
 }
 
 type setPersonRequest struct {
@@ -129,6 +134,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/tickets/{id}/developer", h.setPerson(RoleDeveloper))
 	mux.HandleFunc("PATCH /api/tickets/{id}/tester", h.setPerson(RoleTester))
 	mux.HandleFunc("PATCH /api/tickets/{id}/due-date", h.setDueOn)
+	mux.HandleFunc("PATCH /api/tickets/{id}/priority", h.setPriority)
 	mux.HandleFunc("PATCH /api/tickets/{id}/source", h.setSource)
 	mux.HandleFunc("GET /api/tickets/{id}/labels", h.listLabels)
 	mux.HandleFunc("POST /api/tickets/{id}/labels", h.addLabel)
@@ -236,7 +242,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.svc.Create(r.Context(), req.ProjectID, req.Title, req.Body, req.DocID, req.Developer, CreateOptions{
 		CategoryID: req.CategoryID, TypeID: req.TypeID, Tester: req.Tester, OriginID: req.OriginID, OriginUnknown: req.OriginUnknown,
-		ParentID: req.ParentID,
+		ParentID: req.ParentID, Priority: Priority(req.Priority),
 	})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -247,7 +253,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Has("priority") {
 		h.rows(w, r)
 		return
 	}
@@ -272,6 +278,7 @@ type ticketRow struct {
 	Number    int       `json:"number"`
 	Title     string    `json:"title"`
 	Status    Status    `json:"status"`
+	Priority  Priority  `json:"priority"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -280,8 +287,9 @@ type ticketRowsPage struct {
 	Total int         `json:"total"`
 }
 
-// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id or parent_id
-// keep, as rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
+// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id, parent_id or
+// priority (comma separated, empty for none, highest first) keep, as rows, and how many they keep in all: the home's
+// lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
@@ -290,6 +298,12 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
 	}
+	if q.Has("priority") {
+		for _, p := range strings.Split(q.Get("priority"), ",") {
+			f.Priorities = append(f.Priorities, Priority(p))
+		}
+	}
+
 	ts, total, err := h.svc.PageTickets(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -297,7 +311,7 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]ticketRow, len(ts))
 	for i, t := range ts {
-		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, UpdatedAt: t.UpdatedAt}
+		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, Priority: t.Priority, UpdatedAt: t.UpdatedAt}
 	}
 	httpx.WriteJSON(w, http.StatusOK, ticketRowsPage{Items: items, Total: total})
 }
@@ -461,6 +475,21 @@ func (h *Handler) setPerson(role Role) http.HandlerFunc {
 		}
 		httpx.WriteJSON(w, http.StatusOK, t)
 	}
+}
+
+// setPriority sets the ticket's priority: urgent, high, normal or low; an empty priority clears it.
+func (h *Handler) setPriority(w http.ResponseWriter, r *http.Request) {
+	var req setPriorityRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	t, err := h.svc.SetPriority(r.Context(), r.PathValue("id"), req.Priority)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
 }
 
 // setDueOn sets the ticket's due date as YYYY-MM-DD; an empty due_on clears it.

@@ -62,9 +62,9 @@ func seed(t *testing.T, db *sql.DB) {
 UPDATE projects SET prefix = 'GEN' WHERE id = 'project-general';
 INSERT INTO users (id, login, name, display_name, created_at, updated_at) VALUES
     ('u-alice', 'alice', 'alice', 'Alice Acme', 0, 0), ('u-bob', 'bob', 'bob', 'Bob Acme', 0, 0);
-INSERT INTO tickets (id, title, body, status, project_id, number, developer, created_at, updated_at) VALUES
-    ('t-1', 'Fix the login page', 'It loops.', 'open', 'project-general', 1, 'u-alice', 10, 10),
-    ('t-2', 'Ship the release', '', 'done', 'project-general', 2, '', 20, 20);
+INSERT INTO tickets (id, title, body, status, project_id, number, developer, priority, created_at, updated_at) VALUES
+    ('t-1', 'Fix the login page', 'It loops.', 'open', 'project-general', 1, 'u-alice', 4, 10, 10),
+    ('t-2', 'Ship the release', '', 'done', 'project-general', 2, '', 0, 20, 20);
 INSERT INTO ticket_labels (ticket_id, label) VALUES ('t-1', 'ui'), ('t-1', 'backend');
 INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-1', 'blocked_by', 't-2', 0), ('t-1', 'parent', 't-2', 0);
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES
@@ -197,6 +197,8 @@ func TestExport_HoldsWhatItsCreatorMayReadAndNothingElse(t *testing.T) {
 	assert.Equal(t, []string{"backend", "ui"}, first.Labels)
 	assert.Equal(t, []string{"t-2"}, first.BlockedBy)
 	assert.Equal(t, "t-2", first.Parent, "a sub-ticket names its parent")
+	assert.Equal(t, "urgent", first.Priority, "priority is written by name, as an import reads it")
+	assert.Empty(t, tickets[1].Priority, "no priority is left out")
 	assert.Equal(t, exports.Person{Username: "alice", Name: "Alice Acme"}, first.Assignee)
 	require.Len(t, first.Files, 2, "the ticket's own file and the one a live message in its thread names")
 	assert.Equal(t, []byte("PNGDATA"), entries[first.Files[0].Path])

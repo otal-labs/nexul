@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useDndContext, type DndContextProps, type DragOverEvent, type DragStartEvent } from "@dnd-kit/core";
+import { useDndContext, type DndContextProps, type DragEndEvent, type DragOverEvent, type DragStartEvent } from "@dnd-kit/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -114,7 +114,7 @@ beforeEach(() => {
   viewer.holds = new Set(["tickets:write", "projects:write"]);
   vi.mocked(api.get).mockReset();
   vi.mocked(api.get).mockResolvedValue({ data: [] });
-  useBoardStore.setState({ doneOpen: true });
+  useBoardStore.setState({ doneOpen: true, sortByPriority: false });
 });
 
 describe("KanbanBoard", () => {
@@ -222,6 +222,32 @@ describe("KanbanBoard", () => {
 
     act(() => dnd.props!.onDragOver!(overDone("c-2", { x: 40, y: 90 })));
     expect(doneIn("Sprint 2").getByText("Fix login")).toBeInTheDocument();
+  });
+
+  it("sorted by priority, a column lists its cards highest first, and a drop changes a card's column without reordering it", () => {
+    const at = (t: Ticket, position: number, priority: Ticket["priority"]): Ticket => ({ ...t, position, ...(priority ? { priority } : {}) });
+    const sorted = [
+      lane("Sprint 1", "Sprint 1", "c-1", [
+        at(ticket("t-low", "Polish copy", "open", "c-1"), 0, "low"),
+        at(ticket("t-urgent", "Checkout down", "open", "c-1"), 1, "urgent"),
+        at(ticket("t-none", "Ship search", "in_progress", "c-1"), 0, undefined),
+      ]),
+    ];
+    useBoardStore.setState({ sortByPriority: true });
+    const onDrop = vi.fn();
+    renderBoard(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={sorted} onDrop={onDrop} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+    const open = screen.getByRole("region", { name: "Open column in Sprint 1" }).textContent ?? "";
+    expect(open.indexOf("Checkout down")).toBeLessThan(open.indexOf("Polish copy"));
+
+    const active = { id: "t-none", data: { current: undefined }, rect: { current: { initial: null, translated: null } } };
+    act(() => dnd.props!.onDragStart!({ active } as unknown as DragStartEvent));
+    act(() =>
+      dnd.props!.onDragEnd!({
+        active,
+        over: { id: "t-low", rect: null, disabled: false, data: { current: { type: "card", ticketId: "t-low", statusId: "open", categoryId: "c-1" } } },
+      } as unknown as DragEndEvent),
+    );
+    expect(onDrop).toHaveBeenCalledWith([{ kind: "status", ticketId: "t-none", status: "open" }]);
   });
 
   it("renders the dragged card's overlay outside the page, so a blurred page frame cannot offset it from the pointer", async () => {

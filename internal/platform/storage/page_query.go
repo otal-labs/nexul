@@ -53,9 +53,8 @@ func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids 
 			return []string{}, total, nil
 		}
 	}
-	args := append(slices.Clip(q.fromArgs), q.args...)
-	stmt := "SELECT " + q.id + " FROM " + q.from + q.clause() + " ORDER BY " + q.order + " LIMIT ? OFFSET ?"
-	rows, err := db.QueryContext(ctx, stmt, append(args, w.Limit, w.Offset)...)
+	stmt, args := q.window(w)
+	rows, err := db.QueryContext(ctx, stmt, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -81,6 +80,12 @@ func (q *pageQuery) count(ctx context.Context, db *sql.DB) (total int, err error
 	}
 	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+countFrom+q.clause(), countArgs...).Scan(&total)
 	return total, err
+}
+
+// window is the statement that reads window w's ids in order, with its arguments.
+func (q *pageQuery) window(w paging.Window) (string, []any) {
+	args := append(slices.Clip(q.fromArgs), q.args...)
+	return "SELECT " + q.id + " FROM " + q.from + q.clause() + " ORDER BY " + q.order + " LIMIT ? OFFSET ?", append(args, w.Limit, w.Offset)
 }
 
 // inOrder returns items in the order of ids, the order a page query read them in; a fetch by id comes back unordered.

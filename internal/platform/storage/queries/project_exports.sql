@@ -20,7 +20,7 @@ WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
 -- Keyset on (created_at, id) over idx_tickets_project_created_id, so each page reads only its own rows.
 -- A developer or tester is a user id, read as its login, or a login nobody has signed in with, read as is.
 SELECT t.id, t.number, p.prefix, t.title, t.body,
-    CAST(COALESCE(d.login, t.developer) AS TEXT) AS developer, CAST(COALESCE(te.login, t.tester) AS TEXT) AS tester, t.reporter_login, t.due_on, t.created_at, t.updated_at,
+    CAST(COALESCE(d.login, t.developer) AS TEXT) AS developer, CAST(COALESCE(te.login, t.tester) AS TEXT) AS tester, t.reporter_login, t.due_on, t.priority, t.created_at, t.updated_at,
     CAST(COALESCE(s.name, '') AS TEXT) AS status_name, CAST(COALESCE(s.kind, '') AS TEXT) AS status_kind,
     CAST(COALESCE(c.name, '') AS TEXT) AS category, CAST(COALESCE(tt.name, '') AS TEXT) AS type_name,
     CAST(COALESCE(cv.id, '') AS TEXT) AS conversation_id

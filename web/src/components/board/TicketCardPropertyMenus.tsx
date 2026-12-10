@@ -1,4 +1,4 @@
-import { Rows3, Shapes, SlidersHorizontalIcon, SquareKanban, TagIcon, UserIcon } from "lucide-react";
+import { Rows3, Shapes, SignalHigh, SlidersHorizontalIcon, SquareKanban, TagIcon, UserIcon } from "lucide-react";
 
 import { personLabel } from "@nexul/client-core/person";
 import { findTicketPerson, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
@@ -8,17 +8,19 @@ import { StatusMark } from "@/components/board/StatusIcon";
 import { TicketCardDueMenu } from "@/components/board/TicketCardDueMenu";
 import { TicketCardMenuSub } from "@/components/board/TicketCardMenuSub";
 import { TicketCardPersonMenu } from "@/components/board/TicketCardPersonMenu";
+import { PriorityIcon } from "@/components/board/PriorityIcon";
 import { hueStyle, labelDotColor, ticketTypeColor } from "@/components/board/ticketTypeColor";
 import { TicketTypeIcon } from "@/components/board/ticketTypeIcon";
 import { contextParts } from "@/components/listpane/rowMenu";
 import { ContextMenuCheckboxItem, ContextMenuRadioGroup, ContextMenuRadioItem, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { useClearTicketCategory, useFetchProjectCategories, useMoveTicketToCategory } from "@/hooks/CategoryHooks";
 import { useFetchAllLabels } from "@/hooks/LabelHooks";
-import { useAddLabel, useRemoveLabel, useSetTicketType, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useAddLabel, useRemoveLabel, useSetTicketPriority, useSetTicketType, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useBoardCardData } from "@/hooks/useBoardCardData";
 import { cn } from "@/lib/utils";
 import { TicketRole, type Ticket } from "@/models/Ticket";
+import { fromPriorityKey, PRIORITIES, priorityKey, priorityLabel, ticketPriority } from "@/models/TicketPriority";
 
 interface TicketCardPropertyMenusProps {
   ticket: Ticket;
@@ -45,6 +47,7 @@ export const TicketCardPropertyMenus = ({ ticket }: TicketCardPropertyMenusProps
       <PersonMenu ticket={ticket} role={TicketRole.Developer} />
       <PersonMenu ticket={ticket} role={TicketRole.Tester} />
       <TicketCardDueMenu ticket={ticket} />
+      <PriorityMenu ticket={ticket} />
       <LabelsMenu ticket={ticket} />
       <CategoryMenu ticket={ticket} />
       <TypeMenu ticket={ticket} />
@@ -146,6 +149,23 @@ const CategoryMenu = ({ ticket }: TicketCardPropertyMenusProps) => {
         <ContextMenuRadioItem value={NO_CATEGORY} indicator="end" className="text-muted-foreground">
           No category
         </ContextMenuRadioItem>
+      </ContextMenuRadioGroup>
+    </TicketCardMenuSub>
+  );
+};
+
+const PriorityMenu = ({ ticket }: TicketCardPropertyMenusProps) => {
+  const setPriority = useSetTicketPriority();
+  const current = ticketPriority(ticket);
+  return (
+    <TicketCardMenuSub icon={SignalHigh} label="Priority" value={current === "" ? "None" : priorityLabel(current)}>
+      <ContextMenuRadioGroup value={priorityKey(current)} onValueChange={(key) => setPriority.mutate({ id: ticket.id, priority: fromPriorityKey(key) })}>
+        {PRIORITIES.map((priority) => (
+          <ContextMenuRadioItem key={priorityKey(priority)} value={priorityKey(priority)} indicator="end" className={cn(priority === "" && "text-muted-foreground")}>
+            <PriorityIcon priority={priority} />
+            <span className="min-w-0 truncate">{priorityLabel(priority)}</span>
+          </ContextMenuRadioItem>
+        ))}
       </ContextMenuRadioGroup>
     </TicketCardMenuSub>
   );

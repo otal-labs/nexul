@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { StatusKind } from "@/models/Status";
+import type { TicketPriority } from "@/models/TicketPriority";
 
 export const TicketStatus = {
   Open: "open",
@@ -37,7 +38,7 @@ export interface TicketReporter {
 }
 
 // What a row of a short list holds of a ticket: GET /api/tickets with waiting_on or ids (internal/tickets/handler.go).
-export type TicketRow = Pick<Ticket, "id" | "project_id" | "number" | "title" | "status" | "updated_at">;
+export type TicketRow = Pick<Ticket, "id" | "project_id" | "number" | "title" | "status" | "priority" | "updated_at">;
 
 export interface TicketRowPage {
   items: TicketRow[];
@@ -73,6 +74,8 @@ export interface Ticket {
   reporter: TicketReporter;
   // The day the ticket is due as YYYY-MM-DD; empty when it has none.
   due_on: string;
+  // Read through ticketPriority, which takes a ticket built without it as none.
+  priority?: TicketPriority;
   created_at: string;
   updated_at: string;
   finished_at?: string | null;

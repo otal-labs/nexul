@@ -20,7 +20,7 @@ A workspace runs one export at a time, and exporting a project again replaces yo
 ## What's in the zip
 
 - `manifest.json`: the format and its version, the Nexul version, when and by whom, and how many of each record it holds.
-- `tickets.ndjson`: one ticket per line, with its key, title, body, column, labels, type, category, assignee, tester, reporter, due date, the tickets it's blocked by, its parent if it's a sub-ticket, and its files.
+- `tickets.ndjson`: one ticket per line, with its key, title, body, column, labels, type, category, assignee, tester, reporter, due date, priority, the tickets it's blocked by, its parent if it's a sub-ticket, and its files.
 - `comments.ndjson`: one message per line from each ticket's thread, with the ticket it belongs to and its author's name.
 - `docs.ndjson`, and each doc as a markdown file under `docs/`, in folders like the project's.
 - `files/`: every file attached to those tickets, threads and docs.
@@ -33,4 +33,4 @@ Archived docs, deleted messages and the files they showed, chat outside ticket t
 
 ## Importing it again
 
-The lines are named after the records an [import](/docs/guide/importing/) brings in, so a later import can read them. Today a ticket's title, body, column, labels, assignee, category, due date, blockers and parent, and a doc's title and body, have a counterpart there; files, nested folder paths and comments will need that import's own handling.
+The lines are named after the records an [import](/docs/guide/importing/) brings in, so a later import can read them. Today a ticket's title, body, column, labels, assignee, category, due date, priority, blockers and parent, and a doc's title and body, have a counterpart there; files, nested folder paths and comments will need that import's own handling.

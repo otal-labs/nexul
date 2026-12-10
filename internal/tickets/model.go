@@ -2,10 +2,13 @@ package tickets
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 type Status string
@@ -44,10 +47,45 @@ type Ticket struct {
 	TesterID    string     `json:"tester_id" jsonschema:"The tester's user id; empty when there is none or nobody has signed in with the tester's login."`
 	Reporter    Reporter   `json:"reporter"`
 	DueOn       string     `json:"due_on"`
+	Priority    Priority   `json:"priority" enum:",urgent,high,normal,low"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	FinishedAt  *time.Time `json:"finished_at,omitempty"`
 	Labels      []string   `json:"labels"`
+}
+
+// Priority is how soon a ticket needs doing; empty means none was set.
+type Priority string
+
+const (
+	PriorityNone   Priority = ""
+	PriorityLow    Priority = "low"
+	PriorityNormal Priority = "normal"
+	PriorityHigh   Priority = "high"
+	PriorityUrgent Priority = "urgent"
+)
+
+// priorities is every priority by its stored rank, so a higher rank sorts first.
+var priorities = []Priority{PriorityNone, PriorityLow, PriorityNormal, PriorityHigh, PriorityUrgent}
+
+// Rank is the priority as stored and sorted: 0 for none up to 4 for urgent, or -1 for a value that is no priority.
+func (p Priority) Rank() int { return slices.Index(priorities, p) }
+
+// PriorityOfRank is the priority stored as rank n, none for a rank out of range.
+func PriorityOfRank(n int64) Priority {
+	if n < 0 || n >= int64(len(priorities)) {
+		return PriorityNone
+	}
+	return priorities[n]
+}
+
+// ParsePriority reads a priority as sent, ignoring case and surrounding space.
+func ParsePriority(s string) (Priority, error) {
+	p := Priority(strings.ToLower(strings.TrimSpace(s)))
+	if p.Rank() < 0 {
+		return "", fmt.Errorf("%w: priority %q is not urgent, high, normal, low or empty for none", apperrs.ErrInvalid, s)
+	}
+	return p, nil
 }
 
 // Person is a ticket's developer or tester: their user id and login, or only a login nobody has signed in with.
@@ -229,6 +267,9 @@ type TicketFilter struct {
 	WorkspaceID string
 	// Lane keeps the tickets in this lane for the person WaitingOn names, in place of WaitingOn's own rule (ADR 0241).
 	Lane Lane
+	// Priorities keeps the tickets at any of these priorities, PriorityNone for those without one, and orders them
+	// highest first, then oldest, when no query, lane, next move or due range orders them.
+	Priorities []Priority
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.

@@ -19,6 +19,7 @@ import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import type { Lane } from "@/models/TicketLane";
 import { useBoardStore } from "@/stores/boardStore";
+import type { TicketPriority } from "@/models/TicketPriority";
 
 interface ProjectBoardSectionProps {
   projectId?: string | undefined;
@@ -44,6 +45,7 @@ interface ProjectBoardSectionProps {
   onToggleNeedsAnswer: () => void;
   onSelectLane: (lane: Lane) => void;
   onToggleUnblocked: () => void;
+  onTogglePriority: (priority: TicketPriority) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
   onNewTicket: () => void;
@@ -78,6 +80,7 @@ export const ProjectBoardSection = ({
   onToggleNeedsAnswer,
   onSelectLane,
   onToggleUnblocked,
+  onTogglePriority,
   onSearch,
   onClear,
   onNewTicket,
@@ -136,6 +139,7 @@ export const ProjectBoardSection = ({
               onToggleNeedsAnswer={onToggleNeedsAnswer}
               onSelectLane={onSelectLane}
               onToggleUnblocked={onToggleUnblocked}
+              onTogglePriority={onTogglePriority}
               onSearch={onSearch}
               onClear={onClear}
               onNewTicket={onNewTicket}

@@ -11,6 +11,7 @@ import { useTicketRunCounts } from "@/hooks/TrailHooks";
 import { cn } from "@/lib/utils";
 import { resolveProject } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
+import { byPriority } from "@/models/TicketPriority";
 import { useBoardStore } from "@/stores/boardStore";
 
 interface SwimlaneSectionProps {
@@ -27,6 +28,7 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
   const collapsed = useBoardStore((s) => s.collapsedLanes[projectId]?.includes(lane.key) ?? false);
   const toggleLane = useBoardStore((s) => s.toggleLane);
   const doneOpen = useBoardStore((s) => s.doneOpen);
+  const sortByPriority = useBoardStore((s) => s.sortByPriority);
   const runs = useTicketRunCounts(lane.tickets[0]?.project_id, lane.tickets.map((t) => t.id));
   const doneStatusIds = new Set(columns.filter((c) => c.kind === "done").map((c) => c.id));
   const doneCount = lane.tickets.filter((t) => doneStatusIds.has(t.status)).length;
@@ -118,7 +120,7 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
                   column={column}
                   collapsed={collapsed}
                   folded={isFolded(column, doneOpen)}
-                  tickets={lane.tickets.filter((t) => t.status === column.id).sort((a, b) => a.position - b.position)}
+                  tickets={lane.tickets.filter((t) => t.status === column.id).sort(sortByPriority ? byPriority : (a, b) => a.position - b.position)}
                 />
               ))}
           </div>

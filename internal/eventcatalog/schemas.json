@@ -11335,6 +11335,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -11376,6 +11386,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -11512,6 +11523,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -11553,6 +11574,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -11677,6 +11699,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -11718,6 +11750,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -11867,6 +11900,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -11908,6 +11951,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -12078,6 +12122,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12119,6 +12173,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -12216,6 +12271,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12257,6 +12322,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -12559,6 +12625,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12600,6 +12676,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -12741,6 +12818,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12782,6 +12869,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -12944,6 +13032,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12985,6 +13083,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -13147,6 +13246,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -13188,6 +13297,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",
@@ -13404,6 +13514,16 @@
           "due_on": {
             "type": "string"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "",
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -13445,6 +13565,7 @@
           "tester_id",
           "reporter",
           "due_on",
+          "priority",
           "created_at",
           "updated_at",
           "labels",

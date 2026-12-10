@@ -1,4 +1,4 @@
-import { FilterIcon, FlaskConicalIcon, SearchIcon, SparklesIcon } from "lucide-react";
+import { ArrowDownWideNarrow, FilterIcon, FlaskConicalIcon, SearchIcon, SparklesIcon } from "lucide-react";
 
 import type { TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
@@ -13,6 +13,7 @@ import {
   buildLabelChips,
   buildLaneChips,
   buildPlayChips,
+  buildPriorityChips,
   buildProjectChips,
   buildStatusChips,
   buildSummaryLabel,
@@ -32,6 +33,8 @@ import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import { cn } from "@/lib/utils";
 import type { Lane } from "@/models/TicketLane";
+import type { TicketPriority } from "@/models/TicketPriority";
+import { useBoardStore } from "@/stores/boardStore";
 
 export type { BoardFilters } from "@/components/board/boardFilterChipBuilders";
 
@@ -58,6 +61,7 @@ interface BoardFilterBarProps {
   onToggleNeedsAnswer: () => void;
   onSelectLane: (lane: Lane) => void;
   onToggleUnblocked: () => void;
+  onTogglePriority: (priority: TicketPriority) => void;
   onSearch: (search: string) => void;
   onClear: () => void;
   onNewTicket: () => void;
@@ -84,6 +88,7 @@ export const BoardFilterBar = ({
   onToggleNeedsAnswer,
   onSelectLane,
   onToggleUnblocked,
+  onTogglePriority,
   onSearch,
   onClear,
   onNewTicket,
@@ -102,6 +107,9 @@ export const BoardFilterBar = ({
   const labelChips = buildLabelChips(labels, labelColors, filters, onToggleLabel);
   const typeChips = buildTypeChips(ticketTypes, filters, onSelectType);
   const statusChips = buildStatusChips(statuses, filters, onToggleStatus);
+  const priorityChips = buildPriorityChips(filters, onTogglePriority);
+  const sortByPriority = useBoardStore((s) => s.sortByPriority);
+  const toggleSortByPriority = useBoardStore((s) => s.toggleSortByPriority);
   const blockerChips = buildBlockerChips(filters, onToggleUnblocked);
   const playChips = buildPlayChips(filters, onToggleNeedsAnswer);
   const laneChips = buildLaneChips(filters, onSelectLane);
@@ -114,6 +122,7 @@ export const BoardFilterBar = ({
     labelChips,
     typeChips,
     statusChips,
+    priorityChips,
     blockerChips,
     playChips,
     laneChips,
@@ -145,6 +154,17 @@ export const BoardFilterBar = ({
             </PopoverTrigger>
             <BoardFilterMenu filterRows={filterRows} activeCount={activeCount} onClear={onClear} />
           </Popover>
+          <Button
+            variant={sortByPriority ? "default" : "outline"}
+            size="sm"
+            aria-pressed={sortByPriority}
+            onClick={toggleSortByPriority}
+            title="Sort by priority"
+            className={cn("h-8 px-2.5 text-xs", !sortByPriority && "text-muted-foreground")}
+          >
+            <ArrowDownWideNarrow className="size-3.5" />
+            <span className="max-[1060px]:sr-only">Priority</span>
+          </Button>
           {developers.length > 0 && (
             <DeveloperStack developers={developers} selected={filters.developers} onToggle={onToggleDeveloper} />
           )}

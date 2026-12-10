@@ -76,6 +76,7 @@ export const KanbanBoard = ({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR),
   );
 
+  const sortByPriority = useBoardStore((s) => s.sortByPriority);
   const [activeTicket, setActiveTicket] = useState<Ticket | null>(null);
   const [overCell, setOverCell] = useState<DragCell | null>(null);
   // Post-drop order, set inside dnd-kit's drag-end batch so the overlay measures the card in its final slot, held until the drop's refetch lands.
@@ -175,11 +176,13 @@ export const KanbanBoard = ({
       cell.categoryId,
     ).map((t) => ({ ...t, position: realPosition.get(t.id) ?? t.position }));
 
-    const actions = resolveDragMove(
+    const moves = resolveDragMove(
       { id: active.id, status: active.status, categoryId: active.category_id, position: active.position },
       target,
       cellTickets,
     );
+    // Sorted by priority, a column's order is priority's: a drop changes the card's cell and never its place in one.
+    const actions = sortByPriority ? moves.filter((move) => move.kind !== "reorder") : moves;
     if (actions.length === 0) return;
     const kindOf = (statusId: string) => columns.find((column) => column.id === statusId)?.kind;
     landsInDone(kindOf(cell.status) === "done" && kindOf(active.status) !== "done");

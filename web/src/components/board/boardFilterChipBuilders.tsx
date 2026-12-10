@@ -4,6 +4,7 @@ import type { Category } from "@/models/Category";
 import { LANES, laneLabel, type Lane } from "@/models/TicketLane";
 import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
+import { PRIORITIES, priorityKey, priorityLabel, type TicketPriority } from "@/models/TicketPriority";
 import type { TicketType } from "@/models/TicketType";
 
 export interface BoardFilters {
@@ -20,6 +21,7 @@ export interface BoardFilters {
   lane: Lane | null;
   unblocked: boolean;
   search: string;
+  priorities: TicketPriority[];
 }
 
 export interface FilterRow {
@@ -38,7 +40,8 @@ export const countActiveFilters = (filters: BoardFilters, hideProjectFilter: boo
   (filters.playing ? 1 : 0) +
   (filters.needsAnswer ? 1 : 0) +
   (filters.lane ? 1 : 0) +
-  (filters.unblocked ? 1 : 0);
+  (filters.unblocked ? 1 : 0) +
+  filters.priorities.length;
 
 // "No projects yet" earns its keep; the zero-filter default otherwise needs no summary line.
 export const buildSummaryLabel = (activeCount: number, projects: Project[] | undefined): string | null =>
@@ -118,6 +121,14 @@ export const buildStatusChips = (statuses: BoardStatus[] | undefined, filters: B
   })),
 ];
 
+export const buildPriorityChips = (filters: BoardFilters, onToggle: (priority: TicketPriority) => void): ChipOption[] =>
+  PRIORITIES.map((priority) => ({
+    key: `__priority_${priorityKey(priority)}__`,
+    label: priorityLabel(priority),
+    active: filters.priorities.includes(priority),
+    onToggle: () => onToggle(priority),
+  }));
+
 export const buildBlockerChips = (filters: BoardFilters, onToggle: () => void): ChipOption[] => [
   { key: "__unblocked__", label: "Not blocked", active: filters.unblocked, onToggle },
 ];
@@ -137,6 +148,7 @@ export const buildFilterRows = (params: {
   labelChips: ChipOption[];
   typeChips: ChipOption[];
   statusChips: ChipOption[];
+  priorityChips: ChipOption[];
   blockerChips: ChipOption[];
   playChips: ChipOption[];
   laneChips: ChipOption[];
@@ -148,6 +160,7 @@ export const buildFilterRows = (params: {
   if (params.labelChips.length > 0) rows.push({ title: "Labels", chips: params.labelChips });
   if (params.typeChips.length > 0) rows.push({ title: "Type", chips: params.typeChips });
   if (params.statusChips.length > 0) rows.push({ title: "Status", chips: params.statusChips });
+  rows.push({ title: "Priority", chips: params.priorityChips });
   rows.push({ title: "Blockers", chips: params.blockerChips });
   rows.push({ title: "Plays", chips: params.playChips });
   rows.push({ title: "Yours", chips: params.laneChips });

@@ -95,6 +95,7 @@ func TestCrashIntake_ADefaultAutomationFilesNotesAndFilesARegression(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, []string{crashintake.DefaultLabel}, regression.Labels)
 	assert.Equal(t, 0, regression.Position, "the top of its column")
+	assert.Equal(t, tickets.PriorityHigh, regression.Priority)
 	links, err = f.svc.ticketsSvc.Links(as(uOwner), regression.ID)
 	require.NoError(t, err)
 	require.NotNil(t, links.FoundIn)

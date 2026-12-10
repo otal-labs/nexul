@@ -174,6 +174,8 @@ type CreateOptions struct {
 	ParentID string
 	// Status is the column it lands in, the project's first when empty.
 	Status Status
+	// Priority is how soon it needs doing, none when empty.
+	Priority Priority
 	// Reporter, when set, is who filed it instead of the caller.
 	Reporter *Reporter
 	// Import files the ticket for an import: its id and labels come from it, and its reporter names the source.
@@ -219,7 +221,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	if err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
-	if err := s.checkOptions(ctx, projectID, opt); err != nil {
+	if err := s.checkOptions(ctx, projectID, &opt); err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
 	dev, err := s.requirePerson(ctx, projectID, RoleDeveloper, strings.TrimSpace(developer))
@@ -254,6 +256,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		TesterID:    tester.ID,
 		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
 		Labels:      normalizeLabels(opt.Labels),
+		Priority:    opt.Priority,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -320,15 +323,21 @@ func (s *Service) firstColumn(ctx context.Context, projectID string) (Status, er
 	return Status(first), nil
 }
 
-// checkOptions holds a new bug to its found-in (ADR 0064), a parent to the sub-ticket rules, and an import's due date to a day.
-func (s *Service) checkOptions(ctx context.Context, projectID string, opt CreateOptions) error {
-	if err := s.checkFoundIn(ctx, opt); err != nil {
+// checkOptions holds a new bug to its found-in (ADR 0064), a parent to the sub-ticket rules, an import's due date to a
+// day, and reads the priority as sent.
+func (s *Service) checkOptions(ctx context.Context, projectID string, opt *CreateOptions) error {
+	if err := s.checkFoundIn(ctx, *opt); err != nil {
 		return err
 	}
 	if err := s.checkNewChild(ctx, projectID, opt.ParentID); err != nil {
 		return err
 	}
-	return checkImported(opt.Import)
+	if err := checkImported(opt.Import); err != nil {
+		return err
+	}
+	var err error
+	opt.Priority, err = ParsePriority(string(opt.Priority))
+	return err
 }
 
 func checkImported(imp *ImportedTicket) error {
@@ -594,6 +603,9 @@ func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Wind
 	f.Query = strings.TrimSpace(f.Query)
 	f.DueFrom, f.DueTo = strings.TrimSpace(f.DueFrom), strings.TrimSpace(f.DueTo)
 	if err := checkDueRange(f.DueFrom, f.DueTo); err != nil {
+		return nil, 0, err
+	}
+	if f.Priorities, err = cleanPriorities(f.Priorities); err != nil {
 		return nil, 0, err
 	}
 	if f.WaitingOn == Me {

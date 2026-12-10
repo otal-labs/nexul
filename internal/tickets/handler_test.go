@@ -118,10 +118,18 @@ func TestTicketsHandler_List_RowsPageAndCountWhatARowShows(t *testing.T) {
 	for field := range page.Items[0] {
 		fields = append(fields, field)
 	}
-	assert.ElementsMatch(t, []string{"id", "project_id", "number", "title", "status", "updated_at"}, fields)
+	assert.ElementsMatch(t, []string{"id", "project_id", "number", "title", "status", "priority", "updated_at"}, fields)
 
 	rec = serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&waiting_on=me", "")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "me names a signed-in person")
+
+	// An empty priority is a filter for "no priority", not an absent one.
+	serve(t, h, http.MethodPost, "/api/tickets", `{"title":"B","project_id":"p-1","priority":"urgent"}`)
+	rec = serve(t, h, http.MethodGet, "/api/tickets?project_id=p-1&priority=", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "A", page.Items[0]["title"])
 }
 
 func TestTicketsHandler_Get(t *testing.T) {

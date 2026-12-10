@@ -49,6 +49,7 @@ export const BoardPage = () => {
     toggleNeedsAnswer,
     selectLane,
     toggleUnblocked,
+    togglePriority,
     setSearch,
     clearAll,
     views,
@@ -103,6 +104,7 @@ export const BoardPage = () => {
           onToggleNeedsAnswer={toggleNeedsAnswer}
           onSelectLane={selectLane}
           onToggleUnblocked={toggleUnblocked}
+          onTogglePriority={togglePriority}
           onSearch={setSearch}
           onClear={clearAll}
           onNewTicket={() => void openCreateTicketDialog?.()}

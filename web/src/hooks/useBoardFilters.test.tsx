@@ -196,6 +196,19 @@ describe("useBoardFilters", () => {
     expect(result.current.filteredTickets).toHaveLength(3);
   });
 
+  it("priority keeps the tickets at any picked priority, none and an unset field included, and a view saves it highest first", () => {
+    const tickets = [ticket("urgent", "p-1", { priority: "urgent" }), ticket("low", "p-1", { priority: "low" }), ticket("unset", "p-1")];
+    const { result } = renderHook(() => useBoardFilters(tickets, "p-1"), { wrapper });
+    const ids = () => result.current.filteredTickets.map((t) => t.id);
+
+    act(() => result.current.togglePriority(""));
+    expect(ids()).toEqual(["unset"]);
+    act(() => result.current.togglePriority("urgent"));
+    expect(ids()).toEqual(["urgent", "unset"]);
+    expect(result.current.views.current.priorities).toEqual(["urgent", ""]);
+    expect(result.current.views.savable).toBe(true);
+  });
+
   it("search matches the title, the bare number, or the full key", () => {
     const tickets = [
       ticket("login", "p-1", { title: "Fix the Login page", number: 12 }),

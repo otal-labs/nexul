@@ -536,22 +536,19 @@ func (l *LinearSource) exhausted(h http.Header) time.Duration {
 }
 
 // LinearTicket is the one place a Linear issue becomes a ticket: its title, its body with a line back to the issue,
-// its parent, its state by type, its labels with its priority and a canceled mark, its project as the category,
+// its parent, its state by type, its priority, its labels with a canceled mark, its project as the category,
 // its due date and assignee, its blocking relations, its comments and the files they hold.
 func LinearTicket(i linearIssue, comments []linearComment) Ticket {
 	body := withLine(i.Description, fmt.Sprintf("Imported from [%s](%s).", i.Identifier, i.URL))
 	t := Ticket{
 		SourceID: i.ID, Title: i.Title, Body: body, Status: linearStatus(i.State.Name, i.State.Type),
-		DueOn: i.DueDate, Files: linearFiles(i.Description),
+		DueOn: i.DueDate, Priority: linearPriority(i.Priority), Files: linearFiles(i.Description),
 	}
 	if i.Parent != nil {
 		t.Parent = i.Parent.ID
 	}
 	for _, label := range i.Labels.Nodes {
 		t.Labels = append(t.Labels, label.Name)
-	}
-	if p := linearPriority(i.Priority); p != "" {
-		t.Labels = append(t.Labels, p)
 	}
 	if i.State.Type == "canceled" {
 		t.Labels = append(t.Labels, "canceled")
@@ -598,18 +595,9 @@ func linearStatus(name, kind string) StatusRef {
 	return ref
 }
 
+// linearPriority maps Linear's 1 urgent to 4 low; 0, no priority, stays empty.
 func linearPriority(p float64) string {
-	switch int(p) {
-	case 1:
-		return "priority:urgent"
-	case 2:
-		return "priority:high"
-	case 3:
-		return "priority:medium"
-	case 4:
-		return "priority:low"
-	}
-	return ""
+	return [...]string{"", "urgent", "high", "normal", "low"}[min(max(int(p), 0), 4)]
 }
 
 // linearFile matches the links Linear writes when someone drops a file into an issue or comment, signed or not.

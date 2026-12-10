@@ -1412,6 +1412,11 @@ can edit the ticket sets or clears it; anyone who can see the ticket sees it. Pu
 `ticket.due_date_changed`.
 _Avoid_: Deadline, due time
 
+**Priority** (ticket):
+How soon a ticket needs doing: urgent, high, normal or low, or none, which every ticket starts with. Anyone who can
+edit the ticket sets it; a change publishes `ticket.updated`. A `priority:*` label is only a label.
+_Avoid_: Severity, importance, run priority (an auto play's own)
+
 **Found in**:
 A bug's link to the ticket it was found in, carried by every bug unless its
 reporter marked the origin unknown. A done ticket is never reopened; a bug
