@@ -31,7 +31,7 @@ and stays in the thread either way, so a resolved one is history, never gone.
 - **Agents list open threads with `message_list`.** `comments: "open"` lists a doc thread's unresolved comments with
   their anchors and replies, oldest first; `all` adds the resolved ones. `message_post` takes `anchor`, `reply_to` and
   `resolve`. `doc_get` is left alone: docs cannot read chat's messages without a new cross-domain edge, and the list is
-  one call away. The new tool text raises the MCP budget by 523 characters.
+  one call away. The new tool text raises the MCP budget by 518 characters.
 - **The web reads by doc.** `GET /api/chat/docs/{docID}/comments` answers with the thread's id and its comments, empty
   when no one has commented, so opening a doc never starts its thread. The first comment starts it, as the Thread button
   does.
