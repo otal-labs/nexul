@@ -31,6 +31,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns/cloudflare"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/imports"
@@ -118,6 +119,7 @@ type coreServices struct {
 	crashIntakeSvc      *crashintake.Service
 	issueSyncSvc        *issuesync.Service
 	importsSvc          *imports.Service
+	exportsSvc          *exports.Service
 	voiceSvc            *voice.Service
 	voiceHandler        *voice.Handler
 	voiceWebhookHandler *voice.WebhookHandler
@@ -416,6 +418,10 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Sources:  importSources(gitRouter, workspaceSvc, store.IssueSync),
 		Log:      logger,
 	})
+	exportsSvc := exports.NewService(exports.Deps{
+		Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: accessSvc,
+		Dir: filepath.Join(filepath.Dir(cfg.DBPath), "exports"), Log: logger,
+	})
 	repositorySvc := repository.NewService(repository.Config{
 		Gate:          accessSvc,
 		People:        newGitHubPeople(authSvc, appConfigs),
@@ -532,6 +538,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		botwebhookSvc:       botwebhookSvc,
 		calendarSvc:         calendarSvc,
 		importsSvc:          importsSvc,
+		exportsSvc:          exportsSvc,
 		crashIntakeSvc:      crashIntakeSvc,
 		issueSyncSvc:        issuesync.New(issueSyncDeps(store, ticketsSvc, chatSvc, workspaceSvc, accessSvc, gitRouter, appConfigs)),
 		voiceSvc:            voiceSvc,

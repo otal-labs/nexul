@@ -18,6 +18,7 @@ const nothing: SettingsVisibility = {
   showNotifications: false,
   showTeam: false,
   showImport: false,
+  showExport: false,
 };
 
 const everything: SettingsVisibility = {
@@ -28,6 +29,7 @@ const everything: SettingsVisibility = {
   showNotifications: true,
   showTeam: true,
   showImport: true,
+  showExport: true,
 };
 
 // What ConfigurationPage hands the nav: the visible sections with the instance ones taken out.
@@ -50,6 +52,7 @@ describe("SettingsNav", () => {
       "General",
       "Notifications",
       "Import",
+      "Export",
       "Templates",
       "Interview template",
       "Mention chips",

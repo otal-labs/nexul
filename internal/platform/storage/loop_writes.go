@@ -14,6 +14,8 @@ var (
 	IssueSweepWrites = []TableWrite{Writes("github_issue_sync")}
 	// ImportWrites includes the loop's own progress writes, which wake it again after a run for nothing new.
 	ImportWrites = []TableWrite{Writes("imports")}
+	// ExportWrites includes the loop's own moves, which wake it once more to find nothing left to write.
+	ExportWrites = []TableWrite{Writes("project_exports")}
 	// IssuePushWrites wakes the write-back for a push queued, deferred or done; the next due wakes it by timer.
 	IssuePushWrites = []TableWrite{Writes("github_issue_pushes"), Writes("github_comment_pushes")}
 	// AuditStreamWrites wakes the audit stream relay for a queued row, its own marks, a setting saved and a key changed;

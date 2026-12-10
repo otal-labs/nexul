@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
@@ -81,6 +82,7 @@ func declared() []eventbus.Topic {
 		chat.Topics(),
 		botwebhook.Topics(),
 		imports.Topics(),
+		exports.Topics(),
 		calendar.Topics(),
 		workspace.Topics(),
 		plays.Topics(),

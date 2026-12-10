@@ -103,3 +103,13 @@ func TestShippedTemplates_HoldNoInstanceArea(t *testing.T) {
 		}
 	}
 }
+
+// TestShippedTemplates_LeaveOwnerOnlyActionsToTheOwner: an export carries a whole project out, so no template, the
+// Administrator's included, holds it until an Owner grants it.
+func TestShippedTemplates_LeaveOwnerOnlyActionsToTheOwner(t *testing.T) {
+	for _, shipped := range ShippedTemplates() {
+		for _, action := range []permissions.Action{permissions.WorkspacesExport, permissions.WorkspacesDelete, permissions.WorkspacesCreate} {
+			assert.NotContains(t, shipped.Body.Permissions, action, "%s holds %s", shipped.Key, action)
+		}
+	}
+}

@@ -30,6 +30,7 @@ type Store struct {
 	CrashTickets          *CrashTicketsRepo
 	ErrorGroups           *ErrorGroupsRepo
 	Imports               *ImportsRepo
+	ProjectExports        *ProjectExportsRepo
 	StackWatchers         *StackWatchersRepo
 	StackRunbooks         *StackRunbooksRepo
 	Topology              *TopologyRepo
@@ -133,6 +134,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		CrashTickets:          &CrashTicketsRepo{db: db, w: w, q: q},
 		ErrorGroups:           &ErrorGroupsRepo{db: db, w: w, q: q},
 		Imports:               &ImportsRepo{db: db, w: w, q: q, encKey: encKey},
+		ProjectExports:        &ProjectExportsRepo{db: db, w: w, q: q},
 		StackWatchers:         &StackWatchersRepo{db: db, w: w, q: q},
 		StackRunbooks:         &StackRunbooksRepo{db: db, w: w, q: q},
 		Topology:              &TopologyRepo{db: db, w: w, q: q},

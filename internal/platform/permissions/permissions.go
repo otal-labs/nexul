@@ -46,25 +46,27 @@ const (
 	MachinesDelete   Action = "machines:delete"
 	MachinesCreate   Action = "machines:create"
 	// MachinesShell runs commands on a machine's runners, as the user each runs as: root on Linux (ADR 0209).
-	MachinesShell     Action = "machines:shell"
-	DNSRead           Action = "dns:read"
-	DNSWrite          Action = "dns:write"
-	DNSDelete         Action = "dns:delete"
-	ReviewsRead       Action = "reviews:read"
-	ReposRead         Action = "repos:read"
-	ConnectorsRead    Action = "connectors:read"
-	ConnectorsWrite   Action = "connectors:write"
-	ChatWrite         Action = "chat:write"
-	ChannelsRead      Action = "channels:read"
-	ChannelsWrite     Action = "channels:write"
-	ChannelsDelete    Action = "channels:delete"
-	ChannelsPost      Action = "channels:post"
-	BotwebhookRead    Action = "botwebhook:read"
-	BotwebhookWrite   Action = "botwebhook:write"
-	BotwebhookDelete  Action = "botwebhook:delete"
-	WorkspacesWrite   Action = "workspaces:write"
-	WorkspacesDelete  Action = "workspaces:delete"
-	WorkspacesCreate  Action = "workspaces:create"
+	MachinesShell    Action = "machines:shell"
+	DNSRead          Action = "dns:read"
+	DNSWrite         Action = "dns:write"
+	DNSDelete        Action = "dns:delete"
+	ReviewsRead      Action = "reviews:read"
+	ReposRead        Action = "repos:read"
+	ConnectorsRead   Action = "connectors:read"
+	ConnectorsWrite  Action = "connectors:write"
+	ChatWrite        Action = "chat:write"
+	ChannelsRead     Action = "channels:read"
+	ChannelsWrite    Action = "channels:write"
+	ChannelsDelete   Action = "channels:delete"
+	ChannelsPost     Action = "channels:post"
+	BotwebhookRead   Action = "botwebhook:read"
+	BotwebhookWrite  Action = "botwebhook:write"
+	BotwebhookDelete Action = "botwebhook:delete"
+	WorkspacesWrite  Action = "workspaces:write"
+	WorkspacesDelete Action = "workspaces:delete"
+	WorkspacesCreate Action = "workspaces:create"
+	// WorkspacesExport downloads a project's tickets, comments, docs and files as one zip (ADR 0233).
+	WorkspacesExport  Action = "workspaces:export"
 	MembersWrite      Action = "members:write"
 	MembersViewAs     Action = "members:view_as"
 	RolesWrite        Action = "roles:write"
@@ -149,6 +151,7 @@ const (
 	viewAs   = "view_as"
 	move     = "move"
 	restore  = "restore"
+	export   = "export"
 )
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
@@ -165,6 +168,7 @@ var verbLabel = map[Action]string{
 	StacksLogs:       "Read container logs",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",
+	WorkspacesExport: "Export projects",
 	ProjectsCreate:   "Create projects",
 	ProjectsAccess:   "Manage this project's access",
 	ChannelsPost:     "Post in channels",
@@ -216,7 +220,7 @@ var domainTable = []domainInfo{
 	{"permissions", "permissions", []string{read, write}, AreaProject},
 	{"mentions", "mentions", []string{read, write}, AreaWorkspace},
 	{"projects", "projects and board settings", []string{read, write, delete, create, access}, AreaProject},
-	{"workspaces", "workspaces", []string{read, write, delete, create}, AreaWorkspace},
+	{"workspaces", "workspaces", []string{read, write, delete, create, export}, AreaWorkspace},
 	{"members", "members and invites", []string{read, write, delete, viewAs}, AreaWorkspace},
 	{"roles", "roles", []string{read, write, delete, clone}, AreaWorkspace},
 	{"machines", "machines", []string{write, deploy, delete, create, shell}, AreaInstance},

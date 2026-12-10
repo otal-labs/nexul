@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/exports"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -46,6 +47,12 @@ type Destinations interface {
 	TestDestination(ctx context.Context, id string) (*workspace.Delivery, error)
 }
 
+// Exports is the slice of the export use-cases workspace_update starts and reads.
+type Exports interface {
+	Start(ctx context.Context, projectID string) (*exports.Export, error)
+	Get(ctx context.Context, id string) (*exports.Export, error)
+}
+
 // RoleReader is the slice of the roles use-cases workspace_list reads.
 type RoleReader interface {
 	List(ctx context.Context, workspaceID string) ([]*roles.Role, error)
@@ -77,6 +84,8 @@ type workspaceUpdateIn struct {
 	Slug                 *string                     `json:"slug,omitempty" jsonschema:"The new name in web links: lowercase letters and digits joined by single dashes, at most 48 characters, not a reserved path such as settings, and not taken by another workspace."`
 	RemoveGitHubAccounts []string                    `json:"remove_github_accounts,omitempty" jsonschema:"GitHub accounts or organisations, by login such as acme, to detach: background work there stops reading their repositories as the GitHub App until someone attaches one again with project_update."`
 	Archived             *bool                       `json:"archived,omitempty" jsonschema:"true archives the workspace: it leaves every list, search and live update for its members until the instance Owner restores it; false restores it, which is the instance Owner's to do. The instance's own workspace can't be archived."`
+	ExportProjectID      string                      `json:"export_project_id,omitempty" jsonschema:"Alone: starts a zip of this project's tickets, comments, docs and files as you read them; workspaces:export, the Owner's."`
+	ExportID             string                      `json:"export_id,omitempty" jsonschema:"Alone: returns that export; once completed, its download_url, which opens in the web app, for 24 hours."`
 	FinishAccessSetup    bool                        `json:"finish_access_setup,omitempty" jsonschema:"true ends the workspace's one-time access setup, after an upgrade wiped who is in each project: the Owners' Set up access prompt goes and members waiting on their projects stop waiting. List roles and people on projects first with permission_overwrite_update (projects:open allow); a project left listing nobody is seen only by Owners."`
 	AddDestination       *workspace.DestinationInput `json:"add_destination,omitempty" jsonschema:"A new destination."`
 	UpdateDestination    *destinationChange          `json:"update_destination,omitempty" jsonschema:"Changes to one."`
@@ -110,11 +119,11 @@ type workspaceUpdateResult struct {
 
 // WorkspaceTools lists the caller's workspaces, the ids the project, play, memory, role, and invitation tools are
 // scoped by, and renames one.
-func WorkspaceTools(w WorkspaceService, r RoleReader, accounts GitHubAccounts, setup AccessSetup, dests Destinations) []mcptool.Tool {
-	return []mcptool.Tool{workspaceListTool(w, r), workspaceUpdateTool(w, accounts, setup, dests)}
+func WorkspaceTools(w WorkspaceService, r RoleReader, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports) []mcptool.Tool {
+	return []mcptool.Tool{workspaceListTool(w, r), workspaceUpdateTool(w, accounts, setup, dests, ex)}
 }
 
-func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, dests Destinations) mcptool.Tool {
+func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup AccessSetup, dests Destinations, ex Exports) mcptool.Tool {
 	return mcptool.New("workspace_update", "Rename workspace or change its settings",
 		"Changes a workspace's display name, slug, detaches GitHub accounts, finishes its one-time access setup, archives or restores it, or several. "+
 			"Also adds, changes, tests and removes notification destinations. "+
@@ -126,6 +135,9 @@ func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup Acce
 			a, ok := identity.ActorFromCtx(ctx)
 			if !ok || a.ID == "" {
 				return nil, fmt.Errorf("%w: changing a workspace needs a signed-in user", apperrs.ErrUnauthorized)
+			}
+			if in.ExportProjectID != "" || in.ExportID != "" {
+				return export(ctx, ex, in)
 			}
 			if in.changesDestinations() {
 				return changeDestinations(ctx, w, dests, a.ID, in)
@@ -145,6 +157,17 @@ func workspaceUpdateTool(w WorkspaceService, accounts GitHubAccounts, setup Acce
 			}
 			return archiveLast(ctx, w, a.ID, in, res, in.changesSettings())
 		})
+}
+
+// export starts or reads a project export, which takes no other field so its result is the export alone.
+func export(ctx context.Context, ex Exports, in workspaceUpdateIn) (*exports.Export, error) {
+	if in.changesSettings() || in.changesDestinations() || in.Archived != nil || (in.ExportProjectID != "" && in.ExportID != "") {
+		return nil, fmt.Errorf("%w: send export_project_id or export_id alone", apperrs.ErrInvalid)
+	}
+	if in.ExportID != "" {
+		return ex.Get(ctx, in.ExportID)
+	}
+	return ex.Start(ctx, in.ExportProjectID)
 }
 
 func (in workspaceUpdateIn) changesSettings() bool {

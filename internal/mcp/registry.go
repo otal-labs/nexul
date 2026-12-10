@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/issuesync"
@@ -85,6 +86,7 @@ type RegistryOptions struct {
 	Botwebhooks *botwebhook.Service
 	Errors      *crashintake.Service
 	Imports     *imports.Service
+	Exports     *exports.Service
 	Calendar    *calendar.Service
 	Plays       *plays.Service
 	PlayRuns    *plays.Runner
@@ -155,7 +157,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),
 		composite.AccountTools(opts.Auth, opts.Workspaces, opts.SSO),
-		composite.WorkspaceTools(opts.Workspaces, opts.Roles, opts.Repository, opts.Access, opts.Notifications),
+		composite.WorkspaceTools(opts.Workspaces, opts.Roles, opts.Repository, opts.Access, opts.Notifications, opts.Exports),
 		roles.MCPTools(opts.Roles),
 		tenancy.MCPTools(opts.Invitations),
 		mentions.MCPTools(opts.Mentions),

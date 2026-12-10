@@ -137,6 +137,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.chatSvc.RunScheduleLoop(ctx, store.CommitsTo(storage.ScheduleWrites...).Next, logger)
 	go svc.issueSyncSvc.RunSweepLoop(ctx, store.CommitsTo(storage.IssueSweepWrites...).Next, logger)
 	go svc.importsSvc.Run(ctx, store.CommitsTo(storage.ImportWrites...).Next)
+	go svc.exportsSvc.Run(ctx, store.CommitsTo(storage.ExportWrites...).Next)
 	go svc.issueSyncSvc.RunPushLoop(ctx, store.CommitsTo(storage.IssuePushWrites...).Next, logger)
 
 	return wsHandler, runnerSvc, runnerHTTP, automationsDialin

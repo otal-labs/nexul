@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -102,6 +103,8 @@ var liveRules = map[string]liveRule{
 	pairing.TopicPresenceChanged:     ownFrame,
 	pairing.TopicShellJobChanged:     computerGrantFrame,
 	imports.TopicProgress:            ownFrame,
+	exports.TopicCompleted:           ownFrame,
+	exports.TopicFailed:              ownFrame,
 	access.TopicGrantChanged:         grantFrame,
 	access.TopicComputerGrantChanged: computerGrantFrame,
 
