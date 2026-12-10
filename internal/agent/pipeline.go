@@ -650,7 +650,7 @@ func (s *Service) loadThreadTarget(ctx context.Context, conv Conversation, viaUs
 		}
 		if t.Mailed {
 			// No body: its images would be fetched from links a stranger typed.
-			return &threadTarget{line: mailedTicket(t.Key, t.Title), title: t.Title}, t.ProjectID
+			return &threadTarget{line: mailedTicket(t.Key, t.Title), title: t.Key}, t.ProjectID
 		}
 		return &threadTarget{line: fmt.Sprintf(ticketLine, t.Key, t.Title), title: t.Title, body: t.Body}, t.ProjectID
 	}

@@ -524,9 +524,10 @@ an hour tells its managers. ADR 0243.
 
 Auto-replies, list mail, bounces and Nexul's own mail coming back are dropped
 without a word, so two mail systems can't loop through an address. No auto
-play runs on a mailed ticket at any moment, and a run a person starts on one
-is told a stranger wrote it, with its title set apart. A switch to let auto
-plays run on mailed tickets is not built. ADR 0247.
+play or automation starts a run on a mailed ticket, and a run a person starts
+on one, or on a ticket it blocks, is told a stranger wrote it, with its title
+set apart. Letting auto plays run on mailed tickets waits for a read-only
+profile for those runs. ADR 0247.
 
 ### Triage new tickets
 

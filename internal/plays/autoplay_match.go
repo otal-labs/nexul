@@ -245,7 +245,7 @@ type momentPayload struct {
 // itself (ADR 0243).
 const mailedReporter = "email"
 
-// mailedSkip is why no auto play runs on a mailed ticket at any moment; a person may still run a play on it (ADR 0247).
+// mailedSkip is why no auto play or automation runs a play on a mailed ticket; a person may still run one on it (ADR 0247).
 const mailedSkip = "it was filed from an email, whose text a stranger wrote; run a play on it yourself to work on it"
 
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).

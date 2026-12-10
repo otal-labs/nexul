@@ -5,17 +5,24 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // originLine names a bug's origin for the agent to read itself, one hop only (ADR 0064, ADR 0111).
 const originLine = "This bug was found in %s %q, a ticket whose work is recorded; fix the bug without rewriting that record. " +
 	"Read it with ticket_get for its body, doc, and pull requests, one hop only."
 
+// mailedOriginLine names a bug's origin filed from an email without its title, which follows fenced (ADR 0247).
+const mailedOriginLine = "This bug was found in %s, one hop only; fix the bug without rewriting that ticket."
+
 // LinkedTicket is a ticket at the other end of a found-in or blocked-by link, as the prompt names it.
 type LinkedTicket struct {
 	Key   string `json:"key"`
 	Title string `json:"title"`
 	Done  bool   `json:"done"`
+	// Mailed is a ticket filed from a received email, whose title a stranger wrote.
+	Mailed bool `json:"-"`
 }
 
 // TicketLinks is what a ticket play's prompt is told about the ticket's found-in and blocked-by links.
@@ -49,7 +56,10 @@ func (r *Runner) linkBlocks(ctx context.Context, targetType TargetType, targetID
 
 func renderLinkBlocks(l TicketLinks) []string {
 	var blocks []string
-	if l.Origin != nil {
+	if l.Origin != nil && l.Origin.Mailed {
+		blocks = append(blocks, fmt.Sprintf(mailedOriginLine, l.Origin.Key)+" "+fence.Mailed(l.Origin.Key, l.Origin.Title))
+	}
+	if l.Origin != nil && !l.Origin.Mailed {
 		blocks = append(blocks, fmt.Sprintf(originLine, l.Origin.Key, l.Origin.Title))
 	}
 	if l.OriginUnknown {
@@ -70,12 +80,21 @@ func renderBlockers(blockers []LinkedTicket) string {
 	}
 	var b strings.Builder
 	b.WriteString(header)
+	var mailed []string
 	for _, t := range blockers {
 		state := "not done"
 		if t.Done {
 			state = "done"
 		}
+		if t.Mailed {
+			fmt.Fprintf(&b, "\n- %s, filed from an email: %s", t.Key, state)
+			mailed = append(mailed, fence.Mailed(t.Key, t.Title))
+			continue
+		}
 		fmt.Fprintf(&b, "\n- %s %q: %s", t.Key, t.Title, state)
+	}
+	for _, m := range mailed {
+		b.WriteString("\n" + m)
 	}
 	return b.String()
 }

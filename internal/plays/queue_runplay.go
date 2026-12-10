@@ -91,6 +91,9 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 	if in.RunOn == RunOnTester {
 		it.PersonID = f.Tester
 	}
+	if f.Reporter == mailedReporter {
+		return it, r.recordSkip(ctx, it, mailedSkip)
+	}
 	if reason := r.whyNobody(ctx, it); reason != "" {
 		r.failedTrail(ctx, it, reason)
 		it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &now

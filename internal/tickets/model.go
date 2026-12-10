@@ -288,6 +288,8 @@ type LinkedTicket struct {
 	Status    Status `json:"status"`
 	Done      bool   `json:"done"`
 	Finished  bool   `json:"finished"`
+	// Mailed is a ticket filed from a received email, read for prompts that must fence its title; set on found-in and blocked-by ends.
+	Mailed bool `json:"-"`
 }
 
 // Cleared reports whether, as a blocker, the ticket no longer holds anything up: its code merged or it reached done.
