@@ -50,6 +50,12 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 	if err != nil {
 		return fmt.Errorf("encode the computers trail %s passed over: %w", t.ID, err)
 	}
+	inputs := []byte("{}")
+	if len(t.Inputs) > 0 {
+		if inputs, err = json.Marshal(t.Inputs); err != nil {
+			return fmt.Errorf("encode inputs for trail %s: %w", t.ID, err)
+		}
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.requireRoom(ctx, tx, t); err != nil {
 			return err
@@ -62,7 +68,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			StartedAt: t.StartedAt.Unix(), EndedAt: nullUnixPtr(t.EndedAt), LastError: t.LastError,
 			ReplyMessageID: t.ReplyMessageID, Activity: activity, ComputerID: t.ComputerID, Provider: t.Provider, Model: t.Model, ModelOptions: options,
 			Question: question, FailureReason: t.FailureReason, HarnessProjectID: t.HarnessProjectID, Worktree: boolToInt(t.Worktree),
-			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), HeldTo: strings.Join(t.HeldTo, ","), VersionPlayID: t.PlayID,
+			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), VersionPlayID: t.PlayID,
 		})
 		if err != nil {
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
@@ -297,7 +303,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		ID: row.ID, WorkspaceID: row.WorkspaceID, PlayID: row.PlayID, PlayLabel: row.PlayLabel,
 		TargetType: plays.TargetType(row.TargetType), TargetID: row.TargetID, ProjectID: row.ProjectID,
 		ConversationID: row.ConversationID, StarterID: row.StarterID, Via: plays.Via(row.Via),
-		SelectedMemoryIDs: memories, CustomInstructions: row.CustomInstructions,
+		SelectedMemoryIDs: memories, CustomInstructions: row.CustomInstructions, Inputs: decodeJSON(row.Inputs, map[string]string{}),
 		ComputerID: row.ComputerID, HarnessProjectID: row.HarnessProjectID, Worktree: row.Worktree != 0,
 		PassedOver: decodePassedOver(row.PassedOver), Toolset: mcptool.Toolset(row.Toolset), HeldTo: splitHeldTo(row.HeldTo),
 		Provider: row.Provider, Model: row.Model, ModelOptions: options,

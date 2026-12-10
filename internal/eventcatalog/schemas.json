@@ -8700,6 +8700,47 @@
               "tickets_docs"
             ]
           },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "a-z, 0-9, _"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Kind.",
+                  "enum": [
+                    "text",
+                    "number",
+                    "choice",
+                    "boolean"
+                  ]
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "Must be set."
+                },
+                "default": {
+                  "type": "string",
+                  "description": "If unset."
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Choices."
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ]
+            }
+          },
           "builtin_key": {
             "type": "string"
           },
@@ -8728,6 +8769,7 @@
           "repository",
           "needs",
           "toolset",
+          "inputs",
           "builtin_key",
           "created_by",
           "created_at",
@@ -9484,6 +9526,12 @@
       },
       "harness_session_id": {
         "type": "string"
+      },
+      "inputs": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9682,6 +9730,47 @@
               "tickets_docs"
             ]
           },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "a-z, 0-9, _"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Kind.",
+                  "enum": [
+                    "text",
+                    "number",
+                    "choice",
+                    "boolean"
+                  ]
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "Must be set."
+                },
+                "default": {
+                  "type": "string",
+                  "description": "If unset."
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Choices."
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ]
+            }
+          },
           "builtin_key": {
             "type": "string"
           },
@@ -9710,6 +9799,7 @@
           "repository",
           "needs",
           "toolset",
+          "inputs",
           "builtin_key",
           "created_by",
           "created_at",

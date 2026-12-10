@@ -5,6 +5,7 @@ import { PLAY_STAGE_LABELS, PLAY_STAGES } from "@nexul/client-core/plays";
 import { PermissionCheckRow } from "@/components/access/PermissionCheckRow";
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
+import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
@@ -21,7 +22,7 @@ const REPOSITORY_OPTIONS = PLAY_REPOSITORIES.map((repository) => ({ value: repos
 
 // New play and Clone: a play's settings before it exists; an existing play is edited in its unfolded row.
 export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
-  const { control, watch, setValue, setError, onSubmit } = useFormDialogContext<SavePlayFormData>();
+  const { control, register, watch, setValue, setError, onSubmit } = useFormDialogContext<SavePlayFormData>();
   const { data: projects } = useFetchProjects();
   const createPlay = useCreatePlay(workspaceId);
   const type = watch("type");
@@ -75,6 +76,11 @@ export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
       </div>
 
       <PlayNeedsField control={control} />
+
+      <div className="space-y-2">
+        <span className="text-sm font-medium">Inputs</span>
+        <PlayInputsField control={control} register={register} />
+      </div>
 
       <div className="space-y-2">
         <label htmlFor="description" className="text-sm font-medium">

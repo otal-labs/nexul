@@ -12,6 +12,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
 import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
+import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { menuItemClass } from "@/components/MenuItem";
 import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
@@ -122,6 +123,9 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       </ComposerSection>
       <ComposerSection title="Instructions">
         <Textarea aria-label="Instructions" rows={8} placeholder="What the Agent should do on this run" className="technical max-h-52 overflow-y-auto" {...register("instructions")} />
+      </ComposerSection>
+      <ComposerSection title="Inputs">
+        <PlayInputsField control={control} register={register} disabled={!!formState.disabled} />
       </ComposerSection>
       <ComposerSection title="Works in">
         <InlineSelect label="Works in" value={repository} options={REPOSITORY_OPTIONS} onChange={(value) => setValue("repository", value as Play["repository"], { shouldDirty: true })} disabled={formState.disabled} />

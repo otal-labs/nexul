@@ -542,8 +542,8 @@ a project's Interview page, or that runs on a stack, with one button ("Fix with 
 AI", "Run the interview"), or that starts by itself through an auto play.
 Defined per workspace with a label (unique in the workspace, ignoring case,
 since an automation names a play by it), a type (ticket, doc, interview, or stack),
-a one-line description, base instructions, an enabled switch, and an
-excluded-projects list; a ticket
+a one-line description, base instructions, an enabled switch, an
+excluded-projects list, and inputs, the typed values a run asks for (ADR 0293); a ticket
 play also names the one stage it shows in. No default memories live on the
 definition — the run dialog picks those per run, footer memories among
 them. Runs on the clicking user's own paired harness and posts into the

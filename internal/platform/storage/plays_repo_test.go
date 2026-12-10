@@ -33,6 +33,7 @@ func TestPlaysRepo_Create_Get_RoundTrip(t *testing.T) {
 	want.ShowWhenStage = &stage
 	want.ExcludedProjectIDs = []string{"proj-2", "proj-1"} // repo persists the order the caller (usecase) hands it
 	want.CreatedBy = "user-1"
+	want.Inputs = []plays.Input{{Name: "env", Type: plays.InputChoice, Required: true, Default: "staging", Options: []string{"staging", "prod"}}}
 	require.NoError(t, s.Plays.Create(context.Background(), want, plays.Revision{}))
 
 	got, err := s.Plays.Get(context.Background(), "play-1")
@@ -45,6 +46,7 @@ func TestPlaysRepo_Create_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, "user-1", got.CreatedBy)
 	assert.True(t, got.Enabled)
 	assert.Equal(t, []string{}, got.Needs, "a play names no needs until it is given some")
+	assert.Equal(t, want.Inputs, got.Inputs)
 }
 
 func TestPlaysRepo_Create_DocPlay_HasNoStage(t *testing.T) {

@@ -47,6 +47,7 @@ type trailDetail struct {
 	trailSummary
 	SelectedMemoryIDs  []string                `json:"selected_memory_ids"`
 	CustomInstructions string                  `json:"custom_instructions,omitempty"`
+	Inputs             map[string]string       `json:"inputs,omitempty"`
 	ComputerID         string                  `json:"computer_id"`
 	PassedOver         []PassedOver            `json:"passed_over,omitempty" jsonschema:"To the run's starter alone: the computers it could not land on, and why."`
 	Provider           string                  `json:"provider"`
@@ -81,7 +82,7 @@ func toTrailDetail(t *Trail, steps int) trailDetail {
 	}
 	tail := t.Activity[max(len(t.Activity)-steps, 0):]
 	out := trailDetail{
-		trailSummary: toTrailSummary(t), SelectedMemoryIDs: t.SelectedMemoryIDs, CustomInstructions: t.CustomInstructions,
+		trailSummary: toTrailSummary(t), SelectedMemoryIDs: t.SelectedMemoryIDs, CustomInstructions: t.CustomInstructions, Inputs: t.Inputs,
 		ComputerID: t.ComputerID, PassedOver: t.PassedOver, Provider: t.Provider, Model: t.Model, ModelOptions: t.ModelOptions,
 		ReplyMessageID: t.ReplyMessageID, FoundMemories: t.FoundMemories, Question: t.Question, Steps: make([]trailStep, 0, len(tail)), StepsTotal: len(t.Activity),
 		Masked: t.Masked,
@@ -106,6 +107,7 @@ type playRunIn struct {
 	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"Options for the picked model, for example [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch, as the harness lists them per model. Only applies with model."`
 	DeployID           string                  `json:"deploy_id,omitempty" jsonschema:"Stack deploy to diagnose."`
 	Queue              bool                    `json:"queue,omitempty" jsonschema:"true assigns the ticket play to target_id, queued as the caller until their computer is free; trail_update cancel unassigns."`
+	Inputs             map[string]any          `json:"inputs,omitempty" jsonschema:"Values for the play's inputs, by name."`
 }
 
 type trailListIn struct {
@@ -212,7 +214,7 @@ func toQueuePage(q *Queue, page mcptool.PageArgs) queuePage {
 
 // assignPlay is play_run's queue: the play assigned to a ticket, waiting for the caller's computer.
 func assignPlay(ctx context.Context, r *Runner, in playRunIn) (any, error) {
-	choices := in.DecisionsCheck || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" ||
+	choices := in.DecisionsCheck || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" || len(in.Inputs) > 0 ||
 		in.ComputerID != "" || in.T3ProjectID != "" || in.Provider != "" || in.Model != "" || len(in.ModelOptions) > 0
 	if choices || (in.TargetType != "" && in.TargetType != TargetTicket) {
 		return nil, fmt.Errorf("%w: queue takes only play_id and a ticket's target_id", apperrs.ErrInvalid)
@@ -234,10 +236,10 @@ func runPlay(ctx context.Context, r *Runner, in playRunIn) (*Trail, error) {
 			PlayID: in.PlayID, TargetType: in.TargetType, TargetID: in.TargetID, MemoryIDs: in.MemoryIDs,
 			CustomInstructions: in.CustomInstructions,
 			ComputerID:         in.ComputerID, HarnessProjectID: in.T3ProjectID, Provider: in.Provider, Model: in.Model,
-			ModelOptions: in.ModelOptions, Via: ViaMCP, DeployID: in.DeployID,
+			ModelOptions: in.ModelOptions, Via: ViaMCP, DeployID: in.DeployID, Inputs: in.Inputs,
 		})
 	}
-	choices := in.PlayID != "" || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" ||
+	choices := in.PlayID != "" || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" || len(in.Inputs) > 0 ||
 		in.ComputerID != "" || in.T3ProjectID != "" || in.Provider != "" || in.Model != "" || len(in.ModelOptions) > 0
 	if choices || in.TargetType != TargetTicket {
 		return nil, fmt.Errorf("%w: decisions_check takes only target_type ticket and target_id; it runs with its own "+

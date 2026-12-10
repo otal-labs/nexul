@@ -30,6 +30,7 @@ const (
 	ChangedRepository    = "repository"
 	ChangedNeeds         = "needs"
 	ChangedToolset       = "toolset"
+	ChangedInputs        = "inputs"
 )
 
 // Actor kinds of a Change: a person, a person's agent over MCP, or an automation.
@@ -166,6 +167,7 @@ func revision(ctx context.Context, before, after *Play, restoredFrom int) Revisi
 	add(ChangedRepository, string(before.Repository), string(after.Repository))
 	add(ChangedNeeds, strings.Join(before.Needs, ","), strings.Join(after.Needs, ","))
 	add(ChangedToolset, string(before.Toolset), string(after.Toolset))
+	add(ChangedInputs, inputsText(before.Inputs), inputsText(after.Inputs))
 	return rev
 }
 

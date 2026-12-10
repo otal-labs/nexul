@@ -33,6 +33,7 @@ const PlayHarness = () => {
     repository: "app",
     needs: [],
     toolset: "full",
+    inputs: [],
   };
   return (
     <div>

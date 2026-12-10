@@ -391,6 +391,8 @@ type RunInput struct {
 	Via          Via
 	// DeployID names the deploy a stack run diagnoses; it must be the stack's own.
 	DeployID string
+	// Inputs are the values for the play's inputs, checked against them as the run starts (ADR 0293).
+	Inputs map[string]any
 }
 
 // Choices is what the run dialog pre-selects from the starter's latest trail of a play in a project.
@@ -422,6 +424,8 @@ type target struct {
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.
 	memoryIDs    []string
 	computerRule labels.ComputerRule
+	// inputs are a press's values for the play's inputs; a queued run has none, so it takes the defaults.
+	inputs map[string]any
 }
 
 func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, result harness.TurnResult, replyMessageID, note string) {
@@ -482,7 +486,7 @@ func (r *Runner) note(ctx context.Context, trail *Trail, body string) {
 
 func (r *Runner) startedEvent(trail *Trail, targetTitle string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunStarted, Payload: RunStartedEvent{
-		RunRef: runRef(trail, targetTitle), HarnessSessionID: trail.HarnessSessionID,
+		RunRef: runRef(trail, targetTitle), HarnessSessionID: trail.HarnessSessionID, Inputs: trail.Inputs,
 	}}
 }
 

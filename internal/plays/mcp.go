@@ -25,6 +25,7 @@ type playResult struct {
 	Repository         Repository      `json:"repository"`
 	Needs              []string        `json:"needs"`
 	Toolset            mcptool.Toolset `json:"toolset"`
+	Inputs             []Input         `json:"inputs,omitzero"`
 	// CanRun is set on a listed play only: whether the caller may run it, from its own rules and their roles.
 	CanRun *bool `json:"can_run,omitempty"`
 	// Runs is set on a list without type only: what the runs the caller can see say about the play.
@@ -50,7 +51,7 @@ func toPlayResult(p *Play) playResult {
 	return playResult{
 		ID: p.ID, WorkspaceID: p.WorkspaceID, Label: p.Label, Type: p.Type, Description: p.Description,
 		Instructions: p.Instructions, Enabled: p.Enabled, ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs,
-		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset,
+		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset, Inputs: p.Inputs,
 	}
 }
 
@@ -76,6 +77,7 @@ type playCreateIn struct {
 	Repository         Repository      `json:"repository,omitempty" enum:"app,tests" jsonschema:"Which project repository runs work on; app by default."`
 	Needs              []string        `json:"needs,omitempty" jsonschema:"Labels a computer needs to take its runs."`
 	Toolset            mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get; full by default."`
+	Inputs             []Input         `json:"inputs,omitempty" jsonschema:"What a run takes."`
 }
 
 type playUpdateIn struct {
@@ -90,6 +92,7 @@ type playUpdateIn struct {
 	Repository         Repository         `json:"repository,omitempty" enum:"app,tests" jsonschema:"Which project repository runs work on."`
 	Needs              *[]string          `json:"needs,omitempty" jsonschema:"Replaces the labels a computer needs to run it."`
 	Toolset            mcptool.Toolset    `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get."`
+	Inputs             *[]Input           `json:"inputs,omitempty" jsonschema:"Replaces its inputs; [] clears them."`
 	AddAutoPlays       []autoPlayIn       `json:"add_auto_plays,omitempty" jsonschema:"Auto plays to add, each starting the play by itself when its moment matches. A new one starts switched off; turn it on with update_auto_plays."`
 	UpdateAutoPlays    []autoPlayChangeIn `json:"update_auto_plays,omitempty" jsonschema:"Changes by auto play id, from play_list; only the fields passed change."`
 	RemoveAutoPlays    []string           `json:"remove_auto_plays,omitempty" jsonschema:"Ids of auto plays to delete, from play_list."`
@@ -99,7 +102,7 @@ type playUpdateIn struct {
 }
 
 func (in playUpdateIn) changesPlay() bool {
-	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || len(in.Edits) > 0
+	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || in.Inputs != nil || len(in.Edits) > 0
 }
 
 type playDeleteIn struct {
@@ -112,7 +115,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("play_list", "List plays",
 			"Lists the plays of a workspace the caller can see, each with its type, "+
-				"instructions, enabled switch, stage, excluded projects, and whether the caller may run it. Without type it "+
+				"inputs, instructions, enabled switch, stage, excluded projects, and whether the caller may run it. Without type it "+
 				"lists every play with its run health, and a caller with autoplays:read also gets each play's auto_plays: moment, "+
 				"conditions, priority, once_within_minutes, run_on, and enabled switch. With type (and "+
 				"project_id, plus stage for ticket plays) it lists only the plays the caller may run on that target, "+
@@ -153,7 +156,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				p, err := s.Create(WithViaMCP(ctx), in.WorkspaceID, CreateInput{
 					Label: in.Label, Type: in.Type, Description: in.Description, Instructions: in.Instructions,
 					Enabled: in.Enabled, ShowWhenStage: optionalStage(in.ShowWhenStage), ExcludedProjectIDs: in.ExcludedProjectIDs,
-					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset,
+					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, Inputs: in.Inputs,
 				})
 				if err != nil {
 					return nil, err
@@ -360,7 +363,7 @@ func attachAutoPlays(ctx context.Context, s *Service, workspaceID string, page [
 func overlayPlay(p *Play, in playUpdateIn) UpdateInput {
 	out := UpdateInput{
 		Label: p.Label, Description: p.Description, Instructions: p.Instructions, Enabled: p.Enabled,
-		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset,
+		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, Inputs: in.Inputs,
 	}
 	if in.Label != nil {
 		out.Label = *in.Label
