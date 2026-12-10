@@ -55,7 +55,8 @@ func (s *Service) ReportDoc(ctx context.Context, r DocReport) (FeedbackResult, e
 	// One report at a time, so two at once on a doc with no open ticket open one between them.
 	s.feedbackMu.Lock()
 	defer s.feedbackMu.Unlock()
-	openID, err := s.repo.OpenFeedbackTicket(ctx, r.DocID)
+	// Only the doc's own project counts, so a labelled ticket elsewhere can't capture its reports.
+	openID, err := s.repo.OpenFeedbackTicket(ctx, projectID, r.DocID)
 	if err != nil {
 		return FeedbackResult{}, fmt.Errorf("report doc %s: %w", r.DocID, err)
 	}

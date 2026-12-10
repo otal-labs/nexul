@@ -859,7 +859,7 @@ sit at the right of the breadcrumb, wrapping under it rather than cutting it or
 running past the pane, and the view switch (Doc | Tickets N | Questions) sits at the
 right end of the meta line under the title, so the crumbs and actions keep one row; the "On this page" button keeps its place, unseen, off the
 doc view, so nothing in the row shifts as the view changes. The `…` menu holds the
-doc's actions only, each with its icon (Create ticket from this doc, History,
+doc's actions only, each with its icon (Create ticket from this doc, Report a problem, History,
 Permissions…, Lock or Unlock, Move to folder, Archive or Restore), the same size however many
 tickets the doc has. The title follows with the pane's full width, and
 the meta line (up to three 24px faces, the live dot and its word, live or

@@ -48,7 +48,7 @@ WHERE tickets.doc_id = ? ORDER BY tickets.created_at;
 SELECT t.id FROM tickets t
 JOIN ticket_labels l ON l.ticket_id = t.id AND l.label = sqlc.arg(label)
 LEFT JOIN statuses s ON s.id = t.status
-WHERE t.doc_id = sqlc.arg(doc_id) AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL
+WHERE t.project_id = sqlc.arg(project_id) AND t.doc_id = sqlc.arg(doc_id) AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL
 ORDER BY t.created_at, t.id LIMIT 1;
 
 -- name: ListTicketsByProject :many

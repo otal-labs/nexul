@@ -205,6 +205,33 @@ func TestTicketCreate_ABatchTakesOnePage(t *testing.T) {
 	assert.Len(t, f.w.tickets, 2)
 }
 
+func TestTicketCreate_FeedbackFilesThroughTheDocReport(t *testing.T) {
+	f := newFixture(t)
+	var posts []string
+	docs := feedbackDocs{posts: &posts}
+	f.tickets.SetSourceDocs(docs)
+	f.tickets.SetTesting(tickets.Testing{Threads: docs})
+	_, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_create", `{"project_id":"p-1","feedback":true,"doc_id":"d-1"}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a report needs a body")
+
+	got, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_create",
+		`{"project_id":"p-2","feedback":true,"doc_id":"d-1","body":"Wrong flag","quote":"Run it"}`)
+	require.NoError(t, err)
+	opened := got.(feedbackResult)
+	assert.False(t, opened.Joined)
+	tk := f.w.tickets[opened.ID]
+	assert.Equal(t, "p-1", tk.ProjectID, "the doc's project, whatever project_id says")
+	assert.Equal(t, []string{tickets.FeedbackLabel}, tk.Labels)
+	assert.Equal(t, "> Run it\n\nWrong flag", tk.Body)
+
+	got, err = call(t, asUser(t.Context()), f.ticketTools(), "ticket_create", `{"project_id":"p-1","feedback":true,"doc_id":"d-1","body":"Also step 4"}`)
+	require.NoError(t, err)
+	joined := got.(feedbackResult)
+	assert.True(t, joined.Joined)
+	assert.Equal(t, opened.ID, joined.ID)
+	assert.Equal(t, []string{opened.ID + ": Also step 4"}, posts)
+}
+
 func TestTicketCreate(t *testing.T) {
 	t.Run("a bug found in a ticket named by its key", func(t *testing.T) {
 		f := newFixture(t)

@@ -19,7 +19,10 @@ export const DocFeedbackForm = ({ docId }: DocFeedbackFormProps) => {
   return (
     <div className="space-y-4">
       <FormTextarea control={control} name="text" label="What's wrong?" rows={4} autoFocus />
-      <FormTextarea control={control} name="quote" label="Passage (optional)" rows={3} />
+      <div className="space-y-1">
+        <FormTextarea control={control} name="quote" label="Passage (optional)" rows={3} />
+        <p className="text-xs text-muted-foreground">Everyone who can see this project's board will see it.</p>
+      </div>
     </div>
   );
 };

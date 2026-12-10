@@ -82,8 +82,9 @@ type Repo interface {
 	ListByKey(ctx context.Context, prefix string, number int) ([]KeyMatch, error)
 	List(ctx context.Context) ([]*Ticket, error)
 	ListByDoc(ctx context.Context, docID string) ([]*Ticket, error)
-	// OpenFeedbackTicket is the id of docID's oldest ticket labelled FeedbackLabel and not in a done-stage column, "" for none.
-	OpenFeedbackTicket(ctx context.Context, docID string) (string, error)
+	// OpenFeedbackTicket is the id of docID's oldest ticket in projectID labelled FeedbackLabel and not in a done-stage
+	// column, "" for none.
+	OpenFeedbackTicket(ctx context.Context, projectID, docID string) (string, error)
 	ListByProject(ctx context.Context, projectID string) ([]*Ticket, error)
 	// ListByProjectWithoutBody is ListByProject with every body empty and never read from storage.
 	ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error)

@@ -3,13 +3,16 @@ package main
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // TestDocFeedback_OneOpenTicketPerDocCollectsReports walks reports on a doc through the real tickets, docs, chat and
@@ -33,9 +36,16 @@ func TestDocFeedback_OneOpenTicketPerDocCollectsReports(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, filed, "a refused report files nothing")
 
+	// A labelled ticket on the doc in another project must not capture the doc's reports.
+	now := time.Now()
+	require.NoError(t, f.store.Projects.Create(context.Background(), &workspace.Project{ID: "p-side", Name: "Side", Prefix: "SID", WorkspaceID: "workspace-default", CreatedAt: now, UpdatedAt: now}))
+	elsewhere, err := s.Create(as(uOwner), "p-side", "Side note", "", f.doc, "", tickets.CreateOptions{Labels: []string{tickets.FeedbackLabel}})
+	require.NoError(t, err)
+
 	first, err := s.ReportDoc(as(uOwner), report)
 	require.NoError(t, err)
 	assert.False(t, first.Joined)
+	assert.NotEqual(t, elsewhere.ID, first.Ticket.ID)
 	assert.Equal(t, "project-general", first.Ticket.ProjectID)
 	assert.Equal(t, f.doc, first.Ticket.DocID)
 	assert.Equal(t, []string{tickets.FeedbackLabel}, first.Ticket.Labels)
@@ -53,6 +63,10 @@ func TestDocFeedback_OneOpenTicketPerDocCollectsReports(t *testing.T) {
 	require.Len(t, msgs, 1)
 	assert.Equal(t, uOwner, msgs[0].AuthorID)
 	assert.Equal(t, "The screenshot is from the old UI", msgs[0].Body)
+	require.NoError(t, f.store.Access.Set(context.Background(), "doc", f.doc, uWriter, grant("docs:read"), nil))
+	byWriter, err := s.ReportDoc(as(uWriter), tickets.DocReport{DocID: f.doc, Text: "Step 4 is missing"})
+	require.NoError(t, err, "a reader who writes tickets in the doc's project reaches its own feedback ticket")
+	assert.Equal(t, first.Ticket.ID, byWriter.Ticket.ID)
 
 	_, err = s.UpdateStatus(as(uOwner), first.Ticket.ID, "done")
 	require.NoError(t, err)
@@ -60,4 +74,28 @@ func TestDocFeedback_OneOpenTicketPerDocCollectsReports(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, third.Joined)
 	assert.NotEqual(t, first.Ticket.ID, third.Ticket.ID, "a done ticket collects nothing more")
+}
+
+// TestDocFeedback_ReportsAtOnceOpenOneTicket fires first reports on a doc together: exactly one opens the ticket.
+func TestDocFeedback_ReportsAtOnceOpenOneTicket(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+	var wg sync.WaitGroup
+	opened := make(chan string, 10)
+	for range 10 {
+		wg.Go(func() {
+			res, err := s.ReportDoc(as(uOwner), tickets.DocReport{DocID: f.doc, Text: "Wrong"})
+			assert.NoError(t, err)
+			if err == nil && !res.Joined {
+				opened <- res.Ticket.ID
+			}
+		})
+	}
+	wg.Wait()
+	close(opened)
+	assert.Len(t, opened, 1)
+	filed, err := s.ListByDoc(as(uOwner), f.doc)
+	require.NoError(t, err)
+	assert.Len(t, filed, 1)
 }
