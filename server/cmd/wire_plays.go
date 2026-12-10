@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/pairing"
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -534,4 +535,131 @@ func (a playsPullRequests) PullRequest(ctx context.Context, repo string, number 
 		pr.Checks = append(pr.Checks, plays.PullRequestCheck{Name: c.Name, Conclusion: c.Conclusion, URL: c.URL})
 	}
 	return pr, nil
+}
+
+// playsStackReader reads a stack run's stack through the deploy use-cases, as the run's person and with their access.
+type playsStackReader struct{ deploy *deploy.Service }
+
+// What a stack run is handed: a few recent deploys, a deploy log's tail, and a few services' last lines.
+const (
+	stackRunDeploys      = 5
+	stackRunLogLines     = 200
+	stackRunServiceLines = 100
+	stackRunServices     = 3
+)
+
+func (a playsStackReader) StackState(ctx context.Context, stackID, deployID, service string) (plays.StackState, error) {
+	containers, err := a.deploy.ListServices(ctx, stackID)
+	if err != nil {
+		return plays.StackState{}, err
+	}
+	open, err := a.deploy.OpenOutages(ctx, stackID)
+	if err != nil {
+		return plays.StackState{}, err
+	}
+	// A person may run a stack play without deploys:read; the run is then told so instead of refused.
+	recent, deploysErr := a.deploy.RecentByStackID(ctx, stackID, stackRunDeploys)
+	if deploysErr != nil && !refused(deploysErr) {
+		return plays.StackState{}, deploysErr
+	}
+	runbooks, err := a.deploy.Runbooks(ctx, stackID, false)
+	if err != nil {
+		return plays.StackState{}, err
+	}
+	var st plays.StackState
+	for _, rb := range runbooks {
+		st.Runbooks = append(st.Runbooks, plays.RunbookRef{DocID: rb.DocID, Title: rb.Title})
+	}
+	for _, c := range containers {
+		st.Facts = append(st.Facts, fmt.Sprintf("- Service %s is %s.", c.Name, c.Status))
+	}
+	for _, o := range open {
+		st.Facts = append(st.Facts, fmt.Sprintf("- Service %s has been down since %s: exit code %d, oom %t, crashed %d more times.",
+			o.Service, o.StartedAt.UTC().Format(time.RFC3339), o.ExitCode, o.OOM, o.RestartCount))
+	}
+	if deploysErr != nil {
+		st.Facts = append(st.Facts, "- The stack's deploys could not be read: the person this run is for has no deploys:read on it.")
+	}
+	for _, d := range recent {
+		st.Facts = append(st.Facts, fmt.Sprintf("- Deploy %s, %s at %s, ref %s, commit %s.", d.ID, d.Status, d.CreatedAt.UTC().Format(time.RFC3339), d.Ref, d.Commit))
+	}
+	if deployID != "" {
+		if st.Deploy, st.Output, err = a.deployState(ctx, stackID, deployID); err != nil {
+			return plays.StackState{}, err
+		}
+	}
+	for _, name := range printingServices(service, deployID, containers, open) {
+		st.Output = append(st.Output, a.serviceOutput(ctx, stackID, name))
+	}
+	return st, nil
+}
+
+// deployState reads the deploy, its log's tail, and the newest healthy deploy before it; a deploy of another stack is invalid.
+func (a playsStackReader) deployState(ctx context.Context, stackID, deployID string) (*plays.DeployFacts, []plays.StackOutput, error) {
+	d, err := a.deploy.Get(ctx, deployID)
+	// One answer for a deploy that is missing and one in a stack the caller cannot read, so neither is told apart.
+	if refused(err) {
+		return nil, nil, fmt.Errorf("deploy %s: %w", deployID, apperrs.ErrNotFound)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if d.StackID != stackID {
+		return nil, nil, fmt.Errorf("%w: deploy %s is not this stack's", apperrs.ErrInvalid, deployID)
+	}
+	facts := &plays.DeployFacts{ID: d.ID, Status: string(d.Status), Ref: d.Ref, Commit: d.Commit}
+	healthy, err := a.deploy.LastHealthyBefore(ctx, d)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil, err
+	}
+	if healthy != nil {
+		facts.LastHealthyID, facts.LastHealthyCommit = healthy.ID, healthy.Commit
+	}
+	lines, total, err := a.deploy.LogTail(ctx, deployID, stackRunLogLines)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := plays.StackOutput{Source: fmt.Sprintf("The last %d of %d lines of deploy %s's log", len(lines), total, d.ID)}
+	for _, l := range lines {
+		out.Lines = append(out.Lines, l.Text)
+	}
+	return facts, []plays.StackOutput{out}, nil
+}
+
+// refused is a read the caller's access stops, which hides whether the record exists.
+func refused(err error) bool {
+	return errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden)
+}
+
+// printingServices are the services whose output a run reads: the one named, else each that is down or exited.
+func printingServices(service, deployID string, containers []*deploy.Container, open []*deploy.Outage) []string {
+	if service != "" {
+		return []string{service}
+	}
+	var names []string
+	for _, o := range open {
+		names = append(names, o.Service)
+	}
+	// A failed deploy's containers may have exited without an outage opening, as a failed healthcheck stops them.
+	for _, c := range containers {
+		if deployID != "" && c.Status == deploy.ServiceStatusExited && !slices.Contains(names, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	return names[:min(len(names), stackRunServices)]
+}
+
+// serviceOutput reads a service's last lines, or says why it could not, such as an offline runner or no stacks:logs.
+func (a playsStackReader) serviceOutput(ctx context.Context, stackID, service string) plays.StackOutput {
+	out := plays.StackOutput{Source: fmt.Sprintf("The last lines service %s printed", service)}
+	got, err := a.deploy.ServiceLogSnapshot(ctx, stackID, service, stackRunServiceLines)
+	if err != nil {
+		out.Unavailable = err.Error()
+		return out
+	}
+	containerlog.CutForAgent(got)
+	for _, l := range got {
+		out.Lines = append(out.Lines, l.Line)
+	}
+	return out
 }

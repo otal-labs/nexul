@@ -1182,6 +1182,15 @@ func (s *Service) ListByStackID(ctx context.Context, stackID string) ([]*Deploy,
 	return ds, nil
 }
 
+// LastHealthyBefore returns the deploy that was live on d's stack when d started, the commit a failure is diffed
+// against; ErrNotFound when none was.
+func (s *Service) LastHealthyBefore(ctx context.Context, d *Deploy) (*Deploy, error) {
+	if err := s.requireDeploy(ctx, d.StackID, permissions.DeploysRead); err != nil {
+		return nil, fmt.Errorf("last healthy deploy before %s: %w", d.ID, err)
+	}
+	return s.repo.HealthyAt(ctx, d.StackID, d.CreatedAt)
+}
+
 // RecentByStackID returns the stack's newest limit deploys, newest first, reading no more than that.
 func (s *Service) RecentByStackID(ctx context.Context, stackID string, limit int) ([]*Deploy, error) {
 	if strings.TrimSpace(stackID) == "" {

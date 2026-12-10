@@ -31,6 +31,8 @@ export interface PlayQueueItem {
   // For a stack moment, the service that went down or came back and its outage; "" otherwise.
   service: string;
   outage_id: string;
+  // Absent from a server older than the deploy-failed moment.
+  deploy_id?: string;
   // While queued, to its person alone: each of their computers and why it can't take the run.
   waiting_on?: PassOver[];
 }

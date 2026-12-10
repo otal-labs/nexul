@@ -2,6 +2,7 @@ import { ChevronRight, GitBranchIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { MonoRef } from "@/components/MonoRef";
+import { DeployRowDiagnose } from "@/components/deploy/DeployRowDiagnose";
 import { DeployStatusBadge } from "@/components/service/DeployStatusBadge";
 import { formatRelativeTime } from "@/components/service/DeployTime";
 import { useAreaAccess } from "@/hooks/AccessHooks";
@@ -9,6 +10,7 @@ import { useNow } from "@/hooks/useNow";
 import { useActorNamer } from "@/hooks/usePersonNamer";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
+import type { ListedPlay } from "@/models/Play";
 import { deployCommit, deployPath, type Deploy } from "@/models/Stack";
 import { formatStepDuration } from "@/utils/DeployLogUtility";
 import { elapsedShort, imageShortName } from "@/utils/ImageRefUtility";
@@ -18,6 +20,8 @@ interface DeployRowProps {
   deploy: Deploy;
   // The deploy whose image runs now, marked so the list answers "what is live" without a second look.
   current: boolean;
+  // Set when the list holds a failed deploy the viewer may diagnose: every row keeps the action's slot so columns align.
+  diagnose?: { play: ListedPlay; projectId: string } | undefined;
 }
 
 const sourceOf = (deploy: Deploy, actor: string | undefined): string =>
@@ -50,7 +54,7 @@ const What = ({ deploy, current }: { deploy: Deploy; current: boolean }) => {
 };
 
 // Status leads in a fixed column so the image after it never shifts between succeeded and failed.
-export const DeployRow = ({ deploy, current }: DeployRowProps) => {
+export const DeployRow = ({ deploy, current, diagnose }: DeployRowProps) => {
   const canOpen = useAreaAccess()?.("deploys") ?? false;
   const wsPath = useWorkspacePath();
   const inFlight = deploy.status === "running" || deploy.status === "pending";
@@ -86,13 +90,18 @@ export const DeployRow = ({ deploy, current }: DeployRowProps) => {
   );
 
   return (
-    <li>
+    <li className="flex items-center">
       {canOpen && (
-        <Link to={wsPath(deployPath(deploy))} className={cn(rowClass, "inset-focus rounded-sm px-2 transition-colors duration-150 ease-standard hover:bg-accent")}>
+        <Link to={wsPath(deployPath(deploy))} className={cn(rowClass, "min-w-0 flex-1 inset-focus rounded-sm px-2 transition-colors duration-150 ease-standard hover:bg-accent")}>
           {row}
         </Link>
       )}
-      {!canOpen && <div className={cn(rowClass, "px-2")}>{row}</div>}
+      {!canOpen && <div className={cn(rowClass, "min-w-0 flex-1 px-2")}>{row}</div>}
+      {diagnose && (
+        <span className="flex w-24 shrink-0 justify-end">
+          {deploy.status === "failed" && <DeployRowDiagnose play={diagnose.play} projectId={diagnose.projectId} deploy={deploy} />}
+        </span>
+      )}
     </li>
   );
 };

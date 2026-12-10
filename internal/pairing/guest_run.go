@@ -75,7 +75,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	}
 	guests, ok := client.(harness.GuestInstances)
 	if !ok {
-		return nil, fmt.Errorf("%w: T3 Code on %s runs on a token of the run's own only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name)
+		return nil, wayOut(own, fmt.Errorf("%w: T3 Code on %s runs on a token of the run's own only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name))
 	}
 	if s.runTokens == nil {
 		return nil, apperrs.Fatal(fmt.Errorf("%w: run tokens are not wired", apperrs.ErrFatal))
@@ -94,7 +94,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	}
 	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, label)
 	if err != nil {
-		return nil, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID))
+		return nil, wayOut(own, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID)))
 	}
 	target.Provider = instance
 	session := target.Session
@@ -107,4 +107,12 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 			logging.FromCtx(ctx).Error("revoke a run's own token", "computer_id", computer.ID, "error", err)
 		}
 	}, nil
+}
+
+// wayOut names the other way out of a narrowed run its own computer cannot open, which is never widened silently.
+func wayOut(own bool, err error) error {
+	if !own || !errors.Is(err, apperrs.ErrConflict) {
+		return err
+	}
+	return fmt.Errorf("%w; or set this play's Nexul tools to Every tool", err)
 }

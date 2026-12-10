@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,9 +20,13 @@ type guestClient struct {
 	harness.Client
 	token  string
 	closed []string
+	refuse error
 }
 
 func (g *guestClient) OpenGuest(_ context.Context, _ harness.Session, base, _, token, _ string) (string, error) {
+	if g.refuse != nil {
+		return "", g.refuse
+	}
 	g.token = token
 	return "nexul-guest-" + base, nil
 }
@@ -110,6 +116,18 @@ func TestRunAgents_ANarrowedRunIsHeldToItsToolset(t *testing.T) {
 
 	closeRun(t.Context())
 	assert.Equal(t, http.StatusUnauthorized, mcpStatus(t, c.h, client.token).Code, "the token ends with the run")
+}
+
+// A narrowed run its own computer cannot open is refused with the way out named, never widened to every tool.
+func TestRunAgents_ANarrowedRunItsComputerCannotOpenNamesTheWayOut(t *testing.T) {
+	t.Parallel()
+	c := newSharingCast(t)
+	client := &guestClient{refuse: fmt.Errorf("%w: a run on a token of its own takes Claude or Codex, not cursor", apperrs.ErrConflict)}
+
+	_, _, err := c.openRun(t, "u-alice", client, mcptool.ToolsetTicketsDocs)
+
+	require.ErrorIs(t, err, apperrs.ErrConflict, "refused, not run on the computer's own full instance")
+	assert.True(t, strings.HasSuffix(err.Error(), "or set this play's Nexul tools to Every tool"), err.Error())
 }
 
 // A run whose process stopped before its end keeps no live token: startup revokes every run token, and only those

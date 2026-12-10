@@ -7,6 +7,8 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { DeployRow } from "@/components/service/DeployRow";
 import { useDeployFilter } from "@/hooks/useDeployFilter";
+import { useInvestigatePlay } from "@/hooks/PlayHooks";
+import { useFetchStack } from "@/hooks/StackHooks";
 import type { Deploy } from "@/models/Stack";
 
 interface DeployHistorySectionProps {
@@ -26,6 +28,10 @@ export const DeployHistorySection = ({ deploys, lastHealthy, isLoading, error = 
   const [limit, setLimit] = useState(PAGE);
   const shown = (deploys ?? []).filter((d) => show === "all" || d.status === "failed");
   const older = shown.length - limit;
+  // Shares the stack page's stack query; Diagnose shows only to someone who may run the play on its project.
+  const { data: stack } = useFetchStack(deploys?.[0]?.stack_id);
+  const play = useInvestigatePlay(stack?.project_id ?? "");
+  const diagnose = play && stack && shown.some((d) => d.status === "failed") ? { play, projectId: stack.project_id } : undefined;
   return (
     <section id="deploy-history" aria-label="Deploys" className="rounded-lg border border-border bg-card px-6 py-3 shadow-card">
       {isLoading && <LoadingDisplay label="Loading deploys" />}
@@ -36,7 +42,7 @@ export const DeployHistorySection = ({ deploys, lastHealthy, isLoading, error = 
         // Pulled out by the rows' own padding, so a row's hover and focus fill exactly the space between its hairlines.
         <EnterList className="-mx-2 divide-y divide-border">
           {shown.slice(0, limit).map((deploy) => (
-            <DeployRow key={deploy.id} deploy={deploy} current={deploy.id === lastHealthy?.id} />
+            <DeployRow key={deploy.id} deploy={deploy} current={deploy.id === lastHealthy?.id} diagnose={diagnose} />
           ))}
         </EnterList>
       )}

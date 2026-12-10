@@ -129,6 +129,8 @@ export interface RunPlayInput {
   provider: string;
   model: string;
   model_options: OptionSetting[];
+  // A stack run's deploy to diagnose; the run is handed its log.
+  deploy_id?: string;
 }
 
 // What Continue sends an ended run's own harness thread; the play's instructions never go again (ADR 0128).

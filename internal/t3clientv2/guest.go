@@ -59,7 +59,7 @@ func (h *Harness) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL
 		return "", err
 	}
 	if !ok {
-		return "", fmt.Errorf("%w: Nexul's session with T3 Code on this computer predates running someone else's agents; pair the computer again", apperrs.ErrConflict)
+		return "", fmt.Errorf("%w: Nexul's session with T3 Code on this computer predates runs on a token of their own; pair the computer again", apperrs.ErrConflict)
 	}
 	c, err := h.connect(ctx, s)
 	if err != nil {
@@ -172,7 +172,7 @@ func guestInstance(instances map[string]providerInstance, base, mcpURL, token, l
 	env := make([]envVar, 0, len(inst.Environment)+1)
 	for _, v := range inst.Environment {
 		if v.Sensitive || v.ValueRedacted {
-			return providerInstance{}, fmt.Errorf("%w: %s on this computer keeps a secret setting Nexul cannot copy, so it cannot run someone else's agent", apperrs.ErrConflict, base)
+			return providerInstance{}, fmt.Errorf("%w: %s on this computer keeps a secret setting Nexul cannot copy, so it cannot run on a token of the run's own", apperrs.ErrConflict, base)
 		}
 		if v.Name != guestTokenEnv {
 			env = append(env, v)
@@ -206,5 +206,5 @@ func guestArgs(driver, mcpURL string) (string, error) {
 	if driver == "codex" {
 		return `-c 'mcp_servers.nexul.url="` + mcpURL + `"' -c 'mcp_servers.nexul.http_headers={}' -c 'mcp_servers.nexul.bearer_token_env_var="` + guestTokenEnv + `"'`, nil
 	}
-	return "", fmt.Errorf("%w: running someone else's agent on a shared computer takes Claude or Codex, not %s", apperrs.ErrConflict, driver)
+	return "", fmt.Errorf("%w: a run on a token of its own takes Claude or Codex, not %s", apperrs.ErrConflict, driver)
 }

@@ -37,6 +37,8 @@ interface PlayRunDialogProps {
   projectId: string;
   targetType: PlayType;
   targetId: string;
+  // A stack run's deploy to diagnose.
+  deployId?: string | undefined;
   open: boolean;
   onClose: () => void;
   // Seeds the run's own instructions and opens Where to run, for a run started again after it asked where.
@@ -49,13 +51,14 @@ interface PlayRunDialogBodyProps {
   projectId: string;
   targetType: PlayType;
   targetId: string;
+  deployId?: string | undefined;
   instructions: string;
   askWhere: boolean;
   onDone: () => void;
 }
 
 // Loads what the form is seeded from; the form mounts once everything is here so its initial state needs no effect.
-const PlayRunDialogBody = ({ play, projectId, targetType, targetId, instructions, askWhere, onDone }: PlayRunDialogBodyProps) => {
+const PlayRunDialogBody = ({ play, projectId, targetType, targetId, deployId, instructions, askWhere, onDone }: PlayRunDialogBodyProps) => {
   // A role that runs plays may not read memories; the form then leaves the memory pickers out rather than fail.
   const canReadMemories = useAreaAccess(projectId)?.("memories");
   const memories = useFetchMemoriesByProject(canReadMemories ? projectId : "");
@@ -85,6 +88,7 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, instructions
           projectId={projectId}
           targetType={targetType}
           targetId={targetId}
+          deployId={deployId}
           memories={memories.data}
           choices={choices.data}
           resolvedHarness={resolvedHarness}
@@ -101,7 +105,7 @@ const PlayRunDialogBody = ({ play, projectId, targetType, targetId, instructions
 };
 
 // The content unmounts on close, so every open re-reads the caller's latest choices.
-export const PlayRunDialog = ({ play, projectId, targetType, targetId, open, onClose, instructions = "", askWhere = false }: PlayRunDialogProps) => (
+export const PlayRunDialog = ({ play, projectId, targetType, targetId, deployId, open, onClose, instructions = "", askWhere = false }: PlayRunDialogProps) => (
   <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
     <DialogContent className="gap-5 sm:max-w-lg">
       <DialogHeader>
@@ -115,6 +119,7 @@ export const PlayRunDialog = ({ play, projectId, targetType, targetId, open, onC
         projectId={projectId}
         targetType={targetType}
         targetId={targetId}
+        deployId={deployId}
         instructions={instructions}
         askWhere={askWhere}
         onDone={onClose}

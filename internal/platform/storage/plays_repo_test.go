@@ -139,7 +139,7 @@ func TestPlaysRepo_Migration_SeedsDefaultWorkspaceWithTheDefaultPlays(t *testing
 		{"Audit via AI", plays.TypeInterview, nil, "doc_create"},
 		{"Decisions check", plays.TypeTicket, &done, "`decisions_log`"},
 		{"Review with AI", plays.TypeTicket, &review, "ticket_review_report"},
-		{"Investigate a crash", plays.TypeStack, nil, "stack_get"},
+		{"Investigate a crash", plays.TypeStack, nil, "`git diff <healthy>..<failed>`"},
 		{"Fix PR with AI", plays.TypeTicket, &review, "never open a second pull request"},
 	}
 	for _, tt := range tests {

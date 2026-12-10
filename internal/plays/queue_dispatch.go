@@ -428,15 +428,33 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	if gone != "" {
 		return nil, target{}, skip(gone), nil
 	}
-	tgt, err := r.readTarget(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.TargetType, it.TargetID)
-	if err != nil {
-		return nil, target{}, verdict{status: QueueDidntRun, reason: err.Error()}, nil
+	tgt, v, err := r.queuedTarget(ctx, it)
+	if err != nil || v != goAhead {
+		return nil, target{}, v, err
 	}
-	tgt.service, tgt.outageID, tgt.wake = it.Service, it.OutageID, it.Wake
 	if a != nil {
 		tgt.memoryIDs, tgt.computerRule = a.MemoryIDs, a.ComputerRule
 	}
 	return play, tgt, goAhead, nil
+}
+
+// queuedTarget reads a queued run's target as its person, with what its moment carried. A stack run handed nothing of
+// its stack has nothing to diagnose, so a read its person is refused, or a deploy gone, is didn't run; a store error is
+// tried again.
+func (r *Runner) queuedTarget(ctx context.Context, it *QueueItem) (target, verdict, error) {
+	tgt, err := r.readTarget(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.TargetType, it.TargetID)
+	if err != nil {
+		return target{}, verdict{status: QueueDidntRun, reason: err.Error()}, nil
+	}
+	tgt.service, tgt.outageID, tgt.wake, tgt.deployID = it.Service, it.OutageID, it.Wake, it.DeployID
+	if it.TargetType != TargetStack {
+		return tgt, goAhead, nil
+	}
+	err = r.readStack(ctx, it.PersonID, it.TargetID, &tgt)
+	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrInvalid) {
+		return target{}, verdict{status: QueueDidntRun, reason: "could not read the stack: " + err.Error()}, nil
+	}
+	return tgt, goAhead, err
 }
 
 // recheckRecords reads the item's auto play and play again: removed, switched off, or waiting for another moment skips

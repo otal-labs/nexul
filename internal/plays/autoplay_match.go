@@ -142,6 +142,8 @@ type moment struct {
 	// service and outageID name the stack service that went down or came back, for a stack moment.
 	service  string
 	outageID string
+	// deployID is the deploy a stack.deploy_failed moment is about.
+	deployID string
 	// automation marks a moment an automation caused; it runs on the developer, as nobody pressed anything.
 	automation bool
 	via        Via
@@ -186,7 +188,10 @@ type momentPayload struct {
 		ID        string `json:"id"`
 		ProjectID string `json:"project_id"`
 	} `json:"doc"`
-	StackID  string `json:"stack_id"`
+	StackID string `json:"stack_id"`
+	// ID and Status are a deploy.updated payload's deploy and its state.
+	ID       string `json:"id"`
+	Status   string `json:"status"`
 	Service  string `json:"service"`
 	OutageID string `json:"outage_id"`
 	From     string `json:"from"`
@@ -205,8 +210,11 @@ type momentPayload struct {
 var MomentTopics = []string{
 	"ticket.unblocked", "ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed",
 	"ticket.test_failed", "doc.settled", "service.container_stopped", "service.container_recovered", "stack.error_rate_crossed",
-	topicChecksChanged, topicReviewSubmitted,
+	topicDeployUpdated, topicChecksChanged, topicReviewSubmitted,
 }
+
+// topicDeployUpdated is a deploy's state or log changing; only its landing failed is a moment.
+const topicDeployUpdated = "deploy.updated"
 
 // HandleAutoPlayMoment queues a run for every switched-on auto play the event's moment matches (ADR 0132).
 func (r *Runner) HandleAutoPlayMoment(ctx context.Context, ev eventbus.Event) error {
@@ -220,7 +228,11 @@ func (r *Runner) HandleAutoPlayMoment(ctx context.Context, ev eventbus.Event) er
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	m, ok, err := r.momentOf(ctx, ev.Topic, p)
+	read := r.momentOf
+	if ev.Topic == topicDeployUpdated {
+		read = r.deployFailed
+	}
+	m, ok, err := read(ctx, ev.Topic, p)
 	if err != nil {
 		return apperrs.Retryable(err)
 	}
@@ -228,6 +240,10 @@ func (r *Runner) HandleAutoPlayMoment(ctx context.Context, ev eventbus.Event) er
 		return nil
 	}
 	m.eventID = ev.ID
+	// A failed deploy's later log lines publish its status again; keyed by the deploy, they all match one queue row.
+	if m.deployID != "" {
+		m.eventID = "deploy-failed:" + m.deployID
+	}
 	if err := r.match(ctx, m); err != nil {
 		return apperrs.Retryable(err)
 	}
@@ -280,6 +296,23 @@ func (r *Runner) momentOf(ctx context.Context, topic string, p momentPayload) (m
 		return stack, stack.targetID != "" && stack.projectID != "", nil
 	}
 	return ticket, ticket.name != "" && ticket.targetID != "", nil
+}
+
+// deployFailed reads a deploy that landed failed as its stack's moment; the payload names no project, so the stack is read.
+func (r *Runner) deployFailed(ctx context.Context, _ string, p momentPayload) (moment, bool, error) {
+	if p.Status != "failed" || p.ID == "" || p.StackID == "" {
+		return moment{}, false, nil
+	}
+	f, err := r.facts.Facts(ctx, TargetStack, p.StackID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return moment{}, false, nil
+	}
+	if err != nil {
+		return moment{}, false, fmt.Errorf("read stack %s: %w", p.StackID, err)
+	}
+	m := moment{name: MomentStackDeployFailed, targetType: TargetStack, targetID: p.StackID, projectID: f.ProjectID, deployID: p.ID, via: ViaWeb}
+	// An instance stack has no project, so no workspace's auto play can wait for it.
+	return m, m.projectID != "", nil
 }
 
 // actor records who caused the moment: an automation, or a person and whether they acted through MCP.
@@ -442,7 +475,7 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 	it := &QueueItem{
 		ID: ids.From("auto-play-match:" + m.eventID + ":" + a.ID), WorkspaceID: workspaceID, ProjectID: f.ProjectID,
 		TargetType: m.targetType, TargetID: m.targetID, PlayID: play.ID, PlayLabel: play.Label, AutoPlayID: a.ID,
-		PersonID: a.person(f, m), RunOn: a.RunOn, Moment: m.name, Service: m.service, OutageID: m.outageID,
+		PersonID: a.person(f, m), RunOn: a.RunOn, Moment: m.name, Service: m.service, OutageID: m.outageID, DeployID: m.deployID,
 		Priority: a.Priority.level(f), Status: QueueQueued, Via: m.via, QueuedAt: now, NotBefore: now,
 		HeldTo: eventbus.HeldTo(ctx),
 	}

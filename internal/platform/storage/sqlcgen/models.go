@@ -1364,6 +1364,7 @@ type PlayQueue struct {
 	HeadSha          string
 	Wake             string
 	HeldTo           string
+	DeployID         string
 }
 
 type PlayTrail struct {

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,8 +54,10 @@ INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, pl
 
 		autoPlays, err := s.Plays.ListAutoPlays(ctx, []string{crash.ID})
 		require.NoError(t, err)
-		require.Len(t, autoPlays, 1, tt.ws)
-		a := autoPlays[0]
+		// Migration 0211 adds the play's failed-deploy auto play beside this one.
+		i := slices.IndexFunc(autoPlays, func(a *plays.AutoPlay) bool { return a.Moment == plays.MomentStackServiceCrashed })
+		require.GreaterOrEqual(t, i, 0, tt.ws)
+		a := autoPlays[i]
 		assert.Equal(t, []any{false, plays.MomentStackServiceCrashed, plays.RunOnPerson, "", plays.LevelNormal},
 			[]any{a.Enabled, a.Moment, a.RunOn, a.RunAs, a.Priority.Otherwise}, "off, until a person is picked in %s", tt.ws)
 		require.NoError(t, a.Validate(plays.TypeStack))

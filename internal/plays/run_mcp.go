@@ -101,12 +101,13 @@ type playRunIn struct {
 	Provider           string                  `json:"provider,omitempty" jsonschema:"Harness provider, for example claude. Omit for the computer's default."`
 	Model              string                  `json:"model,omitempty" jsonschema:"Model, for example sonnet-5. Omit for the provider's default."`
 	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"Options for the picked model, for example [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch, as the harness lists them per model. Only applies with model."`
+	DeployID           string                  `json:"deploy_id,omitempty" jsonschema:"Stack deploy to diagnose."`
 }
 
 type trailListIn struct {
 	ID         string     `json:"id,omitempty" jsonschema:"A trail's id. Returns that one trail with its run choices, open question, and newest steps instead of a list."`
-	TargetType TargetType `json:"target_type,omitempty" jsonschema:"Without id: the target kind, ticket, doc, interview, or stack."`
-	TargetID   string     `json:"target_id,omitempty" jsonschema:"Without id: the ticket's or doc's id, or for an interview the project's id."`
+	TargetType TargetType `json:"target_type,omitempty" jsonschema:"Without id: as play_run's."`
+	TargetID   string     `json:"target_id,omitempty" jsonschema:"Without id: as play_run's."`
 	PlayID     string     `json:"play_id,omitempty" jsonschema:"Without id: only the trails of this play."`
 	Steps      int        `json:"steps,omitzero" jsonschema:"With id: newest transcript steps to return, 1 to 300. Defaults to 50."`
 	Queue      bool       `json:"queue,omitempty" jsonschema:"Without id: true lists the target's auto runs instead of its trails, newest first, each with its state and why."`
@@ -210,10 +211,10 @@ func runPlay(ctx context.Context, r *Runner, in playRunIn) (*Trail, error) {
 			PlayID: in.PlayID, TargetType: in.TargetType, TargetID: in.TargetID, MemoryIDs: in.MemoryIDs,
 			CustomInstructions: in.CustomInstructions,
 			ComputerID:         in.ComputerID, HarnessProjectID: in.T3ProjectID, Provider: in.Provider, Model: in.Model,
-			ModelOptions: in.ModelOptions, Via: ViaMCP,
+			ModelOptions: in.ModelOptions, Via: ViaMCP, DeployID: in.DeployID,
 		})
 	}
-	choices := in.PlayID != "" || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" ||
+	choices := in.PlayID != "" || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" ||
 		in.ComputerID != "" || in.T3ProjectID != "" || in.Provider != "" || in.Model != "" || len(in.ModelOptions) > 0
 	if choices || in.TargetType != TargetTicket {
 		return nil, fmt.Errorf("%w: decisions_check takes only target_type ticket and target_id; it runs with its own "+

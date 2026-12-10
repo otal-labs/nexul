@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,10 @@ import { DeployStatus, DeployStrategy, type Deploy } from "@/models/Stack";
 const access = vi.hoisted(() => ({ areas: ["deploys"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
 vi.mock("@/hooks/usePersonNamer", () => ({ useActorNamer: () => (by?: string) => by }));
+const runnable = vi.hoisted(() => ({ play: undefined as unknown }));
+vi.mock("@/hooks/StackHooks", () => ({ useFetchStack: () => ({ data: { id: "stack-1", project_id: "proj-1" } }) }));
+vi.mock("@/hooks/PlayHooks", () => ({ useInvestigatePlay: () => runnable.play }));
+vi.mock("@/hooks/PairingProjectHooks", () => ({ useRunBlockedReason: () => "" }));
 
 const deploys: Deploy[] = [
   {
@@ -46,6 +50,20 @@ describe("DeployHistorySection", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    runnable.play = undefined;
+  });
+
+  it("offers Diagnose beside each failed row, outside its link, only to someone who may run the play", () => {
+    renderSection(<DeployHistorySection deploys={deploys} lastHealthy={deploys[0]} isLoading={false} />);
+    expect(screen.queryByRole("button", { name: "Diagnose" })).not.toBeInTheDocument();
+    cleanup();
+
+    runnable.play = { id: "play-crash", label: "Investigate a crash", description: "", repository: "app", builtin_key: "investigate-crash", can_run: true };
+    renderSection(<DeployHistorySection deploys={deploys} lastHealthy={deploys[0]} isLoading={false} />);
+    const [healthy, failed] = screen.getAllByRole("listitem");
+    expect(within(healthy!).queryByRole("button", { name: "Diagnose" })).not.toBeInTheDocument();
+    const diagnose = within(failed!).getByRole("button", { name: "Diagnose" });
+    expect(diagnose.closest("a")).toBeNull();
   });
 
   it.each([[[]], [undefined]])("shows a no-data state instead of a silent empty list for %j", (list) => {

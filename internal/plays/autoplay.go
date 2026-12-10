@@ -30,6 +30,8 @@ const (
 	MomentStackServiceRecovered  Moment = "stack.service_recovered"
 	// MomentStackErrorRateCrossed is a stack's share of 5xx answers going over its rule; it names no service.
 	MomentStackErrorRateCrossed Moment = "stack.error_rate_crossed"
+	// MomentStackDeployFailed is a stack's deploy landing failed; it names the deploy, never a service.
+	MomentStackDeployFailed Moment = "stack.deploy_failed"
 	// MomentSchedule fires on a cron schedule and sweeps every ticket its conditions hold for (ADR 0179).
 	MomentSchedule Moment = "schedule"
 	// MomentAutomation marks a queued run an automation's runPlay asked for; no auto play waits for it.
@@ -42,6 +44,7 @@ var momentPlayType = map[Moment]Type{
 	MomentTicketCIFailed: TypeTicket, MomentTicketChangesRequested: TypeTicket,
 	MomentSchedule: TypeTicket, MomentDocCreated: TypeDoc, MomentDocChanged: TypeDoc,
 	MomentStackServiceCrashed: TypeStack, MomentStackServiceRecovered: TypeStack, MomentStackErrorRateCrossed: TypeStack,
+	MomentStackDeployFailed: TypeStack,
 }
 
 // RunOn names whose computer an auto play's run lands on.
@@ -177,7 +180,7 @@ type AutoPlay struct {
 	PlayID      string `json:"play_id"`
 	WorkspaceID string `json:"workspace_id"`
 	Enabled     bool   `json:"enabled"`
-	Moment      Moment `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule"`
+	Moment      Moment `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule"`
 	// MomentStage is set only for ticket.entered_stage.
 	MomentStage *Stage `json:"moment_stage" enum:"backlog,progress,review,testing,done"`
 	// Schedule is set only for the schedule moment.
@@ -348,7 +351,7 @@ func (a *AutoPlay) Validate(playType Type) error {
 func (a *AutoPlay) validateMoment(playType Type) error {
 	want, ok := momentPlayType[a.Moment]
 	if !ok {
-		return fmt.Errorf("%w: moment must be one of ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed, ticket.changes_requested, schedule, doc.created, doc.changed, stack.service_crashed, stack.service_recovered, stack.error_rate_crossed", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: moment must be one of ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed, ticket.changes_requested, schedule, doc.created, doc.changed, stack.service_crashed, stack.service_recovered, stack.error_rate_crossed, stack.deploy_failed", apperrs.ErrInvalid)
 	}
 	if want != playType {
 		return fmt.Errorf("%w: moment %s belongs to %s plays; this is a %s play", apperrs.ErrInvalid, a.Moment, want, playType)

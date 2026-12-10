@@ -15,6 +15,7 @@ export type AutoPlayMoment =
   | "stack.service_crashed"
   | "stack.service_recovered"
   | "stack.error_rate_crossed"
+  | "stack.deploy_failed"
   | "schedule";
 
 export type AutoPlayMatch = "all" | "any";
@@ -76,6 +77,7 @@ export const MOMENT_PHRASES: Record<AutoPlayMoment, string> = {
   "stack.service_crashed": "service crashes",
   "stack.service_recovered": "service recovers",
   "stack.error_rate_crossed": "error rate goes over its limit",
+  "stack.deploy_failed": "deploy fails",
   schedule: "comes up on a schedule",
 };
 

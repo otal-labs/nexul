@@ -601,12 +601,15 @@ front of the queue. One with no person yet stays off until someone picks. Replac
 _Avoid_: Run on a chosen computer, shared computer run, service account
 
 **Investigate a crash**:
-A seeded stack play with one seeded auto play, on a service crashing, off
-until someone picks the person it runs as. It reads the stack with
-`stack_get` and the crashed service's logs, finds the cause against the
-project's repository, and writes the findings on the crash's ticket, or a new
-one. It never deploys, restarts or edits the stack, and opens a fix pull
-request only if its instructions are edited to say so.
+A seeded stack play with two seeded auto plays, on a service crashing and on a
+deploy failing, each off until someone picks the person it runs as; a failed
+deploy's **Diagnose** runs it by hand. It is handed the stack's state and the
+failed deploy's log or the crashed service's output, fenced as output to
+analyse, finds the cause against the project's repository, and writes the
+findings on a ticket, writing nothing else; new workspaces seed it on the
+Tickets and docs toolset, and an upgrade never changes an existing copy's
+(ADR 0239). It never deploys, restarts or edits the stack, and opens a fix
+pull request only if its instructions are edited to say so.
 _Avoid_: Auto-fix, self-healing, incident response
 
 **Review with AI**:

@@ -3,6 +3,7 @@ import { GitBranchIcon, GitCommitHorizontalIcon } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import type { Crumb } from "@/components/PageBreadcrumb";
 import { DeployCancelButton } from "@/components/deploy/DeployCancelButton";
+import { DeployDiagnoseButton } from "@/components/deploy/DeployDiagnoseButton";
 import { DeployRetryButton } from "@/components/deploy/DeployRetryButton";
 import { DeployStatusBadge } from "@/components/service/DeployStatusBadge";
 import { formatRelativeTime } from "@/components/service/DeployTime";
@@ -57,6 +58,7 @@ export const DeployHeaderSection = ({ deploy }: DeployHeaderSectionProps) => {
       actions={
         <>
           {!isTerminal(deploy) && <DeployCancelButton deploy={deploy} />}
+          <DeployDiagnoseButton deploy={deploy} />
           <DeployRetryButton deploy={deploy} />
         </>
       }

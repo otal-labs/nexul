@@ -162,3 +162,48 @@ func TestStackPlays_TheRunnerReadsAStackAsWhoRunsIt(t *testing.T) {
 	assert.True(t, a.allows(as(uOwner), plays.TopicPlayRun, frame), "the Owner reads the stack")
 	assert.False(t, a.allows(as(uPlain), plays.TopicPlayRun, frame), "even the starter hears nothing of a stack they cannot load")
 }
+
+// TestStackPlays_AStackRunReadsTheDeployItDiagnosesAsWhoRunsIt: the run gets the failed deploy, the healthy one before
+// it and its log's tail; a deploy of another stack is refused, and someone who cannot read the stack reads nothing.
+func TestStackPlays_AStackRunReadsTheDeployItDiagnosesAsWhoRunsIt(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := t.Context()
+	later := time.Now().Add(time.Minute)
+	for _, d := range []*deploy.Deploy{
+		{ID: "d-bad", StackID: f.stack, Service: "web", Status: deploy.StatusFailed, Ref: "main", CreatedAt: later, UpdatedAt: later},
+		{ID: "d-infra", StackID: f.infra, Service: "cloudflared", Status: deploy.StatusFailed, CreatedAt: later, UpdatedAt: later},
+	} {
+		require.NoError(t, f.store.Deploys.Create(ctx, d))
+	}
+	require.NoError(t, f.store.Deploys.AppendLogLines(ctx, "d-bad", []deploy.LogLine{{TS: 1, Phase: "build", Text: "npm ERR! missing script: build"}}))
+	reader := playsStackReader{deploy: f.svc.deploySvc}
+
+	got, err := reader.StackState(as(uOwner), f.stack, "d-bad", "")
+	require.NoError(t, err)
+	assert.Equal(t, &plays.DeployFacts{ID: "d-bad", Status: "failed", Ref: "main", LastHealthyID: f.deploy}, got.Deploy)
+	require.NotEmpty(t, got.Output)
+	assert.Equal(t, []string{"npm ERR! missing script: build"}, got.Output[0].Lines)
+
+	_, err = reader.StackState(as(uOwner), f.stack, "d-infra", "")
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a deploy of another stack")
+	_, err = reader.StackState(as(uWriter), f.stack, "d-bad", "")
+	require.Error(t, err, "a person who cannot read the stack reads nothing of it")
+
+	require.NoError(t, f.store.Stacks.Create(ctx, &deploy.Stack{ID: "stack-hidden", ProjectID: "project-general", Name: "billing", Slug: "billing", Machine: "m1",
+		Strategy: deploy.StrategyRun, CreatedAt: later, UpdatedAt: later}))
+	require.NoError(t, f.store.Deploys.Create(ctx, &deploy.Deploy{ID: "d-hidden", StackID: "stack-hidden", Service: "billing", Status: deploy.StatusFailed, CreatedAt: later, UpdatedAt: later}))
+	require.NoError(t, f.store.Access.Set(ctx, "stack", "stack-hidden", uReader, nil, grant("stacks:read", "deploys:read")))
+	_, hidden := reader.StackState(as(uReader), f.stack, "d-hidden", "")
+	_, missing := reader.StackState(as(uReader), f.stack, "d-nope", "")
+	require.ErrorIs(t, hidden, apperrs.ErrNotFound)
+	assert.Equal(t, []string{"deploy d-hidden: not found", "deploy d-nope: not found"}, []string{hidden.Error(), missing.Error()},
+		"a deploy in a stack they cannot read reads as one that does not exist")
+	assert.NotContains(t, hidden.Error(), "stack-hidden")
+
+	_, err = f.db.Exec(`UPDATE roles SET permissions = '["stacks:read"]' WHERE id = 'role-plain'`)
+	require.NoError(t, err)
+	got, err = reader.StackState(as(uPlain), f.stack, "", "")
+	require.NoError(t, err, "a stack play runs for someone without deploys:read")
+	assert.Contains(t, got.Facts, "- The stack's deploys could not be read: the person this run is for has no deploys:read on it.")
+}

@@ -26,6 +26,7 @@ export const RunItButton = ({ item }: RunItButtonProps) => {
           projectId={item.project_id}
           targetType={item.target_type}
           targetId={item.target_id}
+          deployId={item.deploy_id || undefined}
           open={open}
           onClose={() => setOpen(false)}
         />

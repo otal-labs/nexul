@@ -38,6 +38,7 @@ type runRequest struct {
 	Provider           string                  `json:"provider"`
 	Model              string                  `json:"model"`
 	ModelOptions       []harness.OptionSetting `json:"model_options"`
+	DeployID           string                  `json:"deploy_id"`
 }
 
 // Routes returns the run endpoints. Latest choices take the play as a query parameter because a
@@ -198,7 +199,7 @@ func (h *RunHandler) run(w http.ResponseWriter, r *http.Request) {
 		PlayID: r.PathValue("id"), TargetType: req.TargetType, TargetID: req.TargetID, MemoryIDs: req.MemoryIDs,
 		CustomInstructions: req.CustomInstructions,
 		ComputerID:         req.ComputerID, HarnessProjectID: req.HarnessProjectID, Provider: req.Provider, Model: req.Model,
-		ModelOptions: req.ModelOptions, Via: ViaWeb,
+		ModelOptions: req.ModelOptions, Via: ViaWeb, DeployID: req.DeployID,
 	})
 	if err != nil {
 		httpx.WriteError(w, err)
