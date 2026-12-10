@@ -381,6 +381,7 @@ func TestChecks_ASignedInAppIsNeverHandedAPingURL(t *testing.T) {
 	for name, actor := range map[string]identity.Actor{
 		"grant": {ID: "u-alice", Session: true, Grant: "acme-agent"},
 		"token": {ID: "u-alice"},
+		"mcp":   {ID: "u-alice", Session: true, MCP: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := identity.WithActor(t.Context(), actor)

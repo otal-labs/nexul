@@ -453,7 +453,7 @@ func (s *Service) episodeExtras(ctx context.Context, sight episodeSight, out *Ep
 // inBrowser is a person on their own web session: never a token, an agent's sign-in, an automation or a view-as.
 func inBrowser(ctx context.Context) bool {
 	actor, ok := identity.ActorFromCtx(ctx)
-	return ok && actor.ID != "" && actor.Session && actor.Grant == "" && actor.Automation == nil && actor.Viewer == nil
+	return ok && actor.ID != "" && actor.OnOwnDevice()
 }
 
 // episodePoints are the episode's own opening and recovery, described from its record.

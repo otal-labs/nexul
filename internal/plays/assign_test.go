@@ -232,6 +232,11 @@ func TestStrangerTicket_OnlyAPersonOnTheirOwnDevice_StartsOrQueuesAPlay(t *testi
 	assert.Contains(t, err.Error(), "open the ticket and run the play yourself")
 	_, err = r.Runner.AssignPlay(token, fix.ID, "t-assign", plays.ViaMCP)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	overMCP := identity.WithActor(t.Context(), identity.Actor{ID: dev, Session: true, MCP: true})
+	_, err = r.Runner.Run(overMCP, plays.RunInput{PlayID: fix.ID, TargetType: plays.TargetTicket, TargetID: "t-press", Via: plays.ViaMCP})
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a session's bearer over MCP is still an agent pressing")
+	_, err = r.Runner.AssignPlay(overMCP, fix.ID, "t-assign", plays.ViaMCP)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Empty(t, r.queued(t, "t-assign"))
 
 	_, err = r.Runner.Run(person, plays.RunInput{PlayID: fix.ID, TargetType: plays.TargetTicket, TargetID: "t-press", Via: plays.ViaWeb})

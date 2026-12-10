@@ -199,6 +199,7 @@ func TestImport_WritesAsAPersonsOwnSessionOnlyWhenOneStartedIt(t *testing.T) {
 	}{
 		{"started in the web app", identity.WithActor(context.Background(), identity.Actor{ID: testOwner, Session: true}), true},
 		{"started with a token", as(testOwner), false},
+		{"started over MCP on a session's bearer", identity.WithActor(context.Background(), identity.Actor{ID: testOwner, Session: true, MCP: true}), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, repo, desk := newDeskService(fakeSource{tickets: []Ticket{{SourceID: "1", Title: "Crash"}}}, newFakeDesk())

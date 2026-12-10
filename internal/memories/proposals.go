@@ -229,7 +229,7 @@ func (s *Service) AcceptProposal(ctx context.Context, id string, edit ProposalTe
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
 	// A token, an agent's sign-in or a view-as would let whoever holds it, a run included, write a live memory.
-	if via == viaMCP || !actor.Session || actor.Grant != "" || actor.Viewer != nil {
+	if via == viaMCP || !actor.OnOwnDevice() {
 		return nil, fmt.Errorf("%w: accept a memory proposal in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	p, err := s.openProposal(ctx, id)

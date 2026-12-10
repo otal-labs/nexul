@@ -426,7 +426,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/ws/runner", wsHandler)
 	// A computer's stream authenticates with the runner's own credential, like /ws/runner.
 	httpMux.HandleFunc("GET /api/runners/streams/{id}", wsHandler.ServeStream)
-	httpMux.Handle("/mcp", svc.authSvc.RequireMCPAuth(withIdentity(mcpServer)))
+	httpMux.Handle("/mcp", svc.authSvc.RequireMCPAuth(withMCPIdentity(mcpServer)))
 	oauthRoutes := svc.authHandler.OAuthRoutes()
 	for _, path := range auth.OAuthPaths {
 		httpMux.Handle(path, oauthRoutes)

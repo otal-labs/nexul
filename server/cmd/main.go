@@ -194,13 +194,19 @@ func mountGateway(mux *httpx.ServeMux, prefix string, h http.Handler) {
 }
 
 // withIdentity attaches the user as the acting identity so permission checks (docs, access) see who is calling.
-func withIdentity(next http.Handler) http.Handler {
+func withIdentity(next http.Handler) http.Handler { return attachIdentity(next, false) }
+
+// withMCPIdentity is withIdentity for the MCP endpoint, which serves a session's bearer like any token: its calls are
+// marked as an agent's, so none passes for a person deciding on their own device.
+func withMCPIdentity(next http.Handler) http.Handler { return attachIdentity(next, true) }
+
+func attachIdentity(next http.Handler, overMCP bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A setup pass acts for the server during first run: auth confines it to the setup routes, and nobody is a member yet.
 		if u := auth.UserFromCtx(r.Context()); u != nil && u.ID != auth.SetupUserID {
 			r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{
 				ID: u.ID, Viewer: auth.ViewerFromCtx(r.Context()), Grant: auth.GrantFromCtx(r.Context()), Toolset: string(auth.ToolsetFromCtx(r.Context())),
-				Session: auth.SessionFromCtx(r.Context()) != nil, Projects: auth.ProjectsFromCtx(r.Context()),
+				Session: auth.SessionFromCtx(r.Context()) != nil, MCP: overMCP, Projects: auth.ProjectsFromCtx(r.Context()),
 			}))
 		}
 		next.ServeHTTP(w, r)

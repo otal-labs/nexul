@@ -237,6 +237,7 @@ func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 		"its creator's personal access token": {ID: "u-alice"},
 		"its creator's agent sign-in grant":   {ID: "u-alice", Session: true, Grant: "client-1"},
 		"its creator, viewed as by an Owner":  {ID: "u-alice", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}},
+		"its creator's session over MCP":      {ID: "u-alice", Session: true, MCP: true},
 	} {
 		_, _, err = svc.Download(identity.WithActor(t.Context(), actor), e.ID)
 		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
