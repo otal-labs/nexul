@@ -38,3 +38,6 @@ export interface TicketEvidence {
 }
 
 export const shortSha = (sha: string) => sha.slice(0, 7);
+
+// A deploy id's leading characters are its timestamp and repeat between deploys a minute apart; its tail tells them apart.
+export const shortDeployId = (id: string) => id.slice(-8);

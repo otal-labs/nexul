@@ -24,16 +24,24 @@ test row.
 - **No preview, no deploy.** A branch no rule copies falls back to the shared test environment, with its deploy named
   the same way; with neither, the target stays empty, the result records no deploy, and production is still never
   offered. A preview whose deploys all failed or still run names none, and the panel says **not deployed yet**.
-- **Stale is still by head.** A result is greyed out when the pull request's head moves (ADR 0225). The tested commit
-  is shown beside the head instead of making a mismatch stale, because Nexul's head lags on a repository without checks
-  and would grey out every fresh result there.
+- **Stale is still by head; proven also needs the tested commit on the head.** A result is greyed out when the pull
+  request's head moves (ADR 0225). CI moves the head the moment its check run starts, while the preview of that commit
+  still builds, so a pass made then sits on the new head but tested the previous deploy: the block is proven only when
+  the tested deploy's commit is one of the current heads (or no deploy was recorded). The mismatch is not made a
+  second stale rule, because Nexul's head lags on a repository without checks and would grey out every fresh result
+  there; the tested commit is shown beside the head instead.
 - **Warn, never block.** A stale result never blocks a merge; it greys out and the proven marker drops, as before.
 
-Known limits: a deploy that lands between opening the target and pressing Pass is the one recorded. A re-run of Verify
+Known limits: a deploy that lands between opening the target and pressing Pass is the one recorded. In a repository
+without checks the head never moves, so a pass there never greys out after newer deploys land (nor does it reach
+proven); marking a pass stale when a newer deploy of its branch lands is later work. The phone app shows neither the
+tested commit nor the stale marker yet. A re-run of Verify
 on a new deploy, a history of results per deploy, and creating a preview on demand are later work.
 
-The cost: one indexed read of the copy's newest healthy deploy per test target read, and two text columns per evidence
-row. `ticket_get`'s description is unchanged, so the MCP budget is untouched.
+The cost: one read of the copy's newest healthy deploy per test target read, which every `ticket_get` and every result
+makes. It seeks `idx_deploys_stack_created` (the status column is kept out of index choice, since without statistics
+SQLite otherwise walks every healthy deploy on the instance), so it stays one stack's rows however many deploys the
+instance has. And two text columns per evidence row. `ticket_get`'s description is unchanged, so the MCP budget is untouched.
 
 Rejected: taking the deploy from the caller, which an agent could get wrong or make up; marking a result stale when the
 tested commit is not a current head, for the lag above; and finding the preview by a deploy whose commit equals the pull

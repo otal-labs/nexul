@@ -11,7 +11,7 @@ import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
 import { attachmentPath } from "@/models/Attachment";
 import { CheckState } from "@/models/CodeReview";
-import { shortSha, type EvidenceItem } from "@/models/TicketEvidence";
+import { shortDeployId, shortSha, type EvidenceItem } from "@/models/TicketEvidence";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface TicketEvidenceSectionProps {
@@ -48,8 +48,8 @@ const TestRow = ({ test, heads }: { test: EvidenceItem; heads: string[] }) => (
     </p>
     <Meta item={test} heads={heads} />
     {test.deploy_id && (
-      <p className="font-mono text-xs text-muted-foreground tabular-nums" title={`Deploy ${test.deploy_id}`}>
-        tested on deploy {test.commit ? shortSha(test.commit) : test.deploy_id}
+      <p className="font-mono text-xs break-all text-muted-foreground tabular-nums">
+        tested on {test.commit && `${shortSha(test.commit)} · `}deploy {shortDeployId(test.deploy_id)}
       </p>
     )}
     {test.attachments.length > 0 && (

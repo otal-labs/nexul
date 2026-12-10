@@ -181,7 +181,9 @@ func buildEvidence(links []PRLink, checks []PRCheck, items []EvidenceItem) *Evid
 		}
 	}
 	green := len(e.Checks) > 0 && !slices.ContainsFunc(e.Checks, func(c PRCheck) bool { return c.State != "passing" })
-	e.Proven = green && e.Test != nil && e.Test.Passed && !e.Test.Stale && e.Note != nil && !e.Note.Stale
+	// A pass on a deploy of an older commit proves nothing about the head, even when recorded while the head stood (ADR 0234).
+	deployed := e.Test != nil && (e.Test.Commit == "" || slices.Contains(e.Heads, e.Test.Commit))
+	e.Proven = green && deployed && e.Test.Passed && !e.Test.Stale && e.Note != nil && !e.Note.Stale
 	return e
 }
 

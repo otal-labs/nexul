@@ -116,9 +116,10 @@ func (q *Queries) GetDeploy(ctx context.Context, id string) (Deploy, error) {
 }
 
 const lastHealthyDeploy = `-- name: LastHealthyDeploy :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND status = 'healthy' ORDER BY created_at DESC LIMIT 1
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1
 `
 
+// +status keeps SQLite on the stack's index; the status index walks every healthy deploy on the instance first.
 func (q *Queries) LastHealthyDeploy(ctx context.Context, stackID sql.NullString) (Deploy, error) {
 	row := q.db.QueryRowContext(ctx, lastHealthyDeploy, stackID)
 	var i Deploy
