@@ -23,6 +23,50 @@ func (q *Queries) AddEmailUnsubscribed(ctx context.Context, arg AddEmailUnsubscr
 	return err
 }
 
+const countEmailInboundRecent = `-- name: CountEmailInboundRecent :one
+SELECT CAST(COALESCE(SUM(sender = ?1), 0) AS INTEGER) AS from_sender,
+       CAST(COALESCE(SUM(project_id = ?2), 0) AS INTEGER) AS to_project,
+       COUNT(*) AS total
+FROM email_inbound WHERE received_at >= ?3
+`
+
+type CountEmailInboundRecentParams struct {
+	Sender    string
+	ProjectID string
+	Since     int64
+}
+
+type CountEmailInboundRecentRow struct {
+	FromSender int64
+	ToProject  int64
+	Total      int64
+}
+
+func (q *Queries) CountEmailInboundRecent(ctx context.Context, arg CountEmailInboundRecentParams) (CountEmailInboundRecentRow, error) {
+	row := q.db.QueryRowContext(ctx, countEmailInboundRecent, arg.Sender, arg.ProjectID, arg.Since)
+	var i CountEmailInboundRecentRow
+	err := row.Scan(&i.FromSender, &i.ToProject, &i.Total)
+	return i, err
+}
+
+const deleteEmailInboundClaim = `-- name: DeleteEmailInboundClaim :exec
+DELETE FROM email_inbound WHERE message_id = ? AND ticket_id = ''
+`
+
+func (q *Queries) DeleteEmailInboundClaim(ctx context.Context, messageID string) error {
+	_, err := q.db.ExecContext(ctx, deleteEmailInboundClaim, messageID)
+	return err
+}
+
+const deleteEmailProjectAddress = `-- name: DeleteEmailProjectAddress :exec
+DELETE FROM email_project_addresses WHERE project_id = ?
+`
+
+func (q *Queries) DeleteEmailProjectAddress(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteEmailProjectAddress, projectID)
+	return err
+}
+
 const getEmailEnabled = `-- name: GetEmailEnabled :one
 SELECT enabled FROM email_settings WHERE id = 1
 `
@@ -47,6 +91,55 @@ func (q *Queries) GetEmailFailure(ctx context.Context) (GetEmailFailureRow, erro
 	row := q.db.QueryRowContext(ctx, getEmailFailure)
 	var i GetEmailFailureRow
 	err := row.Scan(&i.LastError, &i.LastErrorAt)
+	return i, err
+}
+
+const getEmailInbound = `-- name: GetEmailInbound :one
+SELECT inbound_enabled, inbound_address, inbound_secret FROM email_settings WHERE id = 1
+`
+
+type GetEmailInboundRow struct {
+	InboundEnabled int64
+	InboundAddress string
+	InboundSecret  string
+}
+
+func (q *Queries) GetEmailInbound(ctx context.Context) (GetEmailInboundRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailInbound)
+	var i GetEmailInboundRow
+	err := row.Scan(&i.InboundEnabled, &i.InboundAddress, &i.InboundSecret)
+	return i, err
+}
+
+const getEmailInboundClaim = `-- name: GetEmailInboundClaim :one
+SELECT ticket_id, received_at FROM email_inbound WHERE message_id = ?
+`
+
+type GetEmailInboundClaimRow struct {
+	TicketID   string
+	ReceivedAt int64
+}
+
+func (q *Queries) GetEmailInboundClaim(ctx context.Context, messageID string) (GetEmailInboundClaimRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailInboundClaim, messageID)
+	var i GetEmailInboundClaimRow
+	err := row.Scan(&i.TicketID, &i.ReceivedAt)
+	return i, err
+}
+
+const getEmailInboundDrops = `-- name: GetEmailInboundDrops :one
+SELECT window_start, dropped FROM email_inbound_drops WHERE project_id = ?
+`
+
+type GetEmailInboundDropsRow struct {
+	WindowStart int64
+	Dropped     int64
+}
+
+func (q *Queries) GetEmailInboundDrops(ctx context.Context, projectID string) (GetEmailInboundDropsRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailInboundDrops, projectID)
+	var i GetEmailInboundDropsRow
+	err := row.Scan(&i.WindowStart, &i.Dropped)
 	return i, err
 }
 
@@ -84,6 +177,49 @@ func (q *Queries) GetEmailPreferenceByToken(ctx context.Context, unsubscribeToke
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getEmailProjectAddress = `-- name: GetEmailProjectAddress :one
+SELECT token FROM email_project_addresses WHERE project_id = ?
+`
+
+func (q *Queries) GetEmailProjectAddress(ctx context.Context, projectID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getEmailProjectAddress, projectID)
+	var token string
+	err := row.Scan(&token)
+	return token, err
+}
+
+const getEmailProjectByToken = `-- name: GetEmailProjectByToken :one
+SELECT project_id FROM email_project_addresses WHERE token = ?
+`
+
+func (q *Queries) GetEmailProjectByToken(ctx context.Context, token string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getEmailProjectByToken, token)
+	var project_id string
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const insertEmailInbound = `-- name: InsertEmailInbound :exec
+INSERT INTO email_inbound (message_id, project_id, sender, received_at) VALUES (?, ?, ?, ?)
+`
+
+type InsertEmailInboundParams struct {
+	MessageID  string
+	ProjectID  string
+	Sender     string
+	ReceivedAt int64
+}
+
+func (q *Queries) InsertEmailInbound(ctx context.Context, arg InsertEmailInboundParams) error {
+	_, err := q.db.ExecContext(ctx, insertEmailInbound,
+		arg.MessageID,
+		arg.ProjectID,
+		arg.Sender,
+		arg.ReceivedAt,
+	)
+	return err
 }
 
 const isEmailUnsubscribed = `-- name: IsEmailUnsubscribed :one
@@ -242,6 +378,61 @@ func (q *Queries) SetEmailFailure(ctx context.Context, arg SetEmailFailureParams
 	return err
 }
 
+const setEmailInbound = `-- name: SetEmailInbound :exec
+INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET inbound_enabled = excluded.inbound_enabled, inbound_address = excluded.inbound_address,
+  inbound_secret = excluded.inbound_secret, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+`
+
+type SetEmailInboundParams struct {
+	InboundEnabled int64
+	InboundAddress string
+	InboundSecret  string
+	UpdatedBy      string
+	UpdatedAt      int64
+}
+
+func (q *Queries) SetEmailInbound(ctx context.Context, arg SetEmailInboundParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailInbound,
+		arg.InboundEnabled,
+		arg.InboundAddress,
+		arg.InboundSecret,
+		arg.UpdatedBy,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const setEmailInboundDrops = `-- name: SetEmailInboundDrops :exec
+INSERT INTO email_inbound_drops (project_id, window_start, dropped) VALUES (?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET window_start = excluded.window_start, dropped = excluded.dropped
+`
+
+type SetEmailInboundDropsParams struct {
+	ProjectID   string
+	WindowStart int64
+	Dropped     int64
+}
+
+func (q *Queries) SetEmailInboundDrops(ctx context.Context, arg SetEmailInboundDropsParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailInboundDrops, arg.ProjectID, arg.WindowStart, arg.Dropped)
+	return err
+}
+
+const setEmailInboundTicket = `-- name: SetEmailInboundTicket :exec
+UPDATE email_inbound SET ticket_id = ? WHERE message_id = ?
+`
+
+type SetEmailInboundTicketParams struct {
+	TicketID  string
+	MessageID string
+}
+
+func (q *Queries) SetEmailInboundTicket(ctx context.Context, arg SetEmailInboundTicketParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailInboundTicket, arg.TicketID, arg.MessageID)
+	return err
+}
+
 const setEmailMailedThrough = `-- name: SetEmailMailedThrough :exec
 UPDATE email_preferences SET mailed_through = ?1 WHERE user_id = ?2 AND mailed_through < ?1
 `
@@ -253,6 +444,28 @@ type SetEmailMailedThroughParams struct {
 
 func (q *Queries) SetEmailMailedThrough(ctx context.Context, arg SetEmailMailedThroughParams) error {
 	_, err := q.db.ExecContext(ctx, setEmailMailedThrough, arg.Through, arg.UserID)
+	return err
+}
+
+const setEmailProjectAddress = `-- name: SetEmailProjectAddress :exec
+INSERT INTO email_project_addresses (project_id, token, created_by, created_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET token = excluded.token, created_by = excluded.created_by, created_at = excluded.created_at
+`
+
+type SetEmailProjectAddressParams struct {
+	ProjectID string
+	Token     string
+	CreatedBy string
+	CreatedAt int64
+}
+
+func (q *Queries) SetEmailProjectAddress(ctx context.Context, arg SetEmailProjectAddressParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailProjectAddress,
+		arg.ProjectID,
+		arg.Token,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
 	return err
 }
 

@@ -572,6 +572,20 @@ type DocsFt struct {
 	BodyMd string
 }
 
+type EmailInbound struct {
+	MessageID  string
+	ProjectID  string
+	Sender     string
+	TicketID   string
+	ReceivedAt int64
+}
+
+type EmailInboundDrop struct {
+	ProjectID   string
+	WindowStart int64
+	Dropped     int64
+}
+
 type EmailPreference struct {
 	UserID           string
 	Address          string
@@ -581,13 +595,23 @@ type EmailPreference struct {
 	UpdatedAt        int64
 }
 
+type EmailProjectAddress struct {
+	ProjectID string
+	Token     string
+	CreatedBy string
+	CreatedAt int64
+}
+
 type EmailSetting struct {
-	ID          int64
-	Enabled     int64
-	UpdatedBy   string
-	UpdatedAt   int64
-	LastError   string
-	LastErrorAt int64
+	ID             int64
+	Enabled        int64
+	UpdatedBy      string
+	UpdatedAt      int64
+	LastError      string
+	LastErrorAt    int64
+	InboundEnabled int64
+	InboundAddress string
+	InboundSecret  string
 }
 
 type EmailUnsubscribed struct {

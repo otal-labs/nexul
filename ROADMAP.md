@@ -481,6 +481,17 @@ failure twice, until a person resets it from the ticket. A run a limit stops
 says which limit and how to lift it, whoever set the cap hears at 80 percent,
 and runs people start are never capped. Both start off. ADR 0242.
 
+### Email to ticket
+
+A project can turn on its own address, and each mail sent to it lands in the
+backlog as a ticket labelled email, with its text shown as sent and its
+attachments as files. A relay the admin runs, such as a Cloudflare Email
+Worker, posts the mail to Nexul signed with a shared secret; Nexul runs no
+mail server. Mail is capped by size, attachments, sender, project and
+instance, files once per Message-ID, and starts nothing on its own: no
+mentions, no notices, no auto play or sweep. The first mail a project drops in
+an hour tells its managers. ADR 0243.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

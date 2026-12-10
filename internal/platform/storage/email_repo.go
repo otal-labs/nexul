@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -16,9 +18,10 @@ var _ email.Repo = (*EmailRepo)(nil)
 
 // EmailRepo stores the mail switch and each person's missed-item mail.
 type EmailRepo struct {
-	db *sql.DB
-	w  *Serializer
-	q  *sqlcgen.Queries
+	db     *sql.DB
+	w      *Serializer
+	q      *sqlcgen.Queries
+	encKey []byte
 }
 
 // Enabled is false until someone turns mail on.
@@ -163,4 +166,185 @@ func toStoredPreference(row sqlcgen.EmailPreference) email.StoredPreference {
 		UserID: row.UserID, Address: row.Address, Level: email.Level(row.Level), MailedThrough: time.Unix(row.MailedThrough, 0).UTC(),
 		UnsubscribeToken: row.UnsubscribeToken,
 	}
+}
+
+// Inbound is the inbound switch, address and signing secret, the secret unsealed; all empty until someone sets them.
+func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
+	row, err := r.q.GetEmailInbound(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return email.Inbound{}, nil
+	}
+	if err != nil {
+		return email.Inbound{}, fmt.Errorf("get inbound mail: %w", err)
+	}
+	in := email.Inbound{Enabled: row.InboundEnabled != 0, Address: row.InboundAddress}
+	if row.InboundSecret == "" {
+		return in, nil
+	}
+	secret, err := crypto.Decrypt(r.encKey, row.InboundSecret)
+	if err != nil {
+		return email.Inbound{}, fmt.Errorf("unseal inbound mail secret: %w", err)
+	}
+	in.Secret = string(secret)
+	return in, nil
+}
+
+// SetInbound stores the inbound settings with the secret sealed.
+func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string, at time.Time) error {
+	sealed := ""
+	if in.Secret != "" {
+		var err error
+		if sealed, err = crypto.Encrypt(r.encKey, []byte(in.Secret)); err != nil {
+			return fmt.Errorf("seal inbound mail secret: %w", err)
+		}
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).SetEmailInbound(ctx, sqlcgen.SetEmailInboundParams{
+			InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, UpdatedBy: by, UpdatedAt: at.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("set inbound mail: %w", err)
+		}
+		return nil
+	})
+}
+
+func (r *EmailRepo) ProjectToken(ctx context.Context, projectID string) (string, error) {
+	token, err := r.q.GetEmailProjectAddress(ctx, projectID)
+	if err != nil {
+		return "", fmt.Errorf("get project mail address: %w", notFoundIfNoRows(err))
+	}
+	return token, nil
+}
+
+func (r *EmailRepo) ProjectByToken(ctx context.Context, token string) (string, error) {
+	projectID, err := r.q.GetEmailProjectByToken(ctx, token)
+	if err != nil {
+		return "", fmt.Errorf("get project by mail address: %w", notFoundIfNoRows(err))
+	}
+	return projectID, nil
+}
+
+// SetProjectToken gives the project a new address, or none for an empty token.
+func (r *EmailRepo) SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if token == "" {
+			if err := q.DeleteEmailProjectAddress(ctx, projectID); err != nil {
+				return fmt.Errorf("turn project mail address off: %w", err)
+			}
+			return nil
+		}
+		err := q.SetEmailProjectAddress(ctx, sqlcgen.SetEmailProjectAddressParams{ProjectID: projectID, Token: token, CreatedBy: by, CreatedAt: at.Unix()})
+		if err != nil {
+			return fmt.Errorf("set project mail address: %w", classifyWriteErr(err))
+		}
+		return nil
+	})
+}
+
+// Claim records a mail for its project in one transaction: ErrConflict with the ticket it filed when its Message-ID
+// came before, ErrRateLimited when its sender, project or the instance is at the hourly cap. A claim that filed nothing
+// before caps.StaleBefore is a crash between the two writes, and is taken again.
+func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (string, error) {
+	var filed string
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		prior, err := q.GetEmailInboundClaim(ctx, c.MessageID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read received mail: %w", err)
+		}
+		if err == nil && (prior.TicketID != "" || prior.ReceivedAt >= caps.StaleBefore.Unix()) {
+			filed = prior.TicketID
+			return fmt.Errorf("%w: this mail was received before", apperrs.ErrConflict)
+		}
+		if err == nil {
+			if err := q.DeleteEmailInboundClaim(ctx, c.MessageID); err != nil {
+				return fmt.Errorf("take a stale claim: %w", err)
+			}
+		}
+		n, err := q.CountEmailInboundRecent(ctx, sqlcgen.CountEmailInboundRecentParams{Sender: c.Sender, ProjectID: c.ProjectID, Since: caps.Since.Unix()})
+		if err != nil {
+			return fmt.Errorf("count recent mail: %w", err)
+		}
+		if err := overCap(n, caps); err != nil {
+			return err
+		}
+		err = q.InsertEmailInbound(ctx, sqlcgen.InsertEmailInboundParams{MessageID: c.MessageID, ProjectID: c.ProjectID, Sender: c.Sender, ReceivedAt: c.At.Unix()})
+		if err != nil {
+			return fmt.Errorf("claim received mail: %w", classifyWriteErr(err))
+		}
+		return nil
+	})
+	return filed, err
+}
+
+// overCap names the first cap the last hour's mail reached.
+func overCap(n sqlcgen.CountEmailInboundRecentRow, caps email.Caps) error {
+	if n.FromSender >= int64(caps.PerSender) {
+		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapSender, Limit: caps.PerSender})
+	}
+	if n.ToProject >= int64(caps.PerProject) {
+		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapProject, Limit: caps.PerProject})
+	}
+	if n.Total >= int64(caps.PerInstance) {
+		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapInstance, Limit: caps.PerInstance})
+	}
+	return nil
+}
+
+// Dropped counts one dropped mail for the project; the first in an hour starts the count and writes ev, which tells the
+// project's managers.
+func (r *EmailRepo) Dropped(ctx context.Context, projectID string, at time.Time, ev eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetEmailInboundDrops(ctx, projectID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read dropped mail: %w", err)
+		}
+		next := sqlcgen.SetEmailInboundDropsParams{ProjectID: projectID, WindowStart: row.WindowStart, Dropped: row.Dropped + 1}
+		first := err != nil || at.Sub(time.Unix(row.WindowStart, 0)) >= time.Hour
+		if first {
+			next.WindowStart, next.Dropped = at.Unix(), 1
+		}
+		if err := q.SetEmailInboundDrops(ctx, next); err != nil {
+			return fmt.Errorf("count dropped mail: %w", err)
+		}
+		if !first {
+			return nil
+		}
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
+	})
+}
+
+// DroppedSince is how many mails the project dropped in the hour that started after since, zero for none.
+func (r *EmailRepo) DroppedSince(ctx context.Context, projectID string, since time.Time) (int, error) {
+	row, err := r.q.GetEmailInboundDrops(ctx, projectID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && row.WindowStart < since.Unix()) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read dropped mail: %w", err)
+	}
+	return int(row.Dropped), nil
+}
+
+// Filed names the ticket a claimed mail made.
+func (r *EmailRepo) Filed(ctx context.Context, messageID, ticketID string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).SetEmailInboundTicket(ctx, sqlcgen.SetEmailInboundTicketParams{TicketID: ticketID, MessageID: messageID}); err != nil {
+			return fmt.Errorf("record filed mail: %w", err)
+		}
+		return nil
+	})
+}
+
+// Release drops a claim that filed nothing, so the relay's retry can file it.
+func (r *EmailRepo) Release(ctx context.Context, messageID string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).DeleteEmailInboundClaim(ctx, messageID); err != nil {
+			return fmt.Errorf("release received mail: %w", err)
+		}
+		return nil
+	})
 }

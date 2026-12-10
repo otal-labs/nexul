@@ -1,4 +1,5 @@
 import type { MentionRef, MentionType } from "@nexul/client-core/mention";
+import { fenceFor } from "@nexul/client-core/chat";
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
 
 export interface DocListItem {
@@ -147,7 +148,8 @@ const renderBlockMarkdown = (node: RichNode, depth = 0): string => {
   if (node.type === "codeBlock") {
     const lang = String(node.attrs?.language ?? "");
     const code = (node.content ?? []).map((c) => c.text ?? "").join("");
-    return `\`\`\`${lang}\n${code}\n\`\`\``;
+    const fence = fenceFor(code);
+    return `${fence}${lang}\n${code}\n${fence}`;
   }
   if (node.type === "image") {
     return `![${String(node.attrs?.alt ?? "")}](${String(node.attrs?.src ?? "")})`;

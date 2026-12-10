@@ -1,10 +1,13 @@
 package email
 
 import (
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mail"
 )
 
 // Handler adapts the email use-cases to the HTTP/JSON gateway (ADR 0019).
@@ -25,6 +28,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/email/test", h.test)
 	mux.HandleFunc("GET /api/email/preference", h.preference)
 	mux.HandleFunc("PUT /api/email/preference", h.setPreference)
+	mux.HandleFunc("GET /api/projects/{id}/mail-address", h.projectAddress)
+	mux.HandleFunc("PUT /api/projects/{id}/mail-address", h.setProjectAddress)
 	return mux
 }
 
@@ -32,6 +37,7 @@ func (h *Handler) Routes() http.Handler {
 func (h *Handler) PublicRoutes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/email/unsubscribe", h.unsubscribe)
+	mux.HandleFunc("POST /api/inbound-email", h.receive)
 	return mux
 }
 
@@ -43,6 +49,17 @@ type patchRequest struct {
 	From     *string `json:"from"`
 	Enabled  *bool   `json:"enabled"`
 	Remove   bool    `json:"remove"`
+
+	InboundEnabled *bool   `json:"inbound_enabled"`
+	InboundAddress *string `json:"inbound_address"`
+	InboundSecret  *string `json:"inbound_secret"`
+}
+
+// readWindow is how long the relay has to send one mail.
+const readWindow = 30 * time.Second
+
+type projectAddressRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 type testRequest struct {
@@ -123,4 +140,47 @@ func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) projectAddress(w http.ResponseWriter, r *http.Request) {
+	a, err := h.svc.ProjectAddress(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, a)
+}
+
+func (h *Handler) setProjectAddress(w http.ResponseWriter, r *http.Request) {
+	var req projectAddressRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	a, err := h.svc.SetProjectAddress(r.Context(), r.PathValue("id"), req.Enabled)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, a)
+}
+
+// receive hands the relay's mail to the use-case, which checks the switch and the signed headers before reading it.
+func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
+	// The server sets only a header timeout, so a slow sender could hold the read open; a test recorder cannot set one.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(readWindow))
+	res, err := h.svc.Receive(r.Context(), Delivery{
+		Timestamp: r.Header.Get("X-Nexul-Timestamp"), Recipient: r.Header.Get("X-Nexul-Recipient"),
+		Signature: r.Header.Get("X-Nexul-Signature"), Body: http.MaxBytesReader(w, r.Body, mail.MaxInbound),
+	})
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) || errors.Is(err, mail.ErrTooLarge) {
+		httpx.WriteJSON(w, http.StatusRequestEntityTooLarge, httpx.Envelope{Message: httpx.Message(mail.ErrTooLarge), Code: "TOO_LARGE"})
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, res)
 }

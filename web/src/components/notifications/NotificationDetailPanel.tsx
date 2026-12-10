@@ -9,6 +9,7 @@ import { InterviewNoticeDetail } from "@/components/notifications/InterviewNotic
 import { DestinationNoticeDetail } from "@/components/notifications/DestinationNoticeDetail";
 import { MemoryProposalsNoticeDetail } from "@/components/notifications/MemoryProposalsNoticeDetail";
 import { MachineNoticeDetail } from "@/components/notifications/MachineNoticeDetail";
+import { MailNoticeDetail } from "@/components/notifications/MailNoticeDetail";
 import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDetail";
 import { BackupsNoticeDetail } from "@/components/notifications/BackupsNoticeDetail";
 import { RunCapsNoticeDetail } from "@/components/notifications/RunCapsNoticeDetail";
@@ -72,5 +73,6 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.Approval && <ApprovalNoticeDetail tokenId={selected.subject_id} />}
     {selected && selected.subject_type === SubjectType.MemoryProposals && <MemoryProposalsNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.RunCaps && <RunCapsNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.MailAddress && <MailNoticeDetail notification={selected} />}
   </div>
 );

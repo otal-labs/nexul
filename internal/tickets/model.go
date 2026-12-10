@@ -150,16 +150,18 @@ const (
 	ReporterKindGitHub = "github"
 	// ActorKindImport files a ticket an import brought in; notifications and auto plays pass it by (ADR 0201).
 	ActorKindImport = "import"
+	// ReporterKindEmail files a ticket for a received mail; Source is the sender the mail claims, never checked (ADR 0243).
+	ReporterKindEmail = "email"
 )
 
 // Reporter is who filed a ticket: a person (user), Nexul for a person via MCP (user:mcp), an automation, a synced
-// GitHub issue (github), or an import (import).
+// GitHub issue (github), an import (import), or a received mail (email).
 type Reporter struct {
-	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import"`
+	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import,email"`
 	Login          string `json:"login,omitempty"`
 	AutomationID   string `json:"automation_id,omitempty"`
 	AutomationName string `json:"automation_name,omitempty"`
-	Source         string `json:"source,omitempty" jsonschema:"The tool an imported ticket came from, such as github; empty for any other reporter."`
+	Source         string `json:"source,omitempty" jsonschema:"The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."`
 }
 
 // Imported reports whether an import filed the ticket.

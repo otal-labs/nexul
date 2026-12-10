@@ -58,3 +58,49 @@ SELECT COUNT(*) FROM email_unsubscribed WHERE address = ?;
 
 -- name: AddEmailUnsubscribed :exec
 INSERT INTO email_unsubscribed (address, at) VALUES (?, ?) ON CONFLICT (address) DO NOTHING;
+
+-- name: GetEmailInbound :one
+SELECT inbound_enabled, inbound_address, inbound_secret FROM email_settings WHERE id = 1;
+
+-- name: SetEmailInbound :exec
+INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET inbound_enabled = excluded.inbound_enabled, inbound_address = excluded.inbound_address,
+  inbound_secret = excluded.inbound_secret, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+
+-- name: GetEmailProjectAddress :one
+SELECT token FROM email_project_addresses WHERE project_id = ?;
+
+-- name: GetEmailProjectByToken :one
+SELECT project_id FROM email_project_addresses WHERE token = ?;
+
+-- name: SetEmailProjectAddress :exec
+INSERT INTO email_project_addresses (project_id, token, created_by, created_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET token = excluded.token, created_by = excluded.created_by, created_at = excluded.created_at;
+
+-- name: DeleteEmailProjectAddress :exec
+DELETE FROM email_project_addresses WHERE project_id = ?;
+
+-- name: GetEmailInboundClaim :one
+SELECT ticket_id, received_at FROM email_inbound WHERE message_id = ?;
+
+-- name: CountEmailInboundRecent :one
+SELECT CAST(COALESCE(SUM(sender = sqlc.arg(sender)), 0) AS INTEGER) AS from_sender,
+       CAST(COALESCE(SUM(project_id = sqlc.arg(project_id)), 0) AS INTEGER) AS to_project,
+       COUNT(*) AS total
+FROM email_inbound WHERE received_at >= sqlc.arg(since);
+
+-- name: InsertEmailInbound :exec
+INSERT INTO email_inbound (message_id, project_id, sender, received_at) VALUES (?, ?, ?, ?);
+
+-- name: SetEmailInboundTicket :exec
+UPDATE email_inbound SET ticket_id = ? WHERE message_id = ?;
+
+-- name: DeleteEmailInboundClaim :exec
+DELETE FROM email_inbound WHERE message_id = ? AND ticket_id = '';
+
+-- name: GetEmailInboundDrops :one
+SELECT window_start, dropped FROM email_inbound_drops WHERE project_id = ?;
+
+-- name: SetEmailInboundDrops :exec
+INSERT INTO email_inbound_drops (project_id, window_start, dropped) VALUES (?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET window_start = excluded.window_start, dropped = excluded.dropped;

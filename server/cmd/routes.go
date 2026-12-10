@@ -127,6 +127,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("PUT /api/projects/{id}/issue-sync", issueSyncRoutes)
 	mountGateway(apiMux, "/api/invitations", requireUserID(svc.invitationHandler.Routes()))
 	mountGateway(apiMux, "/api/email", requireUserID(email.NewHandler(svc.emailSvc).Routes()))
+	emailRoutes := requireUserID(email.NewHandler(svc.emailSvc).Routes())
+	apiMux.Handle("GET /api/projects/{id}/mail-address", emailRoutes)
+	apiMux.Handle("PUT /api/projects/{id}/mail-address", emailRoutes)
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/roles", requireUserID(roles.NewHandler(svc.rolesSvc).Routes()))
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/access", access.NewHandler(svc.accessSvc).GridRoutes())
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/plays", plays.NewHandler(svc.playsSvc).Routes())
@@ -343,6 +346,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/invitations/preview", svc.invitationHandler.PublicRoutes())
 	// Whoever a missed-item mail reached turns it off from its link, signed in or not.
 	httpMux.Handle("POST /api/email/unsubscribe", email.NewHandler(svc.emailSvc).PublicRoutes())
+	// A mail relay holds no session: each mail is signed with the inbound secret instead (ADR 0243).
+	httpMux.Handle("POST /api/inbound-email", email.NewHandler(svc.emailSvc).PublicRoutes())
 	httpMux.Handle("POST /api/invitations/oauth", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/acceptance", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/redeem", svc.authHandler.Routes())

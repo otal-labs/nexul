@@ -168,21 +168,30 @@ export type MessageBodySegment =
 const imageLinePattern = /^!\[([^\]]*)\]\((.+)\)$/;
 const fence = "```";
 const languageHintPattern = /^[\w+#.-]*$/;
+const leadingRun = (s: string): number => s.length - s.replace(/^`+/, "").length;
+const trailingRun = (s: string): number => s.length - s.replace(/`+$/, "").length;
 
-// Discord-style fences: ```code``` on one line, or ```lang through a line ending in ```; unclosed stays text.
+// The fence a writer puts around code: longer than any backtick run inside, so the code can't close it.
+export const fenceFor = (code: string): string =>
+  "`".repeat(Math.max(fence.length, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
+
+// Discord-style fences: ```code``` on one line, or ```lang through a line ending in at least as many backticks as opened
+// it, as CommonMark closes one; unclosed stays text.
 const readCodeBlock = (lines: string[], start: number): { code: string; end: number } | null => {
   const opening = lines[start]?.trim() ?? "";
-  if (!opening.startsWith(fence)) return null;
-  const rest = opening.slice(fence.length);
-  if (rest.length > fence.length && rest.endsWith(fence)) return { code: rest.slice(0, -fence.length), end: start };
+  const open = leadingRun(opening);
+  if (open < fence.length) return null;
+  const rest = opening.slice(open);
+  if (rest.length > open && trailingRun(rest) >= open) return { code: rest.slice(0, -trailingRun(rest)), end: start };
   const body = languageHintPattern.test(rest) ? [] : [rest];
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    if (!line.trimEnd().endsWith(fence)) {
+    const close = trailingRun(line.trimEnd());
+    if (close < open) {
       body.push(line);
       continue;
     }
-    const last = line.trimEnd().slice(0, -fence.length);
+    const last = line.trimEnd().slice(0, -close);
     if (last.trim() !== "") body.push(last);
     return { code: body.join("\n"), end: i };
   }

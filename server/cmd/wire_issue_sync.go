@@ -77,26 +77,32 @@ type issueDesk struct {
 }
 
 func (d issueDesk) File(ctx context.Context, projectID string, f issuesync.TicketFields, developer, reporter string) (string, error) {
-	column, err := d.firstOfStage(ctx, projectID, workspace.StatusKindBacklog)
-	if err != nil {
-		return "", err
-	}
-	opt := tickets.CreateOptions{Status: tickets.Status(column), Reporter: &tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter}}
-	if opt.TypeID, err = d.types.FirstType(ctx, projectID); err != nil {
-		return "", err
-	}
-	if opt.TypeID != "" {
-		name, err := d.types.TypeName(ctx, opt.TypeID)
-		if err != nil {
-			return "", err
-		}
-		opt.OriginUnknown = tickets.IsBugType(name)
-	}
-	t, err := d.tickets.Create(ctx, projectID, f.Title, f.Body, "", developer, opt)
+	t, err := d.fileInBacklog(ctx, projectID, f.Title, f.Body, developer, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter})
 	if err != nil {
 		return "", err
 	}
 	return t.ID, d.labels(ctx, t.ID, f.Labels)
+}
+
+// fileInBacklog files a ticket from outside in the project's first Backlog column, as its first type; a bug's origin
+// is unknown.
+func (d issueDesk) fileInBacklog(ctx context.Context, projectID, title, body, developer string, reporter tickets.Reporter) (*tickets.Ticket, error) {
+	column, err := d.firstOfStage(ctx, projectID, workspace.StatusKindBacklog)
+	if err != nil {
+		return nil, err
+	}
+	opt := tickets.CreateOptions{Status: tickets.Status(column), Reporter: &reporter}
+	if opt.TypeID, err = d.types.FirstType(ctx, projectID); err != nil {
+		return nil, err
+	}
+	if opt.TypeID != "" {
+		name, err := d.types.TypeName(ctx, opt.TypeID)
+		if err != nil {
+			return nil, err
+		}
+		opt.OriginUnknown = tickets.IsBugType(name)
+	}
+	return d.tickets.Create(ctx, projectID, title, body, "", developer, opt)
 }
 
 func (d issueDesk) Apply(ctx context.Context, ticketID string, f issuesync.TicketFields, developer string) error {

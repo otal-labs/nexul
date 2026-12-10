@@ -28,6 +28,28 @@ type Repo interface {
 	// Delivered writes a send's event and keeps its failure, or clears the last one for an empty failure.
 	Delivered(ctx context.Context, ev eventbus.OutboxEvent, failure string, at time.Time) error
 	Failure(ctx context.Context) (string, time.Time, error)
+	// Inbound is empty until someone sets it; the secret comes back unsealed.
+	Inbound(ctx context.Context) (Inbound, error)
+	SetInbound(ctx context.Context, in Inbound, by string, at time.Time) error
+	// ProjectToken is apperrs.ErrNotFound while the project's address is off.
+	ProjectToken(ctx context.Context, projectID string) (string, error)
+	ProjectByToken(ctx context.Context, token string) (string, error)
+	// SetProjectToken replaces the project's address; an empty token turns it off.
+	SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time) error
+	// Claim is apperrs.ErrConflict, with the ticket filed, for a Message-ID received before, and
+	// apperrs.ErrRateLimited past a cap, checked and claimed in one transaction.
+	Claim(ctx context.Context, c Claim, caps Caps) (string, error)
+	Filed(ctx context.Context, messageID, ticketID string) error
+	Release(ctx context.Context, messageID string) error
+	// Dropped counts a dropped mail for the project and writes ev with the first one in an hour.
+	Dropped(ctx context.Context, projectID string, at time.Time, ev eventbus.OutboxEvent) error
+	DroppedSince(ctx context.Context, projectID string, since time.Time) (int, error)
+}
+
+// Desk files a received mail as a ticket without email importing tickets (ADR 0017); it returns the ticket's id
+// even when a file failed after the ticket was made.
+type Desk interface {
+	FileMail(ctx context.Context, f Filing) (string, error)
 }
 
 // Access is what a person's inbox may show, without email importing access (ADR 0017).
@@ -47,4 +69,5 @@ type Connector interface {
 // Gate checks the email connector's area.
 type Gate interface {
 	RequireArea(ctx context.Context, area string, action permissions.Action) error
+	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 }

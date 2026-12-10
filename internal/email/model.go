@@ -2,7 +2,13 @@
 // (ADR 0224): test mails, invitation links, booking invites and each person's missed-item mails.
 package email
 
-import "time"
+import (
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/mail"
+)
 
 // ConnectorID is the connector whose fields name the SMTP server.
 const ConnectorID = "email"
@@ -19,6 +25,10 @@ type Settings struct {
 	// LastError is why the last mail did not go, until one goes; it never holds the password.
 	LastError   string     `json:"last_error,omitempty"`
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
+	// InboundEnabled says mail to a project's address files tickets; the signing secret never leaves the server.
+	InboundEnabled   bool   `json:"inbound_enabled"`
+	InboundAddress   string `json:"inbound_address,omitempty"`
+	InboundSecretSet bool   `json:"inbound_secret_set"`
 }
 
 // Patch changes the SMTP server fields given, then the switch; Remove deletes the server, which stops all mail.
@@ -30,6 +40,103 @@ type Patch struct {
 	From     *string
 	Enabled  *bool
 	Remove   bool
+	// The inbound fields given change; an empty secret or address turns inbound mail off.
+	InboundEnabled *bool
+	InboundAddress *string
+	InboundSecret  *string
+}
+
+// Inbound is how mail comes in: the relay's address, the secret it signs each mail with, and the switch.
+type Inbound struct {
+	Enabled bool
+	Address string
+	Secret  string
+}
+
+// ProjectAddress is a project's mail address, empty while it is off or inbound mail is not set up.
+type ProjectAddress struct {
+	Enabled bool   `json:"enabled"`
+	Address string `json:"address,omitempty"`
+	// InboundOn says an admin set up inbound mail, without which no address receives anything.
+	InboundOn bool `json:"inbound_on"`
+	// DroppedLastHour counts the mail to this address that a cap dropped in the hour since the first such drop.
+	DroppedLastHour int `json:"dropped_last_hour"`
+}
+
+// Delivery is one mail as the relay posts it: the headers its signature covers, and the mail, read only once they pass.
+type Delivery struct {
+	Timestamp string
+	Recipient string
+	Signature string
+	Body      io.Reader
+}
+
+// Outcome is what receiving one mail did.
+type Outcome string
+
+const (
+	OutcomeFiled     Outcome = "filed"
+	OutcomeDuplicate Outcome = "duplicate"
+	OutcomeDropped   Outcome = "dropped"
+)
+
+// Receipt answers the relay: the ticket a mail filed, or why it filed none.
+type Receipt struct {
+	Outcome  Outcome `json:"outcome"`
+	TicketID string  `json:"ticket_id,omitempty"`
+	Reason   string  `json:"reason,omitempty"`
+}
+
+// Claim is a received mail held for its project while its ticket is filed.
+type Claim struct {
+	MessageID string
+	ProjectID string
+	Sender    string
+	At        time.Time
+}
+
+// Caps bound how much mail files tickets, counted from Since; a claim older than StaleBefore that filed nothing is taken
+// again.
+type Caps struct {
+	Since       time.Time
+	StaleBefore time.Time
+	PerSender   int
+	PerProject  int
+	PerInstance int
+}
+
+// Cap names which hourly cap a mail reached.
+type Cap string
+
+const (
+	CapSender   Cap = "sender"
+	CapProject  Cap = "project"
+	CapInstance Cap = "instance"
+)
+
+// CapError is a mail dropped at a cap; its text, which names no sender, is the reason the relay and the managers see.
+type CapError struct {
+	Cap   Cap
+	Limit int
+}
+
+func (e CapError) Error() string {
+	switch e.Cap {
+	case CapSender:
+		return fmt.Sprintf("its sender already filed %d mails in the last hour", e.Limit)
+	case CapProject:
+		return fmt.Sprintf("this project already received %d mails in the last hour", e.Limit)
+	}
+	return fmt.Sprintf("this instance already received %d mails in the last hour", e.Limit)
+}
+
+// Filing is the ticket a mail becomes; the desk adds the email label and the reporter that names Sender.
+type Filing struct {
+	ProjectID   string
+	Title       string
+	Body        string
+	Sender      string
+	Attachments []mail.Attachment
 }
 
 // Level is how much of a person's inbox is mailed when it goes unread.

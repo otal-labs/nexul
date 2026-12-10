@@ -6,6 +6,7 @@ import { BoardStatusColumnsSection } from "@/components/settings/BoardStatusColu
 import { BoardTicketTypesSection } from "@/components/settings/BoardTicketTypesSection";
 import { ProjectDangerZoneSection } from "@/components/settings/ProjectDangerZoneSection";
 import { ProjectGeneralSection } from "@/components/settings/ProjectGeneralSection";
+import { ProjectMailCard } from "@/components/settings/ProjectMailCard";
 import { ProjectPeopleSection } from "@/components/settings/ProjectPeopleSection";
 import { ProjectSettingsNav, type ProjectSettingsSection } from "@/components/settings/ProjectSettingsNav";
 import { SettingsShell } from "@/components/settings/SettingsShell";
@@ -20,6 +21,7 @@ interface ProjectSettingsContentProps {
 export const ProjectSettingsContent = ({ project, section, canManageAccess }: ProjectSettingsContentProps) => (
   <SettingsShell section={section} nav={<ProjectSettingsNav project={project} active={section} canManageAccess={canManageAccess} />}>
     {section === "general" && <ProjectGeneralSection project={project} />}
+    {section === "general" && <ProjectMailCard projectId={project.id} />}
     {section === "access" && <ProjectPeopleSection project={project} />}
     {section === "statuses" && <BoardStatusColumnsSection projectId={project.id} />}
     {section === "categories" && <ProjectCategories projectId={project.id} />}

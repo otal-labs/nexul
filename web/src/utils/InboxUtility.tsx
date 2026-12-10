@@ -36,6 +36,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ApprovalRequested]: "needs your approval",
   [NotificationKind.MemoryProposed]: "memory proposed",
   [NotificationKind.AutoRunCapCrossed]: "automatic runs near the cap",
+  [NotificationKind.MailDropped]: "mail dropped",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

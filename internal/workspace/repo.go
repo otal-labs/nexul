@@ -132,7 +132,7 @@ type StackUnwatchers interface {
 	ListUnwatcherIDs(ctx context.Context, stackID string) ([]string, error)
 }
 
-// TokenAudience names who hears a rejected secrets manager token and a machine's disk alert, adapted at the composition root onto the access
+// TokenAudience names who hears a rejected secrets manager token, a machine's disk alert and a project's dropped mail, adapted at the composition root onto the access
 // rules (ADR 0017).
 type TokenAudience interface {
 	// MachineManagers is who holds Manage on the machine called name.
@@ -141,6 +141,8 @@ type TokenAudience interface {
 	MachineManagersByID(ctx context.Context, machineID string) ([]string, error)
 	// InstanceOwners is who holds the Owner role of the default workspace.
 	InstanceOwners(ctx context.Context) ([]string, error)
+	// ProjectManagers is who holds projects:write on the project, the audience of its dropped-mail notice.
+	ProjectManagers(ctx context.Context, projectID string) ([]string, error)
 }
 
 // DocWatchers resolves a doc's watchers, adapted at the composition root onto the docs domain (ADR 0017).

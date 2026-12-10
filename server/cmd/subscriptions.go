@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -285,6 +286,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		return workspace.HandleComputerMoveRequested(ctx, svc.notifSvc, ev)
 	})
 
+	mustSubscribe(ctx, bus, "notifications", email.TopicMailDropped, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleMailDropped(ctx, svc.notifSvc, ev)
+	})
 	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleBackupFailed(ctx, svc.notifSvc, ev)
 	})

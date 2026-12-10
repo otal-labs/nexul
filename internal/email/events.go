@@ -5,6 +5,8 @@ import "github.com/otal-labs/nexul/internal/platform/eventbus"
 const (
 	TopicMailSent   = "mail.sent"
 	TopicMailFailed = "mail.failed"
+	// TopicMailDropped is the first mail a project's address dropped in an hour; it tells the project's managers.
+	TopicMailDropped = "mail.dropped"
 )
 
 // Topics declares each topic with its payload.
@@ -12,6 +14,7 @@ func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
 		{Name: TopicMailSent, Payload: MailEvent{}},
 		{Name: TopicMailFailed, Payload: MailEvent{}},
+		{Name: TopicMailDropped, Payload: MailDroppedEvent{}},
 	}
 }
 
@@ -21,4 +24,10 @@ type MailEvent struct {
 	Kind      string `json:"kind" jsonschema:"What the mail was for: test, invitation, missed or booking."`
 	UserID    string `json:"user_id,omitempty" jsonschema:"The person a missed-item mail went to."`
 	Error     string `json:"error,omitempty" jsonschema:"Why the server refused it or could not be reached, on mail.failed."`
+}
+
+// MailDroppedEvent names the project whose address dropped mail at a cap, and why, never a sender or the mail.
+type MailDroppedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The project whose address dropped the mail."`
+	Reason    string `json:"reason" jsonschema:"Which cap it reached, such as its sender already filed 10 mails in the last hour."`
 }

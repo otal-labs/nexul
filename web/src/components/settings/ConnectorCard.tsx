@@ -7,6 +7,7 @@ import { secretManagerName } from "@nexul/client-core/secretReference";
 import { GithubMark } from "@/components/ProviderMarks";
 import { ConnectorAppConfigDialog } from "@/components/settings/ConnectorAppConfigDialog";
 import { EmailConnectorControls } from "@/components/settings/EmailConnectorControls";
+import { InboundMailControls } from "@/components/settings/InboundMailControls";
 import { ManualConnectorDialog } from "@/components/settings/ManualConnectorDialog";
 import { destroyActionClass, destroyActionLiveClass } from "@/components/settings/ConfirmDestroyButton";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
@@ -87,6 +88,7 @@ export const ConnectorCard = ({ entry }: ConnectorCardProps) => {
           </SettingsStatus>
         )}
         {connector.id === "email" && status.configured && <EmailConnectorControls />}
+        {connector.id === "email" && <InboundMailControls />}
       </div>
       {unconfigured && isManual && <ManualConnectorDialog connector={connector} />}
       {needsApp && <ConnectorAppConfigDialog connector={connector} />}

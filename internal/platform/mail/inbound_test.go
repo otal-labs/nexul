@@ -1,0 +1,71 @@
+package mail
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+)
+
+func TestParseInbound_RefusesWhatIsNotAMailOrTooBig(t *testing.T) {
+	for name, raw := range map[string][]byte{
+		"over the size cap": append([]byte("From: a@example.com\r\n\r\n"), bytes.Repeat([]byte("x"), MaxInbound)...),
+		"no header block":   []byte("just some words"),
+		"broken base64":     []byte("From: a@example.com\r\nContent-Transfer-Encoding: base64\r\n\r\n!!!not base64!!!\r\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseInbound(raw)
+			require.ErrorIs(t, err, apperrs.ErrInvalid)
+		})
+	}
+}
+
+// TestParseInbound_HostileMailBecomesPlainText reads a spoofed, HTML-only mail with a script, a folded subject that
+// tries to add a header, and more files than a ticket keeps.
+func TestParseInbound_HostileMailBecomesPlainText(t *testing.T) {
+	var files strings.Builder
+	for i := range MaxAttachments + 2 {
+		fmt.Fprintf(&files, "--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"f%d.bin\"\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n", i)
+	}
+	raw := "From: \"Bank =?utf-8?q?S=C3=A9curit=C3=A9?=\" <Boss@Example.com>\r\n" +
+		"Subject: Urgent\r\n\tBcc: victim@example.com\r\n" +
+		"Content-Type: multipart/mixed; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" +
+		"<html><head><style>p{color:red}</style><script>alert(1)</script></head><body><p>Hi&nbsp;[@alice](/people/u1)</p>" +
+		"<div>Click <a href=3D\"https://example.com\">here</a></div><!-- hidden --></body></html>\r\n" +
+		files.String() + "--b--\r\n"
+
+	in, err := ParseInbound([]byte(raw))
+	require.NoError(t, err)
+
+	assert.Equal(t, "Hi [@alice](/people/u1)\n\nClick here", in.Text)
+	assert.Equal(t, "Urgent Bcc: victim@example.com", in.Subject, "a folded header stays one line")
+	assert.Equal(t, "boss@example.com", in.From)
+	assert.Equal(t, "\"Bank Sécurité\" <Boss@Example.com>", in.FromHeader)
+	assert.Len(t, in.Attachments, MaxAttachments)
+	assert.Equal(t, 2, in.Dropped)
+	assert.Equal(t, Attachment{Name: "f0.bin", Data: []byte("hello")}, in.Attachments[0])
+	assert.True(t, strings.HasPrefix(in.MessageID, "sha256."), "a mail without a Message-ID still gets a stable key")
+	again, err := ParseInbound([]byte(raw))
+	require.NoError(t, err)
+	assert.Equal(t, in.MessageID, again.MessageID)
+}
+
+func TestParseInbound_PrefersThePlainPartAndCutsLongText(t *testing.T) {
+	raw := "From: a@example.com\r\nMessage-ID: <m1@example.com>\r\nContent-Type: multipart/alternative; boundary=x\r\n\r\n" +
+		"--x\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\ncaf\xe9 " + strings.Repeat("a", MaxText) + "\r\n" +
+		"--x\r\nContent-Type: text/html\r\n\r\n<p>html</p>\r\n--x--\r\n"
+
+	in, err := ParseInbound([]byte(raw))
+	require.NoError(t, err)
+
+	assert.Equal(t, "m1@example.com", in.MessageID)
+	assert.True(t, strings.HasPrefix(in.Text, "café "))
+	assert.True(t, in.TextCut)
+	assert.LessOrEqual(t, len(in.Text), MaxText)
+}

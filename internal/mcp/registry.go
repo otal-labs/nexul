@@ -156,7 +156,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		templates.MCPTools(opts.Templates),
 		composite.TicketTools(opts.Tickets, opts.Workspace, opts.Reviews),
 		tickets.MCPTools(opts.Tickets),
-		composite.ProjectTools(opts.Workspace, opts.Tickets, opts.Docs, opts.IssueSync),
+		composite.ProjectTools(opts.Workspace, opts.Tickets, opts.Docs, opts.IssueSync, opts.Email),
 		workspace.MCPTools(opts.Workspace),
 		workspace.NotificationMCPTools(opts.Notifications),
 		topology.MCPTools(opts.Topology),

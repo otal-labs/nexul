@@ -34,6 +34,8 @@ type Facts struct {
 	LinkedPR  bool
 	Blocked   bool
 	Archived  bool
+	// Reporter is the kind of who filed a ticket, such as email.
+	Reporter string
 }
 
 // FactReader reads a ticket's or doc's facts without an access check, since matching runs in the background as
@@ -206,6 +208,13 @@ type momentPayload struct {
 	} `json:"actor"`
 }
 
+// mailedReporter files a ticket for a received mail, whose text a stranger wrote, so nothing starts a run on it by
+// itself (ADR 0243).
+const mailedReporter = "email"
+
+// quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
+var quietReporters = map[string]bool{"import": true, mailedReporter: true}
+
 // MomentTopics are the topics auto play moments come from; HandleAutoPlayMoment is subscribed to each.
 var MomentTopics = []string{
 	"ticket.unblocked", "ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed",
@@ -259,8 +268,7 @@ func (r *Runner) momentOf(ctx context.Context, topic string, p momentPayload) (m
 	case "ticket.unblocked":
 		ticket.name, ticket.targetID, ticket.projectID = MomentTicketUnblocked, p.TicketID, p.ProjectID
 	case "ticket.created":
-		// An imported ticket was filed long ago elsewhere, so nothing is waiting for it (ADR 0201).
-		if p.Ticket.Reporter.Kind == "import" {
+		if quietReporters[p.Ticket.Reporter.Kind] {
 			return moment{}, false, nil
 		}
 		ticket.name = MomentTicketCreated

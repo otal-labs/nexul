@@ -151,7 +151,7 @@ func TestTicketViews_RunKeepsWhatTheBoardFilterKeeps(t *testing.T) {
 	assert.Equal(t, []string{checkout.ID}, ids, "the call's own filters combine with the view's")
 	assert.Equal(t, 1, page.Total)
 
-	out, err := tool(t, composite.ProjectTools(f.svc.workspaceSvc, s, f.svc.docsSvc, f.svc.issueSyncSvc), "project_get").Call(ctx, json.RawMessage(`{"id":"`+pGeneral+`"}`))
+	out, err := tool(t, composite.ProjectTools(f.svc.workspaceSvc, s, f.svc.docsSvc, f.svc.issueSyncSvc, f.svc.emailSvc), "project_get").Call(ctx, json.RawMessage(`{"id":"`+pGeneral+`"}`))
 	require.NoError(t, err)
 	raw, err := json.Marshal(out)
 	require.NoError(t, err)

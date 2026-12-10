@@ -301,7 +301,7 @@ func (s *NotificationService) onTicketCreated(ctx context.Context, t ticketRef, 
 	recipients := []recipient{
 		{UserID: t.DeveloperID, Login: t.Developer, Kind: KindTicketAssigned}, {UserID: t.TesterID, Login: t.Tester, Kind: KindTicketAssigned},
 	}
-	for _, login := range extractMentions(t.Title + " " + t.Body) {
+	for _, login := range t.textMentions() {
 		recipients = append(recipients, recipient{Login: login, Kind: KindTicketMentioned, Title: mentionTitle})
 	}
 	for _, id := range mentionedIDs {
@@ -332,7 +332,7 @@ func (s *NotificationService) onTicketStatusChanged(ctx context.Context, t ticke
 	recipients := []recipient{
 		{UserID: t.DeveloperID, Login: t.Developer, Kind: KindTicketStatus}, {UserID: t.TesterID, Login: t.Tester, Kind: KindTicketStatus},
 	}
-	for _, login := range extractMentions(t.Title + " " + t.Body) {
+	for _, login := range t.textMentions() {
 		if strings.EqualFold(login, t.Developer) || strings.EqualFold(login, t.Tester) {
 			continue
 		}
@@ -674,6 +674,23 @@ func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreCha
 		return nil
 	}
 	return s.tellOwners(ctx, KindRestoreChanged, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: title, actorID: e.RequestedBy})
+}
+
+// onMailDropped tells whoever may change the project; the notice names the cap, never a sender or the mail.
+func (s *NotificationService) onMailDropped(ctx context.Context, e mailDroppedEvent) error {
+	if s.managers == nil {
+		return nil
+	}
+	userIDs, err := s.managers.ProjectManagers(ctx, e.ProjectID)
+	if err != nil {
+		return fmt.Errorf("list managers of project %s: %w", e.ProjectID, err)
+	}
+	title := fmt.Sprintf("Mail to this project's address was dropped: %s. Its Mail card counts what this hour dropped.", e.Reason)
+	n, err := s.notice(ctx, SubjectMailAddress, e.ProjectID, title, e.ProjectID, "")
+	if err != nil {
+		return err
+	}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindMailDropped, userIDs)
 }
 
 func (s *NotificationService) tellOwners(ctx context.Context, kind Kind, n notice) error {

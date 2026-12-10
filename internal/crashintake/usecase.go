@@ -13,6 +13,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // Outcome is what the intake did with one report.
@@ -272,28 +273,15 @@ func bugBody(r Report, returned bool) string {
 	if returned {
 		b.WriteString("This crash came back in a build that contains every merged fix of the ticket it was found in.\n\n")
 	}
-	fmt.Fprintf(&b, "- Kind: %s\n- Process type: %s\n- First version: %s\n- Build commit: %s\n- OS: %s %s\n- First seen: %s\n- Signature: %s\n",
-		r.Kind, cmp.Or(r.ProcessType, "unknown"), r.AppVersion, r.BuildCommit, cmp.Or(r.OS, "unknown"), r.Arch, cmp.Or(r.FirstSeen, "unknown"), cmp.Or(r.Signature, "[redacted]"))
 	if r.Truncated {
-		b.WriteString("- The sender cut this report to its size cap.\n")
+		b.WriteString("The sender cut this report to its size cap.\n\n")
 	}
-	fence := codeFence(r.Stack)
-	fmt.Fprintf(&b, "\nStack, already redacted by the sender:\n\n%stext\n%s\n%s\n", fence, cmp.Or(r.Stack, "none"), fence)
+	// Every field is the sender's text, so all of it sits in the block, where none of it renders as markdown.
+	details := fmt.Sprintf("Kind: %s\nProcess type: %s\nFirst version: %s\nBuild commit: %s\nOS: %s %s\nFirst seen: %s\nSignature: %s\n\nStack, already redacted by the sender:\n%s",
+		r.Kind, cmp.Or(r.ProcessType, "unknown"), r.AppVersion, r.BuildCommit, cmp.Or(r.OS, "unknown"), r.Arch, cmp.Or(r.FirstSeen, "unknown"),
+		cmp.Or(r.Signature, "[redacted]"), cmp.Or(r.Stack, "none"))
+	b.WriteString(fence.Block("text", details) + "\n")
 	return b.String()
-}
-
-// codeFence is a backtick fence longer than any backtick run in text, so a posted stack can't close it early.
-func codeFence(text string) string {
-	longest, run := 0, 0
-	for _, c := range text {
-		if c != '`' {
-			run = 0
-			continue
-		}
-		run++
-		longest = max(longest, run)
-	}
-	return strings.Repeat("`", max(3, longest+1))
 }
 
 func short(sha string) string {
