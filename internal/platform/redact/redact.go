@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // Placeholder replaces every Nexul token and token= query value.
@@ -18,15 +19,20 @@ const Placeholder = "[redacted token]"
 // Masked replaces every other secret: a well-known key shape or a value the instance learned.
 const Masked = "[masked secret]"
 
-// shape is one pattern; group is the submatch hidden, 0 for the whole match and -1 for the first that matched, word
-// holds the match to the start of a word, and keep, when set, spares a match that is no secret.
+// shape is one pattern that starts with lit; group is the submatch hidden, 0 for the whole match and -1 for the first
+// that matched; at, when set, must hold where a match starts; keep, when set, spares a match that is no secret, and
+// no later match inside it can be one.
 type shape struct {
 	re          *regexp.Regexp
+	lit         string
 	group       int
 	placeholder string
-	word        bool
+	at          func(s string, i int) bool
 	keep        func(s string, start, end int) bool
 }
+
+// regexpRuns counts the pattern searches find starts, the cost a hostile text must not multiply.
+var regexpRuns atomic.Int64
 
 // secretWords end an env-style name whose value is secret, as a .env file or a stack's environment spells one.
 var secretWords = []string{"SECRET", "SECRET_KEY", "TOKEN", "PASSWORD", "PASSWD", "PASS", "API_KEY", "APIKEY", "PRIVATE_KEY", "ACCESS_KEY"}
@@ -42,7 +48,7 @@ const envValue = `(?:"([^"\n]{8,})"|'([^'\n]{8,})'|([^\s"'\\]{8,}))`
 func prefixed(sh shape, rest string, prefixes ...string) []shape {
 	out := make([]shape, 0, len(prefixes))
 	for _, p := range prefixes {
-		sh.re = regexp.MustCompile(regexp.QuoteMeta(p) + rest)
+		sh.re, sh.lit = regexp.MustCompile(regexp.QuoteMeta(p)+rest), p
 		out = append(out, sh)
 	}
 	return out
@@ -63,7 +69,8 @@ var shapes = slices.Concat(
 	// How every WebSocket carries its credential, whatever its prefix.
 	prefixed(shape{placeholder: Placeholder, group: 1}, `([^&#\s"'\\]+)`, "?token=", "&token="),
 	// A block runs to its END line; without one, only the base64 lines right under the header go, never the prose after.
-	prefixed(shape{placeholder: Masked}, `[A-Z ]*PRIVATE KEY-----(?:(?:\r?\n[A-Za-z0-9+/=:,. -]*)*?\r?\n-----END[A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]+)*)`, "-----BEGIN"),
+	// A body line never starts with a dash, so a search for END stops at the next header instead of crossing it.
+	prefixed(shape{placeholder: Masked}, `[A-Z ]*PRIVATE KEY-----(?:(?:\r?\n(?:[A-Za-z0-9+/=:,. ][A-Za-z0-9+/=:,. -]*)?)*?\r?\n-----END[A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]+)*)`, "-----BEGIN"),
 	prefixed(shape{placeholder: Masked, group: 1}, `\s+([A-Za-z0-9._~+/-]{16,}=*)`, "Bearer", "bearer"),
 	prefixed(shape{placeholder: Masked, group: 1}, `[^\s/:@"'\\]+:([^\s/@"'\\]+)@`, "://"),
 	prefixed(shape{placeholder: Masked}, `[pousr]_[A-Za-z0-9]{36,}`, "gh"),
@@ -73,13 +80,14 @@ var shapes = slices.Concat(
 	prefixed(shape{placeholder: Masked}, `[abposr]-[A-Za-z0-9-]{10,}`, "xox"),
 	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{35}`, "AIza"),
 	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`, "eyJ"),
-	prefixed(shape{placeholder: Masked, word: true}, `(?:live|test)_[A-Za-z0-9]{16,}`, "sk_", "rk_"),
-	prefixed(shape{placeholder: Masked, word: true, keep: wordy}, `[A-Za-z0-9_-]{20,}`, "sk-"),
-	prefixed(shape{placeholder: Masked, group: -1, keep: notASecretLine}, envValue, append(suffixed(secretWords, "="), "password=", "passwd=")...),
+	prefixed(shape{placeholder: Masked, at: startsWord}, `(?:live|test)_[A-Za-z0-9]{16,}`, "sk_", "rk_"),
+	prefixed(shape{placeholder: Masked, at: startsWord, keep: wordy}, `[A-Za-z0-9_-]{20,}`, "sk-"),
+	prefixed(shape{placeholder: Masked, group: -1, at: secretNameAt, keep: unsetValue}, envValue, append(suffixed(secretWords, "="), "password=", "passwd=")...),
 	prefixed(shape{placeholder: Masked, group: 1, keep: notAValue}, `\s*"([^"\\]{8,})"`, suffixed(secretFields, `":`)...),
 )
 
-// wordy spares a branch or slug such as sk-fix-login-redirect: a key has a run of 16 or more with a digit in it.
+// wordy spares a branch or slug such as sk-fix-login-redirect: a key has a run of 16 or more with a digit in it. A
+// later sk- inside a spared run that starts a word follows a dash, so its parts are the run's own: spared too.
 func wordy(s string, start, end int) bool {
 	for part := range strings.SplitSeq(s[start:end], "-") {
 		if len(part) >= 16 && strings.ContainsAny(part, "0123456789") {
@@ -95,15 +103,21 @@ func notAValue(s string, start, end int) bool {
 	return unset(v)
 }
 
-// notASecretLine spares a NAME=value whose whole name is no secret's, as SSH_ASKPASS, and a value left unset or
-// pointing at another variable.
-func notASecretLine(s string, start, end int) bool {
-	nameStart := start
+// secretNameAt reports whether the NAME= starting its literal at i is a secret's by its whole name, so SSH_ASKPASS= is
+// not; it is checked before the pattern runs, since a value may run on through any number of other names.
+func secretNameAt(s string, i int) bool {
+	nameStart := i
 	for nameStart > 0 && isWordByte(s[nameStart-1]) {
 		nameStart--
 	}
-	name, v, _ := strings.Cut(s[nameStart:end], "=")
-	return !secretName(name) || unset(v) || reference.MatchString(strings.Trim(v, `"'`))
+	name, _, _ := strings.Cut(s[nameStart:], "=")
+	return secretName(name)
+}
+
+// unsetValue spares a value left unset or pointing at another variable; neither holds an =, so no NAME= hides inside.
+func unsetValue(s string, start, end int) bool {
+	_, v, _ := strings.Cut(s[start:end], "=")
+	return unset(v) || reference.MatchString(strings.Trim(v, `"'`))
 }
 
 var reference = regexp.MustCompile(`^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$`)
@@ -168,16 +182,28 @@ func camelStart(name string, i int) bool {
 	return upper(name[i]) && (lower(name[i-1]) || upper(name[i-1]) && i+1 < len(name) && lower(name[i+1]))
 }
 
-// find appends a span per match; a match it spares is searched again one byte on, so task-sk-proj-… still finds the key.
+// find appends a span per match. It runs the pattern only from a literal that passes at, so task-sk-proj-… still finds
+// the key, and moves past a spared match whole: on hostile text, such as a line of sk-sk-sk-, a search again one byte
+// on read the rest of the line for every literal in it.
 func (sh shape) find(s string, spans []span) []span {
 	for at := 0; at < len(s); {
+		if sh.at != nil {
+			if at = sh.next(s, at); at < 0 {
+				return spans
+			}
+		}
+		regexpRuns.Add(1)
 		m := sh.re.FindStringSubmatchIndex(s[at:])
 		if m == nil {
 			return spans
 		}
 		start, end := at+m[0], at+m[1]
-		if sh.word && !startsWord(s, start) || sh.keep != nil && sh.keep(s, start, end) {
+		if sh.at != nil && !sh.at(s, start) {
 			at = start + 1
+			continue
+		}
+		if sh.keep != nil && sh.keep(s, start, end) {
+			at = max(end, start+1)
 			continue
 		}
 		g := sh.group
@@ -191,6 +217,21 @@ func (sh shape) find(s string, spans []span) []span {
 		at = max(end, start+1)
 	}
 	return spans
+}
+
+// next is the first place at or after from where the literal stands and at holds, -1 when there is none.
+func (sh shape) next(s string, from int) int {
+	for from < len(s) {
+		i := strings.Index(s[from:], sh.lit)
+		if i < 0 {
+			return -1
+		}
+		if sh.at(s, from+i) {
+			return from + i
+		}
+		from += i + 1
+	}
+	return -1
 }
 
 func startsWord(s string, i int) bool {
