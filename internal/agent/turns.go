@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // activeTurn is an in-flight turn: the client it runs on and the target to interrupt.
@@ -245,6 +246,10 @@ func (s *Service) AnswerFromChat(ctx context.Context, conversationID, userID, re
 	}
 	if len(answer.Answers) == 0 {
 		return fmt.Errorf("%w: an answer is required", apperrs.ErrInvalid)
+	}
+	// A token never answers, so a run cannot answer its own question (ADR 0256).
+	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
+		return fmt.Errorf("%w: answer in Nexul's web or phone app, signed in as yourself", apperrs.ErrForbidden)
 	}
 	body := answer.Summary(nil)
 	// The answer is posted only once a turn has it, so a refused answer leaves no message behind to retry over.

@@ -29,6 +29,11 @@ func ctxAs(userID string) context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: userID})
 }
 
+// onDevice is userID signed in to a device as themselves, the only caller that answers a run's question.
+func onDevice(userID string) context.Context {
+	return identity.WithActor(context.Background(), identity.Actor{ID: userID, Session: true})
+}
+
 func ticketStage() *Stage {
 	s := StageProgress
 	return &s

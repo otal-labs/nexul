@@ -29,13 +29,11 @@ func TestRunMCPTools_ErrorPaths(t *testing.T) {
 		{"trail_list needs an id or a target", starter, "trail_list", `{"target_type":"ticket"}`, apperrs.ErrInvalid},
 		{"trail_list of a missing trail", starter, "trail_list", `{"id":"missing"}`, apperrs.ErrNotFound},
 		{"a stranger cannot read a trail", "stranger", "trail_list", `{"id":"tr-1"}`, apperrs.ErrNotFound},
-		{"trail_update needs answer or stop", starter, "trail_update", `{"id":"tr-1"}`, apperrs.ErrInvalid},
-		{"trail_update refuses answer and stop together", starter, "trail_update", `{"id":"tr-1","stop":true,"answer":{"q1":{"text":"x"}}}`, apperrs.ErrInvalid},
-		{"an answer must be an object per question", starter, "trail_update", `{"id":"tr-1","answer":{"q1":"Yes"}}`, apperrs.ErrInvalid},
+		{"trail_update needs stop or continue", starter, "trail_update", `{"id":"tr-1"}`, apperrs.ErrInvalid},
+		{"trail_update takes no answer: only a person on their own device answers", starter, "trail_update", `{"id":"tr-1","answer":{"q1":{"text":"x"}}}`, apperrs.ErrInvalid},
 		{"stopping a missing trail", starter, "trail_update", `{"id":"missing","stop":true}`, apperrs.ErrNotFound},
 		{"a stranger cannot stop someone's run", "stranger", "trail_update", `{"id":"tr-1","stop":true}`, apperrs.ErrNotFound},
 		{"stopping a finished run conflicts", starter, "trail_update", `{"id":"tr-1","stop":true}`, apperrs.ErrConflict},
-		{"answering a run that is not waiting conflicts", starter, "trail_update", `{"id":"tr-1","answer":{"q1":{"text":"x"}}}`, apperrs.ErrConflict},
 		{"play_run without a play or the decisions check is invalid", starter, "play_run", `{"target_type":"ticket","target_id":"t-1"}`, apperrs.ErrInvalid},
 		{"the decisions check without a ticket id is invalid", starter, "play_run", `{"decisions_check":true,"target_type":"ticket"}`, apperrs.ErrInvalid},
 		{"the decisions check runs on tickets only", starter, "play_run", `{"decisions_check":true,"target_type":"doc","target_id":"d-1"}`, apperrs.ErrInvalid},
@@ -175,7 +173,7 @@ func TestTrailUpdate_Stop(t *testing.T) {
 	assert.Equal(t, TrailInterrupted, stopped.(trailSummary).State)
 }
 
-func TestTrailUpdate_Answer(t *testing.T) {
+func TestTrailList_ShowsTheQuestionAWaitingRunAsks(t *testing.T) {
 	f := heldFixture(t)
 	tools := RunMCPTools(f.runner)
 	out, err := callTool(t, tools, ctxAs(starter), "play_run", `{"play_id":"play-fix","target_type":"ticket","target_id":"t-1"}`)
@@ -190,14 +188,6 @@ func TestTrailUpdate_Answer(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, waiting.(trailDetail).Question, "the open question and its ids are readable before answering")
 	assert.Equal(t, "q1", waiting.(trailDetail).Question.Questions[0].ID)
-
-	answered, err := callTool(t, tools, ctxAs(starter), "trail_update",
-		`{"id":"`+id+`","answer":{"q1":{"selected":["A","B"]},"q2":{"text":"Bot"}}}`)
-	require.NoError(t, err)
-	assert.Equal(t, TrailRunning, answered.(trailSummary).State)
-	require.Len(t, f.turns.answered, 1)
-	assert.Equal(t, harness.AnswerValue{Selected: []string{"A", "B"}}, f.turns.answered[0].Answers["q1"])
-	assert.Equal(t, harness.AnswerValue{Text: "Bot"}, f.turns.answered[0].Answers["q2"])
 }
 
 func TestTrailUpdate_Continue(t *testing.T) {
@@ -206,7 +196,7 @@ func TestTrailUpdate_Continue(t *testing.T) {
 	trail := endedRun(t, f)
 
 	_, err := callTool(t, tools, ctxAs(starter), "trail_update", `{"id":"`+trail.ID+`","continue":"more","stop":true}`)
-	require.ErrorIs(t, err, apperrs.ErrInvalid, "one of answer, stop, or continue")
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "one of stop or continue")
 
 	outs := make(chan any, 1)
 	go func() {

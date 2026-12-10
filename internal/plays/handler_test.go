@@ -18,7 +18,16 @@ func newTestHandler() (*Handler, *fakeRepo) {
 	return NewHandler(newTestService(repo, allowAll("u-owner"))), repo
 }
 
+// do sends a request as userID signed in to the web app; doAs sends it as any actor, such as a token.
 func do(t *testing.T, h http.Handler, method, path, body, userID string) *httptest.ResponseRecorder {
+	t.Helper()
+	if userID == "" {
+		return doAs(t, h, method, path, body, nil)
+	}
+	return doAs(t, h, method, path, body, &identity.Actor{ID: userID, Session: true})
+}
+
+func doAs(t *testing.T, h http.Handler, method, path, body string, actor *identity.Actor) *httptest.ResponseRecorder {
 	t.Helper()
 	var r *http.Request
 	if body != "" {
@@ -26,8 +35,8 @@ func do(t *testing.T, h http.Handler, method, path, body, userID string) *httpte
 	} else {
 		r = httptest.NewRequest(method, path, nil)
 	}
-	if userID != "" {
-		r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: userID}))
+	if actor != nil {
+		r = r.WithContext(identity.WithActor(r.Context(), *actor))
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)

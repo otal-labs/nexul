@@ -498,6 +498,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		mustSubscribe(ctx, bus, "plays.schedules", topic, " for the scheduler", svc.playsRunner.HandleScheduleChanged)
 	}
 	go svc.playsRunner.RunSchedules(ctx)
+	// A question left unanswered reminds its starter after an hour and stops its run after a day (ADR 0256).
+	go svc.playsRunner.RunQuestions(ctx)
 
 	mustSubscribe(ctx, bus, "topology.live_canvas", topology.TopicUpdated, " for live push", topologyLiveHandler(svc.topoSvc, store.Workspaces, liveHub.Publish))
 

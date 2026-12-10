@@ -338,6 +338,8 @@ type playRunFinishedEvent struct {
 	WorkspaceID string `json:"workspace_id"`
 	Outcome     string `json:"outcome"`
 	Was         string `json:"was"`
+	// Reminder marks a play.run_waiting sent again while the question stays unanswered.
+	Reminder bool `json:"reminder"`
 }
 
 // HandlePlayRunFinished notifies the run's starter once per terminal outcome, linking to the target.

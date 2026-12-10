@@ -494,6 +494,9 @@ func (s *NotificationService) onPlayRunFinished(ctx context.Context, e playRunFi
 
 // onPlayRunWaiting tells the starter their run needs an answer before it can go on.
 func (s *NotificationService) onPlayRunWaiting(ctx context.Context, e playRunFinishedEvent) error {
+	if e.Reminder {
+		return s.notifyPlayStarter(ctx, e, "still needs your answer", KindPlayRunWaiting)
+	}
 	return s.notifyPlayStarter(ctx, e, "needs your answer", KindPlayRunWaiting)
 }
 

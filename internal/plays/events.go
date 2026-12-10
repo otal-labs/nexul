@@ -113,9 +113,11 @@ type RunStartedEvent struct {
 	HarnessSessionID string `json:"harness_session_id"`
 }
 
-// RunWaitingEvent is the play.run_waiting payload, written when the turn stops on a question to the starter.
+// RunWaitingEvent is the play.run_waiting payload, written when the turn stops on a question to the starter, and
+// once more as a reminder while it stays unanswered.
 type RunWaitingEvent struct {
 	RunRef
+	Reminder bool `json:"reminder,omitempty" jsonschema:"true when the run has waited an hour and its starter is reminded; the question is the one already announced."`
 }
 
 // RunResumedEvent is the play.run_resumed payload; Was is how the run had ended before it went on.

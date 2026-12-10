@@ -990,6 +990,19 @@ func TestHandlePlayRunWaiting(t *testing.T) {
 	assert.Equal(t, "Fix with AI needs your answer on NEX-12", n.SubjectTitle)
 	assert.Empty(t, repo.notifsFor("u2"))
 
+	payload["reminder"] = true
+	reminder := notifEvFor(t, "play.run_waiting", payload)
+	reminder.ID = "evt-2"
+	before := len(repo.topics())
+	require.NoError(t, HandlePlayRunWaiting(context.Background(), s, reminder))
+	titles := []string{}
+	for _, n := range repo.notifsFor("u1") {
+		titles = append(titles, n.SubjectTitle)
+	}
+	assert.ElementsMatch(t, []string{"Fix with AI needs your answer on NEX-12", "Fix with AI still needs your answer on NEX-12"}, titles,
+		"the reminder is an inbox item of its own beside the first")
+	assert.Contains(t, repo.topics()[before:], TopicNotificationPushRequested, "so it reaches the phone again")
+
 	err := HandlePlayRunWaiting(context.Background(), s, notifEvFor(t, "play.run_waiting", map[string]any{"trail_id": "tr-1"}))
 	require.ErrorIs(t, err, apperrs.ErrFatal)
 }

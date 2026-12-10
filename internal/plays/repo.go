@@ -99,6 +99,11 @@ type TrailRepo interface {
 	ListActiveTrailsByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*Trail, error)
 	// ListRunningTrails returns the starting or running trails across every workspace.
 	ListRunningTrails(ctx context.Context) ([]*Trail, error)
+	// ListWaitingQuestions returns every run waiting on a question, across every workspace.
+	ListWaitingQuestions(ctx context.Context) ([]WaitingQuestion, error)
+	// MarkQuestionReminded records the reminder of a run still waiting on the question asked at askedAt, with evt in the
+	// same transaction; false when the run moved on or was already reminded of it, and evt is then not written.
+	MarkQuestionReminded(ctx context.Context, trailID string, askedAt, at time.Time, evt eventbus.OutboxEvent) (bool, error)
 	// LatestTrailForChoices returns the starter's newest trail of one play in one project, ErrNotFound when none.
 	LatestTrailForChoices(ctx context.Context, starterID, playID, projectID string) (*Trail, error)
 	// LatestTrailInConversation returns the newest trail that ran in a conversation, ErrNotFound when none.

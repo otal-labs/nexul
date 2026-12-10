@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 type fakeObserver struct {
@@ -314,7 +315,7 @@ func TestAnswerFromChat_TurnGone_PostsTheAnswerAndResumesAFreshTurn(t *testing.T
 		svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
 
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.NoError(t, svc.AnswerFromChat(t.Context(), "conv-1", "u-2", "req-1", answer))
+		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer))
 
 		conv.mu.Lock()
 		require.Len(t, conv.userPosts, 1)
@@ -347,7 +348,7 @@ func TestAnswerFromChat_HarnessAlreadyAnswered_LeavesTheLiveTurnAlone(t *testing
 		synctest.Wait()
 
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.NoError(t, svc.AnswerFromChat(t.Context(), "conv-1", "u-2", "req-1", answer))
+		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer))
 		synctest.Wait()
 		assert.NotContains(t, client.snapshotPrompt(), "Answered: Yes", "no fresh turn; the live one already has its answer")
 
@@ -374,7 +375,7 @@ func TestAnswerFromChat_HarnessRefuses_PostsNoAnswer(t *testing.T) {
 		synctest.Wait()
 
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.ErrorIs(t, svc.AnswerFromChat(t.Context(), "conv-1", "u-2", "req-1", answer), apperrs.ErrInvalid)
+		require.ErrorIs(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer), apperrs.ErrInvalid)
 		conv.mu.Lock()
 		assert.Empty(t, conv.userPosts, "a refused answer leaves no Answered message to pile up on retry")
 		conv.mu.Unlock()
@@ -390,6 +391,13 @@ func TestAnswerFromChat_Refusals(t *testing.T) {
 	answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "x"}}}
 	require.ErrorIs(t, svc.AnswerFromChat(t.Context(), "conv-1", "u-1", " ", answer), apperrs.ErrInvalid)
 	require.ErrorIs(t, svc.AnswerFromChat(t.Context(), "conv-1", "u-1", "req-1", harness.QuestionAnswer{}), apperrs.ErrInvalid)
+	token := identity.WithActor(t.Context(), identity.Actor{ID: "u-1"})
+	require.ErrorIs(t, svc.AnswerFromChat(token, "conv-1", "u-1", "req-1", answer), apperrs.ErrForbidden, "a token never answers, so a run cannot answer itself")
+}
+
+// onDevice is userID signed in to a device as themselves, the only caller that answers a question.
+func onDevice(t *testing.T, userID string) context.Context {
+	return identity.WithActor(t.Context(), identity.Actor{ID: userID, Session: true})
 }
 
 func TestRunTurn_Reasoning_ClosesTheTextBeforeItAndReachesTheBubbleWhole(t *testing.T) {

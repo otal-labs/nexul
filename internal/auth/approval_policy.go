@@ -198,10 +198,10 @@ var toolRules = map[string]ToolRule{
 		}},
 	"play_delete": {Class: Plain},
 	"play_run":    {Class: Always, Why: "starts an agent with the instructions the caller writes."},
-	"trail_update": {Class: Mapped, Why: "continuing or answering a run steers an agent; resetting a loop breaker lets a play run " +
+	"trail_update": {Class: Mapped, Why: "continuing a run steers an agent; resetting a loop breaker lets a play run " +
 		"by itself again, which a run acting as its person could do for itself (ADR 0242).",
 		AskedWith: []string{"reset_breaker"},
-		StandsFor: func(a CallArgs) []string { return when(a.given("continue", "answer"), "play_run") }},
+		StandsFor: func(a CallArgs) []string { return when(a.given("continue"), "play_run") }},
 	"dead_letter_replay": {Class: Always, Why: "replays a failed event, whose consumers may deploy, send, or run again."},
 }
 

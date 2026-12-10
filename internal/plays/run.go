@@ -324,6 +324,8 @@ type Runner struct {
 	kick chan struct{}
 	// scheduleKick wakes the scheduler to read the schedules again.
 	scheduleKick chan struct{}
+	// questionKick wakes the question loop to read the waiting runs again.
+	questionKick chan struct{}
 	// background is optional, see RunnerConfig.Background.
 	background BackgroundReader
 	// asks is optional; without it a dry run names no ask-first tools.
@@ -356,7 +358,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
-		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1),
+		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
 		runs: map[string]*trailObserver{},
 	}
 }

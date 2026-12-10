@@ -193,6 +193,14 @@ type TrailQuestion struct {
 	AskedAt time.Time               `json:"asked_at"`
 }
 
+// WaitingQuestion is a run waiting on its question, as the question loop reads it.
+type WaitingQuestion struct {
+	TrailID string
+	AskedAt time.Time
+	// Reminded is whether the starter was reminded since the question was asked.
+	Reminded bool
+}
+
 // ActivityNote is a runner's own line on the trail (a skipped move, a stop) or the harness's line about the run (a
 // reconnect); the transcript shows it as a muted line between turns.
 const ActivityNote = harness.ActivityNote
