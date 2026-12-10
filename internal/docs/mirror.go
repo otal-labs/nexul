@@ -308,10 +308,10 @@ func mirrorFile(d *Doc) ([]byte, error) {
 
 func filesHash(m *Mirror, files map[string][]byte) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00", m.Repository, m.Path)
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00", m.Repository, m.Path)
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		fmt.Fprintf(h, "%s\x00%d\x00", name, len(files[name]))
-		h.Write(files[name])
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", name, len(files[name]))
+		_, _ = h.Write(files[name])
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -349,22 +349,39 @@ func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[s
 		}
 		return text, nil
 	}
-	if _, err := git("init", "-q"); err != nil {
-		return err
+	head, err := git("init", "-q")
+	if err == nil {
+		head, err = git("ls-remote", url, "HEAD")
 	}
-	head, err := git("ls-remote", url, "HEAD")
 	if err != nil {
 		return err
 	}
 	if head != "" {
-		if _, err := git("fetch", "-q", "--depth=1", url, "HEAD"); err != nil {
-			return err
-		}
-		if _, err := git("checkout", "-q", "FETCH_HEAD"); err != nil {
+		if err := runGit(git, [][]string{{"fetch", "-q", "--depth=1", url, "HEAD"}, {"checkout", "-q", "FETCH_HEAD"}}); err != nil {
 			return err
 		}
 	}
-	target := filepath.Join(work, filepath.FromSlash(dir))
+	if err := writeMirrorFiles(filepath.Join(work, filepath.FromSlash(dir)), files); err != nil {
+		return err
+	}
+	return runGit(git, [][]string{
+		{"add", "-A", "--", dir},
+		{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit", "-q", "--allow-empty", "-m", "Mirror docs from Nexul"},
+		{"push", "-q", "--force", url, "HEAD:refs/heads/" + MirrorBranch},
+	})
+}
+
+func runGit(git func(...string) (string, error), steps [][]string) error {
+	for _, a := range steps {
+		if _, err := git(a...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeMirrorFiles replaces target with files, so a doc gone from the set leaves no file behind.
+func writeMirrorFiles(target string, files map[string][]byte) error {
 	if err := os.RemoveAll(target); err != nil {
 		return err
 	}
@@ -374,15 +391,6 @@ func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[s
 			return err
 		}
 		if err := os.WriteFile(p, body, 0o644); err != nil {
-			return err
-		}
-	}
-	for _, a := range [][]string{
-		{"add", "-A", "--", dir},
-		{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit", "-q", "--allow-empty", "-m", "Mirror docs from Nexul"},
-		{"push", "-q", "--force", url, "HEAD:refs/heads/" + MirrorBranch},
-	} {
-		if _, err := git(a...); err != nil {
 			return err
 		}
 	}
