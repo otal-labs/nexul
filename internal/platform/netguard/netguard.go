@@ -16,7 +16,7 @@ import (
 var ErrRefused = errors.New("dial refused")
 
 // nonPublic are the ranges netip's own checks leave open: CGNAT, the documentation and benchmark nets, reserved
-// space, and IPv6 prefixes that embed an IPv4 address (NAT64, Teredo, 6to4).
+// space, and IPv6 prefixes that embed an IPv4 address (IPv4-compatible and -translated, NAT64, Teredo, 6to4).
 var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
@@ -26,6 +26,8 @@ var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("::/96"),
+	netip.MustParsePrefix("::ffff:0:0:0/96"),
 	netip.MustParsePrefix("64:ff9b::/96"),
 	netip.MustParsePrefix("64:ff9b:1::/48"),
 	netip.MustParsePrefix("100::/64"),
