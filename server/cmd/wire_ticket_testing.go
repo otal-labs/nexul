@@ -71,5 +71,5 @@ func (a ticketTestTargets) ResolveTestTarget(ctx context.Context, projectID stri
 	if err != nil {
 		return tickets.TestTarget{}, err
 	}
-	return tickets.TestTarget{URL: target.URL, Kind: string(target.Kind), Branch: target.Branch}, nil
+	return tickets.TestTarget{URL: target.URL, Kind: string(target.Kind), Branch: target.Branch, DeployID: target.DeployID, Commit: target.Commit}, nil
 }

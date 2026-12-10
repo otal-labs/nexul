@@ -420,7 +420,7 @@ func mapPREvent(e *githubapi.PullRequestEvent) (PREvent, bool) {
 		return PREvent{}, false
 	}
 	p := e.PullRequest
-	return PREvent{
+	ev := PREvent{
 		Owner: e.Repo.GetOwner().GetLogin(),
 		Repo:  e.Repo.GetName(),
 		PR: PR{
@@ -433,7 +433,12 @@ func mapPREvent(e *githubapi.PullRequestEvent) (PREvent, bool) {
 			BaseBranch: p.GetBase().GetRef(),
 			Author:     p.GetUser().GetLogin(),
 		},
-	}, true
+	}
+	// A fork's branch lives in another repository, so it is no branch of this one.
+	if !fromFork(p) {
+		ev.PR.HeadBranch = p.GetHead().GetRef()
+	}
+	return ev, true
 }
 
 func mapReviewEvent(e *githubapi.PullRequestReviewEvent) (ReviewSubmittedEvent, bool) {

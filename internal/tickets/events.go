@@ -174,6 +174,8 @@ type TestedEvent struct {
 	Actor       Actor    `json:"actor"`
 	Screenshots []string `json:"screenshots,omitempty" jsonschema:"The result's screenshots, as ids of the ticket's attachments."`
 	Heads       []string `json:"heads" jsonschema:"The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."`
+	DeployID    string   `json:"deploy_id,omitempty" jsonschema:"The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."`
+	Commit      string   `json:"commit,omitempty" jsonschema:"That deploy's commit, as its runner reported it."`
 }
 
 // EvidenceChangedEvent is the payload for ticket.evidence_changed; it names ids only, and readers fetch the evidence.

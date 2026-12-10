@@ -42,7 +42,7 @@ type PRCheck struct {
 }
 
 // EvidenceItem is one recorded test result or note; Heads are the pull request heads it was recorded on, and Stale is
-// set once those moved.
+// set once those moved. A test's DeployID and Commit name the deploy it was made against, read by the server.
 type EvidenceItem struct {
 	ID          string    `json:"id"`
 	TicketID    string    `json:"-"`
@@ -56,6 +56,8 @@ type EvidenceItem struct {
 	MessageID   string    `json:"message_id,omitempty"`
 	Attachments []string  `json:"attachments"`
 	CreatedAt   time.Time `json:"created_at"`
+	DeployID    string    `json:"deploy_id,omitempty"`
+	Commit      string    `json:"commit,omitempty"`
 }
 
 // EvidenceStore keeps recorded evidence; writes carry outbox events.
@@ -264,7 +266,7 @@ func (s *Service) HandleTestResult(ctx context.Context, ev eventbus.Event) error
 	item := EvidenceItem{
 		ID: ev.ID, TicketID: e.Ticket.ID, Kind: EvidenceTest, Passed: ev.Topic == TopicTestPassed,
 		ByAgent: strings.HasSuffix(e.Actor.Kind, ":mcp"), Author: e.Tester, Summary: heading,
-		Attachments: e.Screenshots, CreatedAt: ev.Timestamp.UTC(), Heads: e.Heads,
+		Attachments: e.Screenshots, CreatedAt: ev.Timestamp.UTC(), Heads: e.Heads, DeployID: e.DeployID, Commit: e.Commit,
 	}
 	if ev.Timestamp.IsZero() {
 		item.CreatedAt = s.now().UTC()

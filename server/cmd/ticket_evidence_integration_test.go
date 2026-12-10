@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -195,4 +196,74 @@ func TestStatements_TicketEvidenceCostsTheSameAtAnyLength(t *testing.T) {
 		return [2]int64{one, st.Count()}
 	}
 	assert.Equal(t, cost(1), cost(6), "evidence of one ticket, then the board's proven set")
+}
+
+// TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst pushes the ticket's branch twice and lands
+// each preview deploy healthy: a result names the deploy the preview ran when it was made, as the server read it.
+func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := context.Background()
+	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+	id := f.ticket.ID
+	require.NoError(t, f.store.Stacks.Create(ctx, &deploy.Stack{
+		ID: "st-app", ProjectID: "project-general", Name: "app", Slug: "app", Machine: "m1", Strategy: deploy.StrategyRun, DockerNetwork: "prod_net",
+		BuildSource:       &deploy.BuildSource{RepoOwner: "acme", RepoName: "app", Branch: "main", Dockerfile: "Dockerfile"},
+		BranchDeployRules: []deploy.BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "qa_net", HostnameTemplate: "{branch}.example.com", Port: 80}},
+	}))
+	require.NoError(t, f.svc.ticketsSvc.LinkBranch(owner, id, "acme", "app", "feature/login"))
+	// The hostname step needs a gateway on the network, which has nothing to do with what was tested.
+	deploys := deploy.NewService(f.store.Deploys, f.store.Stacks, f.store.Services, deployProjectStore{projects: f.store.Projects})
+	// push lands a commit on the branch and reports its preview deploy as the runner would.
+	push := func(sha, status string) string {
+		t.Helper()
+		payload, err := json.Marshal(deploy.PushTrigger{Owner: "acme", Repo: "app", Branch: "feature/login", SHA: sha})
+		require.NoError(t, err)
+		require.NoError(t, deploys.HandlePush(ctx, eventbus.Event{ID: "push-" + sha, Payload: payload}))
+		pending, err := f.store.Deploys.ListByStatus(ctx, deploy.StatusPending)
+		require.NoError(t, err)
+		require.Len(t, pending, 1)
+		landed, err := json.Marshal(deploy.DeployStatusChangedEvent{ID: pending[0].ID, Status: status, Commit: sha})
+		require.NoError(t, err)
+		require.NoError(t, deploys.HandleStatusChanged(ctx, eventbus.Event{ID: "landed-" + sha, Payload: landed}))
+		return pending[0].ID
+	}
+	testedOn := func(topic string) (deployID, commit string) {
+		t.Helper()
+		var payload []byte
+		require.NoError(t, f.db.QueryRow(`SELECT payload FROM outbox WHERE topic = ? ORDER BY rowid DESC LIMIT 1`, topic).Scan(&payload))
+		var ev tickets.TestedEvent
+		require.NoError(t, json.Unmarshal(payload, &ev))
+		return ev.DeployID, ev.Commit
+	}
+
+	first := push("aaa1111aaaa", "healthy")
+	push("bbb2222bbbb", "failed")
+	target, err := f.svc.ticketsSvc.TestTarget(owner, id)
+	require.NoError(t, err)
+	assert.Equal(t, tickets.TestTarget{URL: "https://login.example.com", Kind: "preview", Branch: "feature/login", DeployID: first, Commit: "aaa1111aaaa"}, target,
+		"a failed deploy leaves the preview on the last healthy one")
+
+	_, err = f.svc.ticketsSvc.TestFail(owner, id, tickets.TestReport{Actual: "Blank page", Screenshots: []string{"shot-1"}}, true)
+	require.NoError(t, err)
+	deployID, commit := testedOn(tickets.TopicTestFailed)
+	assert.Equal(t, []string{first, "aaa1111aaaa"}, []string{deployID, commit})
+
+	second := push("ccc3333cccc", "healthy")
+	_, err = f.svc.ticketsSvc.TestPass(owner, id, tickets.TestReport{Screenshots: []string{"shot-2"}}, true)
+	require.NoError(t, err)
+	deployID, commit = testedOn(tickets.TopicTestPassed)
+	assert.Equal(t, []string{second, "ccc3333cccc"}, []string{deployID, commit}, "the pass names the newer deploy, not the one the fail was made on")
+	thread, err := f.svc.chatSvc.GetOrCreateTicketThread(ctx, "workspace-default", id, uOwner)
+	require.NoError(t, err)
+	msgs, err := f.store.Chat.ListMessages(ctx, thread.ID, 10)
+	require.NoError(t, err)
+	require.NotEmpty(t, msgs)
+	assert.Contains(t, msgs[len(msgs)-1].Body, "Tested on deploy `"+second+"` at commit `ccc3333`")
+
+	deliverEvidence(t, f)
+	e, err := f.svc.ticketsSvc.Evidence(owner, id)
+	require.NoError(t, err)
+	require.NotNil(t, e.Test)
+	assert.Equal(t, []string{second, "ccc3333cccc"}, []string{e.Test.DeployID, e.Test.Commit})
 }

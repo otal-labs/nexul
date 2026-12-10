@@ -5,6 +5,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { NoTestTargetRow } from "@/components/ticket/NoTestTargetRow";
 import { useFetchTestTarget } from "@/hooks/TicketTestHooks";
 import type { Ticket } from "@/models/Ticket";
+import { shortSha } from "@/models/TicketEvidence";
 import { TestTargetKind } from "@/models/TicketTest";
 
 interface TestTargetRowProps {
@@ -38,6 +39,9 @@ export const TestTargetRow = ({ ticket }: TestTargetRowProps) => {
               Preview of <span className="font-mono">{target.branch}</span>
             </p>
           )}
+          <p className="font-mono text-xs text-muted-foreground tabular-nums" title={target.deploy_id && `Deploy ${target.deploy_id}`}>
+            {target.deploy_id ? `runs ${target.commit ? shortSha(target.commit) : "an image deploy"}` : "not deployed yet"}
+          </p>
         </div>
       )}
     </div>

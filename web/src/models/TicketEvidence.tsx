@@ -10,7 +10,8 @@ export interface EvidenceCheck {
   failed_url?: string;
 }
 
-// One recorded test result or agent note; heads are the pull request heads it was recorded on.
+// One recorded test result or agent note; heads are the pull request heads it was recorded on, and a test's deploy_id
+// and commit the deploy of its test target it was made against.
 export interface EvidenceItem {
   id: string;
   kind: "test" | "note";
@@ -23,6 +24,8 @@ export interface EvidenceItem {
   message_id?: string;
   attachments: string[];
   created_at: string;
+  deploy_id?: string;
+  commit?: string;
 }
 
 // A ticket's proof of work (ADR 0225): proven once every check passes and the test passed and note sit on the heads.

@@ -187,4 +187,6 @@ To add a rule, open **Settings → Branch deploys** and fill in **Branch pattern
 
 A copy on the same network as the default branch, with no overrides, shares production's services, its database included. Nexul never offers one as a place to test a ticket.
 
+A ticket whose linked branch has a copy is tested on that copy, at the commit of its newest healthy deploy. A test result records that deploy and its commit, so it says which build was tested; a failed or running deploy leaves the result on the last healthy one.
+
 Agents set rules, overrides included, with the `stack_update` MCP tool.

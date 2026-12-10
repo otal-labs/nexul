@@ -3,6 +3,7 @@ package deploy
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,7 +49,8 @@ func TestTestTarget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, testTarget([]*Stack{tt.stack}, tt.branches))
+			got, _ := testTarget([]*Stack{tt.stack}, tt.branches)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -57,14 +59,16 @@ func TestTestTarget_ComposeStackUsesItsProjectNetwork(t *testing.T) {
 	stack := newTargetStack(BranchDeployRule{Pattern: "feature/*", DockerNetwork: "web_default", HostnameTemplate: "{branch}.example.com", Port: 80})
 	stack.Strategy = StrategyCompose
 
-	assert.Equal(t, TestTarget{}, testTarget([]*Stack{stack}, []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}}))
+	got, _ := testTarget([]*Stack{stack}, []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
+	assert.Equal(t, TestTarget{}, got)
 }
 
 func TestTestTarget_ImageOnlyStackDefaultsToMain(t *testing.T) {
 	stack := newTargetStack(BranchDeployRule{Pattern: "main", DockerNetwork: "qa_net", NameSuffix: "qa", HostnameTemplate: "qa.example.com", Port: 80})
 	stack.BuildSource = nil
 
-	assert.Equal(t, TestTarget{}, testTarget([]*Stack{stack}, nil))
+	got, _ := testTarget([]*Stack{stack}, nil)
+	assert.Equal(t, TestTarget{}, got)
 }
 
 func TestResolveTestTarget_SkipsBranchDeployments(t *testing.T) {
@@ -90,4 +94,35 @@ func TestResolveTestTarget_ListFails_ReturnsError(t *testing.T) {
 	_, err := s.ResolveTestTarget(t.Context(), "p1", nil)
 
 	require.ErrorContains(t, err, "disk gone")
+}
+
+func TestResolveTestTarget_NamesTheBranchDeploymentsNewestHealthyDeploy(t *testing.T) {
+	stacks := newFakeStackRepo()
+	base := newTargetStack(BranchDeployRule{Pattern: "feature/*", DockerNetwork: "qa_net", HostnameTemplate: "{branch}.example.com", Port: 80})
+	require.NoError(t, stacks.Create(t.Context(), base))
+	for id, branch := range map[string]string{"clone-a": "feature/a", "clone-b": "feature/b"} {
+		require.NoError(t, stacks.Create(t.Context(), &Stack{ID: id, ProjectID: "p1", Name: id, Slug: id, DerivedFrom: "s1", Branch: branch}))
+	}
+	deploys := newFakeRepo()
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for i, d := range []*Deploy{
+		{ID: "old", StackID: "clone-a", Status: StatusHealthy, Commit: "aaa111"},
+		{ID: "live", StackID: "clone-a", Status: StatusHealthy, Commit: "bbb222"},
+		{ID: "broken", StackID: "clone-a", Status: StatusFailed, Commit: "ccc333"},
+		{ID: "rolling", StackID: "clone-a", Status: StatusRunning, Commit: "ddd444"},
+		{ID: "other-branch", StackID: "clone-b", Status: StatusHealthy, Commit: "eee555"},
+		{ID: "production", StackID: "s1", Status: StatusHealthy, Commit: "fff666"},
+	} {
+		d.CreatedAt = at.Add(time.Duration(i) * time.Minute)
+		require.NoError(t, deploys.Create(t.Context(), d))
+	}
+	s := NewService(deploys, stacks, newFakeContainerRepo(), newFakeProjects())
+
+	got, err := s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/a"}})
+	require.NoError(t, err)
+	assert.Equal(t, TestTarget{URL: "https://a.example.com", Kind: TestTargetPreview, Branch: "feature/a", DeployID: "live", Commit: "bbb222"}, got)
+
+	got, err = s.ResolveTestTarget(t.Context(), "p1", []BranchRef{{Owner: "acme", Repo: "app", Branch: "feature/new"}})
+	require.NoError(t, err)
+	assert.Equal(t, TestTarget{URL: "https://new.example.com", Kind: TestTargetPreview, Branch: "feature/new"}, got, "a preview with no healthy deploy yet names none")
 }

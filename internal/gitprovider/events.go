@@ -159,9 +159,11 @@ type Sender struct {
 // TicketLinker lets gitprovider declare LinkPR without importing tickets, which implements it.
 type TicketLinker interface {
 	LinkPR(ctx context.Context, ticketID string, ref PRRef) error
+	LinkBranch(ctx context.Context, ticketID, owner, repo, branch string) error
 }
 
-// HandlePROpened links the PR to every ticket it references.
+// HandlePROpened links the PR, and the branch it merges from, to every ticket it references; the branch is how a
+// ticket finds its preview to test on.
 func HandlePROpened(ctx context.Context, linker TicketLinker, ev eventbus.Event) error {
 	e, err := unmarshalPREvent(ev)
 	if err != nil {
@@ -169,6 +171,12 @@ func HandlePROpened(ctx context.Context, linker TicketLinker, ev eventbus.Event)
 	}
 	for _, id := range e.PR.LinkedTicketIDs {
 		if err := linker.LinkPR(ctx, id, refFromEvent(e)); err != nil {
+			return apperrors.Retryable(err)
+		}
+		if e.PR.HeadBranch == "" {
+			continue
+		}
+		if err := linker.LinkBranch(ctx, id, e.Owner, e.Repo, e.PR.HeadBranch); err != nil {
 			return apperrors.Retryable(err)
 		}
 	}

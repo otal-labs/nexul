@@ -12,22 +12,24 @@ import (
 )
 
 const insertTicketEvidence = `-- name: InsertTicketEvidence :execrows
-INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
+INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at, deploy_id, deploy_commit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
 `
 
 type InsertTicketEvidenceParams struct {
-	ID          string
-	TicketID    string
-	Kind        string
-	Passed      int64
-	ByAgent     int64
-	Author      string
-	Summary     string
-	Heads       string
-	MessageID   string
-	Attachments string
-	CreatedAt   int64
+	ID           string
+	TicketID     string
+	Kind         string
+	Passed       int64
+	ByAgent      int64
+	Author       string
+	Summary      string
+	Heads        string
+	MessageID    string
+	Attachments  string
+	CreatedAt    int64
+	DeployID     string
+	DeployCommit string
 }
 
 func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvidenceParams) (int64, error) {
@@ -43,6 +45,8 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 		arg.MessageID,
 		arg.Attachments,
 		arg.CreatedAt,
+		arg.DeployID,
+		arg.DeployCommit,
 	)
 	if err != nil {
 		return 0, err
@@ -51,7 +55,7 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 }
 
 const latestTicketEvidence = `-- name: LatestTicketEvidence :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit
 FROM ticket_evidence e
 WHERE e.ticket_id IN (/*SLICE:ids*/?) AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -91,6 +95,8 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 			&i.MessageID,
 			&i.Attachments,
 			&i.CreatedAt,
+			&i.DeployID,
+			&i.DeployCommit,
 		); err != nil {
 			return nil, err
 		}
@@ -106,7 +112,7 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 }
 
 const latestTicketEvidenceInProject = `-- name: LatestTicketEvidenceInProject :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
 WHERE t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -136,6 +142,8 @@ func (q *Queries) LatestTicketEvidenceInProject(ctx context.Context, projectID s
 			&i.MessageID,
 			&i.Attachments,
 			&i.CreatedAt,
+			&i.DeployID,
+			&i.DeployCommit,
 		); err != nil {
 			return nil, err
 		}

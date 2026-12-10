@@ -76,9 +76,17 @@ func (f *fakeBus) lastPublished() eventbus.Event {
 
 // fakeLinker records ticket link calls for the event handlers.
 type fakeLinker struct {
-	mu      sync.Mutex
-	linked  []string
-	linkErr error
+	mu       sync.Mutex
+	linked   []string
+	branches []string
+	linkErr  error
+}
+
+func (f *fakeLinker) LinkBranch(_ context.Context, ticketID, owner, repo, branch string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.branches = append(f.branches, ticketID+" "+owner+"/"+repo+"@"+branch)
+	return nil
 }
 
 func (f *fakeLinker) LinkPR(_ context.Context, ticketID string, _ PRRef) error {

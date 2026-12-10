@@ -8,11 +8,14 @@ export const TestTargetKind = {
 
 export type TestTargetKind = (typeof TestTargetKind)[keyof typeof TestTargetKind];
 
-// An empty url means no deployment is safe to test on; the server never returns production.
+// An empty url means no deployment is safe to test on; the server never returns production. deploy_id and commit name
+// the healthy deploy it runs now, absent before its first.
 export interface TestTarget {
   url: string;
   kind?: TestTargetKind;
   branch?: string;
+  deploy_id?: string;
+  commit?: string;
 }
 
 const ScreenshotShape = z.object({ id: z.string(), name: z.string() });

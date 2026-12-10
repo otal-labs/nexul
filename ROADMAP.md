@@ -557,6 +557,15 @@ they go on one started occurrence. Capturing a call is not built: no Take
 notes switch, consent notice, transcription or summary, which wait on a
 decision about where speech to text runs. ADR 0232.
 
+### Tested against the branch preview, per deploy
+
+Where to test names the deploy a ticket's branch preview runs now and its
+commit, and a test result records that deploy, read by Nexul when Pass or Fail
+is pressed rather than taken from the tester. The Evidence list shows the
+commit that was tested beside the pull request's head. A pull request that
+links itself to a ticket links its branch too, so the ticket finds its preview.
+ADR 0234.
+
 ---
 
 ## Now — improving what's built

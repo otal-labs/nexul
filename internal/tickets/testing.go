@@ -49,10 +49,13 @@ type Testing struct {
 func (s *Service) SetTesting(t Testing) { s.testing = t }
 
 // TestTarget is where a tester checks a ticket; Kind is preview or shared, and an empty URL means nothing safe exists.
+// DeployID and Commit name the deploy it runs now, empty until it has a healthy one.
 type TestTarget struct {
-	URL    string `json:"url"`
-	Kind   string `json:"kind,omitempty"`
-	Branch string `json:"branch,omitempty"`
+	URL      string `json:"url"`
+	Kind     string `json:"kind,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	DeployID string `json:"deploy_id,omitempty"`
+	Commit   string `json:"commit,omitempty"`
 }
 
 // TestReport is a test result's notes in the bug template's sections; Screenshots are ticket attachment ids, and Checked
@@ -70,8 +73,9 @@ var attachmentID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // verifiedMark heads an agent's result so a person knows its evidence is theirs to confirm.
 const verifiedMark = "**Verified by AI** · "
 
-// markdown renders the report as the thread message; empty sections are left out, and an agent's result must show a screenshot.
-func (r TestReport) markdown(heading string, viaMCP bool) (string, error) {
+// markdown renders the report as the thread message under the deploy it was made against; empty sections are left
+// out, and an agent's result must show a screenshot.
+func (r TestReport) markdown(heading string, target TestTarget, viaMCP bool) (string, error) {
 	if viaMCP && len(r.Screenshots) == 0 {
 		return "", fmt.Errorf("%w: an agent's test result needs a screenshot: attach one to the ticket with attachment_create and pass its id in screenshots", apperrs.ErrInvalid)
 	}
@@ -79,6 +83,9 @@ func (r TestReport) markdown(heading string, viaMCP bool) (string, error) {
 		heading = verifiedMark + heading
 	}
 	parts := []string{heading}
+	if target.DeployID != "" {
+		parts = append(parts, "Tested on deploy `"+target.DeployID+"`"+commitSuffix(target.Commit))
+	}
 	checked := []string{"## Checked"}
 	for _, line := range r.Checked {
 		if text := strings.TrimSpace(line); text != "" {
@@ -142,7 +149,7 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
-	body, err := report.markdown(passedMessage(signedBy(tester, viaMCP), target.URL), viaMCP)
+	body, err := report.markdown(passedMessage(signedBy(tester, viaMCP), target.URL), target, viaMCP)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +162,7 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
-	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.Screenshots, heads, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.Screenshots, heads, target, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -186,15 +193,19 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	if viaMCP {
 		heading += " by " + signedBy(tester, viaMCP)
 	}
-	body, err := report.markdown(heading, viaMCP)
-	if err != nil {
-		return nil, err
-	}
 	t, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.refuseDone(ctx, t); err != nil {
+		return nil, err
+	}
+	target, err := s.TestTarget(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	body, err := report.markdown(heading, target, viaMCP)
+	if err != nil {
 		return nil, err
 	}
 	progress, err := s.firstOfStage(ctx, t.ProjectID, StageProgress)
@@ -206,7 +217,7 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 		return nil, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.Screenshots, heads, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.Screenshots, heads, target, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +278,18 @@ func testActor(ctx context.Context, viaMCP bool) Actor {
 	return actor
 }
 
-func testedEvent(topic, tester, report string, screenshots, heads []string, actor Actor) func(Ticket) eventbus.OutboxEvent {
+func testedEvent(topic, tester, report string, screenshots, heads []string, target TestTarget, actor Actor) func(Ticket) eventbus.OutboxEvent {
 	return func(t Ticket) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{Ticket: t, Tester: tester, Report: report, Actor: actor, Screenshots: screenshots, Heads: heads}}
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{
+			Ticket: t, Tester: tester, Report: report, Actor: actor, Screenshots: screenshots, Heads: heads,
+			DeployID: target.DeployID, Commit: target.Commit,
+		}}
 	}
+}
+
+func commitSuffix(commit string) string {
+	if commit == "" {
+		return ""
+	}
+	return " at commit `" + commit[:min(len(commit), 7)] + "`"
 }

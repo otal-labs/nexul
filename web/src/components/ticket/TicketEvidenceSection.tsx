@@ -47,6 +47,11 @@ const TestRow = ({ test, heads }: { test: EvidenceItem; heads: string[] }) => (
       {test.by_agent && <span className="text-muted-foreground"> · Verified by AI</span>}
     </p>
     <Meta item={test} heads={heads} />
+    {test.deploy_id && (
+      <p className="font-mono text-xs text-muted-foreground tabular-nums" title={`Deploy ${test.deploy_id}`}>
+        tested on deploy {test.commit ? shortSha(test.commit) : test.deploy_id}
+      </p>
+    )}
     {test.attachments.length > 0 && (
       <div className="grid grid-cols-2 gap-2 pt-1">
         {test.attachments.slice(0, 2).map((id) => (
