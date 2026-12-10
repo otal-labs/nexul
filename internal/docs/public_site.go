@@ -308,9 +308,14 @@ func (s *Service) PublicFile(ctx context.Context, st *Site, docID, id string) (*
 	if err != nil {
 		return nil, err
 	}
-	// The id must end where the body's attribute or markdown link does, so one id never matches as a prefix of another.
-	ref := attachmentPath + id
-	if !strings.Contains(d.Body, ref+`"`) && !strings.Contains(d.Body, ref+")") {
+	// Asked of the page as the stranger gets it, so a path only the stored body holds (a drawing's scene) is not served.
+	md, err := s.siteLinks(ctx, st).forDoc(d.ID).markdown(d.Body)
+	if err != nil {
+		return nil, fmt.Errorf("file %s: %w", id, err)
+	}
+	// The id must end where the markdown link does, so one id never matches as a prefix of another.
+	ref := "/files/" + id
+	if !strings.Contains(md, ref+")") && !strings.Contains(md, ref+" ") {
 		return nil, notFound
 	}
 	f, err := s.publishing.Files.PublicFile(ctx, id)

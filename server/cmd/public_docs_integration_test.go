@@ -324,3 +324,40 @@ func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+// A published doc with a drawing: the stranger gets the drawing's image on the page, its markdown copy, llms.txt and
+// the MCP page read, but never the scene file the editor reopens, neither its id in the image's title nor its bytes.
+func TestPublicDocs_ADrawingShowsWithoutItsScene(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	_, owner := signedInOwner(t, store, svc)
+	rec := callAPI(t, h, http.MethodPost, "/api/docs/folders", owner, `{"project_id":"project-general","name":"Guides"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	folder := mustJSON[docs.Folder](t, rec)
+	doc := createDoc(t, h, owner, `{"project_id":"project-general","folder_id":"`+folder.ID+`","title":"Flow","body":"Before."}`)
+	png := uploadFile(t, svc, doc.ID)
+	scene := uploadFile(t, svc, doc.ID)
+	rec = callAPI(t, h, http.MethodPut, "/api/docs/"+doc.ID, owner, `{"title":"Flow","body":`+
+		jsonString("Before.\n\n![Drawing](/api/attachments/"+png+` "drawing:/api/attachments/`+scene+`")`)+`}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = callAPI(t, h, http.MethodPut, "/api/docs/folders/"+folder.ID+"/publication", owner, `{}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	site := "/pub/" + mustJSON[docs.Folder](t, rec).Public.Site + "/"
+
+	page := visit(h, http.MethodGet, site+doc.ID, "")
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "/files/"+png, "the drawing itself shows")
+	reads := map[string]string{
+		"page":     page.Body.String(),
+		"markdown": visit(h, http.MethodGet, site+doc.ID+".md", "").Body.String(),
+		"llms.txt": visit(h, http.MethodGet, site+"llms.txt", "").Body.String(),
+		"get_page": visit(h, http.MethodPost, site+"mcp", mcpCall("get_page", `{"id":"`+doc.ID+`"}`)).Body.String(),
+	}
+	for name, body := range reads {
+		assert.NotContains(t, body, scene, "%s names the scene file", name)
+		assert.NotContains(t, body, "drawing:", name)
+	}
+	assert.Contains(t, reads["get_page"], "/files/"+png)
+	assert.Equal(t, http.StatusOK, visit(h, http.MethodGet, site+doc.ID+"/files/"+png, "").Code)
+	assert.Equal(t, http.StatusNotFound, visit(h, http.MethodGet, site+doc.ID+"/files/"+scene, "").Code, "nothing public names the scene, so it is not served")
+}
