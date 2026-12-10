@@ -223,6 +223,29 @@ func TestPullRequestMoment_ANewHeadFailingReplacesTheRunWaitingOnTheOld(t *testi
 	}, got)
 }
 
+// TestPullRequestMoment_ANewHeadSkipsOnlyItsOwnAutoPlaysWaitingRun: a review run waiting on the old head is another
+// auto play's, so the checks run on the new head neither skips it nor waits behind it.
+func TestPullRequestMoment_ANewHeadSkipsOnlyItsOwnAutoPlaysWaitingRun(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.autoPlay(t, r.play(t, "Answer review").ID, plays.MomentTicketChangesRequested)
+	r.autoPlay(t, r.play(t, "Fix PR").ID, plays.MomentTicketCIFailed)
+	r.ticket("t-1")
+	r.SetPullRequest(prRepo, 7, failing("aaa", lintFailed), "t-1")
+	r.review(t, "changes_requested")
+
+	r.SetPullRequest(prRepo, 7, failing("bbb", lintFailed), "t-1")
+	r.checksFailed(t, "bbb")
+
+	got := map[plays.Moment][]any{}
+	for _, it := range r.queued(t, "t-1") {
+		got[it.Moment] = []any{it.HeadSHA, it.Status, it.Reason}
+	}
+	assert.Equal(t, map[plays.Moment][]any{
+		plays.MomentTicketChangesRequested: {"aaa", plays.QueueQueued, ""},
+		plays.MomentTicketCIFailed:         {"bbb", plays.QueueQueued, ""},
+	}, got)
+}
+
 // TestPullRequestMoment_SupersedesOnlyTheSamePullRequest: a ticket linking two pull requests keeps the run waiting on
 // one when the other fails, and says why the other woke nothing.
 func TestPullRequestMoment_SupersedesOnlyTheSamePullRequest(t *testing.T) {
