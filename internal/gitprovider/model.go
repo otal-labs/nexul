@@ -54,6 +54,7 @@ type PR struct {
 	BaseBranch      string   `json:"base_branch"`
 	Author          string   `json:"author"`
 	LinkedTicketIDs []string `json:"linked_ticket_ids"`
+	HeadBranch      string   `json:"head_branch,omitempty" jsonschema:"The branch the pull request merges from; absent when it lives in a fork."`
 }
 
 // PROpts filters ListPRs results.

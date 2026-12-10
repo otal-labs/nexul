@@ -25,7 +25,7 @@ func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceI
 		n, err := r.q.WithTx(tx).InsertTicketEvidence(ctx, sqlcgen.InsertTicketEvidenceParams{
 			ID: item.ID, TicketID: item.TicketID, Kind: item.Kind, Passed: boolToInt(item.Passed), ByAgent: boolToInt(item.ByAgent),
 			Author: item.Author, Summary: item.Summary, Heads: strings.Join(item.Heads, ","), MessageID: item.MessageID,
-			Attachments: string(attachments), CreatedAt: item.CreatedAt.Unix(),
+			Attachments: string(attachments), CreatedAt: item.CreatedAt.Unix(), DeployID: item.DeployID, DeployCommit: item.Commit,
 		})
 		if err != nil {
 			return fmt.Errorf("insert evidence %s: %w", item.ID, classifyWriteErr(err))
@@ -73,7 +73,7 @@ func toEvidence(rows []sqlcgen.TicketEvidence) (map[string][]tickets.EvidenceIte
 	for _, row := range rows {
 		item := tickets.EvidenceItem{
 			ID: row.ID, TicketID: row.TicketID, Kind: row.Kind, Passed: row.Passed != 0, ByAgent: row.ByAgent != 0,
-			Author: row.Author, Summary: row.Summary, Heads: []string{}, MessageID: row.MessageID,
+			Author: row.Author, Summary: row.Summary, Heads: []string{}, MessageID: row.MessageID, DeployID: row.DeployID, Commit: row.DeployCommit,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		}
 		if row.Heads != "" {

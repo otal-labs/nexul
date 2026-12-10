@@ -28,7 +28,8 @@ SELECT * FROM deploys WHERE status = ? ORDER BY created_at DESC;
 SELECT COUNT(*) FROM deploys WHERE stack_id = ? AND status IN ('pending', 'running');
 
 -- name: LastHealthyDeploy :one
-SELECT * FROM deploys WHERE stack_id = ? AND status = 'healthy' ORDER BY created_at DESC LIMIT 1;
+-- +status keeps SQLite on the stack's index; the status index walks every healthy deploy on the instance first.
+SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1;
 
 -- name: UpdateDeployStatus :execrows
 UPDATE deploys SET status = ?, updated_at = ? WHERE id = ?;

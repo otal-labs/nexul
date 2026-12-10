@@ -28,6 +28,10 @@ func (l ticketLinker) LinkPR(ctx context.Context, ticketID string, ref gitprovid
 	return l.svc.LinkPR(ctx, ticketID, tickets.PRRef{Owner: ref.Owner, Repo: ref.Repo, Number: ref.Number, Title: ref.Title, SHA: ref.SHA})
 }
 
+func (l ticketLinker) LinkBranch(ctx context.Context, ticketID, owner, repo, branch string) error {
+	return l.svc.LinkBranch(ctx, ticketID, owner, repo, branch)
+}
+
 // prTicketResolver resolves the keys a PR names within its repository's workspace (ADR 0089); a key naming no
 // ticket there, or more than one, links nothing rather than a guess.
 type prTicketResolver struct {

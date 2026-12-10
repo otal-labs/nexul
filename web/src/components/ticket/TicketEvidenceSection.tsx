@@ -11,7 +11,7 @@ import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
 import { attachmentPath } from "@/models/Attachment";
 import { CheckState } from "@/models/CodeReview";
-import { shortSha, type EvidenceItem } from "@/models/TicketEvidence";
+import { shortDeployId, shortSha, type EvidenceItem } from "@/models/TicketEvidence";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface TicketEvidenceSectionProps {
@@ -47,6 +47,11 @@ const TestRow = ({ test, heads }: { test: EvidenceItem; heads: string[] }) => (
       {test.by_agent && <span className="text-muted-foreground"> · Verified by AI</span>}
     </p>
     <Meta item={test} heads={heads} />
+    {test.deploy_id && (
+      <p className="font-mono text-xs break-all text-muted-foreground tabular-nums">
+        tested on {test.commit && `${shortSha(test.commit)} · `}deploy {shortDeployId(test.deploy_id)}
+      </p>
+    )}
     {test.attachments.length > 0 && (
       <div className="grid grid-cols-2 gap-2 pt-1">
         {test.attachments.slice(0, 2).map((id) => (

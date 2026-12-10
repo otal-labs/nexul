@@ -4884,6 +4884,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "head_branch": {
+            "type": "string",
+            "description": "The branch the pull request merges from; absent when it lives in a fork."
           }
         },
         "required": [
@@ -4991,6 +4995,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "head_branch": {
+            "type": "string",
+            "description": "The branch the pull request merges from; absent when it lives in a fork."
           }
         },
         "required": [
@@ -5054,6 +5062,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "head_branch": {
+            "type": "string",
+            "description": "The branch the pull request merges from; absent when it lives in a fork."
           }
         },
         "required": [
@@ -11982,6 +11994,14 @@
           "type": "string"
         },
         "description": "The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."
+      },
+      "deploy_id": {
+        "type": "string",
+        "description": "The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."
+      },
+      "commit": {
+        "type": "string",
+        "description": "That deploy's commit, as its runner reported it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -12176,6 +12196,14 @@
           "type": "string"
         },
         "description": "The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."
+      },
+      "deploy_id": {
+        "type": "string",
+        "description": "The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."
+      },
+      "commit": {
+        "type": "string",
+        "description": "That deploy's commit, as its runner reported it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

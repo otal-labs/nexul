@@ -103,10 +103,11 @@ describe("TicketTestSection", () => {
     expect(screen.queryByText("SSO")).not.toBeInTheDocument();
   });
 
-  it("names the branch of a preview", async () => {
-    mockApi({ url: "https://login.example.com", kind: "preview", branch: "feature/login" });
+  it("names the branch of a preview and the commit its deploy runs", async () => {
+    mockApi({ url: "https://login.example.com", kind: "preview", branch: "feature/login", deploy_id: "d-2", commit: "ccc3333cccc" });
     renderSection();
     expect(await screen.findByText("feature/login")).toBeInTheDocument();
+    expect(screen.getByText("runs ccc3333")).toBeInTheDocument();
     expect(screen.queryByText("Shared, may include other changes.")).not.toBeInTheDocument();
   });
 
