@@ -44,3 +44,32 @@ WHERE t.project_id = sqlc.arg(project_id) AND lower(l.pr_owner || '/' || l.pr_re
 -- name: TicketsWithBranchOnRepository :many
 SELECT DISTINCT t.id FROM tickets t JOIN ticket_branch_links b ON b.ticket_id = t.id
 WHERE t.project_id = sqlc.arg(project_id) AND lower(b.branch_owner || '/' || b.branch_repo) = sqlc.arg(repository) AND b.branch_name = sqlc.arg(branch);
+
+-- name: CITestRunsOfSuite :many
+SELECT * FROM ci_test_runs WHERE project_id = ? AND repository = ? AND branch = ? AND suite = ?;
+
+-- name: CITestNamesOnBranch :many
+-- The tests a report watches for passes, by the primary key's prefix.
+SELECT name FROM ci_test_runs WHERE project_id = ? AND repository = ? AND branch = ?;
+
+-- name: UpsertCITestRuns :exec
+-- One statement for a report's every changed test: runs is a JSON array of rows.
+INSERT INTO ci_test_runs (project_id, repository, branch, suite, name, results, last_commit, flaky_at, updated_at)
+SELECT sqlc.arg(project_id), sqlc.arg(repository), sqlc.arg(branch), sqlc.arg(suite), json_extract(value, '$.name'), json_extract(value, '$.results'),
+    sqlc.arg(last_commit), json_extract(value, '$.flaky_at'), sqlc.arg(updated_at)
+FROM json_each(sqlc.arg(runs)) WHERE true
+ON CONFLICT(project_id, repository, branch, suite, name) DO UPDATE SET
+    results = excluded.results, last_commit = excluded.last_commit, flaky_at = excluded.flaky_at, updated_at = excluded.updated_at;
+
+-- name: PruneCITestRuns :exec
+DELETE FROM ci_test_runs WHERE ci_test_runs.project_id = sqlc.arg(project_id) AND (ci_test_runs.repository, ci_test_runs.branch, ci_test_runs.suite, ci_test_runs.name) NOT IN (
+    SELECT k.repository, k.branch, k.suite, k.name FROM ci_test_runs k WHERE k.project_id = sqlc.arg(project_id)
+    ORDER BY k.updated_at DESC, k.repository, k.branch, k.suite, k.name LIMIT sqlc.arg(keep)
+);
+
+-- name: CITestRunsOf :many
+-- The tests a ticket's reports name: keys is a JSON array of [repository, branch, suite, name], each looked up by the
+-- primary key, json_each held outer by the CROSS JOIN (TestCITestRunsOf_LooksUpEachKey).
+SELECT r.* FROM json_each(sqlc.arg(keys)) k CROSS JOIN ci_test_runs r
+WHERE r.project_id = sqlc.arg(project_id) AND r.repository = json_extract(k.value, '$[0]') AND r.branch = json_extract(k.value, '$[1]')
+    AND r.suite = json_extract(k.value, '$[2]') AND r.name = json_extract(k.value, '$[3]');

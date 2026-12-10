@@ -49,7 +49,9 @@ func ticketDeleteTool(s *Service) mcptool.Tool {
 type ticketTestReportIn struct {
 	ID          string   `json:"id" jsonschema:"The ticket's id or key, such as REF-102."`
 	Workspace   string   `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when the key is in several of yours."`
-	Outcome     string   `json:"outcome" jsonschema:"pass or fail."`
+	Outcome     string   `json:"outcome" jsonschema:"pass, fail or label."`
+	Label       string   `json:"classification,omitempty" jsonschema:"product_bug, flaky, environment, test_data or infra; only product_bug moves the ticket."`
+	ResultID    string   `json:"result_id,omitempty" jsonschema:"For label: a failed result's id from evidence tests."`
 	Actual      string   `json:"actual,omitempty" jsonschema:"What happened instead, in markdown. Required when outcome is fail."`
 	Steps       string   `json:"steps,omitempty" jsonschema:"Steps to reproduce, in markdown."`
 	Expected    string   `json:"expected,omitempty" jsonschema:"What should have happened, in markdown."`
@@ -68,7 +70,7 @@ type testReportResult struct {
 func ticketTestReportTool(s *Service) mcptool.Tool {
 	return mcptool.New("ticket_test_report", "Report test result",
 		"Records the result of testing a ticket against its acceptance criteria, signed as Nexul for you and marked "+
-			"Verified by AI; it needs a screenshot. On pass the ticket moves to the first done-stage column, you become "+
+			"Verified by AI; it needs a screenshot unless classified. On pass the ticket moves to the first done-stage column, you become "+
 			"its tester when none is set, and the result is posted to its thread. On fail it is posted and the ticket "+
 			"moves back to the first progress-stage column; a done ticket is refused, so file a bug found in it with "+
 			"ticket_create. Returns the new status_id.",
@@ -87,14 +89,17 @@ func ticketTestReportTool(s *Service) mcptool.Tool {
 }
 
 func reportTest(ctx context.Context, s *Service, id string, in ticketTestReportIn) (*Ticket, error) {
-	report := TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots, Traces: in.Traces, Checked: in.Checked}
+	report := TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots, Traces: in.Traces, Checked: in.Checked, Classification: in.Label}
+	if in.Outcome == "label" {
+		return s.ClassifyTest(ctx, id, in.ResultID, in.Label, true)
+	}
 	if in.Outcome == "pass" {
 		return s.TestPass(ctx, id, report, true)
 	}
 	if in.Outcome == "fail" {
 		return s.TestFail(ctx, id, report, true)
 	}
-	return nil, fmt.Errorf("%w: outcome must be pass or fail, got %q", apperrs.ErrInvalid, in.Outcome)
+	return nil, fmt.Errorf("%w: outcome must be pass, fail or label, got %q", apperrs.ErrInvalid, in.Outcome)
 }
 
 type ticketReviewReportIn struct {

@@ -32,6 +32,16 @@ describe("TicketCIReportRow", () => {
     expect(screen.getByText("6 more failed")).toBeInTheDocument();
   });
 
+  // A flaky mark tells a reader the red may not be the change's; one run says nothing yet.
+  it("marks a flaky failed test with its rate and leaves a first failure unmarked", () => {
+    const flaky = { name: "pays by card", flakiness: { runs: 4, flips: 3, flake_rate: 100, flaky: true } };
+    const first = { name: "refunds", flakiness: { runs: 1, flips: 0, flake_rate: 0, flaky: false } };
+    render(<ul><TicketCIReportRow report={{ ...report, failed: 2, failed_tests: [flaky, first] }} /></ul>);
+
+    expect(screen.getByText("Flaky · 100% flips over 4 runs")).toBeInTheDocument();
+    expect(screen.queryByText(/over 1 runs/)).toBeNull();
+  });
+
   // The link's text is fixed, so its host is what tells a reader where it goes.
   it("names the run link's host beside it", () => {
     render(<ul><TicketCIReportRow report={{ ...report, failed_tests: [], run_url: "https://github.com.evil.example/acme/app/actions/runs/1" }} /></ul>);

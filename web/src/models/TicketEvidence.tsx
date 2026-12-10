@@ -28,7 +28,19 @@ export interface EvidenceItem {
   deploy_id?: string;
   commit?: string;
   note?: string;
+  classification?: FailureLabel;
 }
+
+// Why a failed test failed (ADR 0284); only a product bug sends the ticket back to its developer.
+export const failureLabels = {
+  product_bug: "Product bug",
+  flaky: "Flaky",
+  environment: "Environment",
+  test_data: "Test data",
+  infra: "Infra",
+} as const;
+
+export type FailureLabel = keyof typeof failureLabels;
 
 // How many of the body's definition-of-done lines are ticked (ADR 0258); absent when the body has none.
 export interface EvidenceChecklist {

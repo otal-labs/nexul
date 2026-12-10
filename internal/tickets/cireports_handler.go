@@ -14,6 +14,7 @@ func (h *Handler) CIRoutes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/projects/{id}/ci-reports", h.ciReports)
 	mux.HandleFunc("PUT /api/projects/{id}/ci-reports", h.setCIReports)
+	mux.HandleFunc("GET /api/projects/{id}/ci-tests", h.ciTestHistory)
 	return mux
 }
 
@@ -80,4 +81,13 @@ func (h *Handler) reportCI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, out)
+}
+
+func (h *Handler) ciTestHistory(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.CITestHistory(r.Context(), r.PathValue("id"), r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }

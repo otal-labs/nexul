@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
-import { api } from "@/api/client";
+import { requires } from "@nexul/client-core/requires";
+
+import { api, errorMessage } from "@/api/client";
 import type { LiveFollower } from "@/lib/live";
-import type { TicketEvidence } from "@/models/TicketEvidence";
+import type { FailureLabel, TicketEvidence } from "@/models/TicketEvidence";
 
 export const getTicketEvidenceKey = "getTicketEvidence";
 const getProvenTicketsKey = "getProvenTickets";
@@ -35,4 +38,15 @@ export const ticketEvidenceFollower: LiveFollower = {
       client.invalidateQueries({ queryKey: [getTicketEvidenceKey, ticketId], exact: true }),
       cause !== "report" && client.invalidateQueries({ queryKey: [getProvenTicketsKey, projectId], exact: true }),
     ]),
+};
+
+// The label lands through ticket.evidence_changed, and a product bug's move through the ticket's own frame.
+export const useClassifyTest = (ticketId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", async ({ resultId, label }: { resultId: string; label: FailureLabel }) =>
+      (await api.put(`/api/tickets/${ticketId}/tests/${resultId}/classification`, { classification: label })).data),
+    onSuccess: () => client.invalidateQueries({ queryKey: [getTicketEvidenceKey, ticketId], exact: true }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
 };

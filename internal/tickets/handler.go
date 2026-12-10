@@ -181,6 +181,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/tickets/{id}/test-target", h.testTarget)
 	mux.HandleFunc("POST /api/tickets/{id}/test/pass", h.testPass)
 	mux.HandleFunc("POST /api/tickets/{id}/test/fail", h.testFail)
+	mux.HandleFunc("PUT /api/tickets/{id}/tests/{resultID}/classification", h.classifyTest)
 	mux.HandleFunc("POST /api/tickets/{id}/reviews", h.reviewPR)
 	mux.HandleFunc("GET /api/tickets/{id}/history", h.history)
 	mux.HandleFunc("GET /api/tickets/{id}/evidence", h.evidence)

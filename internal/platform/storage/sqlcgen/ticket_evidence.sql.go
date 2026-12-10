@@ -11,26 +11,54 @@ import (
 	"strings"
 )
 
+const classifyTicketTest = `-- name: ClassifyTicketTest :exec
+UPDATE ticket_evidence SET classification = ?1, classified_by = ?2,
+    classified_by_person = ?3
+WHERE id = ?4 AND ticket_id = ?5
+`
+
+type ClassifyTicketTestParams struct {
+	Classification     string
+	ClassifiedBy       string
+	ClassifiedByPerson int64
+	ID                 string
+	TicketID           string
+}
+
+func (q *Queries) ClassifyTicketTest(ctx context.Context, arg ClassifyTicketTestParams) error {
+	_, err := q.db.ExecContext(ctx, classifyTicketTest,
+		arg.Classification,
+		arg.ClassifiedBy,
+		arg.ClassifiedByPerson,
+		arg.ID,
+		arg.TicketID,
+	)
+	return err
+}
+
 const insertTicketEvidence = `-- name: InsertTicketEvidence :execrows
-INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at, deploy_id, deploy_commit, note)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
+INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at, deploy_id, deploy_commit, note, classification, classified_by, classified_by_person)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
 `
 
 type InsertTicketEvidenceParams struct {
-	ID           string
-	TicketID     string
-	Kind         string
-	Passed       int64
-	ByAgent      int64
-	Author       string
-	Summary      string
-	Heads        string
-	MessageID    string
-	Attachments  string
-	CreatedAt    int64
-	DeployID     string
-	DeployCommit string
-	Note         string
+	ID                 string
+	TicketID           string
+	Kind               string
+	Passed             int64
+	ByAgent            int64
+	Author             string
+	Summary            string
+	Heads              string
+	MessageID          string
+	Attachments        string
+	CreatedAt          int64
+	DeployID           string
+	DeployCommit       string
+	Note               string
+	Classification     string
+	ClassifiedBy       string
+	ClassifiedByPerson int64
 }
 
 func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvidenceParams) (int64, error) {
@@ -49,6 +77,9 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 		arg.DeployID,
 		arg.DeployCommit,
 		arg.Note,
+		arg.Classification,
+		arg.ClassifiedBy,
+		arg.ClassifiedByPerson,
 	)
 	if err != nil {
 		return 0, err
@@ -57,7 +88,7 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 }
 
 const latestTicketEvidence = `-- name: LatestTicketEvidence :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person
 FROM ticket_evidence e
 WHERE e.ticket_id IN (/*SLICE:ids*/?) AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -100,6 +131,9 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 			&i.DeployID,
 			&i.DeployCommit,
 			&i.Note,
+			&i.Classification,
+			&i.ClassifiedBy,
+			&i.ClassifiedByPerson,
 		); err != nil {
 			return nil, err
 		}
@@ -115,7 +149,7 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 }
 
 const latestTicketEvidenceInProject = `-- name: LatestTicketEvidenceInProject :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person, CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
 WHERE t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -154,6 +188,9 @@ func (q *Queries) LatestTicketEvidenceInProject(ctx context.Context, projectID s
 			&i.TicketEvidence.DeployID,
 			&i.TicketEvidence.DeployCommit,
 			&i.TicketEvidence.Note,
+			&i.TicketEvidence.Classification,
+			&i.TicketEvidence.ClassifiedBy,
+			&i.TicketEvidence.ClassifiedByPerson,
 			&i.DoneBody,
 		); err != nil {
 			return nil, err
@@ -186,7 +223,7 @@ func (q *Queries) TicketOfThread(ctx context.Context, id string) (TicketOfThread
 }
 
 const ticketTestAfter = `-- name: TicketTestAfter :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person
 FROM ticket_evidence e
 WHERE e.ticket_id = ?1 AND e.kind = 'test'
   AND (e.created_at > ?2 OR (e.created_at = ?2 AND e.id > ?3))
@@ -224,6 +261,9 @@ func (q *Queries) TicketTestAfter(ctx context.Context, arg TicketTestAfterParams
 			&i.DeployID,
 			&i.DeployCommit,
 			&i.Note,
+			&i.Classification,
+			&i.ClassifiedBy,
+			&i.ClassifiedByPerson,
 		); err != nil {
 			return nil, err
 		}
@@ -239,7 +279,7 @@ func (q *Queries) TicketTestAfter(ctx context.Context, arg TicketTestAfterParams
 }
 
 const ticketTestBefore = `-- name: TicketTestBefore :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person
 FROM ticket_evidence e
 WHERE e.ticket_id = ?1 AND e.kind = 'test'
   AND (e.created_at < ?2 OR (e.created_at = ?2 AND e.id < ?3))
@@ -277,6 +317,9 @@ func (q *Queries) TicketTestBefore(ctx context.Context, arg TicketTestBeforePara
 			&i.DeployID,
 			&i.DeployCommit,
 			&i.Note,
+			&i.Classification,
+			&i.ClassifiedBy,
+			&i.ClassifiedByPerson,
 		); err != nil {
 			return nil, err
 		}
@@ -292,7 +335,7 @@ func (q *Queries) TicketTestBefore(ctx context.Context, arg TicketTestBeforePara
 }
 
 const ticketTestHistory = `-- name: TicketTestHistory :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note, e.classification, e.classified_by, e.classified_by_person
 FROM ticket_evidence e
 WHERE e.ticket_id = ? AND e.kind = 'test'
 ORDER BY e.created_at DESC, e.id DESC LIMIT 100
@@ -323,6 +366,9 @@ func (q *Queries) TicketTestHistory(ctx context.Context, ticketID string) ([]Tic
 			&i.DeployID,
 			&i.DeployCommit,
 			&i.Note,
+			&i.Classification,
+			&i.ClassifiedBy,
+			&i.ClassifiedByPerson,
 		); err != nil {
 			return nil, err
 		}
@@ -335,4 +381,21 @@ func (q *Queries) TicketTestHistory(ctx context.Context, ticketID string) ([]Tic
 		return nil, err
 	}
 	return items, nil
+}
+
+const ticketTestLabel = `-- name: TicketTestLabel :one
+SELECT classified_by_person FROM ticket_evidence WHERE id = ? AND ticket_id = ? AND kind = 'test' AND passed = 0
+`
+
+type TicketTestLabelParams struct {
+	ID       string
+	TicketID string
+}
+
+// A failed test result's label provenance; only a failed result takes a label.
+func (q *Queries) TicketTestLabel(ctx context.Context, arg TicketTestLabelParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, ticketTestLabel, arg.ID, arg.TicketID)
+	var classified_by_person int64
+	err := row.Scan(&classified_by_person)
+	return classified_by_person, err
 }

@@ -64,4 +64,23 @@ Under **Evidence**, a ticket shows each suite's newest report on one of its open
 
 A report only shows. It never makes a ticket **proven**, never moves it and notifies nobody: the pull request's checks are still what proves CI passed. Test names and messages come from code anyone opening a pull request can write, so they show as plain text, never formatted, with direction overrides and zero-width characters taken out. Agents read the reports as `reports` in `evidence` on `ticket_get`, each with its first five failed tests and `more_failed` counting the rest.
 
+## Flaky tests
+
+Nexul tracks every test that has failed in a project's reports, on each branch apart. Each later report of its suite on that branch adds a result: failed when the report lists it as failed, passed when it lists it as passed. A test the report doesn't list, skipped, or left out past its 50 kept failures gets no result. A rerun on the same commit counts too. Because branches are kept apart, a test that fails on every run of a feature branch is a real failure there, whatever main reports in between.
+
+A failed test on the ticket then shows how often it flipped between pass and fail over its last 30 results, such as **33% flips over 7 runs**. It's marked **Flaky** when it passed and failed on the same commit, or flipped three times or more. The mark only shows: nothing is skipped, the ticket doesn't move, and Nexul publishes `ticket.test_flaky_marked` once when a test becomes flaky, for an automation to act on. History starts from the first report after your instance updates.
+
+Agents read it as `flakiness` on each failed test in `ticket_get`'s `evidence`. `GET /api/projects/{id}/ci-tests?repository=acme/app&branch=main&suite=unit&name=…` returns one test's results in order, for anyone who can read the project's tickets. A project keeps the 2,000 tests it ran most recently.
+
+## Label why a test failed
+
+A failed test result on a ticket can say why it failed: **Product bug**, **Flaky**, **Environment** (a service or machine the tests need was down), **Test data** (a fixture or expectation is wrong) or **Infra** (CI itself broke). Only a product bug, or no label, sends the ticket back to its developer; any other label records the fail and leaves the ticket where it is.
+
+- Under **Evidence**, each failed result has a label picker. Changing it overrides whatever was there; labelling the newest fail **Product bug** moves the ticket back to In progress.
+- A label you set in the web app is yours: an agent, a token or an automation can label a result nobody labelled and change a label no person set, but not yours. Only a person signed in to the web app can change it.
+- The **Classify the failure** play, on a ticket in a Testing column, reads the ticket's CI reports, the flakiness of each failed test and its test history, and records a fail with one label and its reason. It runs only when you press it. It follows a label a person set on an earlier fail of the same test, so correcting a label teaches the next run. No agent has run it yet: no paired computer was available when it was built, so treat its first labels with care. See [Plays](/docs/guide/plays/).
+- Agents label with `classification` on `ticket_test_report`, or relabel a result with outcome `label` and its `result_id`. A labelled fail needs no screenshot.
+
+Duplicate matching by error text and quarantining a flaky test come later.
+
 The board doesn't show reports yet, and the phone app doesn't either.

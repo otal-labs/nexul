@@ -143,6 +143,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	ciRoutes := requireUserID(ticketsHandler.CIRoutes())
 	apiMux.Handle("GET /api/projects/{id}/ci-reports", ciRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/ci-reports", ciRoutes)
+	apiMux.Handle("GET /api/projects/{id}/ci-tests", ciRoutes)
 	boardRoutes := ticketsHandler.Routes()
 	apiMux.Handle("GET /api/projects/{id}/feedback-board", boardRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/feedback-board", boardRoutes)

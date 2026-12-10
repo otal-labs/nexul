@@ -65,6 +65,12 @@ type EvidenceItem struct {
 	DeployID    string    `json:"deploy_id,omitempty"`
 	Commit      string    `json:"commit,omitempty"`
 	Note        string    `json:"note,omitempty"`
+	// Classification is a failed result's label (ADR 0284); empty when nobody set one.
+	Classification string `json:"classification,omitempty" enum:",product_bug,flaky,environment,test_data,infra"`
+	// ClassifiedBy is the login of the person who set the label from their own device, which only a person may change;
+	// empty for a label a token, app or agent set (ClassifiedByPerson false).
+	ClassifiedBy       string `json:"classified_by,omitempty"`
+	ClassifiedByPerson bool   `json:"-"`
 	// DoneBody is the ticket's body where it may hold a Definition of done, set by a board's candidate read only.
 	DoneBody string `json:"-"`
 }
@@ -80,6 +86,9 @@ type EvidenceStore interface {
 	RecordEvidence(ctx context.Context, item EvidenceItem, announce Announce, evts ...eventbus.OutboxEvent) error
 	// LatestEvidence returns each ticket's newest test and newest note whose message is not deleted.
 	LatestEvidence(ctx context.Context, ticketIDs []string) (map[string][]EvidenceItem, error)
+	// ClassifyTest sets a ticket's failed test result's label with evts and move, when set, in one transaction: ErrNotFound
+	// when it has no such failed result, ErrForbidden when a person set the label and l is not a person's.
+	ClassifyTest(ctx context.Context, ticketID, resultID string, l TestLabel, move *StatusMove, evts ...eventbus.OutboxEvent) error
 	// TestHistory returns a ticket's newest test results, newest first, up to 100.
 	TestHistory(ctx context.Context, ticketID string) ([]EvidenceItem, error)
 	// LatestEvidenceInProject is LatestEvidence for every ticket of a project.
@@ -301,6 +310,10 @@ func (s *Service) HandleTestResult(ctx context.Context, ev eventbus.Event) error
 		ID: ev.ID, TicketID: e.Ticket.ID, Kind: EvidenceTest, Passed: ev.Topic == TopicTestPassed,
 		ByAgent: strings.HasSuffix(e.Actor.Kind, ":mcp"), Author: e.Tester, Summary: heading,
 		Attachments: e.Screenshots, CreatedAt: ev.Timestamp.UTC(), Heads: e.Heads, DeployID: e.DeployID, Commit: e.Commit, Note: e.Note,
+		Classification: e.Classification,
+	}
+	if e.Classification != "" {
+		item.ClassifiedBy, item.ClassifiedByPerson = e.Tester, e.ClassifiedByPerson
 	}
 	if ev.Timestamp.IsZero() {
 		item.CreatedAt = s.now().UTC()

@@ -1037,6 +1037,16 @@ banner that only warns. A fail right after a pass publishes
 `ticket.test_regressed` once, for an automation to act on. Moving a ticket back
 to Testing on a stale pass comes later. ADR 0251.
 
+### Failure labels and flaky tests
+
+A failed test result can be labelled product bug, flaky, environment, test data
+or infra, by the tester, by a person afterwards, or by the pressed-only
+Classify the failure play; only a product bug sends the ticket back. Each
+failed test in a CI report shows how often it flipped between pass and fail,
+and a test that passed and failed on one commit, or flipped three times, is
+marked flaky. Duplicate matching by error text, quarantine and per-project
+thresholds come later. ADR 0284.
+
 ### CI test reports on the ticket
 
 A project's CI can send a CTRF test report per suite and commit with a token

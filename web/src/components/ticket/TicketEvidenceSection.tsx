@@ -8,6 +8,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { InlineNotice } from "@/components/InlineNotice";
 import { microheaderClass } from "@/components/Microheader";
 import { EvidenceRow as Row } from "@/components/ticket/EvidenceRow";
+import { FailureLabelSelect } from "@/components/ticket/FailureLabelSelect";
 import { TicketCIReportRow } from "@/components/ticket/TicketCIReportRow";
 import { NoFillBadge } from "@/components/ui/badge";
 import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
@@ -36,12 +37,15 @@ const Meta = ({ item, heads }: { item: EvidenceItem; heads: string[] }) => (
 );
 
 // A history row leaves its screenshots to the thread, so a long history stays a list of lines.
-const TestRow = ({ test, heads, history }: { test: EvidenceItem; heads: string[]; history?: boolean }) => (
+const TestRow = ({ ticketId, test, heads, history }: { ticketId: string; test: EvidenceItem; heads: string[]; history?: boolean }) => (
   <Row icon={test.passed ? CircleCheck : CircleX} iconClass={test.passed ? "text-success" : "text-destructive"} stale={test.stale}>
-    <p className="text-sm">
-      {test.passed ? "Test passed" : "Test failed"}
-      {test.by_agent && <span className="text-muted-foreground"> · Verified by AI</span>}
-    </p>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <p className="text-sm">
+        {test.passed ? "Test passed" : "Test failed"}
+        {test.by_agent && <span className="text-muted-foreground"> · Verified by AI</span>}
+      </p>
+      {!test.passed && <FailureLabelSelect ticketId={ticketId} test={test} />}
+    </div>
     <Meta item={test} heads={heads} />
     {test.deploy_id && (
       <p className="font-mono text-xs break-all text-muted-foreground tabular-nums">
@@ -103,7 +107,7 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
         {data.reports.map((report) => (
           <TicketCIReportRow key={report.id} report={report} />
         ))}
-        {data.test && <TestRow test={data.test} heads={data.heads} />}
+        {data.test && <TestRow ticketId={ticketId} test={data.test} heads={data.heads} />}
         {data.note && (
           <Row icon={FileText} iconClass="text-muted-foreground" stale={data.note.stale}>
             <p dir="auto" className="line-clamp-2 text-sm">
@@ -130,7 +134,7 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
           </h3>
           <EnterList aria-labelledby="ticket-test-history" className="divide-y divide-border rounded-md border border-border bg-card">
             {data.tests.map((test) => (
-              <TestRow key={test.id} test={test} heads={data.heads} history />
+              <TestRow key={test.id} ticketId={ticketId} test={test} heads={data.heads} history />
             ))}
           </EnterList>
         </>

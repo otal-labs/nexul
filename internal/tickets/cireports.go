@@ -75,15 +75,19 @@ type CIReport struct {
 	RunURL      string         `json:"run_url,omitempty"`
 	FailedTests []CIFailedTest `json:"failed_tests"`
 	// MoreFailed counts the failed tests an agent's short form leaves out; the full form lists every one kept.
-	MoreFailed int       `json:"more_failed,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	Stale      bool      `json:"stale"`
+	MoreFailed int `json:"more_failed,omitempty"`
+	// Ran names the tracked tests the report says passed: a test it does not list ran nowhere as far as Nexul knows.
+	Ran       map[string]bool `json:"-"`
+	CreatedAt time.Time       `json:"created_at"`
+	Stale     bool            `json:"stale"`
 }
 
 // CIFailedTest is a failed test's name and message, plain text cut to length.
 type CIFailedTest struct {
 	Name    string `json:"name"`
 	Message string `json:"message,omitempty"`
+	// Flakiness is read from the test's kept runs when a ticket shows it (ADR 0284), never stored with the report.
+	Flakiness *Flakiness `json:"flakiness,omitempty"`
 }
 
 // CIReportsSetting says whether a project takes CI reports; Token is set only in the answer that turned them on.
@@ -100,6 +104,8 @@ type CIReportTarget struct {
 	Branch     string
 	Suite      string
 	RunURL     string
+	// watch names the tracked tests whose pass the parse notes, at most the project's kept tests (ADR 0284).
+	watch map[string]bool
 }
 
 // CIReported is what a stored report answers: its id and how many of the project's tickets show it.
@@ -116,8 +122,13 @@ type CIReportStore interface {
 	SetCIReportToken(ctx context.Context, projectID, hash, by string, at time.Time) error
 	// ProjectOfCIReportToken is the project whose token hashes to hash, or ErrNotFound.
 	ProjectOfCIReportToken(ctx context.Context, hash string) (string, error)
-	// SaveCIReport replaces the report on the same commit and suite, keeps the project's newest keep, and writes evts.
-	SaveCIReport(ctx context.Context, r CIReport, keep int, evts ...eventbus.OutboxEvent) error
+	// SaveCIReport replaces the report on the same commit and suite, keeps the project's newest keep, writes the suite's
+	// test runs runs makes of its kept ones, keeping the project's newest ciTestsKept, and writes evts and runs' events.
+	SaveCIReport(ctx context.Context, r CIReport, keep int, runs RunsStep, evts ...eventbus.OutboxEvent) error
+	// CITestRunsOf reads a project's kept test runs by repository, branch, suite and name.
+	CITestRunsOf(ctx context.Context, projectID string, keys [][4]string) ([]CITestRun, error)
+	// CITestNames names the tests tracked on a repository's branch, which a report there watches for passes.
+	CITestNames(ctx context.Context, projectID, repository, branch string) (map[string]bool, error)
 	// CIReportsOn reads a project's reports on any of commits or branches of repositories, newest first.
 	CIReportsOn(ctx context.Context, projectID string, repositories, commits, branches []string) ([]CIReport, error)
 	// TicketsOnRepository names a project's tickets with a live pull request on repository whose head is commit, and
@@ -205,6 +216,13 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	if !s.ciAllow(projectID) {
 		return nil, fmt.Errorf("%w: at most %d reports a second per project", apperrs.ErrRateLimited, ciReportsPerSec)
 	}
+	at, err := reportAt(target)
+	if err != nil {
+		return nil, err
+	}
+	if target.watch, err = s.ci.CITestNames(ctx, projectID, at.Repository, at.Branch); err != nil {
+		return nil, fmt.Errorf("tracked tests on %s: %w", at.Repository, err)
+	}
 	r, err := s.parseGated(ctx, body, target)
 	if err != nil {
 		return nil, err
@@ -219,7 +237,7 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	for _, id := range matched {
 		evts = append(evts, evidenceChanged(id, projectID, ciCauseReport, r.Commit))
 	}
-	if err := s.ci.SaveCIReport(ctx, r, ciKeptPerProject, evts...); err != nil {
+	if err := s.ci.SaveCIReport(ctx, r, ciKeptPerProject, stepRuns(r, r.CreatedAt), evts...); err != nil {
 		return nil, fmt.Errorf("save ci report: %w", err)
 	}
 	return &CIReported{ID: r.ID, Tickets: len(matched)}, nil
@@ -276,7 +294,8 @@ func (s *Service) ciReportsOf(ctx context.Context, t *Ticket, e *Evidence) ([]CI
 	if err != nil {
 		return nil, err
 	}
-	return pickReports(rows, e.Checks, branches, e.Heads), nil
+	picked := pickReports(rows, e.Checks, branches, e.Heads)
+	return picked, s.withFlakiness(ctx, t.ProjectID, picked)
 }
 
 // pickReports keeps each repository's suite's newest report on a pull request's head, else its newest on a linked
@@ -346,6 +365,8 @@ type ctrfWalk struct {
 	tool    string
 	summary *ctrfSummary
 	failed  []CIFailedTest
+	// watch and ran hold only tracked names, so a report of millions of passes keeps none of them.
+	watch, ran map[string]bool
 }
 
 // parseCTRF reads one CTRF JSON document of at most CIReportMaxBytes as a stream, refusing anything else whole. Where
@@ -356,7 +377,7 @@ func parseCTRF(body io.Reader, target CIReportTarget) (CIReport, error) {
 		return CIReport{}, err
 	}
 	dec := json.NewDecoder(io.LimitReader(body, CIReportMaxBytes+1))
-	w := ctrfWalk{failed: []CIFailedTest{}}
+	w := ctrfWalk{failed: []CIFailedTest{}, watch: target.watch, ran: map[string]bool{}}
 	if err := walkObject(dec, func(key string) error {
 		if key != "results" {
 			return skipValue(dec)
@@ -385,7 +406,7 @@ func parseCTRF(body io.Reader, target CIReportTarget) (CIReport, error) {
 	if sum.Stop >= sum.Start && sum.Start > 0 {
 		r.DurationMS = sum.Stop - sum.Start
 	}
-	r.FailedTests = w.failed
+	r.FailedTests, r.Ran = w.failed, w.ran
 	return r, nil
 }
 
@@ -418,6 +439,9 @@ func (w *ctrfWalk) tests(dec *json.Decoder) error {
 		t = ctrfTest{}
 		if err := readTest(dec, &t); err != nil {
 			return err
+		}
+		if t.Status == "passed" && w.watch[t.Name] {
+			w.ran[t.Name] = true
 		}
 		if t.Status == "failed" && len(w.failed) < ciFailedKept {
 			w.failed = append(w.failed, CIFailedTest{Name: fence.Plain(t.Name, ciNameRunes), Message: fence.Plain(t.Message, ciMessageRunes)})
