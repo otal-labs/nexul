@@ -40,6 +40,7 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"changing a play's instructions changes what auto runs do", "ticket_delete", "play_update", `{"id":"p","instructions":"x"}`, true},
 		{"renaming a play does not", "ticket_delete", "play_update", `{"id":"p","label":"x"}`, false},
 		{"widening a play's toolset widens what its runs may do", "ticket_delete", "play_update", `{"id":"p","toolset":"full"}`, true},
+		{"a dry run of an auto play saves and starts nothing", "ticket_delete", "play_update", `{"id":"p","dry_run":true,"add_auto_plays":[{"moment":"ticket.created"}]}`, false},
 		{"an agent prompt template changes every agent's prompt", "ticket_delete", "template_update", `{"kind":"agent_prompt","body":"x"}`, true},
 		{"a role template grants permissions", "ticket_delete", "template_update", `{"kind":"role","body":"x"}`, true},
 		{"a ticket body template does not", "ticket_delete", "template_update", `{"kind":"ticket_body","body":"x"}`, false},

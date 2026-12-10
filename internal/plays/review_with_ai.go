@@ -2,6 +2,7 @@ package plays
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -61,6 +62,9 @@ func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (str
 		return "", nil
 	}
 	heads, err := r.links.PullRequestHeads(ctx, trail.TargetID)
+	if errors.Is(err, errHeadsNotRead) {
+		return "It would check each open linked pull request's head with its git host as it starts.", nil
+	}
 	if err != nil {
 		return "", fmt.Errorf("read the pull requests of ticket %s: %w", trail.TargetID, err)
 	}

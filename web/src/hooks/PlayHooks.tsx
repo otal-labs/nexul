@@ -8,6 +8,7 @@ import type { PlayStage } from "@nexul/client-core/plays";
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutoPlay, SaveAutoPlayRequest } from "@/models/AutoPlay";
+import type { DryRun } from "@/models/DryRun";
 import type { ListedPlay, Play, PlayRenameImpact, PlayType, SavePlayFormData, WorkspacePlay } from "@/models/Play";
 import { toSavePlayRequest } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
@@ -76,6 +77,14 @@ export const useUpdateAutoPlay = (workspaceId: string, playId: string) => {
     onSettled: () => Promise.all([client.invalidateQueries({ queryKey: key, exact: true }), refetchPlaysList(client, workspaceId)]),
   });
 };
+
+// Tests an auto play, saved or as edited, without saving or starting anything; the answer lives on the mutation.
+export const useDryRunAutoPlay = (workspaceId: string, playId: string) =>
+  useMutation({
+    mutationFn: requires("autoplays:write", async ({ id, input }: { id: string | null; input: SaveAutoPlayRequest }) =>
+      (await api.post<DryRun>("/api/plays/dry-run", { workspace_id: workspaceId, play_id: playId, auto_play_id: id ?? "", auto_play: input })).data),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
 
 export const useDeleteAutoPlay = (workspaceId: string, playId: string) => {
   const client = useQueryClient();

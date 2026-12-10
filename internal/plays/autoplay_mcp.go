@@ -154,3 +154,57 @@ func stepErr(applied []string, step string, err error) error {
 	}
 	return &mcptool.PartialError{Applied: applied, Err: fmt.Errorf("%s: %w", step, err)}
 }
+
+// dryRunsResult is play_update's answer to dry_run: one dry run per auto play tested.
+type dryRunsResult struct {
+	DryRuns []*DryRun `json:"dry_runs"`
+}
+
+// dryRunAutoPlays tests the auto plays add_auto_plays and update_auto_plays describe, or every one of the play, saving
+// nothing (ADR 0252).
+func dryRunAutoPlays(ctx context.Context, s *Service, p *Play, in playUpdateIn) (any, error) {
+	if in.changesPlay() || len(in.RemoveAutoPlays) > 0 || in.RevertToVersion != nil {
+		return nil, fmt.Errorf("%w: dry_run tests auto plays; send it with add_auto_plays or update_auto_plays alone", apperrs.ErrInvalid)
+	}
+	if s.runner == nil {
+		return nil, fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
+	}
+	current, err := s.ListAutoPlays(ctx, in.WorkspaceID, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := dryRunsResult{DryRuns: []*DryRun{}}
+	test := func(id string, edit *AutoPlayInput) error {
+		run, err := s.runner.DryRunAutoPlay(ctx, in.WorkspaceID, p.ID, id, edit)
+		if err != nil {
+			return err
+		}
+		out.DryRuns = append(out.DryRuns, run)
+		return nil
+	}
+	for _, add := range in.AddAutoPlays {
+		edit := add.input()
+		if err := test("", &edit); err != nil {
+			return nil, fmt.Errorf("add_auto_plays: %w", err)
+		}
+	}
+	for _, change := range in.UpdateAutoPlays {
+		a := findAutoPlay(current, change.ID)
+		if a == nil {
+			return nil, fmt.Errorf("%w: auto play %s is not one of this play's; play_list shows them", apperrs.ErrNotFound, change.ID)
+		}
+		_, edit := change.overlay(a)
+		if err := test(a.ID, &edit); err != nil {
+			return nil, fmt.Errorf("update_auto_plays: %w", err)
+		}
+	}
+	if in.changesAutoPlays() {
+		return out, nil
+	}
+	for _, a := range current {
+		if err := test(a.ID, nil); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

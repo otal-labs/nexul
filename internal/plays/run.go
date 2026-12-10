@@ -326,6 +326,8 @@ type Runner struct {
 	scheduleKick chan struct{}
 	// background is optional, see RunnerConfig.Background.
 	background BackgroundReader
+	// asks is optional; without it a dry run names no ask-first tools.
+	asks AskReader
 
 	starts startLocks
 	// targetStarts holds a target from the check that it has no run going to the run being written, for every way in.

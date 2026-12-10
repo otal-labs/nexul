@@ -185,6 +185,23 @@ func (q *QueueRig) SystemNotes() []string {
 	return out
 }
 
+// Sent counts the messages and notes the runner posted to threads so far.
+func (q *QueueRig) Sent() int {
+	q.threads.mu.Lock()
+	defer q.threads.mu.Unlock()
+	return len(q.threads.posts) + len(q.threads.notes)
+}
+
+// TurnStarted reports whether any turn reached the agent pipeline.
+func (q *QueueRig) TurnStarted() bool {
+	select {
+	case <-q.turns.started:
+		return true
+	default:
+		return false
+	}
+}
+
 // GrantRead adds autoplays:read to userID's grants.
 func (q *QueueRig) GrantRead(userID string) {
 	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.AutoplaysRead)
@@ -378,6 +395,11 @@ func (h *switchableHarness) ResolveQueuedTarget(ctx context.Context, userID, pro
 	text := fmt.Sprintf("%s is full (%d of %d running)", computerID, n, limit)
 	pass := PassedOver{ComputerID: computerID, Name: computerID, Why: "full", Text: text}
 	return HarnessChoice{}, &HarnessRefusal{Reason: "no_computer_ready", PassedOver: []PassedOver{pass}, Err: apperrs.ErrInvalid}
+}
+
+// PreviewQueuedTarget answers as the queued resolve does; the fake asks no computer either way.
+func (h *switchableHarness) PreviewQueuedTarget(ctx context.Context, userID, projectID string, choice HarnessChoice) (HarnessChoice, error) {
+	return h.ResolveQueuedTarget(ctx, userID, projectID, choice)
 }
 
 func (h *switchableHarness) ResolvePersonTarget(ctx context.Context, userID, projectID string, choice HarnessChoice) (HarnessChoice, error) {

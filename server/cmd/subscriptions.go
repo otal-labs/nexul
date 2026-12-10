@@ -456,6 +456,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 
 		Background: agentSvc,
 	})
+	svc.playsRunner.SetAskReader(playsRunAsks{store: store, auth: svc.authSvc})
+	svc.playsSvc.SetRunner(svc.playsRunner)
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
 		logger.Error("plays: resume runs after restart", "error", err)
 	}

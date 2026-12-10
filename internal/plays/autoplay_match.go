@@ -113,6 +113,34 @@ func (c Conditions) holds(f Facts) bool {
 	return matches(c.Match, len(c.Groups), func(i int) bool { return c.Groups[i].holds(f) })
 }
 
+// whyNot names the failing rules of the groups that keep c from holding on f, "" when it holds.
+func (c Conditions) whyNot(f Facts) string {
+	if c.holds(f) {
+		return ""
+	}
+	failed := []string{}
+	for _, g := range c.Groups {
+		if g.holds(f) {
+			continue
+		}
+		for _, r := range g.Rules {
+			if !r.holds(f) {
+				failed = append(failed, r.text())
+			}
+		}
+	}
+	return "its conditions do not hold: " + strings.Join(failed, "; ")
+}
+
+// text reads r as a person wrote it, such as "label is bug, urgent" or "developer set".
+func (r Rule) text() string {
+	op := strings.ReplaceAll(string(r.Op), "_", " ")
+	if len(r.Values) == 0 {
+		return string(r.Field) + " " + op
+	}
+	return string(r.Field) + " " + op + " " + strings.Join(r.Values, ", ")
+}
+
 func matches(m Match, n int, holds func(int) bool) bool {
 	anyOf := m == MatchAny
 	for i := range n {
@@ -232,6 +260,9 @@ func byInstance(p momentPayload) bool {
 	return r.Kind == "automation" && r.AutomationID == "" || strings.HasPrefix(r.Kind, "user") && r.Login == ""
 }
 
+// quietlyFiled is whether a ticket its reporter filed starts no ticket.created play.
+func quietlyFiled(reporterKind string) bool { return quietReporters[reporterKind] }
+
 // MomentTopics are the topics auto play moments come from; HandleAutoPlayMoment is subscribed to each.
 var MomentTopics = []string{
 	"ticket.unblocked", "ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed",
@@ -341,7 +372,7 @@ func (r *Runner) deployFailed(ctx context.Context, _ string, p momentPayload) (m
 // created reads a filed ticket's moment; a bulk filing, such as an import or a backfill, carries none and says
 // nothing (ADR 0201), and the instance's own filing one its auto plays record as didn't run (ADR 0250).
 func (r *Runner) created(ctx context.Context, ticket moment, p momentPayload) (moment, bool, error) {
-	if quietReporters[p.Ticket.Reporter.Kind] || p.Quiet {
+	if quietlyFiled(p.Ticket.Reporter.Kind) || p.Quiet {
 		return moment{}, false, nil
 	}
 	ticket.name = MomentTicketCreated
@@ -493,6 +524,28 @@ func (r *Runner) matchLate(ctx context.Context, workspaceID string, late []*Auto
 	return queued, nil
 }
 
+// whyOut says why a's play does not take the target, "" when it does; the matcher, a sweep and a dry run all ask it.
+func whyOut(play *Play, a *AutoPlay, f Facts) string {
+	if !play.Enabled {
+		return "the play is switched off"
+	}
+	if slices.Contains(play.ExcludedProjectIDs, f.ProjectID) {
+		return "the play is switched off in its project"
+	}
+	if f.Archived {
+		return "it is archived"
+	}
+	return a.Conditions.whyNot(f)
+}
+
+// sweepWhyOut is whyOut for a sweep, which also leaves out a ticket filed from a mail.
+func sweepWhyOut(play *Play, a *AutoPlay, f Facts) string {
+	if f.Reporter == mailedReporter {
+		return "a sweep takes no ticket filed from a mail"
+	}
+	return whyOut(play, a, f)
+}
+
 // playFor is a's play when a may run on f at m; false when the stage differs, the play is gone or off, or a's conditions don't hold.
 func (r *Runner) playFor(ctx context.Context, a *AutoPlay, m moment, f Facts) (*Play, bool, error) {
 	if a.Moment == MomentTicketEnteredStage && (a.MomentStage == nil || *a.MomentStage != m.stage) {
@@ -505,7 +558,7 @@ func (r *Runner) playFor(ctx context.Context, a *AutoPlay, m moment, f Facts) (*
 	if err != nil {
 		return nil, false, fmt.Errorf("get play %s: %w", a.PlayID, err)
 	}
-	if !play.Enabled || slices.Contains(play.ExcludedProjectIDs, f.ProjectID) || f.Archived || !a.Conditions.holds(f) {
+	if whyOut(play, a, f) != "" {
 		return nil, false, nil
 	}
 	return play, true, nil

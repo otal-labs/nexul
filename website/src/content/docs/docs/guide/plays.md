@@ -159,6 +159,21 @@ A tripped breaker shows under **Plays** on the ticket's rail (or the doc's), as 
 
 Agents read the limits with `workspace_list` and an id, set them with `workspace_update` `auto_run_caps` (`monthly_runs`, `breaker_runs`, 0 for off), see a ticket's tripped breakers with `trail_list` `queue: true`, and reset one with `trail_update` `reset_breaker: true`. The events `auto_play.cap_crossed`, `auto_play.breaker_tripped`, `auto_play.breaker_reset` and `auto_play.caps_updated` let an [automation](/docs/guide/automations/) act on them.
 
+### Test an auto play
+
+**Test**, at the foot of a ticket play's auto play editor, shows what the auto play would do if it were switched on now, as it stands in the editor, saved or not, on or off. Nothing is saved, queued, posted or started, no agent is asked anything, and the test counts toward neither limit above.
+
+The answer opens above the editor's foot: "Would take 3 of 42 tickets now", then each ticket it would take, in the order they would queue, with what the queue would do:
+
+- **Would start** as whom and on which computer. When that person is you, it also shows which tools the run would wait on your approval for ([Ask before a risky call](#ask-before-a-risky-call)), and **Prompt** opens the play's part of what the run would be handed: its instructions, links and memories. These are read as the run's person, so they show only to that person; anyone else sees who and where. On a review play the prompt says it would check each pull request's head as it starts, since a test asks no git host.
+- **Would wait**, such as for a busy ticket, one at a time, or no computer ready. The test counts its own earlier starts: behind **One run at a time**, or on a computer whose **Runs at once** an earlier match of the test fills, the next match says it would wait.
+- **Would skip**, such as a run within its **At most once** window, or one already waiting.
+- **Would not run**, such as nobody to run on, a person who may not run the play, the month's cap, or the loop breaker. A test that reaches the cap part way through says so from that ticket on.
+
+**Left out** lists the rest, each with what keeps it out: the play switched off or off in its project, or the conditions that don't hold, such as "label is ready". A moment such as **becomes unblocked** or **enters Review** is tested against the tickets as they stand: one blocked, or not in Review, is left out. When it runs as whoever caused the moment, the test takes you as that person. The first 20 matches are taken through the queue; the rest say only that they match. Tickets in projects you can't open are not checked, and the answer says only that some were left unchecked. Testing needs `autoplays:write`, as editing does; doc and stack plays' auto plays can't be tested yet.
+
+Agents test with `play_update` and `dry_run: true`: the auto plays in `add_auto_plays` and `update_auto_plays` as they would be, or with neither every auto play of the play, come back as `dry_runs` and nothing is saved. A token with ask-first tools runs it without asking, since it saves and starts nothing. Over HTTP it is `POST /api/plays/dry-run`.
+
 ## Run as a person
 
 Any auto play can run as one person, such as you, on your computers in your order; a stack play, which has no developer, tester or person who caused it, always does. Choose **A person** under **Run on**. A new auto play runs as whoever creates it; on one someone else picked, the composer says who, such as **Runs as Sam, on their computers.**, and **Run as me** makes it yours when you save. The seeded [Investigate a crash](#investigate-a-crash) runs as nobody until someone presses **Run as me**, and it can't be switched on before that.

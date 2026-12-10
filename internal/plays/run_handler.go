@@ -60,6 +60,7 @@ func (h *RunHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/plays/queue", h.queuePlay)
 	mux.HandleFunc("POST /api/plays/queue/{itemID}/cancel", h.cancelQueued)
 	mux.HandleFunc("POST /api/plays/breakers/{breakerID}/reset", h.resetBreaker)
+	mux.HandleFunc("POST /api/plays/dry-run", h.dryRun)
 	mux.HandleFunc("GET /api/plays/caps", h.caps)
 	mux.HandleFunc("PATCH /api/plays/caps", h.setCaps)
 	mux.HandleFunc("GET /api/plays/sweeps", h.lastSweeps)
@@ -164,6 +165,33 @@ func (h *RunHandler) setCaps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, caps)
+}
+
+// dryRunRequest names the auto play to test; auto_play, when sent, is an unsaved edit of it, or a new one without id.
+type dryRunRequest struct {
+	WorkspaceID string           `json:"workspace_id"`
+	PlayID      string           `json:"play_id"`
+	AutoPlayID  string           `json:"auto_play_id"`
+	AutoPlay    *autoPlayRequest `json:"auto_play"`
+}
+
+func (h *RunHandler) dryRun(w http.ResponseWriter, r *http.Request) {
+	var req dryRunRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	var in *AutoPlayInput
+	if req.AutoPlay != nil {
+		edit := req.AutoPlay.input()
+		in = &edit
+	}
+	out, err := h.runner.DryRunAutoPlay(r.Context(), req.WorkspaceID, req.PlayID, req.AutoPlayID, in)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 type decisionsCheckRequest struct {
