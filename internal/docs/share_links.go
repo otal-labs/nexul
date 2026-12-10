@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // A link lives ShareDays days unless its maker picks 1 to MaxShareDays, and a doc holds at most maxLiveLinks at once.
@@ -105,6 +106,7 @@ func (s *Service) CreateShareLink(ctx context.Context, docID string, days int) (
 		return nil, fmt.Errorf("make share link: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(token)
 	hash := sha256.Sum256([]byte(token))
 	l := &ShareLink{ID: ids.New(), DocID: d.ID, CreatedBy: actorID(ctx), CreatedAt: now, ExpiresAt: now.AddDate(0, 0, days)}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicShareLinkCreated, Payload: ShareLinkEvent{Link: *l, ProjectID: d.ProjectID, ActorID: l.CreatedBy}}
