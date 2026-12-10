@@ -778,6 +778,14 @@ nothing is edited. Its decision is on the run's trail. It is narrowed to
 tickets and docs, gets the failures and the ticket's text fenced, and has no
 auto play yet. ADR 0296.
 
+### Docs in git
+
+An Owner can mirror a project's docs, one way, as markdown files under a folder
+of one of its repositories, on a `nexul/docs` branch built on the default branch
+for a pull request. Each file's front matter carries the doc's id, only docs
+every reader of the project's docs may open go out, and one change is one push,
+woken by the commit and never by a timer. Two-way sync is later. ADR 0301.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

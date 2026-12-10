@@ -151,6 +151,24 @@ func (a *App) CloneToken(ctx context.Context, owner, name string) (string, error
 	return tok.GetToken(), nil
 }
 
+// PushToken mints a token that writes only owner/name's contents, what the docs mirror pushes its branch with; it is
+// never cached.
+func (a *App) PushToken(ctx context.Context, owner, name string) (string, error) {
+	inst, err := a.installationFor(ctx, owner, name)
+	if err != nil {
+		return "", err
+	}
+	tok, err := a.mint(ctx, inst.id, &githubapi.InstallationTokenOptions{
+		Repositories: []string{name},
+		Permissions:  &githubapi.InstallationPermissions{Contents: githubapi.Ptr("write")},
+	})
+	if err != nil {
+		a.forget(owner)
+		return "", err
+	}
+	return tok.GetToken(), nil
+}
+
 // AccountOf is the id of the account whose installation covers owner/name.
 func (a *App) AccountOf(ctx context.Context, owner, name string) (int64, error) {
 	inst, err := a.installationFor(ctx, owner, name)

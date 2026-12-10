@@ -1,0 +1,201 @@
+package docs
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
+
+// memMirrors is a MirrorStore over one project's docs, counting the outcomes written.
+type memMirrors struct {
+	m       *Mirror
+	docs    []*Doc
+	records int
+}
+
+func (s *memMirrors) GetMirror(context.Context, string) (*Mirror, error) {
+	if s.m == nil {
+		return nil, apperrs.ErrNotFound
+	}
+	c := *s.m
+	return &c, nil
+}
+
+func (s *memMirrors) EnabledMirrors(context.Context) ([]*Mirror, error) {
+	if s.m == nil || !s.m.Enabled {
+		return nil, nil
+	}
+	c := *s.m
+	return []*Mirror{&c}, nil
+}
+
+func (s *memMirrors) SaveMirror(_ context.Context, m *Mirror) error {
+	c := *m
+	s.m = &c
+	return nil
+}
+
+func (s *memMirrors) RequestMirrorPush(context.Context, string) error {
+	s.m.TriedHash = ""
+	return nil
+}
+
+func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror) error {
+	s.records++
+	c := *m
+	s.m = &c
+	return nil
+}
+
+func (s *memMirrors) DeleteMirror(context.Context, string) error {
+	s.m = nil
+	return nil
+}
+
+func (s *memMirrors) MirrorDocs(context.Context, string) ([]*Doc, error) { return s.docs, nil }
+
+type mirrorTargets struct{ readers []string }
+
+func (mirrorTargets) Repositories(context.Context, string) ([]string, error) {
+	return []string{"acme/app"}, nil
+}
+
+func (t mirrorTargets) DocReaders(context.Context, string) ([]string, error) { return t.readers, nil }
+
+// readerAccess lets each reader open every doc but those listed against them.
+type readerAccess struct {
+	fakeAccess
+	denied map[string][]string
+}
+
+func (a readerAccess) CanDocs(_ context.Context, userID, _ string, docIDs []string, _ permissions.Action) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range docIDs {
+		out[id] = !strings.Contains(strings.Join(a.denied[userID], ","), id)
+	}
+	return out
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	require.NoError(t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+// bareRepo is a bare repository whose default branch holds README.md and a stale docs/specs/old.md.
+func bareRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	bare, seed := filepath.Join(root, "app.git"), filepath.Join(root, "seed")
+	gitIn(t, root, "init", "-q", "--bare", bare)
+	gitIn(t, bare, "config", "core.logAllRefUpdates", "always")
+	gitIn(t, root, "init", "-q", seed)
+	require.NoError(t, os.MkdirAll(filepath.Join(seed, "docs", "specs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(seed, "README.md"), []byte("app\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(seed, "docs", "specs", "old.md"), []byte("old\n"), 0o644))
+	gitIn(t, seed, "add", "-A")
+	gitIn(t, seed, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "commit", "-q", "-m", "seed")
+	gitIn(t, seed, "push", "-q", bare, "HEAD:refs/heads/main")
+	gitIn(t, bare, "symbolic-ref", "HEAD", "refs/heads/main")
+	return bare
+}
+
+func mirrorService(store *memMirrors, access AccessChecker, pusher MirrorPusher) *Service {
+	s := NewService(newFakeRepo(), access, nil)
+	s.now = func() time.Time { return fixedNow }
+	s.SetMirror(store, mirrorTargets{readers: []string{"alice", "bob"}}, pusher)
+	return s
+}
+
+func TestMirror_OnlyAPersonsOwnSessionHoldingPublishSetsItUp(t *testing.T) {
+	store := &memMirrors{}
+	s := mirrorService(store, fakeAccess{can: true}, nil)
+	for name, ctx := range map[string]context.Context{
+		"a token":          testCtx(),
+		"an agent's grant": identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"}),
+		"viewing as alice": identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "alice"}}),
+		"over MCP":         withViaMCP(sessionCtx()),
+		"without publish":  sessionCtx(),
+	} {
+		if name == "without publish" {
+			s.access = fakeAccess{can: true, projectAllow: []permissions.Action{permissions.DocsRead}}
+		}
+		_, err := s.SaveMirror(ctx, "project-1", "acme/app", "docs", true)
+		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
+		s.access = fakeAccess{can: true}
+	}
+	for _, bad := range []string{"", "/", "..", "docs/../..", ".git", "docs/.git", "docs specs"} {
+		_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", bad, true)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
+	}
+	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/other", "docs", true)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository the project has not attached")
+	assert.Nil(t, store.m, "no refused call saved a mirror")
+}
+
+func TestMirror_PushesOnceForEachChangeAndOnlyDocsEveryReaderMayOpen(t *testing.T) {
+	bare := bareRepo(t)
+	pushes := func() int { return len(strings.Split(gitIn(t, bare, "reflog", "refs/heads/"+MirrorBranch), "\n")) }
+	store := &memMirrors{docs: []*Doc{
+		{ID: "doc-plan-0001", Title: "Launch plan", Body: "Ship it.", Version: 3},
+		{ID: "doc-hr-00002", Title: "Salaries", Body: "Private.", Version: 1},
+	}}
+	access := readerAccess{fakeAccess: fakeAccess{can: true}, denied: map[string][]string{"bob": {"doc-hr-00002"}}}
+	s := mirrorService(store, access, GitPusher{Remote: func(context.Context, string) (string, string, error) { return bare, "", nil }})
+	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs/specs", true)
+	require.NoError(t, err)
+
+	require.NoError(t, s.MirrorPass(t.Context()))
+	require.Equal(t, 1, pushes())
+	tree := gitIn(t, bare, "ls-tree", "-r", "--name-only", MirrorBranch)
+	assert.Equal(t, "README.md\ndocs/specs/launch-plan-lan-0001.md", tree, "the stale file goes, the denied doc never comes, the rest of the repo stays")
+	file := gitIn(t, bare, "show", MirrorBranch+":docs/specs/launch-plan-lan-0001.md")
+	assert.Contains(t, file, `nexul_doc_id: "doc-plan-0001"`)
+	assert.Contains(t, file, "Ship it.")
+	assert.Equal(t, "main", gitIn(t, bare, "symbolic-ref", "--short", "HEAD"), "the default branch is never written")
+
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 1, pushes(), "a pass with nothing changed pushes nothing")
+
+	store.docs[0].Body, store.docs[0].Version = "Ship it Friday.", 4
+	require.NoError(t, s.MirrorPass(t.Context()))
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 2, pushes(), "one change, one push")
+	assert.Equal(t, "", store.m.Error)
+	assert.Equal(t, 1, store.m.PushedDocs)
+}
+
+func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *testing.T) {
+	store := &memMirrors{docs: []*Doc{{ID: "doc-plan-0001", Title: "Launch plan", Body: "Ship it.", Version: 1}}}
+	missing := filepath.Join(t.TempDir(), "gone.git")
+	s := mirrorService(store, fakeAccess{can: true}, GitPusher{Remote: func(context.Context, string) (string, string, error) {
+		return "file://" + missing + "?s3cret-token", "s3cret-token", nil
+	}})
+	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", true)
+	require.NoError(t, err)
+
+	require.NoError(t, s.MirrorPass(t.Context()))
+	require.NotEmpty(t, store.m.Error)
+	assert.NotContains(t, store.m.Error, "s3cret-token")
+	assert.Nil(t, store.m.PushedAt)
+
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 1, store.records, "an unchanged failure is not retried, so its own write cannot wake the loop forever")
+
+	_, err = s.SyncMirror(sessionCtx(), "project-1")
+	require.NoError(t, err)
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 2, store.records, "Sync now tries again")
+}

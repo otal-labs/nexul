@@ -661,6 +661,19 @@ type DocsFt struct {
 	BodyMd string
 }
 
+type DocsGitMirror struct {
+	ProjectID  string
+	Repository string
+	Path       string
+	Enabled    int64
+	TriedHash  string
+	PushedAt   int64
+	PushedDocs int64
+	LastError  string
+	UpdatedBy  string
+	UpdatedAt  int64
+}
+
 type EmailChannelInbound struct {
 	MessageID  string
 	BotID      string

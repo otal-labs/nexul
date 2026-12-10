@@ -29,6 +29,7 @@ type DocFolders interface {
 	DeleteFolder(ctx context.Context, id string) error
 	PublishFolder(ctx context.Context, id string, indexable bool) (*docs.Folder, error)
 	UnpublishFolder(ctx context.Context, id string) (*docs.Folder, error)
+	GetMirror(ctx context.Context, projectID string) (*docs.Mirror, error)
 }
 
 // IssueSyncs is the slice of the issue sync use-cases project_get and project_update read and change it through.
@@ -76,6 +77,7 @@ type projectDetail struct {
 	TicketTypes  []ticketTypeResult                `json:"ticket_types"`
 	Labels       []labelResult                     `json:"labels"`
 	DocFolders   []docFolderResult                 `json:"doc_folders"`
+	DocsMirror   *docs.Mirror                      `json:"docs_mirror,omitempty"`
 	IssueSyncs   []issueSyncResult                 `json:"github_issue_sync"`
 	SecretScans  []secretscan.Setting              `json:"secret_scans,omitempty"`
 	Findings     *mcptool.Page[secretscan.Finding] `json:"secret_findings,omitempty"`
@@ -235,6 +237,9 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		return d, err
 	}
 	if d.DocFolders, err = projectDocFolders(ctx, r.folders, id); err != nil {
+		return d, err
+	}
+	if d.DocsMirror, err = r.folders.GetMirror(ctx, id); err != nil {
 		return d, err
 	}
 	if d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); err != nil {

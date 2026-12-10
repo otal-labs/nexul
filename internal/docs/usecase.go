@@ -64,6 +64,10 @@ type Service struct {
 	runs        RunningPlays
 	retros      Retrospectives
 	publishing  Publishing
+	// mirrors, mirrorTargets and pusher write docs out to a repository (ADR 0301); nil leaves mirroring off.
+	mirrors       MirrorStore
+	mirrorTargets MirrorTargets
+	pusher        MirrorPusher
 	// searches holds a place for each public search running now; texts caches the public words it matches.
 	searches chan struct{}
 	texts    *pageTexts
