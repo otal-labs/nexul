@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -348,6 +349,34 @@ func TestTestFail_LinksEachTraceForDownload(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, f.threads.posts, 1)
 	assert.Contains(t, f.threads.posts[0].body, "## Trace\n[run 1).zip](/api/attachments/att-trace)")
+}
+
+// TestTestFail_ATraceIsReadOnceAndTheListIsCapped: naming one trace many times reads it once, and too many is refused.
+func TestTestFail_ATraceIsReadOnceAndTheListIsCapped(t *testing.T) {
+	f := newTestingFixture("qa")
+	reads := &countingTraces{fakeTraces: fakeTraces{"att-trace": "trace.zip"}}
+	f.svc.testing.Traces = reads
+
+	_, err := f.svc.TestFail(asUser(t.Context()), "t1", TestReport{Actual: "500 on save", Traces: slices.Repeat([]string{"att-trace"}, 1000)}, false)
+	require.NoError(t, err)
+	assert.Equal(t, 1, reads.calls)
+	assert.Equal(t, 1, strings.Count(f.threads.posts[0].body, "att-trace"))
+
+	f = newTestingFixture("qa")
+	_, err = f.svc.TestFail(asUser(t.Context()), "t1", TestReport{Actual: "500 on save", Traces: []string{"a1", "a2", "a3", "a4", "a5", "a6"}}, false)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "at most 5")
+	assert.Empty(t, f.threads.posts)
+}
+
+type countingTraces struct {
+	fakeTraces
+	calls int
+}
+
+func (c *countingTraces) TraceName(ctx context.Context, ticketID, id string) (string, error) {
+	c.calls++
+	return c.fakeTraces.TraceName(ctx, ticketID, id)
 }
 
 func TestTestFail_StatusOutsideAnyColumnIsNotDone(t *testing.T) {

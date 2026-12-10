@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -261,8 +262,16 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	return moved, nil
 }
 
-// linkTraces checks each named trace is a Playwright trace on this ticket and keeps its download link for the message.
+// maxTraces caps the traces one result names, since each is read whole to check it.
+const maxTraces = 5
+
+// linkTraces checks each named trace, once, is a Playwright trace on this ticket and keeps its download link for the message.
 func (s *Service) linkTraces(ctx context.Context, ticketID string, r *TestReport) error {
+	seen := map[string]bool{}
+	r.Traces = slices.DeleteFunc(slices.Clone(r.Traces), func(id string) bool { dup := seen[id]; seen[id] = true; return dup })
+	if len(r.Traces) > maxTraces {
+		return fmt.Errorf("%w: a test result names at most %d traces, got %d", apperrs.ErrInvalid, maxTraces, len(r.Traces))
+	}
 	for _, id := range r.Traces {
 		if !attachmentID.MatchString(id) {
 			return fmt.Errorf("%w: trace %q is not an attachment id", apperrs.ErrInvalid, id)

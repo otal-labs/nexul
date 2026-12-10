@@ -144,8 +144,10 @@ func attachmentGetTool(a *attachments.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			if trace, err := attachments.ParseTrace(got.Data); got.ContentType == "application/zip" && err == nil {
-				return traceResult{attachmentResult: toAttachmentResult(got), Trace: trace, Source: traceSource}, nil
+			if got.ContentType == "application/zip" {
+				if trace, err := attachments.ParseTrace(ctx, got.Data); err == nil {
+					return traceResult{attachmentResult: toAttachmentResult(got), Trace: trace, Source: traceSource}, nil
+				}
 			}
 			return mcptool.File{Meta: toAttachmentResult(got), URI: "attachments://" + got.ID, MIMEType: got.ContentType, Data: got.Data}, nil
 		})

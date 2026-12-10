@@ -3,6 +3,8 @@ package attachments
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -44,14 +46,14 @@ func TestParseTrace_RefusesAFileThatHoldsNoTrace(t *testing.T) {
 		"a zip of no trace": traceZip(t, map[string]string{"notes.txt": "x"}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseTrace(data)
+			_, err := ParseTrace(t.Context(), data)
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 		})
 	}
 }
 
 func TestParseTrace_ListsStepsWithTheErrorEachEndedIn(t *testing.T) {
-	got, err := ParseTrace(traceZip(t, map[string]string{"trace.trace": traceLines, "trace.network": ""}))
+	got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"trace.trace": traceLines, "trace.network": ""}))
 	require.NoError(t, err)
 
 	assert.Equal(t, []TraceStep{
@@ -69,7 +71,7 @@ func TestParseTrace_StopsAtTheStepCap(t *testing.T) {
 	for i := range maxTraceSteps + 5 {
 		lines.WriteString(`{"type":"before","callId":"c@` + strings.Repeat("x", i+1) + `","apiName":"page.click"}` + "\n")
 	}
-	got, err := ParseTrace(traceZip(t, map[string]string{"0-trace.trace": lines.String()}))
+	got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"0-trace.trace": lines.String()}))
 	require.NoError(t, err)
 	assert.Len(t, got.Steps, maxTraceSteps)
 	assert.True(t, got.Truncated)
@@ -96,4 +98,73 @@ func TestTraceName_RefusesAFileOnAnotherTicketOrNoTrace(t *testing.T) {
 	s.SetTicketAccess(&fakeTickets{hidden: map[string]bool{"t-1": true}})
 	_, err = s.Trace(testCtx(), trace.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// TestParseTrace_ANewlineBombStopsAtTheLineCapWithoutDecoding: work is bounded in lines, and a line that is no JSON
+// object is never decoded.
+func TestParseTrace_ANewlineBombStopsAtTheLineCapWithoutDecoding(t *testing.T) {
+	bomb := strings.Repeat("\n", maxTraceLines+1000) + strings.Repeat("not json\n", 10)
+	got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"trace.trace": bomb}))
+	require.NoError(t, err)
+	assert.Equal(t, maxTraceLines, got.scanned)
+	assert.Zero(t, got.decoded)
+	assert.True(t, got.Truncated)
+}
+
+func TestParseTrace_BoundsTheFilesItReads(t *testing.T) {
+	t.Run("a zip of too many files is refused", func(t *testing.T) {
+		files := map[string]string{"trace.trace": traceLines}
+		for i := range maxZipEntries {
+			files[fmt.Sprintf("r/%d", i)] = ""
+		}
+		_, err := ParseTrace(t.Context(), traceZip(t, files))
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+	})
+	t.Run("only the first trace files are read", func(t *testing.T) {
+		files := map[string]string{}
+		for i := range maxTraceFiles + 3 {
+			files[fmt.Sprintf("%03d-trace.trace", i)] = `{"type":"before","callId":"c@1","apiName":"page.click"}` + "\n"
+		}
+		got, err := ParseTrace(t.Context(), traceZip(t, files))
+		require.NoError(t, err)
+		assert.Len(t, got.Steps, maxTraceFiles)
+		assert.True(t, got.Truncated)
+	})
+	t.Run("a line past the scanner's cap marks the list cut", func(t *testing.T) {
+		got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"trace.trace": "{" + strings.Repeat("a", 17<<20)}))
+		require.NoError(t, err)
+		assert.True(t, got.Truncated)
+	})
+}
+
+func TestParseTrace_StopsWhenTheRequestEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	t.Run("while waiting for a parse slot", func(t *testing.T) {
+		for range parallelParses {
+			parses <- struct{}{}
+		}
+		defer func() {
+			for range parallelParses {
+				<-parses
+			}
+		}()
+		_, err := ParseTrace(ctx, traceZip(t, map[string]string{"trace.trace": traceLines}))
+		require.ErrorIs(t, err, context.Canceled)
+	})
+	t.Run("while reading lines", func(t *testing.T) {
+		data := traceZip(t, map[string]string{"trace.trace": strings.Repeat("\n", 2*ctxCheckLines)})
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		require.NoError(t, err)
+		r := &traceReader{t: &Trace{}, bytes: maxTraceBytes, lines: maxTraceLines}
+		require.ErrorIs(t, r.read(ctx, zr.File[0]), context.Canceled)
+	})
+}
+
+// TestParseTrace_StepTextIsPlain: a direction override or zero-width space cannot make a step read as something else.
+func TestParseTrace_StepTextIsPlain(t *testing.T) {
+	line := "{\"type\":\"before\",\"callId\":\"c@1\",\"title\":\"click \u202egnp.exe\u200b\"}\n"
+	got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"trace.trace": line}))
+	require.NoError(t, err)
+	assert.Equal(t, "click gnp.exe", got.Steps[0].Title)
 }

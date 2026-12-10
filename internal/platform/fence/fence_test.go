@@ -41,3 +41,9 @@ func TestStrangerMessage_IsMailOrAnotherToolsText(t *testing.T) {
 		assert.Equal(t, tt.want, fence.StrangerMessage(tt.kind, tt.via), "%s via %q", tt.kind, tt.via)
 	}
 }
+
+// TestPlain_DropsWhatMakesTextReadAsSomethingElse: a direction override, a zero-width space and a control character go.
+func TestPlain_DropsWhatMakesTextReadAsSomethingElse(t *testing.T) {
+	assert.Equal(t, "click gnp.exe", fence.Plain("click \u202egnp.exe\u200b\u0007", 100))
+	assert.Equal(t, "abc…", fence.Plain("abcdefgh", 4))
+}
