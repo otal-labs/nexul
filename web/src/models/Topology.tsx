@@ -134,8 +134,8 @@ export const CanvasSchema = z.object({
   layout: z.number().int().nonnegative().optional(),
 });
 
-// A live push names the workspace whose canvas it carries.
-export const CanvasFrameSchema = CanvasSchema.extend({ workspace_id: z.string() });
+// A live push names the workspace whose canvas changed.
+export const CanvasFrameSchema = z.object({ workspace_id: z.string() });
 
 export type Canvas = z.infer<typeof CanvasSchema>;
 export type Viewport = z.infer<typeof ViewportSchema>;

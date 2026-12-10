@@ -86,19 +86,21 @@ describe("useFetchTopology across workspaces", () => {
 });
 
 describe("the topology follower", () => {
-  const canvas = (workspaceId: string) => ({
-    workspace_id: workspaceId,
+  const served = (status: string) => ({
     schema_version: 2,
-    nodes: [{ id: "svc-api", type: "service", position: { x: 0, y: 0 }, data: { service_id: "svc-api", name: "api", status: "running" } }],
+    nodes: [{ id: "svc-api", type: "service", position: { x: 0, y: 0 }, data: { service_id: "svc-api", name: "api", status } }],
     edges: [],
   });
 
-  it("applies the pushed canvas of the workspace on screen, and ignores another workspace's", async () => {
+  it("reads the canvas on screen again when its workspace's frame arrives, and ignores another workspace's", async () => {
     useFlowStore.setState({ workspaceId: "ws-1", nodes: [], edges: [], selectedNodeId: null });
-    await followFrame(topologyFollower, "topology", canvas("ws-2"), new QueryClient());
+    mocks.get.mockReset().mockResolvedValue({ data: served("running") });
+    await followFrame(topologyFollower, "topology", { workspace_id: "ws-2" }, new QueryClient());
+    expect(mocks.get).not.toHaveBeenCalled();
     expect(useFlowStore.getState().nodes).toHaveLength(0);
 
-    await followFrame(topologyFollower, "topology", canvas("ws-1"), new QueryClient());
+    await followFrame(topologyFollower, "topology", { workspace_id: "ws-1" }, new QueryClient());
+    expect(mocks.get).toHaveBeenCalledExactlyOnceWith("/api/topology", { params: { workspace: "ws-1" } });
     const node = useFlowStore.getState().nodes[0];
     expect(node?.type === "service" ? node.data.status : undefined).toBe("running");
   });

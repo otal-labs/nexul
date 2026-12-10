@@ -85,11 +85,15 @@ export const useSaveTopology = () => {
   });
 };
 
-// The canvas consumer pushes one workspace's whole canvas; only the canvas on screen takes it.
+// A frame says a workspace's canvas changed and carries none: each reader's canvas holds only the stacks they may read,
+// so the canvas on screen reads its own again.
 export const topologyFollower: LiveFollower = {
-  topology: (payload: unknown) => {
-    const flow = useFlowStore.getState();
+  topology: async (payload: unknown) => {
     const parsed = CanvasFrameSchema.safeParse(payload);
-    if (parsed.success && parsed.data.workspace_id === flow.workspaceId) flow.applyServerPatch(parsed.data);
+    const workspaceId = useFlowStore.getState().workspaceId;
+    if (!parsed.success || parsed.data.workspace_id !== workspaceId) return;
+    const canvas = (await api.get<Canvas>("/api/topology", { params: { workspace: workspaceId } })).data;
+    const flow = useFlowStore.getState();
+    if (flow.workspaceId === workspaceId) flow.applyServerPatch(canvas);
   },
 };
