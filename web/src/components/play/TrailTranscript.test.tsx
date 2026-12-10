@@ -7,7 +7,7 @@ import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { getTrailKey } from "@/hooks/TrailHooks";
 import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
-import { loadRichtext } from "@/components/play/TrailReplyProse";
+import { loadRichtext } from "@/hooks/useRichtext";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },

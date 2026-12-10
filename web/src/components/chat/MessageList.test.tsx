@@ -16,7 +16,7 @@ import type { Handoff } from "@/models/Handoff";
 import type { ActivityEntry, Trail } from "@/models/Trail";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
-import { loadRichtext } from "@/components/play/TrailReplyProse";
+import { loadRichtext } from "@/hooks/useRichtext";
 
 // Every message and the stream bubble sit in a scroller item, so counting item renders counts what one update repaints.
 const items = vi.hoisted(() => ({ renders: 0 }));

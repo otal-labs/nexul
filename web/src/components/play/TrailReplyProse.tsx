@@ -1,22 +1,8 @@
 import { GitPullRequest } from "lucide-react";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 
+import { useRichtext } from "@/hooks/useRichtext";
 import { pullRequestLink } from "@/utils/TrailTranscriptUtility";
-
-// The docs' markdown pipeline is the rich text editor's; it loads on the first reply so chat paints without it.
-let richtext: typeof import("@/utils/RichtextUtility") | undefined;
-let loading: Promise<void> | undefined;
-const listeners = new Set<() => void>();
-export const loadRichtext = () =>
-  (loading ??= import("@/utils/RichtextUtility").then((m) => {
-    richtext = m;
-    for (const listener of listeners) listener();
-  }));
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  void loadRichtext();
-  return () => void listeners.delete(listener);
-};
 
 interface TrailReplyProseProps {
   text: string;
@@ -25,7 +11,7 @@ interface TrailReplyProseProps {
 // The Agent's final reply as prose, through the same markdown pipeline docs render with, and a chip for the pull
 // request it opened when the reply links one. Until the pipeline is in, the reply shows as its plain text.
 export const TrailReplyProse = ({ text }: TrailReplyProseProps) => {
-  const pipeline = useSyncExternalStore(subscribe, () => richtext);
+  const pipeline = useRichtext();
   const html = useMemo(() => pipeline?.bodyToHtml(text), [pipeline, text]);
   const pr = pullRequestLink(text);
   return (
