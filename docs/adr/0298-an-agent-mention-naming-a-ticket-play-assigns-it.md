@@ -21,11 +21,20 @@ message, through the same use-case as the board's picker, and hands the run the 
   reaches the first person's run), a claim refuses it, the poster's own waiting assignment is replaced, and the queue's
   dispatcher applies the monthly cap and the loop breaker, counting it as automatic. The thread gets one system line:
   queued, or `didn't start` with the reason.
-- **Who can start one.** Only a mention the pipeline would already answer: a member's own message. Chat drops `@Agent`
-  from an automation's or a narrowed token's post and refuses it from a project-held token, and bots, mail and
-  imports carry no mentions, so none of them reaches this path. The run is a person's choice made in a browser most of
+- **Who can start one.** Only a mention the pipeline would already answer: a member's own message on a credential with
+  their whole role. Chat drops `@Agent` from an automation's, a narrowed run's and now any token held to scopes (an
+  integration's `int_` token signs in as its creator with `Scopes`), and refuses it from a project-held token; bots,
+  mail and imports carry no mentions. So the bus event reaches this path only for a session, a personal access token
+  or a computer's own token, and the runner's rebuilt actor (the poster's id, no session) is never wider than who
+  posted. This is a behaviour change: a scoped token's `@Agent` used to start a plain chat turn and now starts nothing,
+  the rule a project-held token already follows, since its person's full role would otherwise run the turn. The run is a person's choice made in a browser most of
   the time, but the bus event carries no session, so a mention on a ticket a stranger wrote is refused like a token's
   `play_run` there (ADR 0262): run it from the ticket instead.
+- **Said once, in plain words.** The message's id names the queue row, so a redelivered `chat.message.created` finds
+  it and neither queues nor posts again, even after the run ended. A refusal is posted as its reason without the error
+  kind; anything else reads "something went wrong" and the raw error goes to the log.
+- **Any of the poster's computers.** The queue keeps no chosen computer, so a mention runs on the first of the poster's
+  computers that can take it, not the one picked in the message box; the continue path still honours that pick.
 - **Context is the message.** The run is handed the mention's whole message, with its author, beside the play's own
   instructions, through the queue row's existing `wake` column, which a pull request moment already uses. The rest of
   the thread is not pasted in: the play already reads the ticket, and its tools read the thread.

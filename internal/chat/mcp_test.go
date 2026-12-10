@@ -149,14 +149,16 @@ func TestMessagePost_ANarrowedRunsAgentMentionStartsNoTurn(t *testing.T) {
 	for _, tt := range []struct {
 		toolset    string
 		automation *identity.AutomationRef
+		scopes     []string
 		turn       bool
-	}{{"tickets_docs", nil, false}, {"", &identity.AutomationRef{ID: "a-1", WorkspaceID: "w-1"}, false}, {"", nil, true}} {
-		ctx := identity.WithActor(context.Background(), identity.Actor{ID: "u-1", Toolset: tt.toolset, Automation: tt.automation})
+	}{{"tickets_docs", nil, nil, false}, {"", &identity.AutomationRef{ID: "a-1", WorkspaceID: "w-1"}, nil, false},
+		{"", nil, []string{"channels:post"}, false}, {"", nil, nil, true}} {
+		ctx := identity.WithActor(context.Background(), identity.Actor{ID: "u-1", Toolset: tt.toolset, Automation: tt.automation, Scopes: tt.scopes})
 		_, err := callTool(ctx, t, s, "message_post", `{"conversation_id":"`+c.ID+`","body":"@Agent deploy stack s1"}`)
 		require.NoError(t, err)
 		created := repo.eventsFor(TopicMessageCreated)
 		mentions := created[len(created)-1].Payload.(MessageCreatedEvent).Message.Mentions
-		assert.Equal(t, tt.turn, slices.ContainsFunc(mentions, func(m Mention) bool { return m.Kind == MentionAgent }), "toolset %q, automation %v", tt.toolset, tt.automation != nil)
+		assert.Equal(t, tt.turn, slices.ContainsFunc(mentions, func(m Mention) bool { return m.Kind == MentionAgent }), "toolset %q, automation %v, scopes %v", tt.toolset, tt.automation != nil, tt.scopes)
 	}
 }
 

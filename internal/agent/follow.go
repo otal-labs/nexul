@@ -27,6 +27,8 @@ type RunContinuer interface {
 // Mention is an Agent mention offered to the continuer.
 type Mention struct {
 	ConversationID string
+	// MessageID is the message that mentions the Agent; a redelivery of it carries the same id.
+	MessageID string
 	// ThreadID is the conversation's harness thread now; a run whose thread it no longer is was moved past.
 	ThreadID string
 	// ComputerID is the poster's pick for the turn, if any; a run on another computer leaves it to a plain turn.

@@ -34,7 +34,7 @@ The run waits in your queue, as you, on your own computers, and starts when one 
 
 Agents assign with `play_run` and `queue` true, and unassign with `trail_update` `cancel`.
 
-You can also assign from the ticket's thread: write `@Agent` and the play's name, such as `@Agent Fix with AI, start from the login form`. After `@Agent ` the message box lists the ticket plays you may run. The play is queued exactly as if you had picked it, and its run gets your whole message along with the play's instructions. The thread says it is queued, or why it didn't start. A name that matches no play you can see leaves `@Agent` as a plain mention, and on a ticket a stranger wrote, run the play from the ticket instead.
+You can also assign from the ticket's thread: write `@Agent` and the play's name, such as `@Agent Fix with AI, start from the login form`. After `@Agent ` the message box lists the ticket plays you may run. The play is queued exactly as if you had picked it, and its run gets your whole message along with the play's instructions. It runs on whichever of your computers can take it first, not the one picked in the message box. The thread says it is queued, or why it didn't start. A name that matches no play you can see leaves `@Agent` as a plain mention, and on a ticket a stranger wrote, run the play from the ticket instead. A message an integration's or automation's token posts never starts an agent, so its `@Agent` names no play.
 
 ## Follow a run
 

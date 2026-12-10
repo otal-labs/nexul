@@ -235,7 +235,7 @@ func TestHandleMessageCreated_OffersTheMentionToTheRunFirst(t *testing.T) {
 			require.NoError(t, svc.HandleMessageCreated(t.Context(), messageCreatedEvent(t, "conv-1", "u-1", "@Agent carry on", true)))
 			synctest.Wait()
 
-			assert.Equal(t, []Mention{{ConversationID: "conv-1", UserID: "u-1", Message: "@Agent carry on", WorkspaceID: "ws-1", TicketID: "t-1"}}, c.calls,
+			assert.Equal(t, []Mention{{ConversationID: "conv-1", MessageID: "msg-1", UserID: "u-1", Message: "@Agent carry on", WorkspaceID: "ws-1", TicketID: "t-1"}}, c.calls,
 				"a ticket thread's mention names its ticket, where a play it names starts")
 			assert.Equal(t, !take, client.lastPrompt != "", "a chat turn runs only when the run leaves the mention")
 		})
@@ -253,7 +253,7 @@ func TestHandleMessageCreated_PickedComputer_ReachesTheRunAndTheTurn(t *testing.
 		require.NoError(t, svc.HandleMessageCreated(t.Context(), pickedMessageEvent(t, "conv-1", "u-1", "@Agent carry on", "c-2")))
 		synctest.Wait()
 
-		assert.Equal(t, []Mention{{ConversationID: "conv-1", ThreadID: "th-1", ComputerID: "c-2", UserID: "u-1", Message: "@Agent carry on"}}, c.calls)
+		assert.Equal(t, []Mention{{ConversationID: "conv-1", MessageID: "msg-1", ThreadID: "th-1", ComputerID: "c-2", UserID: "u-1", Message: "@Agent carry on"}}, c.calls)
 		assert.Equal(t, &TargetOverride{ComputerID: "c-2"}, targets.override, "the plain turn runs on the pick")
 	})
 }

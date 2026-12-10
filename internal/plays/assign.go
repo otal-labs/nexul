@@ -15,11 +15,11 @@ import (
 // queue decides when it starts (ADR 0281). The caller's own earlier assignment there is replaced, and any other run
 // waiting or going there refuses it, so a ticket has one agent at a time.
 func (r *Runner) AssignPlay(ctx context.Context, playID, ticketID string, via Via) (*QueueItem, error) {
-	return r.assign(ctx, playID, ticketID, via, "")
+	return r.assign(ctx, ids.New(), playID, ticketID, via, "")
 }
 
-// assign is AssignPlay with wake, the text the run is handed beside its play's instructions.
-func (r *Runner) assign(ctx context.Context, playID, ticketID string, via Via, wake string) (*QueueItem, error) {
+// assign is AssignPlay under the queue row id, with wake, the text the run is handed beside its play's instructions.
+func (r *Runner) assign(ctx context.Context, id, playID, ticketID string, via Via, wake string) (*QueueItem, error) {
 	actor, _ := identity.ActorFromCtx(ctx)
 	if actor.Automation != nil {
 		return nil, fmt.Errorf("%w: an automation queues a play with runPlay; assigning is a person's", apperrs.ErrForbidden)
@@ -49,7 +49,7 @@ func (r *Runner) assign(ctx context.Context, playID, ticketID string, via Via, w
 	}
 	now := r.now().UTC()
 	it := &QueueItem{
-		ID: ids.New(), WorkspaceID: play.WorkspaceID, ProjectID: tgt.projectID, TargetType: TargetTicket, TargetID: ticketID,
+		ID: id, WorkspaceID: play.WorkspaceID, ProjectID: tgt.projectID, TargetType: TargetTicket, TargetID: ticketID,
 		PlayID: play.ID, PlayLabel: play.Label, PersonID: actor.ID, RunOn: RunOnCauser, Moment: MomentTicketAssigned,
 		Priority: LevelNormal, Status: QueueQueued, Via: via, QueuedAt: now, NotBefore: now, HeldTo: eventbus.HeldTo(ctx), Wake: wake,
 	}

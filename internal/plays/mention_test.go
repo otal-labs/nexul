@@ -7,11 +7,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/agent"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
 func mentionOn(ticketID, userID, message string) agent.Mention {
-	return agent.Mention{ConversationID: "conv-" + ticketID, WorkspaceID: ws, TicketID: ticketID, UserID: userID, Message: message}
+	return agent.Mention{ConversationID: "conv-" + ticketID, MessageID: ids.New(), WorkspaceID: ws, TicketID: ticketID, UserID: userID, Message: message}
 }
 
 func TestMention_NamingNoPlayItMayStart_StartsNothing(t *testing.T) {
@@ -33,7 +34,12 @@ func TestMention_NamingNoPlayItMayStart_StartsNothing(t *testing.T) {
 			_, err := r.Runner.AssignPlay(as(t.Context(), dev), fix.ID, "t-1", plays.ViaWeb)
 			require.NoError(t, err)
 			r.dispatch(t)
-		}, mentionOn("t-1", tester, "@Agent Fix it"), true, "Fix it didn't start: conflict: Fix it is running on this ticket"},
+		}, mentionOn("t-1", tester, "@Agent Fix it"), true, "Fix it didn't start: Fix it is running on this ticket as login-u-dev; stop it"},
+		{"a ticket a stranger wrote, which a mention carries no signed-in device to start on",
+			func(_ *testing.T, r *rig, _ *plays.Play) { r.ticket("t-1", func(f *plays.Facts) { f.Stranger = true }) },
+			mentionOn("t-1", tester, "@Agent Fix it"), true, "Fix it didn't start: a stranger wrote this ticket"},
+		{"a ticket the poster cannot read, said plainly with no error text", nil,
+			mentionOn("t-gone", tester, "@Agent Fix it"), true, "Fix it didn't start: the ticket or the play isn't available to you."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,7 +57,9 @@ func TestMention_NamingNoPlayItMayStart_StartsNothing(t *testing.T) {
 			assert.Len(t, r.queued(t, "t-1"), before, "nothing new is queued")
 			if tt.note != "" {
 				require.NotEmpty(t, r.SystemNotes())
-				assert.Contains(t, r.SystemNotes()[len(r.SystemNotes())-1], tt.note)
+				note := r.SystemNotes()[len(r.SystemNotes())-1]
+				assert.Contains(t, note, tt.note)
+				assert.NotRegexp(t, `conflict:|forbidden:|not found`, note, "the thread reads a plain line, never the raw error")
 			}
 		})
 	}
@@ -79,4 +87,22 @@ func TestMention_NamingATicketPlay_QueuesItAsThePoster_WithTheMessageInTheRun(t 
 	require.NoError(t, err)
 	assert.Equal(t, []any{tester, plays.ViaMention}, []any{trail.StarterID, trail.Via})
 	assert.Contains(t, r.LastPlayBlocks(t.Context()), "Started by @login-u-tester mentioning the Agent in the ticket's thread:\n\nLogin 500s again. @agent tidy UP: start from the session cookie")
+}
+
+func TestMention_RedeliveredMessage_QueuesAndSaysItOnce(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.play(t, "Fix it")
+	r.ticket("t-1")
+	m := mentionOn("t-1", tester, "@Agent Fix it")
+
+	require.True(t, r.Runner.ContinueThread(t.Context(), m))
+	require.True(t, r.Runner.ContinueThread(t.Context(), m), "a redelivered mention is still the play path's")
+	assert.Len(t, r.queued(t, "t-1"), 1)
+	assert.Len(t, r.SystemNotes(), 1, "one queued line per message")
+
+	r.dispatch(t)
+	r.endRuns(t, "t-1")
+	require.True(t, r.Runner.ContinueThread(t.Context(), m))
+	assert.Len(t, r.queued(t, "t-1"), 1, "a redelivery after its run ended starts no second run")
+	assert.Len(t, r.SystemNotes(), 1)
 }
