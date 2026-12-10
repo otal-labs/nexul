@@ -207,6 +207,7 @@ func attachIdentity(next http.Handler, overMCP bool) http.Handler {
 			r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{
 				ID: u.ID, Viewer: auth.ViewerFromCtx(r.Context()), Grant: auth.GrantFromCtx(r.Context()), Toolset: string(auth.ToolsetFromCtx(r.Context())),
 				Session: auth.SessionFromCtx(r.Context()) != nil, MCP: overMCP, Projects: auth.ProjectsFromCtx(r.Context()),
+				Run: auth.ViaFromCtx(r.Context()).Kind == "run",
 			}))
 		}
 		next.ServeHTTP(w, r)

@@ -32,7 +32,9 @@ type credential struct {
 type consentCast struct {
 	viewAsFixture
 	other string
-	creds []credential
+	// automation is the Owner's automation holding every scope.
+	automation string
+	creds      []credential
 }
 
 func newConsentCast(t *testing.T) consentCast {
@@ -70,7 +72,7 @@ func newConsentCast(t *testing.T) consentCast {
 		TargetType: plays.TargetTicket, TargetID: v.f.ticket.ID, ProjectID: pGeneral, StarterID: uOwner, Via: plays.ViaWeb, State: plays.TrailDone, StartedAt: time.Now()}))
 	require.NoError(t, v.f.store.Connectors.SaveCredentials(ctx, connectors.Credentials{ConnectorID: "livekit",
 		ManualFields: map[string]string{"ws_url": "http://127.0.0.1:1", "api_key": "key1", "api_secret": "secret1"}}))
-	return consentCast{viewAsFixture: v, other: other.ID, creds: []credential{
+	return consentCast{viewAsFixture: v, other: other.ID, automation: auto.ID, creds: []credential{
 		{name: "personal token", token: personal},
 		{name: "project-scoped token", token: scoped},
 		{name: "narrowed run token", token: run},
@@ -213,5 +215,39 @@ func TestConsentTools_RefuseEveryCredentialOverMCP(t *testing.T) {
 			rec := sendToolCall(c.h, cred.token, call[0], call[1])
 			assert.True(t, toolRefused(rec), "%s %s with a %s: %s", call[0], call[1], cred.name, rec.Body.String())
 		}
+	}
+}
+
+// TestCredentialTools_ARunsOwnTokenMintsNothing calls every tool that hands out a credential with arguments the
+// Owner's personal token is served with: a run's own token, whose access ends with the run, is refused each one, so
+// nothing it mints outlives the run.
+func TestCredentialTools_ARunsOwnTokenMintsNothing(t *testing.T) {
+	t.Parallel()
+	c := newConsentCast(t)
+	ctx := identity.WithActor(t.Context(), identity.Actor{ID: uOwner, Session: true})
+	_, err := c.f.svc.authSvc.UpdateInstanceURL(ctx, uOwner, "https://nexul.example.com")
+	require.NoError(t, err)
+	rec := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/pairing/computers/enrollments", `{"name":"Laptop"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	computer := decodeBody[struct {
+		Computer struct{ ID string } `json:"computer"`
+	}](t, rec).Computer.ID
+	calls := [][2]string{
+		{"automation_create", `{"workspace_id":"` + wsDefault + `","name":"Nightly","scopes":["tickets:read"]}`},
+		{"automation_token_create", `{"id":"` + c.automation + `"}`},
+		{"botwebhook_create", `{"conversation_id":"` + c.f.channel.ID + `","name":"CI"}`},
+		{"invitation_create", `{"grants":[{"workspace_id":"` + wsDefault + `","roles":["role-reader"]}]}`},
+		{"computer_mcp_token_create", `{"computer_id":"` + computer + `"}`},
+		{"host_create", `{"kind":"runner","name":"box"}`},
+	}
+	for _, call := range calls {
+		personal, _, err := c.f.svc.authSvc.MintPAT(ctx, uOwner, "personal")
+		require.NoError(t, err)
+		run, _, err := c.f.svc.authSvc.MintRunPAT(ctx, uOwner, "run", "computer-1", time.Now().Add(time.Hour), mcptool.ToolsetFull)
+		require.NoError(t, err)
+		served, failed := toolText(t, c.h, personal, call[0], call[1])
+		require.False(t, failed, "%s with the Owner's personal token: %s", call[0], served)
+		text, failed := toolText(t, c.h, run, call[0], strings.Replace(call[1], `"CI"`, `"CI run"`, 1))
+		assert.True(t, failed && strings.Contains(text, "run's own token"), "%s with a run's own token: %s", call[0], text)
 	}
 }
