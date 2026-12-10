@@ -49,8 +49,12 @@ Guards on what the repository holds, since anyone who can commit to it may not b
   filter or helper named there, git-lfs for one, never runs holding the push credential.
 - The loop also wakes on a write to `roles`: a role gaining `docs:read` adds a reader, and a deny for them takes docs
   off the branch.
-- A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip the mirror
-  didn't commit: people's work on it is never force-pushed over.
+- A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip is not the
+  commit the mirror's last push made, kept on the mirror's row (`pushed_sha`, migration 0285). The push itself carries
+  that commit as its lease (`--force-with-lease`), so a commit that lands between the read and the push is never pushed
+  over: the branch is read again once, and refused if it is now a person's. A commit's subject proves nothing.
+- git follows no redirect (`http.followRedirects=false`): the credential's header would go with it to whatever host the
+  answer names. A repository that moved is refused until it is attached under its new name.
 - The folder can't be the root or have a part starting with a dot (`.git`, `.github`), whose contents a merge would replace.
 - Turning the mirror on mints the push credential first and refuses with a plain message when it can't: the App's
   default manifest asks only for Contents: Read, and widening that for every new App is left to the owner.

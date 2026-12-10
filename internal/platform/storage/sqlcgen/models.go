@@ -697,6 +697,7 @@ type DocsGitMirror struct {
 	LastError  string
 	UpdatedBy  string
 	UpdatedAt  int64
+	PushedSha  string
 }
 
 type EmailChannelInbound struct {

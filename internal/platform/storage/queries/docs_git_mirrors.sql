@@ -14,7 +14,7 @@ ON CONFLICT (project_id) DO UPDATE SET repository = excluded.repository, path = 
 UPDATE docs_git_mirrors SET tried_hash = '' WHERE project_id = ?;
 
 -- name: RecordDocsGitMirrorTry :exec
-UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ? WHERE project_id = ?;
+UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ?, pushed_sha = ? WHERE project_id = ?;
 
 -- name: DeleteDocsGitMirror :exec
 DELETE FROM docs_git_mirrors WHERE project_id = ?;

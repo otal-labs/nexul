@@ -100,7 +100,7 @@ In **Settings → Repositories → Docs in git**, pick the repository and a fold
 
 Everyone who can read the repository reads these docs, and the public does if it is public. A doc that later stops qualifying (moved, restricted, trashed) leaves the branch on the next push, but stays in any merged pull request, clone or old commit on the git host.
 
-The folder can't be the repository root or start with a dot (such as `.github`), and Nexul refuses a repository whose default branch is `nexul/docs`, or whose `nexul/docs` branch someone else made: delete or rename it first.
+The folder can't be the repository root or start with a dot (such as `.github`), and Nexul refuses a repository whose default branch is `nexul/docs`, or whose `nexul/docs` branch holds a commit Nexul didn't push, a commit someone added on top of its own included: delete or rename it first.
 
 The card shows the last push or why it failed; a failed push is tried again when a doc changes or on **Push now**. On GitHub, the App needs **Contents: Read and write**: turning the mirror on checks it, and asks you to give the App that permission and approve it on the installation if it can't push. The GitHub path hasn't been tried against a real repository yet. **Remove** stops the mirror and leaves the files already pushed in the repository.
 

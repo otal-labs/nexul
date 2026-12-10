@@ -43,6 +43,8 @@ type Mirror struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// TriedHash is the file set last tried, so a pass with nothing new pushes nothing.
 	TriedHash string `json:"-"`
+	// PushedSHA is the commit the last push put on the branch: a tip that is any other commit is a person's.
+	PushedSHA string `json:"-"`
 }
 
 // MirrorStore keeps each project's docs mirror.
@@ -65,9 +67,10 @@ type MirrorTargets interface {
 	DocReaders(ctx context.Context, projectID string) ([]string, error)
 }
 
-// MirrorPusher replaces dir's contents on MirrorBranch of repository with files, keyed by path under dir.
+// MirrorPusher replaces dir's contents on MirrorBranch of repository with files, keyed by path under dir. last is the
+// commit its previous push made, empty before one; it answers the commit this push made.
 type MirrorPusher interface {
-	Push(ctx context.Context, repository, dir string, files map[string][]byte) error
+	Push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error)
 	// Check reports whether Nexul may push to repository, before the mirror is switched on.
 	Check(ctx context.Context, repository string) error
 }
@@ -217,7 +220,11 @@ func (s *Service) mirrorOne(ctx context.Context, m *Mirror) {
 	if hash == m.TriedHash {
 		return
 	}
-	s.recordTry(ctx, m, hash, len(files), s.pusher.Push(ctx, m.Repository, m.Path, files))
+	pushed, err := s.pusher.Push(ctx, m.Repository, m.Path, files, m.PushedSHA)
+	if err == nil {
+		m.PushedSHA = pushed
+	}
+	s.recordTry(ctx, m, hash, len(files), err)
 }
 
 // recordTry writes only a changed outcome, as the write wakes the loop again.
@@ -329,8 +336,10 @@ type GitPusher struct {
 	Remote func(ctx context.Context, repository string) (url, token string, err error)
 }
 
-// mirrorCommitMessage marks the commits the mirror makes, so a branch people made is never pushed over.
 const mirrorCommitMessage = "Mirror docs from Nexul"
+
+// errBranchMoved is a push refused because MirrorBranch changed after it was read.
+var errBranchMoved = errors.New("the branch changed while the docs were being pushed; the next change or Push now tries again")
 
 // Check mints the credential a push would use, so a repository Nexul can't write to is refused up front.
 func (g GitPusher) Check(ctx context.Context, repository string) error {
@@ -338,50 +347,67 @@ func (g GitPusher) Check(ctx context.Context, repository string) error {
 	return err
 }
 
-// Push builds one commit on top of the repository's default branch that replaces dir with files, and force-pushes it
-// to MirrorBranch, so a pull request from it changes dir alone. Nothing the repository holds is checked out: the commit
-// is built in the index from blobs written here, so no link, ignore rule, attribute or filter in it has any say.
-func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[string][]byte) error {
+// Push builds one commit on top of the repository's default branch that replaces dir with files, and pushes it to
+// MirrorBranch, so a pull request from it changes dir alone. It replaces only the commit its last push made: a branch
+// that moved since it was read is read again, once, and one a person committed to is refused.
+func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	made, err := g.push(ctx, repository, dir, files, last)
+	if errors.Is(err, errBranchMoved) {
+		made, err = g.push(ctx, repository, dir, files, last)
+	}
+	return made, err
+}
+
+// push is one try. Nothing the repository holds is checked out: the commit is built in the index from blobs written
+// here, so no link, ignore rule, attribute or filter in it has any say.
+func (g GitPusher) push(ctx context.Context, repository, dir string, files map[string][]byte, last string) (string, error) {
 	url, token, err := g.Remote(ctx, repository)
 	if err != nil {
-		return err
+		return "", err
 	}
 	work, err := os.MkdirTemp("", "nexul-docs-mirror-")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	git := gitRunner(ctx, work, token)
 	if _, err := git(nil, "init", "-q"); err != nil {
-		return err
+		return "", err
 	}
-	hasBase, err := mirrorBase(git, url)
+	hasBase, tip, err := mirrorBase(git, url, last)
 	if err != nil {
-		return err
+		return "", err
 	}
 	commit := []string{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit-tree", "-m", mirrorCommitMessage}
 	if hasBase {
 		if err := stageBase(git, url, dir); err != nil {
-			return err
+			return "", err
 		}
 		commit = append(commit, "-p", "FETCH_HEAD")
 	}
 	if err := stageMirrorFiles(git, dir, files); err != nil {
-		return err
+		return "", err
 	}
 	// --missing-ok: the tree names the default branch's files, which were never fetched.
 	tree, err := git(nil, "write-tree", "--missing-ok")
 	if err != nil {
-		return err
+		return "", err
 	}
 	made, err := git(nil, append(commit, tree)...)
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = git(nil, "push", "-q", "--force", url, made+":refs/heads/"+MirrorBranch)
-	return err
+	// The lease is the tip read above, or no branch at all: a commit that landed since is never pushed over.
+	ref := "refs/heads/" + MirrorBranch
+	if _, err = git(nil, "push", "-q", "--force-with-lease="+ref+":"+tip, url, made+":"+ref); err != nil {
+		if strings.Contains(err.Error(), "stale info") {
+			return "", errBranchMoved
+		}
+		return "", err
+	}
+	return made, nil
 }
 
 // fetchTip fetches one commit of ref with its folders and none of its files, where the host can leave them out.
@@ -449,43 +475,38 @@ func gitRunner(ctx context.Context, work, token string) gitRun {
 	}
 }
 
-// mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip the mirror did not
-// make; it reports whether there is a default branch to build on.
-func mirrorBase(git gitRun, url string) (bool, error) {
+// mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip is not the commit
+// the last push made; it reports whether there is a default branch to build on, and the branch's tip, empty when absent.
+func mirrorBase(git gitRun, url, last string) (hasBase bool, tip string, err error) {
 	out, err := git(nil, "ls-remote", "--symref", url, "HEAD", "refs/heads/"+MirrorBranch)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	hasBase, hasBranch := false, false
 	for line := range strings.SplitSeq(out, "\n") {
 		switch {
 		case line == "ref: refs/heads/"+MirrorBranch+"\tHEAD":
-			return false, fmt.Errorf("%w: the repository's default branch is %s, which the mirror would overwrite; rename it or pick another repository", apperrs.ErrInvalid, MirrorBranch)
+			return false, "", fmt.Errorf("%w: the repository's default branch is %s, which the mirror would overwrite; rename it or pick another repository", apperrs.ErrInvalid, MirrorBranch)
 		case strings.HasSuffix(line, "\tHEAD") && !strings.HasPrefix(line, "ref: "):
 			hasBase = true
 		case strings.HasSuffix(line, "\trefs/heads/"+MirrorBranch):
-			hasBranch = true
+			tip, _, _ = strings.Cut(line, "\t")
 		}
 	}
-	if !hasBranch {
-		return hasBase, nil
+	if tip != "" && tip != last {
+		return false, "", fmt.Errorf("%w: the repository's %s branch holds a commit the mirror did not make; delete or rename it", apperrs.ErrInvalid, MirrorBranch)
 	}
-	if err := fetchTip(git, url, "refs/heads/"+MirrorBranch); err != nil {
-		return false, err
-	}
-	if msg, err := git(nil, "log", "-1", "--format=%s", "FETCH_HEAD"); err != nil || msg != mirrorCommitMessage {
-		return false, fmt.Errorf("%w: the repository already has a %s branch the mirror did not make; delete or rename it", apperrs.ErrInvalid, MirrorBranch)
-	}
-	return hasBase, nil
+	return hasBase, tip, nil
 }
 
 // gitEnv hands the token to git in its environment, never its arguments, so no process list or error shows it.
 func gitEnv(token string) []string {
 	// No config of the server's account or machine applies: a filter or helper named there would run holding the token.
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+	// No redirect is followed: the header below would go with it to whatever host the answer names.
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_CONFIG_KEY_0=http.followRedirects", "GIT_CONFIG_VALUE_0=false")
 	if token == "" {
-		return env
+		return append(env, "GIT_CONFIG_COUNT=1")
 	}
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
-	return append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic "+basic)
+	return append(env, "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_1=http.extraHeader", "GIT_CONFIG_VALUE_1=Authorization: Basic "+basic)
 }
