@@ -311,7 +311,7 @@ func oneLine(s string, limit int) string {
 	}, s)
 	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if r := []rune(s); len(r) > limit {
-		return string(r[:limit])
+		return strings.TrimRight(string(r[:limit]), " ")
 	}
 	return s
 }
