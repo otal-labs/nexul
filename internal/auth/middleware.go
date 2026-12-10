@@ -50,6 +50,36 @@ func mcpOnly(pat *PersonalAccessToken) bool {
 	return pat != nil && (pat.OAuthClientID != "" || len(pat.AskTools) > 0 || pat.Toolset.Narrowed() || len(pat.ProjectIDs) > 0)
 }
 
+// Via is how an authenticated request reached Nexul, which its audit row records (ADR 0257).
+type Via struct {
+	// Kind is session, token, computer, run, grant or setup.
+	Kind       string
+	ComputerID string
+	TrailID    string
+}
+
+// ViaFromCtx names the credential RequireAuth resolved: a device session, a run's own token with its computer and
+// play run, a paired computer's token, a sign-in grant, any other personal token, or the setup pass.
+func ViaFromCtx(ctx context.Context) Via {
+	if SessionFromCtx(ctx) != nil {
+		return Via{Kind: "session"}
+	}
+	pat := tokenFromCtx(ctx)
+	if pat == nil {
+		return Via{Kind: "setup"}
+	}
+	if pat.RunComputerID != "" || pat.RunTrailID != "" {
+		return Via{Kind: "run", ComputerID: pat.RunComputerID, TrailID: pat.RunTrailID}
+	}
+	if pat.ComputerID != "" {
+		return Via{Kind: "computer", ComputerID: pat.ComputerID}
+	}
+	if pat.OAuthClientID != "" {
+		return Via{Kind: "grant"}
+	}
+	return Via{Kind: "token"}
+}
+
 // GrantFromCtx returns the MCP client whose sign-in grant the request came in on; "" for any other credential.
 func GrantFromCtx(ctx context.Context) string {
 	g, _ := ctx.Value(grantCtxKey).(string)

@@ -48,6 +48,8 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 			Toolset:       cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
 			AskTools:      ask,
 			ProjectIds:    projects,
+			RunComputerID: p.RunComputerID,
+			RunTrailID:    p.RunTrailID,
 		})
 		if err != nil {
 			return fmt.Errorf("insert pat %s: %w", p.ID, classifyWriteErr(err))
@@ -241,6 +243,8 @@ func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
 		OAuthClientID: row.OauthClientID,
 		RefreshHash:   row.RefreshHash.String,
 		Toolset:       mcptool.Toolset(row.Toolset),
+		RunComputerID: row.RunComputerID,
+		RunTrailID:    row.RunTrailID,
 	}
 	// An unreadable list refuses the token rather than letting it skip its gate.
 	if err := json.Unmarshal([]byte(row.AskTools), &p.AskTools); err != nil {

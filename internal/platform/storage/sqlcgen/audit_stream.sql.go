@@ -11,7 +11,7 @@ import (
 )
 
 const auditStreamDue = `-- name: AuditStreamDue :many
-SELECT d.audit_id, d.attempts, a.actor_type, a.actor_id, a.token_id, a.action, a.created_at
+SELECT d.audit_id, d.attempts, a.actor_type, a.actor_id, a.token_id, a.action, a.created_at, a.via, a.via_computer_id, a.via_trail_id
 FROM audit_stream_deliveries d JOIN audit_log a ON a.id = d.audit_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= ?1
 ORDER BY a.created_at, a.id LIMIT ?2
@@ -23,13 +23,16 @@ type AuditStreamDueParams struct {
 }
 
 type AuditStreamDueRow struct {
-	AuditID   string
-	Attempts  int64
-	ActorType string
-	ActorID   string
-	TokenID   sql.NullString
-	Action    string
-	CreatedAt int64
+	AuditID       string
+	Attempts      int64
+	ActorType     string
+	ActorID       string
+	TokenID       sql.NullString
+	Action        string
+	CreatedAt     int64
+	Via           sql.NullString
+	ViaComputerID sql.NullString
+	ViaTrailID    sql.NullString
 }
 
 // The pending rows due by now, oldest audit row first, which is the order a receiver reads them in.
@@ -50,6 +53,9 @@ func (q *Queries) AuditStreamDue(ctx context.Context, arg AuditStreamDueParams) 
 			&i.TokenID,
 			&i.Action,
 			&i.CreatedAt,
+			&i.Via,
+			&i.ViaComputerID,
+			&i.ViaTrailID,
 		); err != nil {
 			return nil, err
 		}

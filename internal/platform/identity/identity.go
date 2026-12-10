@@ -75,3 +75,16 @@ func UserID(ctx context.Context) string {
 	id, _ := ctx.Value(userIDKey{}).(string)
 	return id
 }
+
+type trailKey struct{}
+
+// WithTrail marks ctx as the work of the play run trailID, so a token minted for it records the run (ADR 0257).
+func WithTrail(ctx context.Context, trailID string) context.Context {
+	return context.WithValue(ctx, trailKey{}, trailID)
+}
+
+// Trail returns the play run WithTrail named, or "" outside one.
+func Trail(ctx context.Context) string {
+	id, _ := ctx.Value(trailKey{}).(string)
+	return id
+}

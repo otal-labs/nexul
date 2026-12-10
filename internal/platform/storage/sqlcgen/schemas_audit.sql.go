@@ -11,8 +11,8 @@ import (
 )
 
 const appendAudit = `-- name: AppendAudit :exec
-INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AppendAuditParams struct {
@@ -25,6 +25,9 @@ type AppendAuditParams struct {
 	ComputerID      string
 	ComputerOwnerID string
 	JobID           string
+	Via             sql.NullString
+	ViaComputerID   sql.NullString
+	ViaTrailID      sql.NullString
 }
 
 func (q *Queries) AppendAudit(ctx context.Context, arg AppendAuditParams) error {
@@ -38,6 +41,9 @@ func (q *Queries) AppendAudit(ctx context.Context, arg AppendAuditParams) error 
 		arg.ComputerID,
 		arg.ComputerOwnerID,
 		arg.JobID,
+		arg.Via,
+		arg.ViaComputerID,
+		arg.ViaTrailID,
 	)
 	return err
 }
@@ -60,7 +66,7 @@ func (q *Queries) DeleteAuditBefore(ctx context.Context, arg DeleteAuditBeforePa
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, actor_type, actor_id, token_id, "action", created_at, computer_id, computer_owner_id, job_id FROM audit_log WHERE computer_id = '' ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, actor_type, actor_id, token_id, "action", created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id FROM audit_log WHERE computer_id = '' ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 // An action on a person's computer is computer activity, never in the audit log itself.
@@ -83,6 +89,9 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64) ([]AuditLog, error
 			&i.ComputerID,
 			&i.ComputerOwnerID,
 			&i.JobID,
+			&i.Via,
+			&i.ViaComputerID,
+			&i.ViaTrailID,
 		); err != nil {
 			return nil, err
 		}
@@ -98,7 +107,7 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64) ([]AuditLog, error
 }
 
 const listComputerActivity = `-- name: ListComputerActivity :many
-SELECT a.id, a.actor_type, a.actor_id, a.token_id, a."action", a.created_at, a.computer_id, a.computer_owner_id, a.job_id,
+SELECT a.id, a.actor_type, a.actor_id, a.token_id, a."action", a.created_at, a.computer_id, a.computer_owner_id, a.job_id, a.via, a.via_computer_id, a.via_trail_id,
     COALESCE(c.name, '') AS computer_name,
     COALESCE(NULLIF(o.name, ''), o.login, '') AS owner_name,
     COALESCE(j.command, '') AS command,
@@ -144,6 +153,9 @@ func (q *Queries) ListComputerActivity(ctx context.Context, limit int64) ([]List
 			&i.AuditLog.ComputerID,
 			&i.AuditLog.ComputerOwnerID,
 			&i.AuditLog.JobID,
+			&i.AuditLog.Via,
+			&i.AuditLog.ViaComputerID,
+			&i.AuditLog.ViaTrailID,
 			&i.ComputerName,
 			&i.OwnerName,
 			&i.Command,

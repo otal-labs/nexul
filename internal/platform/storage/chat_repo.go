@@ -270,7 +270,7 @@ func (r *ChatRepo) CreateBotMessage(ctx context.Context, m *chat.Message, audit 
 		if err := insertMessage(ctx, q, m); err != nil {
 			return err
 		}
-		err = appendAudit(ctx, q, sqlcgen.AppendAuditParams{ID: ids.New(), ActorType: "bot", ActorID: m.AuthorID, Action: audit, CreatedAt: m.CreatedAt.Unix()}, stream)
+		err = appendAudit(ctx, q, sqlcgen.AppendAuditParams{ID: ids.New(), ActorType: "bot", ActorID: m.AuthorID, Action: audit, CreatedAt: m.CreatedAt.Unix(), Via: nullStringOrNil("webhook")}, stream)
 		if err != nil {
 			return fmt.Errorf("audit post of bot %s: %w", m.AuthorID, err)
 		}

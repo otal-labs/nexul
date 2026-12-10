@@ -50,8 +50,9 @@ func (s *Service) ListSharedRuns(ctx context.Context, userID, computerID string)
 
 // RunTokens mints and revokes the short-lived token a run reaches Nexul with (ADR 0210, ADR 0228).
 type RunTokens interface {
-	// MintRunToken mints a token acting as userID until expires, served toolset's MCP tools, and returns it once, with its id.
-	MintRunToken(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (token, id string, err error)
+	// MintRunToken mints a token acting as userID on computerID until expires, served toolset's MCP tools, and returns it
+	// once, with its id.
+	MintRunToken(ctx context.Context, userID, name, computerID string, expires time.Time, toolset mcptool.Toolset) (token, id string, err error)
 	RevokeRunToken(ctx context.Context, userID, id string) error
 }
 
@@ -83,7 +84,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	if err != nil {
 		return nil, err
 	}
-	token, tokenID, err := s.runTokens.MintRunToken(ctx, userID, "Run on "+computer.Name, s.now().Add(guestRunLimit), toolset)
+	token, tokenID, err := s.runTokens.MintRunToken(ctx, userID, "Run on "+computer.Name, computer.ID, s.now().Add(guestRunLimit), toolset)
 	if err != nil {
 		return nil, fmt.Errorf("mint the run's token: %w", err)
 	}

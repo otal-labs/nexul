@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -146,6 +147,13 @@ func (q *QueueRig) LastTurnHeldTo(ctx context.Context) []string {
 	q.turns.mu.Lock()
 	defer q.turns.mu.Unlock()
 	return q.turns.heldTo
+}
+
+// LastTurnTrail is the play run the last turn's context named, which a token minted for it records (ADR 0257).
+func (q *QueueRig) LastTurnTrail() string {
+	q.turns.mu.Lock()
+	defer q.turns.mu.Unlock()
+	return q.turns.trail
 }
 
 // LastChoice is the computer and T3 project the last start was asked to run on.
@@ -432,6 +440,7 @@ type idleTurns struct {
 	mu      sync.Mutex
 	last    agent.TurnRequest
 	heldTo  []string
+	trail   string
 	started chan struct{}
 	once    sync.Once
 }
@@ -440,6 +449,7 @@ func (t *idleTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 	t.mu.Lock()
 	t.last = req
 	t.heldTo = eventbus.HeldTo(ctx)
+	t.trail = identity.Trail(ctx)
 	t.mu.Unlock()
 	t.once.Do(func() { close(t.started) })
 }

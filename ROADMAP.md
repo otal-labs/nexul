@@ -741,6 +741,15 @@ banner that only warns. A fail right after a pass publishes
 `ticket.test_regressed` once, for an automation to act on. Moving a ticket back
 to Testing on a stale pass comes later. ADR 0251.
 
+### Who really made a change
+
+Each new audit row says how the change came in: a signed-in session, a
+personal token, the agent on a paired computer, or a run with a token of its
+own, with the computer and the play run's trail. It is read from the
+credential, never from what the caller sends, and the audit stream carries it
+too. A full play run on its starter's own computer still reads as that
+computer. ADR 0257.
+
 ---
 
 ## Now — improving what's built

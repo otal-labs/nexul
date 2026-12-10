@@ -243,7 +243,7 @@ func TestApprovalGate_ATokenMintedInItsPlaceKeepsTheGate(t *testing.T) {
 	assert.Equal(t, []string{"stack_deploy"}, third.AskTools, "revoking the token first does not lift the computer's gate")
 
 	require.NoError(t, c.svc.authSvc.RevokeComputerPAT(ctx, "u-alice", "comp-1"))
-	_, run, err := c.svc.authSvc.MintRunPAT(ctx, "u-alice", "Run on Bob's box", time.Now().Add(time.Hour), "")
+	_, run, err := c.svc.authSvc.MintRunPAT(ctx, "u-alice", "Run on Bob's box", "", time.Now().Add(time.Hour), "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"project_create", "stack_deploy"}, run.AskTools, "a revoked computer token's list still counts")
 

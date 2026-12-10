@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -201,4 +202,57 @@ func TestMCP_ThroughTheRouter_AChangingToolCallIsAuditedAndAReadIsNot(t *testing
 	assert.Equal(t, userID, rows[0].ActorID)
 	assert.Empty(t, rows[0].TokenID, "a personal access token acts as its user, as on the HTTP gateway")
 	assert.Equal(t, "mcp ticket_create", rows[0].Action)
+}
+
+// TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn makes the same change with each credential a person has:
+// the row names the device session, the token, the paired computer, the play run and the computer it ran on, or an MCP
+// client's sign-in grant, and never the credential itself.
+func TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	userID, plain := signedInOwner(t, store, svc)
+	ctx := t.Context()
+	session, err := svc.authSvc.CreateSession(ctx, userID)
+	require.NoError(t, err)
+	computer, _, err := svc.authSvc.MintComputerPAT(ctx, userID, "comp-build", "Build box")
+	require.NoError(t, err)
+	run, _, err := svc.authSvc.MintRunPAT(identity.WithTrail(ctx, "trail-42"), userID, "Run on Build box", "comp-build", time.Now().Add(time.Hour), "")
+	require.NoError(t, err)
+	chat, _, err := svc.authSvc.MintRunPAT(ctx, userID, "Run on Build box", "comp-build", time.Now().Add(time.Hour), "")
+	require.NoError(t, err)
+	_, grant, _ := signIn(t, h, svc, userID)
+
+	credentials := []string{session, plain, computer, run, chat, grant}
+	for _, token := range credentials {
+		callTool(t, h, token, "ticket_create", `{"project_id":"project-general","title":"Login times out"}`)
+	}
+
+	rec := callAPI(t, h, http.MethodGet, "/api/audit", session, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	for _, token := range credentials {
+		assert.NotContains(t, rec.Body.String(), token, "no credential enters a row")
+	}
+	type row struct {
+		Action        string `json:"action"`
+		Via           string `json:"via"`
+		ViaComputerID string `json:"via_computer_id"`
+		ViaTrailID    string `json:"via_trail_id"`
+	}
+	var got []row
+	for _, r := range decodeBody[struct {
+		Audit []row `json:"audit"`
+	}](t, rec).Audit {
+		if r.Action == "mcp ticket_create" {
+			r.Action = ""
+			got = append(got, r)
+		}
+	}
+	assert.Equal(t, []row{
+		{Via: "grant"},
+		{Via: "run", ViaComputerID: "comp-build"},
+		{Via: "run", ViaComputerID: "comp-build", ViaTrailID: "trail-42"},
+		{Via: "computer", ViaComputerID: "comp-build"},
+		{Via: "token"},
+		{Via: "session"},
+	}, got, "newest first: a sign-in grant, a chat turn's own token, a play run's, the computer's, a plain token, the browser")
 }

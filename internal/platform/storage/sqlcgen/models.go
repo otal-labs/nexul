@@ -37,6 +37,9 @@ type AuditLog struct {
 	ComputerID      string
 	ComputerOwnerID string
 	JobID           string
+	Via             sql.NullString
+	ViaComputerID   sql.NullString
+	ViaTrailID      sql.NullString
 }
 
 type AuditSetting struct {
@@ -1332,6 +1335,8 @@ type PersonalAccessToken struct {
 	Toolset             string
 	AskTools            string
 	ProjectIds          string
+	RunComputerID       string
+	RunTrailID          string
 }
 
 type Play struct {

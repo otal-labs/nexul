@@ -5,8 +5,8 @@ INSERT OR IGNORE INTO event_schemas (topic, version, schema, created_at) VALUES 
 SELECT * FROM event_schemas ORDER BY topic, version DESC;
 
 -- name: AppendAudit :exec
-INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListAudit :many
 -- An action on a person's computer is computer activity, never in the audit log itself.

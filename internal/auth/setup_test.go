@@ -181,7 +181,10 @@ func TestRequireAuth_SetupPass(t *testing.T) {
 				tt.prepare(t, users)
 			}
 			var seen *User
-			h := s.RequireAuth(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = UserFromCtx(r.Context()) }))
+			var via Via
+			h := s.RequireAuth(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				seen, via = UserFromCtx(r.Context()), ViaFromCtx(r.Context())
+			}))
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Header.Set("Authorization", "Bearer "+tt.token(t, s))
 			rec := httptest.NewRecorder()
@@ -193,6 +196,7 @@ func TestRequireAuth_SetupPass(t *testing.T) {
 			}
 			require.NotNil(t, seen)
 			assert.Equal(t, SetupUserID, seen.ID)
+			assert.Equal(t, Via{Kind: "setup"}, via, "its audit row names the setup pass, never a session or a token")
 		})
 	}
 }
