@@ -162,7 +162,7 @@ func (s *Service) requireIntoPublic(ctx context.Context, projectID, folderID str
 }
 
 // requireFolderDocs is action on a folder's docs as its rules decide it for a doc with no rule of its own: the
-// project's answer, turned by a rule on the folder or one above it.
+// project's answer, turned by a rule on the folder or one above it. A folder whose docs:read a rule denies is not found.
 func (s *Service) requireFolderDocs(ctx context.Context, projectID, folderID string, action permissions.Action) error {
 	if err := s.requireProject(ctx, projectID, permissions.Member); err != nil {
 		return err
@@ -170,14 +170,20 @@ func (s *Service) requireFolderDocs(ctx context.Context, projectID, folderID str
 	if s.access == nil {
 		return permissions.Ungated(ctx)
 	}
-	reach, err := s.access.DocsWith(ctx, actorID(ctx), projectID, action)
-	if err != nil {
-		return fmt.Errorf("%s in folder %s: %w", action, folderID, err)
+	for _, a := range []permissions.Action{permissions.DocsRead, action} {
+		reach, err := s.access.DocsWith(ctx, actorID(ctx), projectID, a)
+		if err != nil {
+			return fmt.Errorf("%s in folder %s: %w", a, folderID, err)
+		}
+		held := slices.Contains(reach.AllowedFolders, folderID) || (slices.Contains(reach.ProjectIDs, projectID) && !slices.Contains(reach.DeniedFolders, folderID))
+		if !held && a == permissions.DocsRead && slices.Contains(reach.DeniedFolders, folderID) {
+			return fmt.Errorf("%w: folder %s", apperrs.ErrNotFound, folderID)
+		}
+		if !held && a == action {
+			return fmt.Errorf("%w: no %s on folder %s", apperrs.ErrForbidden, action, folderID)
+		}
 	}
-	if slices.Contains(reach.AllowedFolders, folderID) || (slices.Contains(reach.ProjectIDs, projectID) && !slices.Contains(reach.DeniedFolders, folderID)) {
-		return nil
-	}
-	return fmt.Errorf("%w: no %s on folder %s", apperrs.ErrForbidden, action, folderID)
+	return nil
 }
 
 // withPublications sets each folder's publication with the site's address, none for a folder that is not published.

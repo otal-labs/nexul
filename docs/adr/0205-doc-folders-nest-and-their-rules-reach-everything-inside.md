@@ -36,5 +36,19 @@ Decision: a folder may sit inside another folder of its project, up to ten folde
 - The web list nests a folder's folders above its docs, stepped in one level each, and a folder's count takes in every
   doc inside it. A folder's path ("Clients / Acme") names it in pickers and the doc's breadcrumb.
 
+Amended 2026-12-10: **an action on a thing needs the right to read it.** The nearest rule still wins for each action,
+and then a rule that denies `docs:read` on a doc, on a folder around it or on its project takes every other action
+there with it, a nearer Allow of that action included: writing, deleting, locking, the thread, publishing, cloning,
+managing its rules, and creating or moving a doc or a folder into it. Each action was decided alone before, so someone
+denied Read on a folder who held Write through a role could rename, archive and trash docs that answered not found to
+them, and delete the folder, which lifted the Deny with it. So the folder routes now ask `docs:write` on the folder
+through its rules, not only in its project, and a writer no longer sees a folder whose Read a rule denies them unless
+it holds a doc they can open; the two sentences above that say otherwise no longer hold. A stack already worked this
+way (`RequireStack`). A role that simply lacks `docs:read` is not changed here.
+
+On upgrade: anyone with a Read Deny on a project, a folder or a doc loses Write, Lock, Delete, Threads, Publish and
+Clone there, and a folder whose Read is denied to them leaves their folder list. Nothing is rewritten; lifting the
+Deny gives it all back.
+
 Amends ADR 0096, whose one level and rejection of nested folders no longer hold, and ADR 0148, whose chain now holds
 every folder around a doc. Decided 2026-11-19.

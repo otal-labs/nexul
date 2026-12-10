@@ -187,6 +187,9 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireFolderDocs(ctx, destinationProjectID, folderID, permissions.DocsWrite); err != nil {
+		return nil, err
+	}
 	if err := s.requireCreateReviewed(ctx, folderID); err != nil {
 		return nil, err
 	}
