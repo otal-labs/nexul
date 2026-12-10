@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -273,6 +274,34 @@ func TestRelay(t *testing.T) {
 		assert.Equal(t, DeliveryDead, deliveries[0].Status)
 		assert.Equal(t, 3, deliveries[0].Attempts)
 		assert.Equal(t, 3, hits)
+	})
+
+	// An install's URL is its installer's to aim: the relay's own client never posts to the server's network, the cloud
+	// metadata service or a name resolving to either, live server or not.
+	t.Run("the default client posts to no address that is not public", func(t *testing.T) {
+		var hits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+		defer srv.Close()
+		port := srv.Listener.Addr().(*net.TCPAddr).Port
+		for i, url := range []string{srv.URL, fmt.Sprintf("http://localhost:%d/hook", port), "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/hook"} {
+			f := newFakeData()
+			svc := newTestServiceWithOwner(f, true)
+			_, _, install, err := svc.Install(context.Background(), "user-1", "x", TrustCommunity, url, []Scope{ScopeEventsRead})
+			require.NoError(t, err)
+			require.NoError(t, svc.Subscribe(context.Background(), "user-1", install.ID, "ticket.created"))
+			require.NoError(t, NewFanoutHandler(svc).HandleEvent(context.Background(), eventbus.Event{
+				ID: fmt.Sprintf("evt-g%d", i), Topic: "ticket.created", Timestamp: time.Now().UTC(), Payload: json.RawMessage(`{}`),
+			}))
+
+			relay := NewRelay(&fakeDeliveryStore{d: f}, RelayConfig{BackoffInitial: time.Millisecond, BackoffMax: time.Millisecond})
+			deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			require.NoError(t, err)
+			relay.deliver(context.Background(), deliveries[0])
+
+			deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			assert.Equal(t, DeliveryFailed, deliveries[0].Status, url)
+		}
+		assert.Zero(t, hits, "the live loopback server was never reached")
 	})
 
 	t.Run("connection error retries", func(t *testing.T) {

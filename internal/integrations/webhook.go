@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
@@ -133,6 +134,23 @@ type RelayConfig struct {
 	// Wake returns a channel that closes at the next commit, which is when a delivery gets queued. Optional; nil
 	// leaves only the fallback poll.
 	Wake func() <-chan struct{}
+	// Client posts the deliveries; nil is NewDeliveryClient.
+	Client *http.Client
+}
+
+// deliveryTimeout bounds one delivery.
+const deliveryTimeout = 15 * time.Second
+
+// NewDeliveryClient reaches public addresses only, checked at the dial on every hop, through no proxy, and keeps a
+// redirect as the answer: an install's webhook URL is whatever its installer typed, and a post the server makes to its
+// own network or the cloud metadata service would be theirs to aim.
+func NewDeliveryClient() *http.Client {
+	dial := netguard.Dialer(deliveryTimeout, netguard.PublicAddr)
+	return &http.Client{
+		Timeout:       deliveryTimeout,
+		Transport:     &http.Transport{DialContext: dial.DialContext, Proxy: nil, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
 // Relay polls due deliveries, POSTing at-least-once: marked delivered only after a 2xx, so a crash re-delivers (ADR 0043).
@@ -147,7 +165,7 @@ type Relay struct {
 	log      *slog.Logger
 }
 
-// NewRelay wires a delivery relay over the store and a real HTTP client.
+// NewRelay wires a delivery relay over the store and cfg.Client, the guarded NewDeliveryClient unless a test sets one.
 func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 	if cfg.Interval <= 0 {
 		cfg.Interval = 5 * time.Second
@@ -170,9 +188,12 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Client == nil {
+		cfg.Client = NewDeliveryClient()
+	}
 	return &Relay{
 		store:    store,
-		client:   &http.Client{Timeout: 15 * time.Second},
+		client:   cfg.Client,
 		interval: cfg.Interval,
 		batch:    cfg.BatchSize,
 		max:      cfg.MaxAttempts,
