@@ -402,7 +402,7 @@ func TestSAMLHandlers_AnswerAsTheUseCasesDo(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, serve(t, routes, http.MethodPut, "/api/instance/saml", "{").Code)
 	assert.Equal(t, http.StatusBadRequest, serve(t, routes, http.MethodPost, "/api/instance/saml/verify?check=metadata", "{").Code)
-	assert.Equal(t, http.StatusBadRequest, serve(t, routes, http.MethodPut, "/api/instance/saml", `{"metadata_xml":"`+strings.Repeat("a", maxSAMLBody)+`"}`).Code, "a body over the cap is refused")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, serve(t, routes, http.MethodPut, "/api/instance/saml", `{"metadata_xml":"`+strings.Repeat("a", maxSAMLBody)+`"}`).Code, "a body over the cap is refused")
 	assert.Equal(t, http.StatusBadRequest, serve(t, routes, http.MethodPost, "/api/instance/saml/verify?check=email", `{"email_attribute":""}`).Code)
 
 	rec := serve(t, routes, http.MethodPost, "/api/instance/saml/verify?check=metadata", body)
