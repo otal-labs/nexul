@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,6 +65,9 @@ func (t docsMirrorTargets) DocReaders(ctx context.Context, projectID string) ([]
 // development only, points every repository at a local bare repository <dir>/<owner>/<name>.git instead.
 func docsMirrorRemote(git gitProviderRouter) func(ctx context.Context, repository string) (string, string, error) {
 	local := os.Getenv("NEXUL_DOCS_MIRROR_REMOTE_DIR")
+	if local != "" {
+		slog.Default().Warn("NEXUL_DOCS_MIRROR_REMOTE_DIR is set: the docs mirror pushes to local repositories instead of the git host; development only", "dir", local)
+	}
 	return func(ctx context.Context, repository string) (string, string, error) {
 		owner, name, ok := strings.Cut(repository, "/")
 		if !ok {

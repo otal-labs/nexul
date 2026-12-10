@@ -37,3 +37,17 @@ push finished or failed, and a live frame. The last push's outcome is read from 
 
 The pass rebuilds every enabled mirror's file set on each commit to the watched tables; with many mirrors, passes
 should be keyed by project.
+
+Guards on what the repository holds, since anyone who can commit to it may not be an instance member:
+
+- The clone checks out with `core.symlinks=false`, and before anything is deleted or written each part of the folder's
+  path in the checkout must be a real folder, never a link or a file, so a link in the repository can't point a write
+  outside the clone.
+- A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip the mirror
+  didn't commit: people's work on it is never force-pushed over.
+- The folder can't be the root or have a part starting with a dot (`.git`, `.github`), whose contents a merge would replace.
+- Turning the mirror on mints the push credential first and refuses with a plain message when it can't: the App's
+  default manifest asks only for Contents: Read, and widening that for every new App is left to the owner.
+
+Not built yet: telling the person who turned it on when a push fails; the card shows it. The GitHub push path has not
+been run against a real git host.

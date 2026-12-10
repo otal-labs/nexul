@@ -69,6 +69,8 @@ type MirrorTargets interface {
 // MirrorPusher replaces dir's contents on MirrorBranch of repository with files, keyed by path under dir.
 type MirrorPusher interface {
 	Push(ctx context.Context, repository, dir string, files map[string][]byte) error
+	// Check reports whether Nexul may push to repository, before the mirror is switched on.
+	Check(ctx context.Context, repository string) error
 }
 
 // SetMirror wires the docs mirror; without it every mirror call answers that mirroring is not available.
@@ -81,12 +83,13 @@ var mirrorPathPart = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 // cleanMirrorPath is a relative folder of plain names, never the repository root or anything inside .git.
 func cleanMirrorPath(p string) (string, error) {
 	p = strings.Trim(strings.TrimSpace(p), "/")
-	bad := fmt.Errorf("%w: path must be a folder in the repository such as docs/specs", apperrs.ErrInvalid)
+	bad := fmt.Errorf("%w: path must be a folder in the repository such as docs/specs, not its root or a folder starting with a dot", apperrs.ErrInvalid)
 	if p == "" || len(p) > 200 {
 		return "", bad
 	}
 	for part := range strings.SplitSeq(p, "/") {
-		if !mirrorPathPart.MatchString(part) || part == "." || part == ".." || strings.EqualFold(part, ".git") {
+		// A dot folder (.git, .github) holds what a branch must never replace: workflows, hooks, settings.
+		if !mirrorPathPart.MatchString(part) || strings.HasPrefix(part, ".") {
 			return "", bad
 		}
 	}
@@ -135,6 +138,11 @@ func (s *Service) SaveMirror(ctx context.Context, projectID, repository, dir str
 	}
 	if !slices.Contains(repos, repository) {
 		return nil, fmt.Errorf("%w: repository must be one attached to this project", apperrs.ErrInvalid)
+	}
+	if enabled {
+		if err := s.pusher.Check(ctx, repository); err != nil {
+			return nil, fmt.Errorf("%w: Nexul can't push to %s: give the App Contents: Read and write, then approve it on the installation", apperrs.ErrInvalid, repository)
+		}
 	}
 	m := &Mirror{ProjectID: projectID, Repository: repository, Path: dir, Branch: MirrorBranch, Enabled: enabled, UpdatedBy: actorID(ctx), UpdatedAt: s.now().UTC()}
 	if err := s.mirrors.SaveMirror(ctx, m); err != nil {
@@ -322,6 +330,15 @@ type GitPusher struct {
 	Remote func(ctx context.Context, repository string) (url, token string, err error)
 }
 
+// mirrorCommitMessage marks the commits the mirror makes, so a branch people made is never pushed over.
+const mirrorCommitMessage = "Mirror docs from Nexul"
+
+// Check mints the credential a push would use, so a repository Nexul can't write to is refused up front.
+func (g GitPusher) Check(ctx context.Context, repository string) error {
+	_, _, err := g.Remote(ctx, repository)
+	return err
+}
+
 // Push builds one commit on top of the repository's default branch that replaces dir with files, and force-pushes it
 // to MirrorBranch, so a pull request from it changes dir alone.
 func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[string][]byte) error {
@@ -336,7 +353,36 @@ func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[s
 		return err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	git := func(args ...string) (string, error) {
+	git := gitRunner(ctx, work, token)
+	// A link checked out as a plain file can't lead a write outside the clone.
+	if err := runGit(git, [][]string{{"init", "-q"}, {"config", "core.symlinks", "false"}}); err != nil {
+		return err
+	}
+	hasBase, err := mirrorBase(git, url)
+	if err != nil {
+		return err
+	}
+	if hasBase {
+		if err := runGit(git, [][]string{{"fetch", "-q", "--depth=1", url, "HEAD"}, {"checkout", "-q", "FETCH_HEAD"}}); err != nil {
+			return err
+		}
+	}
+	target, err := insideClone(work, dir)
+	if err != nil {
+		return err
+	}
+	if err := writeMirrorFiles(target, files); err != nil {
+		return err
+	}
+	return runGit(git, [][]string{
+		{"add", "-A", "--", dir},
+		{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit", "-q", "--allow-empty", "-m", mirrorCommitMessage},
+		{"push", "-q", "--force", url, "HEAD:refs/heads/" + MirrorBranch},
+	})
+}
+
+func gitRunner(ctx context.Context, work, token string) func(...string) (string, error) {
+	return func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", work}, args...)...)
 		cmd.Env = gitEnv(token)
 		out, err := cmd.CombinedOutput()
@@ -349,26 +395,60 @@ func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[s
 		}
 		return text, nil
 	}
-	head, err := git("init", "-q")
-	if err == nil {
-		head, err = git("ls-remote", url, "HEAD")
-	}
+}
+
+// mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip the mirror did not
+// make; it reports whether there is a default branch to build on.
+func mirrorBase(git func(...string) (string, error), url string) (bool, error) {
+	out, err := git("ls-remote", "--symref", url, "HEAD", "refs/heads/"+MirrorBranch)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if head != "" {
-		if err := runGit(git, [][]string{{"fetch", "-q", "--depth=1", url, "HEAD"}, {"checkout", "-q", "FETCH_HEAD"}}); err != nil {
-			return err
+	hasBase, hasBranch := false, false
+	for line := range strings.SplitSeq(out, "\n") {
+		switch {
+		case line == "ref: refs/heads/"+MirrorBranch+"\tHEAD":
+			return false, fmt.Errorf("%w: the repository's default branch is %s, which the mirror would overwrite; rename it or pick another repository", apperrs.ErrInvalid, MirrorBranch)
+		case strings.HasSuffix(line, "\tHEAD") && !strings.HasPrefix(line, "ref: "):
+			hasBase = true
+		case strings.HasSuffix(line, "\trefs/heads/"+MirrorBranch):
+			hasBranch = true
 		}
 	}
-	if err := writeMirrorFiles(filepath.Join(work, filepath.FromSlash(dir)), files); err != nil {
-		return err
+	if !hasBranch {
+		return hasBase, nil
 	}
-	return runGit(git, [][]string{
-		{"add", "-A", "--", dir},
-		{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit", "-q", "--allow-empty", "-m", "Mirror docs from Nexul"},
-		{"push", "-q", "--force", url, "HEAD:refs/heads/" + MirrorBranch},
-	})
+	if _, err := git("fetch", "-q", "--depth=1", url, "refs/heads/"+MirrorBranch); err != nil {
+		return false, err
+	}
+	if msg, err := git("log", "-1", "--format=%s", "FETCH_HEAD"); err != nil || msg != mirrorCommitMessage {
+		return false, fmt.Errorf("%w: the repository already has a %s branch the mirror did not make; delete or rename it", apperrs.ErrInvalid, MirrorBranch)
+	}
+	return hasBase, nil
+}
+
+// insideClone is dir under work, refused when any part of it in the checkout is a link or a file, so nothing the
+// repository holds can point a delete or a write outside the clone.
+func insideClone(work, dir string) (string, error) {
+	p := work
+	for part := range strings.SplitSeq(dir, "/") {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		if os.IsNotExist(err) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%w: %s in the repository is a link or a file, not a folder; pick another folder", apperrs.ErrInvalid, strings.TrimPrefix(p, work+string(filepath.Separator)))
+		}
+	}
+	target := filepath.Join(work, filepath.FromSlash(dir))
+	if !strings.HasPrefix(target, work+string(filepath.Separator)) {
+		return "", fmt.Errorf("%w: the folder leaves the repository", apperrs.ErrInvalid)
+	}
+	return target, nil
 }
 
 func runGit(git func(...string) (string, error), steps [][]string) error {

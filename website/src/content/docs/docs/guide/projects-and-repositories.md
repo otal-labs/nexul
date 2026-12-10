@@ -98,7 +98,11 @@ In **Settings → Repositories → Docs in git**, pick the repository and a fold
 - **Only docs everyone may read.** A doc goes out only when every member who reads docs in the project can open it. A doc in a folder someone is denied, a trashed or archived doc, and an agent's proposed edit stay out.
 - **Who.** Setting it up, **Push now** and **Remove** take the **Publish** permission (`docs:publish`), which only an Owner holds until a role is given it, and must be done in the web app signed in as yourself. Agents see where docs go and the last push in `project_get` under `docs_mirror`, but can't change it.
 
-The card shows the last push or why it failed. On GitHub, the App needs write access to the repository's contents. **Remove** stops the mirror and leaves the files already pushed in the repository.
+Everyone who can read the repository reads these docs, and the public does if it is public. A doc that later stops qualifying (moved, restricted, trashed) leaves the branch on the next push, but stays in any merged pull request, clone or old commit on the git host.
+
+The folder can't be the repository root or start with a dot (such as `.github`), and Nexul refuses a repository whose default branch is `nexul/docs`, or whose `nexul/docs` branch someone else made: delete or rename it first.
+
+The card shows the last push or why it failed; a failed push is tried again when a doc changes or on **Push now**. On GitHub, the App needs **Contents: Read and write**: turning the mirror on checks it, and asks you to give the App that permission and approve it on the installation if it can't push. The GitHub path hasn't been tried against a real repository yet. **Remove** stops the mirror and leaves the files already pushed in the repository.
 
 ## Remove a project
 

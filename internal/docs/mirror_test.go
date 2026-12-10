@@ -2,6 +2,7 @@ package docs
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -136,7 +137,7 @@ func TestMirror_OnlyAPersonsOwnSessionHoldingPublishSetsItUp(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
 		s.access = fakeAccess{can: true}
 	}
-	for _, bad := range []string{"", "/", "..", "docs/../..", ".git", "docs/.git", "docs specs"} {
+	for _, bad := range []string{"", "/", "..", "docs/../..", ".git", "docs/.git", "docs specs", ".github", ".github/workflows", "docs/.hidden"} {
 		_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", bad, true)
 		require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
 	}
@@ -198,4 +199,76 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 	require.NoError(t, err)
 	require.NoError(t, s.MirrorPass(t.Context()))
 	assert.Equal(t, 2, store.records, "Sync now tries again")
+}
+
+func pushTo(bare string) GitPusher {
+	return GitPusher{Remote: func(context.Context, string) (string, string, error) { return bare, "", nil }}
+}
+
+// seededBare is a bare repository whose branch holds what seed writes into a fresh checkout, with HEAD on branch.
+func seededBare(t *testing.T, branch string, seed func(dir string)) string {
+	t.Helper()
+	root := t.TempDir()
+	bare, work := filepath.Join(root, "app.git"), filepath.Join(root, "seed")
+	gitIn(t, root, "init", "-q", "--bare", bare)
+	gitIn(t, root, "init", "-q", work)
+	seed(work)
+	gitIn(t, work, "add", "-A")
+	gitIn(t, work, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "commit", "-q", "-m", "seed")
+	gitIn(t, work, "push", "-q", bare, "HEAD:refs/heads/"+branch)
+	gitIn(t, bare, "symbolic-ref", "HEAD", "refs/heads/"+branch)
+	return bare
+}
+
+func TestGitPusher_ASymlinkedFolderInTheRepositoryNeverReachesOutsideTheClone(t *testing.T) {
+	victim := filepath.Join(t.TempDir(), "victim")
+	require.NoError(t, os.MkdirAll(filepath.Join(victim, "nexul"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(victim, "nexul", "data.db"), []byte("precious"), 0o644))
+	bare := seededBare(t, "main", func(dir string) { require.NoError(t, os.Symlink(victim, filepath.Join(dir, "docs"))) })
+
+	err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")})
+	require.Error(t, err)
+	got, readErr := os.ReadFile(filepath.Join(victim, "nexul", "data.db"))
+	require.NoError(t, readErr, "a server file outside the clone was deleted")
+	assert.Equal(t, "precious", string(got))
+	_, statErr := os.Stat(filepath.Join(victim, "nexul", "plan-00000001.md"))
+	assert.True(t, os.IsNotExist(statErr), "a doc was written outside the clone")
+}
+
+func TestGitPusher_RefusesARepositoryWhoseDefaultBranchIsTheMirrorBranch(t *testing.T) {
+	bare := seededBare(t, MirrorBranch, func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("app\n"), 0o644))
+	})
+	before := gitIn(t, bare, "rev-parse", "HEAD")
+
+	err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Equal(t, before, gitIn(t, bare, "rev-parse", "HEAD"), "the default branch was written")
+}
+
+func TestGitPusher_RefusesAMirrorBranchPeopleMade(t *testing.T) {
+	bare := seededBare(t, "main", func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("app\n"), 0o644))
+	})
+	gitIn(t, bare, "branch", MirrorBranch, "main")
+	before := gitIn(t, bare, "rev-parse", MirrorBranch)
+
+	err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", map[string][]byte{"plan-00000001.md": []byte("doc\n")})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "delete or rename it")
+	assert.Equal(t, before, gitIn(t, bare, "rev-parse", MirrorBranch))
+}
+
+func TestMirror_TurningItOnRefusesARepositoryNexulCannotPushTo(t *testing.T) {
+	store := &memMirrors{}
+	s := mirrorService(store, fakeAccess{can: true}, GitPusher{Remote: func(context.Context, string) (string, string, error) {
+		return "", "", errors.New("403 Resource not accessible by integration")
+	}})
+	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", true)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "Contents: Read and write")
+	assert.Nil(t, store.m, "a mirror Nexul can't push to is not saved")
+
+	_, err = s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", false)
+	require.NoError(t, err, "saved switched off, nothing is checked")
 }

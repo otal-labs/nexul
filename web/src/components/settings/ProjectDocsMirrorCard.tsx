@@ -82,7 +82,17 @@ export const ProjectDocsMirrorCard = ({ projectId }: ProjectDocsMirrorCardProps)
           <SettingsRow label="Folder" description="Replaced on every push." htmlFor="docs-mirror-path">
             <Input id="docs-mirror-path" name="path" defaultValue={mirror?.path ?? "docs/nexul"} className="w-56 font-mono text-xs" />
           </SettingsRow>
-          <SettingsRow label="Mirror docs" description={<span data-testid="docs-mirror-state">{pushState(mirror)}</span>}>
+          <SettingsRow
+            label="Mirror docs"
+            description={
+              <>
+                <span className="block">
+                  Everyone who can read the repository reads these docs, the public too if it is public. A doc that later stops qualifying leaves the branch but stays in merged pull requests, clones and old commits.
+                </span>
+                <span className="block" data-testid="docs-mirror-state">{pushState(mirror)}</span>
+              </>
+            }
+          >
             <ActionSwitch
               permission="docs:publish"
               projectId={projectId}
