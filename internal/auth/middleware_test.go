@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func TestRequireAuth_AcceptableCredentials(t *testing.T) {
@@ -121,4 +124,48 @@ func TestRequireAuth_NoPATStoreConfigured(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+// TestRequireMCPAuth_NamesHowEachCredentialCameIn: a request's audit row says how it came in from the credential alone,
+// so a run's own token names its computer and play run, and nothing the caller sends changes it (ADR 0256).
+func TestRequireMCPAuth_NamesHowEachCredentialCameIn(t *testing.T) {
+	s, _, _, userID := newOAuthHarness(t)
+	ctx := t.Context()
+	session, err := sign(s, userID)
+	require.NoError(t, err)
+	plain, _, err := s.MintPAT(ctx, userID, "ci")
+	require.NoError(t, err)
+	computer, _, err := s.MintComputerPAT(ctx, userID, "comp-1", "Build box")
+	require.NoError(t, err)
+	run, _, err := s.MintRunPAT(identity.WithTrail(ctx, "trail-1"), userID, "Run on Build box", "comp-1", time.Now().Add(time.Hour), "")
+	require.NoError(t, err)
+	turn, _, err := s.MintRunPAT(ctx, userID, "Run on Build box", "comp-1", time.Now().Add(time.Hour), "")
+	require.NoError(t, err)
+	clientID := mustClient(t, s)
+	grant, err := s.ExchangeOAuthCode(ctx, clientID, approvedCode(t, s, userID, clientID), testRedirect, testVerifier)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name, token string
+		want        Via
+	}{
+		{"a device session", session, Via{Kind: "session"}},
+		{"a personal token", plain, Via{Kind: "token"}},
+		{"a paired computer's token", computer, Via{Kind: "computer", ComputerID: "comp-1"}},
+		{"a play run's own token", run, Via{Kind: "run", ComputerID: "comp-1", TrailID: "trail-1"}},
+		{"a chat turn's own token", turn, Via{Kind: "run", ComputerID: "comp-1"}},
+		{"a sign-in grant", grant.AccessToken, Via{Kind: "grant"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got Via
+			h := s.RequireMCPAuth(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = ViaFromCtx(r.Context()) }))
+			req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
