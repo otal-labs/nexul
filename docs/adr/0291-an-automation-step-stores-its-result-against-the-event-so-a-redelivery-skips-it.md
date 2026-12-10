@@ -25,19 +25,29 @@ without calling `fn`.
   One sleep is capped at an hour because delivery stays strictly sequential, so a sleeping handler holds back the
   automation's next events.
 - **Caps.** A result is JSON of at most 32 KB, a handler runs at most 100 steps per event, a step's error text keeps
-  4 KB. The SDK refuses past a cap before sending; the server refuses the same caps.
+  4 KB. The SDK refuses past a cap before sending; the server refuses the same caps. The first wait between retries is
+  at most an hour, and one run's sleeps and retry waits add up to at most 6 hours; past that the SDK fails the run.
+  The server, which knows when each run started, fails a run still going after 7 hours (the 6 hours of waiting plus an
+  hour of work), moves past its event and drops the connection.
+- **A run belongs to its connection.** When the connection closes (the automation switched off, a revoked token, a
+  restart, a network blip, another host connecting), the server records the run and may deliver the event again, so
+  the SDK aborts the run: a wait rejects, no step starts, and nothing is sent on the dead socket. Without this a
+  handler woke from a sleep after being switched off, or two copies of it ran the same later step.
 - **Same access and retention as runs.** Steps are read only through a single run's read (`GET
   /api/automations/{id}/runs/{runID}` and `automation_list` with `run_id`), behind automations:read on the automation,
   and the run retention pass deletes them after the same 30 days. A result may hold what the step fetched, so it is
   never shown in a list.
-- **Compatible.** Handlers without steps are unchanged, and an older SDK ignores the event frame's `steps` field. A
-  handler that uses steps needs a server that knows the `step_finished` frame; an older one closes the connection.
+- **Compatible.** Handlers without steps are unchanged, and an older SDK ignores the hello's `features` and the event
+  frame's `steps`. A server that stores steps lists `"steps"` in its hello's `features`; against one that doesn't, the
+  SDK throws from `ctx.step.run` and `ctx.step.sleep` before calling `fn`, naming the server version it needs. An older
+  server would reject `step_finished` and close the connection, and the redelivered event would run its first step
+  again on every reconnect.
 - **A merged version mid-event matches by name.** The new code's steps with a kept name reuse their results and
   renamed ones run.
 - **No bus events or live push for steps.** Run reports publish none today, and an automation subscribed to its own
   step events would feed the log it consumes; the run dialog reads steps when it opens.
 - **MCP text.** `automation_list` gains `run_id`, and its last run carries its `id` to pass there; the advertised
-  budget rose by 98 characters for it.
+  budget rose by 120 characters for it (220,615 to 220,735 measured after the rebase).
 
 Left for later: waiting for an event, fan-out of parallel steps, replaying a finished run from a step, and durable
 timers past an hour.

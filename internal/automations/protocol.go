@@ -28,6 +28,9 @@ const (
 	FrameStepFinished FrameType = "step_finished"
 )
 
+// FeatureSteps on a hello tells an SDK this server stores step results, so it may run steps (ADR 0291).
+const FeatureSteps = "steps"
+
 // Outcomes carried on a run_finished frame; a crash where the worker never reports rides on run_crashed instead.
 const (
 	OutcomeSuccess = "success"
@@ -50,6 +53,8 @@ type Frame struct {
 	Log           string            `json:"log,omitempty"`
 	Outcome       string            `json:"outcome,omitempty"`
 	Error         string            `json:"error,omitempty"`
+	// Features rides on a hello: what this server supports; "steps" means it stores durable step results.
+	Features []string `json:"features,omitempty"`
 	// Steps rides on an event: the done steps' results by name, for a redelivered event to skip.
 	Steps map[string]json.RawMessage `json:"steps,omitempty"`
 	// Attempts and StartedAt (Unix milliseconds) ride on step_finished.

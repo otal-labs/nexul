@@ -4,7 +4,7 @@
 export interface StepRunOptions {
   // How many more times a failing step runs before the handler fails, each after twice the last wait; 0 by default.
   retries?: number;
-  // The first wait between attempts; 1000 by default.
+  // The first wait between attempts, 1000 by default and at most an hour.
   backoffMs?: number;
 }
 
@@ -30,6 +30,10 @@ export interface StepDeps {
   report: (report: StepReport) => void;
   // pause waits ms of time the run timeout does not count.
   pause: (ms: number) => Promise<void>;
+  // Fires when the run's connection closes; no step starts after it.
+  signal?: AbortSignal;
+  // Whether the server said it stores step results; without it a step would run again on every redelivery.
+  serverStores: boolean;
 }
 
 export const MAX_STEPS = 100;
@@ -39,10 +43,11 @@ const MAX_STEP_NAME = 200;
 const MAX_RETRIES = 10;
 const DEFAULT_BACKOFF_MS = 1000;
 
-export function createStep({ stored, report, pause }: StepDeps): Step {
+export function createStep({ stored, report, pause, signal, serverStores }: StepDeps): Step {
   const seen = new Set<string>();
 
   const claim = (name: string) => {
+    if (!serverStores) throw new Error('this Nexul server does not store steps: update it to a version whose hello lists "steps" to use ctx.step');
     if (!name || name.length > MAX_STEP_NAME) throw new Error(`a step name is 1 to ${MAX_STEP_NAME} characters`);
     if (seen.has(name)) throw new Error(`step "${name}" ran twice; each step in a handler needs its own name`);
     if (seen.size >= MAX_STEPS) throw new Error(`a handler runs at most ${MAX_STEPS} steps`);
@@ -53,11 +58,12 @@ export function createStep({ stored, report, pause }: StepDeps): Step {
     claim(name);
     if (Object.hasOwn(stored, name)) return stored[name] as T;
     const retries = Math.min(Math.max(opts.retries ?? 0, 0), MAX_RETRIES);
-    const backoffMs = Math.max(opts.backoffMs ?? DEFAULT_BACKOFF_MS, 0);
+    const backoffMs = Math.min(Math.max(opts.backoffMs ?? DEFAULT_BACKOFF_MS, 0), MAX_STEP_SLEEP_MS);
     const startedAt = Date.now();
     let attempts = 0;
     const fail = (message: string) => report({ name, ok: false, error: message, attempts, startedAt });
     const attempt = async (): Promise<unknown> => {
+      signal?.throwIfAborted();
       attempts++;
       try {
         return await fn();

@@ -48,6 +48,9 @@ type DialinConfig struct {
 	WriteTimeout time.Duration
 	// ReadLimit caps a single inbound frame; defaults to 2MiB.
 	ReadLimit int64
+	// MaxRunLength fails a run still going after it and drops the connection, which stops the handler; defaults to the
+	// SDK's 6 hours of paused time plus an hour of work (ADR 0291).
+	MaxRunLength time.Duration
 }
 
 // DialinHandler is the server-side WS endpoint automations dial into (ADR 0046); a new connection replaces the old one.
@@ -79,6 +82,9 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	}
 	if cfg.ReadLimit <= 0 {
 		cfg.ReadLimit = 2 << 20
+	}
+	if cfg.MaxRunLength <= 0 {
+		cfg.MaxRunLength = 7 * time.Hour
 	}
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
@@ -195,7 +201,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 		h.log.Warn("load workspace secrets failed", "automation_id", automationID, "error", err)
 		secrets = map[string]string{}
 	}
-	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets}
+	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps}}
 	if err := h.sendFrame(ctx, c, hello); err != nil {
 		h.log.Warn("automation hello send failed", "automation_id", automationID, "error", err)
 		return
@@ -501,12 +507,27 @@ func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev Lo
 		c.detachActiveAny()
 		return false
 	}
+	timer := time.NewTimer(h.cfg.MaxRunLength)
+	defer timer.Stop()
 	select {
 	case <-done:
 		return true
 	case <-ctx.Done():
 		return false
+	case <-timer.C:
+		h.endOverlongRun(ctx, c, a)
+		return false
 	}
+}
+
+// endOverlongRun fails a run past MaxRunLength, advancing past its event so it isn't delivered again, and drops the
+// connection so the SDK stops the handler.
+func (h *DialinHandler) endOverlongRun(ctx context.Context, c *automationConn, a *activeRun) {
+	if _, err := c.detachActive(a.id); err == nil {
+		h.recordRun(ctx, c.id, a, RunOutcomeFailure, fmt.Sprintf("run went past %s", h.cfg.MaxRunLength), "")
+	}
+	h.log.Warn("automation run went past its length cap", "automation_id", c.id, "run_id", a.id)
+	_ = c.ws.Close(websocket.StatusPolicyViolation, "run went past its length cap")
 }
 
 // sendFrame writes one frame under the write timeout; writeMu serializes the delivery loop and the hello handshake.

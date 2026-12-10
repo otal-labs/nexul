@@ -32,6 +32,8 @@ export interface Frame {
   log?: string;
   outcome?: RunOutcome;
   error?: string;
+  // What the server supports, on a hello; "steps" means it stores step results.
+  features?: string[];
   // The done steps' results by name, on an event.
   steps?: Record<string, unknown>;
   attempts?: number;

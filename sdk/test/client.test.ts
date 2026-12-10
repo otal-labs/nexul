@@ -58,12 +58,32 @@ afterEach(() => {
   globalThis.WebSocket = realWebSocket;
 });
 
-async function connect<S extends ConfigSchema>(client: DialinClient<S>) {
+async function connect<S extends ConfigSchema>(client: DialinClient<S>, hello: Record<string, unknown> = { features: ["steps"] }) {
   const runPromise = client.run();
   const ws = FakeWebSocket.instances[0]!;
   await ws.sentFrame("announce");
-  ws.emit({ type: "hello", config_values: {}, secrets: { API_KEY: "s3cr3t" } });
+  ws.emit({ type: "hello", config_values: {}, secrets: { API_KEY: "s3cr3t" }, ...hello });
   return { ws, runPromise };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+// a, a sleep, then b: the handler the stop and redelivery cases share.
+function sleepyAutomation(calls: string[]) {
+  const automation = defineAutomation({ name: "x", description: "y" });
+  automation.on("ticket.created", async (_p, ctx) => {
+    await ctx.step.run("a", () => {
+      calls.push("a");
+      return 1;
+    });
+    await ctx.step.sleep("wait", 80);
+    await ctx.step.run("b", () => {
+      calls.push("b");
+      return 2;
+    });
+    return true;
+  });
+  return automation;
 }
 
 describe("DialinClient protocol", () => {
@@ -241,6 +261,71 @@ describe("DialinClient protocol", () => {
     await ws.sentFrame("run_finished", "run_crashed");
 
     expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
+    client.stop();
+  });
+
+  it("stops a sleeping handler when its connection closes, as switching the automation off does", async () => {
+    const calls: string[] = [];
+    const client = new DialinClient(sleepyAutomation(calls), { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    while (ws.sent.filter((f) => f.type === "step_finished").length < 2) await tick();
+
+    client.stop();
+    await new Promise((r) => setTimeout(r, 200));
+
+    expect(calls).toEqual(["a"]);
+  });
+
+  it("runs a step once when the event is redelivered on a new connection while the first delivery sleeps", async () => {
+    const calls: string[] = [];
+    const client = new DialinClient(sleepyAutomation(calls), { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    while (ws.sent.filter((f) => f.type === "step_finished").length < 2) await tick();
+    const stored = Object.fromEntries(ws.sent.filter((f) => f.type === "step_finished").map((f) => [f.name, f.payload]));
+
+    ws.close();
+    while (FakeWebSocket.instances.length < 2) await new Promise((r) => setTimeout(r, 20));
+    const ws2 = FakeWebSocket.instances[1]!;
+    await ws2.sentFrame("announce");
+    ws2.emit({ type: "hello", config_values: {}, secrets: {}, features: ["steps"] });
+    ws2.emit({ type: "event", run_id: "r2", event_id: "e1", topic: "ticket.created", payload: {}, steps: stored });
+    await ws2.sentFrame("run_finished", "run_crashed");
+    await new Promise((r) => setTimeout(r, 150));
+    client.stop();
+
+    expect(calls).toEqual(["a", "b"]);
+    expect(ws.sent.map((f) => f.type)).not.toContain("run_finished");
+  });
+
+  it("refuses a step before running it when the server never said it stores steps", async () => {
+    const calls: string[] = [];
+    const client = new DialinClient(sleepyAutomation(calls), { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client, {});
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    await ws.sentFrame("run_finished", "run_crashed");
+
+    expect(calls).toEqual([]);
+    expect(ws.sent.map((f) => f.type)).not.toContain("step_finished");
+    const crashed = ws.sent.find((f) => f.type === "run_crashed") as { error: string } | undefined;
+    expect(crashed?.error).toMatch(/does not store steps/);
+    client.stop();
+  });
+
+  it("fails a run whose waits add up past the cap on paused time", async () => {
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      await ctx.step.run("flaky", () => Promise.reject(new Error("down")), { retries: 10, backoffMs: 60 * 60 * 1000 });
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", maxPausedMs: 0 });
+    const { ws } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    await ws.sentFrame("run_finished", "run_crashed");
+
+    const crashed = ws.sent.find((f) => f.type === "run_crashed") as { error: string } | undefined;
+    expect(crashed?.error).toMatch(/paused/);
     client.stop();
   });
 

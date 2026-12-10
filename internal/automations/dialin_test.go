@@ -443,6 +443,48 @@ func TestDialinHandler_StepsSurviveCrash_HandedBackOnRedelivery(t *testing.T) {
 	assert.Empty(t, steps(), "steps follow the run retention")
 }
 
+// A run past its length cap fails, moves past its event and loses its connection, so a stuck or sleeping handler can't
+// hold the automation's queue; the hello tells the SDK this server stores steps.
+func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
+	ctx := context.Background()
+	db, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond, MaxRunLength: 100 * time.Millisecond,
+	})
+	svc.SetConnectionRegistry(dh)
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	setup := &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}
+	created, token, err := svc.Create(ctx, "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(ctx, "owner", created.ID, true)
+	require.NoError(t, err)
+
+	conn, _, err := websocket.Dial(ctx, setup.wsURL(token), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameAnnounce, Name: "x", Subscriptions: []string{"ticket.created"}}))
+	var hello automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn, &hello))
+	assert.Equal(t, []string{automations.FeatureSteps}, hello.Features)
+
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	var ev automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn, &ev))
+	readClosedByServer(t, conn)
+
+	runs, err := store.AutomationRuns.ListByAutomation(ctx, created.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, automations.RunOutcomeFailure, runs[0].Outcome)
+	assert.Contains(t, runs[0].Error, "run went past")
+	cursor, _, err := store.AutomationCursors.Get(ctx, created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "ev-1", cursor.ID, "a run past its cap is not delivered again")
+}
+
 func TestDialinHandler_RunCrashedFrame_DoesNotAdvanceCursor(t *testing.T) {
 	setup := newDialinSetup(t)
 	created, token, err := setup.svc.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})

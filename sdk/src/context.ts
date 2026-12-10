@@ -48,7 +48,7 @@ export function buildCtx<S extends ConfigSchema>(
   log: (message: string, meta?: Record<string, unknown>) => void,
   repository?: string,
   // Without a connection, as in tests, steps run in memory and sleeps return at once.
-  step: Step = createStep({ stored: {}, report: () => {}, pause: async () => {} }),
+  step: Step = createStep({ stored: {}, report: () => {}, pause: async () => {}, serverStores: true }),
 ): Ctx<S> {
   const runPlay = (play: TicketPlay, ticketId: string, opts: RunPlayOptions = {}) =>
     api.request<QueuedRun>("POST", "/api/plays/queue", {
