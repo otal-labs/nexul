@@ -38,6 +38,7 @@ type Service struct {
 	prHost   PRHost
 	reviews  ReviewLedger
 	runs     RunningPlays
+	views    ViewRepo
 	now      func() time.Time
 }
 
@@ -565,6 +566,10 @@ func (s *Service) List(ctx context.Context) ([]*Ticket, error) {
 // query, and how many there are; the read is filtered in SQL, so the total counts only what the pages hold (ADR 0140).
 // A project filter needs tickets:read there.
 func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Window) ([]*Ticket, int, error) {
+	f, err := s.withView(ctx, f)
+	if err != nil {
+		return nil, 0, err
+	}
 	f.Query = strings.TrimSpace(f.Query)
 	f.DueFrom, f.DueTo = strings.TrimSpace(f.DueFrom), strings.TrimSpace(f.DueTo)
 	if err := checkDueRange(f.DueFrom, f.DueTo); err != nil {

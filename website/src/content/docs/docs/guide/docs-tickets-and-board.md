@@ -119,4 +119,16 @@ A stack you watch adds a row when one of its services crashes and another when i
 - **Filter** by category, label, type, and status, or **Search**. **Not blocked** under Blockers hides the cards still waiting on another ticket. **Needs answer** under Plays keeps the tickets whose play stopped on a question for you.
 - **Playing** narrows the board to tickets with a play running or waiting on an answer. It shows while at least one is.
 
+### Saved views
+
+**Views**, beside **Create**, keeps a board filter under a name so you don't rebuild it every morning.
+
+- Set the filters and search you want, open **Views**, name the view and **Save view**. It keeps the category, labels, type, columns, developers, **Not blocked** and the search; **Playing**, **Needs answer** and **Mine to test** follow live plays, so a view doesn't keep them.
+- Pick a view to open it, and pick it again (or **Clear all**) to close it. The open view is in the page's address, so a reload or a shared link opens it too. Each view shows how many tickets it holds for you.
+- Change a filter while a view is open and the button says **edited**. **Save current filters** in the view's **⋯** keeps the change; a new name under the list saves it as another view.
+- A view is yours alone until you turn on **Shared with the project** in its **⋯** (or when saving), which needs `tickets:write`. Everyone who can read the project then sees it under **Shared with the project**. A view holds filters, not tickets, so each person only ever sees, and counts, the tickets they can open.
+- **Rename**, **Shared with the project** and **Delete** are in the view's **⋯**. Only you change your views; a shared view can also be changed or deleted by someone with `projects:write`. Deleting a shared view removes it for everyone.
+- If a column, category or type a view names is deleted, the view still opens and shows it as a **Deleted column** (or category, or type) chip that matches nothing; remove the chip and save the view. Deleting the project deletes its views.
+- Agents read views too: `project_get` lists the views you see and `ticket_list` runs one by its `view_id`. Over HTTP, `GET /api/tickets?view_id=` runs one, and `/api/ticket-views` lists, saves, changes and deletes them.
+
 Columns, categories, ticket types with their icons and body templates, and label colors are set per project, in the project's **Settings → Statuses**, **Categories**, **Ticket types** and **Labels**. Each row says how many tickets it holds; a column or type that still holds tickets can't be deleted, and its menu says so. **New label** on the Labels page makes a label before any ticket carries it, so it's offered when tagging a ticket; a label no ticket carries can be deleted from its **⋯**. Drag a column to reorder it within its stage, or a category within the list. A color can be any you like: drag on the color square and hue strip, type a hex, or take one of the quick colors (the arrow keys move through them, Enter takes one). It shows as picked in every theme, so check it reads on the palettes your team uses. On a board card a type's icon takes the color you set; a type without one stays gray, except a bug, which is fuchsia.

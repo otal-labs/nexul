@@ -1633,6 +1633,17 @@ type TicketType struct {
 	BodyTemplate string
 }
 
+type TicketView struct {
+	ID        string
+	ProjectID string
+	OwnerID   string
+	Name      string
+	Shared    int64
+	Filter    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type TicketsFt struct {
 	Title string
 	Body  string

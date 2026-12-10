@@ -120,6 +120,7 @@ const mockGet = (
     if (url.startsWith("/api/statuses")) return { data: statuses };
     if (url.startsWith("/api/ticket-types")) return { data: ticketTypes };
     if (url.startsWith("/api/tickets/labels")) return { data: labels };
+    if (url === "/api/ticket-views") return { data: [] };
     return tickets ? { data: tickets } : new Promise(() => {});
   });
 };

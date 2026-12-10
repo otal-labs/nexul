@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
@@ -6,9 +7,11 @@ import type { BoardFilters } from "@/components/board/BoardFilterBar";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
+import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
+import type { TicketView, TicketViewFilter } from "@/models/TicketView";
 
 const EMPTY_FILTERS: BoardFilters = {
   projectIds: [],
@@ -23,6 +26,33 @@ const EMPTY_FILTERS: BoardFilters = {
   unblocked: false,
   search: "",
 };
+
+// A saved view keeps the filters that are ticket fields; the run toggles follow live runs and stay out (ADR 0222).
+export const toViewFilter = (filters: BoardFilters): TicketViewFilter => ({
+  category_id: filters.categoryId === "uncategorized" ? "" : filters.categoryId,
+  status_ids: [...filters.statusIds].sort(),
+  labels: [...filters.labels].sort(),
+  type_id: filters.typeId ?? "",
+  developers: [...filters.developers].sort(),
+  unblocked: filters.unblocked,
+  search: filters.search.trim(),
+});
+
+export const fromViewFilter = (filter: TicketViewFilter): BoardFilters => ({
+  ...EMPTY_FILTERS,
+  categoryId: filter.category_id === "" ? "uncategorized" : filter.category_id,
+  statusIds: filter.status_ids,
+  labels: filter.labels,
+  typeId: filter.type_id || null,
+  developers: filter.developers,
+  unblocked: filter.unblocked,
+  search: filter.search,
+});
+
+const sameViewFilter = (a: TicketViewFilter, b: TicketViewFilter) =>
+  JSON.stringify(a) === JSON.stringify(toViewFilter(fromViewFilter(b)));
+
+const isEmptyViewFilter = (f: TicketViewFilter) => sameViewFilter(f, toViewFilter(EMPTY_FILTERS));
 
 const matchesCategory = (ticket: Ticket, categoryId: BoardFilters["categoryId"]) => {
   if (categoryId === "uncategorized") return ticket.category_id === "";
@@ -63,9 +93,17 @@ interface FilterSets {
 }
 
 // projectId, when given, locks the board to that project, seeded into initial state so the URL is the source of truth.
+// The open saved view is the URL's ?view=, and its filters stand until the person edits them.
 export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: string) => {
-  const [picked, setFilters] = useState<BoardFilters>(EMPTY_FILTERS);
-  const filters = useMemo(() => (projectId ? { ...picked, projectIds: [projectId] } : picked), [picked, projectId]);
+  const [params, setParams] = useSearchParams();
+  const activeViewId = params.get("view") ?? "";
+  const { data: views } = useFetchTicketViews(projectId);
+  const activeView = views?.find((v) => v.id === activeViewId);
+  // null until edited, so the open view's filters show as soon as the views load, with no copy kept in sync.
+  const [picked, setPicked] = useState<BoardFilters | null>(null);
+  const base = useMemo(() => picked ?? (activeView ? fromViewFilter(activeView.filter) : EMPTY_FILTERS), [picked, activeView]);
+  const filters = useMemo(() => (projectId ? { ...base, projectIds: [projectId] } : base), [base, projectId]);
+  const setFilters = (edit: (current: BoardFilters) => BoardFilters) => setPicked((current) => edit(current ?? base));
 
   const { data: me } = useFetchMe();
   const { data: statuses } = useFetchProjectStatuses(projectId);
@@ -94,20 +132,52 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const { data: blockers } = useFetchBlockers();
 
-  const filteredTickets = useMemo(() => {
-    const sets: FilterSets = {
-      projectIds: new Set(filters.projectIds),
-      labels: new Set(filters.labels),
-      statusIds: new Set(filters.statusIds),
-      developers: new Set(filters.developers),
-      testingStatusIds: new Set((statuses ?? []).filter((s) => s.kind === StatusKind.Testing).map((s) => s.id)),
+  const setsFor = useMemo(() => {
+    const testingStatusIds = new Set((statuses ?? []).filter((s) => s.kind === StatusKind.Testing).map((s) => s.id));
+    const blockedIds = new Set(Object.entries(blockers ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id));
+    return (f: BoardFilters): FilterSets => ({
+      projectIds: new Set(f.projectIds),
+      labels: new Set(f.labels),
+      statusIds: new Set(f.statusIds),
+      developers: new Set(f.developers),
+      testingStatusIds,
       playingIds: new Set(playingIds),
       waitingIds: new Set(waitingIds),
-      blockedIds: new Set(Object.entries(blockers ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id)),
+      blockedIds,
       myId,
-    };
+    });
+  }, [statuses, blockers, playingIds, waitingIds, myId]);
+
+  const filteredTickets = useMemo(() => {
+    const sets = setsFor(filters);
     return (tickets ?? []).filter((t) => ticketMatchesFilters(t, filters, sets));
-  }, [tickets, filters, statuses, myId, playingIds, waitingIds, blockers]);
+  }, [tickets, filters, setsFor]);
+
+  // Counted from the tickets the board already holds, which access filtered, so a count never needs a request.
+  const viewCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const view of views ?? []) {
+      const f = fromViewFilter(view.filter);
+      const sets = setsFor(f);
+      counts[view.id] = projectTickets.filter((t) => ticketMatchesFilters(t, f, sets)).length;
+    }
+    return counts;
+  }, [views, projectTickets, setsFor]);
+
+  const currentViewFilter = toViewFilter(filters);
+
+  const openView = (view: TicketView | null) => {
+    setPicked(null);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("view");
+        if (view && view.id !== activeViewId) next.set("view", view.id);
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const toggleProject = (projectId: string) =>
     setFilters((current) => ({
@@ -161,7 +231,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const setSearch = (search: string) => setFilters((current) => ({ ...current, search }));
 
-  const clearAll = () => setFilters(EMPTY_FILTERS);
+  const clearAll = () => openView(null);
 
   return {
     filters,
@@ -181,5 +251,23 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     toggleUnblocked,
     setSearch,
     clearAll,
+    views: {
+      list: views ?? [],
+      active: activeView,
+      // Edited once the board's saveable filters differ from the open view's.
+      edited: !!activeView && !sameViewFilter(currentViewFilter, activeView.filter),
+      counts: viewCounts,
+      current: currentViewFilter,
+      savable: !isEmptyViewFilter(currentViewFilter),
+      // The toggles on now that a view would not keep.
+      unsaved: [
+        filters.waitingForMeToTest && "Mine to test",
+        filters.playing && "Playing",
+        filters.needsAnswer && "Needs answer",
+      ].filter((name): name is string => !!name),
+      open: openView,
+    },
   };
 };
+
+export type BoardViews = ReturnType<typeof useBoardFilters>["views"];

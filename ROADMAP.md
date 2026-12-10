@@ -250,6 +250,14 @@ is refused once the pull request moved on or that commit was already reviewed,
 so each commit gets one review. Its auto play, switched off, reviews a ticket
 that enters Review with a linked pull request. ADR 0220.
 
+### Saved views on the board
+
+A board filter can be saved as a named view, private or shared with the
+project, and opened again from the board's Views menu or a link. A view keeps
+filters, never tickets, so each person sees and counts only what they can open;
+agents list views with `project_get` and run one with `ticket_list`'s `view_id`.
+ADR 0222.
+
 ### A welcome wizard for every role
 
 A newcomer's first sign-in opens a short wizard with their profile, then just

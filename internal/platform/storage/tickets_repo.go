@@ -172,9 +172,9 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	}
 	if f.BlockedOnly {
 		// Drawn from the links once, where a test per ticket would read every ticket's links.
-		q.where(`t.id IN (SELECT l.ticket_id FROM ticket_links l JOIN tickets b ON b.id = l.target_id LEFT JOIN statuses st ON st.id = b.status
-			WHERE l.kind = 'blocked_by' AND COALESCE(st.kind, '') != 'done' AND b.finished_at IS NULL AND (? OR b.project_id IN (SELECT value FROM json_each(?))))`, scope.All, readable)
+		q.where("t.id IN ("+blockedTickets+")", scope.All, readable)
 	}
+	q.saved(f.View, scope, readable)
 	ids, total, err := q.page(ctx, r.db, w)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page tickets: %w", err)

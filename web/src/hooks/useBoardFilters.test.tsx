@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -35,10 +36,18 @@ const ticket = (id: string, projectId: string, overrides: Partial<Ticket> = {}):
   ...overrides,
 });
 
+const wrapperAt = (path: string) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[path]}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </MemoryRouter>
+  );
+};
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    {children}
-  </QueryClientProvider>
+  <MemoryRouter>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+  </MemoryRouter>
 );
 
 beforeEach(() => {
@@ -58,6 +67,31 @@ beforeEach(() => {
 });
 
 describe("useBoardFilters", () => {
+  it("a view named by the URL sets the filters until they are edited, counts its tickets, and Clear all closes it", async () => {
+    const base = vi.mocked(api.get).getMockImplementation();
+    const payments = { id: "v-1", name: "Payments", mine: true, can_edit: true, filter: { category_id: null, status_ids: ["open"], labels: ["payments"], type_id: "", developers: [], unblocked: false, search: "" } };
+    vi.mocked(api.get).mockImplementation(async (url: string) => (url === "/api/ticket-views" ? { data: [payments] } : base?.(url)));
+    const tickets = [
+      ticket("t-1", "p-1", { labels: ["payments"] }),
+      ticket("t-2", "p-1", { labels: ["payments"], status: "qa" as TicketStatus }),
+      ticket("t-3", "p-1"),
+    ];
+    const { result } = renderHook(() => useBoardFilters(tickets, "p-1"), { wrapper: wrapperAt("/board/p-1?view=v-1") });
+
+    await waitFor(() => expect(result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1"]));
+    expect(result.current.views.counts).toEqual({ "v-1": 1 });
+    expect(result.current.views.edited).toBe(false);
+
+    act(() => result.current.toggleStatus("qa"));
+    expect(result.current.filteredTickets.map((t) => t.id)).toEqual(["t-1", "t-2"]);
+    expect(result.current.views.edited).toBe(true);
+    expect(result.current.views.current.status_ids).toEqual(["open", "qa"]);
+
+    act(() => result.current.clearAll());
+    expect(result.current.views.active).toBeUndefined();
+    expect(result.current.filteredTickets).toHaveLength(3);
+  });
+
   it("shows all tickets when no project is locked", () => {
     const tickets = [ticket("t-1", "p-1"), ticket("t-2", "p-2")];
     const { result } = renderHook(() => useBoardFilters(tickets), { wrapper });

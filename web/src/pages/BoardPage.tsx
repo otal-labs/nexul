@@ -50,6 +50,7 @@ export const BoardPage = () => {
     toggleUnblocked,
     setSearch,
     clearAll,
+    views,
   } = useBoardFilters(tickets, scopedProjectId);
 
   const swimlanes = useSwimlanes(filteredTickets, categories, filters);
@@ -86,6 +87,7 @@ export const BoardPage = () => {
           swimlanes={swimlanes}
           columns={statuses}
           filters={filters}
+          views={views}
           developers={developers}
           showWaitingForMeToTest={showWaitingForMeToTest}
           showPlaying={showPlaying}

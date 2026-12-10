@@ -4,6 +4,7 @@ import type { TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { BoardCreateMenu } from "@/components/board/BoardCreateMenu";
 import { BoardFilterMenu } from "@/components/board/BoardFilterMenu";
+import { BoardViewsMenu } from "@/components/board/BoardViewsMenu";
 import { FilterChipRow } from "@/components/board/FilterChipRow";
 import {
   buildBlockerChips,
@@ -27,6 +28,7 @@ import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
+import type { BoardViews } from "@/hooks/useBoardFilters";
 import { cn } from "@/lib/utils";
 
 export type { BoardFilters } from "@/components/board/boardFilterChipBuilders";
@@ -41,6 +43,8 @@ interface BoardFilterBarProps {
   showWaitingForMeToTest: boolean;
   showPlaying: boolean;
   filters: BoardFilters;
+  /** The project's saved views and the open one; the Views menu shows only on a project's board. */
+  views?: BoardViews | undefined;
   onToggleProject: (projectId: string) => void;
   onToggleCategory: (categoryId: string | null) => void;
   onToggleLabel: (label: string) => void;
@@ -65,6 +69,7 @@ export const BoardFilterBar = ({
   showWaitingForMeToTest,
   showPlaying,
   filters,
+  views,
   onToggleProject,
   onToggleCategory,
   onToggleLabel,
@@ -166,7 +171,8 @@ export const BoardFilterBar = ({
           )}
           {summaryLabel && <span className="whitespace-nowrap text-xs text-muted-foreground">{summaryLabel}</span>}
         </div>
-        <div className="ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">
+          {projectId && views && <BoardViewsMenu projectId={projectId} views={views} />}
           <BoardCreateMenu projectId={projectId} onNewTicket={onNewTicket} onNewCategory={onNewCategory} />
         </div>
       </div>
