@@ -46,15 +46,23 @@ func TestPlaysRepo_RunStats_CountsOutcomesAndMedianPerWindowInScope(t *testing.T
 		{"never-reached-a-computer", "ticket", "t-1", "p-web", "", plays.TrailFailed, time.Hour, 0},
 		{"elsewhere", "ticket", "t-2", "p-ops", "c-1", plays.TrailDone, 3 * day, time.Hour},
 		{"too-old", "ticket", "t-1", "p-web", "c-1", plays.TrailFailed, 40 * day, time.Minute},
+		{"before-schedule", "doc", "d-1", "p-web", "c-1", plays.TrailDone, 6 * day, 10 * time.Minute},
+		{"scheduled", "doc", "d-1", "p-web", "c-1", plays.TrailDone, 6*day - 4*time.Hour, 10 * time.Minute},
+		{"ended-today", "ticket", "t-2", "p-ops", "c-1", plays.TrailDone, 2 * time.Hour, 10 * time.Minute},
 	})
+	// A scheduled auto play reran the doc four hours later by design, which is no redo.
+	_, err := s.db.ExecContext(t.Context(), `
+INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment, via, priority, status, trail_id, queued_at, not_before)
+VALUES ('q-sched', 'ws-1', 'p-web', 'doc', 'd-1', 'play-s', 'Fix with AI', 'ap-sched', 'developer', 'schedule', 'web', 0, 'started', 'scheduled', 1, 1)`)
+	require.NoError(t, err)
 	tests := []struct {
 		name  string
 		scope plays.RunScope
 		want  plays.RunStats
 	}{
-		{"every project", plays.RunScope{ProjectScope: plays.ProjectScope{All: true}}, plays.RunStats{
-			Week:  plays.RunWindow{Days: 7, Runs: 4, Succeeded: 2, Stopped: 1, MedianSeconds: secs(1800)},
-			Month: plays.RunWindow{Days: 30, Runs: 6, Succeeded: 2, Redone: 1, Failed: 1, Stopped: 1, MedianSeconds: secs(600)},
+		{"every project: a scheduled rerun is no redo, and a done run that ended today is not yet a success", plays.RunScope{ProjectScope: plays.ProjectScope{All: true}}, plays.RunStats{
+			Week:  plays.RunWindow{Days: 7, Runs: 7, Succeeded: 4, Stopped: 1, MedianSeconds: secs(600)},
+			Month: plays.RunWindow{Days: 30, Runs: 9, Succeeded: 4, Redone: 1, Failed: 1, Stopped: 1, MedianSeconds: secs(600)},
 		}},
 		{"a hidden doc and project drop their runs", plays.RunScope{ProjectScope: plays.ProjectScope{ProjectIDs: []string{"p-web"}}, Docs: &permissions.DocReach{ProjectIDs: []string{"p-web"}, Denied: []string{"d-1"}}}, plays.RunStats{
 			Week:  plays.RunWindow{Days: 7, Runs: 2, Succeeded: 1, MedianSeconds: secs(1800)},
@@ -109,4 +117,6 @@ func TestPlaysRepo_RunStats_OneStatementOnThePlaysIndex(t *testing.T) {
 	require.NoError(t, rows.Err())
 	assert.Contains(t, plan, "idx_play_trails_play", "the stats read only the play's own recent trails")
 	assert.NotContains(t, plan, "SCAN pt", "the stats never scan every trail")
+	assert.Contains(t, plan, "idx_play_queue_trail", "a run's auto play is found by its trail")
+	assert.NotContains(t, plan, "SCAN q", "the stats never scan the queue")
 }

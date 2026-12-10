@@ -161,7 +161,8 @@ export const toSavePlayRequest = (data: SavePlayFormData): SavePlayRequest => ({
 });
 
 // Mirrors internal/plays.RunWindow: the runs that reached a computer in the last `days`, the caller's to open. Succeeded
-// ended done with no run of the play on the same target within a day of its end; redone had one.
+// ended done over a day ago with no run of the play on the same target within a day of its end, a scheduled or
+// doc-change run aside; redone had one.
 export interface PlayRunWindow {
   days: number;
   runs: number;

@@ -97,32 +97,39 @@ FROM v GROUP BY play_id`
 	return out, rows.Err()
 }
 
-// RunStats counts the 7- and 30-day windows of a play's runs in one statement: v is each run that reached a computer with
-// its seconds once ended and whether the play's next run on its target started within a day of its end; x ranks the
-// ended ones per window so the middle one gives the median.
+// RunStats counts the 7- and 30-day windows of a play's runs in one statement: r is each run that reached a computer, and
+// whether a schedule or doc.changed auto play started it, which reruns a target by design; v adds its seconds once ended,
+// whether the play's next run on its target started within a day of its end and was not such a routine run, and whether
+// a day has passed since it ended; x ranks the ended ones per window so the middle one gives the median.
 func (r *PlaysRepo) RunStats(ctx context.Context, playID string, scope plays.RunScope, now time.Time) (out plays.RunStats, err error) {
 	week, month := now.Add(-7*24*time.Hour).Unix(), now.Add(-30*24*time.Hour).Unix()
 	out = plays.RunStats{Week: plays.RunWindow{Days: 7}, Month: plays.RunWindow{Days: 30}}
-	where, args := "pt.play_id = ? AND pt.started_at >= ? AND pt.computer_id <> ''", []any{int64(plays.RedoneWithin.Seconds()), playID, month}
+	where, args := "pt.play_id = ? AND pt.started_at >= ? AND pt.computer_id <> ''", []any{playID, month}
 	whereRunScope(func(cond string, condArgs ...any) {
 		where += " AND " + cond
 		args = append(args, condArgs...)
 	}, scope)
+	args = append(args, int64(plays.RedoneWithin.Seconds()), now.Add(-plays.RedoneWithin).Unix(), week, month)
 	// hand-written: sqlc cannot express the scope's optional conditions.
-	stmt := `WITH v AS (
-  SELECT pt.started_at, pt.state,
-         CASE WHEN pt.state IN ('done', 'failed', 'interrupted') AND pt.ended_at IS NOT NULL THEN pt.ended_at - pt.started_at END AS secs,
-         pt.state = 'done' AND COALESCE(LEAD(pt.started_at) OVER (PARTITION BY pt.target_type, pt.target_id ORDER BY pt.started_at, pt.id) <= pt.ended_at + ?, 0) AS redone
+	stmt := `WITH r AS (
+  SELECT pt.id, pt.target_type, pt.target_id, pt.started_at, pt.ended_at, pt.state,
+         EXISTS (SELECT 1 FROM play_queue q WHERE q.trail_id = pt.id AND q.trail_id <> '' AND q.moment IN ('` + string(plays.MomentSchedule) + `', '` + string(plays.MomentDocChanged) + `')) AS routine
   FROM ` + playRunsFrom + ` WHERE ` + where + `),
+v AS (
+  SELECT started_at, state,
+         CASE WHEN state IN ('done', 'failed', 'interrupted') AND ended_at IS NOT NULL THEN ended_at - started_at END AS secs,
+         state = 'done' AND COALESCE(LEAD(started_at) OVER n <= ended_at + ? AND NOT LEAD(routine) OVER n, 0) AS redone,
+         COALESCE(ended_at <= ?, 0) AS settled
+  FROM r WINDOW n AS (PARTITION BY target_type, target_id ORDER BY started_at, id)),
 x AS (
-  SELECT w.days, v.state, v.secs, v.redone,
+  SELECT w.days, v.state, v.secs, v.redone, v.settled,
          ROW_NUMBER() OVER (PARTITION BY w.days ORDER BY v.secs IS NULL, v.secs) AS rn,
          COUNT(v.secs) OVER (PARTITION BY w.days) AS ended
   FROM (SELECT 7 AS days, ? AS since UNION ALL SELECT 30, ?) w JOIN v ON v.started_at >= w.since)
-SELECT days, COUNT(*), SUM(state = 'done' AND NOT redone), SUM(redone), SUM(state = 'failed'), SUM(state = 'interrupted'),
+SELECT days, COUNT(*), SUM(state = 'done' AND NOT redone AND settled), SUM(redone), SUM(state = 'failed'), SUM(state = 'interrupted'),
        MAX(CASE WHEN secs IS NOT NULL AND rn = (ended + 1) / 2 THEN secs END)
 FROM x GROUP BY days`
-	rows, err := r.db.QueryContext(ctx, stmt, append(args, week, month)...)
+	rows, err := r.db.QueryContext(ctx, stmt, args...)
 	if err != nil {
 		return out, fmt.Errorf("read the run stats of play %s: %w", playID, err)
 	}

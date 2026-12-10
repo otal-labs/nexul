@@ -19,13 +19,17 @@ Decision:
 - **Which runs count.** Runs that reached a computer (`computer_id` set). A run refused before it ran, by a cap or with
   no computer ready, is a failed trail that says nothing about the play, so it is left out. Runs still going count in
   `runs` but in no outcome.
-- **Succeeded is not finished.** A run succeeded when it ended done and the same play did not start on the same target
-  within a day of its end; one that did is **redone**. A rerun is what Nexul can see of someone not being satisfied:
-  a person pressing the play again, a Fix PR with AI run on the next failed head (ADR 0223), a play looping on one
-  target. It cannot know whether the work was right (the ticket's evidence, ADR 0225, and its lanes, ADR 0241, say
-  that, per ticket and commit, not per run); a run ended in the last day may still become redone; a rerun for new work, such as reviewing a
-  later push, reads as a redo; and a run nobody reran because people gave up reads as a success. Failed and stopped
-  (interrupted) are the trail's own states. The share is of ended runs, so a run still going never lowers it.
+- **Succeeded is not finished.** A run succeeded when it ended done, a day has passed since, and the same play did not
+  start on the same target within that day; one that did is **redone**. A rerun is what Nexul can see of someone not
+  being satisfied: a person pressing the play again, a Fix PR with AI run on the next failed head (ADR 0223), a play
+  looping on one target. A next run that a `schedule` or `doc.changed` auto play started is no redo: those come back to
+  the same target by design, so counting them would show a healthy scheduled play near 0 percent. It is read from the
+  run's started queue row through `idx_play_queue_trail`, inside the same statement. A done run that ended within the
+  last day is neither succeeded nor redone yet: it counts in `runs` and stays out of the share until its day is over.
+  It cannot know whether the work was right (the ticket's evidence, ADR 0225, and its lanes, ADR 0241, say that, per
+  ticket and commit, not per run); a rerun for new work, such as reviewing a later push, reads as a redo; and a run
+  nobody reran because people gave up reads as a success. Failed and stopped (interrupted) are the trail's own states,
+  final when they happen. The share is of the runs whose outcome is settled.
 - **Time is wall-clock.** Start to end, waiting on an answer included: it is what a person waited, and Nexul has no
   harness-side working time. The median is the middle ended run's (the lower one for an even count).
 - **Who sees it: the narrowest reading.** Whoever can see the play, counting only the runs they could open (the same

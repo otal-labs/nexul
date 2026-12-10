@@ -9,7 +9,7 @@ export interface RunFigure {
   leads?: boolean;
 }
 
-// One window's runs as figures, zero outcomes left out; the success share is of the runs that ended, so a run still going never lowers it.
+// One window's runs as figures, zero outcomes left out; the success share is of the runs whose outcome is settled, so a run still going or ended in the last day never moves it.
 export const runWindowFigures = (w: PlayRunWindow): RunFigure[] => {
   const ended = w.succeeded + w.redone + w.failed + w.stopped;
   const figures: RunFigure[] = [{ value: String(w.runs), label: w.runs === 1 ? "run" : "runs" }];

@@ -117,11 +117,13 @@ type RunStats struct {
 	Month RunWindow `json:"month"`
 }
 
-// RunWindow counts the runs that reached a computer and started in the window; Runs less the four outcomes are still going.
+// RunWindow counts the runs that reached a computer and started in the window; Runs less the four outcomes are still going
+// or ended done in the last day.
 type RunWindow struct {
 	Days int `json:"days"`
 	Runs int `json:"runs"`
-	// Succeeded ended done with no run of the play on the same target starting within a day of its end; Redone had one.
+	// Succeeded ended done over a day ago with no run of the play on the same target starting within a day of its end,
+	// a schedule or doc.changed auto play's run aside; Redone had one. A done run that ended in the last day is in neither.
 	Succeeded int `json:"succeeded"`
 	Redone    int `json:"redone"`
 	Failed    int `json:"failed"`
