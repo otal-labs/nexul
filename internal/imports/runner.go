@@ -59,7 +59,7 @@ func (s *Service) Pass(ctx context.Context) time.Duration {
 
 // step moves one import on, returning when it next needs a look if it is still waiting.
 func (s *Service) step(ctx context.Context, imp *Import) (time.Duration, bool) {
-	// A person's own import writes as their session would, so it fills a doc folder that requires review (ADR 0269).
+	// A person's own import writes as their session would, so it fills a doc folder that requires review (ADR 0274).
 	ctx = identity.WithActor(ctx, identity.Actor{ID: imp.CreatedBy, Session: imp.FromSession})
 	log := s.log.With("import_id", imp.ID, "source", imp.Source)
 	src, ok := s.sources[imp.Source]

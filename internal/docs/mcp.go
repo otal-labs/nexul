@@ -90,7 +90,7 @@ type docUpdateIn struct {
 	RevertToVersion *int `json:"revert_to_version,omitempty" jsonschema:"Restore this version, listed by doc_get, as a new one. Send it alone."`
 
 	Edits   []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
-	Propose bool            `json:"propose,omitzero" jsonschema:"true saves edits as a change request a person accepts, not a version."`
+	Propose bool            `json:"propose,omitzero" jsonschema:"true saves edits as a change request for a person to accept; a review folder forces it."`
 
 	Answers             []clarifyAnswerIn   `json:"answers,omitempty" jsonschema:"Answers to the doc's clarification questions, by question id from doc_get's clarification; each replaces that question's answer, clears it, or skips it. Works on a locked doc."`
 	Questions           []clarifyQuestionIn `json:"questions,omitempty" jsonschema:"The running Clarify round's questions, posted once, only by that round's own run. Post them, then end the turn."`
@@ -150,7 +150,7 @@ func docGetTool(s *Service) mcptool.Tool {
 		"Returns one doc with its body as markdown, its folder_id, version, and archived and locked state. "+
 			"It returns its watchers, the people its edits notify (its creator, editors, and anyone who chose to watch), with watching true when you are one, "+
 			"and its clarification: every round of questions with their answers, each round's Anything else? text and reply, whether a round is running, and whether it is closed. "+
-			"It lists its versions; version reads one, and current_version names the live one. change_requests counts open ones. "+
+			"It lists its versions; version reads one, and current_version names the live one. "+
 			"Use it after doc_list, and before doc_update so you edit the current text.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in docGetIn) (any, error) {
@@ -252,10 +252,8 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			"A locked doc refuses title and body changes until locked false, which you may send with the edit to unlock first; "+
 			"a doc play locks its doc when its run starts and leaves it locked, "+
 			"except a Clarify via AI or Update doc via AI run, which unlocks it when it ends if that run took the lock. "+
-			"In a folder that requires review, edits or body become a change request, as with propose. "+
 			"A title or body edit makes you a watcher unless you stopped watching it; watch true or false starts or stops that for you alone. "+
-			"The answers field answers, skips, or clears clarification questions by id, and clarification_closed true closes the clarification; "+
-			"questions, anything_else_reply, and no_gaps are for the running Clarify via AI or Update doc via AI round's own run.",
+			"Questions, anything_else_reply, and no_gaps are for the running Clarify via AI or Update doc via AI round's own run.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in docUpdateIn) (any, error) {
 			gone, err := restoreDoc(ctx, s, in)

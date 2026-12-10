@@ -75,15 +75,15 @@ func TestDocChangeRequests_CapFenceAndDecisions(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-// TestMigration0235_ExistingFoldersSaveAsBeforeAndTheOpenListReadsItsIndex upgrades a database with a folder on it: the
+// TestMigration0239_ExistingFoldersSaveAsBeforeAndTheOpenListReadsItsIndex upgrades a database with a folder on it: the
 // folder requires no review, and a doc's open requests, read on every doc_get, walk the partial index.
-func TestMigration0235_ExistingFoldersSaveAsBeforeAndTheOpenListReadsItsIndex(t *testing.T) {
-	db := migrateBefore(t, "0235")
+func TestMigration0239_ExistingFoldersSaveAsBeforeAndTheOpenListReadsItsIndex(t *testing.T) {
+	db := migrateBefore(t, "0239")
 	_, err := db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 'WEB', 0, 'workspace-default', 1, 1)`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO doc_folders (id, project_id, parent_id, name, is_default, created_at, updated_at) VALUES ('f-old', 'p-web', '', 'Old', 0, 1, 1)`)
 	require.NoError(t, err)
-	require.NoError(t, Migrate(db), "0235 and every later migration apply on top, as an upgrade would")
+	require.NoError(t, Migrate(db), "0239 and every later migration apply on top, as an upgrade would")
 
 	var review int
 	require.NoError(t, db.QueryRow(`SELECT review_required FROM doc_folders WHERE id = 'f-old'`).Scan(&review))
