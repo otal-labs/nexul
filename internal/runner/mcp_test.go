@@ -36,7 +36,7 @@ func TestMCPTools_Surface(t *testing.T) {
 		assert.NotEmpty(t, tool.Title, tool.Name)
 		assert.NotEmpty(t, tool.Description, tool.Name)
 	}
-	assert.Equal(t, []string{"machine_list", "machine_discover", "instance_get", "instance_upgrade"}, names)
+	assert.Equal(t, []string{"machine_list", "machine_discover", "machine_update", "instance_get", "instance_upgrade"}, names)
 }
 
 func TestMCPTools_Errors(t *testing.T) {
@@ -53,6 +53,7 @@ func TestMCPTools_Errors(t *testing.T) {
 	}{
 		{"machine_list rejects an unknown key", asAdmin(), "machine_list", `{"machine":"prod"}`, apperrs.ErrInvalid, ""},
 		{"machine_discover needs an id", asAdmin(), "machine_discover", `{}`, apperrs.ErrInvalid, ""},
+		{"machine_update needs an id", asAdmin(), "machine_update", `{"disk_alert":true}`, apperrs.ErrInvalid, ""},
 		{"machine_discover of a missing machine", asAdmin(), "machine_discover", `{"id":"ghost"}`, apperrs.ErrNotFound, "machine_list"},
 		{"instance_get needs instance:read", asMember(), "instance_get", `{}`, apperrs.ErrForbidden, ""},
 		{"instance_upgrade needs instance:write", asMember(), "instance_upgrade", `{}`, apperrs.ErrForbidden, ""},

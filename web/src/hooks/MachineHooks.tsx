@@ -5,10 +5,12 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { getRunnerEnrollmentsKey, refetchRunnersAndQueue } from "@/hooks/RunnerHooks";
-import { dropRow, type LiveFollower } from "@/lib/live";
+import { dropRow, followEach, type LiveFollower } from "@/lib/live";
 import type { DeployTarget, GroupedDiscovery, ImportRequest, ImportResult, Machine } from "@/models/Machine";
+import type { MachineMetrics } from "@/models/MachineMetrics";
 
 const getMachinesKey = "machines";
+export const getMachineMetricsKey = "machineMetrics";
 
 export const useFetchMachines = () =>
   useQuery({
@@ -24,6 +26,30 @@ export const useFetchDeployTargets = () =>
     queryFn: async () => (await api.get<DeployTarget[]>("/api/machines/deployable")).data,
   });
 
+// A machine's last day of disk and memory, refetched by the minute its runner samples.
+export const useFetchMachineMetrics = (machineId: string) =>
+  useQuery({
+    queryKey: [getMachineMetricsKey, machineId],
+    queryFn: async () => (await api.get<MachineMetrics>(`/api/machines/${machineId}/metrics`)).data,
+  });
+
+export const useSetDiskAlert = (machineId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("machines:write", async (enabled: boolean) =>
+      (await api.patch<Machine>(`/api/machines/${machineId}`, { disk_alert: enabled })).data),
+    onSuccess: () => diskAlertMoved(client, machineId),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// The rule's state shows on the machine list (the topology's dot) and on the machine's chart.
+const diskAlertMoved = (client: QueryClient, machineId: string) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: [getMachinesKey], exact: true }),
+    client.invalidateQueries({ queryKey: [getMachineMetricsKey, machineId], exact: true }),
+  ]);
+
 // A deleted machine takes its offline runners, its waiting codes and its place in the deploy picker with it.
 const machineGone = (client: QueryClient, machineId: string) => {
   dropRow(client, [getMachinesKey], machineId);
@@ -37,6 +63,11 @@ const machineGone = (client: QueryClient, machineId: string) => {
 // A rule on a machine can add or take away where the viewer may deploy, and which machines, runners and jobs they see.
 export const machineFollower: LiveFollower = {
   "machine.deleted": ({ machine_id }: { machine_id: string }, { client }) => machineGone(client, machine_id),
+  "machine.metrics_sampled": ({ machine_id }: { machine_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getMachineMetricsKey, machine_id], exact: true }),
+  ...followEach(["machine.threshold_crossed", "machine.threshold_recovered"], ({ machine_id }: { machine_id: string }, { client }) =>
+    diskAlertMoved(client, machine_id),
+  ),
   "access.grant.changed": ({ resource_type }: { resource_type: string }, { client }) =>
     resource_type === "machine" &&
     Promise.all([client.invalidateQueries({ queryKey: [getMachinesKey] }), refetchRunnersAndQueue(client)]),

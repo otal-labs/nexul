@@ -367,6 +367,13 @@ func TestMachineManagers_AreWhoHoldManageOnTheMachineAndInstanceOwnersAreTheOwne
 	require.NoError(t, err)
 	assert.Empty(t, managers)
 
+	managers, err = s.MachineManagersByID(ctx, "m1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"alice", "carl"}, managers, "by id answers as by name")
+	managers, err = s.MachineManagersByID(ctx, "m-gone")
+	require.NoError(t, err)
+	assert.Empty(t, managers, "a deleted machine tells nobody, not even the instance Owner")
+
 	owners, err := s.InstanceOwners(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"alice"}, owners)

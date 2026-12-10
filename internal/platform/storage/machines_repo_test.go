@@ -57,28 +57,28 @@ func TestMachinesRepo_List_OrdersByName(t *testing.T) {
 	assert.Equal(t, "staging", got[1].Name)
 }
 
-func TestMachinesRepo_Rename(t *testing.T) {
+// TestMachinesRepo_Update_AppliesThePatchWhole: every field lands in one write, and a name another machine has refuses the
+// whole patch, so the disk alert beside it is not switched either.
+func TestMachinesRepo_Update_AppliesThePatchWhole(t *testing.T) {
 	t.Parallel()
+	ctx := context.Background()
 	s := newTestStore(t)
-	require.NoError(t, s.Machines.Create(context.Background(), newTestMachine("m-1", "prod")))
+	require.NoError(t, s.Machines.Create(ctx, newTestMachine("m-1", "prod")))
+	require.NoError(t, s.Machines.Create(ctx, newTestMachine("m-2", "staging")))
 
-	require.NoError(t, s.Machines.Rename(context.Background(), "m-1", "prod-primary"))
-
-	got, err := s.Machines.Get(context.Background(), "m-1")
+	require.NoError(t, s.Machines.Update(ctx, "m-1", runner.MachinePatch{Name: "prod-primary", StackRoot: "/srv/data", DiskAlert: new(true)}))
+	got, err := s.Machines.Get(ctx, "m-1")
 	require.NoError(t, err)
 	assert.Equal(t, "prod-primary", got.Name)
-}
-
-func TestMachinesRepo_SetStackRoot(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	require.NoError(t, s.Machines.Create(context.Background(), newTestMachine("m-1", "prod")))
-
-	require.NoError(t, s.Machines.SetStackRoot(context.Background(), "m-1", "/srv/data"))
-
-	got, err := s.Machines.Get(context.Background(), "m-1")
-	require.NoError(t, err)
 	assert.Equal(t, "/srv/data", got.StackRoot)
+	assert.True(t, got.DiskAlert)
+
+	err = s.Machines.Update(ctx, "m-2", runner.MachinePatch{Name: "prod-primary", DiskAlert: new(true)})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	got, err = s.Machines.Get(ctx, "m-2")
+	require.NoError(t, err)
+	assert.Equal(t, "staging", got.Name)
+	assert.False(t, got.DiskAlert, "a refused rename takes the switch beside it back")
 }
 
 func TestMachinesRepo_Touch_UpdatesLastSeenAndReportedHostname(t *testing.T) {

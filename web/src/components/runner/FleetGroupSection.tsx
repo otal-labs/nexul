@@ -5,6 +5,7 @@ import { FleetCodeRow } from "@/components/runner/FleetCodeRow";
 import { FleetRunnerRow } from "@/components/runner/FleetRunnerRow";
 import { GroupToggle } from "@/components/runner/GroupToggle";
 import { MachineBand } from "@/components/runner/MachineBand";
+import { MachineHealthRow } from "@/components/runner/MachineHealthRow";
 import { NoMachineBand } from "@/components/runner/NoMachineBand";
 import { groupState, type FleetGroup } from "@/utils/RunnerFleetUtility";
 
@@ -26,6 +27,7 @@ export const FleetGroupSection = ({ group }: FleetGroupSectionProps) => {
       {machine && <MachineBand machine={machine} runners={runners} codes={codes.length} toggle={toggle} />}
       {!machine && <NoMachineBand state={groupState(runners, codes.length)} toggle={toggle} />}
       <ul id={`${id}-rows`} hidden={!open} className="divide-y divide-border">
+        {machine && open && <MachineHealthRow machine={machine} />}
         {runners.map((runner) => (
           <FleetRunnerRow key={runner.id} runner={runner} machine={machine} />
         ))}

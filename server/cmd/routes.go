@@ -143,6 +143,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("DELETE /api/machines/{id}", runnerRoutes)
 	apiMux.Handle("POST /api/machines/{id}/discover", runnerRoutes)
 	apiMux.Handle("GET /api/machines/{id}/commands", runnerRoutes)
+	apiMux.Handle("GET /api/machines/{id}/metrics", runnerRoutes)
 	apiMux.Handle("PUT /api/machines/{id}/shell", runnerRoutes)
 	apiMux.Handle("POST /api/machines/{id}/import", deployHandler)
 	apiMux.Handle("GET /api/machines/deployable", deployHandler)

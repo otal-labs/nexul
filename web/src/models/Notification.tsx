@@ -22,6 +22,8 @@ export const NotificationKind = {
   TicketDueSoon: "ticket.due_soon",
   SweepFinished: "auto_play.sweep_finished",
   TokenRejected: "secret_manager.token_rejected",
+  MachineThresholdCrossed: "machine.threshold_crossed",
+  MachineThresholdRecovered: "machine.threshold_recovered",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -42,6 +44,8 @@ export const SubjectType = {
   Sweep: "sweep",
   // Opens where a rejected secrets manager token is set; the id is "<source>:<name>", the name empty for the server.
   SecretsManager: "secrets_manager",
+  // Opens the Runners page, where the machine's disk and memory show.
+  Machine: "machine",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

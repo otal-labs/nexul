@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import { SERVICE_W } from "@/components/topology/geometry";
 import { handleClasses, nodeShell, RELATION_IN, ROUTE_IN, statusDot, wireHandle } from "@/components/topology/canvasStyles";
+import { MachineDiskMark } from "@/components/topology/MachineDiskMark";
 import { cn } from "@/lib/utils";
 import type { ServiceNode as ServiceNodeType } from "@/models/Topology";
 
@@ -26,7 +27,12 @@ export const ServiceNode = ({ data, selected }: NodeProps<ServiceNodeType>) => (
     </div>
     {((data.target && !data.machineInBox) || data.replicas != null || data.volume) && (
       <div className="flex flex-col gap-0.5 border-t border-border px-3 py-1.5 font-mono text-micro leading-4 text-muted-foreground">
-        {data.target && !data.machineInBox && <span>{data.target}</span>}
+        {data.target && !data.machineInBox && (
+          <span className="flex items-center gap-2">
+            {data.target}
+            <MachineDiskMark name={data.target} />
+          </span>
+        )}
         {data.replicas != null && <span className="tabular-nums">{data.replicas} replicas</span>}
         {data.volume && <span>{data.volume}</span>}
       </div>

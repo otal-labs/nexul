@@ -66,6 +66,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicInstanceUpgradeRequested, Payload: InstanceUpgradeRequestedEvent{}},
 		{Name: TopicInstanceUpgradeChanged, Payload: Upgrade{}},
 		{Name: TopicShellJobChanged, Payload: ShellJobChangedEvent{}},
+		{Name: TopicMetricsSampled, Payload: MetricsSampledEvent{}},
+		{Name: TopicThresholdCrossed, Payload: ThresholdEvent{}},
+		{Name: TopicThresholdRecovered, Payload: ThresholdEvent{}},
 	}
 }
 

@@ -22,6 +22,18 @@ type Machine struct {
 	// ShellEnabled is the machine's switch for commands from Nexul on its runners, off until someone with Run commands
 	// on it turns it on.
 	ShellEnabled bool `json:"shell_enabled"`
+	// DiskAlert is the machine's disk rule switch, off until someone who manages it turns it on; DiskAlertSince is when
+	// its disk went over the rule, absent while it is under.
+	DiskAlert      bool       `json:"disk_alert"`
+	DiskAlertSince *time.Time `json:"disk_alert_since,omitempty"`
+}
+
+// MachinePatch is a change to a machine's settings: an empty name or stack root and a nil switch keep their value.
+type MachinePatch struct {
+	Name      string
+	StackRoot string
+	// DiskAlert switches the disk rule; off also ends an open episode, with no event.
+	DiskAlert *bool
 }
 
 // MachineView is a machine with the actions its caller holds on it, so a client shows the controls they may use.
@@ -51,8 +63,9 @@ type MachineRepo interface {
 	List(ctx context.Context) ([]*Machine, error)
 	// ListIn returns the machines ids names, in one statement however many there are.
 	ListIn(ctx context.Context, ids []string) ([]*Machine, error)
-	Rename(ctx context.Context, id, name string) error
-	SetStackRoot(ctx context.Context, id, stackRoot string) error
+	// Update applies every field of p in one transaction, or none of them: ErrNotFound for no machine, ErrConflict for a
+	// name another machine has.
+	Update(ctx context.Context, id string, p MachinePatch) error
 	// SetShell sets the machine's switch for commands from Nexul, or ErrNotFound.
 	SetShell(ctx context.Context, id string, enabled bool) error
 	// Touch refreshes last_seen and records the reported hostname hint; called at connect and on every heartbeat.

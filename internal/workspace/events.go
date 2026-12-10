@@ -198,6 +198,15 @@ func (e errorRateEvent) stack() stackNotice {
 	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
 }
 
+// machineThresholdEvent mirrors the runner domain's machine.threshold_crossed and machine.threshold_recovered payloads.
+type machineThresholdEvent struct {
+	MachineID     string  `json:"machine_id"`
+	MachineName   string  `json:"machine_name"`
+	UsedPercent   float64 `json:"used_percent"`
+	LimitPercent  float64 `json:"limit_percent"`
+	WindowMinutes int     `json:"window_minutes"`
+}
+
 // docEvent mirrors the docs domain's doc.created / doc.updated payloads.
 type docEvent struct {
 	Doc              docRef   `json:"doc"`
@@ -399,6 +408,18 @@ func parseErrorRate(ev eventbus.Event) (errorRateEvent, error) {
 		return e, apperrs.Fatal(fmt.Errorf("%s missing stack id", ev.Topic))
 	}
 	return e, nil
+}
+
+// HandleMachineThreshold tells a machine's managers its disk went over the rule, or came back under it.
+func HandleMachineThreshold(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e machineThresholdEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if e.MachineID == "" || e.MachineName == "" {
+		return apperrs.Fatal(fmt.Errorf("%s missing its machine", ev.Topic))
+	}
+	return svc.onMachineThreshold(CtxWithEventKey(ctx, ev.ID), e, Kind(ev.Topic))
 }
 
 // HandleDocCreated tells the people the new doc @-mentions; nobody else is watching it yet but its creator.

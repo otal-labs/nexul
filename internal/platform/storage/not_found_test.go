@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -50,7 +51,9 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"DocsRepo.CommitBody", func(ctx context.Context) error { return s.Docs.CommitBody(ctx, newTestDoc("nope"), "") }},
 		{"ErrorRateRepo.GetOpen", func(ctx context.Context) error { return ign(s.ErrorRate.GetOpen(ctx, "stack-1")) }},
 		{"MachinesRepo.Get", func(ctx context.Context) error { return ign(s.Machines.Get(ctx, "missing")) }},
-		{"MachinesRepo.Rename", func(ctx context.Context) error { return s.Machines.Rename(ctx, "missing", "x") }},
+		{"MachinesRepo.Update", func(ctx context.Context) error {
+			return s.Machines.Update(ctx, "missing", runner.MachinePatch{Name: "x"})
+		}},
 		{"MachinesRepo.Touch", func(ctx context.Context) error { return s.Machines.Touch(ctx, "missing", "x", time.Now()) }},
 		{"MemoriesRepo.GetByID", func(ctx context.Context) error { return ign(s.Memories.GetByID(ctx, "missing")) }},
 		{"MemoriesRepo.Update", func(ctx context.Context) error {

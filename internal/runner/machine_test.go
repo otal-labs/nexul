@@ -23,13 +23,13 @@ func TestService_MachineCRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "prod", got.Name)
 
-	updated, err := svc.UpdateMachine(context.Background(), "m-1", "prod-renamed", "/srv/nexul")
+	updated, err := svc.UpdateMachine(context.Background(), "m-1", MachinePatch{Name: "prod-renamed", StackRoot: "/srv/nexul"})
 	require.NoError(t, err)
 	assert.Equal(t, "prod-renamed", updated.Name)
 	assert.Equal(t, "/srv/nexul", updated.StackRoot)
 
 	// An empty field leaves that setting unchanged.
-	unchanged, err := svc.UpdateMachine(context.Background(), "m-1", "", "")
+	unchanged, err := svc.UpdateMachine(context.Background(), "m-1", MachinePatch{})
 	require.NoError(t, err)
 	assert.Equal(t, "prod-renamed", unchanged.Name)
 	assert.Equal(t, "/srv/nexul", unchanged.StackRoot)
@@ -39,7 +39,7 @@ func TestService_MachineCRUD_Unconfigured(t *testing.T) {
 	svc := NewService(newFakeRunnerRepo(), &fakeDispatch{})
 	_, err := svc.GetMachine(context.Background(), "m-1")
 	require.Error(t, err)
-	_, err = svc.UpdateMachine(context.Background(), "m-1", "x", "")
+	_, err = svc.UpdateMachine(context.Background(), "m-1", MachinePatch{Name: "x"})
 	require.Error(t, err)
 	_, err = svc.Discover(context.Background(), "m-1")
 	require.Error(t, err)

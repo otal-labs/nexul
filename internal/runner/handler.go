@@ -66,6 +66,8 @@ type HandlerConfig struct {
 	Teardowns TeardownRepo
 	// Logger for lifecycle and failure logs. Defaults to slog.Default().
 	Logger *slog.Logger
+	// Metrics asks each machine runner for its once-a-minute disk and memory sample; set where the samples are stored.
+	Metrics bool
 	// Logs relays the log frames a machine's runner sends to the log store; nil drops them.
 	Logs *logging.Relay
 	// HeartbeatInterval is the expected beat cadence. Defaults to 10s.
@@ -152,6 +154,8 @@ type runnerConn struct {
 	writeMu       sync.Mutex
 	hbMu          sync.Mutex
 	lastHeartbeat time.Time
+	// sampledMinute is the minute of the last machine_metrics frame taken; only the read loop touches it.
+	sampledMinute time.Time
 	jobMu         sync.Mutex
 	job           *DeployRequestedEvent
 	jobStartedAt  time.Time
@@ -334,6 +338,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 		h.log.Warn("runner repo register failed", "runner_id", c.id, "error", err)
 	}
 	h.sendUpdateIfNeeded(ctx, c, c.id, info.version, info.os, info.arch)
+	h.askForMetrics(ctx, c)
 	h.touchMachine(ctx, c)
 	h.publishPresence(ctx, c, true)
 
@@ -712,6 +717,10 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 			return
 		}
 		frame, err := ParseFrame(raw)
+		if errors.Is(err, ErrUnknownFrame) {
+			h.log.Warn("unknown frame from runner skipped", "runner_id", c.id, "error", err)
+			continue
+		}
 		if err != nil {
 			h.log.Warn("invalid frame from runner", "runner_id", c.id, "error", err)
 			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame")
@@ -751,7 +760,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return nil
 	case FrameFacts:
 		return h.publishFacts(ctx, c, f)
-	case FrameContainerEvent, FrameContainerStates, FrameLog, FrameRequestCounts, FrameSecretsChanged:
+	case FrameContainerEvent, FrameContainerStates, FrameLog, FrameRequestCounts, FrameSecretsChanged, FrameMachineMetrics:
 		return h.machineFrame(ctx, c, f)
 	case FrameJoinNetworksResult, FrameGatewayRoutesResult, FrameStackTeardownResult:
 		if f.Status == BuildStatusFailed {
@@ -780,7 +789,36 @@ func (h *Handler) machineFrame(ctx context.Context, c *runnerConn, f Frame) erro
 	if f.Type == FrameSecretsChanged {
 		return h.publishSecretsChanged(ctx, c, f)
 	}
+	if f.Type == FrameMachineMetrics {
+		return h.publishMetrics(ctx, c, f)
+	}
 	return h.publishContainers(ctx, c, f)
+}
+
+// askForMetrics asks a machine's runner for its once-a-minute sample; a runner that predates the frame skips it.
+func (h *Handler) askForMetrics(ctx context.Context, c *runnerConn) {
+	if !h.cfg.Metrics || c.personal || c.machineID == "" {
+		return
+	}
+	if err := h.sendFrame(ctx, c, Frame{Type: FrameMetricsWanted}); err != nil {
+		h.log.Warn("asking for metrics failed", "runner_id", c.id, "error", err)
+	}
+}
+
+// publishMetrics hands a machine runner's host sample to the use-case, stamped with the machine its connection
+// belongs to; a personal runner never sends one.
+func (h *Handler) publishMetrics(ctx context.Context, c *runnerConn, f Frame) error {
+	if c.personal || c.machineID == "" {
+		h.log.Warn("machine_metrics from a runner on no machine", "runner_id", c.id)
+		return nil
+	}
+	// Each sample costs a write and a live frame to everyone who sees the machine, so a connection gets one a minute.
+	minute := h.cfg.Now().UTC().Truncate(time.Minute)
+	if !minute.After(c.sampledMinute) {
+		return nil
+	}
+	c.sampledMinute = minute
+	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Sample: *f.Metrics})
 }
 
 // publishRequestCounts hands a machine runner's proxy counts to the deploy domain, stamped with the machine its

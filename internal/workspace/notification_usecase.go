@@ -598,6 +598,34 @@ func (s *NotificationService) tokenAudience(ctx context.Context, e secretref.Tok
 	return s.managers.MachineManagers(ctx, e.Machine)
 }
 
+// onMachineThreshold tells whoever manages the machine, each in the first workspace they joined: a machine belongs to none.
+func (s *NotificationService) onMachineThreshold(ctx context.Context, e machineThresholdEvent, kind Kind) error {
+	if s.managers == nil {
+		return nil
+	}
+	// By id: the name may have changed, or passed to another machine, since the episode was written.
+	userIDs, err := s.managers.MachineManagersByID(ctx, e.MachineID)
+	if err != nil {
+		return fmt.Errorf("list managers of machine %s: %w", e.MachineID, err)
+	}
+	title := fmt.Sprintf("Disk on %s at %s, over %s for %d minutes", e.MachineName, percentText(e.UsedPercent), percentText(e.LimitPercent), e.WindowMinutes)
+	if kind == KindMachineRecovered {
+		title = fmt.Sprintf("Disk on %s is back under %s", e.MachineName, percentText(e.LimitPercent))
+	}
+	key := evtKey(ctx)
+	for _, userID := range userIDs {
+		workspaceID, err := s.firstWorkspace(ctx, userID)
+		if err != nil {
+			return err
+		}
+		n := notice{subjectType: SubjectMachine, subjectID: e.MachineID, subjectTitle: title, workspaceID: workspaceID}
+		if err := s.fanOutByUserID(ctx, key, n, kind, []string{userID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // tokenRejectedTitle names what holds the token and the command that sets a new one; it never carries a token.
 func tokenRejectedTitle(e secretref.TokenRejectedEvent) string {
 	manager := secretref.ManagerName(e.Manager)

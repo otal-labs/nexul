@@ -120,6 +120,10 @@ Everyone who can read a stack in a project watches it. A watcher gets one [notif
 
 Agents change it with `stack_update` and `watching`, which needs only read access, and see it as `watching` on `stack_get`. They read the notifications with `notification_list`, where a stack's notice has the kind `service.container_stopped`, `service.container_recovered`, `stack.error_rate_crossed` or `stack.error_rate_recovered` and the stack as its subject. The [error-rate rule](#error-rate) sends the last two.
 
+## When a machine's disk fills
+
+A stack goes down with the machine under it. Each machine's disk and memory over the last day show on the **Runners** page, and its disk alert tells whoever manages the machine when the disk stays over 85%. See [Disk and memory](/docs/guide/runners/#disk-and-memory).
+
 ## Requests
 
 A stack with a hostname shows a **Requests** card on its **Overview**, under Services. It gives the last hour's total requests, the share that answered 5xx, and one bar for each minute, with the 5xx part of a bar in amber. Its footer states the stack's [error-rate rule](#error-rate). Nexul keeps only these per-minute counts, for a day, and never a request itself. It counts a stack's requests only while that rule is on; a stack with the rule off shows the card with one line saying so, with a link to **Alerts** under **Settings**.

@@ -24,6 +24,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TicketDueSoon]: "due tomorrow",
   [NotificationKind.SweepFinished]: "sweep finished",
   [NotificationKind.TokenRejected]: "token rejected",
+  [NotificationKind.MachineThresholdCrossed]: "disk over the limit",
+  [NotificationKind.MachineThresholdRecovered]: "disk back under the limit",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

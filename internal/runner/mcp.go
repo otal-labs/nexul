@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		machineListTool(s),
 		machineDiscoverTool(s),
+		machineUpdateTool(s),
 		instanceGetTool(s),
 		instanceUpgradeTool(s),
 	}
@@ -29,11 +31,16 @@ func MCPTools(s *Service) []mcptool.Tool {
 type machineListIn struct {
 	ID       string             `json:"id,omitempty" jsonschema:"One machine's id, to read it alone."`
 	Commands *machineCommandsIn `json:"commands,omitzero" jsonschema:"With id only: also returns the commands run on its runners."`
+	Metrics  *machineMetricsIn  `json:"metrics,omitzero" jsonschema:"With id only: also returns its disk and memory percent over time."`
 	mcptool.PageArgs
 }
 
 type machineCommandsIn struct {
 	JobID string `json:"job_id,omitempty" jsonschema:"One command's job_id, to read it with its output; omit for the newest 10 without output."`
+}
+
+type machineMetricsIn struct {
+	Hours int `json:"hours,omitempty" jsonschema:"Hours back, 1 to 168; default 24."`
 }
 
 // mcpCommandsListed is how many recent commands machine_list returns with commands.
@@ -52,6 +59,10 @@ type machineResult struct {
 	// ShellEnabled is whether command_run may run commands on its runners.
 	ShellEnabled bool           `json:"shell_enabled"`
 	Commands     []shelljob.Job `json:"commands,omitempty"`
+	// DiskAlert is the machine's disk rule switch; DiskAlertSince is when its disk went over it, absent while under.
+	DiskAlert      bool            `json:"disk_alert"`
+	DiskAlertSince *time.Time      `json:"disk_alert_since,omitempty"`
+	Metrics        *MachineMetrics `json:"metrics,omitempty"`
 	// AutomationsHosts are the automations hosts filed under this machine; their ids are host_delete's, as is the machine's own.
 	AutomationsHosts []automationsHostResult `json:"automations_hosts"`
 }
@@ -157,6 +168,14 @@ func oneMachine(ctx context.Context, s *Service, results []machineResult, in mac
 		return machineResult{}, fmt.Errorf("%w: machine %s; machine_list lists them", apperrs.ErrNotFound, in.ID)
 	}
 	m := results[i]
+	if in.Metrics != nil {
+		hours := cmp.Or(in.Metrics.Hours, 24)
+		metrics, err := s.MachineMetrics(ctx, m.ID, hours)
+		if err != nil {
+			return machineResult{}, err
+		}
+		m.Metrics = metrics
+	}
 	if in.Commands == nil {
 		return m, nil
 	}
@@ -198,6 +217,7 @@ func groupRunners(machines []MachineView, runners []RunnerView) ([]machineResult
 		out = append(out, machineResult{
 			ID: m.ID, Name: m.Name, StackRoot: m.StackRoot, ReportedHostname: m.ReportedHostname,
 			LastSeen: m.LastSeen, Actions: m.Actions, Runners: rs, ShellEnabled: m.ShellEnabled,
+			DiskAlert: m.DiskAlert, DiskAlertSince: m.DiskAlertSince,
 		})
 	}
 	return out, unassigned
@@ -262,6 +282,21 @@ func machineDiscoverTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return withoutLabels(grouped), nil
+		})
+}
+
+type machineUpdateIn struct {
+	ID        string `json:"id" jsonschema:"The machine's id, from machine_list."`
+	DiskAlert *bool  `json:"disk_alert,omitempty" jsonschema:"Turns its disk rule on or off."`
+}
+
+func machineUpdateTool(s *Service) mcptool.Tool {
+	return mcptool.New("machine_update", "Update machine",
+		"Changes a machine's settings and returns it. disk_alert is off until set; on, a root disk over 85 percent for "+
+			"10 minutes tells the machine's managers, and again once back under. It needs Manage on the machine.",
+		mcptool.Hints{Idempotent: true, Local: true},
+		func(ctx context.Context, in machineUpdateIn) (any, error) {
+			return s.UpdateMachine(ctx, in.ID, MachinePatch{DiskAlert: in.DiskAlert})
 		})
 }
 

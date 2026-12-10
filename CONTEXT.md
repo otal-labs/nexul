@@ -1101,6 +1101,18 @@ gateway targets it or one of its runners is connected, naming each (ADR 0153); a
 machine goes with its offline runners and its rules.
 _Avoid_: Host, node, server (in the UI)
 
+**Machine metrics**:
+A machine's root disk and memory, read by its runners once a minute and kept one reading per machine per minute for 7
+days, pruned as readings arrive (ADR 0221). A person's computer sends none.
+_Avoid_: Host metrics, telemetry
+
+**Disk episode**:
+One stretch of a machine's disk staying over its disk alert: ten minutes in a row over 85% open it, ten at or under end
+it, and a window with a minute missing does neither. Off on every machine until someone with Manage turns it on. Opening
+and ending publish `machine.threshold_crossed` and `machine.threshold_recovered` and tell whoever manages the machine;
+switching the alert off ends an open one with no recovered event. At most one is open per machine.
+_Avoid_: Disk incident, outage
+
 **Machine rules**:
 The rules a machine carries, each naming a role of any workspace or a person and
 holding five permissions in Allow, Fallback or Deny: **See**, **Deploy to**,

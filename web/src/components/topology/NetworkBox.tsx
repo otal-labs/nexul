@@ -1,4 +1,5 @@
 import { microheaderClass } from "@/components/Microheader";
+import { MachineDiskMark } from "@/components/topology/MachineDiskMark";
 import { cn } from "@/lib/utils";
 import type { NetworkRect } from "@/utils/TopologyLayout";
 
@@ -32,7 +33,12 @@ export const NetworkBox = ({ rect }: NetworkBoxProps) => (
         </span>
         <span className="ml-auto shrink-0 tabular-nums">{rect.count}</span>
       </span>
-      {rect.machine && <span className="truncate font-mono text-micro leading-4 text-muted-foreground">{rect.machine}</span>}
+      {rect.machine && (
+        <span className="flex min-w-0 items-center gap-2 font-mono text-micro leading-4 text-muted-foreground">
+          <span className="truncate">{rect.machine}</span>
+          <MachineDiskMark name={rect.machine} />
+        </span>
+      )}
     </span>
   </div>
 );

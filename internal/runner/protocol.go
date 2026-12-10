@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -91,6 +92,10 @@ const (
 	// FrameRequestCounts (runner -> server) carries the requests each proxy router served since the runner's previous
 	// read, every 30 seconds; a frame with no counts still says the read worked, and only a machine's runner sends it.
 	FrameRequestCounts FrameType = "request_counts"
+	// FrameMetricsWanted (server -> runner) asks a machine runner for FrameMachineMetrics, its once-a-minute sample of
+	// its host's disk and memory; a runner never asked sends none, so it never trips a server that predates the frame.
+	FrameMetricsWanted  FrameType = "metrics_wanted"
+	FrameMachineMetrics FrameType = "machine_metrics"
 	// FrameSecretsChanged (runner -> server) is a machine runner's secret check finding that secrets changed in the
 	// secrets manager since a stack's last deploy: the stacks by slug and the variable names, never a value, a
 	// reference or a fingerprint.
@@ -238,6 +243,8 @@ type Frame struct {
 	Records []logging.Record `json:"records,omitempty"`
 	// Counts carries a request_counts frame's per-router deltas.
 	Counts []RouterCount `json:"counts,omitempty"`
+	// Metrics carries a machine_metrics frame's sample.
+	Metrics *HostSample `json:"metrics,omitempty"`
 	// SecretChanges carries a secrets_changed frame's stacks.
 	SecretChanges []SecretChange `json:"secret_changes,omitempty"`
 	// Shell, Script, Cwd and TimeoutSeconds carry a shell_run: the shell (empty for the computer's default), the command
@@ -354,6 +361,8 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameContainerStates:     (*Frame).validateContainerStates,
 	FrameLog:                 (*Frame).validateLog,
 	FrameRequestCounts:       (*Frame).validateRequestCounts,
+	FrameMachineMetrics:      (*Frame).validateMachineMetrics,
+	FrameMetricsWanted:       (*Frame).validateNothing,
 	FrameSecretsChanged:      (*Frame).validateSecretsChanged,
 	FrameShellRun:            (*Frame).validateShellRun,
 	FrameShellCancel:         (*Frame).validateID,
@@ -362,6 +371,9 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
 }
 
+// ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
+var ErrUnknownFrame = errors.New("unknown frame type")
+
 // Validate checks the fields required by the frame's type; unknown types and malformed values return ErrInvalid.
 func (f *Frame) Validate() error {
 	if f.Type == "" {
@@ -369,7 +381,7 @@ func (f *Frame) Validate() error {
 	}
 	validate, ok := frameValidators[f.Type]
 	if !ok {
-		return fmt.Errorf("%w: unknown frame type %q", apperrs.ErrInvalid, f.Type)
+		return fmt.Errorf("%w: %w %q", apperrs.ErrInvalid, ErrUnknownFrame, f.Type)
 	}
 	return validate(f)
 }
@@ -619,6 +631,14 @@ func (f *Frame) validateRequestCounts() error {
 		if rc.Router == "" || rc.Requests < 0 || rc.Errors < 0 || rc.Errors > rc.Requests {
 			return fmt.Errorf("%w: request_counts entry %q needs a router and 0 <= errors <= requests", apperrs.ErrInvalid, rc.Router)
 		}
+	}
+	return nil
+}
+
+func (f *Frame) validateMachineMetrics() error {
+	m := f.Metrics
+	if m == nil || m.DiskTotal <= 0 || m.DiskUsed < 0 || m.DiskUsed > m.DiskTotal || m.MemoryUsed < 0 || m.MemoryUsed > m.MemoryTotal {
+		return fmt.Errorf("%w: machine_metrics needs a disk total above 0 and each used amount within its total", apperrs.ErrInvalid)
 	}
 	return nil
 }

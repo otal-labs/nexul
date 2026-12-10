@@ -74,27 +74,30 @@ func (r *MachinesRepo) ListIn(ctx context.Context, ids []string) ([]*runner.Mach
 	return out, nil
 }
 
-func (r *MachinesRepo) Rename(ctx context.Context, id, name string) error {
+func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePatch) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).RenameMachine(ctx, sqlcgen.RenameMachineParams{Name: name, ID: id})
+		q := r.q.WithTx(tx)
+		n, err := q.CountMachine(ctx, id)
 		if err != nil {
-			return fmt.Errorf("rename machine %s: %w", id, classifyWriteErr(err))
+			return fmt.Errorf("find machine %s: %w", id, err)
 		}
 		if n == 0 {
-			return fmt.Errorf("rename machine %s: %w", id, apperrs.ErrNotFound)
+			return fmt.Errorf("update machine %s: %w", id, apperrs.ErrNotFound)
 		}
-		return nil
-	})
-}
-
-func (r *MachinesRepo) SetStackRoot(ctx context.Context, id, stackRoot string) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetMachineStackRoot(ctx, sqlcgen.SetMachineStackRootParams{StackRoot: stackRoot, ID: id})
-		if err != nil {
-			return fmt.Errorf("set machine %s stack root: %w", id, err)
+		if p.Name != "" {
+			if _, err := q.RenameMachine(ctx, sqlcgen.RenameMachineParams{Name: p.Name, ID: id}); err != nil {
+				return fmt.Errorf("rename machine %s: %w", id, classifyWriteErr(err))
+			}
 		}
-		if n == 0 {
-			return fmt.Errorf("set machine %s stack root: %w", id, apperrs.ErrNotFound)
+		if p.StackRoot != "" {
+			if _, err := q.SetMachineStackRoot(ctx, sqlcgen.SetMachineStackRootParams{StackRoot: p.StackRoot, ID: id}); err != nil {
+				return fmt.Errorf("set machine %s stack root: %w", id, err)
+			}
+		}
+		if p.DiskAlert != nil {
+			if _, err := q.SetMachineDiskAlert(ctx, sqlcgen.SetMachineDiskAlertParams{Enabled: boolToInt(*p.DiskAlert), ID: id}); err != nil {
+				return fmt.Errorf("set disk alert of machine %s: %w", id, err)
+			}
 		}
 		return nil
 	})
@@ -174,5 +177,7 @@ func toMachine(row sqlcgen.Machine) *runner.Machine {
 		FirstSeen:        time.Unix(row.FirstSeen, 0).UTC(),
 		LastSeen:         time.Unix(row.LastSeen, 0).UTC(),
 		ShellEnabled:     row.ShellEnabled != 0,
+		DiskAlert:        row.DiskAlert != 0,
+		DiskAlertSince:   unixPtrFromNull(row.DiskAlertSince),
 	}
 }

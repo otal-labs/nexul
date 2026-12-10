@@ -55,6 +55,10 @@ export const MachineSchema = z.object({
   actions: z.array(z.string()),
   // Whether Nexul may run commands on its runners; each runner also needs its own --allow-shell.
   shell_enabled: z.boolean().optional(),
+  // The disk rule's switch, off until someone who manages the machine turns it on.
+  disk_alert: z.boolean().optional(),
+  // When its disk went over the rule; absent while it is under.
+  disk_alert_since: z.string().optional(),
 });
 
 export type Machine = z.infer<typeof MachineSchema>;
