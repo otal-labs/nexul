@@ -26,16 +26,22 @@ export interface EvidenceItem {
   created_at: string;
   deploy_id?: string;
   commit?: string;
+  note?: string;
 }
 
 // A ticket's proof of work (ADR 0225): proven once every check passes and the test passed and note sit on the heads.
+// tests is every test result, newest first (ADR 0251).
 export interface TicketEvidence {
   heads: string[];
   checks: EvidenceCheck[];
   test?: EvidenceItem;
   note?: EvidenceItem;
   proven: boolean;
+  tests: EvidenceItem[];
 }
+
+// A pass recorded before the linked pull request's newest commit no longer covers the change.
+export const isStalePass = (e: TicketEvidence) => !!e.test?.passed && e.test.stale && e.heads.length > 0;
 
 export const shortSha = (sha: string) => sha.slice(0, 7);
 

@@ -12,8 +12,8 @@ import (
 )
 
 const insertTicketEvidence = `-- name: InsertTicketEvidence :execrows
-INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at, deploy_id, deploy_commit)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
+INSERT INTO ticket_evidence (id, ticket_id, kind, passed, by_agent, author, summary, heads, message_id, attachments, created_at, deploy_id, deploy_commit, note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
 `
 
 type InsertTicketEvidenceParams struct {
@@ -30,6 +30,7 @@ type InsertTicketEvidenceParams struct {
 	CreatedAt    int64
 	DeployID     string
 	DeployCommit string
+	Note         string
 }
 
 func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvidenceParams) (int64, error) {
@@ -47,6 +48,7 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 		arg.CreatedAt,
 		arg.DeployID,
 		arg.DeployCommit,
+		arg.Note,
 	)
 	if err != nil {
 		return 0, err
@@ -55,7 +57,7 @@ func (q *Queries) InsertTicketEvidence(ctx context.Context, arg InsertTicketEvid
 }
 
 const latestTicketEvidence = `-- name: LatestTicketEvidence :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
 FROM ticket_evidence e
 WHERE e.ticket_id IN (/*SLICE:ids*/?) AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -97,6 +99,7 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 			&i.CreatedAt,
 			&i.DeployID,
 			&i.DeployCommit,
+			&i.Note,
 		); err != nil {
 			return nil, err
 		}
@@ -112,7 +115,7 @@ func (q *Queries) LatestTicketEvidence(ctx context.Context, ids []string) ([]Tic
 }
 
 const latestTicketEvidenceInProject = `-- name: LatestTicketEvidenceInProject :many
-SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
 WHERE t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
@@ -144,6 +147,7 @@ func (q *Queries) LatestTicketEvidenceInProject(ctx context.Context, projectID s
 			&i.CreatedAt,
 			&i.DeployID,
 			&i.DeployCommit,
+			&i.Note,
 		); err != nil {
 			return nil, err
 		}
@@ -172,4 +176,156 @@ func (q *Queries) TicketOfThread(ctx context.Context, id string) (TicketOfThread
 	var i TicketOfThreadRow
 	err := row.Scan(&i.ID, &i.ProjectID)
 	return i, err
+}
+
+const ticketTestAfter = `-- name: TicketTestAfter :many
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+FROM ticket_evidence e
+WHERE e.ticket_id = ?1 AND e.kind = 'test'
+  AND (e.created_at > ?2 OR (e.created_at = ?2 AND e.id > ?3))
+ORDER BY e.created_at, e.id LIMIT 1
+`
+
+type TicketTestAfterParams struct {
+	TicketID  string
+	CreatedAt int64
+	ID        string
+}
+
+// The test result just after one, by (created_at, id); served by idx_ticket_evidence_ticket.
+func (q *Queries) TicketTestAfter(ctx context.Context, arg TicketTestAfterParams) ([]TicketEvidence, error) {
+	rows, err := q.db.QueryContext(ctx, ticketTestAfter, arg.TicketID, arg.CreatedAt, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketEvidence
+	for rows.Next() {
+		var i TicketEvidence
+		if err := rows.Scan(
+			&i.ID,
+			&i.TicketID,
+			&i.Kind,
+			&i.Passed,
+			&i.ByAgent,
+			&i.Author,
+			&i.Summary,
+			&i.Heads,
+			&i.MessageID,
+			&i.Attachments,
+			&i.CreatedAt,
+			&i.DeployID,
+			&i.DeployCommit,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ticketTestBefore = `-- name: TicketTestBefore :many
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+FROM ticket_evidence e
+WHERE e.ticket_id = ?1 AND e.kind = 'test'
+  AND (e.created_at < ?2 OR (e.created_at = ?2 AND e.id < ?3))
+ORDER BY e.created_at DESC, e.id DESC LIMIT 1
+`
+
+type TicketTestBeforeParams struct {
+	TicketID  string
+	CreatedAt int64
+	ID        string
+}
+
+// The test result just before one, by (created_at, id); served by idx_ticket_evidence_ticket.
+func (q *Queries) TicketTestBefore(ctx context.Context, arg TicketTestBeforeParams) ([]TicketEvidence, error) {
+	rows, err := q.db.QueryContext(ctx, ticketTestBefore, arg.TicketID, arg.CreatedAt, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketEvidence
+	for rows.Next() {
+		var i TicketEvidence
+		if err := rows.Scan(
+			&i.ID,
+			&i.TicketID,
+			&i.Kind,
+			&i.Passed,
+			&i.ByAgent,
+			&i.Author,
+			&i.Summary,
+			&i.Heads,
+			&i.MessageID,
+			&i.Attachments,
+			&i.CreatedAt,
+			&i.DeployID,
+			&i.DeployCommit,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ticketTestHistory = `-- name: TicketTestHistory :many
+SELECT e.id, e.ticket_id, e.kind, e.passed, e.by_agent, e.author, e.summary, e.heads, e.message_id, e.attachments, e.created_at, e.deploy_id, e.deploy_commit, e.note
+FROM ticket_evidence e
+WHERE e.ticket_id = ? AND e.kind = 'test'
+ORDER BY e.created_at DESC, e.id DESC LIMIT 100
+`
+
+// Served by idx_ticket_evidence_ticket; a ticket tested more than a hundred times shows its newest hundred.
+func (q *Queries) TicketTestHistory(ctx context.Context, ticketID string) ([]TicketEvidence, error) {
+	rows, err := q.db.QueryContext(ctx, ticketTestHistory, ticketID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketEvidence
+	for rows.Next() {
+		var i TicketEvidence
+		if err := rows.Scan(
+			&i.ID,
+			&i.TicketID,
+			&i.Kind,
+			&i.Passed,
+			&i.ByAgent,
+			&i.Author,
+			&i.Summary,
+			&i.Heads,
+			&i.MessageID,
+			&i.Attachments,
+			&i.CreatedAt,
+			&i.DeployID,
+			&i.DeployCommit,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

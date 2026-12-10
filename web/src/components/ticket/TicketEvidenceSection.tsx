@@ -1,17 +1,19 @@
 import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { ChecksBadge } from "@/components/codereview/ChecksBadge";
 import { EnterList } from "@/components/EnterList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { InlineNotice } from "@/components/InlineNotice";
 import { microheaderClass } from "@/components/Microheader";
 import { NoFillBadge } from "@/components/ui/badge";
 import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
 import { attachmentPath } from "@/models/Attachment";
 import { CheckState } from "@/models/CodeReview";
-import { shortDeployId, shortSha, type EvidenceItem } from "@/models/TicketEvidence";
+import { isStalePass, shortDeployId, shortSha, type EvidenceItem } from "@/models/TicketEvidence";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface TicketEvidenceSectionProps {
@@ -40,7 +42,8 @@ const Meta = ({ item, heads }: { item: EvidenceItem; heads: string[] }) => (
   </p>
 );
 
-const TestRow = ({ test, heads }: { test: EvidenceItem; heads: string[] }) => (
+// A history row leaves its screenshots to the thread, so a long history stays a list of lines.
+const TestRow = ({ test, heads, history }: { test: EvidenceItem; heads: string[]; history?: boolean }) => (
   <Row icon={test.passed ? CircleCheck : CircleX} iconClass={test.passed ? "text-success" : "text-destructive"} stale={test.stale}>
     <p className="text-sm">
       {test.passed ? "Test passed" : "Test failed"}
@@ -52,7 +55,8 @@ const TestRow = ({ test, heads }: { test: EvidenceItem; heads: string[] }) => (
         tested on {test.commit && `${shortSha(test.commit)} · `}deploy {shortDeployId(test.deploy_id)}
       </p>
     )}
-    {test.attachments.length > 0 && (
+    {history && test.note && <DiscordMarkdown text={test.note} maxLines={6} className="text-xs text-muted-foreground" />}
+    {!history && test.attachments.length > 0 && (
       <div className="grid grid-cols-2 gap-2 pt-1">
         {test.attachments.slice(0, 2).map((id) => (
           <MessageImage key={id} src={attachmentPath(id)} alt="Test screenshot" />
@@ -80,6 +84,11 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
           </NoFillBadge>
         )}
       </div>
+      {isStalePass(data) && (
+        <InlineNotice tone="warning" title="Passed on an older commit">
+          The pull request has new commits since this pass. Test it again before it merges.
+        </InlineNotice>
+      )}
       <EnterList className="divide-y divide-border rounded-md border border-border bg-card">
         {data.checks.map((check) => (
           <Row key={`${check.owner}/${check.repo}#${check.number}`} icon={GitPullRequestIcon} iconClass="text-muted-foreground">
@@ -108,6 +117,18 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
           </Row>
         )}
       </EnterList>
+      {data.tests.length > 1 && (
+        <>
+          <h3 id="ticket-test-history" className={cn(microheaderClass, "px-2 pt-2")}>
+            Test history
+          </h3>
+          <EnterList aria-labelledby="ticket-test-history" className="divide-y divide-border rounded-md border border-border bg-card">
+            {data.tests.map((test) => (
+              <TestRow key={test.id} test={test} heads={data.heads} history />
+            ))}
+          </EnterList>
+        </>
+      )}
     </section>
   );
 };

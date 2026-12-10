@@ -737,7 +737,8 @@ checks on its newest commit, the newest test result and the newest note, each
 naming the commits it was recorded on. A test result or note recorded before a
 pull request moved on is stale. A ticket is proven when every pull request's
 checks pass and its newest test passed and note were recorded on the current
-commits.
+commits. Every test result stays in its test history; a fail right after a pass
+is a regression.
 _Avoid_: Proof, verification (that is a test result's Verified by AI mark)
 
 **Lane**:

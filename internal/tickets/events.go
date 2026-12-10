@@ -23,6 +23,7 @@ const (
 	TopicUnblocked        = "ticket.unblocked"
 	TopicLabelsChanged    = "ticket.labels_changed"
 	TopicEvidenceChanged  = "ticket.evidence_changed"
+	TopicTestRegressed    = "ticket.test_regressed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -44,6 +45,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane."},
+		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -173,11 +175,19 @@ type TestedEvent struct {
 	Ticket      Ticket   `json:"ticket"`
 	Tester      string   `json:"tester"`
 	Report      string   `json:"report,omitempty"`
+	Note        string   `json:"note,omitempty" jsonschema:"The report's written part without its heading, deploy and screenshots, as the ticket's test history shows it."`
 	Actor       Actor    `json:"actor"`
 	Screenshots []string `json:"screenshots,omitempty" jsonschema:"The result's screenshots, as ids of the ticket's attachments."`
 	Heads       []string `json:"heads" jsonschema:"The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."`
 	DeployID    string   `json:"deploy_id,omitempty" jsonschema:"The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."`
 	Commit      string   `json:"commit,omitempty" jsonschema:"That deploy's commit, as its runner reported it."`
+}
+
+// RegressedEvent is the payload for ticket.test_regressed; both results are the rows the ticket's test history lists.
+type RegressedEvent struct {
+	Ticket Ticket       `json:"ticket"`
+	Fail   EvidenceItem `json:"fail" jsonschema:"The failed result; its stale is always false."`
+	Pass   EvidenceItem `json:"pass" jsonschema:"The passed result before it, with the deploy, commit and heads it was recorded on; stale when those heads are not the fail's."`
 }
 
 // EvidenceChangedEvent is the payload for ticket.evidence_changed; it names ids only, and readers fetch the evidence.

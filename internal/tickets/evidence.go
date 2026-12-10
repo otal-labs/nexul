@@ -22,13 +22,15 @@ const (
 )
 
 // Evidence is what a ticket shows a reviewer about its change: the CI checks on each linked pull request, the newest
-// test result and the newest agent note, each naming the commits it applies to (ADR 0225).
+// test result and the newest agent note, each naming the commits it applies to (ADR 0225), and every test result newest
+// first (ADR 0251).
 type Evidence struct {
-	Heads  []string      `json:"heads"`
-	Checks []PRCheck     `json:"checks"`
-	Test   *EvidenceItem `json:"test,omitempty"`
-	Note   *EvidenceItem `json:"note,omitempty"`
-	Proven bool          `json:"proven"`
+	Heads  []string       `json:"heads"`
+	Checks []PRCheck      `json:"checks"`
+	Test   *EvidenceItem  `json:"test,omitempty"`
+	Note   *EvidenceItem  `json:"note,omitempty"`
+	Proven bool           `json:"proven"`
+	Tests  []EvidenceItem `json:"tests"`
 }
 
 // PRCheck is a linked pull request's CI state on its newest commit: none, pending, passing or failing (ADR 0218).
@@ -58,14 +60,22 @@ type EvidenceItem struct {
 	CreatedAt   time.Time `json:"created_at"`
 	DeployID    string    `json:"deploy_id,omitempty"`
 	Commit      string    `json:"commit,omitempty"`
+	Note        string    `json:"note,omitempty"`
 }
+
+// Announce makes the events a new test result's place among the ticket's others calls for; before and after are the
+// results just before and after it by (created_at, id), nil at either end.
+type Announce func(before, after *EvidenceItem) []eventbus.OutboxEvent
 
 // EvidenceStore keeps recorded evidence; writes carry outbox events.
 type EvidenceStore interface {
-	// RecordEvidence inserts item once by its id; a second insert of the same id writes nothing, events included.
-	RecordEvidence(ctx context.Context, item EvidenceItem, evts ...eventbus.OutboxEvent) error
+	// RecordEvidence inserts item once by its id, with evts and what announce, when given, makes of its neighbours, in
+	// one transaction; a second insert of the same id writes nothing, events included.
+	RecordEvidence(ctx context.Context, item EvidenceItem, announce Announce, evts ...eventbus.OutboxEvent) error
 	// LatestEvidence returns each ticket's newest test and newest note whose message is not deleted.
 	LatestEvidence(ctx context.Context, ticketIDs []string) (map[string][]EvidenceItem, error)
+	// TestHistory returns a ticket's newest test results, newest first, up to 100.
+	TestHistory(ctx context.Context, ticketID string) ([]EvidenceItem, error)
 	// LatestEvidenceInProject is LatestEvidence for every ticket of a project.
 	LatestEvidenceInProject(ctx context.Context, projectID string) (map[string][]EvidenceItem, error)
 	// TicketOfThread returns the ticket a conversation is the thread of, or ErrNotFound.
@@ -104,7 +114,14 @@ func (s *Service) Evidence(ctx context.Context, id string) (*Evidence, error) {
 	if err != nil {
 		return nil, fmt.Errorf("evidence of ticket %s: %w", id, err)
 	}
-	return out[t.ID], nil
+	e := out[t.ID]
+	if e.Tests, err = s.evidence.Store.TestHistory(ctx, t.ID); err != nil {
+		return nil, fmt.Errorf("test history of ticket %s: %w", id, err)
+	}
+	for i := range e.Tests {
+		e.Tests[i].Stale = !slices.Equal(e.Tests[i].Heads, e.Heads)
+	}
+	return e, nil
 }
 
 // ProvenTickets names the tickets of a project whose checks pass and whose newest test passed and newest note were
@@ -268,7 +285,7 @@ func (s *Service) HandleTestResult(ctx context.Context, ev eventbus.Event) error
 	item := EvidenceItem{
 		ID: ev.ID, TicketID: e.Ticket.ID, Kind: EvidenceTest, Passed: ev.Topic == TopicTestPassed,
 		ByAgent: strings.HasSuffix(e.Actor.Kind, ":mcp"), Author: e.Tester, Summary: heading,
-		Attachments: e.Screenshots, CreatedAt: ev.Timestamp.UTC(), Heads: e.Heads, DeployID: e.DeployID, Commit: e.Commit,
+		Attachments: e.Screenshots, CreatedAt: ev.Timestamp.UTC(), Heads: e.Heads, DeployID: e.DeployID, Commit: e.Commit, Note: e.Note,
 	}
 	if ev.Timestamp.IsZero() {
 		item.CreatedAt = s.now().UTC()
@@ -278,7 +295,24 @@ func (s *Service) HandleTestResult(ctx context.Context, ev eventbus.Event) error
 	if item.Heads == nil {
 		item.Heads = []string{}
 	}
-	return s.store(ctx, item, e.Ticket.ProjectID)
+	return s.store(ctx, item, e.Ticket.ProjectID, regressions(e.Ticket, item))
+}
+
+// regressions announces a fail right after a pass in the rows' order, whichever of the two is handled last, since the
+// two topics' handlers run apart; a fail after a fail says nothing new.
+func regressions(t Ticket, item EvidenceItem) Announce {
+	return func(before, after *EvidenceItem) []eventbus.OutboxEvent {
+		pass, fail := before, &item
+		if item.Passed {
+			pass, fail = &item, after
+		}
+		if pass == nil || fail == nil || !pass.Passed || fail.Passed {
+			return nil
+		}
+		p := *pass
+		p.Stale = !slices.Equal(p.Heads, fail.Heads)
+		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicTestRegressed, Payload: RegressedEvent{Ticket: t, Fail: *fail, Pass: p}}}
+	}
 }
 
 // noteMessage is the slice of chat.message.created tickets reads, declared here so tickets stays decoupled from chat.
@@ -327,15 +361,14 @@ func (s *Service) record(ctx context.Context, item EvidenceItem, projectID strin
 		return apperrs.Retryable(err)
 	}
 	item.Heads = heads
-	return s.store(ctx, item, projectID)
+	return s.store(ctx, item, projectID, nil)
 }
 
-func (s *Service) store(ctx context.Context, item EvidenceItem, projectID string) error {
+func (s *Service) store(ctx context.Context, item EvidenceItem, projectID string, announce Announce) error {
 	if item.Attachments == nil {
 		item.Attachments = []string{}
 	}
-	ev := evidenceChanged(item.TicketID, projectID, item.Kind, "")
-	if err := s.evidence.Store.RecordEvidence(ctx, item, ev); err != nil {
+	if err := s.evidence.Store.RecordEvidence(ctx, item, announce, evidenceChanged(item.TicketID, projectID, item.Kind, "")); err != nil {
 		return apperrs.Retryable(fmt.Errorf("record %s evidence on ticket %s: %w", item.Kind, item.TicketID, err))
 	}
 	return nil
