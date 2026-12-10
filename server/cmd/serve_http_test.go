@@ -14,6 +14,7 @@ import (
 
 // A server that cannot take its port must exit non-zero, so a service manager or script sees the start failed.
 func TestServeHTTP_PortTaken_ExitsNonZero(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("NEXUL_TEST_SERVE_HTTP") == "1" {
 		held, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
