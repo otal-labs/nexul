@@ -15,8 +15,8 @@ import (
 
 // TicketDesk is the tickets side of crash tickets, wired in the composition root (ADR 0017).
 type TicketDesk interface {
-	// File opens a ticket in the project and returns its id.
-	File(ctx context.Context, projectID, title, body string) (string, error)
+	// File opens a ticket in the project with developer, a login or empty for nobody, and returns its id.
+	File(ctx context.Context, projectID, title, body, developer string) (string, error)
 	// Open reports whether the ticket still exists and is not in the done stage.
 	Open(ctx context.Context, ticketID string) (bool, error)
 	// Comment adds body to the ticket's thread.
@@ -169,11 +169,20 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 	if id != "" {
 		return id, s.desk.Comment(ctx, id, repeat)
 	}
-	id, err = s.desk.File(ctx, stack.ProjectID, title, body+s.runbookSection(ctx, stack))
+	owner := s.assignee(ctx, stack, serviceOf(subject), "")
+	id, err = s.desk.File(ctx, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
 	if err != nil {
 		return "", fmt.Errorf("open ticket for %s on stack %s: %w", subject, stack.ID, err)
 	}
 	return id, s.crashLinks.Set(ctx, stack.ID, subject, id)
+}
+
+// serviceOf is the service a subject names; an episode's or a check's subject carries a colon no service name has.
+func serviceOf(subject string) string {
+	if strings.Contains(subject, ":") {
+		return ""
+	}
+	return subject
 }
 
 // CommentOpen adds comment to subject's ticket when it is still open and returns it, and does nothing otherwise.

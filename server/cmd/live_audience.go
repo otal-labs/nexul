@@ -240,6 +240,7 @@ var liveRules = map[string]liveRule{
 	crashintake.TopicGroupCreated:      errorGroupFrame,
 	crashintake.TopicGroupUpdated:      errorGroupFrame,
 	deploy.TopicRunbooksChanged:        outageFrame,
+	deploy.TopicOwnershipChanged:       outageFrame,
 	deploy.TopicEpisodeAcknowledged:    outageFrame,
 	deploy.TopicEpisodeUnacknowledged:  outageFrame,
 	deploy.TopicEpisodeRetrospective:   outageFrame,

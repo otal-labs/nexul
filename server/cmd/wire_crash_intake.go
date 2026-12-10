@@ -155,7 +155,7 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}
-	t, err := d.tickets.Create(ctx, bug.ProjectID, bug.Title, bug.Body, "", "", opt)
+	t, err := createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
 	if err != nil {
 		return "", err
 	}

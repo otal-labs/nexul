@@ -191,6 +191,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 	// deploy owns these directly: branch deploy rules are service config, not automation code.
 	mustSubscribe(ctx, bus, "deploy.branch_push", gitprovider.TopicPush, "", pushesRunnersMayClone(svc.gitRouter, svc.deploySvc.HandlePush))
+	mustSubscribe(ctx, bus, "deploy.codeowners_push", gitprovider.TopicPush, "", svc.deploySvc.HandleCodeOwnersPush)
 	mustSubscribe(ctx, bus, "deploy.branch_teardown", gitprovider.TopicBranchDeleted, "", svc.deploySvc.HandleBranchDeleted)
 
 	// Stack lifecycle events drive the auto-managed nodes; consumers are idempotent (see the handlers' own docs above).

@@ -108,6 +108,10 @@ type Service struct {
 	statusCache *statusCache
 	// retros writes an episode's retrospective into a doc.
 	retros RetrospectiveDocs
+	// ownership picks a new crash or error ticket's developer (ADR 0276); codeOwners caches what CODEOWNERS says.
+	ownership  OwnershipRepo
+	people     People
+	codeOwners *codeOwnersCache
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

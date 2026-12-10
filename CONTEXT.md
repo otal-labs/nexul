@@ -1083,10 +1083,16 @@ _Avoid_: Traffic, metrics, access log
 **Crash ticket**:
 The ticket a stack opens in its project when a service's outage starts, if the stack's "Open a ticket when a service
 crashes" switch is on (off by default; only a stack with a project has it). It takes the project's default ticket type
-and first stage, has no developer or tester, and is created by the instance. A service has one while that ticket is
+and first stage, has no tester and the developer its stack's ownership names, if any, and is created by the instance. A service has one while that ticket is
 open: a repeat crash or a recovery adds a comment to its thread and never closes it, and once the ticket reaches a done
 stage the next crash opens a new one. A stack's error-rate episode has its own ticket the same way, titled by the 5xx share.
 _Avoid_: Incident ticket, alert ticket
+
+**Ownership**:
+Who a stack's new crash, error-rate, check and error tracking tickets go to as developer: the last matching rule for the
+crashed service or the error's path, then the repository's CODEOWNERS mapped through members' linked GitHub accounts,
+then the stack's owner (ADR 0276). It picks who is asked first and grants nothing.
+_Avoid_: Assignment rule, on-call, code owner (for the person)
 
 **Runbook**:
 A doc of a stack's project that holds the team's steps for that stack, linked from the stack's Settings → Alerts (at most

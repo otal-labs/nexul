@@ -106,6 +106,9 @@ type Stacks interface {
 	Stack(ctx context.Context, id string, action permissions.Action) (StackRef, error)
 	// LiveDeploy is the stack's newest deploy that was healthy at at, false when none was.
 	LiveDeploy(ctx context.Context, stackID string, at time.Time) (DeployRef, bool, error)
+	// Assignee is who the stack's ownership gives an error in file to, by login, and the paragraph saying why; empty
+	// for nobody.
+	Assignee(ctx context.Context, stackID, file string) (login, reason string, err error)
 }
 
 // GroupRepo stores DSNs and error groups.
@@ -273,13 +276,25 @@ func (s *Service) regress(ctx context.Context, stack StackRef, g *Group, now tim
 // to file leaves the group without one rather than refusing the event.
 func (s *Service) openGroup(ctx context.Context, stack StackRef, g *Group) error {
 	if stack.ProjectID != "" {
-		id, err := s.desk.File(ctx, Bug{ProjectID: stack.ProjectID, Title: noMentions(errorTitle(g)), Body: noMentions(errorBody(stack, g)), Reporter: Reporter})
+		developer, why := s.assignee(ctx, stack, g)
+		id, err := s.desk.File(ctx, Bug{ProjectID: stack.ProjectID, Title: noMentions(errorTitle(g)), Body: noMentions(errorBody(stack, g) + why), Reporter: Reporter, Developer: developer})
 		if err != nil {
 			s.log.WarnContext(ctx, "error tracking: couldn't open a ticket", "group", g.ID, "stack", stack.ID, "error", err)
 		}
 		g.TicketID = id
 	}
 	return s.groups.SetTicket(ctx, g.ID, g.TicketID, groupEvent(TopicGroupCreated, g, stack.ProjectID, ""))
+}
+
+// assignee is who the stack's ownership gives the new group's ticket to; it only adds to the ticket, so one that can't
+// be read files it unassigned.
+func (s *Service) assignee(ctx context.Context, stack StackRef, g *Group) (string, string) {
+	login, why, err := s.stacks.Assignee(ctx, stack.ID, g.Latest.CulpritFile())
+	if err != nil {
+		s.log.WarnContext(ctx, "error tracking: ticket filed without its owner", "group", g.ID, "stack", stack.ID, "error", err)
+		return "", ""
+	}
+	return login, why
 }
 
 // noteCount sends the group's count out at most once a minute: a live frame, and the running note on its ticket.

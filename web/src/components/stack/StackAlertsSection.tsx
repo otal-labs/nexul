@@ -6,6 +6,7 @@ import { SettingsHint } from "@/components/settings/SettingsHint";
 import { StackChecksCard } from "@/components/stack/StackChecksCard";
 import { StackCrashNoticesCard } from "@/components/stack/StackCrashNoticesCard";
 import { StackErrorRateCard } from "@/components/stack/StackErrorRateCard";
+import { StackOwnershipCard } from "@/components/stack/StackOwnershipCard";
 import { StackRunbooksCard } from "@/components/stack/StackRunbooksCard";
 import { useUpdateStack } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
@@ -53,6 +54,7 @@ export const StackAlertsSection = ({ stack }: StackAlertsSectionProps) => {
           />
         </div>
       </SettingsCard>
+      <StackOwnershipCard stack={stack} />
       <StackCrashNoticesCard stack={stack} off={off} />
       <StackErrorRateCard stack={stack} />
       <StackChecksCard stack={stack} />

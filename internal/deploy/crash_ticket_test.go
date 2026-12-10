@@ -14,7 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
-type filedTicket struct{ project, title, body string }
+type filedTicket struct{ project, title, body, developer string }
 
 type fakeDesk struct {
 	filed    []filedTicket
@@ -29,11 +29,11 @@ func newFakeDesk() *fakeDesk {
 	return &fakeDesk{comments: map[string][]string{}, closed: map[string]bool{}}
 }
 
-func (f *fakeDesk) File(_ context.Context, projectID, title, body string) (string, error) {
+func (f *fakeDesk) File(_ context.Context, projectID, title, body, developer string) (string, error) {
 	if f.fileErr != nil {
 		return "", f.fileErr
 	}
-	f.filed = append(f.filed, filedTicket{projectID, title, body})
+	f.filed = append(f.filed, filedTicket{projectID, title, body, developer})
 	return "t" + string(rune('0'+len(f.filed))), nil
 }
 

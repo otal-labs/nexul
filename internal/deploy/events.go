@@ -43,6 +43,8 @@ const (
 	TopicChecksChanged = "stack.checks_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
 	TopicRunbooksChanged = "stack.runbooks_changed"
+	// TopicOwnershipChanged is a stack's owner, owner rules or CODEOWNERS switch changing; only open pages follow it.
+	TopicOwnershipChanged = "stack.ownership_changed"
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
 	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
@@ -70,6 +72,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
+		{Name: TopicOwnershipChanged, Payload: OwnershipChangedEvent{}},
 		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeRetrospective, Payload: EpisodeAckEvent{}},
@@ -236,6 +239,12 @@ type SecretsChangedEvent struct {
 type RunbooksChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
 	StackID   string `json:"stack_id" jsonschema:"The stack whose runbooks changed; stack_get lists the ones you can open."`
+}
+
+// OwnershipChangedEvent is the stack.ownership_changed payload: which stack to read again.
+type OwnershipChangedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
+	StackID   string `json:"stack_id" jsonschema:"The stack whose ownership changed; stack_get reads it."`
 }
 
 // EpisodeAckEvent is the stack.episode_acknowledged, stack.episode_unacknowledged and

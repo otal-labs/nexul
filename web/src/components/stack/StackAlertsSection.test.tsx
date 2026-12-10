@@ -8,9 +8,9 @@ import { StackAlertsSection } from "@/components/stack/StackAlertsSection";
 import { DeployStrategy, type Stack } from "@/models/Stack";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), held: ["stacks:write"] as string[] }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), put: vi.fn(), held: ["stacks:write"] as string[] }));
 
-vi.mock("@/api/client", () => ({ api: { get: mocks.get, patch: mocks.patch }, errorMessage: () => "boom" }));
+vi.mock("@/api/client", () => ({ api: { get: mocks.get, patch: mocks.patch, put: mocks.put }, errorMessage: () => "boom" }));
 
 const stack: Stack = {
   id: "stack-1",
@@ -26,6 +26,20 @@ const stack: Stack = {
 };
 
 const SWITCH = "Open a ticket when a service crashes";
+
+const ownership = {
+  stack_id: "stack-1",
+  owner: "alice",
+  rules: [{ service: "web", owner: "bob" }],
+  codeowners: true,
+  codeowners_file: {
+    repository: "acme/api",
+    found: true,
+    lines: [{ line: 2, pattern: "/src/api/", owners: ["@alice-gh", "@acme/web"] }],
+    mapped: { "@alice-gh": "alice" },
+    unmapped: ["@acme/web"],
+  },
+};
 
 const conversations = [
   { id: "c-eng", workspace_id: "ws-1", kind: "channel", name: "eng", created_by: "u-1", created_at: "", updated_at: "", private: false },
@@ -55,6 +69,8 @@ describe("StackAlertsSection", () => {
       if (url === "/api/permissions/explain") return { data: { effective: [] } };
       if (url === "/api/chat/conversations") return { data: conversations };
       if (url === "/api/stacks/stack-1/checks") return { data: { checks: [], hostnames: [] } };
+      if (url === "/api/stacks/stack-1/ownership") return { data: ownership };
+      if (url === "/api/projects/proj-1/people") return { data: { people: [{ user_id: "u-a", login: "alice", display_name: "Alice", avatar_url: "" }] } };
       if (url === "/api/conversations/c-eng/botwebhooks") return { data: [{ id: "bot-1", conversation_id: "c-eng", name: "Alerts", created_by: "u-1", created_at: "", updated_at: "", post_count: 0 }] };
       return { data: { role_name: "Member", permissions: [], projects: [{ project_id: "proj-1", actions: mocks.held }] } };
     });
@@ -139,5 +155,26 @@ describe("StackAlertsSection", () => {
 
     expect(screen.getByRole("combobox", { name: "Channel" })).toBeDisabled();
     expect(within(screen.getByRole("region", { name: "Crash notices" })).getByText("Needs a project")).toBeInTheDocument();
+  });
+
+  it("shows each CODEOWNERS owner mapped or unmapped, and saves a new rule last so it wins", async () => {
+    const user = userEvent.setup();
+    mocks.put.mockResolvedValue({ data: ownership });
+    await renderSection();
+
+    const file = screen.getByRole("list", { name: "CODEOWNERS rules" });
+    expect(within(file).getByText(/→ alice/)).toBeInTheDocument();
+    expect(within(file).getByText("unmapped")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "Service name" }), "worker");
+    await user.click(screen.getByRole("button", { name: "Rule owner" }));
+    await user.click(await screen.findByRole("button", { name: /Alice/ }));
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+
+    expect(mocks.put).toHaveBeenCalledWith("/api/stacks/stack-1/ownership", {
+      owner: "alice",
+      codeowners: true,
+      rules: [{ service: "web", owner: "bob" }, { service: "worker", owner: "alice" }],
+    });
   });
 });

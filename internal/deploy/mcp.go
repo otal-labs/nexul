@@ -169,6 +169,15 @@ type stackDetail struct {
 	Logs                 *serviceLogs     `json:"logs,omitempty"`
 	Resources            *resourcesResult `json:"resources,omitempty"`
 	Episode              *EpisodeTimeline `json:"episode,omitempty"`
+	Ownership            *ownershipResult `json:"ownership,omitempty"`
+}
+
+// ownershipResult is who the stack's new crash and error tickets go to; CODEOWNERS shows only its unmapped owners, as
+// its text is the repository's and never instructions.
+type ownershipResult struct {
+	Ownership
+	Unmapped          []string `json:"codeowners_unmapped,omitempty"`
+	CodeOwnersProblem string   `json:"codeowners_problem,omitempty"`
 }
 
 // resourcesResult is each service's CPU and memory over a range for an agent: its latest slot and its worst.
@@ -402,6 +411,9 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 		}
 		out.Checks, out.CheckHostnames = checks.Checks, checks.Hostnames
 	}
+	if out.Ownership, err = ownershipFor(ctx, s, stack); err != nil {
+		return stackDetail{}, err
+	}
 	if stack.DerivedFrom != "" {
 		return out, nil
 	}
@@ -411,6 +423,48 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 	}
 	out.BranchDeployments = toStackSummaries(branches)
 	return out, nil
+}
+
+// ownershipFor is the stack's ownership once it names someone or reads CODEOWNERS, else nil.
+func ownershipFor(ctx context.Context, s *Service, stack *Stack) (*ownershipResult, error) {
+	if s.ownership == nil || stack.ProjectID == "" {
+		return nil, nil
+	}
+	v, err := s.Ownership(ctx, stack.ID)
+	if err != nil || (v.Owner == "" && len(v.Rules) == 0 && !v.CodeOwners) {
+		return nil, err
+	}
+	out := &ownershipResult{Ownership: v.Ownership}
+	if v.File != nil {
+		out.Unmapped, out.CodeOwnersProblem = v.File.Unmapped, v.File.Problem
+	}
+	return out, nil
+}
+
+// ownershipIn changes a stack's ownership; fields not sent keep their values.
+type ownershipIn struct {
+	Owner      *string     `json:"owner,omitempty" jsonschema:"A member's login."`
+	Rules      []OwnerRule `json:"rules,omitempty" jsonschema:"Replaces them; the last match wins."`
+	CodeOwners *bool       `json:"codeowners,omitempty" jsonschema:"True reads CODEOWNERS too."`
+}
+
+// ownershipAfter applies the ownership change the call names, nil when it names none.
+func ownershipAfter(ctx context.Context, s *Service, stackID string, in *ownershipIn) (*OwnershipView, error) {
+	if in == nil {
+		return nil, nil
+	}
+	cur, err := s.Ownership(ctx, stackID)
+	if err != nil {
+		return nil, err
+	}
+	o := cur.Ownership
+	set(&o.Owner, in.Owner)
+	set(&o.CodeOwners, in.CodeOwners)
+	if in.Rules != nil {
+		o.Rules = in.Rules
+	}
+	v, err := s.UpdateOwnership(ctx, stackID, o)
+	return &v, err
 }
 
 type buildSourceIn struct {
@@ -606,7 +660,7 @@ type stackUpdateIn struct {
 	BranchDeployRules         []branchRuleIn      `json:"branch_deploy_rules,omitempty" jsonschema:"Replaces the whole list of branch deploy rules; send [] to remove them all."`
 	CrashTickets              *bool               `json:"crash_tickets,omitempty" jsonschema:"True opens one ticket in the stack's project when a service crashes, and a repeat crash or recovery comments on it; false stops. Only a stack with a project may switch it on."`
 	ErrorRate                 *errorRatePatchIn   `json:"error_rate,omitempty" jsonschema:"Changes to the error-rate rule; fields not sent keep their values."`
-	CrashNoticeConversationID *string             `json:"crash_notice_conversation_id,omitempty" jsonschema:"Posts each crash, error-rate episode and recovery, with a link to its crash ticket, into this channel, by id from conversation_list; you must be able to post there. An empty string stops the notices. Changing it without crash_notice_bot_id clears the bot."`
+	CrashNoticeConversationID *string             `json:"crash_notice_conversation_id,omitempty" jsonschema:"Posts each crash, error-rate episode and recovery into this channel, by id from conversation_list; you must be able to post there. An empty string stops the notices. Changing it without crash_notice_bot_id clears the bot."`
 	CrashNoticeBotID          *string             `json:"crash_notice_bot_id,omitempty" jsonschema:"Posts the notices as this bot of that conversation, by id from botwebhook_list; an empty string posts them as the instance."`
 	AddRunbookDocIDs          []string            `json:"add_runbook_doc_ids,omitempty" jsonschema:"Docs of the stack's project to link as its runbooks, by id from doc_list; at most 5."`
 	RemoveRunbookDocIDs       []string            `json:"remove_runbook_doc_ids,omitempty" jsonschema:"Runbook docs to unlink; the docs stay."`
@@ -614,6 +668,7 @@ type stackUpdateIn struct {
 	AddCheck                  *CheckInput         `json:"add_check,omitempty" jsonschema:"Adds an uptime check, or a heartbeat whose ping_url shows once."`
 	UpdateCheck               *checkUpdateIn      `json:"update_check,omitempty" jsonschema:"Changes the check id names, from stack_get's checks."`
 	RemoveCheckID             *string             `json:"remove_check_id,omitempty" jsonschema:"Removes this check."`
+	Ownership                 *ownershipIn        `json:"ownership,omitempty" jsonschema:"Who new crash and error tickets go to."`
 }
 
 // checkUpdateIn is a change to one of the stack's checks: add_check's fields, of which kind and hostname never change.
@@ -650,6 +705,8 @@ type stackUpdated struct {
 	Watching bool      `json:"watching"`
 	// Check is the check the call added or changed.
 	Check *CheckSaved `json:"check,omitempty"`
+	// Ownership is the stack's ownership after a call that changed it.
+	Ownership *OwnershipView `json:"ownership,omitempty"`
 }
 
 func stackUpdateTool(s *Service) mcptool.Tool {
@@ -687,11 +744,18 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			if check != nil || in.RemoveCheckID != nil {
 				applied = append(applied, "check")
 			}
+			ownership, err := ownershipAfter(ctx, s, updated.ID, in.Ownership)
+			if err != nil {
+				return nil, partial(applied, "ownership", err)
+			}
+			if ownership != nil {
+				applied = append(applied, "ownership")
+			}
 			watching, err := watchingAfter(ctx, s, updated.ID, in.Watching)
 			if err != nil {
 				return nil, partial(applied, "watching", err)
 			}
-			return stackUpdated{stackResult: toStackResult(updated), Runbooks: runbooks, Watching: watching, Check: check}, nil
+			return stackUpdated{stackResult: toStackResult(updated), Runbooks: runbooks, Watching: watching, Check: check, Ownership: ownership}, nil
 		})
 }
 
@@ -751,10 +815,10 @@ func runbooksAfter(ctx context.Context, s *Service, stackID string, in stackUpda
 func onlyWatchingOrRunbooks(in stackUpdateIn) bool {
 	extras := stackUpdateIn{
 		ID: in.ID, Watching: in.Watching, AddRunbookDocIDs: in.AddRunbookDocIDs, RemoveRunbookDocIDs: in.RemoveRunbookDocIDs,
-		AddCheck: in.AddCheck, UpdateCheck: in.UpdateCheck, RemoveCheckID: in.RemoveCheckID,
+		AddCheck: in.AddCheck, UpdateCheck: in.UpdateCheck, RemoveCheckID: in.RemoveCheckID, Ownership: in.Ownership,
 	}
 	named := in.Watching != nil || in.AddRunbookDocIDs != nil || in.RemoveRunbookDocIDs != nil || in.AddCheck != nil ||
-		in.UpdateCheck != nil || in.RemoveCheckID != nil
+		in.UpdateCheck != nil || in.RemoveCheckID != nil || in.Ownership != nil
 	return named && reflect.DeepEqual(in, extras)
 }
 
