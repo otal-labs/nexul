@@ -47,9 +47,12 @@ export interface StartImportInput {
 }
 
 // Uploads the export as the request body and returns the id an import of it takes as from.
-const uploadExport = async (projectId: string, file: File) =>
-  (await api.post<{ from: string }>("/api/imports/uploads", file, { params: { project_id: projectId }, headers: { "Content-Type": "application/zip" } }))
-    .data.from;
+const uploadExport = requires(
+  "none",
+  async (projectId: string, file: File) =>
+    (await api.post<{ from: string }>("/api/imports/uploads", file, { params: { project_id: projectId }, headers: { "Content-Type": "application/zip" } }))
+      .data.from,
+);
 
 export const useStartImport = () => {
   const client = useQueryClient();

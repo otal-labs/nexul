@@ -54,7 +54,7 @@ export const StartImportCard = () => {
     <SettingsCard
       id="import-start"
       title="Import into a project"
-      description="Another tool's records come in as tickets or docs. Scan writes nothing: it counts them and shows how people and statuses map."
+      description="Another tool's records come in as tickets, docs or channels. Scan writes nothing: it counts them and shows how people and statuses map."
       footer={
         <>
           {needs && <SettingsHint>{needs} to scan.</SettingsHint>}
