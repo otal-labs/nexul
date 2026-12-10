@@ -78,9 +78,7 @@ func quietRelay(h harness) *Relay { return h.svc.NewRelay(nil, slog.New(slog.Dis
 
 func TestRelay_ADestinationThatDoesNotTake_TheRow_BacksOffAndKeepsIt(t *testing.T) {
 	t.Parallel()
-	refused := httptest.NewServer(http.NotFoundHandler())
-	refusedURL := refused.URL
-	refused.Close()
+	refusedURL := "http://127.0.0.1:1" // a closed httptest server's port can be handed to a parallel test's server
 	tests := []struct {
 		name   string
 		status int

@@ -142,8 +142,6 @@ func TestUpdateSAML_MetadataThatNamesNoProvider_IsRefusedAndNothingIsSaved(t *te
 
 func TestUpdateSAML_AMetadataURLThatCannotBeRead_IsRefusedWithWhy(t *testing.T) {
 	t.Parallel()
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
 	tests := []struct {
 		name    string
 		url     func(srv string) string
@@ -151,7 +149,7 @@ func TestUpdateSAML_AMetadataURLThatCannotBeRead_IsRefusedWithWhy(t *testing.T) 
 		want    string
 	}{
 		{"http", func(string) string { return "http://idp.example.com/metadata" }, nil, "must use https"},
-		{"resolves nowhere", func(string) string { return closed.URL }, nil, "cannot reach"},
+		{"resolves nowhere", func(string) string { return "http://127.0.0.1:1" }, nil, "cannot reach"}, // never a parallel test's server
 		{"answers 404", func(srv string) string { return srv }, http.NotFound, "404"},
 		{"larger than the cap", func(srv string) string { return srv }, serveText(strings.Repeat("x", maxMetadata+1)), "larger than"},
 		{"not metadata", func(srv string) string { return srv }, serveText("<html></html>"), "not an identity provider"},

@@ -127,7 +127,7 @@ func sign(key *rsa.PrivateKey, claims map[string]any) string {
 
 func (p *fakeProvider) connect(t *testing.T) IdP {
 	t.Helper()
-	idp, err := dial(http.DefaultClient, []byte("server-secret"), time.Now)(t.Context(), ConnectConfig{
+	idp, err := dial(p.srv.Client(), []byte("server-secret"), time.Now)(t.Context(), ConnectConfig{
 		Issuer: p.srv.URL, ClientID: "client-1", ClientSecret: "s3cret", RedirectURI: "http://nexul.test/auth/oidc/callback",
 	})
 	require.NoError(t, err)
@@ -306,7 +306,7 @@ func TestDial_SignInsReuseOneDiscoveryAndKeySet_UntilItAgesOrACheckAsksFresh(t *
 	t.Parallel()
 	fp := newFakeProvider(t)
 	now := time.Now()
-	connect := dial(http.DefaultClient, []byte("server-secret"), func() time.Time { return now })
+	connect := dial(fp.srv.Client(), []byte("server-secret"), func() time.Time { return now })
 	cfg := ConnectConfig{Issuer: fp.srv.URL, ClientID: "client-1", ClientSecret: "s3cret", RedirectURI: "http://nexul.test/auth/oidc/callback"}
 	signIn := func(t *testing.T, state string) {
 		t.Helper()
