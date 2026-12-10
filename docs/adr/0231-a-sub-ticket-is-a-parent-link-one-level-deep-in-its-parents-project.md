@@ -40,7 +40,7 @@ carry it with kind `parent`, and the HTTP gateway sets and clears it at `PUT` an
 - **New sub-ticket.** The ticket page's **+** opens the ordinary New ticket dialog with the parent filled in, since
   splitting a ticket is the commonest way in; `POST /api/tickets` already takes `parent_id`.
 - **Agents.** `parent_id` on `ticket_create`, `ticket_update` and `ticket_list`, and `parent` and `children` on
-  `ticket_get`; no new tool. The MCP text budget rises by 400 characters for them.
+  `ticket_get`; no new tool. The MCP text budget rises by 368 characters for them.
 
 Rejected: a status for a parent that follows its children (moving one card would move others, and one of those moves
 could start a run), blocking a parent's close on open children (a signal beats a hard block), and carrying the parent on
