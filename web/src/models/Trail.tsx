@@ -52,6 +52,8 @@ export interface Trail {
   via: "web" | "mcp" | "automation" | "mention";
   selected_memory_ids: string[];
   custom_instructions: string;
+  // The run's values for its play's inputs, defaults filled in; absent when the play asks for none.
+  inputs?: Record<string, string>;
   computer_id: string;
   provider: string;
   model: string;
@@ -138,6 +140,8 @@ export interface RunPlayInput {
   model_options: OptionSetting[];
   // A stack run's deploy to diagnose; the run is handed its log.
   deploy_id?: string;
+  // Values for the play's inputs by name, as text; the server checks each against its type.
+  inputs?: Record<string, string>;
 }
 
 // What Continue sends an ended run's own harness thread; the play's instructions never go again (ADR 0128).

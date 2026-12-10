@@ -39,6 +39,7 @@ func TestPlayTrailsRepo_Create_Get_RoundTrip(t *testing.T) {
 	startedAt := time.Date(2026, 9, 17, 9, 0, 0, 0, time.UTC)
 	tr := newTestTrail("tr-1", startedAt)
 	tr.ModelOptions = []harness.OptionSetting{{ID: "effort", Value: "high"}, {ID: "fastMode", Value: false}}
+	tr.Inputs = map[string]string{"branch": "main", "dry": "true"}
 	require.NoError(t, s.PlayTrails.CreateTrail(context.Background(), tr))
 
 	got, err := s.PlayTrails.GetTrail(context.Background(), "tr-1")
@@ -49,6 +50,7 @@ func TestPlayTrailsRepo_Create_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, plays.ViaWeb, got.Via)
 	assert.Equal(t, []string{"m-2", "m-1"}, got.SelectedMemoryIDs, "the repo keeps the order it was handed")
 	assert.Equal(t, "careful", got.CustomInstructions)
+	assert.Equal(t, tr.Inputs, got.Inputs, "the run's input values read back for starting it again")
 	assert.Equal(t, plays.TrailStarting, got.State)
 	assert.Equal(t, startedAt, got.StartedAt)
 	assert.Nil(t, got.EndedAt)

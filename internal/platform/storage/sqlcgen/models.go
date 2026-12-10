@@ -1454,6 +1454,7 @@ type Play struct {
 	Repository         string
 	Needs              string
 	Toolset            string
+	Inputs             string
 }
 
 type PlayBreaker struct {
@@ -1572,6 +1573,7 @@ type PlayTrail struct {
 	HeldTo              string
 	QuestionRemindedAt  sql.NullInt64
 	TeammatesSteer      int64
+	Inputs              string
 }
 
 type ProcessedEvent struct {

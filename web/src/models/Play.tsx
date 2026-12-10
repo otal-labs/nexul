@@ -55,6 +55,34 @@ export const DECISIONS_CHECK_KEY = "decisions-check";
 // The built-in stack play a crashed service starts through its seeded auto play, once someone picks its computer.
 export const INVESTIGATE_CRASH_KEY = "investigate-crash";
 
+// The kinds of value a play input takes (ADR 0293).
+export const PLAY_INPUT_TYPES = ["text", "number", "choice", "boolean"] as const;
+export type PlayInputType = (typeof PLAY_INPUT_TYPES)[number];
+
+export const PLAY_INPUT_TYPE_OPTIONS = PLAY_INPUT_TYPES.map((type) => ({
+  value: type,
+  label: { text: "Text", number: "Number", choice: "Choice", boolean: "Yes or no" }[type],
+}));
+
+// A value a play asks for when it is pressed; play_run checks the same rules.
+export interface PlayInput {
+  name: string;
+  type: PlayInputType;
+  required?: boolean;
+  default?: string;
+  options?: string[];
+}
+
+// A press's starting values: each input's default, and a yes-or-no input without one starts as no.
+export const initialInputValues = (inputs: PlayInput[]): Record<string, string> =>
+  Object.fromEntries(
+    inputs.map((input) => [input.name, input.default ?? (input.type === "boolean" ? "false" : "")]),
+  );
+
+// The first required input still empty, which keeps the run from starting.
+export const missingInput = (inputs: PlayInput[], values: Record<string, string>) =>
+  inputs.find((input) => input.required && (values[input.name] ?? "").trim() === "");
+
 export interface Play {
   id: string;
   workspace_id: string;
@@ -70,6 +98,8 @@ export interface Play {
   needs?: string[];
   // Absent from an older server, which serves every run every tool.
   toolset?: PlayToolset;
+  // Absent from an older server, whose plays ask for nothing.
+  inputs?: PlayInput[];
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
   auto_plays_on?: number;
   // The seeded play this one is (fix-with-ai, to-tickets-via-ai, interview, test-with-ai, interview-draft, clarify, update-doc, audit, decisions-check, review-with-ai, investigate-crash), kept through renames; "" for a play a person made.
@@ -101,6 +131,16 @@ export const SavePlayFormSchema = z
     repository: z.enum(PLAY_REPOSITORIES),
     needs: z.array(z.string()),
     toolset: z.enum(PLAY_TOOLSETS),
+    // A choice's options are edited as one comma-separated line.
+    inputs: z.array(
+      z.object({
+        name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Lower-case letters, digits and _, starting with a letter"),
+        type: z.enum(PLAY_INPUT_TYPES),
+        required: z.boolean(),
+        default: z.string(),
+        options: z.string(),
+      }),
+    ),
   })
   .refine(
     (data) =>
@@ -126,6 +166,7 @@ export const emptyPlayForm = (): SavePlayFormData => ({
   repository: "app",
   needs: [],
   toolset: "full",
+  inputs: [],
 });
 
 export const playToFormData = (play: Play): SavePlayFormData => ({
@@ -139,6 +180,13 @@ export const playToFormData = (play: Play): SavePlayFormData => ({
   repository: play.repository,
   needs: play.needs ?? [],
   toolset: play.toolset ?? "full",
+  inputs: (play.inputs ?? []).map((input) => ({
+    name: input.name,
+    type: input.type,
+    required: input.required ?? false,
+    default: input.default ?? "",
+    options: (input.options ?? []).join(", "),
+  })),
 });
 
 // The wire shape the gateway accepts: show_when_stage travels as null, never "".
@@ -153,11 +201,16 @@ export interface SavePlayRequest {
   repository: PlayRepository;
   needs: string[];
   toolset: PlayToolset;
+  inputs: PlayInput[];
 }
 
 export const toSavePlayRequest = (data: SavePlayFormData): SavePlayRequest => ({
   ...data,
   show_when_stage: data.show_when_stage === "" ? null : (data.show_when_stage as PlayStage),
+  inputs: data.inputs.map((input) => ({
+    ...input,
+    options: input.type === "choice" ? input.options.split(",").map((o) => o.trim()).filter((o) => o !== "") : [],
+  })),
 });
 
 // Mirrors internal/plays.RunWindow: the runs that reached a computer in the last `days`, the caller's to open. Succeeded

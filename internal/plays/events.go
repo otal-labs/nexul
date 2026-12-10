@@ -113,6 +113,8 @@ type RunRef struct {
 type RunStartedEvent struct {
 	RunRef
 	HarnessSessionID string `json:"harness_session_id"`
+	// Inputs are the run's values for its play's inputs (ADR 0293).
+	Inputs map[string]string `json:"inputs,omitempty"`
 }
 
 // RunWaitingEvent is the play.run_waiting payload, written when the turn stops on a question to the starter, and

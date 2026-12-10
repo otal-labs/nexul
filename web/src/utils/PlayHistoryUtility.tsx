@@ -9,6 +9,7 @@ const FIELD_LABELS: Record<string, string> = {
   excluded_project_ids: "Excluded projects",
   repository: "Works in",
   toolset: "Nexul tools",
+  inputs: "Inputs",
 };
 
 const ENABLED: Record<string, string> = { true: "On", false: "Off" };

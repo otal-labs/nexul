@@ -175,6 +175,17 @@ export const TrailFacts = ({ trail }: TrailFactsProps) => {
           </span>
         </Fact>
       )}
+      {trail.inputs && Object.keys(trail.inputs).length > 0 && (
+        <Fact label="Inputs" className="col-span-full">
+          <span className="technical flex flex-wrap gap-x-4 gap-y-1">
+            {Object.entries(trail.inputs).map(([name, value]) => (
+              <span key={name} className="min-w-0 break-all">
+                <span className="text-muted-foreground">{name}</span> {value}
+              </span>
+            ))}
+          </span>
+        </Fact>
+      )}
       <Fact label="Memories" className="col-span-full">
         <PickedMemories trail={trail} />
       </Fact>

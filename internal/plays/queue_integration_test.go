@@ -1254,3 +1254,29 @@ func TestDispatch_ARunAHeldCallSetOffIsHeldToItsTools(t *testing.T) {
 	assert.Equal(t, held, r.LastTurnHeldTo(t.Context()), "its turn runs held to them")
 	assert.Equal(t, trails[0].ID, r.LastTurnTrail(), "and names its run, which the run's own token records (ADR 0257)")
 }
+
+func TestDispatch_AnAutoRunTakesTheDefaultsAndFailsOnARequiredInputWithoutOne(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	fix.Inputs = []plays.Input{{Name: "env", Type: plays.InputChoice, Options: []string{"staging", "prod"}, Default: "staging"}}
+	require.NoError(t, r.store.Plays.Update(t.Context(), fix, plays.Revision{}))
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+	r.ticket("t-1")
+	r.unblock(t, "t-1")
+	r.dispatch(t)
+	trails, err := r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	require.Len(t, trails, 1)
+	assert.Equal(t, map[string]string{"env": "staging"}, trails[0].Inputs)
+
+	fix.Inputs = append(fix.Inputs, plays.Input{Name: "branch", Type: plays.InputText, Required: true})
+	require.NoError(t, r.store.Plays.Update(t.Context(), fix, plays.Revision{}))
+	r.ticket("t-2")
+	r.unblock(t, "t-2")
+	r.dispatch(t)
+	trails, err = r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, "t-2")
+	require.NoError(t, err)
+	require.Len(t, trails, 1, "nobody is there to ask, so the run fails where its starter sees why")
+	assert.Equal(t, plays.TrailFailed, trails[0].State)
+	assert.Contains(t, trails[0].LastError, `input "branch" is required`)
+}

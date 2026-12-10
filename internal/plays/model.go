@@ -66,6 +66,8 @@ type Play struct {
 	Needs []string `json:"needs"`
 	// Toolset is the MCP tools its runs are served, full unless narrowed (ADR 0228).
 	Toolset mcptool.Toolset `json:"toolset" enum:"full,read_only,tickets_docs"`
+	// Inputs are the values a press asks for and play_run validates (ADR 0293).
+	Inputs []Input `json:"inputs"`
 	// BuiltinKey names the seeded play this one is, kept through renames; empty for a play a person created.
 	BuiltinKey string    `json:"builtin_key"`
 	CreatedBy  string    `json:"created_by"`
@@ -251,7 +253,9 @@ type Trail struct {
 	Via                Via        `json:"via"`
 	SelectedMemoryIDs  []string   `json:"selected_memory_ids"`
 	CustomInstructions string     `json:"custom_instructions"`
-	ComputerID         string     `json:"computer_id"`
+	// Inputs are the run's values for the play's inputs, as text, defaults filled in (ADR 0293).
+	Inputs     map[string]string `json:"inputs,omitempty"`
+	ComputerID string            `json:"computer_id"`
 	// HarnessProjectID and Worktree are where the run started, which its follow-up turns keep; empty on older runs.
 	HarnessProjectID string `json:"-"`
 	Worktree         bool   `json:"-"`
@@ -332,6 +336,9 @@ func (p *Play) Validate() error {
 	}
 	if p.Repository != RepositoryApp && p.Repository != RepositoryTests {
 		return fmt.Errorf("%w: repository must be app or tests", apperrs.ErrInvalid)
+	}
+	if err := validateInputs(p.Inputs); err != nil {
+		return err
 	}
 	needs, err := labels.Normalize(p.Needs)
 	if err != nil {

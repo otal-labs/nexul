@@ -665,6 +665,15 @@ words. Auto-replies and anything that doesn't hold are dropped without a word
 back, and turning replies or a person's mail off deletes their addresses.
 ADR 0263.
 
+### Play inputs
+
+A play can declare inputs, each text, a number, a choice or yes or no, with a
+default and a required flag. The run dialog asks for them, `play_run` and the
+HTTP route take them by name and refuse a value that doesn't fit, the agent
+reads them as one quoted list, and the trail keeps them. A run nobody pressed
+takes the defaults. No tool is added per play: `play_list` carries each play's
+inputs. ADR 0293.
+
 ### Email into a channel
 
 A channel, private channel or direct message can have an email bot: its

@@ -16,6 +16,14 @@ A play is a button that starts an agent on a piece of work, such as **Fix with A
 5. Check the provider and model on the pill under it. They come from the project's settings or your defaults; change them here for this run only.
 6. Start the run.
 
+### Inputs
+
+A play can ask for values each time it runs, such as a branch, an environment or a count. Add them under **Inputs** in the play's settings on the **Agent** page: a name (lower-case letters, digits and `_`), a type (**Text**, **Number**, **Choice** with its options, or **Yes or no**), an optional default, and whether it is required. Refer to each by its name in the play's instructions, such as "deploy the `branch` input to `env`".
+
+The run dialog then shows a field per input, filled with its default, and **Run** stays off until every required one has a value. The agent gets the values as a list under "Inputs for this run", and the trail keeps them. A value that doesn't fit its input, such as a word for a number or a choice that isn't one of the options, is refused before anything starts. Inputs are ordinary text on the trail, masked like the rest of it, so don't use them for keys or passwords.
+
+Agents see each play's `inputs` in `play_list` and pass values as `inputs` to `play_run`, such as `{"branch": "main", "dry": true}`; the same checks apply. A run nobody presses, from an auto play, an assignment or an automation, takes each input's default, and fails with the reason on its trail when a required input has none. So while one of a play's auto plays is on, the play can't be saved with a required input that has no default, and an auto play can't be switched on while the play has one: give the input a default first. A choice takes up to 20 options of up to 100 characters each.
+
 A run keeps the target's T3 thread unless that thread is in another T3 project, which starts a fresh one; picking the same place again keeps it. Nexul uses a picked T3 project only once the computer lists it. Once a run has started it stays where it started: an answer to its question, **Continue this run**, and following it again after a Nexul restart all go to its own thread, even if you change your order or your project's computers meanwhile.
 
 If the play can't run, the dialog says why instead: no computer paired, a pairing that expired, or none of your computers able to take it, with the reason for each. A pressed run never waits for a computer. A play on a blocked ticket asks you to confirm first.

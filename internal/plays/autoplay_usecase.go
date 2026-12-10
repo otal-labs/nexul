@@ -109,6 +109,11 @@ func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id st
 	if err != nil {
 		return nil, err
 	}
+	if enabled {
+		if err := refuseAutoRunsWithout(p.Inputs); err != nil {
+			return nil, err
+		}
+	}
 	a.Enabled = enabled
 	a.apply(in)
 	a.UpdatedAt = s.now().UTC()

@@ -64,6 +64,7 @@ const savePlayInput = (overrides: Partial<SavePlayFormData> = {}): SavePlayFormD
   repository: "app",
   needs: [],
   toolset: "full",
+  inputs: [],
   ...overrides,
 });
 
@@ -83,10 +84,20 @@ describe("useFetchWorkspacePlays", () => {
 });
 
 describe("useCreatePlay", () => {
-  it("posts the wire shape, converting an empty stage to null", async () => {
+  it("posts the wire shape, converting an empty stage to null and a choice's options line to a list", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { id: "play-1" } });
     const { result } = renderHook(() => useCreatePlay("ws-1"), { wrapper });
-    await result.current.mutateAsync(savePlayInput({ type: "doc", show_when_stage: "", toolset: "tickets_docs" }));
+    await result.current.mutateAsync(
+      savePlayInput({
+        type: "doc",
+        show_when_stage: "",
+        toolset: "tickets_docs",
+        inputs: [
+          { name: "env", type: "choice", required: true, default: "", options: "staging, prod ,," },
+          { name: "branch", type: "text", required: false, default: "main", options: "left over" },
+        ],
+      }),
+    );
     expect(api.post).toHaveBeenCalledWith("/api/workspaces/ws-1/plays", {
       label: "Fix with AI",
       type: "doc",
@@ -98,6 +109,10 @@ describe("useCreatePlay", () => {
       repository: "app",
       needs: [],
       toolset: "tickets_docs",
+      inputs: [
+        { name: "env", type: "choice", required: true, default: "", options: ["staging", "prod"] },
+        { name: "branch", type: "text", required: false, default: "main", options: [] },
+      ],
     });
   });
 });

@@ -155,6 +155,7 @@ type CreateInput struct {
 	Needs      []string
 	// Toolset is full when empty.
 	Toolset mcptool.Toolset
+	Inputs  []Input
 }
 
 // UpdateInput is the owner-edited surface of an existing play; type is immutable after create (not included here).
@@ -171,6 +172,8 @@ type UpdateInput struct {
 	Needs *[]string
 	// Toolset keeps the play's when empty.
 	Toolset mcptool.Toolset
+	// Inputs replaces the play's when set; nil keeps them.
+	Inputs *[]Input
 }
 
 // List returns the plays of workspaceID the caller can see, sorted by label, each saying whether they can run it and
@@ -267,6 +270,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		Repository:         cmp.Or(in.Repository, RepositoryApp),
 		Needs:              in.Needs,
 		Toolset:            cmp.Or(in.Toolset, mcptool.ToolsetFull),
+		Inputs:             in.Inputs,
 		CreatedBy:          actorID(ctx),
 		CreatedAt:          now,
 		UpdatedAt:          now,
@@ -323,8 +327,14 @@ func (s *Service) update(ctx context.Context, workspaceID, id string, in UpdateI
 		p.Needs = *in.Needs
 	}
 	p.Toolset = cmp.Or(in.Toolset, p.Toolset)
+	if in.Inputs != nil {
+		p.Inputs = *in.Inputs
+	}
 	p.UpdatedAt = s.now().UTC()
 	if err := p.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.refuseAutoRunsFailing(ctx, p); err != nil {
 		return nil, err
 	}
 	if err := s.repo.Update(ctx, p, revision(ctx, &before, p, restoredFrom), s.event(TopicUpdated, UpdatedEvent{Play: *p})); err != nil {
@@ -664,4 +674,19 @@ func normalizeIDs(raw []string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// refuseAutoRunsFailing refuses inputs that every automatic run of p would fail on while one of its auto plays is on.
+func (s *Service) refuseAutoRunsFailing(ctx context.Context, p *Play) error {
+	if refuseAutoRunsWithout(p.Inputs) == nil {
+		return nil
+	}
+	autos, err := s.repo.ListAutoPlays(ctx, []string{p.ID})
+	if err != nil {
+		return fmt.Errorf("list auto plays of play %s: %w", p.ID, err)
+	}
+	if !slices.ContainsFunc(autos, func(a *AutoPlay) bool { return a.Enabled }) {
+		return nil
+	}
+	return refuseAutoRunsWithout(p.Inputs)
 }

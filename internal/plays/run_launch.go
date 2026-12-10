@@ -48,6 +48,7 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 			return nil, err
 		}
 	}
+	tgt.inputs = in.Inputs
 	if in.TargetType == TargetStack {
 		tgt.deployID = strings.TrimSpace(in.DeployID)
 		if err := r.readStack(ctx, starter, strings.TrimSpace(in.TargetID), &tgt); err != nil {
@@ -123,6 +124,11 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		}
 		return nil, err
 	}
+	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
+	if err != nil {
+		return refuse(err)
+	}
+	trail.Inputs = inputs
 	release, err := r.starts.acquire(ctx, trail.StarterID)
 	if err != nil {
 		return nil, err
@@ -135,12 +141,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	if err != nil {
 		return nil, err
 	}
-	trail.ComputerID, trail.Provider, trail.Model, trail.ModelOptions = choice.ComputerID, choice.Provider, choice.Model, choice.ModelOptions
-	trail.PassedOver = choice.PassedOver
-	trail.HarnessProjectID, trail.Worktree = choice.HarnessProjectID, choice.Worktree
-	if mode == launchQueued {
-		trail.RoomFor = choice.RunsAtOnce
-	}
+	recordChoice(trail, choice, mode)
 	releaseTarget, err := r.targetStarts.acquire(ctx, targetKey(trail.TargetType, trail.TargetID))
 	if err != nil {
 		return nil, err
@@ -154,14 +155,10 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		return refuse(err)
 	}
 	trail.SelectedMemoryIDs = memories.ids()
-	links, err := r.ticketBlocks(ctx, play, trail)
+	links, err := r.runBlocks(ctx, play, trail, tgt)
 	if err != nil {
 		return refuse(err)
 	}
-	links = append(links, r.interviewBlocks(ctx, play, trail, tgt)...)
-	links = append(links, stackBlocks(trail, tgt)...)
-	links = append(links, wakeBlocks(tgt)...)
-	links = append(links, ticketTextBlocks(play, trail, tgt)...)
 	drafting := trail.TargetType == TargetInterview && play.BuiltinKey == DraftInterviewKey
 	conversationID, err := r.openThread(ctx, play.WorkspaceID, trail.ProjectID, trail.TargetType, trail.TargetID, trail.StarterID)
 	if err != nil {
@@ -196,6 +193,29 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		Target: &agent.TargetOverride{ComputerID: choice.ComputerID, HarnessProjectID: choice.HarnessProjectID, Worktree: choice.Worktree, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions},
 	}, false)
 	return &snapshot, nil
+}
+
+// recordChoice keeps where the run resolved to on its trail; only a queued run's insert is held to its computer's room.
+func recordChoice(trail *Trail, choice HarnessChoice, mode launchMode) {
+	trail.ComputerID, trail.Provider, trail.Model, trail.ModelOptions = choice.ComputerID, choice.Provider, choice.Model, choice.ModelOptions
+	trail.PassedOver = choice.PassedOver
+	trail.HarnessProjectID, trail.Worktree = choice.HarnessProjectID, choice.Worktree
+	if mode == launchQueued {
+		trail.RoomFor = choice.RunsAtOnce
+	}
+}
+
+// runBlocks is the context a run's prompt carries beside the play's instructions, in the order the agent reads it.
+func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt target) ([]string, error) {
+	links, err := r.ticketBlocks(ctx, play, trail)
+	if err != nil {
+		return nil, err
+	}
+	links = append(links, r.interviewBlocks(ctx, play, trail, tgt)...)
+	links = append(links, stackBlocks(trail, tgt)...)
+	links = append(links, wakeBlocks(tgt)...)
+	links = append(links, ticketTextBlocks(play, trail, tgt)...)
+	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
 }
 
 // insertTrail writes the run's trail; a queued run whose computer filled up since placement counted it is refused as full,
@@ -606,7 +626,7 @@ func (r *Runner) runAgain(ctx context.Context, old *Trail, message string, via V
 	in := RunInput{
 		PlayID: old.PlayID, TargetType: old.TargetType, TargetID: old.TargetID, MemoryIDs: old.SelectedMemoryIDs, CustomInstructions: custom,
 		ComputerID: old.ComputerID, HarnessProjectID: old.HarnessProjectID, Worktree: old.Worktree,
-		Provider: old.Provider, Model: old.Model, ModelOptions: old.ModelOptions, Via: via,
+		Provider: old.Provider, Model: old.Model, ModelOptions: old.ModelOptions, Via: via, Inputs: anyInputs(old.Inputs),
 	}
 	if old.HarnessProjectID == "" {
 		return r.Run(ctx, in)
@@ -819,7 +839,7 @@ func (r *Runner) answerContext(ctx context.Context, trail *Trail) *agent.PlayCon
 		r.log.Warn("plays: answer could not read the run's play", "trail", trail.ID, "error", err)
 		play = &Play{}
 	}
-	pc := &agent.PlayContext{Label: play.Label, Instructions: play.Instructions}
+	pc := &agent.PlayContext{Label: play.Label, Instructions: play.Instructions, Blocks: inputsBlocks(play.Inputs, trail.Inputs)}
 	all, err := r.memories.ListForProject(identity.WithActor(ctx, identity.Actor{ID: trail.StarterID}), trail.ProjectID)
 	if err != nil {
 		r.log.Warn("plays: answer could not list the run's memories", "trail", trail.ID, "error", err)

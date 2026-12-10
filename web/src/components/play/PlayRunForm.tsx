@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { microheaderClass } from "@/components/Microheader";
 import { HarnessPickerPill, type HarnessPick } from "@/components/play/HarnessPickerPill";
 import { MemoryPickSection } from "@/components/play/MemoryPickSection";
+import { PlayRunInputsSection } from "@/components/play/PlayRunInputsSection";
 import { RunWhereForm, RunWhereSection, type RunWhere } from "@/components/play/RunWhereSection";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { useFetchHarnessProjects } from "@/hooks/PairingHooks";
@@ -13,7 +14,7 @@ import { useRunPlay } from "@/hooks/TrailHooks";
 import { useConfirmBlockedRun } from "@/hooks/useConfirmBlockedRun";
 import type { Memory } from "@/models/Memory";
 import { isNeedsLocationRefusal, type PassOver, setupRefusalComputerId } from "@/models/Pairing";
-import type { Play, PlayType } from "@/models/Play";
+import { initialInputValues, missingInput, type Play, type PlayType } from "@/models/Play";
 import type { LatestChoices } from "@/models/Trail";
 import { errorMessage } from "@/api/client";
 
@@ -74,6 +75,8 @@ export const PlayRunForm = ({
     choices.memory_ids.filter((id) => memories?.some((m) => m.id === id && !m.always_included)),
   );
   const [instructions, setInstructions] = useState(seedInstructions);
+  const inputs = play.inputs ?? [];
+  const [inputValues, setInputValues] = useState(() => initialInputValues(inputs));
   const [where, setWhere] = useState<RunWhere>(seedWhere);
   const [changing, setChanging] = useState(askWhere);
   // The model last picked on this computer for this play wins; else the resolved one.
@@ -115,6 +118,7 @@ export const PlayRunForm = ({
           model: harness.model,
           model_options: harness.model_options,
           ...(deployId && { deploy_id: deployId }),
+          ...(inputs.length > 0 && { inputs: inputValues }),
         },
       },
       { onSuccess: onDone },
@@ -123,6 +127,14 @@ export const PlayRunForm = ({
 
   return (
     <>
+      {inputs.length > 0 && (
+        <PlayRunInputsSection
+          inputs={inputs}
+          values={inputValues}
+          onChange={(name, value) => setInputValues((current) => ({ ...current, [name]: value }))}
+        />
+      )}
+
       {regular && (
         <MemoryPickSection
           title="Main"
@@ -174,7 +186,7 @@ export const PlayRunForm = ({
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button onClick={() => void submit()} loading={runPlay.isPending} disabled={whereUnready}>
+        <Button onClick={() => void submit()} loading={runPlay.isPending} disabled={whereUnready || !!missingInput(inputs, inputValues)}>
           Run {play.label}
         </Button>
       </DialogFooter>
