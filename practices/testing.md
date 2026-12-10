@@ -262,7 +262,8 @@ agreeing in the pull request:
   `internal/platform/eventbus` (outbox, dedupe, dead-letter);
 - `server/cmd/access_memo_test.go`, `server/cmd/list_paging_test.go`, and
   `server/cmd/json_parity_test.go`;
-- every `main_test.go` that runs goleak, and the count guards in section 10.
+- every `main_test.go` that runs goleak, and the count guards in section 10;
+- the simulation's rules and its regression sequences in `server/cmd/sim_*_test.go`.
 
 ### How
 
@@ -321,4 +322,5 @@ skipped and lint errors do not.
 | Dependency freshness | Dependabot, weekly, grouped per directory |
 | Domains import no other domain beyond the listed edges | `TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges` in `internal/platform/boundaries` |
 | A list tool input named like a row field filters on that field | `TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField` in `server/cmd/list_paging_test.go` |
+| No sequence of use-case calls by any kind of caller breaks a rule the model holds, and each sequence that once did stays fixed | `TestSimulation_FixedSeeds_BreakNoRule` and `TestSimulation_Regressions_StayFixed` in `server/cmd` (ADR 0305); `-sim.seeds`, `-sim.steps` and `-sim.procs` run a range of seeds for hours |
 | No barrel re-exports in TypeScript | `no-restricted-syntax` (`ExportAllDeclaration`) in `web/eslint.config.js` and `native/eslint.config.js` |
