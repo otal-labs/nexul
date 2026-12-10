@@ -348,7 +348,7 @@ func TestAnswer_InterviewRun_RecordsTheRoundMasked(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(harness.Question{RequestID: "req-1", Questions: []harness.QuestionItem{{ID: "key", Text: "Is " + awsKey + " the deploy key?"}}})
 
-	_, err := f.runner.Answer(ctxAs(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"key": {Text: "No, use " + learnedSecret}}})
+	_, err := f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"key": {Text: "No, use " + learnedSecret}}})
 	require.NoError(t, err)
 	assert.Equal(t, []fakeRound{{projectID: projectID, answeredBy: starter, followUps: []FollowUp{
 		{Question: "Is " + redact.Masked + " the deploy key?", Selected: []string{}, Text: "No, use " + redact.Masked},
