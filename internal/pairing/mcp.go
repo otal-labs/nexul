@@ -180,8 +180,8 @@ func computerListTool(s *Service) mcptool.Tool {
 			"position, runs_at_once, running, chat_project_id, setup confirmation (overall, per provider, newest "+
 			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts. "+
 			"paired false means no harness session yet (pair_error says why); "+
-			"no runner means it predates the Nexul app and runs no agent work until computer_create "+
-			"moves it; no setup.confirmed_at needs computer_setup_run first. A computer with a runner carries facts "+
+			"no runner means it predates the Nexul app and runs no agent work until its person moves it in the "+
+			"web app; no setup.confirmed_at needs computer_setup_run first. A computer with a runner carries facts "+
 			"only you can read. With id and docker in its facts it also lists Docker containers; "+
 			"container_logs reads a container's last lines and runner_logs the Nexul app's own (each line cut at 2000 "+
 			"characters), both needing its Nexul app connected. Computers shared with you follow, named "+
@@ -397,15 +397,19 @@ func proposeComputer(ctx context.Context, s *Service, in computerCreateIn) (*com
 		return nil, err
 	}
 	r := toComputerResult(*c)
-	return &computerProposal{Proposed: true, Computer: &r, Next: "Ask the person to open " + c.Name + " under Computers in Nexul, " +
-		"press Add this computer again, and run its command there, or paste you the line under Or ask an agent there."}, nil
+	button := "Add this computer again"
+	if c.ServerURL != "" && c.ServerURL != runnerAddress(c.ID) {
+		button = "Move"
+	}
+	return &computerProposal{Proposed: true, Computer: &r, Next: "Ask the person to open this computer under Computers in Nexul, " +
+		"press " + button + ", and run its command there, or paste you the line under Or ask an agent there."}, nil
 }
 
 func computerPairTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_pair", "Pair computer",
 		"Pairs T3 Code on one of your computers now through its Nexul app, minting a one-time token there and "+
-			"exchanging it for a harness session. A computer from computer_create pairs, and re-pairs before its "+
-			"session ends, on its own once its Nexul app connects. Returns the computer; after pairing, run "+
+			"exchanging it for a harness session. A computer its person added in the web app pairs, and re-pairs "+
+			"before its session ends, on its own once its Nexul app connects. Returns the computer; after pairing, run "+
 			"computer_setup_run next.",
 		mcptool.Hints{},
 		func(ctx context.Context, in computerPairIn) (any, error) {
@@ -470,7 +474,7 @@ func computerAction(s *Service, userID string, in computerPairIn) func(context.C
 func computerDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_delete", "Delete computer",
 		"Removes one of your computers: retires its Nexul app, which removes itself from the computer, revokes its MCP "+
-			"token, then deletes it. Agent work can no longer run there; add it again with computer_create. A failed step "+
+			"token, then deletes it. Agent work can no longer run there; only its person can add it again, in the web app. A failed step "+
 			"keeps the computer, so calling this again retries it.",
 		mcptool.Hints{Idempotent: true},
 		func(ctx context.Context, in computerDeleteIn) (any, error) {

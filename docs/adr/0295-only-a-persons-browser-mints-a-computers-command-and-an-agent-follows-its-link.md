@@ -27,6 +27,13 @@ nothing, adds no computer and answers what to ask the person to do in the web ap
 - **One sentence for every agent.** Any agent that can read a URL and run a shell command follows it; nothing names a
   tool.
 
+- **The race it accepts.** The token sits in a URL path, so beyond the person's clipboard it reaches any reverse proxy's
+  access log, a hosted fetch tool the agent uses, and the agent's transcript. Whoever posts it to
+  `/api/runners/enroll` first, within the hour and before the person's own computer does, enrolls their machine as the
+  person's computer. The install command already carried the same token in the person's terminal history; the link
+  adds those readers. The list shows the hostname the runner reports beside the computer's name, so a machine the
+  person doesn't know shows up, and the way out is removing the computer, which revokes that runner.
+
 ## Considered Options
 
 - **Return the sentence from `computer_pair` or `computer_create` to a token**, as the feature first proposed. Rejected:
