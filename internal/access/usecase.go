@@ -453,6 +453,9 @@ func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs 
 	var own map[string]*DocRules
 	for _, id := range docIDs {
 		scope := scopes[id]
+		if scope.Trashed && action != permissions.DocsDelete {
+			continue
+		}
 		out[id], _ = decide(s.layers(ctx, userID, scope.WorkspaceID, scope.ProjectID), action, func() []*Rules {
 			if own == nil {
 				own = s.docRules(ctx, docIDs, userID)

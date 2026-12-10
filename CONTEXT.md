@@ -787,8 +787,16 @@ is unlocked. Locking and unlocking take `docs:lock`, a permission of its own
 apart from editing. Starting a doc play locks its doc, whatever the starter
 holds, and the doc stays locked after the run ends, except the lock of a
 Clarify or Update doc round, which comes off when its run ends. Archiving, cloning, and
-deleting still work, and a clone starts unlocked.
+deleting to the trash still work, and a clone starts unlocked.
 _Avoid_: Frozen, protected, read-only doc
+
+**Trash**:
+Where a deleted doc waits for 30 days, whole, before it is deleted for good. It differs from archiving in who sees it
+and what it hides: an archived doc stays readable and linked and only leaves the list and search, while a trashed doc
+reads as gone everywhere, to everyone, and shows only in the trash, to whoever may delete it (`docs:delete`), who can
+restore it or delete it for good. Restoring puts it back as it was, in its folder, or in Main if that folder is gone.
+The daily retention sweep deletes it for good after 30 days.
+_Avoid_: Recycle bin, bin, soft delete, deleted items
 
 **Watcher**:
 A person who gets a doc's change notifications. A doc's creator becomes one by

@@ -435,7 +435,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	if impact.Tickets > 0 || impact.Repos > 0 || impact.Services > 0 || impact.Docs > 0 {
-		return fmt.Errorf("%w: project has %d ticket(s), %d repo(s), %d service(s) and %d doc(s); move or delete them first",
+		return fmt.Errorf("%w: project has %d ticket(s), %d repo(s), %d service(s) and %d doc(s), docs in its trash included; move or delete them first",
 			apperrs.ErrConflict, impact.Tickets, impact.Repos, impact.Services, impact.Docs)
 	}
 	if err := s.repo.Delete(ctx, id); err != nil {

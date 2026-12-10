@@ -77,7 +77,7 @@ func (r *DocsRepo) ScopesOf(ctx context.Context, ids []string) (map[string]acces
 		return nil, fmt.Errorf("scopes of docs: %w", err)
 	}
 	for _, row := range rows {
-		out[row.ID] = access.DocScope{WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, FolderID: row.FolderID}
+		out[row.ID] = access.DocScope{WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, FolderID: row.FolderID, Trashed: row.Trashed}
 	}
 	return out, nil
 }
@@ -256,12 +256,58 @@ func (r *DocsRepo) CreateNamedVersion(ctx context.Context, v *docs.DocVersion) e
 
 func (r *DocsRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).DeleteDoc(ctx, id)
+		return purgeDoc(ctx, tx, r.q.WithTx(tx), id, evts)
+	})
+}
+
+// purgeDoc deletes a doc for good: its versions, thread, attachments and runbook links go by cascade, the tickets filed
+// from it lose their source, and the rules on it, which have no FK to docs, are deleted with it.
+func purgeDoc(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, id string, evts []eventbus.OutboxEvent) error {
+	if err := q.ClearTicketsSourceDoc(ctx, sql.NullString{String: id, Valid: true}); err != nil {
+		return fmt.Errorf("clear the source of tickets filed from doc %s: %w", id, err)
+	}
+	if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: "doc", ResourceID: id}); err != nil {
+		return fmt.Errorf("delete the rules on doc %s: %w", id, err)
+	}
+	n, err := q.DeleteDoc(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete doc %s: %w", id, classifyWriteErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("delete doc %s: %w", id, apperrs.ErrNotFound)
+	}
+	return enqueueDocsOutbox(ctx, tx, evts)
+}
+
+func (r *DocsRepo) GetTrashed(ctx context.Context, id string) (*docs.Doc, error) {
+	row, err := r.q.GetTrashedDoc(ctx, id)
+	if err != nil {
+		return nil, notFoundIfNoRows(err)
+	}
+	return toDoc(row), nil
+}
+
+func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).TrashDoc(ctx, sqlcgen.TrashDocParams{ID: id, DeletedBy: by, DeletedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}})
 		if err != nil {
-			return fmt.Errorf("delete doc %s: %w", id, classifyWriteErr(err))
+			return fmt.Errorf("trash doc %s: %w", id, err)
 		}
 		if n == 0 {
-			return fmt.Errorf("delete doc %s: %w", id, apperrs.ErrNotFound)
+			return fmt.Errorf("trash doc %s: %w", id, apperrs.ErrNotFound)
+		}
+		return enqueueDocsOutbox(ctx, tx, evts)
+	})
+}
+
+func (r *DocsRepo) RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).RestoreTrashedDoc(ctx, sqlcgen.RestoreTrashedDocParams{ID: id, FolderID: folderID})
+		if err != nil {
+			return fmt.Errorf("restore doc %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("restore doc %s: %w", id, apperrs.ErrNotFound)
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
@@ -315,6 +361,9 @@ func (r *DocsRepo) GetVersion(ctx context.Context, docID string, version int) (*
 // f.Query searches them, which an archived doc never matches.
 func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocScope, w paging.Window) ([]*docs.Doc, int, error) {
 	q := pageQuery{from: "docs d", id: "d.id", order: "d.created_at, d.id"}
+	if f.Trash {
+		q.order = "d.deleted_at DESC, d.id DESC"
+	}
 	if f.Query != "" {
 		// hand-written: sqlc cannot express an FTS5 table as the operand of MATCH or bm25
 		q = pageQuery{from: "docs_fts JOIN docs d ON d.rowid = docs_fts.rowid", id: "d.id", order: "bm25(docs_fts), d.id"}
@@ -326,7 +375,8 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 	if f.FolderID != "" {
 		q.where("d.folder_id = ?", f.FolderID)
 	}
-	if f.Query != "" || !f.IncludeArchived {
+	q.where(trashClause(f.Trash))
+	if !f.Trash && (f.Query != "" || !f.IncludeArchived) {
 		q.where("d.archived = 0")
 	}
 	if !scope.All {
@@ -348,6 +398,14 @@ func (r *DocsRepo) Page(ctx context.Context, f docs.DocFilter, scope docs.DocSco
 		return nil, 0, fmt.Errorf("page docs: %w", err)
 	}
 	return inOrder(ids, toDocs(rows), func(d *docs.Doc) string { return d.ID }), total, nil
+}
+
+// trashClause keeps the docs in the trash, or the live ones.
+func trashClause(trash bool) string {
+	if trash {
+		return "d.deleted_at IS NOT NULL"
+	}
+	return "d.deleted_at IS NULL"
 }
 
 // readClause keeps what read reaches with only the clauses its turns need, so an unturned read uses the project index.
@@ -378,6 +436,8 @@ func toDoc(row sqlcgen.Doc) *docs.Doc {
 		CreatedBy: row.CreatedBy,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+		DeletedAt: unixPtrFromNull(row.DeletedAt),
+		DeletedBy: row.DeletedBy,
 	}
 }
 

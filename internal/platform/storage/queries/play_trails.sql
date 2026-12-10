@@ -35,7 +35,7 @@ SELECT sqlc.embed(play_trails),
 FROM play_trails
 LEFT JOIN tickets t ON play_trails.target_type = 'ticket' AND t.id = play_trails.target_id
 LEFT JOIN projects tp ON tp.id = t.project_id
-LEFT JOIN docs d ON play_trails.target_type = 'doc' AND d.id = play_trails.target_id
+LEFT JOIN docs d ON play_trails.target_type = 'doc' AND d.id = play_trails.target_id AND d.deleted_at IS NULL
 LEFT JOIN stacks s ON play_trails.target_type = 'stack' AND s.id = play_trails.target_id
 LEFT JOIN projects ip ON play_trails.target_type = 'interview' AND ip.id = play_trails.target_id
 WHERE play_trails.id IN (SELECT value FROM json_each(sqlc.arg(ids)));

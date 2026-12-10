@@ -67,6 +67,8 @@ type DocScope struct {
 	FolderID    string
 	// Folders are the folders a folder sits inside, outermost first; a doc's scope leaves them to its folder's.
 	Folders []string
+	// Trashed is a doc in the trash, which allows only docs:delete, so only who could delete it finds it there.
+	Trashed bool
 }
 
 // DocWorkspaceResolver resolves docs' projects and workspaces so HasPermission applies to docs too.

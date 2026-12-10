@@ -39,8 +39,10 @@ type Config struct {
 	Retention  EventRetentionStore
 	// ErrorRetention is how long an error group outlives its last event; zero keeps them.
 	ErrorRetention time.Duration
-	Perms          PermissionGate
-	Now            func() time.Time
+	// DocTrashRetention is how long a doc waits in the trash before the sweep deletes it for good; zero keeps them.
+	DocTrashRetention time.Duration
+	Perms             PermissionGate
+	Now               func() time.Time
 }
 
 // Service's installs mint tokens; the authenticator gates the HTTP surface (ADR 0019).

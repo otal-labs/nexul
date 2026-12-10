@@ -346,7 +346,9 @@ func TestIntegration_TicketPositionPersistsAndResetsOnMove(t *testing.T) {
 	assert.Equal(t, movedD.Position+1, movedA2.Position, "appended after D in the (in_progress, cat-1) pair")
 }
 
-func TestIntegration_DeleteDocWithTicketsFiledFromItIsConflict(t *testing.T) {
+// A doc tickets are filed from goes to the trash with the tickets still naming it, so a restore links them again; deleting
+// it for good leaves them with no source instead of refusing.
+func TestIntegration_DeleteDocWithTicketsFiledFromIt_KeepsThemUntilPurged(t *testing.T) {
 	ctx := actorCtx()
 	db := newDB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
@@ -355,15 +357,18 @@ func TestIntegration_DeleteDocWithTicketsFiledFromItIsConflict(t *testing.T) {
 	ticketsSvc.SetGate(allowAll{})
 	doc, err := docsSvc.Create(ctx, "project-general", "Spec", "body")
 	require.NoError(t, err)
-	_, err = ticketsSvc.Create(ctx, "project-general", "Build it", "", doc.ID, "")
+	tk, err := ticketsSvc.Create(ctx, "project-general", "Build it", "", doc.ID, "")
 	require.NoError(t, err)
 
-	err = docsSvc.Delete(ctx, doc.ID)
+	require.NoError(t, docsSvc.Delete(ctx, doc.ID))
+	got, err := s.Tickets.GetByID(ctx, tk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, doc.ID, got.DocID, "a trashed doc stays the ticket's source")
 
-	require.ErrorIs(t, err, apperrs.ErrConflict)
-	assert.Contains(t, err.Error(), "tickets")
-	_, err = docsSvc.Get(ctx, doc.ID)
-	require.NoError(t, err, "a refused delete leaves the doc in place")
+	require.NoError(t, docsSvc.Purge(ctx, doc.ID))
+	got, err = s.Tickets.GetByID(ctx, tk.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.DocID, "a purged doc is no ticket's source")
 }
 
 func TestIntegration_TicketStatusChangePublishesFromStatusToStatus(t *testing.T) {

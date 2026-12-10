@@ -224,7 +224,7 @@ func (q *Queries) ListDocFoldersByProject(ctx context.Context, projectID string)
 }
 
 const moveDocsToFolder = `-- name: MoveDocsToFolder :exec
-UPDATE docs SET folder_id = ?1 WHERE folder_id IN (SELECT value FROM json_each(?2))
+UPDATE docs SET folder_id = ?1 WHERE folder_id IN (SELECT value FROM json_each(?2)) AND deleted_at IS NULL
 `
 
 type MoveDocsToFolderParams struct {
@@ -232,6 +232,7 @@ type MoveDocsToFolderParams struct {
 	FromFolderIds interface{}
 }
 
+// A trashed doc keeps the folder it was deleted from, so its restore can say that folder is gone.
 func (q *Queries) MoveDocsToFolder(ctx context.Context, arg MoveDocsToFolderParams) error {
 	_, err := q.db.ExecContext(ctx, moveDocsToFolder, arg.ToFolderID, arg.FromFolderIds)
 	return err

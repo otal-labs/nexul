@@ -86,7 +86,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
         {...(docs.some((doc) => doc.can_open) && { onSearch })}
         controls={
           <>
-            <DocListMenu />
+            <DocListMenu projectId={project.id} />
             <NewDocFolderButton projectId={project.id} />
           </>
         }

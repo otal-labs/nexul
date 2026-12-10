@@ -63,4 +63,6 @@ type EventRetentionStore interface {
 	DeleteOutboxBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteDeployLogBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteErrorGroupsBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	// DeleteTrashedDocsBefore deletes for good the docs moved to the trash before before, publishing doc.deleted for each.
+	DeleteTrashedDocsBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 }

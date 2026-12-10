@@ -28,6 +28,8 @@ type docResult struct {
 	Watching bool            `json:"watching"`
 	// Clarification is the doc's rounds of questions and answers, empty until a Clarify via AI run opens one.
 	Clarification *Clarification `json:"clarification"`
+	// FolderGone is set by a restore that found the doc's folder deleted, so the doc went to the default folder.
+	FolderGone bool `json:"folder_gone,omitzero"`
 	// CurrentVersion is set only when an older version is shown in place of the current one.
 	CurrentVersion int `json:"current_version,omitempty"`
 	// Versions is doc_get's newest versions, without bodies.
@@ -40,10 +42,11 @@ type watcherResult struct {
 }
 
 type docListIn struct {
-	Query           string `json:"query,omitempty" jsonschema:"Full-text search over titles and bodies, such as deploy rollback. Archived docs never match."`
+	Query           string `json:"query,omitempty" jsonschema:"Full-text search over titles and bodies, such as deploy rollback."`
 	ProjectID       string `json:"project_id,omitempty" jsonschema:"Only docs in this project, from project_list."`
 	FolderID        string `json:"folder_id,omitempty" jsonschema:"Only docs in this folder, from project_get's doc_folders."`
 	IncludeArchived bool   `json:"include_archived,omitzero" jsonschema:"Also list archived docs when browsing without a query."`
+	Trash           bool   `json:"trash,omitzero" jsonschema:"List the trash instead, newest deleted first."`
 	mcptool.PageArgs
 }
 
@@ -62,6 +65,7 @@ type docCreateIn struct {
 
 type docUpdateIn struct {
 	ID       string  `json:"id" jsonschema:"The doc's id, from doc_list."`
+	Restore  bool    `json:"restore,omitzero" jsonschema:"true takes the doc out of the trash first, into its folder or Main."`
 	Title    *string `json:"title,omitempty" jsonschema:"New title."`
 	Body     *string `json:"body,omitempty" jsonschema:"New body as markdown, replacing the whole body."`
 	Archived *bool   `json:"archived,omitempty" jsonschema:"true archives the doc (hidden from search), false restores it."`
@@ -101,7 +105,8 @@ type clarifyOption struct {
 }
 
 type docDeleteIn struct {
-	ID string `json:"id" jsonschema:"The doc's id, from doc_list."`
+	ID        string `json:"id" jsonschema:"The doc's id, from doc_list."`
+	Permanent bool   `json:"permanent,omitzero" jsonschema:"true deletes a doc in the trash for good."`
 }
 
 // MCPTools returns the docs tools.
@@ -114,11 +119,10 @@ func docListTool(s *Service) mcptool.Tool {
 		"Lists docs by title, or full-text searches them when query is set, optionally within one project or one folder. "+
 			"A folder groups a project's docs, and may nest: every doc lives in exactly one, the default folder Main unless placed elsewhere, and project_get lists them. "+
 			"Use it to find a doc's id, then doc_get to read its body. "+
-			"Returns items without bodies, each with its folder_id, ranked by relevance with a query and oldest first without one; "+
-			"archived docs are hidden unless include_archived is set.",
+			"Returns items without bodies, each with its folder_id, ranked by relevance with a query and oldest first without one.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in docListIn) (any, error) {
-			f := DocFilter{ProjectID: in.ProjectID, FolderID: in.FolderID, Query: in.Query, IncludeArchived: in.IncludeArchived}
+			f := DocFilter{ProjectID: in.ProjectID, FolderID: in.FolderID, Query: in.Query, IncludeArchived: in.IncludeArchived, Trash: in.Trash}
 			items, total, err := s.PageDocs(ctx, f, in.Window())
 			if err != nil {
 				return nil, err
@@ -203,7 +207,7 @@ func docUpdateTool(s *Service) mcptool.Tool {
 		"Changes a doc's title, body, folder, archived or locked state, or whether you watch it. "+
 			"A new title or body saves a new version; read the doc with doc_get first, because body replaces the whole body. "+
 			"revert_to_version restores a version, listed by doc_get. "+
-			"Archived true hides the doc from search until archived false restores it, and doc_delete removes it for good. "+
+			"Archived true hides the doc from search until archived false restores it; doc_delete moves it to the trash, which restore true undoes. "+
 			"A locked doc refuses title and body changes until locked false, which you may send with the edit to unlock first; "+
 			"a doc play locks its doc when its run starts and leaves it locked, "+
 			"except a Clarify via AI or Update doc via AI run, which unlocks it when it ends if that run took the lock. "+
@@ -212,9 +216,13 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			"questions, anything_else_reply, and no_gaps are for the running Clarify via AI or Update doc via AI round's own run.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in docUpdateIn) (any, error) {
-			in, err := overlayEdits(ctx, s, in)
+			gone, err := restoreDoc(ctx, s, in)
 			if err != nil {
 				return nil, err
+			}
+			in, err = overlayEdits(ctx, s, in)
+			if err != nil {
+				return nil, stepErr(restoredStep(in), "edits", err)
 			}
 			apply := updateDoc
 			if in.RevertToVersion != nil {
@@ -222,21 +230,45 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			}
 			d, err := apply(s.withViaMCPOn(ctx, in.ID), s, in)
 			if err != nil {
-				return nil, err
+				return nil, stepErr(restoredStep(in), "update", err)
 			}
-			return toDocResult(ctx, s, d)
+			out, err := toDocResult(ctx, s, d)
+			out.FolderGone = gone
+			return out, err
 		})
+}
+
+// restoreDoc takes the doc out of the trash before anything else changes it, reporting whether its folder was gone.
+func restoreDoc(ctx context.Context, s *Service, in docUpdateIn) (bool, error) {
+	if !in.Restore {
+		return false, nil
+	}
+	r, err := s.RestoreFromTrash(ctx, in.ID)
+	if err != nil {
+		return false, err
+	}
+	return r.FolderGone, nil
+}
+
+func restoredStep(in docUpdateIn) []string {
+	if in.Restore {
+		return []string{"restore"}
+	}
+	return nil
 }
 
 func docDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("doc_delete", "Delete doc",
-		"Deletes a doc for good, with its versions, thread, and attachments; it works on a locked or archived doc too. "+
-			"Archiving with doc_update archived true is the reversible alternative: it only hides the doc. "+
-			"It is refused while tickets are filed from the doc; ticket_list with doc_id finds them, and ticket_update with an empty doc_id clears each one's source. "+
+		"Moves a doc, locked or archived too, to the trash: hidden everywhere until doc_update restore true brings it back whole, and deleted for good after 30 days. "+
+			"doc_list trash true lists it. "+
 			"Returns the deleted id.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in docDeleteIn) (any, error) {
-			if err := s.Delete(ctx, in.ID); err != nil {
+			del := s.Delete
+			if in.Permanent {
+				del = s.Purge
+			}
+			if err := del(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			return mcptool.Gone(in.ID), nil
@@ -302,7 +334,7 @@ func overlayEdits(ctx context.Context, s *Service, in docUpdateIn) (docUpdateIn,
 // revertDoc restores a version on its own: it replaces the whole text, so a field beside it would be ambiguous.
 func revertDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 	id, version := in.ID, *in.RevertToVersion
-	in.ID, in.RevertToVersion = "", nil
+	in.ID, in.RevertToVersion, in.Restore = "", nil, false
 	if !reflect.ValueOf(in).IsZero() {
 		return nil, fmt.Errorf("%w: revert_to_version restores that version's whole content; send it alone, then update again", apperrs.ErrInvalid)
 	}

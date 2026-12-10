@@ -26,8 +26,6 @@ type AccessChecker interface {
 	// CanDocs answers Can for each of docIDs, all in projectID, at the cost of one check.
 	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
 	GrantCreator(ctx context.Context, docID, creatorID string) error
-	// DeleteByDoc removes every permission overwrite on docID; called explicitly, permission_overwrites has no FK to docs.
-	DeleteByDoc(ctx context.Context, docID string) error
 	// RequireProject checks the caller holds action in projectID's workspace; permissions.Member asks for membership.
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 	// CallerProjects lists the projects RequireProject lets the caller act in with action; all is true for any project.
@@ -324,7 +322,7 @@ func (s *Service) PageDocs(ctx context.Context, f DocFilter, w paging.Window) ([
 		return nil, 0, fmt.Errorf("%w: query is required", apperrs.ErrInvalid)
 	}
 	f.Query = strings.TrimSpace(f.Query)
-	scope, err := s.listScope(ctx, f.Query != "", f.ProjectID)
+	scope, err := s.listScope(ctx, f.Query != "" || f.Trash, f.ProjectID, listAction(f))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -336,9 +334,17 @@ func (s *Service) PageDocs(ctx context.Context, f DocFilter, w paging.Window) ([
 	return items, total, err
 }
 
-// listScope is the projects whose docs the caller may see listed and, within them, the docs they may read; a search
-// with no person to check reads nothing, as a single doc read does.
-func (s *Service) listScope(ctx context.Context, search bool, projectID string) (DocScope, error) {
+// listAction is what a list needs on each doc it shows: reading it, or for the trash, deleting it.
+func listAction(f DocFilter) permissions.Action {
+	if f.Trash {
+		return permissions.DocsDelete
+	}
+	return permissions.DocsRead
+}
+
+// listScope is the projects whose docs the caller may see listed and, within them, the docs they may act on with
+// action; a search or the trash with no person to check reads nothing, as a single doc read does.
+func (s *Service) listScope(ctx context.Context, search bool, projectID string, action permissions.Action) (DocScope, error) {
 	if s.access == nil && search {
 		return DocScope{Read: &permissions.DocReach{}}, nil
 	}
@@ -354,7 +360,7 @@ func (s *Service) listScope(ctx context.Context, search bool, projectID string) 
 		return scope, nil
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	read, err := s.access.DocsWith(ctx, actor.ID, projectID, permissions.DocsRead)
+	read, err := s.access.DocsWith(ctx, actor.ID, projectID, action)
 	if err != nil {
 		return DocScope{}, fmt.Errorf("list docs: %w", err)
 	}
@@ -401,6 +407,10 @@ func (s *Service) listItems(ctx context.Context, ds []*Doc) ([]*DocListItem, err
 			CreatedBy:           d.CreatedBy,
 			Snippet:             d.Snippet,
 			ClarificationClosed: closed[d.ID],
+		}
+		if d.DeletedAt != nil {
+			purge := d.DeletedAt.Add(TrashRetention)
+			item.DeletedAt, item.DeletedBy, item.PurgeAt = d.DeletedAt, d.DeletedBy, &purge
 		}
 		out = append(out, item)
 	}
@@ -587,7 +597,8 @@ func errLocked(id string) error {
 	return fmt.Errorf("%w: doc %s is locked; unlock it before changing its title or body", apperrs.ErrConflict, id)
 }
 
-// Delete removes a doc, requiring the delete bit, and publishes doc.deleted; tickets filed from it refuse it as a conflict.
+// Delete moves a doc to the trash, requiring the delete bit: it reads as gone everywhere but the trash, and nothing it
+// holds is lost until Purge or the retention sweep deletes it for good (ADR 0238).
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
@@ -599,20 +610,64 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.require(ctx, d.ID, permissions.DocsDelete); err != nil {
 		return err
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeleted, Payload: DeletedEvent{ID: d.ID, Title: d.Title, ProjectID: d.ProjectID}}
-	err = s.repo.Delete(ctx, id, evt)
-	if errors.Is(err, apperrs.ErrConflict) {
-		return fmt.Errorf("%w: doc %s is the source of tickets; clear their source doc first", apperrs.ErrConflict, id)
-	}
-	if err != nil {
+	now := s.now().UTC()
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTrashed, Payload: TrashedEvent{ID: d.ID, ProjectID: d.ProjectID, ActorID: actorID(ctx), PurgeAt: now.Add(TrashRetention)}}
+	if err := s.repo.Trash(ctx, d.ID, actorID(ctx), now, evt); err != nil {
 		return fmt.Errorf("delete doc %s: %w", id, err)
 	}
-	if s.access != nil {
-		if err := s.access.DeleteByDoc(ctx, id); err != nil {
-			return fmt.Errorf("delete permissions for doc %s: %w", id, err)
-		}
+	return nil
+}
+
+// trashed reads a doc in the trash for someone who may delete it; to anyone else it does not exist.
+func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+	}
+	d, err := s.repo.GetTrashed(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("doc %s in the trash: %w", id, err)
+	}
+	if !s.can(ctx, d.ID, permissions.DocsDelete) {
+		return nil, fmt.Errorf("%w: doc %s in the trash", apperrs.ErrNotFound, id)
+	}
+	return d, nil
+}
+
+// Purge deletes a doc in the trash for good, requiring the delete bit, and publishes doc.deleted; a live doc is never
+// purged in one step, so it must be deleted to the trash first.
+func (s *Service) Purge(ctx context.Context, id string) error {
+	d, err := s.trashed(ctx, id)
+	if err != nil {
+		return err
+	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeleted, Payload: DeletedEvent{ID: d.ID, Title: d.Title, ProjectID: d.ProjectID}}
+	if err := s.repo.Delete(ctx, d.ID, evt); err != nil {
+		return fmt.Errorf("purge doc %s: %w", id, err)
 	}
 	return nil
+}
+
+// RestoreFromTrash makes a trashed doc live again, whole, in the folder it was deleted from, or the project's default
+// folder when that folder is gone; it requires the delete bit, as only who could delete the doc sees it in the trash.
+func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc, error) {
+	d, err := s.trashed(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	folderID, err := s.folderIn(ctx, d.ProjectID, d.FolderID)
+	gone := errors.Is(err, apperrs.ErrInvalid)
+	if gone {
+		folderID, err = s.folderIn(ctx, d.ProjectID, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	d.FolderID, d.DeletedAt, d.DeletedBy = folderID, nil, ""
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRestored, Payload: RestoredEvent{Doc: *d, FolderGone: gone, ActorID: actorID(ctx)}}
+	if err := s.repo.RestoreFromTrash(ctx, d.ID, folderID, evt); err != nil {
+		return nil, fmt.Errorf("restore doc %s from the trash: %w", id, err)
+	}
+	return &RestoredDoc{Doc: d, FolderGone: gone}, nil
 }
 
 // ExportMarkdown renders a doc's body as markdown for LLM/import/export/integrations; requires the read bit.

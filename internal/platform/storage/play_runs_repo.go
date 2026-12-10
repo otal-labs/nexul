@@ -11,8 +11,8 @@ import (
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
-// playRunsFrom joins each run to its doc, so readClause can say whether a doc run's doc is reached.
-const playRunsFrom = "play_trails pt LEFT JOIN docs d ON pt.target_type = 'doc' AND d.id = pt.target_id"
+// playRunsFrom joins each run to its live doc, so readClause can say whether a doc run's doc is reached; a trashed one is not.
+const playRunsFrom = "play_trails pt LEFT JOIN docs d ON pt.target_type = 'doc' AND d.id = pt.target_id AND d.deleted_at IS NULL"
 
 // whereRunScope adds the conditions that keep the runs scope shows: in its projects, and a doc run only on a reached doc.
 func whereRunScope(where func(cond string, args ...any), scope plays.RunScope) {

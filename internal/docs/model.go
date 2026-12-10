@@ -28,6 +28,19 @@ type Doc struct {
 	Via string `json:"-"`
 	// RestoredFrom is the version number a restore copied this save from; zero for any other save.
 	RestoredFrom int `json:"-"`
+	// DeletedAt is when the doc went to the trash, nil while it is live; DeletedBy is who put it there (ADR 0238).
+	DeletedAt *time.Time `json:"-"`
+	DeletedBy string     `json:"-"`
+}
+
+// TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0238).
+const TrashRetention = 30 * 24 * time.Hour
+
+// RestoredDoc is a doc taken back out of the trash; FolderGone says its folder was deleted meanwhile, so it went to the
+// project's default folder instead.
+type RestoredDoc struct {
+	*Doc
+	FolderGone bool `json:"folder_gone"`
 }
 
 // DocVersion is one historical snapshot; each update appends a row while the docs table holds the current pointer.
@@ -76,6 +89,8 @@ type DocFilter struct {
 	// Query full-text searches titles and bodies and orders the list by relevance; archived docs never match it.
 	Query           string
 	IncludeArchived bool
+	// Trash lists the docs in the trash, newest deleted first, that the caller may delete, instead of the live ones.
+	Trash bool
 }
 
 // DocScope is what access lets a doc list show: everything with All, otherwise the docs of ProjectIDs. With Read set it
@@ -104,6 +119,11 @@ type DocListItem struct {
 	Snippet   string    `json:"snippet,omitempty"`
 	// ClarificationClosed is true while the newest round of the doc's clarification is closed.
 	ClarificationClosed bool `json:"clarification_closed,omitempty"`
+	// DeletedAt, DeletedBy and PurgeAt are set on a trash list's docs: when and by whom each was deleted, and when the
+	// retention sweep deletes it for good.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	DeletedBy string     `json:"deleted_by,omitempty"`
+	PurgeAt   *time.Time `json:"purge_at,omitempty"`
 }
 
 // MaxFolderDepth is how many folders deep a doc can sit, a top-level folder being one; the access reads walk at most 100.

@@ -73,6 +73,8 @@
   "doc.folder.deleted",
   "doc.folder.updated",
   "doc.moved",
+  "doc.restored",
+  "doc.trashed",
   "doc.updated",
   "doc.watchers.changed",
   "error.group_created",

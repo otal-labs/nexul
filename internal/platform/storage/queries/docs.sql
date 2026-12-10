@@ -2,10 +2,14 @@
 INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, archived, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetDoc :one
-SELECT * FROM docs WHERE id = ?;
+-- A doc in the trash reads as gone; GetTrashedDoc reads it there.
+SELECT * FROM docs WHERE id = ? AND deleted_at IS NULL;
+
+-- name: GetTrashedDoc :one
+SELECT * FROM docs WHERE id = ? AND deleted_at IS NOT NULL;
 
 -- name: ListDocs :many
-SELECT * FROM docs ORDER BY created_at;
+SELECT * FROM docs WHERE deleted_at IS NULL ORDER BY created_at;
 
 -- name: ListDocsByIDs :many
 SELECT * FROM docs WHERE id IN (sqlc.slice('ids'));
@@ -13,18 +17,19 @@ SELECT * FROM docs WHERE id IN (sqlc.slice('ids'));
 -- name: ListDocsByProject :many
 -- The stored snippet stands in for the body, which on a large project would be megabytes per list.
 SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at
-FROM docs WHERE project_id = ? ORDER BY created_at;
+FROM docs WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at;
 
 -- name: ListDocScopes :many
-SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id
+SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id, d.deleted_at IS NOT NULL AS trashed
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id
 WHERE d.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 
 -- name: UpdateDoc :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ?;
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
 
 -- name: CommitDocBody :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ?;
+-- An editing session still open on a doc moved to the trash writes nothing into it.
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
 
 -- name: SetDocArchived :execrows
 UPDATE docs SET archived = ?, updated_at = ? WHERE id = ?;
@@ -34,6 +39,19 @@ UPDATE docs SET locked = ? WHERE id = ?;
 
 -- name: DeleteDoc :execrows
 DELETE FROM docs WHERE id = ?;
+
+-- name: TrashDoc :execrows
+UPDATE docs SET deleted_at = sqlc.arg(deleted_at), deleted_by = sqlc.arg(deleted_by) WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
+
+-- name: RestoreTrashedDoc :execrows
+UPDATE docs SET deleted_at = NULL, deleted_by = '', folder_id = sqlc.arg(folder_id) WHERE id = sqlc.arg(id) AND deleted_at IS NOT NULL;
+
+-- name: ListTrashedDocsBefore :many
+SELECT id, title, COALESCE(project_id, '') AS project_id FROM docs WHERE deleted_at < sqlc.arg(before) ORDER BY deleted_at, id LIMIT sqlc.arg(max_rows);
+
+-- name: ClearTicketsSourceDoc :exec
+-- A purged doc leaves the tickets filed from it with no source, so the purge never meets their reference.
+UPDATE tickets SET doc_id = NULL WHERE doc_id = ?;
 
 -- name: ListDocVersions :many
 SELECT doc_id, version, title, body, name, author_id, editor_ids, via, created_at FROM doc_versions WHERE doc_id = ? ORDER BY version DESC;

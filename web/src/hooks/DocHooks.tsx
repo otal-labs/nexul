@@ -143,20 +143,6 @@ export const useCloneDoc = () => {
   });
 };
 
-export const useDeleteDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: requires("docs:delete", async (id: string) => {
-      await api.delete(`/api/docs/${id}`);
-    }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      toast.success("Doc deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-};
-
 export const useFetchDocWatchers = (docId: string) =>
   useQuery({
     queryKey: [getDocWatchersKey, docId],
@@ -272,6 +258,11 @@ const setClarificationClosed = (client: QueryClient, docID: string, closed: bool
 const refetchListsHolding = (client: QueryClient, docID: string) =>
   client.invalidateQueries({ queryKey: [getDocsKey], predicate: (q) => (q.state.data as DocListItem[] | undefined)?.some((d) => d.id === docID) === true });
 
+const docGone = (client: QueryClient, id: string) => {
+  client.setQueriesData<DocListItem[]>({ queryKey: [getDocsKey] }, (list) => (list?.some((d) => d.id === id) ? list.filter((d) => d.id !== id) : list));
+  return refetch(client, [getDocKey, id]);
+};
+
 export const docFollower: LiveFollower = {
   "doc.created": ({ doc }: DocPayload, { client }) => Promise.all([refetch(client, [getDocsKey]), refetch(client, [getDocsKey, "byProject", doc.project_id])]),
   "doc.updated": ({ doc, actor_id: actorID }: DocPayload, { client }) => {
@@ -282,11 +273,11 @@ export const docFollower: LiveFollower = {
     return refetch(client, [getDocWatchersKey, doc.id]);
   },
   "doc.moved": ({ doc }: DocPayload, { client }) => docChanged(client, doc),
-  // A deleted doc leaves every list, and an open page of it refetches into its not-found state.
-  "doc.deleted": ({ id }: { id: string }, { client }) => {
-    client.setQueriesData<DocListItem[]>({ queryKey: [getDocsKey] }, (list) => (list?.some((d) => d.id === id) ? list.filter((d) => d.id !== id) : list));
-    return refetch(client, [getDocKey, id]);
-  },
+  // A deleted or trashed doc leaves every list, and an open page of it refetches into its not-found state.
+  "doc.deleted": ({ id }: { id: string }, { client }) => docGone(client, id),
+  "doc.trashed": ({ id }: { id: string }, { client }) => docGone(client, id),
+  "doc.restored": ({ doc }: DocPayload, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getDocsKey] }), refetch(client, [getDocKey, doc.id])]),
   "doc.folder.deleted": ({ folder, moved_to_folder_id: to }: { folder: { id: string }; moved_to_folder_id: string }, { client }) =>
     followFolderDeleted(client, folder.id, to),
   "doc.watchers.changed": ({ doc }: DocRefPayload, { client }) => refetch(client, [getDocWatchersKey, doc.id]),

@@ -3,10 +3,10 @@ import { useNavigate } from "react-router";
 import { CloneDocForm } from "@/components/doc/CloneDocForm";
 import type { RowMenu } from "@/components/listpane/rowMenu";
 import { useFetchDocFolders, useMoveDoc } from "@/hooks/DocFolderHooks";
-import { useArchiveDoc, useDeleteDoc, useRestoreDoc, useSetDocLocked } from "@/hooks/DocHooks";
+import { useArchiveDoc, useRestoreDoc, useSetDocLocked } from "@/hooks/DocHooks";
+import { useDeleteDoc } from "@/hooks/DocTrashHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useDocPins } from "@/hooks/useDocPins";
-import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { usePermissionsDialog } from "@/hooks/usePermissionsDialog";
 import { useRowGates } from "@/hooks/useRowGates";
@@ -30,7 +30,6 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
     onDelete: { permission: "docs:delete", projectId },
   });
   const { open: openForm } = useFormDialog();
-  const { open: confirm } = useConfirmationDialog();
   const deleteDoc = useDeleteDoc();
   const setLocked = useSetDocLocked();
   const archiveDoc = useArchiveDoc();
@@ -55,9 +54,8 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
     if (cloned?.id) void navigate(wsPath(docPath(projectTokenById(projects ?? [], cloned.project_id), cloned.id)));
   };
 
-  const remove = async () => {
-    const ok = await confirm({ title: "Delete doc?", message: `"${doc.title}" and its history are deleted for good.`, confirmLabel: "Delete doc" });
-    if (!ok) return;
+  // The trash keeps the doc for 30 days and the toast can undo it, so deleting asks nothing first.
+  const remove = () => {
     deleteDoc.mutate(doc.id, {
       onSuccess: () => {
         if (selected) void navigate(wsPath("/docs"));
@@ -77,6 +75,6 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
         : undefined,
     onClone: offered("onClone") ? () => void clone() : undefined,
     permissions: { entity, onOpen: () => void openPermissions(entity) },
-    onDelete: offered("onDelete") ? () => void remove() : undefined,
+    onDelete: offered("onDelete") ? remove : undefined,
   };
 };

@@ -149,6 +149,8 @@ var liveRules = map[string]liveRule{
 	docs.TopicUpdated:                        docFrame,
 	docs.TopicMoved:                          docFrame,
 	docs.TopicDeleted:                        docDeletedFrame,
+	docs.TopicTrashed:                        docDeletedFrame,
+	docs.TopicRestored:                       docFrame,
 	docs.TopicFolderCreated:                  docFolderFrame,
 	docs.TopicFolderUpdated:                  docFolderFrame,
 	docs.TopicFolderDeleted:                  docFolderFrame,
@@ -539,7 +541,8 @@ var docFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	return readsDoc(ctx, a, p.Doc.ID)
 })
 
-// docDeletedFrame carries the gone doc's title, which a reader of its project's docs saw in the Docs list.
+// docDeletedFrame carries the gone doc's title, which a reader of its project's docs saw in the Docs list; a trashed
+// doc's frame carries none.
 var docDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
 })
