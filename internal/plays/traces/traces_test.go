@@ -161,10 +161,6 @@ func TestHandleRunFinished_SendsOneTraceOfTheRunsStructureOnlyWhileOn(t *testing
 	store := migrated.Store(t)
 	c := newCollector(t, http.StatusOK)
 	svc := newService(store, c.URL+"/api/default")
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { svc.Run(ctx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done })
 	tr := recordedTrail(t, store)
 
 	require.NoError(t, svc.HandleRunFinished(t.Context(), finished(t, tr)))
@@ -173,6 +169,9 @@ func TestHandleRunFinished_SendsOneTraceOfTheRunsStructureOnlyWhileOn(t *testing
 	_, err := svc.SetEnabled(as(t.Context(), owner), true)
 	require.NoError(t, err)
 	require.NoError(t, svc.HandleRunFinished(t.Context(), finished(t, tr)))
+	require.Len(t, svc.queue, 1)
+	// Sending inline, not through Run: the collector holds the request before the client counts it as sent.
+	svc.send(t.Context(), svc.batch(<-svc.queue))
 	got := receive(t, c)
 
 	require.Len(t, got.ResourceSpans, 1)
