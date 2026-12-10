@@ -14,7 +14,7 @@ export const getDocCommentsKey = "getDocComments";
 export const useFetchDocComments = (docId: string) =>
   useQuery({
     queryKey: [getDocCommentsKey, docId],
-    queryFn: requires("docs:thread", async () => (await api.get<DocComments>(`/api/chat/docs/${docId}/comments`)).data),
+    queryFn: async () => (await api.get<DocComments>(`/api/chat/docs/${docId}/comments`)).data,
   });
 
 const patchComments = (client: QueryClient, conversationId: string, patch: (comments: Message[]) => Message[]) =>
@@ -28,6 +28,13 @@ const upsertComment = (client: QueryClient, m: Message) =>
     comments.some((c) => c.id === m.id) ? comments.map((c) => (c.id === m.id ? m : c)) : [...comments, m],
   );
 
+const startThread = requires("docs:thread", async (docId: string, workspaceId: string) =>
+  (await api.post<Conversation>(`/api/chat/docs/${docId}/thread`, { workspace_id: workspaceId })).data);
+
+// The route table names channels:post for any post; the server holds a comment to the doc thread's own check.
+const postComment = requires("channels:post", async (conversationId: string, payload: { body: string; anchor?: string; reply_to?: string }) =>
+  (await api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, payload)).data);
+
 export interface DocCommentInput {
   body: string;
   anchor?: string;
@@ -38,10 +45,10 @@ export interface DocCommentInput {
 export const usePostDocComment = (workspaceId: string, docId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("docs:thread", async ({ body, anchor, replyTo }: DocCommentInput) => {
-      const thread = (await api.post<Conversation>(`/api/chat/docs/${docId}/thread`, { workspace_id: workspaceId })).data;
-      return (await api.post<Message>(`/api/chat/conversations/${thread.id}/messages`, { body, ...(anchor && { anchor }), ...(replyTo && { reply_to: replyTo }) })).data;
-    }),
+    mutationFn: async ({ body, anchor, replyTo }: DocCommentInput) => {
+      const thread = await startThread(docId, workspaceId);
+      return postComment(thread.id, { body, ...(anchor && { anchor }), ...(replyTo && { reply_to: replyTo }) });
+    },
     onSuccess: (message) => {
       client.setQueryData<DocComments>([getDocCommentsKey, docId], (list) =>
         list && { conversation_id: message.conversation_id, comments: [...list.comments.filter((c) => c.id !== message.id), message] },
@@ -54,7 +61,7 @@ export const usePostDocComment = (workspaceId: string, docId: string) => {
 export const useResolveDocComment = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("docs:thread", async ({ id, resolved }: { id: string; resolved: boolean }) =>
+    mutationFn: requires("none", async ({ id, resolved }: { id: string; resolved: boolean }) =>
       (await api.put<Message>(`/api/chat/messages/${id}/resolved`, { resolved })).data),
     onSuccess: (message) => upsertComment(client, message),
     onError: (error) => toast.error(errorMessage(error)),

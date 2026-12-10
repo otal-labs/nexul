@@ -34,7 +34,7 @@ var ticketKey = regexp.MustCompile(`(?i)^[a-z][a-z0-9]{1,4}-\d+$`)
 
 type messageListIn struct {
 	messageTarget
-	Scheduled bool `json:"scheduled,omitempty" jsonschema:"true lists your own messages scheduled to post there instead, soonest first."`
+	Scheduled bool   `json:"scheduled,omitempty" jsonschema:"true lists your own messages scheduled to post there instead, soonest first."`
 	Comments  string `json:"comments,omitempty" jsonschema:"open lists a doc thread's unresolved comments and replies instead, oldest first; all adds resolved ones."`
 	mcptool.PageArgs
 }
