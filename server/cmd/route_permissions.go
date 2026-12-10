@@ -112,7 +112,6 @@ var routePermissions = map[string][]string{
 	"PUT /api/chat/messages/{id}/note":                     {"tickets:write"},
 	"PUT /api/chat/messages/{id}/reactions":                none,
 	"PUT /api/chat/messages/{id}/resolved":                 none,
-	"GET /api/chat/conversations/{id}/comments":            none,
 	"DELETE /api/chat/scheduled-messages/{id}":             none,
 	"PATCH /api/chat/scheduled-messages/{id}":              none,
 	"POST /api/chat/scheduled-messages/{id}/send":          {"channels:post", "none"},

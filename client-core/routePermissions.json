@@ -90,7 +90,6 @@
   "DELETE /api/workspaces/{workspaceID}/plays/{playID}": ["plays:delete"],
   "DELETE /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID}": ["autoplays:delete"],
   "DELETE /api/workspaces/{workspaceID}/roles/{roleID}": ["roles:write"],
-  "GET /api/chat/conversations/{id}/comments": ["none"],
   "PATCH /api/auth/accounts/{id}": ["accounts:write"],
   "PATCH /api/auth/passkeys/{id}": ["none"],
   "PATCH /api/auth/tokens/{id}": ["none"],
