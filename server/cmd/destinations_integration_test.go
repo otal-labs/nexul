@@ -164,6 +164,27 @@ func TestDestinations_SendAFailedDeployOncePerDestinationAndKeepTheReceipt(t *te
 	assert.Len(t, r.messages("/ok"), 1+workspace.DeliveryLogSize+5, "the failed deploy, older than the last 50 sends, is not sent again")
 }
 
+// A play waiting on an answer reaches a destination, and its reminder an hour later goes out again saying it still waits.
+func TestDestinations_APlayStillWaitingIsSentAgainAsAReminder(t *testing.T) {
+	t.Parallel()
+	f, _, r := destinationFixture(t)
+	addDestination(t, f, r, "ops", "/ok", workspace.DestinationWebhook, workspace.AlertPlayWaiting)
+	waiting := map[string]any{"trail_id": "tr-1", "play_label": "Fix with AI", "target_type": "ticket", "target_id": f.ticket.ID,
+		"starter_id": uOwner, "workspace_id": "workspace-default"}
+	require.NoError(t, workspace.HandleDestinationAlert(context.Background(), f.svc.notifSvc, eventOf("asked", "play.run_waiting", waiting)))
+	waiting["reminder"] = true
+	require.NoError(t, workspace.HandleDestinationAlert(context.Background(), f.svc.notifSvc, eventOf("reminded", "play.run_waiting", waiting)))
+	drain(t, f, time.Now())
+
+	var titles []string
+	for _, m := range r.messages("/ok") {
+		var msg struct{ Title string }
+		require.NoError(t, json.Unmarshal(m.body, &msg))
+		titles = append(titles, msg.Title)
+	}
+	assert.ElementsMatch(t, []string{"Fix with AI is waiting on an answer", "Fix with AI is still waiting on an answer"}, titles)
+}
+
 // A destination that hangs holds only its own queue: with a hundred and fifty failed deploys queued behind it on the
 // real outbox relay, an event of another topic is still delivered, and every outbox row is published.
 func TestDestinations_ADestinationThatHangsNeverDelaysAnotherTopic(t *testing.T) {

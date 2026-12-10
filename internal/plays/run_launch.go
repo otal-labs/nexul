@@ -418,9 +418,12 @@ func (r *Runner) endRound(ctx context.Context, trail *Trail) {
 	}
 }
 
+// errAnswerOnDevice refuses an answer from a token, so a run can never answer its own question (ADR 0256).
+var errAnswerOnDevice = fmt.Errorf("%w: answer in Nexul's web or phone app, signed in as yourself", apperrs.ErrForbidden)
+
 // Answer resolves a waiting run's question: the answer is posted as the caller's message and handed to the live
 // turn; a turn the harness already closed under the question resumes as a fresh turn on the same session, under
-// the same trail. The starter or a plays:write holder may answer.
+// the same trail. The starter or a plays:write holder may answer, signed in to a device as themselves.
 func (r *Runner) Answer(ctx context.Context, trailID string, answer harness.QuestionAnswer) (*Trail, error) {
 	trailID = strings.TrimSpace(trailID)
 	if trailID == "" {
@@ -436,6 +439,9 @@ func (r *Runner) Answer(ctx context.Context, trailID string, answer harness.Ques
 	actor := actorID(ctx)
 	if err := r.requireSteer(ctx, trail, "answer"); err != nil {
 		return nil, err
+	}
+	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
+		return nil, errAnswerOnDevice
 	}
 	if trail.State != TrailWaiting || trail.Question == nil {
 		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)

@@ -103,6 +103,7 @@ func (o *trailObserver) OnQuestion(q harness.Question) {
 	o.trail.State = TrailWaiting
 	o.trail.Question = &TrailQuestion{Question: q, AskedAt: o.r.now().UTC()}
 	o.r.save(o.ctx, o.trail, o.r.waitingEvent(o.trail, o.targetTitle))
+	o.r.kickQuestions()
 }
 
 // OnAnswered takes the answer given in the harness's own app to the question the trail waits on, and sets the run going again.
@@ -237,17 +238,25 @@ func (r *Runner) Stop(ctx context.Context, trailID string) (*Trail, error) {
 	if !trail.State.Active() {
 		return nil, fmt.Errorf("%w: the run has already ended", apperrs.ErrConflict)
 	}
-	reason := "stopped by " + r.login(ctx, actor)
-	if o := r.run(trailID); o != nil {
-		if err := o.stop(ctx, reason); err != nil {
+	return r.stopRun(ctx, trail, "stopped by "+r.login(ctx, actor))
+}
+
+// stopRun interrupts trail's live turn, or closes the record when no turn is live here, ending it interrupted for reason.
+func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Trail, error) {
+	if o := r.run(trail.ID); o != nil {
+		err := o.stop(ctx, reason)
+		if err == nil {
+			return r.trails.GetTrail(ctx, trail.ID)
+		}
+		// A turn that closed under its question is parked, not live, so its record is closed below.
+		if !errors.Is(err, apperrs.ErrConflict) || trail.State != TrailWaiting {
 			return nil, err
 		}
-		return r.trails.GetTrail(ctx, trailID)
 	}
-	// No live turn on this server (a restart mid-run): closing the record here frees the target again.
+	// No live turn on this server (a restart mid-run, or a turn closed under its question): closing the record frees the target again.
 	tgt, err := r.readTarget(ctx, trail.TargetType, trail.TargetID)
 	if err != nil {
-		r.log.Warn("plays: stop could not read the target", "trail", trailID, "error", err)
+		r.log.Warn("plays: stop could not read the target", "trail", trail.ID, "error", err)
 	}
 	r.finish(ctx, trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "Run "+reason+".")
 	return trail, nil

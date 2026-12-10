@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func TestRunHandler_Run_Accepted(t *testing.T) {
@@ -291,6 +292,12 @@ func TestRunHandler_Answer(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, "stranger").Code)
 	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodPost, "/api/plays/runs/missing/answer", body, starter).Code)
 	assert.Equal(t, http.StatusBadRequest, do(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", `{`, starter).Code)
+	token := &identity.Actor{ID: starter}
+	assert.Equal(t, http.StatusForbidden, doAs(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, token).Code,
+		"a token, the run's own included, never answers")
+	viewingAs := &identity.Actor{ID: starter, Session: true, Viewer: &identity.ViewerRef{ID: "an-admin", WorkspaceID: workspaceID}}
+	assert.Equal(t, http.StatusForbidden, doAs(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, viewingAs).Code,
+		"someone viewing Nexul as the starter never answers as them")
 
 	rec = do(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, starter)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

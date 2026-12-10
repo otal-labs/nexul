@@ -58,3 +58,12 @@ ON CONFLICT (trail_id, memory_id) DO NOTHING;
 SELECT r.memory_id, COALESCE(m.title, r.title) AS title, CAST(m.id IS NULL AS INTEGER) AS deleted
 FROM trail_memory_reads r LEFT JOIN memories m ON m.id = r.memory_id
 WHERE r.trail_id = ? ORDER BY r.read_at, r.rowid;
+
+-- name: ListWaitingPlayQuestions :many
+-- Served by idx_play_trails_waiting: every run waiting on a question, with when its starter was last reminded.
+SELECT id, question, question_reminded_at FROM play_trails WHERE state = 'waiting' AND question IS NOT NULL;
+
+-- name: MarkPlayQuestionReminded :execrows
+-- Only a run still waiting, and not reminded since its question was asked, takes the reminder.
+UPDATE play_trails SET question_reminded_at = sqlc.arg(reminded_at)
+WHERE id = sqlc.arg(id) AND state = 'waiting' AND COALESCE(question_reminded_at, 0) < sqlc.arg(asked_at);

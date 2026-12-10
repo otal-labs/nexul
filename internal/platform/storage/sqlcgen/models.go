@@ -1460,6 +1460,7 @@ type PlayTrail struct {
 	InstructionsVersion sql.NullInt64
 	Toolset             string
 	HeldTo              string
+	QuestionRemindedAt  sql.NullInt64
 }
 
 type ProcessedEvent struct {

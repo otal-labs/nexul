@@ -255,6 +255,14 @@ ticket and its pull request. The board filters by the same lanes and agents
 ask with `ticket_list`'s `lane`. Lanes are read from the runs, pull requests,
 checks and reviews every time, never stored. ADR 0241.
 
+### A question that ends
+
+A play run waiting on its question reminds its person once, an hour in,
+through every channel the question took, and stops after a day with the reason
+on its trail. Only a person signed in to the web or phone app answers, never a
+token, so a run can't answer itself. Push buttons on the phone come next.
+ADR 0256.
+
 ### Sub-tickets
 
 A ticket can be a sub-ticket of another in its project, one level deep: the

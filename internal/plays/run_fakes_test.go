@@ -32,6 +32,8 @@ type fakeTrailRepo struct {
 	// reads are the RecordMemoryRead calls (trail, project, memory); found is what ListMemoryReads answers per trail.
 	reads [][3]string
 	found map[string][]FoundMemory
+	// reminded is when each trail's starter was last reminded of its question.
+	reminded map[string]time.Time
 }
 
 func newFakeTrailRepo() *fakeTrailRepo {
@@ -141,6 +143,40 @@ func (f *fakeTrailRepo) ListActiveTrailsByTargets(_ context.Context, targetType 
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeTrailRepo) ListWaitingQuestions(_ context.Context) ([]WaitingQuestion, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	var out []WaitingQuestion
+	for _, t := range f.byID {
+		if t.State == TrailWaiting && t.Question != nil {
+			at, ok := f.reminded[t.ID]
+			out = append(out, WaitingQuestion{TrailID: t.ID, AskedAt: t.Question.AskedAt, Reminded: ok && !at.Before(t.Question.AskedAt)})
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeTrailRepo) MarkQuestionReminded(_ context.Context, trailID string, askedAt, at time.Time, evt eventbus.OutboxEvent) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.byID[trailID]
+	if !ok || t.State != TrailWaiting {
+		return false, nil
+	}
+	if last, ok := f.reminded[trailID]; ok && !last.Before(askedAt) {
+		return false, nil
+	}
+	if f.reminded == nil {
+		f.reminded = map[string]time.Time{}
+	}
+	f.reminded[trailID] = at
+	f.events = append(f.events, evt)
+	return true, nil
 }
 
 func (f *fakeTrailRepo) ListRunningTrails(_ context.Context) ([]*Trail, error) {

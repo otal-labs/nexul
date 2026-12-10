@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/t3clientv2"
 	"github.com/otal-labs/nexul/internal/t3rpc"
@@ -215,7 +216,7 @@ func TestIntegration_PlayLocation_LinkChangedWhileARunWaits_TheAnswerGoesToTheRu
 
 	_, err = svc.SetProjectLink(ctx, uOwner, f.ticket.ProjectID, pairing.ProjectLink{Checkouts: []pairing.Checkout{{ComputerID: "computer", HarnessProjectID: "checkout-b"}}, Provider: "provider", Model: "model-b", StartIn: pairing.StartInFolder})
 	require.NoError(t, err)
-	_, err = runner.Answer(ctx, trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "Yes"}}})
+	_, err = runner.Answer(identity.WithActor(ctx, identity.Actor{ID: uOwner, Session: true}), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "Yes"}}})
 	require.NoError(t, err)
 	<-turn.done
 

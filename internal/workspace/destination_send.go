@@ -201,9 +201,11 @@ func (s *NotificationService) alertCheckFailed(ctx context.Context, e checkEvent
 // alertPlayWaiting names the play, never its target's title, which may be a ticket's or a doc's.
 func (s *NotificationService) alertPlayWaiting(ctx context.Context, e playRunFinishedEvent) error {
 	n := playNotice(e, "")
-	return s.sendAlert(ctx, alert{
-		event: AlertPlayWaiting, key: evtKey(ctx), n: n, title: fmt.Sprintf("%s is waiting on an answer", e.PlayLabel), path: subjectPath(n),
-	})
+	title := fmt.Sprintf("%s is waiting on an answer", e.PlayLabel)
+	if e.Reminder {
+		title = fmt.Sprintf("%s is still waiting on an answer", e.PlayLabel)
+	}
+	return s.sendAlert(ctx, alert{event: AlertPlayWaiting, key: evtKey(ctx), n: n, title: title, path: subjectPath(n)})
 }
 
 // subjectPath is the page a play's target opens on, the inbox for a kind with no page of its own.

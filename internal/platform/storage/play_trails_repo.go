@@ -194,6 +194,42 @@ func (r *PlayTrailsRepo) ListRunningTrails(ctx context.Context) ([]*plays.Trail,
 	return out, nil
 }
 
+// ListWaitingQuestions reads only the waiting runs' questions, through idx_play_trails_waiting.
+func (r *PlayTrailsRepo) ListWaitingQuestions(ctx context.Context) ([]plays.WaitingQuestion, error) {
+	rows, err := r.q.ListWaitingPlayQuestions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list waiting questions: %w", err)
+	}
+	out := make([]plays.WaitingQuestion, 0, len(rows))
+	for _, row := range rows {
+		var q plays.TrailQuestion
+		if err := json.Unmarshal([]byte(row.Question.String), &q); err != nil {
+			return nil, fmt.Errorf("decode question for trail %s: %w", row.ID, err)
+		}
+		reminded := row.QuestionRemindedAt.Valid && row.QuestionRemindedAt.Int64 >= q.AskedAt.Unix()
+		out = append(out, plays.WaitingQuestion{TrailID: row.ID, AskedAt: q.AskedAt, Reminded: reminded})
+	}
+	return out, nil
+}
+
+func (r *PlayTrailsRepo) MarkQuestionReminded(ctx context.Context, trailID string, askedAt, at time.Time, evt eventbus.OutboxEvent) (bool, error) {
+	marked := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).MarkPlayQuestionReminded(ctx, sqlcgen.MarkPlayQuestionRemindedParams{
+			RemindedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, ID: trailID, AskedAt: sql.NullInt64{Int64: askedAt.Unix(), Valid: true},
+		})
+		if err != nil {
+			return fmt.Errorf("mark trail %s reminded: %w", trailID, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return nil
+		}
+		marked = true
+		return enqueuePlaysOutbox(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+	return marked, err
+}
+
 func (r *PlayTrailsRepo) LatestTrailForChoices(ctx context.Context, starterID, playID, projectID string) (*plays.Trail, error) {
 	row, err := r.q.LatestPlayTrailForChoices(ctx, sqlcgen.LatestPlayTrailForChoicesParams{StarterID: starterID, PlayID: playID, ProjectID: projectID})
 	if err != nil {

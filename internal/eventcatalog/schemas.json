@@ -9232,6 +9232,10 @@
       },
       "workspace_id": {
         "type": "string"
+      },
+      "reminder": {
+        "type": "boolean",
+        "description": "true when the run has waited an hour and its starter is reminded; the question is the one already announced."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

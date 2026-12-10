@@ -51,6 +51,11 @@ func ActorFromCtx(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
+// OnOwnDevice reports a person signed in to a device as themselves: never a token, a grant, an automation or a view-as.
+func (a Actor) OnOwnDevice() bool {
+	return a.Session && a.Grant == "" && a.Viewer == nil && a.Automation == nil
+}
+
 // Internal reports a call the server makes on its own behalf (event consumers, workers): every adapter attaches
 // an actor, so a context without one has no person asking.
 func Internal(ctx context.Context) bool {
