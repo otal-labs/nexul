@@ -199,9 +199,9 @@ var deployInfrastructure = []permissions.Action{
 	"machines:deploy", "machines:write", "machines:delete", "topology:read", "topology:write", "topology:delete",
 }
 
-// ownerOnly stays with Owner even though its area is the workspace: making or removing a workspace is as strong as Owner,
-// and an export carries a whole project out of the instance.
-var ownerOnly = []permissions.Action{permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport}
+// ownerOnly stays with Owner even though its area is not the instance: making or removing a workspace is as strong as
+// Owner, an export carries a whole project out of the instance, and publishing puts a folder's docs on the internet.
+var ownerOnly = []permissions.Action{permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport, permissions.DocsPublish}
 
 // administrator holds every project and workspace action and the deploy infrastructure, none of the instance's own
 // administration, which stays with Owner.

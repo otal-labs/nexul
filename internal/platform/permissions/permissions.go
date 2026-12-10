@@ -17,12 +17,14 @@ const Member Action = ""
 
 // Actions referenced by name from Go code; every other grid value is only ever built from the catalog.
 const (
-	DocsRead         Action = "docs:read"
-	DocsWrite        Action = "docs:write"
-	DocsDelete       Action = "docs:delete"
-	DocsThread       Action = "docs:thread"
-	DocsClone        Action = "docs:clone"
-	DocsLock         Action = "docs:lock"
+	DocsRead   Action = "docs:read"
+	DocsWrite  Action = "docs:write"
+	DocsDelete Action = "docs:delete"
+	DocsThread Action = "docs:thread"
+	DocsClone  Action = "docs:clone"
+	DocsLock   Action = "docs:lock"
+	// DocsPublish publishes a doc folder as a public site anyone can read, which only an Owner holds until a role is given it.
+	DocsPublish      Action = "docs:publish"
 	PermissionsWrite Action = "permissions:write"
 	ProjectsRead     Action = "projects:read"
 	ProjectsWrite    Action = "projects:write"
@@ -152,6 +154,7 @@ const (
 	move     = "move"
 	restore  = "restore"
 	export   = "export"
+	publish  = "publish"
 )
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
@@ -165,6 +168,7 @@ var verbLabel = map[Action]string{
 	DocsThread:       "See doc threads",
 	DocsClone:        "Clone docs into another project",
 	DocsLock:         "Lock and unlock docs",
+	DocsPublish:      "Publish doc folders as a public site",
 	StacksLogs:       "Read container logs",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",
@@ -205,7 +209,7 @@ type domainInfo struct {
 
 // domainTable is the single source every catalog, valid-action set, and web grid derives from (display order).
 var domainTable = []domainInfo{
-	{"docs", "docs", []string{read, write, delete, thread, clone, lock}, AreaProject},
+	{"docs", "docs", []string{read, write, delete, thread, clone, lock, publish}, AreaProject},
 	{"attachments", "attachments", []string{read, write, delete}, AreaProject},
 	{"plays", "plays", []string{read, write, delete, run}, AreaWorkspace},
 	{"autoplays", "auto plays", []string{read, write, delete}, AreaWorkspace},

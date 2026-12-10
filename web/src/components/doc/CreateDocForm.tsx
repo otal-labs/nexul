@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
+import { InlineNotice } from "@/components/InlineNotice";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { createWithStagedFiles } from "@/components/doc/image/fileStage";
@@ -10,6 +11,7 @@ import { useCreateDoc, useUpdateDoc } from "@/hooks/DocHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFileStage } from "@/hooks/useFileStage";
 import type { SaveDocFormData } from "@/models/Doc";
+import { sitePath } from "@/models/DocFolder";
 
 interface CreateDocFormProps {
   defaultProjectId?: string;
@@ -24,6 +26,8 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
   const stage = useFileStage();
   const { data: projects } = useFetchProjects();
   const { data: folders } = useFetchDocFolders(watch("project_id"));
+  // A published folder publishes what it holds, so the dialog says so before Create.
+  const site = folders?.find((f) => f.id === watch("folder_id"))?.public;
 
   const ready = projects != null;
   const noProjects = ready && projects.length === 0;
@@ -81,6 +85,11 @@ export const CreateDocForm = ({ defaultProjectId = "" }: CreateDocFormProps) => 
               </p>
             )}
           </div>
+          {site && (
+            <InlineNotice tone="warning" title="This doc will be public">
+              Its folder is published, so anyone can read it at {sitePath(site)} once it's created.
+            </InlineNotice>
+          )}
           <div className="max-h-[40dvh] overflow-y-auto">
             <RichTextEditor compact stage={stage} value={watch("body")} onChange={(value) => setValue("body", value)} aria-label="Body" />
           </div>

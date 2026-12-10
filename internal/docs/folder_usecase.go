@@ -27,6 +27,11 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 	if err != nil {
 		return nil, fmt.Errorf("list folders for project %s: %w", projectID, err)
 	}
+	pubs, err := s.listPublications(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("publications of project %s: %w", projectID, err)
+	}
+	s.withPublications(ctx, folders, pubs)
 	if s.requireProject(ctx, projectID, permissions.DocsWrite) == nil {
 		return folders, nil
 	}
@@ -124,7 +129,8 @@ func (s *Service) updateFolder(ctx context.Context, from, to *Folder) (*Folder, 
 }
 
 // DeleteFolder deletes a folder and every folder inside it (docs:write) and moves all their docs to its parent, or to
-// the project's default folder, which is never deleted, when it is top-level.
+// the project's default folder, which is never deleted, when it is top-level or its parent is published: a delete never
+// makes a doc public.
 func (s *Service) DeleteFolder(ctx context.Context, id string) error {
 	f, err := s.writableFolder(ctx, id)
 	if err != nil {
@@ -136,6 +142,15 @@ func (s *Service) DeleteFolder(ctx context.Context, id string) error {
 	to, err := s.folderIn(ctx, f.ProjectID, f.ParentID)
 	if err != nil {
 		return err
+	}
+	pubs, err := s.listPublications(ctx, f.ProjectID)
+	if err != nil {
+		return fmt.Errorf("publications of project %s: %w", f.ProjectID, err)
+	}
+	if _, public := pubs[to]; public {
+		if to, err = s.folderIn(ctx, f.ProjectID, ""); err != nil {
+			return err
+		}
 	}
 	evts, err := s.folderDeletedEvents(ctx, f, to)
 	if err != nil {
@@ -185,6 +200,9 @@ func (s *Service) MoveToFolder(ctx context.Context, docID, folderID string) (*Do
 	}
 	if d.FolderID == to {
 		return d, nil
+	}
+	if err := s.requireIntoPublic(ctx, d.ProjectID, to); err != nil {
+		return nil, err
 	}
 	moved := *d
 	moved.FolderID = to

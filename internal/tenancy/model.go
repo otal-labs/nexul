@@ -278,10 +278,10 @@ const maxSlugLength = 48
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// reservedSlugs are the top-level paths the server and the web app own; migration 0039 holds the same list.
+// reservedSlugs are the top-level paths the server and the web app own; migration 0039 backfilled with the list as it was then.
 var reservedSlugs = map[string]bool{
 	"api": true, "assets": true, "auth": true, "hooks": true, "invite": true, "login": true, "logout": true,
-	"mcp": true, "onboarding": true, "openobserve": true, "settings": true, "setup": true, "static": true,
+	"mcp": true, "onboarding": true, "openobserve": true, "pub": true, "settings": true, "setup": true, "static": true,
 	"swagger": true, "wizard": true, "ws": true,
 }
 

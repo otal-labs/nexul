@@ -672,7 +672,17 @@ served only the MCP tools that stay inside one, works only over MCP, and
 starts no agent: no @Agent turn and no auto play. Only its owner, signed in,
 changes them. ADR 0249.
 
+### Public docs
+
+A doc folder can be published as a site anyone can read at `/pub/<site>/` on
+the instance, with navigation, search, a table of contents, a markdown copy of
+each page, an `llms.txt` index and a read-only MCP endpoint for agents. Only
+`docs:publish` publishes, the default folder never is, a page links only to
+the site's own docs and names no author, and unpublishing takes the site down
+on the next request. A custom domain and root discovery come later. ADR 0255.
+
 ---
+
 ### Notifications that leave Nexul
 
 A workspace adds notification destinations under Configuration: a Slack or

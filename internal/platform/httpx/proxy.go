@@ -70,3 +70,17 @@ func forwardedClient(trusted []netip.Prefix, r *http.Request) (netip.Addr, bool)
 	}
 	return netip.Addr{}, false
 }
+
+// ProxyUntrusted reports a request that came through a proxy the server does not trust: it carries a forwarding header
+// and its client address is still a loopback or private one, so every visitor behind that proxy shares one address.
+func ProxyUntrusted(r *http.Request) bool {
+	if r.Header.Get("X-Forwarded-For") == "" && r.Header.Get("Forwarded") == "" && r.Header.Get("X-Real-IP") == "" {
+		return false
+	}
+	peer, err := netip.ParseAddr(ClientAddr(r))
+	if err != nil {
+		return false
+	}
+	peer = peer.Unmap()
+	return peer.IsLoopback() || peer.IsPrivate()
+}

@@ -10,10 +10,31 @@ export interface DocFolder {
   is_default: boolean;
   created_at: string;
   updated_at: string;
+  /** Set while the folder is published as a public site. */
+  public?: DocPublication;
 }
+
+/** A folder's public site: its docs, readable by anyone at url, which a new publish replaces. */
+export interface DocPublication {
+  site: string;
+  /** Empty while the instance has no address; the site is then at /pub/<site>/ on it. */
+  url: string;
+  indexable: boolean;
+  published_by: string;
+  published_at: string;
+}
+
+export const sitePath = (p: DocPublication) => p.url || `/pub/${p.site}/`;
 
 export const DocFolderFormSchema = z.object({
   name: z.string().trim().min(1, "A name is required"),
 });
 
 export type DocFolderFormData = z.infer<typeof DocFolderFormSchema>;
+
+export const PublishFolderFormSchema = z.object({
+  public: z.boolean(),
+  indexable: z.boolean(),
+});
+
+export type PublishFolderFormData = z.infer<typeof PublishFolderFormSchema>;

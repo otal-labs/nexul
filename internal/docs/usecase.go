@@ -60,7 +60,11 @@ type Service struct {
 	live        LiveSessions
 	clarify     ClarifyGate
 	runs        RunningPlays
-	now         func() time.Time
+	publishing  Publishing
+	// searches holds a place for each public search running now; texts caches the public words it matches.
+	searches chan struct{}
+	texts    *pageTexts
+	now      func() time.Time
 }
 
 // NewService wires the docs use-cases over the given repo, access checker, and attachment copier (for Clone).
@@ -108,6 +112,9 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	}
 	folderID, err = s.folderIn(ctx, projectID, folderID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireIntoPublic(ctx, projectID, folderID); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()
@@ -165,6 +172,9 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	}
 	folderID, err = s.folderIn(ctx, destinationProjectID, folderID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireIntoPublic(ctx, destinationProjectID, folderID); err != nil {
 		return nil, err
 	}
 	idMap, err := s.attachmentIDMap(ctx, source.ID)
@@ -526,6 +536,11 @@ func (s *Service) setArchived(ctx context.Context, id string, archived bool) (*D
 	if err := s.require(ctx, current.ID, permissions.DocsWrite); err != nil {
 		return nil, err
 	}
+	if !archived {
+		if err := s.requireIntoPublic(ctx, current.ProjectID, current.FolderID); err != nil {
+			return nil, err
+		}
+	}
 	current.Archived = archived
 	current.UpdatedAt = s.now().UTC()
 	if err := s.repo.SetArchived(ctx, current.ID, archived, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *current, ActorID: actorID(ctx)}}); err != nil {
@@ -665,6 +680,11 @@ func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !d.Archived {
+		if err := s.requireIntoPublic(ctx, d.ProjectID, folderID); err != nil {
+			return nil, err
+		}
 	}
 	d.FolderID, d.DeletedAt, d.DeletedBy = folderID, nil, ""
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRestored, Payload: RestoredEvent{Doc: *d, FolderGone: gone, ActorID: actorID(ctx)}}

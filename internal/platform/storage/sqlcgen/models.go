@@ -538,6 +538,14 @@ type DocFolder struct {
 	ParentID  string
 }
 
+type DocPublication struct {
+	FolderID    string
+	Site        string
+	Indexable   int64
+	PublishedBy string
+	PublishedAt int64
+}
+
 type DocSettle struct {
 	DocID   string
 	DueAt   int64

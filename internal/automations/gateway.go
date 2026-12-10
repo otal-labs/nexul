@@ -61,6 +61,7 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 		ctx = identity.WithActor(ctx, identity.Actor{
 			ID:         a.CreatedBy,
 			Automation: &identity.AutomationRef{ID: a.ID, Name: a.Name, WorkspaceID: a.WorkspaceID},
+			Scopes:     a.Scopes,
 		})
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)

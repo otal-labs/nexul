@@ -4180,6 +4180,34 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "public": {
+            "type": "object",
+            "properties": {
+              "site": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "indexable": {
+                "type": "boolean"
+              },
+              "published_by": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "site",
+              "url",
+              "indexable",
+              "published_by",
+              "published_at"
+            ]
           }
         },
         "required": [
@@ -4231,6 +4259,34 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "public": {
+            "type": "object",
+            "properties": {
+              "site": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "indexable": {
+                "type": "boolean"
+              },
+              "published_by": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "site",
+              "url",
+              "indexable",
+              "published_by",
+              "published_at"
+            ]
           }
         },
         "required": [
@@ -4287,6 +4343,34 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "public": {
+            "type": "object",
+            "properties": {
+              "site": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "indexable": {
+                "type": "boolean"
+              },
+              "published_by": {
+                "type": "string"
+              },
+              "published_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "site",
+              "url",
+              "indexable",
+              "published_by",
+              "published_at"
+            ]
           }
         },
         "required": [

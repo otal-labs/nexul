@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { PlusIcon } from "lucide-react";
+import { GlobeIcon, PlusIcon } from "lucide-react";
 import { useCallback } from "react";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -54,6 +54,7 @@ export const DocFolderHeader = ({ folder, total, open, onToggle }: DocFolderHead
           meta={total}
           metaClassName={cn(hasActions && "[@media(hover:hover)]:group-focus-within/folder:hidden [@media(hover:hover)]:group-hover/folder:hidden [@media(hover:hover)]:group-has-[[data-state=open]]/folder:hidden")}
         />
+        {folder.public && <GlobeIcon role="img" aria-label="Public" className="size-3 shrink-0 text-muted-foreground" />}
         {hasActions && (
           // -mr-2 sets the + glyph, centred in its 24px button, over the count's digits it replaces.
           <div className="-mr-2 flex shrink-0 items-center [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-within/folder:flex [@media(hover:hover)]:group-hover/folder:flex [@media(hover:hover)]:group-has-[[data-state=open]]/folder:flex">

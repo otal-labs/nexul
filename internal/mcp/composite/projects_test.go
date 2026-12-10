@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -301,4 +302,19 @@ func TestProjectTools_DocFolders_NestAndMove(t *testing.T) {
 	got, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"update":[{"id":"f-acme","parent_id":""}]}}`)
 	require.NoError(t, err)
 	assert.Contains(t, got.(projectUpdateResult).Project.DocFolders, docFolderResult{ID: "f-acme", Name: "Acme"}, "an empty parent_id moves it to the top, an omitted name keeps it")
+}
+
+// public on a folder update publishes it, with indexing only when asked, and false takes the site down.
+func TestProjectTools_DocFolders_PublishAndUnpublish(t *testing.T) {
+	f := newFixture(t)
+	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"create":[{"name":"Guides"}]}}`)
+	require.NoError(t, err)
+
+	got, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"update":[{"id":"f-guides","public":true}]}}`)
+	require.NoError(t, err)
+	assert.Contains(t, got.(projectUpdateResult).Project.DocFolders, docFolderResult{ID: "f-guides", Name: "Guides", Public: &docs.Publication{Site: "site-f-guides"}})
+
+	got, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"update":[{"id":"f-guides","public":false}]}}`)
+	require.NoError(t, err)
+	assert.Contains(t, got.(projectUpdateResult).Project.DocFolders, docFolderResult{ID: "f-guides", Name: "Guides"}, "false unpublishes it")
 }
