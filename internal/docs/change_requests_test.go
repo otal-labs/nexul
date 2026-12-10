@@ -219,7 +219,9 @@ func TestReviewFolder_TakesADocOnlyFromAPersonInTheirBrowser(t *testing.T) {
 
 	_, err = s.MoveToFolder(agentCtx(), planted.ID, reviewed.FolderID)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	require.ErrorIs(t, s.DeleteFolder(testCtx(), drafts.ID), apperrs.ErrForbidden, "its docs would fall into the default folder, which requires review")
+	err = s.DeleteFolder(testCtx(), drafts.ID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "its docs would fall into the default folder, which requires review")
+	assert.Contains(t, err.Error(), "ask a person to do it there")
 	assert.Equal(t, drafts.ID, repo.docs[planted.ID].FolderID)
 
 	require.NoError(t, s.Delete(agentCtx(), planted.ID))

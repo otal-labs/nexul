@@ -164,7 +164,7 @@ func (s *Service) requireMoveReviewed(ctx context.Context, to string, from ...st
 			return err
 		}
 		if review {
-			return fmt.Errorf("%w: a folder that requires review takes and gives up docs only by a person in the web app; ask a person to move it, or propose changes to a doc already in it (doc_update propose)", apperrs.ErrForbidden)
+			return fmt.Errorf("%w: this would carry a doc into or out of a folder that requires review, which only a person in the web app does; ask a person to do it there, or propose changes to a doc already in that folder (doc_update propose)", apperrs.ErrForbidden)
 		}
 	}
 	return nil
