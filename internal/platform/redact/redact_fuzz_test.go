@@ -24,8 +24,9 @@ func FuzzSecrets(f *testing.F) {
 		if again, m := Secrets(out); m != 0 || again != out {
 			t.Fatalf("a second pass masked %d more: %q -> %q", m, out, again)
 		}
-		// Every search past the first per shape starts at a literal or after a match, each a distinct place in s.
-		if bound := int64(2*len(shapes)) + int64(4*literals(s)); runs > bound {
+		// Each text masked (s, and each string of JSON, at most one per two quotes) searches per shape a bounded number of
+		// times, and every search past that starts at a literal or after a match, a distinct place in s: linear in s.
+		if bound := int64(2*len(shapes))*int64(2+strings.Count(s, `"`)) + int64(4*literals(s)); runs > bound {
 			t.Fatalf("%d pattern searches over %d bytes, bound %d", runs, len(s), bound)
 		}
 	})

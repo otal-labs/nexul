@@ -300,8 +300,9 @@ func Secrets(s string) (string, int) {
 		}
 	}
 	out, n := plain(s)
-	// Masking can turn text into JSON naming a key twice, which the next pass would re-encode: do it now, once.
-	if _, ok := decodeJSON(out); ok && n > 0 && duplicateKeys(out) {
+	// Masking can turn text into JSON, which the next pass would read value by value, unescaped, and re-encode: a field
+	// such as api_key\":\"… shows only then. Do it now, once.
+	if _, ok := decodeJSON(out); ok && n > 0 {
 		again, m := Secrets(out)
 		return again, n + m
 	}
