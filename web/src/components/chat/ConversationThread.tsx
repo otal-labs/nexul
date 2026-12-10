@@ -74,7 +74,7 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
   const editMessage = useEditMessage();
   const deleteMessage = useDeleteMessage(conversation.id);
   const interruptAgent = useInterruptAgentTurn(conversation.id);
-  const markRead = useMarkChatRead(workspaceId);
+  const markRead = useMarkChatRead();
   // A doc or ticket thread is titled with what it is about, like its sidebar row.
   const { data: doc } = useFetchDoc(conversation.kind === "doc_thread" ? conversation.doc_id : undefined);
   const { data: ticket } = useFetchTicket(conversation.kind === "ticket_thread" ? conversation.ticket_id : undefined);
