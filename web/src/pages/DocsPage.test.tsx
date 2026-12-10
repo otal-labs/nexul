@@ -3,7 +3,7 @@ import { ContextAwareConfirmation } from "react-confirm";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { toast } from "sonner";
+import { toast, type Action } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -242,12 +242,9 @@ describe("DocsPage", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     // The toast stays long enough to act on, with the way back and the way into the trash.
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Doc moved to the trash", expect.objectContaining({ duration: 10_000 })));
-    const options = vi.mocked(toast.success).mock.calls.find(([message]) => message === "Doc moved to the trash")?.[1] as {
-      action: { label: string };
-      cancel: { label: string; onClick: () => void };
-    };
+    const options = vi.mocked(toast.success).mock.calls.find(([message]) => message === "Doc moved to the trash")?.[1] as { action: Action; cancel: Action };
     expect([options.action.label, options.cancel.label]).toEqual(["Undo", "Open trash"]);
-    act(() => options.cancel.onClick());
+    act(() => options.cancel.onClick({} as Parameters<Action["onClick"]>[0]));
     expect(await screen.findByRole("dialog", { name: "Trash" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
 

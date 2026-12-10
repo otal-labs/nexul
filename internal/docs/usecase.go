@@ -598,7 +598,7 @@ func errLocked(id string) error {
 }
 
 // Delete moves a doc to the trash, requiring the delete bit: it reads as gone everywhere but the trash, and nothing it
-// holds is lost until Purge or the retention sweep deletes it for good (ADR 0238).
+// holds is lost until Purge or the retention sweep deletes it for good (ADR 0242).
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
@@ -634,7 +634,7 @@ func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
 }
 
 // Purge deletes a doc in the trash for good, requiring the delete bit, and publishes doc.deleted; a live doc is never
-// purged in one step, so it must be deleted to the trash first. It takes a person's own browser session (ADR 0238).
+// purged in one step, so it must be deleted to the trash first. It takes a person's own browser session (ADR 0242).
 func (s *Service) Purge(ctx context.Context, id string) error {
 	// Consent a person gives: an agent able to trash and then purge would make the trash promise nothing.
 	if a, _ := identity.ActorFromCtx(ctx); ctx.Value(viaMCPKey{}) != nil || !a.Session || a.Grant != "" || a.Viewer != nil {
