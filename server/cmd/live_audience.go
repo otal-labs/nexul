@@ -162,16 +162,19 @@ var liveRules = map[string]liveRule{
 	docs.TopicClarificationAnythingElseSaved: docFrame,
 	docs.TopicClarificationClosed:            docFrame,
 
-	memories.TopicCreated:        memoryFrame,
-	memories.TopicUpdated:        memoryFrame,
-	memories.TopicDeleted:        memoryProjectFrame,
-	memories.TopicAnswerSaved:    memoryProjectFrame,
-	memories.TopicAnswerCleared:  memoryProjectFrame,
-	memories.TopicSourceAdded:    memoryProjectFrame,
-	memories.TopicSourceChanged:  memoryProjectFrame,
-	memories.TopicSourceRemoved:  memoryProjectFrame,
-	memories.TopicDraftSaved:     memoryProjectFrame,
-	memories.TopicDraftDismissed: memoryProjectFrame,
+	memories.TopicCreated:           memoryFrame,
+	memories.TopicUpdated:           memoryFrame,
+	memories.TopicDeleted:           memoryProjectFrame,
+	memories.TopicAnswerSaved:       memoryProjectFrame,
+	memories.TopicAnswerCleared:     memoryProjectFrame,
+	memories.TopicSourceAdded:       memoryProjectFrame,
+	memories.TopicSourceChanged:     memoryProjectFrame,
+	memories.TopicSourceRemoved:     memoryProjectFrame,
+	memories.TopicDraftSaved:        memoryProjectFrame,
+	memories.TopicDraftDismissed:    memoryProjectFrame,
+	memories.TopicProposed:          memoryProposalFrame,
+	memories.TopicProposalAccepted:  memoryProposalFrame,
+	memories.TopicProposalDismissed: memoryProposalFrame,
 
 	chat.TopicConversationCreated:        conversationFrame,
 	chat.TopicConversationUpdated:        conversationFrame,
@@ -552,6 +555,11 @@ var memoryFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 // memoryProjectFrame reads a memories frame's top-level project; a frame without one reaches nobody.
 var memoryProjectFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.MemoriesRead) == nil
+})
+
+// memoryProposalFrame reaches the people who decide proposals: memories:write in the frame's project.
+var memoryProposalFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.MemoriesWrite) == nil
 })
 
 // conversationFrame covers every chat-shaped payload: a conversation, a message, or a bare conversation id.

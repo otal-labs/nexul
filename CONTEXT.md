@@ -495,6 +495,14 @@ superseded so it reads as what is true now. Found among the project's
 memories when relevant, never named every turn.
 _Avoid_: Changelog, history, release notes
 
+**Memory proposal**:
+A lesson drawn from a failure's ticket, waiting for a person: its title, when-to-use line and text, beside the quoted
+evidence (log lines, errors) it rests on. No agent turn names it until someone who may write memories accepts it, which
+saves an ordinary memory, never always included, and never with the evidence. Accepting needs the web app, signed in as
+yourself. One per ticket ever, five open per project, and it expires after 14 days. The Investigate a crash play
+proposes one (ADR 0238).
+_Avoid_: Draft memory, suggested memory, auto-memory, lesson (as a stored thing)
+
 **Decisions check**:
 A seeded ticket play, shown on done tickets, with one seeded auto play: a
 ticket entering a done stage runs it on whoever moved the card, or the

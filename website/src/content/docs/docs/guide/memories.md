@@ -55,6 +55,24 @@ From then on they are ordinary memories: edit, delete or replace them like any o
 
 What a new project starts with is the instance's to change, under **Memories** in **Settings → Templates** (see below). Each is written as a `SKILL.md`: frontmatter with `name` (the title), `description` (the **When to use** line) and, optionally, `always_included` and `footer`, set to `true` or `false`, then the body in markdown. **New default memory** adds one of the instance's own, which **Delete** removes again; the five that ship reset instead.
 
+## Proposed memories
+
+A lesson learned from a failure can arrive as a proposal instead of a memory. The [Investigate a crash](/docs/guide/plays/#investigate-a-crash) play proposes one when the cause it found is something a later run should know, and any agent can propose one from a ticket of the project that records a failure. A proposal is inert: no agent turn names it, no search finds it, and it changes nothing until someone accepts it.
+
+Everyone who can write memories in the project gets an inbox item, and the top of the project's **Memories** list says how many wait, with **Review**. Each proposal shows:
+
+- the ticket it came from, with when it was proposed and when it expires;
+- the **evidence**, the log lines or errors it rests on, quoted as they were. Evidence stays on the proposal and is never copied into the memory, so text from a log can't become guidance by itself;
+- the **Title**, **When to use** and **Lesson** the memory would get, which you can edit first.
+
+**Accept** saves it as an ordinary memory in **Main**, never always included; switch that on afterwards if every turn should read it. **Dismiss** drops it. Either needs `memories:write`, and accepting needs the web app, signed in as yourself: an agent can propose, but no token, agent sign-in or view-as can accept.
+
+The title, **When to use** and lesson can't hold invisible characters (zero-width characters, text-direction controls and the like), which a browser draws as nothing but an agent reads, and a title is at most 120 characters. In the evidence such characters show as `\u{…}`. The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket, so read both before you accept.
+
+Proposals steer an agent that follows its instructions toward your accept. They don't stop an agent whose person may write memories from writing one directly, with `memory_create` or `memory_update`, as it always could.
+
+To keep proposals from piling up, a ticket gets at most one, ever, so a failure that keeps happening or a dismissed lesson isn't proposed again; a project holds at most five open proposals at a time; and a proposal nobody decides expires after 14 days. Agents propose with `memory_create` and its `proposed_from_ticket` and `evidence` fields.
+
 ## Main and Footer
 
 The list has two folders. **Main** holds everyday memories. **Footer** holds memories that conclude a play run: the agent reads them once the work is done, for example to decide which column the ticket belongs in now. Move a memory between them with the folder under its title, or **Move to** in its right-click menu. A play's run dialog lists footer memories in their own section.
@@ -89,4 +107,4 @@ A copied template shows whether it matches or differs from the instance's, with 
 
 ## Permissions
 
-`memories:read`, `memories:write`, `memories:delete`, and `memories:clone`, each checked on the memory's project. Cloning also needs `memories:write` on the project it lands in. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create`, `memory_update`, and `memory_delete`.
+`memories:read`, `memories:write`, `memories:delete`, and `memories:clone`, each checked on the memory's project. Cloning also needs `memories:write` on the project it lands in. Proposing, seeing, accepting and dismissing a proposed memory need `memories:write`. Agents use the same permissions through `memory_list`, `memory_get`, `memory_create`, `memory_update`, and `memory_delete`.

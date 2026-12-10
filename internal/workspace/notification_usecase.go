@@ -267,6 +267,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanReadStack(ctx, userID, n.subjectID)
 	case SubjectInterview:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.MemoriesRead)
+	case SubjectMemoryProposals:
+		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.MemoriesWrite)
 	case SubjectSweep:
 		return s.access.HasPermission(ctx, userID, n.workspaceID, permissions.PlaysRead)
 	}
@@ -451,6 +453,30 @@ func (s *NotificationService) onMemoryUpdated(ctx context.Context, m memoryRef, 
 	}
 	n := notice{subjectType: SubjectMemory, subjectID: m.ID, subjectTitle: subjectTitle, workspaceID: m.WorkspaceID, actorID: authorID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindMemoryUpdated, recipients)
+}
+
+// onMemoryProposed fans out to the workspace's members who may write memories in the project, the ones who decide; the
+// proposer is told too, since a run proposes on its person's behalf and that person decides like anyone else.
+func (s *NotificationService) onMemoryProposed(ctx context.Context, e memoryProposedEvent) error {
+	if s.members == nil || s.access == nil {
+		return nil
+	}
+	userIDs, err := s.members.ListMemberUserIDs(ctx, e.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("list members for workspace %s: %w", e.WorkspaceID, err)
+	}
+	var recipients []string
+	for _, uid := range userIDs {
+		if s.access.CanInProject(ctx, uid, e.ProjectID, permissions.MemoriesWrite) {
+			recipients = append(recipients, uid)
+		}
+	}
+	by := "a person"
+	if e.AuthorVia == "mcp" {
+		by = "an agent run"
+	}
+	n := notice{subjectType: SubjectMemoryProposals, subjectID: e.ProjectID, subjectTitle: fmt.Sprintf("Memory proposed by %s: %s", by, e.Title), workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindMemoryProposed, recipients)
 }
 
 // onPlayRunFinished tells the starter how their run ended; the subject is the target so the inbox opens it.

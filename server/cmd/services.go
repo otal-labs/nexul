@@ -350,6 +350,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	workspaceSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	memoriesSvc := memories.NewService(store.Memories, accessSvc, memoriesProjectLookup{projects: store.Projects}, memoriesAttachmentsGate{svc: attachmentsSvc})
 	memoriesSvc.SetDocLookup(memoriesDocLookup{docs: store.Docs, projects: store.Projects})
+	memoriesSvc.SetTicketLookup(memoriesTicketLookup{tickets: ticketsSvc, projects: store.Projects})
 	templatesSvc := wireTemplates(store, accessSvc, memoriesSvc, tenancySvc, playsSvc, workspaceSvc, rolesSvc)
 	// HasPermission's role-mask layer needs both roles and tenancy, wired only after the cycle above closes.
 	accessSvc.SetRoles(store.WorkspaceMembers)

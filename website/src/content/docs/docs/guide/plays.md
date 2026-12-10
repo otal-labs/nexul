@@ -169,6 +169,8 @@ A run reaches Nexul with its computer's token. Mark tools on that token **Ask fi
 
 The agent reads the stack with `stack_get`, the crashed service's logs, and the stack's recent deploys, and finds the cause in the project's repository. It writes what it found on the crash's ticket if one is open for that service, or on a new ticket in the stack's project. It never deploys, restarts or edits the stack, and opens a fix pull request only if you edit the play's instructions to say so. If it thinks the fault is in Nexul rather than your app, it says so and points to the [triage skill](/docs/guide/triage/).
 
+When the cause is something a later run should know, such as a missing environment variable or a restart order, it proposes one lesson as a memory, naming the ticket it wrote to and quoting the log lines it rests on. The proposal is not a memory yet: no agent reads it until someone accepts it. See [Proposed memories](/docs/guide/memories/#proposed-memories). A workspace whose copy of the play's instructions was edited keeps its own text, without this step.
+
 A stack run is recorded as a trail under the person whose computer it ran on, in the stack's own thread. One run goes at a time on a stack, and it counts against the same daily limit of automatic runs a ticket has, per stack, so a service that keeps failing can't start a run every time.
 
 ## Fix a pull request

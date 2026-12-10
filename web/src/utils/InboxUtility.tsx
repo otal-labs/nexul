@@ -30,6 +30,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.BackupFailed]: "backup failed",
   [NotificationKind.RestoreChanged]: "restore",
   [NotificationKind.ApprovalRequested]: "needs your approval",
+  [NotificationKind.MemoryProposed]: "memory proposed",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

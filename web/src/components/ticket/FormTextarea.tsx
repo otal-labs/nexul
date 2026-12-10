@@ -22,15 +22,17 @@ export const FormTextarea = <T extends FieldValues>({
   control,
   name,
   label,
+  id,
   className,
   ...props
 }: FormTextareaProps<T>) => {
   const { errors } = useFormState({ control });
   const message = get<typeof errors, FieldError | undefined>(errors, name)?.message;
+  const fieldId = id ?? name;
 
   return (
     <div className="space-y-2">
-      <label htmlFor={name} className="text-sm font-medium">
+      <label htmlFor={fieldId} className="text-sm font-medium">
         {label}
       </label>
       <Controller
@@ -38,7 +40,7 @@ export const FormTextarea = <T extends FieldValues>({
         name={name}
         render={({ field }) => (
           <textarea
-            id={name}
+            id={fieldId}
             className={cn("w-full rounded-md border px-3 py-2 text-sm", className)}
             aria-invalid={message != null}
             {...props}

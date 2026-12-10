@@ -7557,6 +7557,49 @@
       "author_id"
     ]
   },
+  "memory.proposed": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "memory_id": {
+        "type": "string"
+      },
+      "author_id": {
+        "type": "string"
+      },
+      "author_via": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "proposal_id",
+      "workspace_id",
+      "project_id",
+      "ticket_id",
+      "title",
+      "author_id",
+      "at"
+    ]
+  },
   "memory.updated": {
     "type": "object",
     "properties": {
@@ -7618,6 +7661,92 @@
     "required": [
       "memory",
       "author_id"
+    ]
+  },
+  "memory_proposal.accepted": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "memory_id": {
+        "type": "string"
+      },
+      "author_id": {
+        "type": "string"
+      },
+      "author_via": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "proposal_id",
+      "workspace_id",
+      "project_id",
+      "ticket_id",
+      "title",
+      "author_id",
+      "at"
+    ]
+  },
+  "memory_proposal.dismissed": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "memory_id": {
+        "type": "string"
+      },
+      "author_id": {
+        "type": "string"
+      },
+      "author_via": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "proposal_id",
+      "workspace_id",
+      "project_id",
+      "ticket_id",
+      "title",
+      "author_id",
+      "at"
     ]
   },
   "notification.created": {

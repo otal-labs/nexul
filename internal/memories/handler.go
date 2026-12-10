@@ -60,6 +60,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/memories/interview-sources/{id}", h.removeSource)
 	mux.HandleFunc("GET /api/memories/interview-drafts", h.listDrafts)
 	mux.HandleFunc("DELETE /api/memories/interview-drafts/{id}", h.dismissDraft)
+	mux.HandleFunc("GET /api/memories/proposals", h.listProposals)
+	mux.HandleFunc("POST /api/memories/proposals", h.propose)
+	mux.HandleFunc("POST /api/memories/proposals/{id}/accept", h.acceptProposal)
+	mux.HandleFunc("DELETE /api/memories/proposals/{id}", h.dismissProposal)
 	return mux
 }
 
@@ -355,6 +359,61 @@ func (h *Handler) listDrafts(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) dismissDraft(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.DismissDraft(r.Context(), r.PathValue("id")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type proposeRequest struct {
+	ProjectID string `json:"project_id"`
+	TicketID  string `json:"ticket_id"`
+	Title     string `json:"title"`
+	WhenToUse string `json:"when_to_use"`
+	Body      string `json:"body"`
+	Evidence  string `json:"evidence"`
+}
+
+func (h *Handler) listProposals(w http.ResponseWriter, r *http.Request) {
+	ps, err := h.svc.ListProposals(r.Context(), r.URL.Query().Get("project_id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, ps)
+}
+
+func (h *Handler) propose(w http.ResponseWriter, r *http.Request) {
+	var req proposeRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	p, err := h.svc.Propose(r.Context(), ProposalInput(req), "")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, p)
+}
+
+// acceptProposal answers the memory the accept created.
+func (h *Handler) acceptProposal(w http.ResponseWriter, r *http.Request) {
+	var req ProposalText
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	m, err := h.svc.AcceptProposal(r.Context(), r.PathValue("id"), req, "")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, m)
+}
+
+func (h *Handler) dismissProposal(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.DismissProposal(r.Context(), r.PathValue("id")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

@@ -39,6 +39,8 @@ type fakeRepo struct {
 	sources     []*InterviewSource
 	drafts      []*InterviewDraft
 	sourceErr   error
+	// ProposalRepo is left nil: proposals are tested on real SQLite (proposals_sqlite_test.go).
+	ProposalRepo
 }
 
 func newFakeRepo() *fakeRepo {

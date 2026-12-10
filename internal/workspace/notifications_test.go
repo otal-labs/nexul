@@ -322,12 +322,13 @@ type fakeAccessChecker struct {
 	denyUserIDs    map[string]bool
 	denyInProject  map[string]bool // "user:project"
 	denyStack      map[string]bool // "user:stack"
+	denyAction     map[string]bool // "user:action"
 	inProjectCalls int
 }
 
-func (f *fakeAccessChecker) CanInProject(_ context.Context, userID, projectID string, _ permissions.Action) bool {
+func (f *fakeAccessChecker) CanInProject(_ context.Context, userID, projectID string, action permissions.Action) bool {
 	f.inProjectCalls++
-	return !f.denyUserIDs[userID] && !f.denyInProject[userID+":"+projectID]
+	return !f.denyUserIDs[userID] && !f.denyInProject[userID+":"+projectID] && !f.denyAction[userID+":"+string(action)]
 }
 
 func (f *fakeAccessChecker) HasPermission(_ context.Context, userID, _ string, _ permissions.Action) bool {
@@ -500,6 +501,24 @@ func TestNotifMarkAllRead(t *testing.T) {
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.markErr)
 	})
+}
+
+// TestHandleMemoryProposed tells the people who can decide a proposal, and not a member who may only read memories.
+func TestHandleMemoryProposed(t *testing.T) {
+	repo := newFakeNotifRepo()
+	users := newFakeNotifUsers(notifUser("u1", "alice"), notifUser("u2", "bob"))
+	members := &fakeMemberStore{byWorkspace: map[string][]string{"ws-1": {"u1", "u2"}}}
+	access := &fakeAccessChecker{denyAction: map[string]bool{"u2:" + string(permissions.MemoriesWrite): true}}
+	s := newTestNotifServiceWith(repo, users, members, access)
+	payload := map[string]any{"proposal_id": "mp-1", "workspace_id": "ws-1", "project_id": "p-1", "title": "Migrate first", "author_id": "u1", "author_via": "mcp"}
+
+	require.NoError(t, HandleMemoryProposed(context.Background(), s, notifEvFor(t, "memory.proposed", payload)))
+
+	require.Len(t, repo.notifsFor("u1"), 1)
+	n := repo.notifsFor("u1")[0]
+	assert.Equal(t, []any{KindMemoryProposed, SubjectMemoryProposals, "p-1"}, []any{n.Kind, n.SubjectType, n.SubjectID})
+	assert.Equal(t, "Memory proposed by an agent run: Migrate first", n.SubjectTitle)
+	assert.Empty(t, repo.notifsFor("u2"), "a reader cannot decide it")
 }
 
 func TestHandleMemoryUpdated(t *testing.T) {

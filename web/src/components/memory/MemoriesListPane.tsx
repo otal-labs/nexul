@@ -3,6 +3,7 @@ import { BrainIcon } from "lucide-react";
 
 import { ListPaneEmpty, ListPaneNoMatch } from "@/components/listpane/ListPaneEmpty";
 import { ListPaneHeader } from "@/components/listpane/ListPaneHeader";
+import { MemoryProposalsBanner } from "@/components/memory/MemoryProposalsBanner";
 import { MemoryGroupSection } from "@/components/memory/MemoryGroupSection";
 import { groupMemoriesByFolder } from "@/components/memory/memoryGroups";
 import { useCreateMemoryDialog } from "@/hooks/useCreateMemoryDialog";
@@ -42,6 +43,7 @@ export const MemoriesListPane = ({ memories, project, selectedId }: MemoriesList
         onSearch={setSearch}
       />
       <div className="scroll-edge min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-gutter:stable_both-edges]">
+        <MemoryProposalsBanner projectId={project.id} />
         {memories.length === 0 && <ListPaneEmpty icon={BrainIcon} message="No memories yet" />}
         {memories.length > 0 && groups.length === 0 && <ListPaneNoMatch onClear={() => setSearch("")} />}
         {memories.length > 0 &&

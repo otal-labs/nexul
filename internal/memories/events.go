@@ -23,6 +23,10 @@ const (
 
 	TopicDraftSaved     = "interview_draft.saved"
 	TopicDraftDismissed = "interview_draft.dismissed"
+
+	TopicProposed          = "memory.proposed"
+	TopicProposalAccepted  = "memory_proposal.accepted"
+	TopicProposalDismissed = "memory_proposal.dismissed"
 )
 
 // Topics returns every topic the memories domain publishes.
@@ -39,6 +43,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicSourceRemoved, Payload: SourceEvent{}},
 		{Name: TopicDraftSaved, Payload: DraftEvent{}},
 		{Name: TopicDraftDismissed, Payload: DraftEvent{}},
+		{Name: TopicProposed, Payload: ProposalEvent{}},
+		{Name: TopicProposalAccepted, Payload: ProposalEvent{}},
+		{Name: TopicProposalDismissed, Payload: ProposalEvent{}},
 	}
 }
 
@@ -114,6 +121,20 @@ type DraftEvent struct {
 	DraftID     string    `json:"draft_id"`
 	Question    string    `json:"question"`
 	AuthorID    string    `json:"author_id"`
+	At          time.Time `json:"at"`
+}
+
+// ProposalEvent is the memory.proposed, memory_proposal.accepted and .dismissed payload: never the body or evidence.
+// MemoryID is the memory an accept created; AuthorVia is "mcp" when an agent proposed it.
+type ProposalEvent struct {
+	ProposalID  string    `json:"proposal_id"`
+	WorkspaceID string    `json:"workspace_id"`
+	ProjectID   string    `json:"project_id"`
+	TicketID    string    `json:"ticket_id"`
+	Title       string    `json:"title"`
+	MemoryID    string    `json:"memory_id,omitempty"`
+	AuthorID    string    `json:"author_id"`
+	AuthorVia   string    `json:"author_via,omitempty"`
 	At          time.Time `json:"at"`
 }
 

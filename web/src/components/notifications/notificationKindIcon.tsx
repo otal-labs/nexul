@@ -13,6 +13,7 @@ import {
   FilePenLineIcon,
   FilePlusIcon,
   KeyRoundIcon,
+  LightbulbIcon,
   LaptopIcon,
   MessageCircleQuestionIcon,
   MessageSquareReplyIcon,
@@ -56,4 +57,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DestinationSwitchedOff]: CircleXIcon,
   [NotificationKind.BackupFailed]: DatabaseBackupIcon,
   [NotificationKind.RestoreChanged]: DatabaseBackupIcon,
+  [NotificationKind.MemoryProposed]: LightbulbIcon,
 };

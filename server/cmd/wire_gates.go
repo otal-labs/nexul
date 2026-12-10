@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/presence"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 // allowlistGate adapts auth's sign-in allowlist to tenancy's AllowlistGate seam (ADR 0017: tenancy never imports auth).
@@ -312,6 +314,24 @@ func (g memoriesDocLookup) DocForSource(ctx context.Context, docID string) (memo
 		return memories.DocInfo{}, err
 	}
 	return memories.DocInfo{ProjectID: d.ProjectID, WorkspaceID: p.WorkspaceID, Title: d.Title, UpdatedAt: d.UpdatedAt}, nil
+}
+
+// memoriesTicketLookup adapts tickets to memories' TicketLookup seam (ADR 0017); Resolve checks the caller's read.
+type memoriesTicketLookup struct {
+	tickets  *tickets.Service
+	projects *storage.ProjectsRepo
+}
+
+func (g memoriesTicketLookup) ResolveTicket(ctx context.Context, idOrKey string) (memories.TicketInfo, error) {
+	t, err := g.tickets.Resolve(ctx, "", idOrKey)
+	if err != nil {
+		return memories.TicketInfo{}, err
+	}
+	p, err := g.projects.Get(ctx, t.ProjectID)
+	if err != nil {
+		return memories.TicketInfo{}, err
+	}
+	return memories.TicketInfo{ID: t.ID, Key: fmt.Sprintf("%s-%d", p.Prefix, t.Number), ProjectID: t.ProjectID}, nil
 }
 
 // channelGate adapts chat's EnsureGeneralChannel to tenancy's ChannelGate seam (ADR 0017: tenancy never imports chat).

@@ -1019,6 +1019,26 @@ type Memory struct {
 	Footer         int64
 }
 
+type MemoryProposal struct {
+	ID          string
+	WorkspaceID string
+	ProjectID   string
+	TicketID    string
+	TicketKey   string
+	Title       string
+	WhenToUse   string
+	Body        string
+	Evidence    string
+	State       string
+	MemoryID    string
+	ProposedBy  string
+	ProposedVia string
+	ProposedAt  int64
+	ExpiresAt   int64
+	DecidedBy   string
+	DecidedAt   sql.NullInt64
+}
+
 type MemoryVersion struct {
 	ID             string
 	MemoryID       string

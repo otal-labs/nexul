@@ -301,6 +301,7 @@ const (
 	KindBackupFailed      Kind = "instance.backup_failed"
 	KindRestoreChanged    Kind = "instance.restore_changed"
 	KindApprovalRequested Kind = "approval.requested"
+	KindMemoryProposed    Kind = "memory.proposed"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -336,6 +337,8 @@ const (
 	SubjectBackups SubjectType = "backups"
 	// SubjectApproval opens the calls one of the recipient's tokens asked before; its id is the token's.
 	SubjectApproval SubjectType = "approval"
+	// SubjectMemoryProposals opens a project's open memory proposals; its id is the project's.
+	SubjectMemoryProposals SubjectType = "memory_proposals"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.
