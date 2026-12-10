@@ -3,7 +3,7 @@ import { Check, RotateCcw } from "lucide-react";
 
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
 import { DocCommentReply } from "@/components/doc/comments/DocCommentReply";
-import { anchorFound } from "@/components/doc/comments/anchor";
+import { anchorLost } from "@/components/doc/comments/anchor";
 import { Button } from "@/components/ui/button";
 import { usePostDocComment, useResolveDocComment } from "@/hooks/DocCommentHooks";
 import type { Message } from "@/models/Chat";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 interface DocCommentCardProps {
   docId: string;
-  /** The doc's text from docBareText, parsed once by the section for every card. */
+  /** The doc's text from docBareText, parsed once by the section for every card, behind typing. */
   docText: string;
   comment: Message;
   replies: Message[];
@@ -24,7 +24,7 @@ export const DocCommentCard = memo(({ docId, docText, comment, replies }: DocCom
   const post = usePostDocComment(useWorkspaceStore((s) => s.selectedWorkspaceId), docId);
   const resolve = useResolveDocComment();
   const resolved = !!comment.resolved_at;
-  const lost = !anchorFound(docText, comment.anchor ?? "");
+  const lost = anchorLost(docText, comment.anchor ?? "");
 
   return (
     <li className={cn("space-y-2 rounded-md border bg-card p-2.5", resolved && "opacity-70")} data-comment-id={comment.id}>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { microheaderClass } from "@/components/Microheader";
@@ -8,9 +8,12 @@ import { DocCommentButton } from "@/components/doc/comments/DocCommentButton";
 import { docBareText } from "@/components/doc/comments/anchor";
 import { Button } from "@/components/ui/button";
 import { useFetchDocComments, usePostDocComment } from "@/hooks/DocCommentHooks";
+import type { Message } from "@/models/Chat";
 import type { Doc } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { cn } from "@/lib/utils";
+
+const noReplies: Message[] = [];
 
 interface DocCommentsSectionProps {
   doc: Doc;
@@ -23,9 +26,16 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
   const [quote, setQuote] = useState("");
   const [showResolved, setShowResolved] = useState(false);
   const post = usePostDocComment(useWorkspaceStore((s) => s.selectedWorkspaceId), doc.id);
-  const docText = useMemo(() => docBareText(doc.body), [doc.body]);
+  // Deferred, so re-matching every quote after a collaborator's save yields to typing.
+  const body = useDeferredValue(doc.body);
+  const docText = useMemo(() => docBareText(body), [body]);
 
-  const comments = data?.comments ?? [];
+  const comments = useMemo(() => data?.comments ?? [], [data]);
+  const repliesOf = useMemo(() => {
+    const byRoot = new Map<string, Message[]>();
+    for (const c of comments) if (c.reply_to) byRoot.set(c.reply_to, [...(byRoot.get(c.reply_to) ?? []), c]);
+    return byRoot;
+  }, [comments]);
   const roots = comments.filter((c) => !!c.anchor && (showResolved || !c.resolved_at));
   const resolvedCount = comments.filter((c) => !!c.anchor && !!c.resolved_at).length;
 
@@ -57,7 +67,7 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
       {roots.length > 0 && (
         <ul className="space-y-2">
           {roots.map((c) => (
-            <DocCommentCard key={c.id} docId={doc.id} docText={docText} comment={c} replies={comments.filter((r) => r.reply_to === c.id)} />
+            <DocCommentCard key={c.id} docId={doc.id} docText={docText} comment={c} replies={repliesOf.get(c.id) ?? noReplies} />
           ))}
         </ul>
       )}
