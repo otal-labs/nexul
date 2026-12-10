@@ -639,8 +639,9 @@ func HandleMemoryProposed(ctx context.Context, svc *NotificationService, ev even
 	return svc.onMemoryProposed(CtxWithEventKey(ctx, ev.ID), e)
 }
 
-// mentionRe matches @-mention tokens (GitHub-style usernames) anywhere in a ticket's title or body.
-var mentionRe = regexp.MustCompile(`@([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)`)
+// mentionRe matches @-mention tokens anywhere in a ticket's title or body; a login from another sign-in may hold an
+// underscore, which chat's mentions read too, so @jane_doe never reaches jane.
+var mentionRe = regexp.MustCompile(`@([a-zA-Z0-9](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?)`)
 
 // extractMentions lowercases logins since GitHub usernames are case-insensitive.
 func extractMentions(text string) []string {
