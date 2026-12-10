@@ -69,7 +69,7 @@ type Pending struct {
 	Attempts  int
 	// Via, ViaComputerID and ViaTrailID are how the change came in (ADR 0257); empty when not recorded.
 	Via, ViaComputerID, ViaTrailID string
-	// ChainSeq and ChainHash are the row's place and hash on the audit chain (ADR 0274); 0 and empty when not chained.
+	// ChainSeq and ChainHash are the row's place and hash on the audit chain (ADR 0273); 0 and empty when not chained.
 	ChainSeq  int64
 	ChainHash string
 }
