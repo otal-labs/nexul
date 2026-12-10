@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ContextAwareConfirmation } from "react-confirm";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocsPage } from "@/pages/DocsPage";
 import { useDocArchiveStore } from "@/stores/docArchiveStore";
+import { useDocTrashStore } from "@/stores/docTrashStore";
 import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -104,6 +106,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedProjectId: "" });
   usePinnedDocStore.setState({ pinned: {} });
   useDocArchiveStore.setState({ showArchived: false });
+  useDocTrashStore.setState({ projectId: null });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
 });
@@ -237,9 +240,18 @@ describe("DocsPage", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/docs/doc-2"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    // The toast stays long enough to act on, with the way back and the way into the trash.
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Doc moved to the trash", expect.objectContaining({ duration: 10_000 })));
+    const options = vi.mocked(toast.success).mock.calls.find(([message]) => message === "Doc moved to the trash")?.[1] as {
+      action: { label: string };
+      cancel: { label: string; onClick: () => void };
+    };
+    expect([options.action.label, options.cancel.label]).toEqual(["Undo", "Open trash"]);
+    act(() => options.cancel.onClick());
+    expect(await screen.findByRole("dialog", { name: "Trash" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
-    await user.click(screen.getByRole("button", { name: /^Sort and view/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Trash" }));
+    await user.click(await screen.findByRole("button", { name: /^Trash\s*1$/ }));
     const trash = await screen.findByRole("dialog", { name: "Trash" });
     expect(await within(trash).findByText("Old runbook")).toBeInTheDocument();
     expect(within(trash).getByText(/31.*2026|2026.*31/)).toHaveAttribute("datetime", "2026-12-31T12:00:00Z");

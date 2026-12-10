@@ -33,6 +33,6 @@ func TestIntegration_ProjectDelete_RefusesAProjectThatHoldsADoc(t *testing.T) {
 
 	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), doc.ID))
 	assert.Equal(t, http.StatusConflict, call(http.MethodDelete, "/api/projects/"+p.ID).Code, "a doc in the trash still holds the project")
-	require.NoError(t, f.svc.docsSvc.Purge(as(uOwner), doc.ID))
+	require.NoError(t, f.svc.docsSvc.Purge(signedIn(uOwner), doc.ID))
 	require.Less(t, call(http.MethodDelete, "/api/projects/"+p.ID).Code, 300)
 }

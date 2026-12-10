@@ -267,8 +267,10 @@ bring sub-issues and subtasks in as sub-tickets. ADR 0231.
 
 Deleting a doc moves it to the trash, whole, for 30 days: hidden everywhere
 until someone who may delete it restores it, links and all, or deletes it for
-good; the daily retention sweep deletes it after that. Agents use the same
-trash through `doc_delete`, `doc_list` and `doc_update`. ADR 0238.
+good from the web app; the daily retention sweep deletes it after that.
+Agents trash, list and restore through `doc_delete`, `doc_list` and
+`doc_update`, but never delete for good. Emptying a whole trash at once is
+still to come. ADR 0238.
 
 ### A second reader on every pull request
 

@@ -104,7 +104,11 @@ func (s *Service) HasPermission(ctx context.Context, userID, workspaceID string,
 	case resourceTypeProject:
 		projectID = resourceID
 	case resourceTypeDoc:
-		_, projectID = s.resolveDoc(ctx, resourceID)
+		scope := s.docScopes(ctx, []string{resourceID})[resourceID]
+		if scope.Trashed && action != permissions.DocsDelete {
+			return false
+		}
+		projectID = scope.ProjectID
 	case resourceTypeFolder:
 		projectID = s.folderScope(ctx, resourceID).ProjectID
 	case resourceTypeStack:
@@ -440,6 +444,15 @@ func (s *Service) Can(ctx context.Context, userID, docID string, action permissi
 // read once; a list of docs would otherwise pay for them per row. projectID, when every doc is in it, saves reading
 // where each doc lives; empty, that is read for all of them at once.
 func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool {
+	return s.canDocs(ctx, userID, projectID, docIDs, action, false)
+}
+
+// ReadBeforeTrash answers whether userID could read docID were it not in the trash: who a trashed doc's frame reaches.
+func (s *Service) ReadBeforeTrash(ctx context.Context, userID, docID string) bool {
+	return s.canDocs(ctx, userID, "", []string{docID}, permissions.DocsRead, true)[docID]
+}
+
+func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action, beforeTrash bool) map[string]bool {
 	out := make(map[string]bool, len(docIDs))
 	if userID == "" || len(docIDs) == 0 {
 		return out
@@ -453,7 +466,7 @@ func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs 
 	var own map[string]*DocRules
 	for _, id := range docIDs {
 		scope := scopes[id]
-		if scope.Trashed && action != permissions.DocsDelete {
+		if scope.Trashed && action != permissions.DocsDelete && !beforeTrash {
 			continue
 		}
 		out[id], _ = decide(s.layers(ctx, userID, scope.WorkspaceID, scope.ProjectID), action, func() []*Rules {

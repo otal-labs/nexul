@@ -56,7 +56,7 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
 
   // The trash keeps the doc for 30 days and the toast can undo it, so deleting asks nothing first.
   const remove = () => {
-    deleteDoc.mutate(doc.id, {
+    deleteDoc.mutate({ id: doc.id, projectId: doc.project_id }, {
       onSuccess: () => {
         if (selected) void navigate(wsPath("/docs"));
       },

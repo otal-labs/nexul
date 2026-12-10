@@ -7,6 +7,7 @@ import { DocFolderSection } from "@/components/doc/DocFolderSection";
 import { DocGroupSection } from "@/components/doc/DocGroupSection";
 import { groupDocs } from "@/components/doc/docGroups";
 import { DocListMenu } from "@/components/doc/DocListMenu";
+import { DocTrashLink } from "@/components/doc/DocTrashLink";
 import { docMatches, overviewLists } from "@/components/doc/docsOverviewLists";
 import { NewDocFolderButton } from "@/components/doc/NewDocFolderButton";
 import { EmptyState } from "@/components/EmptyState";
@@ -128,6 +129,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
           ))}
         </div>
       </DocDragContext>
+      <DocTrashLink projectId={project.id} />
     </div>
   );
 };

@@ -111,7 +111,7 @@ type DocListItem struct {
 	Version   int    `json:"version"`
 	Archived  bool   `json:"archived"`
 	Locked    bool   `json:"locked"`
-	// CanOpen is always true, kept for clients that predate unreadable docs leaving lists (ADR 0082).
+	// CanOpen is true but in the trash, where nothing opens; kept for clients that predate unreadable docs leaving lists (ADR 0082).
 	CanOpen   bool      `json:"can_open"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

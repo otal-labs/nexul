@@ -794,7 +794,8 @@ _Avoid_: Frozen, protected, read-only doc
 Where a deleted doc waits for 30 days, whole, before it is deleted for good. It differs from archiving in who sees it
 and what it hides: an archived doc stays readable and linked and only leaves the list and search, while a trashed doc
 reads as gone everywhere, to everyone, and shows only in the trash, to whoever may delete it (`docs:delete`), who can
-restore it or delete it for good. Restoring puts it back as it was, in its folder, or in Main if that folder is gone.
+restore it or delete it for good, the last only from the web app, signed in as themselves. Restoring puts it back as
+it was, in its folder, or in Main if that folder is gone.
 The daily retention sweep deletes it for good after 30 days.
 _Avoid_: Recycle bin, bin, soft delete, deleted items
 

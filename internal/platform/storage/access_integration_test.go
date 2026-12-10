@@ -150,7 +150,7 @@ func TestIntegration_AccessEndToEnd(t *testing.T) {
 	require.NoError(t, docsSvc.Delete(actor("owner"), doc.ID))
 	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
 	require.NoError(t, err, "a trashed doc keeps its rules")
-	require.NoError(t, docsSvc.Purge(actor("owner"), doc.ID))
+	require.NoError(t, docsSvc.Purge(identity.WithActor(ctx, identity.Actor{ID: "owner", Session: true}), doc.ID))
 	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound), "overwrites must be removed with the doc")
 }

@@ -17,6 +17,8 @@ const docsQuery = defineQuery({
     "doc.created": { key: (p) => p.doc.project_id },
     "doc.updated": { key: (p) => p.doc.project_id },
     "doc.deleted": { key: (p) => p.project_id },
+    "doc.trashed": { key: (p) => p.project_id },
+    "doc.restored": { key: (p) => p.doc.project_id },
   },
 });
 
@@ -29,6 +31,8 @@ const docQuery = defineQuery({
   refreshes: {
     "doc.updated": { record: (p) => p.doc.id },
     "doc.deleted": { record: (p) => p.id },
+    "doc.trashed": { record: (p) => p.id },
+    "doc.restored": { record: (p) => p.doc.id },
   },
 });
 

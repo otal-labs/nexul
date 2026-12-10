@@ -20,6 +20,7 @@ vi.mock("@/hooks/useCreateDocDialog", () => ({ useOpenCreateDoc: () => vi.fn() }
 vi.mock("@/hooks/TrailHooks", () => ({ useDocRunStates: () => [] }));
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 vi.mock("@/components/doc/NewDocFolderButton", () => ({ NewDocFolderButton: () => null }));
+vi.mock("@/components/doc/DocTrashLink", () => ({ DocTrashLink: () => null }));
 const guides: DocFolder = { ...main, id: "f-guides", name: "Guides", is_default: false };
 let folders = [main];
 

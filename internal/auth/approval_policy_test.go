@@ -46,7 +46,6 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"archiving a doc counts as deleting it", "doc_delete", "doc_update", `{"id":"d","archived":true}`, true},
 		{"restoring a doc does not", "doc_delete", "doc_update", `{"id":"d","archived":false}`, false},
 		{"moving a doc to the trash is deleting it", "doc_delete", "doc_delete", `{"id":"d"}`, true},
-		{"deleting a trashed doc for good is too", "doc_delete", "doc_delete", `{"id":"d","permanent":true}`, true},
 		{"taking a doc out of the trash is not", "doc_delete", "doc_update", `{"id":"d","restore":true}`, false},
 		{"archiving a workspace hides its projects", "project_delete", "workspace_update", `{"id":"w","archived":true}`, true},
 		{"changing an account's status counts as deleting it", "account_delete", "account_update", `{"id":"u","status":"removed"}`, true},

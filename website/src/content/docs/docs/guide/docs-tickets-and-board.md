@@ -45,15 +45,15 @@ The row menu, on a right-click, also has **Lock**, **Archive**, **Clone**, **Per
 - **Lock** makes the doc read-only for everyone, people and agents alike, until someone presses **Unlock**. Locking needs `docs:lock`, granted apart from editing. Starting a doc play locks the doc too.
 - **Clone** copies the doc and its files into any project where you can write docs.
 - **Archive** takes the doc out of the list without deleting it. **Show archived** in the list header's menu swaps the list to the archived docs, each with **Restore** in its row menu, and the menu's button reads **Archived** until you untick it. Archive and Restore need `docs:write`, and the doc page's menu has them too.
-- **Delete** moves the doc to the trash, without asking; the toast that says so has **Undo**. Deleting needs `docs:delete`.
+- **Delete** moves the doc to the trash, without asking; the toast that says so stays for ten seconds with **Undo** and **Open trash**. Deleting needs `docs:delete`.
 
 ### Trash
 
 A deleted doc waits in the trash for 30 days, whole: its text, versions, files, thread, folder, watchers and rules, and the tickets and stacks that link it. Meanwhile it shows nowhere else: not in the list, search, the **@** picker, a ticket's source (which reads **Doc unavailable**), a stack's runbooks or a project export, and a link to it opens as not found. A mention of it shows the words it was written with.
 
-**Trash** in the list header's menu lists the project's deleted docs you may delete, newest first, each with who deleted it, when, and the day it is deleted for good. **Restore** puts a doc back where it was, links and all; if its folder was deleted meanwhile, it goes to Main and the toast says so. **Delete for good** asks first, then removes the doc with its versions, thread and files; the tickets filed from it keep going, with no source. Both need `docs:delete` on the doc, and nobody without it sees the doc in the trash. After 30 days the daily cleanup deletes a doc for good on its own.
+**Trash** at the foot of the docs list, with how many it holds, or in the list header's menu, lists the project's deleted docs you may delete, newest first, each with who deleted it, when, and the day it is deleted for good. **Restore** puts a doc back where it was, links and all; if its folder was deleted meanwhile, it goes to Main and the toast says so. **Delete for good** asks first, then removes the doc with its versions, thread and files; the tickets filed from it keep going, with no source. Both need `docs:delete` on the doc, and nobody without it sees the doc in the trash. Delete for good works only from the web app, signed in as yourself: not with a token, an agent, or while viewing as someone. There's no way to empty the whole trash at once yet. After 30 days the daily cleanup deletes a doc for good on its own.
 
-A doc in the trash still counts toward its project, so a project can't be deleted until its trash is emptied. Agents work the same way: `doc_delete` moves a doc to the trash, `doc_list` with `trash` lists it, `doc_update` with `restore` brings it back, and `doc_delete` with `permanent` deletes a doc that is already in the trash for good. Over HTTP, `GET /api/docs/trash`, `POST /api/docs/trash/{id}/restore` and `DELETE /api/docs/trash/{id}` do the same.
+A doc in the trash still counts toward its project, so a project can't be deleted until its trash is emptied. Agents work the same way, short of the last step: `doc_delete` moves a doc to the trash, `doc_list` with `trash` lists it, and `doc_update` with `restore` brings it back; only a person deletes a doc for good. Over HTTP, `GET /api/docs/trash`, `POST /api/docs/trash/{id}/restore` and `DELETE /api/docs/trash/{id}` do the same.
 
 ### History
 

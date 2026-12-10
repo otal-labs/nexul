@@ -105,8 +105,7 @@ type clarifyOption struct {
 }
 
 type docDeleteIn struct {
-	ID        string `json:"id" jsonschema:"The doc's id, from doc_list."`
-	Permanent bool   `json:"permanent,omitzero" jsonschema:"true deletes a doc in the trash for good."`
+	ID string `json:"id" jsonschema:"The doc's id, from doc_list."`
 }
 
 // MCPTools returns the docs tools.
@@ -260,15 +259,11 @@ func restoredStep(in docUpdateIn) []string {
 func docDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("doc_delete", "Delete doc",
 		"Moves a doc, locked or archived too, to the trash: hidden everywhere until doc_update restore true brings it back whole, and deleted for good after 30 days. "+
-			"doc_list trash true lists it. "+
+			"doc_list trash true lists it; only a person deletes it for good, from the web app. "+
 			"Returns the deleted id.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in docDeleteIn) (any, error) {
-			del := s.Delete
-			if in.Permanent {
-				del = s.Purge
-			}
-			if err := del(ctx, in.ID); err != nil {
+			if err := s.Delete(ctx, in.ID); err != nil {
 				return nil, err
 			}
 			return mcptool.Gone(in.ID), nil

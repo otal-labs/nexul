@@ -10,9 +10,16 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
+
+// signedIn is as on the person's own browser session, which deleting a doc for good takes.
+func signedIn(userID string) context.Context {
+	return withTestMemo(identity.WithActor(context.Background(), identity.Actor{ID: userID, Session: true}))
+}
 
 // trashIDs reads a page of docs as their ids, failing t on an error.
 func trashIDs(t *testing.T) func([]*docs.DocListItem, int, error) []string {
@@ -70,10 +77,11 @@ func TestDocTrash_HidesTheDocEverywhereUntilRestoredWhole(t *testing.T) {
 	assert.Empty(t, trashIDs(t)(s.PageDocs(as(uReader), docs.DocFilter{Trash: true}, paging.Window{})), "a reader never sees the trash")
 	_, err = s.RestoreFromTrash(as(uReader), "doc-failover")
 	assert.Equal(t, notFound, outcome(err), "nor restores from it")
-	assert.Equal(t, notFound, outcome(s.Purge(as(uReader), "doc-failover")), "nor purges it")
+	assert.Equal(t, notFound, outcome(s.Purge(signedIn(uReader), "doc-failover")), "nor purges it")
 	trash, _, err := s.PageDocs(as(uOwner), docs.DocFilter{Trash: true}, paging.Window{})
 	require.NoError(t, err)
 	assert.Equal(t, uOwner, trash[0].DeletedBy)
+	assert.False(t, trash[0].CanOpen, "nothing in the trash opens")
 	assert.Equal(t, trash[0].DeletedAt.Add(docs.TrashRetention), *trash[0].PurgeAt)
 
 	restored, err := s.RestoreFromTrash(as(uEditor), "doc-failover")
@@ -144,4 +152,34 @@ func TestDocTrash_TheDailySweepPurgesOnlyDocsPastTheirThirtyDays(t *testing.T) {
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM docs WHERE id = ? AND deleted_at IS NOT NULL`, recent.ID), "a doc trashed today stays")
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM tickets WHERE id = ? AND doc_id IS NULL`, tk.ID), "the ticket stays, with no source")
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM outbox WHERE topic = 'doc.deleted' AND json_extract(CAST(payload AS TEXT), '$.id') = ?`, old.ID))
+}
+
+// TestDocTrash_ARunsTrailAndQueueLeaveWithTheDoc holds the second access path, HasPermission, to the trash: a reader whose
+// rule lets them read a doc's runs, questions and answers included, reads none of them once it is trashed.
+func TestDocTrash_ARunsTrailAndQueueLeaveWithTheDoc(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := context.Background()
+	paragraphDoc(t, f, "doc-plan", "project-general", "Launch plan", "Ship on Friday.")
+	require.NoError(t, f.store.Access.Set(ctx, "doc", "doc-plan", uReader, grant("docs:thread"), nil))
+	require.NoError(t, f.store.PlayTrails.CreateTrail(ctx, &plays.Trail{
+		ID: "tr-plan", WorkspaceID: wsDefault, PlayID: "play-1", PlayLabel: "Clarify", TargetType: plays.TargetDoc, TargetID: "doc-plan",
+		ProjectID: pGeneral, StarterID: uReader, Via: plays.ViaWeb, State: plays.TrailDone, StartedAt: time.Now(), Activity: []plays.ActivityEntry{},
+	}))
+	runner := plays.NewRunner(plays.RunnerConfig{Plays: f.store.Plays, Trails: f.store.PlayTrails, Queue: f.store.PlayQueue, Facts: playsFacts{store: f.store}, Perm: f.svc.accessSvc})
+	list, err := runner.ListTrails(as(uReader), plays.TargetDoc, "doc-plan", "")
+	require.NoError(t, err)
+	require.Len(t, list, 1, "the rule reaches the run while the doc is live")
+
+	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), "doc-plan"))
+
+	list, _ = runner.ListTrails(as(uReader), plays.TargetDoc, "doc-plan", "")
+	assert.Empty(t, list, "no run of a trashed doc")
+	_, err = runner.GetTrail(as(uReader), "tr-plan")
+	assert.Error(t, err, "nor one read by its id")
+	_, err = runner.GetQueue(as(uReader), plays.TargetDoc, "doc-plan")
+	assert.Error(t, err, "nor its queue")
+	assert.False(t, f.svc.accessSvc.HasPermission(ctx, uReader, wsDefault, "docs:thread", "doc", "doc-plan"))
+	assert.False(t, f.svc.accessSvc.HasPermission(ctx, uOwner, wsDefault, "docs:read", "doc", "doc-plan"), "not even for the Owner")
+	assert.True(t, f.svc.accessSvc.HasPermission(ctx, uOwner, wsDefault, "docs:delete", "doc", "doc-plan"), "who may delete it still finds it in the trash")
 }

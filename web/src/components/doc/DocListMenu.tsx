@@ -1,7 +1,5 @@
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
 
-import { DocTrashDialog } from "@/components/doc/DocTrashDialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useDocArchiveStore } from "@/stores/docArchiveStore";
+import { useDocTrashStore } from "@/stores/docTrashStore";
 import { useDocSortStore } from "@/stores/docSortStore";
 import type { DocSortField } from "@/models/Doc";
 
@@ -25,14 +24,14 @@ interface DocListMenuProps {
 }
 
 // The sort and the archived view in one labelled control; the label names both, so an archived list never reads as empty.
-// The trash opens from here too, as a dialog: its docs can't be opened, only restored or deleted for good.
+// The trash opens from here too, for anyone a doc rule lets delete one: its docs can't be opened, only restored or deleted.
 export const DocListMenu = ({ projectId }: DocListMenuProps) => {
   const sortBy = useDocSortStore((s) => s.sortBy);
   const setSortBy = useDocSortStore((s) => s.setSortBy);
   const showArchived = useDocArchiveStore((s) => s.showArchived);
   const setShowArchived = useDocArchiveStore((s) => s.setShowArchived);
   const label = showArchived ? `Archived · ${sortLabels[sortBy]}` : sortLabels[sortBy];
-  const [trashOpen, setTrashOpen] = useState(false);
+  const openTrash = useDocTrashStore((s) => s.open);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -54,12 +53,11 @@ export const DocListMenu = ({ projectId }: DocListMenuProps) => {
           Show archived
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setTrashOpen(true)}>
+        <DropdownMenuItem onSelect={() => openTrash(projectId)}>
           <Trash2Icon />
           Trash
         </DropdownMenuItem>
       </DropdownMenuContent>
-      {trashOpen && <DocTrashDialog projectId={projectId} onClose={() => setTrashOpen(false)} />}
     </DropdownMenu>
   );
 };

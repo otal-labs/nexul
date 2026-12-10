@@ -62,6 +62,11 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	a := liveAudience{access: f.svc.accessSvc, tickets: f.svc.ticketsSvc, chat: f.svc.chatSvc, deploy: f.svc.deploySvc}
 	stack, err := f.store.Stacks.GetByID(t.Context(), f.stack)
 	require.NoError(t, err)
+	// A doc closed to the reader role, opened to the writer by a rule, then trashed by its owner.
+	paragraphDoc(t, f, "doc-shut", "project-general", "Salaries", "Not for everyone.")
+	require.NoError(t, f.store.Access.SetRole(t.Context(), "doc", "doc-shut", "role-reader", nil, grant("docs:read")))
+	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-shut", uWriter, grant("docs:read"), nil))
+	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), "doc-shut"))
 	cases := []struct {
 		topic   string
 		payload any
@@ -80,6 +85,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{roles.TopicUpdated, roles.RoleEvent{RoleID: "role-1", WorkspaceID: "workspace-default"}, map[string]bool{uOwner: true, uPlain: true, uOutsider: false}},
 		{docs.TopicDeleted, docs.DeletedEvent{ID: "doc-gone", Title: "Runbook", ProjectID: "project-general"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{docs.TopicDeleted, docs.DeletedEvent{ID: "doc-gone", Title: "Runbook"}, map[string]bool{uOwner: false}},
+		{docs.TopicTrashed, docs.TrashedEvent{ID: "doc-shut", ProjectID: "project-general"}, map[string]bool{uOwner: true, uWriter: true, uReader: false, uPlain: false, uOutsider: false}},
 		{docs.TopicFolderCreated, docs.FolderEvent{Folder: docs.Folder{ID: "f-1", ProjectID: "project-general", Name: "GetSource"}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{memories.TopicUpdated, memories.UpdatedEvent{Memory: memories.MemoryRef{ID: "memory-1", WorkspaceID: "workspace-default", ProjectID: "project-general"}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{memories.TopicAnswerSaved, memories.AnswerEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", Question: "Testing"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},

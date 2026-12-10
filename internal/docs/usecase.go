@@ -410,7 +410,7 @@ func (s *Service) listItems(ctx context.Context, ds []*Doc) ([]*DocListItem, err
 		}
 		if d.DeletedAt != nil {
 			purge := d.DeletedAt.Add(TrashRetention)
-			item.DeletedAt, item.DeletedBy, item.PurgeAt = d.DeletedAt, d.DeletedBy, &purge
+			item.CanOpen, item.DeletedAt, item.DeletedBy, item.PurgeAt = false, d.DeletedAt, d.DeletedBy, &purge
 		}
 		out = append(out, item)
 	}
@@ -634,8 +634,12 @@ func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
 }
 
 // Purge deletes a doc in the trash for good, requiring the delete bit, and publishes doc.deleted; a live doc is never
-// purged in one step, so it must be deleted to the trash first.
+// purged in one step, so it must be deleted to the trash first. It takes a person's own browser session (ADR 0238).
 func (s *Service) Purge(ctx context.Context, id string) error {
+	// Consent a person gives: an agent able to trash and then purge would make the trash promise nothing.
+	if a, _ := identity.ActorFromCtx(ctx); ctx.Value(viaMCPKey{}) != nil || !a.Session || a.Grant != "" || a.Viewer != nil {
+		return fmt.Errorf("%w: delete a doc for good from the Trash in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+	}
 	d, err := s.trashed(ctx, id)
 	if err != nil {
 		return err
