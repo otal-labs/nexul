@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -126,6 +127,42 @@ func TestDecideAsk_OnlyThePersonAskedAgreesFromTheirOwnDevice(t *testing.T) {
 
 	_, err = a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", false)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "a decided ask stays decided")
+}
+
+// TestAskAgent_RefusesWhoCouldNotStartAnAgentTurn: a narrowed run token, an automation and a token held to projects ask
+// no other member's agent, and leave nothing in the conversation.
+func TestAskAgent_RefusesWhoCouldNotStartAnAgentTurn(t *testing.T) {
+	a := newAsks(t)
+	for name, actor := range map[string]identity.Actor{
+		"a narrowed run token":     {ID: "alice", Toolset: string(mcptool.ToolsetTicketsDocs)},
+		"an automation":            {ID: "alice", Automation: &identity.AutomationRef{ID: "auto-1"}},
+		"a token held to projects": {ID: "alice", Projects: []string{"project-general"}},
+	} {
+		_, err := a.svc.AskAgent(identity.WithActor(context.Background(), actor), a.conv, "alice", "bob", "Can you look?")
+		assert.ErrorIs(t, err, apperrs.ErrForbidden, name)
+	}
+	ms, err := a.svc.ListMessages(onDevice("alice"), a.conv, "alice", 50)
+	require.NoError(t, err)
+	assert.Empty(t, ms)
+}
+
+// TestDecideAsk_AWithdrawnAskOrAnAgreedOneCountsFromItsAgreement: a question the asker deleted can't be agreed to, and
+// an agreed ask waits its 15 minutes from the agreement, not from the question.
+func TestDecideAsk_AWithdrawnAskOrAnAgreedOneCountsFromItsAgreement(t *testing.T) {
+	a := newAsks(t)
+	q := a.ask(t, "alice", "bob")
+	require.NoError(t, a.svc.DeleteMessage(token("alice"), q.ID, "alice"))
+	_, err := a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", true)
+	assert.ErrorIs(t, err, apperrs.ErrNotFound)
+
+	q = a.ask(t, "alice", "bob")
+	*a.clock = a.clock.Add(chat.AskTimeout - time.Minute)
+	_, err = a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", true)
+	require.NoError(t, err)
+	*a.clock = a.clock.Add(2 * time.Minute)
+	assert.Equal(t, chat.AskAccepted, a.read(t, q.ID).Ask.Status)
+	*a.clock = a.clock.Add(chat.AskTimeout)
+	assert.Equal(t, chat.AskExpired, a.read(t, q.ID).Ask.Status)
 }
 
 // TestAskAgent_TwoAgentsCannotAskEachOtherWhileOneIsOpen is the loop bound: the answering agent cannot ask back while

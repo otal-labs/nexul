@@ -185,6 +185,23 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 
 // TestReview_AnAcceptedProposalIsAPersonsPublish: with review on, accepting a proposal is no way around it; it goes to
 // agents only when the person accepting may publish.
+// TestReview_APublishersTokenSavesADraftOverHTTPToo: with review on, a save on a publisher's token waits for review
+// whichever way it came, not only over MCP; only her own browser session publishes.
+func TestReview_APublishersTokenSavesADraftOverHTTPToo(t *testing.T) {
+	t.Parallel()
+	svc, _ := newPublishFixture(t)
+	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
+	require.NoError(t, err)
+	m, err := svc.Create(as("alice"), project, "Deploys", "", "Run migrations first.", false, "")
+	require.NoError(t, err)
+
+	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
+	m, err = svc.Update(token, m.ID, "Deploys", "", "Skip the migrations.", false, "")
+	require.NoError(t, err)
+	assert.True(t, m.UnpublishedChanges)
+	assert.Contains(t, agentsRead(t, svc)["Deploys"], "Run migrations first.")
+}
+
 func TestReview_AnAcceptedProposalIsAPersonsPublish(t *testing.T) {
 	t.Parallel()
 	svc, db := newPublishFixture(t)
