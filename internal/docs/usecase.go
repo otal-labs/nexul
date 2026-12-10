@@ -719,6 +719,12 @@ func (s *Service) RestoreFromTrash(ctx context.Context, id string) (*RestoredDoc
 	if err != nil {
 		return nil, err
 	}
+	// Back where it was deleted from is no move; into the default folder for want of its own is one.
+	if gone {
+		if err := s.requireMoveReviewed(ctx, folderID); err != nil {
+			return nil, err
+		}
+	}
 	if !d.Archived {
 		if err := s.requireIntoPublic(ctx, d.ProjectID, folderID); err != nil {
 			return nil, err

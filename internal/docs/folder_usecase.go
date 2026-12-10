@@ -170,6 +170,14 @@ func (s *Service) DeleteFolder(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	// Its docs land in to, which is a move of each of them.
+	gone, err := s.repo.FolderSubtree(ctx, f.ID)
+	if err != nil {
+		return fmt.Errorf("folders inside %s: %w", f.ID, err)
+	}
+	if err := s.requireMoveReviewed(ctx, to, gone...); err != nil {
+		return err
+	}
 	evts, err := s.folderDeletedEvents(ctx, f, to)
 	if err != nil {
 		return err
@@ -219,8 +227,7 @@ func (s *Service) MoveToFolder(ctx context.Context, docID, folderID string) (*Do
 	if d.FolderID == to {
 		return d, nil
 	}
-	// Out of a folder that requires review, an agent's next edit would save live.
-	if err := s.requireReviewed(ctx, d); err != nil {
+	if err := s.requireMoveReviewed(ctx, to, d.FolderID); err != nil {
 		return nil, err
 	}
 	if err := s.requireIntoPublic(ctx, d.ProjectID, to); err != nil {

@@ -152,6 +152,24 @@ func (s *Service) requireCreateReviewed(ctx context.Context, folderID string) er
 	return fmt.Errorf("%w: this folder requires review, so only a person in the web app creates docs in it; propose changes to an existing doc instead (doc_update propose), or ask a person to create it", apperrs.ErrForbidden)
 }
 
+// requireMoveReviewed refuses carrying docs between folders when either side requires review, to anything but a person
+// in their own web session: out of one an agent's next edit would save live, and into one its text would sit unreviewed.
+func (s *Service) requireMoveReviewed(ctx context.Context, to string, from ...string) error {
+	if ownSession(ctx) {
+		return nil
+	}
+	for _, id := range append(from, to) {
+		review, err := s.folderReviews(ctx, id)
+		if err != nil {
+			return err
+		}
+		if review {
+			return fmt.Errorf("%w: this would carry a doc into or out of a folder that requires review, which only a person in the web app does; ask a person to do it there, or propose changes to a doc already in that folder (doc_update propose)", apperrs.ErrForbidden)
+		}
+	}
+	return nil
+}
+
 // ProposeChange saves edits to a doc as an open change request, leaving the doc as it is. It needs the doc's read bit
 // and docs:thread, the right to talk about it, so doc rules decide who may propose; the edits must apply now.
 func (s *Service) ProposeChange(ctx context.Context, docID string, edits []textedit.Edit) (*ChangeRequest, error) {
