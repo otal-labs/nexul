@@ -188,6 +188,28 @@ func TestSurface_ANarrowedToolsetSendsAFractionOfTheToolList(t *testing.T) {
 	}
 }
 
+// Every run's prompt opens by telling the agent to call a tool and stop if it fails, so a toolset that leaves that tool
+// out ends each of its runs at the first step: Triage did exactly that on its first run on a real computer.
+func TestSurface_EveryToolsetServesTheToolsThePromptOpensWith(t *testing.T) {
+	named := regexp.MustCompile(`[a-z]+(?:_[a-z]+)+`).FindAllString(agent.DefaultIntro, -1)
+	byName := map[string]mcptool.Tool{}
+	for _, tool := range surface() {
+		byName[tool.Name] = tool
+	}
+	checked := 0
+	for _, name := range named {
+		tool, ok := byName[name]
+		if !ok {
+			continue
+		}
+		checked++
+		for _, toolset := range mcptool.Toolsets {
+			assert.True(t, toolset.Allows(tool), "%s does not serve %s, which the intro tells every run to call first", toolset, name)
+		}
+	}
+	assert.Positive(t, checked, "the intro names no tool, so this test checks nothing")
+}
+
 // A narrowed run never gets a tool that hands out a credential, such as a bot's webhook URL, which would outlive its own
 // revoked token (ADR 0228).
 func TestSurface_NoNarrowedToolsetServesACredential(t *testing.T) {

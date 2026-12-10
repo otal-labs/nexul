@@ -18,9 +18,10 @@ const (
 var Toolsets = []Toolset{ToolsetFull, ToolsetReadOnly, ToolsetTicketsDocs}
 
 // ticketsDocsReads are the tool families Tickets and docs reads, and ticketsDocsWrites those it also changes; a ticket
-// note is a message_post with a file, so messages and attachments come with tickets.
+// note is a message_post with a file, so messages and attachments come with tickets. account_get is the call every
+// run's prompt opens with, to check it reaches Nexul; the rest of the account family stays out.
 var (
-	ticketsDocsReads  = []string{"workspace_", "project_", "conversation_", "mention_", "pull_request_", "skill_"}
+	ticketsDocsReads  = []string{"workspace_", "project_", "conversation_", "mention_", "pull_request_", "skill_", "account_get"}
 	ticketsDocsWrites = []string{"ticket_", "doc_", "memory_", "attachment_", "message_"}
 )
 
