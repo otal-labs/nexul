@@ -106,7 +106,7 @@ Only you decide, signed in to the web app: no token, signed-in app, or automatio
 
 ## What an agent can do
 
-121 tools, each named `<object>_<verb>` and shaped around a task rather than a button.
+122 tools, each named `<object>_<verb>` and shaped around a task rather than a button.
 
 | Area | Tools |
 |---|---|

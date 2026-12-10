@@ -40,5 +40,5 @@ It adds a **Feedback** button in the bottom right corner. The reader types a tit
 
 - Images only: PNG, JPEG, GIF or WebP, at most three of 2 MB each, checked by their contents. They are not scanned.
 - One address sends a report every 30 seconds after the first five; one form takes one every 6 seconds after the first ten, whoever sends them.
-- A report over 6 MB is refused before it is read, and one that takes over 30 seconds to arrive is dropped.
+- A report over 6 MB is refused as soon as that much has arrived, and one that takes over 30 seconds to arrive is dropped.
 - One form files at most 200 reports and 200 MB of images a day; past that it says so until the next day.
