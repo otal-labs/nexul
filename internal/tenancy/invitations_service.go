@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	netmail "net/mail"
 	"net/url"
 	"slices"
 	"strings"
@@ -15,8 +16,14 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
+
+// Mailer sends one mail through the instance's SMTP server without tenancy importing email (ADR 0017).
+type Mailer interface {
+	Send(ctx context.Context, m mail.Message) error
+}
 
 type InstanceURLGate interface {
 	InstanceURL(ctx context.Context) string
@@ -25,11 +32,16 @@ type InstanceURLGate interface {
 type CreateInvitationInput struct {
 	Grants        []*InvitationGrant
 	ExpiresInDays int
+	// Email, when set, is where the link is mailed once the invitation exists.
+	Email string
 }
 
 type CreatedInvitation struct {
 	Invitation *Invitation `json:"invitation"`
 	URL        string      `json:"url"`
+	EmailedTo  string      `json:"emailed_to,omitempty"`
+	// EmailError says why the link was not mailed; the invitation and its link stand either way.
+	EmailError string `json:"email_error,omitempty"`
 }
 
 // InvitationGrantPreview is one workspace an invitation admits to and its role; EveryProject and Projects are removed
@@ -69,8 +81,12 @@ type InvitationService struct {
 	instanceURL InstanceURLGate
 	roleNames   RoleNameGate
 	perms       WorkspacePermissionGate
+	mailer      Mailer
 	now         func() time.Time
 }
+
+// SetMailer wires where invitation links are mailed; without it Send refuses.
+func (s *InvitationService) SetMailer(m Mailer) { s.mailer = m }
 
 // SetRoleGrants wires the reads that hold an invitation's roles to what its creator holds at instance level (ADR 0151);
 // unset, only the storage rules apply.
@@ -177,6 +193,12 @@ func (s *InvitationService) Create(ctx context.Context, actorID string, input Cr
 	if err != nil {
 		return nil, err
 	}
+	emailTo := ""
+	if input.Email != "" {
+		if emailTo, err = mailAddress(input.Email); err != nil {
+			return nil, err
+		}
+	}
 	baseURL := strings.TrimRight(strings.TrimSpace(s.instanceURL.InstanceURL(ctx)), "/")
 	if baseURL == "" {
 		return nil, fmt.Errorf("%w: instance URL is not configured", apperrs.ErrInvalid)
@@ -195,7 +217,67 @@ func (s *InvitationService) Create(ctx context.Context, actorID string, input Cr
 	if err := s.repo.Create(ctx, invitation, tokenHash, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicInvitationCreated, Payload: InvitationEvent{InvitationID: invitation.ID, ActorID: actorID}}); err != nil {
 		return nil, err
 	}
-	return &CreatedInvitation{Invitation: invitation, URL: baseURL + "/invite#" + token}, nil
+	created := &CreatedInvitation{Invitation: invitation, URL: baseURL + "/invite#" + token}
+	if emailTo != "" {
+		s.mailCreated(ctx, actorID, created, token, emailTo)
+	}
+	return created, nil
+}
+
+// mailCreated mails a new link and says on created how it went; the invitation stands either way.
+func (s *InvitationService) mailCreated(ctx context.Context, actorID string, created *CreatedInvitation, token, to string) {
+	if err := s.Send(ctx, actorID, created.Invitation.ID, token, to); err != nil {
+		created.EmailError = strings.TrimPrefix(err.Error(), apperrs.ErrInvalid.Error()+": ")
+		return
+	}
+	created.EmailedTo = to
+}
+
+// Send mails an open invitation's link to one address. The caller proves they hold the link with its token, since only
+// its hash is kept, and must be someone who may manage the invitation.
+func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, rawToken, to string) error {
+	if s.mailer == nil {
+		return fmt.Errorf("%w: this server cannot send mail", apperrs.ErrInvalid)
+	}
+	addr, err := mailAddress(to)
+	if err != nil {
+		return err
+	}
+	tokenHash, err := HashInvitationToken(rawToken)
+	if err != nil {
+		return invalidInvitation()
+	}
+	now := s.now().UTC()
+	invitation, err := s.repo.GetByTokenHash(ctx, tokenHash, now)
+	if err != nil {
+		return invalidInvitationIfNeeded(err)
+	}
+	if invitation.ID != invitationID {
+		return invalidInvitation()
+	}
+	mine, err := s.repo.List(ctx, strings.TrimSpace(actorID), now)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(mine, func(i *Invitation) bool { return i.ID == invitationID }) {
+		return fmt.Errorf("%w: invitation %s", apperrs.ErrNotFound, invitationID)
+	}
+	name := s.InstanceName(ctx)
+	link := s.InstanceURL(ctx) + "/invite#" + rawToken
+	return s.mailer.Send(ctx, mail.Message{
+		To: addr, Kind: "invitation", ID: "invitation." + invitation.ID, Subject: "You are invited to " + name,
+		Text: "You have been invited to " + name + ".\n\nAccept the invitation: " + link + "\n\nThe link works once and expires on " +
+			invitation.ExpiresAt.UTC().Format("2 January 2006 at 15:04 UTC") + ". If you did not expect it, ignore this mail.\n",
+	})
+}
+
+// mailAddress takes one bare address, such as alice@example.com.
+func mailAddress(raw string) (string, error) {
+	a, err := netmail.ParseAddress(strings.TrimSpace(raw))
+	if err != nil {
+		return "", fmt.Errorf("%w: %q is not an email address such as alice@example.com", apperrs.ErrInvalid, raw)
+	}
+	return a.Address, nil
 }
 
 // InvitationList is the links someone may manage: those still open, and those accepted or ended in the last 30 days.

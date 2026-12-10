@@ -43,6 +43,7 @@ type Store struct {
 	Allowlist             *AllowlistRepo
 	Settings              *SettingsRepo
 	License               *LicenseRepo
+	Email                 *EmailRepo
 	SSO                   *SSORepo
 	Branding              *BrandingRepo
 	AuditSettings         *AuditSettingsRepo
@@ -141,6 +142,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Allowlist:             &AllowlistRepo{db: db, w: w, q: q},
 		Settings:              &SettingsRepo{db: db, w: w, q: q, encKey: encKey},
 		License:               &LicenseRepo{db: db, w: w, q: q},
+		Email:                 &EmailRepo{db: db, w: w, q: q},
 		SSO:                   &SSORepo{db: db, w: w, q: q, encKey: encKey},
 		Branding:              &BrandingRepo{db: db, w: w, q: q},
 		AuditSettings:         &AuditSettingsRepo{db: db, w: w, q: q, encKey: encKey},

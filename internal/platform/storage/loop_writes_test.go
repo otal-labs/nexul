@@ -16,6 +16,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -129,6 +130,12 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _, _ = s.Meetings.NextReminder(ctx)
 			_, _ = s.Meetings.DueTickets(ctx, "2026-01-01", "2026-12-31")
 		}},
+		{"missed-item mail", MissedMailWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Email.Enabled(ctx)
+			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
+			_, _ = s.Email.MissedDue(ctx)
+			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, 50)
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,6 +192,7 @@ func TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo(t *testing.T) {
 		"calendar reminders": s.CommitsTo(ReminderWrites...),
 		"scheduled messages": s.CommitsTo(ScheduleWrites...),
 		"audit stream relay": s.CommitsTo(AuditStreamWrites...),
+		"missed-item mail":   s.CommitsTo(MissedMailWrites...),
 	}
 	waits := map[string]<-chan struct{}{}
 	for name, b := range loops {

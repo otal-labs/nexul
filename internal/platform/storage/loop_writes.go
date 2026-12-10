@@ -22,7 +22,13 @@ var (
 	// AuditStreamingReads is what the audit stream's on-or-off answer, asked before every audited write, is read from.
 	AuditStreamingReads = []TableWrite{Writes("audit_settings"), Writes("license_key"), Writes("instance_settings")}
 	ScheduleWrites      = []TableWrite{Writes("scheduled_messages")}
-	ReminderWrites      = []TableWrite{
+	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server or
+	// an account's status; the next due item wakes it by timer.
+	MissedMailWrites = []TableWrite{
+		Writes("notifications"), Writes("email_preferences"), Writes("email_settings"), Writes("connector_credentials"), Writes("users"),
+		Writes("workspaces"),
+	}
+	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),
 	}

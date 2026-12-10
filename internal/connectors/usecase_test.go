@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -152,6 +155,20 @@ func TestSaveManualCredentials_VerifiesAndStores(t *testing.T) {
 // TestSaveManualCredentials_VerifyFails_StoresNothing proves a failed
 // provider verification surfaces inline (ErrInvalid, mapped to HTTP 400 by
 // httpx) and nothing is written to the store.
+func TestPatchManualCredentials_KeepsTheStoredSecretItLeavesOut(t *testing.T) {
+	svc, store := testServiceWithVerifier(t, &fakeVerifier{}, nil)
+	ctx := t.Context()
+	_, err := svc.SaveManualCredentials(ctx, "livekit", "user-1", map[string]string{"ws_url": "wss://lk.example.com", "api_key": "key1", "api_secret": "secret1"})
+	require.NoError(t, err)
+
+	_, err = svc.PatchManualCredentials(ctx, "livekit", "user-1", map[string]string{"api_key": "key2"})
+	require.NoError(t, err)
+
+	cred, err := store.GetCredentials(ctx, "livekit")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"ws_url": "wss://lk.example.com", "api_key": "key2", "api_secret": "secret1"}, cred.ManualFields)
+}
+
 func TestSaveManualCredentials_VerifyFails_StoresNothing(t *testing.T) {
 	verifier := &fakeVerifier{err: errors.New("bad api key")}
 	svc, store := testServiceWithVerifier(t, verifier, nil)

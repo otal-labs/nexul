@@ -52,11 +52,11 @@ var registry = map[string]Connector{
 			{Key: "api_secret", Label: "API secret", Secret: true},
 		},
 	},
-	// Manual credential: any SMTP server, so booking pages can email visitors their calendar invites.
+	// Manual credential: any SMTP server, which every mail the instance sends goes through once mail is turned on.
 	"email": {
 		ID:          "email",
 		Name:        "Email",
-		Description: "Sends booking confirmations and calendar invites from your SMTP server",
+		Description: "Sends invitations, missed-item mail and booking invites from your SMTP server",
 		Category:    "communication",
 		Icon:        "email",
 		Manual: []CredentialField{

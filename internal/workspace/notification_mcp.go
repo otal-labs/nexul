@@ -17,10 +17,16 @@ type notificationListIn struct {
 }
 
 type notificationUpdateIn struct {
-	ID          string `json:"id,omitempty" jsonschema:"One notification's id, from notification_list."`
-	All         bool   `json:"all,omitzero" jsonschema:"true marks every one of your notifications read. Send instead of id."`
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"With all, only this workspace's notifications, from workspace_list."`
-	Unread      bool   `json:"unread,omitzero" jsonschema:"true with id puts that notification back to unread. Not allowed with all."`
+	ID          string               `json:"id,omitempty" jsonschema:"One notification's id, from notification_list."`
+	All         bool                 `json:"all,omitzero" jsonschema:"true marks every one of your notifications read. Send instead of id."`
+	WorkspaceID string               `json:"workspace_id,omitempty" jsonschema:"With all, only this workspace's notifications, from workspace_list."`
+	Unread      bool                 `json:"unread,omitzero" jsonschema:"true with id puts that notification back to unread. Not allowed with all."`
+	Email       *notificationEmailIn `json:"email,omitempty" jsonschema:"Your missed-item mail; {} reads it."`
+}
+
+type notificationEmailIn struct {
+	Address *string `json:"address,omitempty" jsonschema:"Such as alice@example.com."`
+	Level   *string `json:"level,omitempty" jsonschema:"off, mentions or all: unread after 15 minutes."`
 }
 
 type notificationResult struct {
@@ -38,9 +44,10 @@ type notificationResult struct {
 }
 
 type notificationUpdated struct {
-	ID   string `json:"id,omitempty"`
-	All  bool   `json:"all,omitempty"`
-	Read bool   `json:"read"`
+	ID    string          `json:"id,omitempty"`
+	All   bool            `json:"all,omitempty"`
+	Read  bool            `json:"read"`
+	Email *MailPreference `json:"email,omitempty"`
 }
 
 // NotificationMCPTools act on the caller's own inbox, the same one the web app's bell shows.
@@ -73,37 +80,48 @@ func NotificationMCPTools(s *NotificationService) []mcptool.Tool {
 		mcptool.New("notification_update", "Mark notifications read or unread",
 			"Marks one of your notifications read by id, or every one of them with all true. "+
 				"With id and unread true it puts that notification back to unread instead, so it counts in your badge again. "+
+				"email sets whether unread items are mailed to you. "+
 				"Use notification_list to find ids and what is unread.",
-			mcptool.Hints{Idempotent: true, Local: true},
+			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in notificationUpdateIn) (any, error) {
 				userID, err := notificationCaller(ctx)
 				if err != nil {
 					return nil, err
 				}
-				if (in.ID == "") != in.All {
-					return nil, fmt.Errorf("%w: send either id for one notification or all true for every one", apperrs.ErrInvalid)
-				}
-				if in.Unread && in.All {
-					return nil, fmt.Errorf("%w: unread works on one notification, so send id and not all", apperrs.ErrInvalid)
-				}
-				if in.Unread {
-					if err := s.MarkUnread(ctx, userID, in.ID); err != nil {
+				if in.Email != nil {
+					pref, err := s.SetMailPreference(ctx, userID, in.Email.Address, in.Email.Level)
+					if err != nil {
 						return nil, err
 					}
-					return notificationUpdated{ID: in.ID}, nil
-				}
-				if in.All {
-					if err := s.MarkAllRead(ctx, userID, in.WorkspaceID); err != nil {
-						return nil, err
+					if in.ID == "" && !in.All {
+						return struct {
+							Email MailPreference `json:"email"`
+						}{pref}, nil
 					}
-					return notificationUpdated{All: true, Read: true}, nil
+					out, err := markNotifications(ctx, s, userID, in)
+					out.Email = &pref
+					return out, err
 				}
-				if err := s.MarkRead(ctx, userID, in.ID); err != nil {
-					return nil, err
-				}
-				return notificationUpdated{ID: in.ID, Read: true}, nil
+				return markNotifications(ctx, s, userID, in)
 			}),
 	}
+}
+
+// markNotifications marks one notification read or unread, or all of them read.
+func markNotifications(ctx context.Context, s *NotificationService, userID string, in notificationUpdateIn) (notificationUpdated, error) {
+	if (in.ID == "") != in.All {
+		return notificationUpdated{}, fmt.Errorf("%w: send either id for one notification or all true for every one", apperrs.ErrInvalid)
+	}
+	if in.Unread && in.All {
+		return notificationUpdated{}, fmt.Errorf("%w: unread works on one notification, so send id and not all", apperrs.ErrInvalid)
+	}
+	if in.Unread {
+		return notificationUpdated{ID: in.ID}, s.MarkUnread(ctx, userID, in.ID)
+	}
+	if in.All {
+		return notificationUpdated{All: true, Read: true}, s.MarkAllRead(ctx, userID, in.WorkspaceID)
+	}
+	return notificationUpdated{ID: in.ID, Read: true}, s.MarkRead(ctx, userID, in.ID)
 }
 
 // notificationCaller is the authenticated user; an argument never names whose inbox a tool touches.

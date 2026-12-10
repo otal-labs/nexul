@@ -97,7 +97,7 @@ export const BookingPageCard = ({ page }: { page: BookingPage }) => {
         </SettingsRows>
         {!page.email_ready && (
           <InlineNotice tone="warning" title="Email isn't set up" className="mt-4">
-            Calls still get booked, but nobody gets an invite. Someone who manages connectors can add Email in Settings, Connectors.
+            Calls still get booked, but nobody gets an invite. Someone who manages connectors can add Email in Settings, Connectors, and turn mail on.
           </InlineNotice>
         )}
         {update.error != null && <InlineNotice title="Couldn't save the booking page" className="mt-4">{errorMessage(update.error)}</InlineNotice>}

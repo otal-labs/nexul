@@ -68,7 +68,7 @@ export const TeamSection = () => {
           {team && team.people.length > 0 && <TeamFeed people={team.people} onOpen={open} />}
         </PageTabsContent>
         <PageTabsContent value="invitations">
-          {created && <CreatedInvitationLink key={created.id} invitation={created} />}
+          {created && <CreatedInvitationLink key={created.invitation.id} invitation={created} />}
           <InvitationsFeed />
           <AcceptedInvitationsSection onOpen={open} />
           <EndedInvitationsSection />

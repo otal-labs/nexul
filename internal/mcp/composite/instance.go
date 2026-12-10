@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
+	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
@@ -55,10 +56,17 @@ type AuditSettings interface {
 	RetryFailed(ctx context.Context) (auditlog.View, error)
 }
 
+// EmailSettings is the slice of the email use-cases instance_update calls.
+type EmailSettings interface {
+	Settings(ctx context.Context) (email.Settings, error)
+	Update(ctx context.Context, p email.Patch) (email.Settings, error)
+	SendTest(ctx context.Context, to string) error
+}
+
 // InstanceTools is instance_update, the one tool that changes the instance's own settings (ADR 0185): the enterprise
 // license key, and the single sign-on provider, OIDC or SAML, branding and audit log settings that key unlocks.
-func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings) []mcptool.Tool {
-	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a})}
+func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings) []mcptool.Tool {
+	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e})}
 }
 
 // instanceSettingsOf is every settings use-case instance_update reaches.
@@ -68,6 +76,7 @@ type instanceSettingsOf struct {
 	m SAMLSettings
 	b BrandingSettings
 	a AuditSettings
+	e EmailSettings
 }
 
 type instanceUpdateIn struct {
@@ -77,6 +86,18 @@ type instanceUpdateIn struct {
 	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
+	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server and whether mail is on."`
+}
+
+type emailIn struct {
+	Host     *string `json:"host,omitempty" jsonschema:"Such as smtp.example.com."`
+	Port     *string `json:"port,omitempty" jsonschema:"587 STARTTLS or 465 TLS."`
+	Username *string `json:"username,omitempty" jsonschema:"Sign-in name."`
+	Password *string `json:"password,omitempty" jsonschema:"Or a secret reference; never returned."`
+	From     *string `json:"from,omitempty" jsonschema:"Such as Acme <team@example.com>."`
+	Enabled  *bool   `json:"enabled,omitempty" jsonschema:"True sends mail; off by default."`
+	TestTo   string  `json:"test_to,omitempty" jsonschema:"Mail a test here, even with mail off."`
+	Remove   bool    `json:"remove,omitempty" jsonschema:"True deletes the server; mail stops."`
 }
 
 type auditIn struct {
@@ -128,6 +149,7 @@ type instanceSettings struct {
 	SAML     sso.SAMLView      `json:"saml"`
 	Branding branding.Settings `json:"branding"`
 	Audit    auditlog.View     `json:"audit"`
+	Email    email.Settings    `json:"email"`
 }
 
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
@@ -139,7 +161,8 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 			"remove the other first. branding sets the product name, logo, accent, an imported VS Code "+
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
 			"instance_get with styling_guide explains the css. audit keeps the audit log longer and streams each row to a signed "+
-			"https webhook, which needs a key unlocking audit. Returns them all as instance_get shows them.",
+			"https webhook, which needs a key unlocking audit. email sets the SMTP server and turns mail on. "+
+			"Returns them all as instance_get shows them.",
 		mcptool.Hints{Idempotent: true, Local: false},
 		func(ctx context.Context, in instanceUpdateIn) (any, error) {
 			var out instanceSettings
@@ -191,6 +214,12 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 					return err
 				}})
 			}
+			if in.Email != nil {
+				steps = append(steps, step{field: "email", run: func(ctx context.Context) (err error) {
+					out.Email, err = changeEmail(ctx, d.e, in.Email)
+					return err
+				}})
+			}
 			if _, err := runSteps(ctx, steps); err != nil {
 				return nil, err
 			}
@@ -226,7 +255,22 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 			return nil, fmt.Errorf("read the audit log settings: %w", err)
 		}
 	}
+	if in.Email == nil {
+		if out.Email, err = d.e.Settings(ctx); err != nil {
+			return nil, fmt.Errorf("read the email settings: %w", err)
+		}
+	}
 	return out, nil
+}
+
+// changeEmail applies one email patch, then the test send it asks for.
+func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (email.Settings, error) {
+	patch := email.Patch{Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove}
+	out, err := e.Update(ctx, patch)
+	if err != nil || in.TestTo == "" {
+		return out, err
+	}
+	return out, e.SendTest(ctx, in.TestTo)
 }
 
 // changeAudit applies one audit patch; a secret the server made stays out of the answer, since a result never carries

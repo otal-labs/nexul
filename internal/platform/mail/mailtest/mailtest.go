@@ -1,0 +1,106 @@
+// Package mailtest is an SMTP server on loopback for tests: it signs anyone in, takes every mail, and keeps it.
+package mailtest
+
+import (
+	"bufio"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Mail is one message the sink took: its envelope recipient and its raw text.
+type Mail struct {
+	To   string
+	Data string
+}
+
+// Sink is a running server; Fields points the email connector at it.
+type Sink struct {
+	Host string
+	Port int
+	mu   sync.Mutex
+	got  []Mail
+	wg   sync.WaitGroup
+}
+
+// Start listens on loopback until the test ends.
+func Start(t testing.TB) *Sink {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	addr := ln.Addr().(*net.TCPAddr)
+	s := &Sink{Host: "127.0.0.1", Port: addr.Port}
+	s.wg.Go(func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			s.serve(conn)
+		}
+	})
+	t.Cleanup(func() {
+		_ = ln.Close() // ends the accept loop; a close error leaves nothing to clean up
+		s.wg.Wait()
+	})
+	return s
+}
+
+// Fields is the email connector's fields for this sink, sending as from.
+func (s *Sink) Fields(from string) map[string]string {
+	return map[string]string{"host": s.Host, "port": strconv.Itoa(s.Port), "username": "alice", "password": "sink-secret", "from": from}
+}
+
+// Mails is every mail taken so far.
+func (s *Sink) Mails() []Mail {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Mail(nil), s.got...)
+}
+
+func (s *Sink) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }() // the session is over either way
+	r := bufio.NewReader(conn)
+	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) }
+	say("220 mailtest")
+	var to string
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		cmd := strings.ToUpper(strings.TrimSpace(line))
+		switch {
+		case strings.HasPrefix(cmd, "EHLO"):
+			say("250-mailtest\r\n250 AUTH PLAIN")
+		case strings.HasPrefix(cmd, "AUTH"):
+			say("235 ok")
+		case strings.HasPrefix(cmd, "RCPT TO:"):
+			to = strings.Trim(strings.TrimSpace(line)[len("RCPT TO:"):], "<>")
+			say("250 ok")
+		case cmd == "DATA":
+			say("354 go on")
+			var data strings.Builder
+			for {
+				l, err := r.ReadString('\n')
+				if err != nil || l == ".\r\n" {
+					break
+				}
+				data.WriteString(l)
+			}
+			s.mu.Lock()
+			s.got = append(s.got, Mail{To: to, Data: data.String()})
+			s.mu.Unlock()
+			say("250 queued")
+		case cmd == "QUIT":
+			say("221 bye")
+			return
+		default:
+			say("250 ok")
+		}
+	}
+}

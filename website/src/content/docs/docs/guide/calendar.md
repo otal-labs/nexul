@@ -36,7 +36,7 @@ For a repeating meeting, an edit or a cancel asks whether it's for **This meetin
 
 ## Reminders
 
-Everyone who hasn't declined gets a reminder before each meeting, in the [inbox](/docs/guide/docs-tickets-and-board/#inbox) and as a phone push. Selecting it opens the meeting. There are no email reminders.
+Everyone who hasn't declined gets a reminder before each meeting, in the [inbox](/docs/guide/docs-tickets-and-board/#inbox) and as a phone push. Selecting it opens the meeting. There are no email reminders, but an unread reminder can reach you as a [missed-item email](/docs/guide/email/#missed-item-emails).
 
 A ticket with a due date shows on the calendar on that day. Its developer gets a reminder at 9:00 the day before, in their own timezone. Nexul learns your timezone from the web or phone app the next time you open it, and uses UTC until then. Set a due date on the ticket page; see [Docs, tickets and the board](/docs/guide/docs-tickets-and-board/#tickets).
 
@@ -56,7 +56,7 @@ A booking page lets people outside Nexul book a call with you without an account
 
 A visitor picks a day and a time, then gives their name, company, email and a short note. The call becomes a meeting you organise, with their details in its notes, and you get an inbox notice. Moving or cancelling it on your calendar emails them.
 
-**Emails.** Both sides get an email with a calendar invite once someone who manages connectors adds **Email** under **Settings → Connectors**: your SMTP server's host, port, username, password and the From address. Nexul signs in to it before saving. Without it, calls are still booked but nobody gets an email, and the booking page says so.
+**Emails.** Both sides get an email with a calendar invite once someone who manages connectors [sets up Email](/docs/guide/email/) under **Settings → Connectors** and turns mail on. Without it, calls are still booked but nobody gets an email, and the booking page says so.
 
 **The visitor's link.** Their confirmation and email carry a link to cancel the call or pick another free time. It needs no account; anyone holding the link can use it.
 

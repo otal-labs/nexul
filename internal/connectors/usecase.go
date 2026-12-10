@@ -327,6 +327,24 @@ func (s *Service) SaveManualCredentials(ctx context.Context, connectorID, userID
 	return cred.Status(), nil
 }
 
+// PatchManualCredentials saves fields over the stored ones, so a change that leaves the secret out keeps the stored
+// secret, or its reference, as it is.
+func (s *Service) PatchManualCredentials(ctx context.Context, connectorID, userID string, fields map[string]string) (CredentialStatus, error) {
+	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+		return CredentialStatus{}, err
+	}
+	cred, err := s.store.GetCredentials(ctx, connectorID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return CredentialStatus{}, fmt.Errorf("get credentials %s: %w", connectorID, err)
+	}
+	merged := maps.Clone(cred.ManualFields)
+	if merged == nil {
+		merged = map[string]string{}
+	}
+	maps.Copy(merged, fields)
+	return s.SaveManualCredentials(ctx, connectorID, userID, merged)
+}
+
 // ManualCredentials returns stored manual field values, letting other domains reuse the same DB-backed credential.
 func (s *Service) ManualCredentials(ctx context.Context, connectorID string) (map[string]string, error) {
 	cred, err := s.store.GetCredentials(ctx, connectorID)

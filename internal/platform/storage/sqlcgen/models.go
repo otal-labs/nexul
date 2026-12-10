@@ -531,6 +531,22 @@ type DocsFt struct {
 	BodyMd string
 }
 
+type EmailPreference struct {
+	UserID           string
+	Address          string
+	Level            string
+	MailedThrough    int64
+	UnsubscribeToken string
+	UpdatedAt        int64
+}
+
+type EmailSetting struct {
+	ID        int64
+	Enabled   int64
+	UpdatedBy string
+	UpdatedAt int64
+}
+
 type ErrorRateEpisode struct {
 	ID            string
 	StackID       string

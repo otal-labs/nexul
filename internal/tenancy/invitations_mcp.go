@@ -23,6 +23,7 @@ type invitationGrantIn struct {
 type invitationCreateIn struct {
 	Grants        []invitationGrantIn `json:"grants" jsonschema:"One entry per workspace the invitation admits the person to; at least one."`
 	ExpiresInDays int                 `json:"expires_in_days,omitzero" jsonschema:"How long the link stays valid: 1 or 7 days. Defaults to 7."`
+	Email         string              `json:"email,omitempty" jsonschema:"Mail the link here too."`
 }
 
 // invitationResult is an invitation as the tools show it: each workspace with the roles it gives, never its link.
@@ -45,6 +46,8 @@ type invitationGrantResult struct {
 type createdInvitationResult struct {
 	Invitation invitationResult `json:"invitation"`
 	URL        string           `json:"url"`
+	EmailedTo  string           `json:"emailed_to,omitempty"`
+	EmailError string           `json:"email_error,omitempty"`
 }
 
 type invitationListIn struct {
@@ -63,19 +66,19 @@ func invitationCreateTool(s *InvitationService) mcptool.Tool {
 			"roles whose permissions you hold there; every role is checked again when the link is redeemed. Which "+
 			"projects the person is in is set on each project, with permission_overwrite_update. "+
 			"The returned url carries the only copy of the link's secret and is never shown again, so hand it straight "+
-			"to the person being invited; invitation_list shows the invitation without it, and invitation_delete "+
+			"to the person being invited, or pass email to mail it (email_error says why not); invitation_list shows the invitation without it, and invitation_delete "+
 			"revokes it.",
-		mcptool.Hints{Additive: true, Local: true, MintsCredential: true},
+		mcptool.Hints{Additive: true, MintsCredential: true},
 		func(ctx context.Context, in invitationCreateIn) (any, error) {
 			grants, err := invitationGrants(in.Grants)
 			if err != nil {
 				return nil, err
 			}
-			created, err := s.Create(ctx, actorID(ctx), CreateInvitationInput{Grants: grants, ExpiresInDays: in.ExpiresInDays})
+			created, err := s.Create(ctx, actorID(ctx), CreateInvitationInput{Grants: grants, ExpiresInDays: in.ExpiresInDays, Email: in.Email})
 			if err != nil {
 				return nil, err
 			}
-			return createdInvitationResult{Invitation: toInvitationResult(created.Invitation), URL: created.URL}, nil
+			return createdInvitationResult{Invitation: toInvitationResult(created.Invitation), URL: created.URL, EmailedTo: created.EmailedTo, EmailError: created.EmailError}, nil
 		})
 }
 

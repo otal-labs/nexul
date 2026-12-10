@@ -30,7 +30,35 @@ type NotificationService struct {
 	watchers DocWatchers
 	unwatch  StackUnwatchers
 	managers TokenAudience
+	mail     MailPreferences
 	now      func() time.Time
+}
+
+// MailPreference is someone's missed-item mail: where it goes, how much (off, mentions or all), and whether the
+// instance sends mail at all.
+type MailPreference struct {
+	Address string `json:"address"`
+	Level   string `json:"level"`
+	MailOn  bool   `json:"mail_on"`
+}
+
+// MailPreferences changes someone's missed-item mail without workspace importing email (ADR 0017).
+type MailPreferences interface {
+	SetMailPreference(ctx context.Context, userID string, address, level *string) (MailPreference, error)
+}
+
+// WithMailPreferences sets where notification_update's email goes; without it that field is refused.
+func (s *NotificationService) WithMailPreferences(m MailPreferences) *NotificationService {
+	s.mail = m
+	return s
+}
+
+// SetMailPreference changes userID's own missed-item mail; nil fields keep their value.
+func (s *NotificationService) SetMailPreference(ctx context.Context, userID string, address, level *string) (MailPreference, error) {
+	if s.mail == nil {
+		return MailPreference{}, fmt.Errorf("%w: this server cannot send mail", apperrs.ErrInvalid)
+	}
+	return s.mail.SetMailPreference(ctx, userID, address, level)
 }
 
 // SetTicketProjects wires the ticket lookup a ticket notice whose event names no project is checked through.

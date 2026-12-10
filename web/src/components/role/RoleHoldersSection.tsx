@@ -95,7 +95,7 @@ export const RoleHoldersSection = () => {
           )}
         </div>
       </div>
-      {created && <CreatedInvitationLink key={created.id} invitation={created} />}
+      {created && <CreatedInvitationLink key={created.invitation.id} invitation={created} />}
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
       {holders && holders.length === 0 && <EmptyRow flush className="flex min-h-14 items-center border-b border-border">Nobody holds {role?.name} yet.</EmptyRow>}

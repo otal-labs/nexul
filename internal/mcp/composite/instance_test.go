@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
+	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
@@ -144,6 +145,16 @@ func (f *fakeAuditSettings) RetryFailed(context.Context) (auditlog.View, error) 
 	return v, nil
 }
 
+type fakeEmailSettings struct{}
+
+func (fakeEmailSettings) Settings(context.Context) (email.Settings, error) {
+	return email.Settings{}, nil
+}
+func (fakeEmailSettings) Update(context.Context, email.Patch) (email.Settings, error) {
+	return email.Settings{}, nil
+}
+func (fakeEmailSettings) SendTest(context.Context, string) error { return nil }
+
 func instanceCall(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, args string) (instanceSettings, error) {
 	t.Helper()
 	return instanceCallWith(t, l, s, &fakeBrandingSettings{}, args)
@@ -151,12 +162,12 @@ func instanceCall(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, args string
 
 func instanceCallWith(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, b BrandingSettings, args string) (instanceSettings, error) {
 	t.Helper()
-	return instanceCallAll(t, instanceSettingsOf{l: l, s: s, m: s, b: b, a: &fakeAuditSettings{}}, args)
+	return instanceCallAll(t, instanceSettingsOf{l: l, s: s, m: s, b: b, a: &fakeAuditSettings{}, e: fakeEmailSettings{}}, args)
 }
 
 func instanceCallAll(t *testing.T, d instanceSettingsOf, args string) (instanceSettings, error) {
 	t.Helper()
-	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a), "instance_update", args)
+	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}), "instance_update", args)
 	if err != nil {
 		return instanceSettings{}, err
 	}
@@ -329,7 +340,7 @@ func TestInstanceUpdate_AuditFieldsPassThroughAndNeverCarryASecret(t *testing.T)
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{RetentionDays: 45}}
 	s := &fakeSSOSettings{}
-	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a}
+	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}}
 
 	got, err := instanceCallAll(t, d, `{}`)
 	require.NoError(t, err)
@@ -357,7 +368,7 @@ func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneOrAfterAPatch(t *testi
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{Stats: auditlog.Stats{Dead: 3}}}
 	s := &fakeSSOSettings{}
-	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a}
+	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}}
 
 	got, err := instanceCallAll(t, d, `{"audit":{"retry_failed":true}}`)
 	require.NoError(t, err)

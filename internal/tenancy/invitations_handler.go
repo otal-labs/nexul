@@ -22,6 +22,7 @@ func (h *InvitationHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/invitations", h.create)
 	mux.HandleFunc("GET /api/invitations", h.list)
 	mux.HandleFunc("DELETE /api/invitations/{invitationID}", h.revoke)
+	mux.HandleFunc("POST /api/invitations/{invitationID}/send", h.send)
 	return mux
 }
 
@@ -34,6 +35,13 @@ func (h *InvitationHandler) PublicRoutes() http.Handler {
 type createInvitationRequest struct {
 	Grants        []*InvitationGrant `json:"grants"`
 	ExpiresInDays int                `json:"expires_in_days"`
+	Email         string             `json:"email"`
+}
+
+// sendInvitationRequest carries the link's token, the part after #, which proves the sender holds the link.
+type sendInvitationRequest struct {
+	Token string `json:"token"`
+	Email string `json:"email"`
 }
 
 type invitationPreviewRequest struct {
@@ -71,6 +79,21 @@ func (h *InvitationHandler) revoke(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := invitationRequestContext(r)
 	defer cancel()
 	if err := h.svc.Revoke(ctx, identity.UserID(r.Context()), r.PathValue("invitationID")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *InvitationHandler) send(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := invitationRequestContext(r)
+	defer cancel()
+	var req sendInvitationRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if err := h.svc.Send(ctx, identity.UserID(r.Context()), r.PathValue("invitationID"), req.Token, req.Email); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

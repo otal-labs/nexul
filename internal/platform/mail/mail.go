@@ -39,6 +39,12 @@ type Message struct {
 	Text    string
 	Invite  []byte
 	Method  string
+	// Kind names what the mail is for, such as invitation or test, in the mail events.
+	Kind string
+	// ID is the Message-ID's left part, derived from what the mail is about so a resend keeps it; empty makes one up.
+	ID string
+	// Unsubscribe is the https link that stops mail like this one, sent as List-Unsubscribe.
+	Unsubscribe string
 }
 
 // ParseServer reads the email connector's fields: host, port, username, password and from.
@@ -153,11 +159,14 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 	if strings.ContainsAny(m.Subject, "\r\n") {
 		return nil, errors.New("a subject is one line")
 	}
+	if strings.ContainsAny(m.Unsubscribe, "\r\n<> ") {
+		return nil, errors.New("an unsubscribe link is one url")
+	}
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	id := make([]byte, 12)
-	if _, err := rand.Read(id); err != nil {
-		return nil, fmt.Errorf("make message id: %w", err)
+	id, err := messageID(m.ID)
+	if err != nil {
+		return nil, err
 	}
 	domain := from.Address[strings.LastIndex(from.Address, "@")+1:]
 	head := []string{
@@ -165,9 +174,14 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 		"To: " + to.String(),
 		"Subject: " + mime.QEncoding.Encode("utf-8", m.Subject),
 		"Date: " + now.Format(time.RFC1123Z),
-		"Message-ID: <" + hex.EncodeToString(id) + "@" + domain + ">",
+		"Message-ID: <" + id + "@" + domain + ">",
+		// RFC 3834: an automatic sender says so, so auto-responders and loop guards leave it alone.
+		"Auto-Submitted: auto-generated",
 		"MIME-Version: 1.0",
 		"Content-Type: multipart/mixed; boundary=" + mw.Boundary(),
+	}
+	if m.Unsubscribe != "" {
+		head = append(head, "List-Unsubscribe: <"+m.Unsubscribe+">")
 	}
 	out := bytes.NewBufferString(strings.Join(head, "\r\n") + "\r\n\r\n")
 
@@ -202,6 +216,23 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 	}
 	out.Write(buf.Bytes())
 	return out.Bytes(), nil
+}
+
+// messageID is id when it is safe in a header, or random hex when id is empty.
+func messageID(id string) (string, error) {
+	if id == "" {
+		b := make([]byte, 12)
+		if _, err := rand.Read(b); err != nil {
+			return "", fmt.Errorf("make message id: %w", err)
+		}
+		return hex.EncodeToString(b), nil
+	}
+	for _, r := range id {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_", r) {
+			return "", fmt.Errorf("message id %q holds a character a header cannot", id)
+		}
+	}
+	return id, nil
 }
 
 // wrapped breaks base64 into the 76 character lines MIME asks for.
