@@ -13,7 +13,7 @@ import (
 const originLine = "This bug was found in %s %q, a ticket whose work is recorded; fix the bug without rewriting that record. " +
 	"Read it with ticket_get for its body, doc, and pull requests, one hop only."
 
-// mailedOriginLine names a bug's origin filed from an email without its title, which follows fenced (ADR 0251).
+// mailedOriginLine names a bug's origin filed from an email without its title, which follows fenced (ADR 0252).
 const mailedOriginLine = "This bug was found in %s, one hop only; fix the bug without rewriting that ticket."
 
 // LinkedTicket is a ticket at the other end of a found-in or blocked-by link, as the prompt names it.

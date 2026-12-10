@@ -2,7 +2,7 @@
 
 Status: accepted.
 
-Amended by ADR 0251: mail a machine sent is dropped, no auto play runs on a mailed ticket at any moment, and an agent's prompt
+Amended by ADR 0252: mail a machine sent is dropped, no auto play runs on a mailed ticket at any moment, and an agent's prompt
 fences a mailed ticket's title and says a stranger wrote it.
 
 A project can file mail as tickets without Nexul running a mail server. A relay the admin runs, a Cloudflare Email Worker on day
