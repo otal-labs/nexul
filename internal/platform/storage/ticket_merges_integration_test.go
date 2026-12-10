@@ -202,6 +202,32 @@ func TestUnmerge_OneOfTwoMailedDuplicates_KeepsTheMailedMarkUntilTheLastGoes(t *
 	assert.Equal(t, "user", reporter(), "the last un-merge restores the survivor's own reporter")
 }
 
+// TestMerge_AFormsDuplicate_MarksTheSurvivorAStrangersUntilUnmerged: a report through an intake form is a stranger's text
+// as a mail is, so merging it into a person's ticket fences the survivor and keeps auto plays off it (ADR 0300).
+func TestMerge_AFormsDuplicate_MarksTheSurvivorAStrangersUntilUnmerged(t *testing.T) {
+	f := newMergeFixture(t)
+	mailed := f.ticket(t, "Login times out again")
+	f.exec(t, `UPDATE tickets SET reporter_kind = 'form', reporter_source = 'alice@example.com' WHERE id = ?`, f.dup.ID)
+	f.exec(t, `UPDATE tickets SET reporter_kind = 'email', reporter_source = 'bob@example.com' WHERE id = ?`, mailed.ID)
+	strangerKeep := func() bool {
+		got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{f.keep.ID})
+		require.NoError(t, err)
+		return got[f.keep.ID]
+	}
+	require.False(t, strangerKeep())
+
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+	assert.True(t, strangerKeep(), "the survivor now holds a stranger's words")
+	_, err = f.svc.Merge(person(), mailed.ID, f.keep.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.Unmerge(person(), mailed.ID))
+	assert.True(t, strangerKeep(), "the form's duplicate is still merged in")
+	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	assert.False(t, strangerKeep(), "the last un-merge restores the survivor's own reporter")
+}
+
 // TestShipped_AMergedDuplicate_IsNotShipped: the merge closes the duplicate with no status change of its own, so its last
 // move this week (into In progress) would read as its move into done and list it as shipped.
 func TestShipped_AMergedDuplicate_IsNotShipped(t *testing.T) {
