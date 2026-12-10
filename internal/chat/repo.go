@@ -17,6 +17,11 @@ type DocAccess interface {
 	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
 }
 
+// ReviewFolders answers whether the caller's edits to a doc wait for review there, false on a person's own session (ADR 0274).
+type ReviewFolders interface {
+	ReviewRequired(ctx context.Context, docID string) (bool, error)
+}
+
 // Repo is the consumer-side persistence contract for chat; mutations carry outbox events.
 type Repo interface {
 	// CreateConversation surfaces a duplicate channel/thread as ErrConflict; callers re-fetch instead of failing.
@@ -75,7 +80,7 @@ type Repo interface {
 	// SetMessageResolved resolves a live comment as by at, or reopens it when at is nil, enqueueing evts in the same transaction.
 	SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error
 	// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
-	ListDocComments(ctx context.Context, conversationID string, openOnly bool) ([]*Message, error)
+	ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error)
 	// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
 	SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// UpdateMessage enqueues the given outbox events in the same transaction; the message must exist.

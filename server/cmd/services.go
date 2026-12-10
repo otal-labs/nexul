@@ -388,6 +388,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	ticketsSvc.SetRunningPlays(store.PlayTrails)
 	// accessSvc.Can already matches chat.DocAccess's shape (ADR 0017 seam), so it wires in directly.
 	chatSvc.SetDocAccess(accessSvc)
+	chatSvc.SetReviewFolders(docsSvc)
 	chatSvc.SetGate(accessSvc)
 	chatSvc.SetMembership(membershipGate{members: store.WorkspaceMembers})
 	chatSvc.SetThreadGate(chatThreadGate{projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})

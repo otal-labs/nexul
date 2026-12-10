@@ -32,6 +32,26 @@ func (q *Queries) ChatQuestionAsker(ctx context.Context, arg ChatQuestionAskerPa
 	return author_id, err
 }
 
+const countDocComments = `-- name: CountDocComments :one
+SELECT COUNT(*) FROM messages m
+LEFT JOIN messages root ON root.id = m.reply_to
+WHERE m.conversation_id = ?1 AND m.deleted_at IS NULL
+  AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
+  AND (NOT ?2 OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
+`
+
+type CountDocCommentsParams struct {
+	ConversationID string
+	OpenOnly       interface{}
+}
+
+func (q *Queries) CountDocComments(ctx context.Context, arg CountDocCommentsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDocComments, arg.ConversationID, arg.OpenOnly)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countLiveMessages = `-- name: CountLiveMessages :one
 SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND deleted_at IS NULL
 `
@@ -598,20 +618,27 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 const listDocComments = `-- name: ListDocComments :many
 SELECT m.id, m.conversation_id, m.author_id, m.body, m.mentions, m.attachment_id, m.edited_at, m.deleted_at, m.created_at, m.updated_at, m.author_kind, m.handoffs, m.via, m.author_name, m.author_avatar_url, m.embeds, m.ticket_id, m.anchor, m.reply_to, m.resolved_at, m.resolved_by FROM messages m
 LEFT JOIN messages root ON root.id = m.reply_to
-WHERE m.conversation_id = ?1 AND m.deleted_at IS NULL AND (m.anchor IS NOT NULL OR m.reply_to IS NOT NULL)
-  AND (NOT ?2 OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (root.anchor IS NOT NULL AND root.resolved_at IS NULL AND root.deleted_at IS NULL))
-ORDER BY m.created_at, m.id LIMIT ?3
+WHERE m.conversation_id = ?1 AND m.deleted_at IS NULL
+  AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
+  AND (NOT ?2 OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
+ORDER BY m.created_at, m.id LIMIT ?4 OFFSET ?3
 `
 
 type ListDocCommentsParams struct {
 	ConversationID string
 	OpenOnly       interface{}
+	Skip           int64
 	MaxRows        int64
 }
 
-// A doc's comments and their replies, oldest first; open_only keeps the unresolved comments and the replies under them.
+// A doc's comments and the replies under live ones, oldest first; open_only keeps the unresolved comments and their replies.
 func (q *Queries) ListDocComments(ctx context.Context, arg ListDocCommentsParams) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, listDocComments, arg.ConversationID, arg.OpenOnly, arg.MaxRows)
+	rows, err := q.db.QueryContext(ctx, listDocComments,
+		arg.ConversationID,
+		arg.OpenOnly,
+		arg.Skip,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}

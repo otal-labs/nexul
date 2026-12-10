@@ -455,7 +455,7 @@ func (f *fakeRepo) SetMessageResolved(_ context.Context, id, by string, at *time
 	return nil
 }
 
-func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool) ([]*Message, error) {
+func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := []*Message{}
@@ -468,7 +468,9 @@ func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, ope
 		out = append(out, &cp)
 	}
 	slices.SortFunc(out, func(a, b *Message) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	return out, nil
+	total := len(out)
+	out = out[min(w.Offset, total):min(w.Offset+w.Limit, total)]
+	return out, total, nil
 }
 
 func (f *fakeRepo) SetMessageTicket(_ context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {
@@ -673,7 +675,9 @@ func (allowGate) RequireProject(context.Context, string, permissions.Action) err
 // fakeDocAccess is an in-memory chat.DocAccess for doc thread permission tests; allowed keys "userID:docID".
 type fakeDocAccess struct {
 	allowed map[string]bool
-	err     error
+	// denied holds "user:doc:action" checks refused even where allowed grants the doc.
+	denied map[string]bool
+	err    error
 }
 
 func newFakeDocAccess(allowed ...string) *fakeDocAccess {
@@ -684,11 +688,11 @@ func newFakeDocAccess(allowed ...string) *fakeDocAccess {
 	return &fakeDocAccess{allowed: set}
 }
 
-func (f *fakeDocAccess) Can(_ context.Context, userID, docID string, _ permissions.Action) (bool, error) {
+func (f *fakeDocAccess) Can(_ context.Context, userID, docID string, action permissions.Action) (bool, error) {
 	if f.err != nil {
 		return false, f.err
 	}
-	return f.allowed[userID+":"+docID], nil
+	return f.allowed[userID+":"+docID] && !f.denied[userID+":"+docID+":"+string(action)], nil
 }
 
 func (f *fakeDocAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {

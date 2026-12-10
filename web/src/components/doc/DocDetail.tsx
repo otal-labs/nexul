@@ -140,11 +140,12 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
               <DocBodySection doc={doc} session={session} onBodyChange={onBodyChange} onHeadingsChange={setHeadings} />
             </CalendarTitleContext>
           </article>
+          {/* One section under the body at every width: a second copy for the rail would parse and follow the doc twice. */}
+          {canThread && view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
 
           {/* The rail holds the trail once it is drawn; both read the same query, so there is one request. */}
           {canThread && (
             <div className="space-y-4 @min-[50rem]:hidden">
-              {view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
               <DocAutoPlaysSection workspaceId={workspaceId} docId={doc.id} className="-mx-2" />
               <TrailSection workspaceId={workspaceId} targetType="doc" targetId={doc.id} />
             </div>
@@ -155,7 +156,6 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
         <div className="hidden w-52 shrink-0 @min-[50rem]:has-[section]:block">
           <div className={cn(stickyRailClass, "-mx-2 flex flex-col gap-8 overflow-y-auto px-2")}>
             <DocToc headings={view === "doc" ? headings : []} />
-            {canThread && view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
             {canThread && <DocAutoPlaysSection workspaceId={workspaceId} docId={doc.id} className="-mx-2" />}
             {canThread && (
               <TrailSection

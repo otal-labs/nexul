@@ -635,20 +635,22 @@ func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *ti
 	})
 }
 
-// maxDocComments bounds one doc's comment list; a doc with more is a conversation, not a review.
-const maxDocComments = 500
-
-// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
-func (r *ChatRepo) ListDocComments(ctx context.Context, conversationID string, openOnly bool) ([]*chat.Message, error) {
-	rows, err := r.q.ListDocComments(ctx, sqlcgen.ListDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly, MaxRows: maxDocComments})
+// ListDocComments returns one window of a doc thread's live comments and replies oldest first, only the open ones when
+// openOnly, and how many there are.
+func (r *ChatRepo) ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*chat.Message, int, error) {
+	rows, err := r.q.ListDocComments(ctx, sqlcgen.ListDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly, MaxRows: int64(w.Limit), Skip: int64(w.Offset)})
 	if err != nil {
-		return nil, fmt.Errorf("list comments of conversation %s: %w", conversationID, err)
+		return nil, 0, fmt.Errorf("list comments of conversation %s: %w", conversationID, err)
+	}
+	total, err := r.q.CountDocComments(ctx, sqlcgen.CountDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly})
+	if err != nil {
+		return nil, 0, fmt.Errorf("count comments of conversation %s: %w", conversationID, err)
 	}
 	ms, err := toMessages(rows)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return ms, r.attachReactions(ctx, ms)
+	return ms, int(total), r.attachReactions(ctx, ms)
 }
 
 func writeReaction(ctx context.Context, q *sqlcgen.Queries, messageID, userID, emoji string, reacted bool, at time.Time) (int64, error) {

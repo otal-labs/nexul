@@ -19,5 +19,8 @@ const plainText = (body: string): string => {
 // Markdown marks and spacing differ between the body and the text a reader selected, so both are compared bare.
 const bare = (s: string) => s.replace(/[*_`~#>[\]()|\\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
+// The doc's text as anchors are matched against; parse it once per body, never once per comment.
+export const docBareText = (body: string) => bare(plainText(body));
+
 // Whether the commented text is still in the doc; the anchor follows edits for as long as its words survive them.
-export const anchorFound = (body: string, anchor: string) => bare(plainText(body)).includes(bare(anchor));
+export const anchorFound = (docText: string, anchor: string) => docText.includes(bare(anchor));

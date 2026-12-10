@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
@@ -12,18 +12,19 @@ import { cn } from "@/lib/utils";
 
 interface DocCommentCardProps {
   docId: string;
-  docBody: string;
+  /** The doc's text from docBareText, parsed once by the section for every card. */
+  docText: string;
   comment: Message;
   replies: Message[];
 }
 
 // One comment thread in the margin: the quoted text, the comment and its replies, and resolve or reopen.
-export const DocCommentCard = ({ docId, docBody, comment, replies }: DocCommentCardProps) => {
+export const DocCommentCard = memo(({ docId, docText, comment, replies }: DocCommentCardProps) => {
   const [replying, setReplying] = useState(false);
   const post = usePostDocComment(useWorkspaceStore((s) => s.selectedWorkspaceId), docId);
   const resolve = useResolveDocComment();
   const resolved = !!comment.resolved_at;
-  const lost = !anchorFound(docBody, comment.anchor ?? "");
+  const lost = !anchorFound(docText, comment.anchor ?? "");
 
   return (
     <li className={cn("space-y-2 rounded-md border bg-card p-2.5", resolved && "opacity-70")} data-comment-id={comment.id}>
@@ -65,4 +66,4 @@ export const DocCommentCard = ({ docId, docBody, comment, replies }: DocCommentC
       )}
     </li>
   );
-};
+});

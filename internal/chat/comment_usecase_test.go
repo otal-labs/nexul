@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 func TestDocComments(t *testing.T) {
@@ -69,4 +71,51 @@ func TestDocComments(t *testing.T) {
 	assert.Nil(t, reopened.ResolvedAt)
 	_, err = comment(Comment{Body: "again", ReplyTo: root.ID})
 	assert.NoError(t, err)
+}
+
+func TestDocComments_ThreadWithoutDocReadShowsNoAnchor(t *testing.T) {
+	ctx := context.Background()
+	access := newFakeDocAccess("owner:doc-1", "reader:doc-1")
+	s := newTestServiceWithDocAccess(newFakeRepo(), access)
+	thread, err := s.GetOrCreateDocThread(ctx, "w-1", "doc-1", "owner")
+	require.NoError(t, err)
+	root, err := s.PostComment(ctx, Comment{ConversationID: thread.ID, AuthorID: "owner", Body: "fix", Anchor: "secret plan"})
+	require.NoError(t, err)
+	access.denied = map[string]bool{"reader:doc-1:docs:read": true}
+
+	_, err = s.CommentsOfDoc(ctx, "doc-1", "reader", false)
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "the doc-keyed list")
+	_, _, err = s.ListDocComments(ctx, thread.ID, "reader", false, paging.Window{})
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "the thread-keyed list")
+	_, err = s.PostComment(ctx, Comment{ConversationID: thread.ID, AuthorID: "reader", Body: "x", ReplyTo: root.ID})
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a reply")
+	_, err = s.ResolveComment(ctx, root.ID, "reader", true)
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a resolve, which answers with the anchor")
+}
+
+type fakeReviewFolders struct{ required bool }
+
+func (f fakeReviewFolders) ReviewRequired(ctx context.Context, _ string) (bool, error) {
+	actor, _ := identity.ActorFromCtx(ctx)
+	return f.required && !actor.OnOwnDevice(), nil
+}
+
+func TestResolveComment_InAReviewFolderAnAgentResolvesOnlyItsOwn(t *testing.T) {
+	s := newTestServiceWithDocAccess(newFakeRepo(), newFakeDocAccess("person:doc-1", "agent:doc-1"))
+	s.SetReviewFolders(fakeReviewFolders{required: true})
+	thread, err := s.GetOrCreateDocThread(context.Background(), "w-1", "doc-1", "person")
+	require.NoError(t, err)
+	persons, err := s.PostComment(context.Background(), Comment{ConversationID: thread.ID, AuthorID: "person", Body: "no", Anchor: "a"})
+	require.NoError(t, err)
+	agents, err := s.PostComment(context.Background(), Comment{ConversationID: thread.ID, AuthorID: "agent", Body: "done", Anchor: "b"})
+	require.NoError(t, err)
+	token := identity.WithActor(context.Background(), identity.Actor{ID: "agent"})
+	session := identity.WithActor(context.Background(), identity.Actor{ID: "agent", Session: true})
+
+	_, err = s.ResolveComment(token, persons.ID, "agent", true)
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a token can't hide a person's objection")
+	_, err = s.ResolveComment(token, agents.ID, "agent", true)
+	assert.NoError(t, err, "its own comment")
+	_, err = s.ResolveComment(session, persons.ID, "agent", true)
+	assert.NoError(t, err, "a person signed in as themselves")
 }

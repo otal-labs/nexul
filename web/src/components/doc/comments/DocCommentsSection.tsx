@@ -1,11 +1,11 @@
-import { useState } from "react";
-import { MessageSquarePlus } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { microheaderClass } from "@/components/Microheader";
 import { DocCommentCard } from "@/components/doc/comments/DocCommentCard";
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
-import { useDocSelection } from "@/components/doc/comments/useDocSelection";
+import { DocCommentButton } from "@/components/doc/comments/DocCommentButton";
+import { docBareText } from "@/components/doc/comments/anchor";
 import { Button } from "@/components/ui/button";
 import { useFetchDocComments, usePostDocComment } from "@/hooks/DocCommentHooks";
 import type { Doc } from "@/models/Doc";
@@ -20,10 +20,10 @@ interface DocCommentsSectionProps {
 // The margin's comment threads: select text in the doc, press Comment, and the thread keeps that text as its anchor.
 export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) => {
   const { data, error } = useFetchDocComments(doc.id);
-  const selected = useDocSelection();
   const [quote, setQuote] = useState("");
   const [showResolved, setShowResolved] = useState(false);
   const post = usePostDocComment(useWorkspaceStore((s) => s.selectedWorkspaceId), doc.id);
+  const docText = useMemo(() => docBareText(doc.body), [doc.body]);
 
   const comments = data?.comments ?? [];
   const roots = comments.filter((c) => !!c.anchor && (showResolved || !c.resolved_at));
@@ -33,19 +33,7 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
     <section className={cn("space-y-2", className)} aria-label="Comments">
       <div className="flex items-center justify-between gap-2 px-2">
         <h2 className={microheaderClass}>Comments</h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7"
-          disabled={selected === "" && quote === ""}
-          title={selected === "" ? "Select text in the doc first" : undefined}
-          // Keeps the doc's selection alive through the press.
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => selected !== "" && setQuote(selected)}
-        >
-          <MessageSquarePlus />
-          Comment
-        </Button>
+        <DocCommentButton onQuote={setQuote} />
       </div>
       {error && <ErrorDisplay error={error} />}
       {quote !== "" && (
@@ -69,7 +57,7 @@ export const DocCommentsSection = ({ doc, className }: DocCommentsSectionProps) 
       {roots.length > 0 && (
         <ul className="space-y-2">
           {roots.map((c) => (
-            <DocCommentCard key={c.id} docId={doc.id} docBody={doc.body} comment={c} replies={comments.filter((r) => r.reply_to === c.id)} />
+            <DocCommentCard key={c.id} docId={doc.id} docText={docText} comment={c} replies={comments.filter((r) => r.reply_to === c.id)} />
           ))}
         </ul>
       )}

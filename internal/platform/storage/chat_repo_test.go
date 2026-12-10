@@ -753,8 +753,9 @@ func TestChatRepo_DocComments_OpenListKeepsUnresolvedCommentsAndTheirReplies(t *
 	require.ErrorIs(t, s.Chat.SetMessageResolved(t.Context(), "plain", "u-1", &at, at), apperrs.ErrNotFound, "a plain message is no comment to resolve")
 
 	ids := func(open bool) []string {
-		ms, err := s.Chat.ListDocComments(t.Context(), "conv-1", open)
+		ms, total, err := s.Chat.ListDocComments(t.Context(), "conv-1", open, paging.Window{Limit: 50})
 		require.NoError(t, err)
+		require.Len(t, ms, total)
 		out := []string{}
 		for _, m := range ms {
 			out = append(out, m.ID)
@@ -772,4 +773,12 @@ func TestChatRepo_DocComments_OpenListKeepsUnresolvedCommentsAndTheirReplies(t *
 
 	require.NoError(t, s.Chat.SetMessageResolved(t.Context(), "done", "u-1", nil, at))
 	assert.Equal(t, []string{"open", "open-reply", "done", "done-reply"}, ids(true), "a reopened comment is open again with its replies")
+
+	require.NoError(t, s.Chat.DeleteMessage(t.Context(), "done", at))
+	assert.Equal(t, []string{"open", "open-reply"}, ids(false), "a deleted comment's replies go with it")
+	page, total, err := s.Chat.ListDocComments(t.Context(), "conv-1", false, paging.Window{Offset: 1, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, page, 1)
+	assert.Equal(t, "open-reply", page[0].ID)
 }

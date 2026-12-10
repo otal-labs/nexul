@@ -69,9 +69,13 @@ export const useResolveDocComment = () => {
 };
 
 export const docCommentFollower: LiveFollower = {
-  // Someone else's first comment started the thread this doc's list has no id for yet.
-  "chat.conversation.created": ({ conversation }: { conversation: Conversation }, { client }) =>
-    !!conversation.doc_id && client.invalidateQueries({ queryKey: [getDocCommentsKey, conversation.doc_id], exact: true }),
+  // A doc's first thread gives its list the id later comment frames are matched by; a new thread holds nothing yet.
+  "chat.conversation.created": ({ conversation }: { conversation: Conversation }, { client }) => {
+    if (!conversation.doc_id) return;
+    client.setQueryData<DocComments>([getDocCommentsKey, conversation.doc_id], (list) =>
+      list && list.conversation_id === "" ? { ...list, conversation_id: conversation.id } : list,
+    );
+  },
   "chat.message.created": ({ message }: { message: Message }, { client }) => {
     if (isDocComment(message)) upsertComment(client, message);
   },

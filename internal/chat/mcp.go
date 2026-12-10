@@ -13,7 +13,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
-	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 type conversationListIn struct {
@@ -35,7 +34,7 @@ var ticketKey = regexp.MustCompile(`(?i)^[a-z][a-z0-9]{1,4}-\d+$`)
 type messageListIn struct {
 	messageTarget
 	Scheduled bool   `json:"scheduled,omitempty" jsonschema:"true lists your own messages scheduled to post there instead, soonest first."`
-	Comments  string `json:"comments,omitempty" jsonschema:"open lists a doc thread's unresolved comments and replies instead, oldest first; all adds resolved ones."`
+	Comments  string `json:"comments,omitempty" jsonschema:"open: a doc thread's unresolved comments and replies; all adds resolved."`
 	mcptool.PageArgs
 }
 
@@ -263,7 +262,7 @@ func messageListTool(s *Service) mcptool.Tool {
 				return listScheduled(ctx, s, in, id, caller)
 			}
 			if in.Comments != "" {
-				return listComments(ctx, s, in.Comments, id, caller)
+				return listComments(ctx, s, in, id, caller)
 			}
 			ms, total, err := s.PageMessages(ctx, id, caller, in.Window())
 			if err != nil {
@@ -290,7 +289,6 @@ func messagePostTool(s *Service) mcptool.Tool {
 			"With file, the post is a note on a ticket's thread: it shows as the Agent on your behalf, starts no turn, and carries the file; message_list returns it. "+
 			"With file.note_id it replaces that note's file instead, even while people are editing it live; their unsaved typing is dropped. "+
 			"With reaction it adds or removes your emoji reaction on a message instead of posting. "+
-			"Resolve each open doc comment from message_list comments once done. "+
 			"With schedule it posts later as you, if you may still post there; only you see it until then. "+
 			"Returns the posted, replaced, or reacted-to message and its conversation_id.",
 		mcptool.Hints{},
@@ -373,12 +371,12 @@ func resolve(ctx context.Context, s *Service, in messagePostIn, caller string) (
 	return toMessageResult(m, nil), nil
 }
 
-// listComments is message_list with comments: a doc thread's comments with their anchors, oldest first.
-func listComments(ctx context.Context, s *Service, which, id, caller string) (any, error) {
-	if which != "open" && which != "all" {
+// listComments is message_list with comments: one page of a doc thread's comments with their anchors, oldest first.
+func listComments(ctx context.Context, s *Service, in messageListIn, id, caller string) (any, error) {
+	if in.Comments != "open" && in.Comments != "all" {
 		return nil, fmt.Errorf("%w: comments is open or all", apperrs.ErrInvalid)
 	}
-	ms, err := s.ListDocComments(ctx, id, caller, which == "open")
+	ms, total, err := s.ListDocComments(ctx, id, caller, in.Comments == "open", in.Window())
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +384,7 @@ func listComments(ctx context.Context, s *Service, which, id, caller string) (an
 	for _, m := range ms {
 		out = append(out, toMessageResult(m, nil))
 	}
-	return mcptool.PageOf(out, len(out), paging.Window{}), nil
+	return mcptool.PageOf(out, total, in.Window()), nil
 }
 
 // target returns the thread kind and id named, an empty kind for a conversation id, or ErrInvalid unless exactly one is set.

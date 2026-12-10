@@ -441,6 +441,12 @@ func TestMCPTools_DocCommentsWorkedThroughOneByOne(t *testing.T) {
 	require.Len(t, items, 2)
 	assert.Equal(t, "the sentence", items[0].Anchor)
 	assert.Equal(t, comment.ID, items[1].ReplyTo)
+	paged, err := callTool(ctx, t, s, "message_list", `{"doc_id":"doc-1","comments":"open","limit":1}`)
+	require.NoError(t, err)
+	page := paged.(mcptool.Page[messageResult])
+	assert.Len(t, page.Items, 1)
+	assert.True(t, page.HasMore, "a page shorter than the list says there is more")
+	assert.Equal(t, 2, page.Total)
 
 	_, err = callTool(ctx, t, s, "message_post", `{"doc_id":"doc-1","resolve":{"message_id":"`+comment.ID+`"}}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "resolve takes no target")

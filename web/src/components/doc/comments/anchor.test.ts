@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorFound } from "@/components/doc/comments/anchor";
+import { anchorFound, docBareText } from "@/components/doc/comments/anchor";
 
 const editorBody = JSON.stringify({
   type: "doc",
@@ -12,12 +12,12 @@ const editorBody = JSON.stringify({
 
 describe("anchorFound", () => {
   it("finds selected text across the editor's marked runs and blocks", () => {
-    expect(anchorFound(editorBody, "the new login flow on Monday")).toBe(true);
+    expect(anchorFound(docBareText(editorBody), "the new login flow on Monday")).toBe(true);
   });
   it("finds selected text through markdown marks and line breaks", () => {
-    expect(anchorFound("Ship the **new** login\nflow on [Monday](https://example.com).", "the new login flow on Monday")).toBe(true);
+    expect(anchorFound(docBareText("Ship the **new** login\nflow on [Monday](https://example.com)."), "the new login flow on Monday")).toBe(true);
   });
   it("loses the anchor once its words are edited away", () => {
-    expect(anchorFound(editorBody, "flow on Tuesday")).toBe(false);
+    expect(anchorFound(docBareText(editorBody), "flow on Tuesday")).toBe(false);
   });
 });

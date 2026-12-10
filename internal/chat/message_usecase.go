@@ -680,6 +680,9 @@ func (s *Service) PostComment(ctx context.Context, in Comment) (*Message, error)
 	if c.Kind != KindDocThread {
 		return nil, fmt.Errorf("%w: comments belong to a doc's thread", apperrs.ErrInvalid)
 	}
+	if err := s.requireDocRead(ctx, in.AuthorID, c.DocID); err != nil {
+		return nil, err
+	}
 	if replyTo != "" {
 		root, err := s.repo.GetMessage(ctx, replyTo)
 		if err != nil {
@@ -723,6 +726,12 @@ func (s *Service) ResolveComment(ctx context.Context, messageID, callerID string
 	if err := s.requirePost(ctx, c, callerID); err != nil {
 		return nil, err
 	}
+	if err := s.requireDocRead(ctx, callerID, c.DocID); err != nil {
+		return nil, err
+	}
+	if err := s.requireResolvable(ctx, c.DocID, m, callerID); err != nil {
+		return nil, err
+	}
 	now := s.now().UTC()
 	m.ResolvedAt, m.ResolvedBy, m.UpdatedAt = nil, "", now
 	if resolved {
@@ -744,21 +753,65 @@ func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, ope
 	if err != nil {
 		return DocComments{}, err
 	}
-	ms, err := s.repo.ListDocComments(ctx, c.ID, openOnly)
+	if err := s.requireDocRead(ctx, callerID, docID); err != nil {
+		return DocComments{}, err
+	}
+	ms, _, err := s.repo.ListDocComments(ctx, c.ID, openOnly, paging.Window{Limit: maxDocComments})
 	if err != nil {
 		return DocComments{}, err
 	}
 	return DocComments{ConversationID: c.ID, Comments: ms}, nil
 }
 
-// ListDocComments returns the comments and replies in a doc's thread oldest first, only the open ones when openOnly.
-func (s *Service) ListDocComments(ctx context.Context, conversationID, callerID string, openOnly bool) ([]*Message, error) {
-	conversationID = strings.TrimSpace(conversationID)
-	if conversationID == "" {
-		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
+// maxDocComments bounds the web's one read of a doc's comments; a doc with more is a conversation, not a review.
+const maxDocComments = 500
+
+// requireDocRead: a comment's anchor is the doc's own text, so its comments need docs:read beside the thread's docs:thread.
+func (s *Service) requireDocRead(ctx context.Context, userID, docID string) error {
+	if s.docAccess == nil || docID == "" {
+		return fmt.Errorf("%w: docs:read required", apperrs.ErrForbidden)
 	}
-	if err := s.requireConversation(ctx, conversationID, callerID); err != nil {
-		return nil, err
+	ok, err := s.docAccess.Can(ctx, strings.TrimSpace(userID), docID, permissions.DocsRead)
+	if err != nil {
+		return fmt.Errorf("check docs:read on doc %s: %w", docID, err)
 	}
-	return s.repo.ListDocComments(ctx, conversationID, openOnly)
+	if !ok {
+		return fmt.Errorf("%w: docs:read required on doc %s", apperrs.ErrForbidden, docID)
+	}
+	return nil
+}
+
+// requireResolvable: in a folder that requires review, only a person on their own session resolves someone else's
+// comment, so an agent can't hide an objection from whoever accepts its change (ADR 0286).
+func (s *Service) requireResolvable(ctx context.Context, docID string, m *Message, callerID string) error {
+	if s.review == nil || m.AuthorID == callerID {
+		return nil
+	}
+	required, err := s.review.ReviewRequired(ctx, docID)
+	if err != nil {
+		return fmt.Errorf("check review on doc %s: %w", docID, err)
+	}
+	if required {
+		return fmt.Errorf("%w: this doc's folder requires review, so only a person signed in as themselves resolves someone else's comment", apperrs.ErrForbidden)
+	}
+	return nil
+}
+
+// ListDocComments returns one window of the comments and replies in a doc's thread oldest first, only the open ones
+// when openOnly, and how many there are.
+func (s *Service) ListDocComments(ctx context.Context, conversationID, callerID string, openOnly bool, w paging.Window) ([]*Message, int, error) {
+	c, err := s.repo.GetConversation(ctx, strings.TrimSpace(conversationID))
+	if err != nil {
+		return nil, 0, fmt.Errorf("list comments of conversation %s: %w", conversationID, err)
+	}
+	if c.Kind != KindDocThread {
+		return nil, 0, fmt.Errorf("%w: comments belong to a doc's thread", apperrs.ErrInvalid)
+	}
+	if err := s.requireRead(ctx, c, callerID); err != nil {
+		return nil, 0, err
+	}
+	if err := s.requireDocRead(ctx, callerID, c.DocID); err != nil {
+		return nil, 0, err
+	}
+	return s.repo.ListDocComments(ctx, c.ID, openOnly, w.Clamped())
 }
