@@ -238,9 +238,11 @@ type momentPayload struct {
 	FromID   string `json:"from_id"`
 	To       string `json:"to"`
 	Tester   string `json:"tester"`
-	First    bool   `json:"first"`
-	ActorID  string `json:"actor_id"`
-	Actor    struct {
+	// Classification is a ticket.test_failed payload's label; only a product bug sends the ticket back (ADR 0284).
+	Classification string `json:"classification"`
+	First          bool   `json:"first"`
+	ActorID        string `json:"actor_id"`
+	Actor          struct {
 		Kind   string `json:"kind"`
 		UserID string `json:"user_id"`
 	} `json:"actor"`
@@ -335,6 +337,9 @@ func (r *Runner) momentOf(ctx context.Context, topic string, p momentPayload) (m
 	case "ticket.developer_changed", "ticket.tester_changed":
 		return r.personSet(ctx, ticket, topic, p)
 	case "ticket.test_failed":
+		if p.Classification != "" && p.Classification != "product_bug" {
+			return moment{}, false, nil
+		}
 		ticket.name = MomentTicketTestFailed
 		return r.withLogin(ctx, ticket, p.Tester)
 	case "doc.settled":
