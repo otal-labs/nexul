@@ -40,6 +40,18 @@ describe("the episode follower", () => {
     expect(stale(client)).toEqual([true, false, false]);
   });
 
+  it("leaves an open episode alone for a deploy started before it, which its page never lists", async () => {
+    const client = episodes();
+    await followFrame(episodeFollower, "deploy.updated", { id: "d-started-before", status: "running", stack_id: "s-1", created_at: "2026-12-01T09:50:00Z" }, client);
+    expect(stale(client)).toEqual([false, false, false]);
+  });
+
+  it("refetches an open episode for a deploy started during it that it does not list yet", async () => {
+    const client = episodes();
+    await followFrame(episodeFollower, "deploy.updated", { id: "d-new", status: "pending", stack_id: "s-1", created_at: "2026-12-01T10:20:00Z" }, client);
+    expect(stale(client)).toEqual([true, false, false]);
+  });
+
   it("leaves every episode alone for a log batch, which keeps the deploy's status", async () => {
     const client = episodes();
     await followFrame(episodeFollower, "deploy.updated", { id: "d-1", status: "running", stack_id: "s-1" }, client);

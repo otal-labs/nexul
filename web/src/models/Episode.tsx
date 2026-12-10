@@ -1,7 +1,7 @@
 import type { Deploy, ErrorRateEpisode, ServiceOutage } from "@/models/Stack";
 
 // One thing that happened during an episode; id is the record it was read from (internal/deploy/episode.go).
-export type EpisodeLineKind = "opened" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
+export type EpisodeLineKind = "opened" | "acknowledged" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
 
 export interface EpisodeLine {
   at: string;
@@ -14,8 +14,17 @@ export interface EpisodeLine {
 }
 
 // Exactly one of outage and error_rate is set; ended_at is absent while the episode is open.
+// A person on an open episode; live while it still holds the episode's repeat notices back, until `until`.
+export interface Acknowledgement {
+  by: string;
+  at: string;
+  until: string;
+  live: boolean;
+}
+
 export interface Episode {
   kind: "outage" | "error_rate";
+  acknowledged?: Acknowledgement;
   outage?: ServiceOutage & { stack_id: string; ended_at?: string };
   error_rate?: ErrorRateEpisode & { ended_at?: string };
 }
@@ -44,3 +53,5 @@ export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: st
   const record = episode.outage ?? episode.error_rate;
   return { startedAt: record?.started_at ?? "", endedAt: record?.ended_at };
 };
+
+export const episodeId = (episode: Episode): string => episode.outage?.id ?? episode.error_rate?.id ?? "";

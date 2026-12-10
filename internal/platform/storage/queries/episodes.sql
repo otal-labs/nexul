@@ -1,4 +1,4 @@
--- An episode's timeline (ADR 0247) reads each source between the episode's window and a (time, id) cursor, newest
+-- An episode's timeline (ADR 0259) reads each source between the episode's window and a (time, id) cursor, newest
 -- first. Each list is one statement however long the episode ran, bounded by its limit.
 
 -- name: EpisodeGetOutage :one
@@ -9,7 +9,7 @@ SELECT * FROM error_rate_episodes WHERE id = ?;
 
 -- name: EpisodeCrashTicket :one
 -- Done is a done-stage column or a legacy done or closed status, as the crash ticket desk reads it.
-SELECT t.id, t.title, t.number, t.created_at, p.prefix,
+SELECT t.id, t.project_id, t.title, t.number, t.created_at, p.prefix,
     CAST(t.status IN ('done', 'closed') OR COALESCE(s.kind, '') = 'done' AS INTEGER) AS done
 FROM stack_crash_tickets AS c
 JOIN tickets AS t ON t.id = c.ticket_id
@@ -53,4 +53,19 @@ WHERE d.workspace_id = sqlc.arg(workspace_id) AND n.subject_type = 'stack' AND n
 ORDER BY n.created_at DESC, n.id DESC LIMIT sqlc.arg(lim);
 
 -- name: EpisodeLesson :one
-SELECT id, title, state, proposed_at FROM memory_proposals WHERE ticket_id = ?;
+SELECT id, project_id, title, state, proposed_at FROM memory_proposals WHERE ticket_id = ?;
+
+-- name: EpisodeAcknowledgeOutage :execrows
+-- Only an open outage takes one, and a live acknowledgement (at or after live_after) holds, so a second press is a no-op.
+UPDATE service_outages SET acknowledged_by = sqlc.arg(by), acknowledged_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND ended_at IS NULL AND (acknowledged_at = 0 OR acknowledged_at < sqlc.arg(live_after));
+
+-- name: EpisodeAcknowledgeErrorRate :execrows
+UPDATE error_rate_episodes SET acknowledged_by = sqlc.arg(by), acknowledged_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND ended_at IS NULL AND (acknowledged_at = 0 OR acknowledged_at < sqlc.arg(live_after));
+
+-- name: EpisodeUnacknowledgeOutage :execrows
+UPDATE service_outages SET acknowledged_by = '', acknowledged_at = 0 WHERE id = ? AND ended_at IS NULL AND acknowledged_at > 0;
+
+-- name: EpisodeUnacknowledgeErrorRate :execrows
+UPDATE error_rate_episodes SET acknowledged_by = '', acknowledged_at = 0 WHERE id = ? AND ended_at IS NULL AND acknowledged_at > 0;

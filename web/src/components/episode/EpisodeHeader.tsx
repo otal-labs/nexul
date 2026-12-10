@@ -1,20 +1,24 @@
-import { EyeOffIcon } from "lucide-react";
+import { EyeOffIcon, HandIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
 import type { Crumb } from "@/components/PageBreadcrumb";
 import { HeroCell, HeroDetail, HeroLine } from "@/components/stack/StackHeroCells";
+import { useAcknowledgeEpisode } from "@/hooks/EpisodeHooks";
 import { useProjectCrumb, useWorkspaceCrumb } from "@/hooks/useCrumbs";
 import { useNow } from "@/hooks/useNow";
+import { useActorNamer } from "@/hooks/usePersonNamer";
 import { useFetchStack } from "@/hooks/StackHooks";
+import { useStackActions } from "@/hooks/useStackActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
-import { episodeSpan, type Episode, type EpisodeTimeline } from "@/models/Episode";
-import { deployCommit } from "@/models/Stack";
+import { episodeId, episodeSpan, type Episode, type EpisodeTimeline } from "@/models/Episode";
+import { deployCommit, type StackWithBranches } from "@/models/Stack";
 import { elapsedShort } from "@/utils/ImageRefUtility";
 import { outageCause } from "@/utils/OutageUtility";
 import { formatShare } from "@/utils/RequestsUtility";
-import { formatColumnTime } from "@/utils/TimeUtility";
+import { formatClockTime, formatColumnTime } from "@/utils/TimeUtility";
 
 interface EpisodeHeaderProps {
   timeline: EpisodeTimeline;
@@ -38,12 +42,15 @@ const episodeCause = (episode: Episode): string => {
 
 const State = ({ episode }: { episode: Episode }) => {
   const { startedAt, endedAt } = episodeSpan(episode);
+  const name = useActorNamer();
+  const ack = episode.acknowledged?.live ? episode.acknowledged : undefined;
   const now = useNow(!endedAt);
   const lasted = elapsedShort(startedAt, endedAt ? Date.parse(endedAt) : now);
   return (
     <HeroCell label="State">
       <HeroLine dot={endedAt ? "bg-success" : "bg-destructive"}>{endedAt ? `Recovered after ${lasted}` : `Open for ${lasted}`}</HeroLine>
       <HeroDetail indent>{endedAt ? `${formatColumnTime(startedAt)} – ${formatColumnTime(endedAt)}` : `since ${formatColumnTime(startedAt)}`}</HeroDetail>
+      {ack && <HeroDetail indent>{`acknowledged by ${name(ack.by) ?? "someone"}, quiet until ${formatClockTime(ack.until)}`}</HeroDetail>}
     </HeroCell>
   );
 };
@@ -92,6 +99,28 @@ const Suspect = ({ timeline, canOpenStack }: { timeline: EpisodeTimeline; canOpe
   );
 };
 
+// Acknowledging holds the episode's repeat notices back for 30 minutes; while it holds, the button withdraws it.
+const AckButton = ({ timeline, stack }: { timeline: EpisodeTimeline; stack: StackWithBranches }) => {
+  const answer = useStackActions(stack);
+  const ack = useAcknowledgeEpisode(timeline.stack_id, episodeId(timeline.episode));
+  const live = !!timeline.episode.acknowledged?.live;
+  return (
+    <ActionButton
+      permission="stacks:write"
+      projectId={stack.project_id || undefined}
+      answer={answer("stacks:write")}
+      verb="acknowledge this episode"
+      size="sm"
+      variant={live ? "outline" : "default"}
+      icon={HandIcon}
+      disabled={ack.isPending}
+      onClick={() => ack.mutate(!live)}
+    >
+      {live ? "Withdraw acknowledgement" : "Acknowledge"}
+    </ActionButton>
+  );
+};
+
 export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
   const wsPath = useWorkspacePath();
   const { data: stack, isError } = useFetchStack(timeline.stack_id);
@@ -106,6 +135,7 @@ export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
       <PageHeader
         crumbs={crumbs}
         title={episodeTitle(timeline.episode, !endedAt)}
+        actions={stack && !endedAt && <AckButton timeline={timeline} stack={stack} />}
         meta={
           <>
             <span className="font-mono text-xs">{timeline.stack_name}</span>

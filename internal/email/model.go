@@ -186,4 +186,6 @@ type Item struct {
 	CreatedAt     time.Time
 	WorkspaceSlug string
 	WorkspaceName string
+	// HeldUntil is when an acknowledgement of the episode the item announced stops holding it back; zero when none.
+	HeldUntil time.Time
 }

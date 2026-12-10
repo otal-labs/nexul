@@ -207,7 +207,7 @@ func (s *Service) openCrashTicket(ctx context.Context, stackID, subject string) 
 	return id, nil
 }
 
-// episodeLink is an episode's id as a link to its page (ADR 0247), or the bare id when no page address can be made:
+// episodeLink is an episode's id as a link to its page (ADR 0259), or the bare id when no page address can be made:
 // the link is extra to the alert, so it never holds the ticket back.
 func (s *Service) episodeLink(ctx context.Context, stack *Stack, id string) string {
 	if s.notices == nil {

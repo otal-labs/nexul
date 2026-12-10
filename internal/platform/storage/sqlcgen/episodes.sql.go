@@ -10,8 +10,59 @@ import (
 	"database/sql"
 )
 
+const episodeAcknowledgeErrorRate = `-- name: EpisodeAcknowledgeErrorRate :execrows
+UPDATE error_rate_episodes SET acknowledged_by = ?1, acknowledged_at = ?2
+WHERE id = ?3 AND ended_at IS NULL AND (acknowledged_at = 0 OR acknowledged_at < ?4)
+`
+
+type EpisodeAcknowledgeErrorRateParams struct {
+	By        string
+	At        int64
+	ID        string
+	LiveAfter int64
+}
+
+func (q *Queries) EpisodeAcknowledgeErrorRate(ctx context.Context, arg EpisodeAcknowledgeErrorRateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeAcknowledgeErrorRate,
+		arg.By,
+		arg.At,
+		arg.ID,
+		arg.LiveAfter,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const episodeAcknowledgeOutage = `-- name: EpisodeAcknowledgeOutage :execrows
+UPDATE service_outages SET acknowledged_by = ?1, acknowledged_at = ?2
+WHERE id = ?3 AND ended_at IS NULL AND (acknowledged_at = 0 OR acknowledged_at < ?4)
+`
+
+type EpisodeAcknowledgeOutageParams struct {
+	By        string
+	At        int64
+	ID        string
+	LiveAfter int64
+}
+
+// Only an open outage takes one, and a live acknowledgement (at or after live_after) holds, so a second press is a no-op.
+func (q *Queries) EpisodeAcknowledgeOutage(ctx context.Context, arg EpisodeAcknowledgeOutageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeAcknowledgeOutage,
+		arg.By,
+		arg.At,
+		arg.ID,
+		arg.LiveAfter,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const episodeCrashTicket = `-- name: EpisodeCrashTicket :one
-SELECT t.id, t.title, t.number, t.created_at, p.prefix,
+SELECT t.id, t.project_id, t.title, t.number, t.created_at, p.prefix,
     CAST(t.status IN ('done', 'closed') OR COALESCE(s.kind, '') = 'done' AS INTEGER) AS done
 FROM stack_crash_tickets AS c
 JOIN tickets AS t ON t.id = c.ticket_id
@@ -27,6 +78,7 @@ type EpisodeCrashTicketParams struct {
 
 type EpisodeCrashTicketRow struct {
 	ID        string
+	ProjectID sql.NullString
 	Title     string
 	Number    int64
 	CreatedAt int64
@@ -40,6 +92,7 @@ func (q *Queries) EpisodeCrashTicket(ctx context.Context, arg EpisodeCrashTicket
 	var i EpisodeCrashTicketRow
 	err := row.Scan(
 		&i.ID,
+		&i.ProjectID,
 		&i.Title,
 		&i.Number,
 		&i.CreatedAt,
@@ -173,7 +226,7 @@ func (q *Queries) EpisodeErrorGroups(ctx context.Context, arg EpisodeErrorGroups
 }
 
 const episodeGetErrorRate = `-- name: EpisodeGetErrorRate :one
-SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at FROM error_rate_episodes WHERE id = ?
+SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at FROM error_rate_episodes WHERE id = ?
 `
 
 func (q *Queries) EpisodeGetErrorRate(ctx context.Context, id string) (ErrorRateEpisode, error) {
@@ -190,16 +243,18 @@ func (q *Queries) EpisodeGetErrorRate(ctx context.Context, id string) (ErrorRate
 		&i.WindowMinutes,
 		&i.MinRequests,
 		&i.EndedAt,
+		&i.AcknowledgedBy,
+		&i.AcknowledgedAt,
 	)
 	return i, err
 }
 
 const episodeGetOutage = `-- name: EpisodeGetOutage :one
 
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at FROM service_outages WHERE id = ?
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at FROM service_outages WHERE id = ?
 `
 
-// An episode's timeline (ADR 0247) reads each source between the episode's window and a (time, id) cursor, newest
+// An episode's timeline (ADR 0259) reads each source between the episode's window and a (time, id) cursor, newest
 // first. Each list is one statement however long the episode ran, bounded by its limit.
 func (q *Queries) EpisodeGetOutage(ctx context.Context, id string) (ServiceOutage, error) {
 	row := q.db.QueryRowContext(ctx, episodeGetOutage, id)
@@ -214,16 +269,19 @@ func (q *Queries) EpisodeGetOutage(ctx context.Context, id string) (ServiceOutag
 		&i.Oom,
 		&i.RestartCount,
 		&i.EndedAt,
+		&i.AcknowledgedBy,
+		&i.AcknowledgedAt,
 	)
 	return i, err
 }
 
 const episodeLesson = `-- name: EpisodeLesson :one
-SELECT id, title, state, proposed_at FROM memory_proposals WHERE ticket_id = ?
+SELECT id, project_id, title, state, proposed_at FROM memory_proposals WHERE ticket_id = ?
 `
 
 type EpisodeLessonRow struct {
 	ID         string
+	ProjectID  string
 	Title      string
 	State      string
 	ProposedAt int64
@@ -234,6 +292,7 @@ func (q *Queries) EpisodeLesson(ctx context.Context, ticketID string) (EpisodeLe
 	var i EpisodeLessonRow
 	err := row.Scan(
 		&i.ID,
+		&i.ProjectID,
 		&i.Title,
 		&i.State,
 		&i.ProposedAt,
@@ -427,4 +486,28 @@ func (q *Queries) EpisodeTrails(ctx context.Context, arg EpisodeTrailsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const episodeUnacknowledgeErrorRate = `-- name: EpisodeUnacknowledgeErrorRate :execrows
+UPDATE error_rate_episodes SET acknowledged_by = '', acknowledged_at = 0 WHERE id = ? AND ended_at IS NULL AND acknowledged_at > 0
+`
+
+func (q *Queries) EpisodeUnacknowledgeErrorRate(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeUnacknowledgeErrorRate, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const episodeUnacknowledgeOutage = `-- name: EpisodeUnacknowledgeOutage :execrows
+UPDATE service_outages SET acknowledged_by = '', acknowledged_at = 0 WHERE id = ? AND ended_at IS NULL AND acknowledged_at > 0
+`
+
+func (q *Queries) EpisodeUnacknowledgeOutage(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeUnacknowledgeOutage, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -43,6 +43,9 @@ const (
 	TopicChecksChanged = "stack.checks_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
 	TopicRunbooksChanged = "stack.runbooks_changed"
+	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
+	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
+	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
 	// TopicDeployLog is consumed, not published: the runner domain streams output batches on it.
 	TopicDeployLog = "deploy.log"
 )
@@ -63,6 +66,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
+		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
+		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicCheckFailed, Payload: CheckEvent{}},
 		{Name: TopicCheckRecovered, Payload: CheckEvent{}},
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
@@ -77,6 +82,8 @@ type DeployUpdatedEvent struct {
 	ID      string `json:"id"`
 	Status  string `json:"status" enum:"pending,running,healthy,failed"`
 	StackID string `json:"stack_id" jsonschema:"The deploying stack's id."`
+	// CreatedAt lets a page that lists deploys from a moment on tell a deploy it will never show from a new one.
+	CreatedAt time.Time `json:"created_at,omitzero" jsonschema:"When the deploy was asked for."`
 }
 
 // DeployRetriedEvent is the deploy.retried payload: a failed deploy was started again as a new one.
@@ -223,6 +230,14 @@ type SecretsChangedEvent struct {
 type RunbooksChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
 	StackID   string `json:"stack_id" jsonschema:"The stack whose runbooks changed; stack_get lists the ones you can open."`
+}
+
+// EpisodeAckEvent is the stack.episode_acknowledged and stack.episode_unacknowledged payload.
+type EpisodeAckEvent struct {
+	ProjectID string `json:"project_id,omitempty" jsonschema:"The stack's project; empty for an instance stack."`
+	StackID   string `json:"stack_id" jsonschema:"The stack the episode is on."`
+	EpisodeID string `json:"episode_id" jsonschema:"The outage or error-rate episode; stack_get with episode reads it."`
+	ActorID   string `json:"actor_id" jsonschema:"The person who acknowledged it or withdrew the acknowledgement."`
 }
 
 // PushTrigger mirrors gitprovider's PushEvent wire shape so deploy never imports gitprovider (ADR 0017).

@@ -136,7 +136,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Outages:               &OutagesRepo{db: db, w: w, q: q},
 		ErrorRate:             &ErrorRateRepo{db: db, w: w, q: q},
 		StackChecks:           &StackChecksRepo{db: db, w: w, q: q},
-		Episodes:              &EpisodesRepo{q: q},
+		Episodes:              &EpisodesRepo{db: db, w: w, q: q},
 		RequestMinutes:        &RequestMinutesRepo{db: db, w: w, q: q},
 		CrashTickets:          &CrashTicketsRepo{db: db, w: w, q: q},
 		ErrorGroups:           &ErrorGroupsRepo{db: db, w: w, q: q},

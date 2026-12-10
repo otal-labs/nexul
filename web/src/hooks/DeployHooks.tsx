@@ -42,6 +42,7 @@ export interface DeployFrame {
   id: string;
   status: DeployStatus;
   stack_id: string;
+  created_at?: string;
 }
 
 // A log batch leaves the history row as it was, so the stack's history refetches only for a new deploy or a new status.

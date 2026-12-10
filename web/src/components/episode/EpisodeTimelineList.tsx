@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BellIcon, BugIcon, CheckCircle2Icon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, TicketIcon, XCircleIcon } from "lucide-react";
+import { BellIcon, BugIcon, HandIcon, CheckCircle2Icon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, TicketIcon, XCircleIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ const statusTone: Record<string, string> = {
 
 const icons: Record<EpisodeLine["kind"], LucideIcon> = {
   opened: XCircleIcon,
+  acknowledged: HandIcon,
   recovered: CheckCircle2Icon,
   suspect: RocketIcon,
   deploy: RocketIcon,
@@ -65,6 +66,8 @@ const lineText = (line: EpisodeLine, name: (id: string | undefined) => string | 
       return { lead: `Deploy ${line.status ?? ""}`.trim(), body: ref };
     case "ticket":
       return { lead: `Ticket ${line.detail ?? ""} filed`.trim(), body: line.title };
+    case "acknowledged":
+      return { lead: `${name(line.actor_id) ?? "Someone"} acknowledged it` };
     case "comment":
       return { lead: name(line.actor_id) ?? "Comment", body: line.title.replaceAll("`", "") };
     case "run":

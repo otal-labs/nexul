@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -18,7 +19,9 @@ var _ deploy.EpisodeRepo = (*EpisodesRepo)(nil)
 // EpisodesRepo backs deploy.EpisodeRepo: reads over outages, error-rate episodes and the records their timelines
 // gather. It writes nothing.
 type EpisodesRepo struct {
-	q *sqlcgen.Queries
+	db *sql.DB
+	w  *Serializer
+	q  *sqlcgen.Queries
 }
 
 // commentCut bounds a comment's text on a timeline line; the ticket holds the rest.
@@ -27,7 +30,7 @@ const commentCut = 280
 func (r *EpisodesRepo) Get(ctx context.Context, id string) (*deploy.Episode, error) {
 	o, err := r.q.EpisodeGetOutage(ctx, id)
 	if err == nil {
-		return &deploy.Episode{Kind: deploy.EpisodeKindOutage, Outage: toOutage(o)}, nil
+		return &deploy.Episode{Kind: deploy.EpisodeKindOutage, Outage: toOutage(o), Acknowledged: toAck(o.AcknowledgedBy, o.AcknowledgedAt)}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("get outage %s: %w", id, err)
@@ -36,7 +39,46 @@ func (r *EpisodesRepo) Get(ctx context.Context, id string) (*deploy.Episode, err
 	if err != nil {
 		return nil, fmt.Errorf("get episode %s: %w", id, notFoundIfNoRows(err))
 	}
-	return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e)}, nil
+	return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e), Acknowledged: toAck(e.AcknowledgedBy, e.AcknowledgedAt)}, nil
+}
+
+func toAck(by string, at int64) *deploy.Acknowledgement {
+	if at == 0 {
+		return nil
+	}
+	return &deploy.Acknowledgement{By: by, At: time.Unix(at, 0).UTC()}
+}
+
+func (r *EpisodesRepo) Acknowledge(ctx context.Context, ep *deploy.Episode, by string, at, liveAfter time.Time, evt eventbus.OutboxEvent) (bool, error) {
+	return r.change(ctx, evt, func(q *sqlcgen.Queries) (int64, error) {
+		if ep.Outage != nil {
+			return q.EpisodeAcknowledgeOutage(ctx, sqlcgen.EpisodeAcknowledgeOutageParams{By: by, At: at.Unix(), ID: ep.Outage.ID, LiveAfter: liveAfter.Unix()})
+		}
+		return q.EpisodeAcknowledgeErrorRate(ctx, sqlcgen.EpisodeAcknowledgeErrorRateParams{By: by, At: at.Unix(), ID: ep.ErrorRate.ID, LiveAfter: liveAfter.Unix()})
+	})
+}
+
+func (r *EpisodesRepo) Unacknowledge(ctx context.Context, ep *deploy.Episode, evt eventbus.OutboxEvent) (bool, error) {
+	return r.change(ctx, evt, func(q *sqlcgen.Queries) (int64, error) {
+		if ep.Outage != nil {
+			return q.EpisodeUnacknowledgeOutage(ctx, ep.Outage.ID)
+		}
+		return q.EpisodeUnacknowledgeErrorRate(ctx, ep.ErrorRate.ID)
+	})
+}
+
+// change runs one conditional update and writes evt only when it changed a row, so a no-op tells no page.
+func (r *EpisodesRepo) change(ctx context.Context, evt eventbus.OutboxEvent, update func(*sqlcgen.Queries) (int64, error)) (bool, error) {
+	changed := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := update(r.q.WithTx(tx))
+		if err != nil || n == 0 {
+			return err
+		}
+		changed = true
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+	return changed, err
 }
 
 func (r *EpisodesRepo) CrashTicket(ctx context.Context, stackID, subject string) (*deploy.EpisodeTicket, error) {
@@ -45,17 +87,17 @@ func (r *EpisodesRepo) CrashTicket(ctx context.Context, stackID, subject string)
 		return nil, fmt.Errorf("get crash ticket of %s: %w", subject, notFoundIfNoRows(err))
 	}
 	return &deploy.EpisodeTicket{
-		ID: row.ID, Key: fmt.Sprintf("%s-%d", row.Prefix, row.Number), Title: row.Title, Done: row.Done != 0,
+		ID: row.ID, ProjectID: row.ProjectID.String, Key: fmt.Sprintf("%s-%d", row.Prefix, row.Number), Title: row.Title, Done: row.Done != 0,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}, nil
 }
 
-func (r *EpisodesRepo) Lesson(ctx context.Context, ticketID string) (*deploy.EpisodeLine, error) {
+func (r *EpisodesRepo) Lesson(ctx context.Context, ticketID string) (*deploy.EpisodeLine, string, error) {
 	row, err := r.q.EpisodeLesson(ctx, ticketID)
 	if err != nil {
-		return nil, fmt.Errorf("get lesson of ticket %s: %w", ticketID, notFoundIfNoRows(err))
+		return nil, "", fmt.Errorf("get lesson of ticket %s: %w", ticketID, notFoundIfNoRows(err))
 	}
-	return &deploy.EpisodeLine{At: time.Unix(row.ProposedAt, 0).UTC(), Kind: deploy.LineLesson, ID: row.ID, Title: row.Title, Status: row.State}, nil
+	return &deploy.EpisodeLine{At: time.Unix(row.ProposedAt, 0).UTC(), Kind: deploy.LineLesson, ID: row.ID, Title: row.Title, Status: row.State}, row.ProjectID, nil
 }
 
 // Lines runs one statement per source the query names, each cut at its limit.

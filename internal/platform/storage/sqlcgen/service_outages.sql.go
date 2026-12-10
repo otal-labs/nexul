@@ -58,7 +58,7 @@ func (q *Queries) CreateOutage(ctx context.Context, arg CreateOutageParams) erro
 }
 
 const getOpenOutage = `-- name: GetOpenOutage :one
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at FROM service_outages WHERE stack_id = ? AND service = ? AND ended_at IS NULL
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at FROM service_outages WHERE stack_id = ? AND service = ? AND ended_at IS NULL
 `
 
 type GetOpenOutageParams struct {
@@ -79,6 +79,8 @@ func (q *Queries) GetOpenOutage(ctx context.Context, arg GetOpenOutageParams) (S
 		&i.Oom,
 		&i.RestartCount,
 		&i.EndedAt,
+		&i.AcknowledgedBy,
+		&i.AcknowledgedAt,
 	)
 	return i, err
 }
@@ -100,7 +102,7 @@ func (q *Queries) LatestOutageEnd(ctx context.Context, arg LatestOutageEndParams
 }
 
 const listOpenOutagesByStack = `-- name: ListOpenOutagesByStack :many
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at FROM service_outages WHERE stack_id = ? AND ended_at IS NULL ORDER BY started_at, id
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at FROM service_outages WHERE stack_id = ? AND ended_at IS NULL ORDER BY started_at, id
 `
 
 func (q *Queries) ListOpenOutagesByStack(ctx context.Context, stackID string) ([]ServiceOutage, error) {
@@ -122,6 +124,8 @@ func (q *Queries) ListOpenOutagesByStack(ctx context.Context, stackID string) ([
 			&i.Oom,
 			&i.RestartCount,
 			&i.EndedAt,
+			&i.AcknowledgedBy,
+			&i.AcknowledgedAt,
 		); err != nil {
 			return nil, err
 		}

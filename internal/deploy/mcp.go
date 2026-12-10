@@ -140,7 +140,7 @@ type stackGetIn struct {
 
 type episodeIn struct {
 	ID     string `json:"id" jsonschema:"From open_outages, open_error_rate_episode or a crash ticket."`
-	Before string `json:"before,omitempty" jsonschema:"The last page's before."`
+	Before string `json:"before,omitempty" jsonschema:"The last page's before; an empty page can still carry one."`
 }
 
 type stackLogsIn struct {

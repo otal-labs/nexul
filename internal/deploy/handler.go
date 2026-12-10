@@ -43,6 +43,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/requests", h.requests)
 	mux.HandleFunc("GET /api/stacks/{id}/stats", h.stats)
 	mux.HandleFunc("GET /api/stacks/{id}/episodes/{episode_id}", h.episode)
+	mux.HandleFunc("PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement", h.acknowledge)
+	mux.HandleFunc("DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement", h.unacknowledge)
 	mux.HandleFunc("PUT /api/stacks/{id}/watchers/me", h.watch)
 	mux.HandleFunc("DELETE /api/stacks/{id}/watchers/me", h.unwatch)
 	mux.HandleFunc("PUT /api/stacks/{id}/runbooks/{doc_id}", h.addRunbook)
@@ -315,6 +317,24 @@ func (h *Handler) stats(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) episode(w http.ResponseWriter, r *http.Request) {
 	timeline, err := h.svc.EpisodeTimeline(r.Context(), r.PathValue("id"), r.PathValue("episode_id"), r.URL.Query().Get("before"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, timeline)
+}
+
+func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
+	timeline, err := h.svc.AcknowledgeEpisode(r.Context(), r.PathValue("id"), r.PathValue("episode_id"))
+	writeTimeline(w, timeline, err)
+}
+
+func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
+	timeline, err := h.svc.UnacknowledgeEpisode(r.Context(), r.PathValue("id"), r.PathValue("episode_id"))
+	writeTimeline(w, timeline, err)
+}
+
+func writeTimeline(w http.ResponseWriter, timeline *EpisodeTimeline, err error) {
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

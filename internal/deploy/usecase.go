@@ -1109,7 +1109,7 @@ func (s *Service) transition(ctx context.Context, id string, to Status) error {
 
 // updatedEvent is the deploy.updated outbox row a status or log write commits alongside itself.
 func (s *Service) updatedEvent(d *Deploy, status Status) eventbus.OutboxEvent {
-	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeployUpdated, Payload: DeployUpdatedEvent{ID: d.ID, Status: string(status), StackID: d.StackID}}
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeployUpdated, Payload: DeployUpdatedEvent{ID: d.ID, Status: string(status), StackID: d.StackID, CreatedAt: d.CreatedAt}}
 }
 
 // Cancel's terminal state still arrives via status_changed, not from this call.

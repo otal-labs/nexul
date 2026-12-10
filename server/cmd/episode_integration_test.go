@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // episodeCase is an outage of the fixture's stack that ended ten minutes ago, with one record of every source an
@@ -72,7 +73,7 @@ func newEpisodeCase(t *testing.T, f permFixture, db *sql.DB) episodeCase {
 // read is one timeline page as userID, by kind of line.
 func (c episodeCase) read(t *testing.T, userID, before string) (*deploy.EpisodeTimeline, []string, error) {
 	t.Helper()
-	tl, err := c.f.svc.deploySvc.EpisodeTimeline(as(userID), c.f.stack, c.outage, before)
+	tl, err := c.f.svc.deploySvc.EpisodeTimeline(signedIn(userID), c.f.stack, c.outage, before)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -132,6 +133,28 @@ func TestEpisodeTimeline_EachSourceShowsOnlyToWhoeverCanOpenIt(t *testing.T) {
 	assert.Equal(t, []string{deploy.LineComment, deploy.LineOpened, deploy.LineRecovered, deploy.LineTicket}, kinds, "tickets:read alone: the ticket's side of it")
 	assert.Nil(t, tl.Suspect)
 	assert.True(t, tl.Partial)
+
+	agent, err := f.svc.deploySvc.EpisodeTimeline(as(uOwner), f.stack, c.outage, "")
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(agent.Lines, func(l deploy.EpisodeLine) bool { return l.Kind == deploy.LineLesson }),
+		"no agent reads a memory proposal until a person accepts it, so a token's read leaves the lesson out")
+
+	// A crash ticket moved to a project the reader can't open goes with it: neither it nor its thread shows here.
+	now := time.Now()
+	require.NoError(t, f.store.Projects.Create(t.Context(), &workspace.Project{ID: "project-ops", Name: "Ops", Prefix: "OPS", WorkspaceID: wsDefault, CreatedAt: now, UpdatedAt: now}))
+	_, err = db.ExecContext(t.Context(), `UPDATE tickets SET project_id = 'project-ops' WHERE id = ?`, c.ticketID)
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.Get(as(uReader), c.ticketID)
+	require.Equal(t, notFound, outcome(err), "the ticket domain refuses the reader")
+	tl, kinds, err = c.read(t, uReader, "")
+	require.NoError(t, err)
+	assert.Nil(t, tl.Ticket)
+	assert.NotContains(t, kinds, deploy.LineTicket)
+	assert.NotContains(t, kinds, deploy.LineComment)
+	assert.True(t, tl.Partial)
+	tl, _, err = c.read(t, uOwner, "")
+	require.NoError(t, err)
+	assert.NotNil(t, tl.Ticket, "the owner still opens it where it went")
 
 	earlier := c.start.Add(-4 * time.Hour)
 	require.NoError(t, f.store.Outages.Open(t.Context(), &deploy.Outage{ID: "outage-0", StackID: f.stack, Service: "web", Container: "web", StartedAt: earlier, ExitCode: 1}))
@@ -215,4 +238,58 @@ func TestEpisodeTimeline_PagesCostTheSameStatementsAtAnyLengthAndUseTheirIndexes
 		}
 	}
 	assert.Equal(t, len(wants), checked, "each list source ran once and was explained")
+}
+
+// TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack holds acknowledging to a browser session and
+// stacks:write: a token is refused, a second press holds the first, withdrawing is the way back, and an episode that is
+// over takes none.
+func TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	ctx := t.Context()
+	require.NoError(t, f.store.Outages.Open(ctx, &deploy.Outage{ID: "o-open", StackID: f.stack, Service: "web", Container: "web", StartedAt: time.Now().UTC().Add(-time.Minute), ExitCode: 1}))
+	acks := func() int {
+		var n int
+		require.NoError(t, f.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE topic = ?`, deploy.TopicEpisodeAcknowledged).Scan(&n))
+		return n
+	}
+
+	for _, tc := range []struct{ name, want string }{
+		{"a token, even the owner's", forbidden},
+		{"a reader in the web app", forbidden},
+	} {
+		ctx := as(uOwner)
+		if tc.name == "a reader in the web app" {
+			ctx = signedIn(uReader)
+		}
+		_, err := d.AcknowledgeEpisode(ctx, f.stack, "o-open")
+		assert.Equal(t, tc.want, outcome(err), tc.name)
+	}
+
+	tl, err := d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	require.NoError(t, err)
+	first := tl.Episode.Acknowledged
+	require.NotNil(t, first)
+	assert.Equal(t, uOwner, first.By)
+	assert.True(t, first.Live)
+	assert.Equal(t, first.At.Add(deploy.AckSilence), first.Until, "it holds repeats for 30 minutes")
+	assert.True(t, slices.ContainsFunc(tl.Lines, func(l deploy.EpisodeLine) bool { return l.Kind == deploy.LineAck && l.ActorID == uOwner }))
+	read, err := d.EpisodeTimeline(as(uOwner), f.stack, "o-open", "")
+	require.NoError(t, err)
+	require.NotNil(t, read.Episode.Acknowledged, "an agent's stack_get reads who acknowledged it and until when")
+
+	_, err = d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	require.NoError(t, err)
+	assert.Equal(t, 1, acks(), "a second press while one holds changes nothing and tells no page")
+
+	_, err = d.UnacknowledgeEpisode(as(uOwner), f.stack, "o-open")
+	assert.Equal(t, forbidden, outcome(err), "withdrawing takes the same session")
+	tl, err = d.UnacknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	require.NoError(t, err)
+	assert.Nil(t, tl.Episode.Acknowledged)
+
+	require.NoError(t, f.store.Outages.Close(ctx, "o-open", time.Now().UTC()))
+	_, err = d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	assert.Equal(t, conflict, outcome(err), "an acknowledgement ends with its episode")
 }

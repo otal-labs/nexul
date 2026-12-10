@@ -890,6 +890,14 @@ func TestListTrails(t *testing.T) {
 	assert.ErrorContains(t, err, "db down")
 }
 
+// An episode's run lines ask ReadableRuns: the starter reads their own run, a stranger who can't see its play doesn't.
+func TestReadableRuns_AnswerAsTheTargetsTrailListDoes(t *testing.T) {
+	f := newRunnerFixture()
+	runs := map[string]RunOwner{"tr-1": {WorkspaceID: workspaceID, ProjectID: projectID, PlayID: fixPlayID, StarterID: starter}}
+	assert.Equal(t, map[string]bool{"tr-1": true}, f.runner.ReadableRuns(ctxAs(starter), runs))
+	assert.Empty(t, f.runner.ReadableRuns(ctxAs("stranger"), runs))
+}
+
 func TestLatestChoices(t *testing.T) {
 	f := newRunnerFixture()
 	none, err := f.runner.LatestChoices(ctxAs(starter), starter, fixPlayID, projectID)

@@ -430,7 +430,8 @@ should know, it proposes a memory with the log lines quoted beside it, which no
 agent reads until a person accepts it. Each outage and error-rate episode has its own
 page that tells it as one story, read from the records that already hold it:
 the deploy before it, the ticket and its comments, runs, new errors and who was
-told, each line shown only to whoever can open its source. A bug in Nexul itself becomes a diagnosed issue
+told, each line shown only to whoever can open its source. A person acknowledges an episode there, which holds
+its unread notice's mail back for half an hour. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 

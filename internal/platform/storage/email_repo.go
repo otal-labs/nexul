@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -99,10 +100,18 @@ func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, s
 	for _, row := range rows {
 		out = append(out, email.Item{
 			ID: row.ID, Kind: row.Kind, Title: row.SubjectTitle, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
-			WorkspaceSlug: row.WorkspaceSlug, WorkspaceName: row.WorkspaceName,
+			WorkspaceSlug: row.WorkspaceSlug, WorkspaceName: row.WorkspaceName, HeldUntil: heldUntil(row.AcknowledgedAt),
 		})
 	}
 	return out, nil
+}
+
+// heldUntil is when an episode's acknowledgement at ackAt stops holding its notice back, zero for none.
+func heldUntil(ackAt int64) time.Time {
+	if ackAt == 0 {
+		return time.Time{}
+	}
+	return time.Unix(ackAt, 0).UTC().Add(deploy.AckSilence)
 }
 
 func (r *EmailRepo) Unsubscribe(ctx context.Context, p email.StoredPreference, at time.Time) error {
