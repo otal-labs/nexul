@@ -125,7 +125,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 		UpdatedAt:      now,
 	}
 	m.Publish = s.publishes(ctx, projectID, "", via)
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
 		return nil, fmt.Errorf("create memory: %w", err)
 	}
@@ -148,10 +148,20 @@ func (s *Service) Get(ctx context.Context, id string) (*Memory, error) {
 var errDraft = fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
 
 // readsDrafts says the caller reads working copies: a person in their own browser session, or the server itself.
-// A token, an agent's sign-in, an automation and view-as read what was published (ADR 0294).
+// A tool call, a token, an agent's sign-in, an automation and view-as read what was published (ADR 0294).
 func readsDrafts(ctx context.Context) bool {
+	if ctx.Value(toolCallKey{}) != nil {
+		return false
+	}
 	actor, ok := identity.ActorFromCtx(ctx)
 	return !ok || actor.OnOwnDevice()
+}
+
+type toolCallKey struct{}
+
+// asToolCall marks a call as made through a memory tool: whatever signed it in, a tool's caller is an agent.
+func asToolCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, toolCallKey{}, true)
 }
 
 // wrote says the caller saved the text, the one other reader an unpublished draft has.
@@ -177,7 +187,7 @@ func asRead(ctx context.Context, m *Memory) (*Memory, error) {
 
 // versionReadable refuses a version above the published copy to anyone who neither reads drafts nor wrote it.
 func versionReadable(ctx context.Context, m *Memory, v *MemoryVersion) error {
-	if readsDrafts(ctx) || v.Version <= m.PublishedVersion || wrote(ctx, v.AuthorID) {
+	if readsDrafts(ctx) || !m.DraftVersion(v.Version) || wrote(ctx, v.AuthorID) {
 		return nil
 	}
 	return errDraft
@@ -187,7 +197,8 @@ func versionReadable(ctx context.Context, m *Memory, v *MemoryVersion) error {
 // for the author of its newest save, the copy they read for everyone else, so no save carries text its caller never saw.
 func (s *Service) SaveBase(ctx context.Context, id string) (*Memory, error) {
 	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
-	if err != nil || wrote(ctx, m.UpdatedBy) {
+	// With review off the next save publishes the working copy as it stands, as every save did before it existed.
+	if err != nil || wrote(ctx, m.UpdatedBy) || !s.reviewOn(ctx, m.ProjectID) {
 		return m, err
 	}
 	return asRead(ctx, m)
@@ -262,7 +273,8 @@ func (s *Service) PageForProject(ctx context.Context, projectID string, w paging
 	if err != nil {
 		return nil, 0, fmt.Errorf("list memories for project %s: %w", projectID, err)
 	}
-	return ms, total, nil
+	// The page holds published memories only, filtered in SQL so the count agrees; each reads as its published copy.
+	return PublishedOnly(ms), total, nil
 }
 
 // ListMemoryItems returns the project's memories for an agent turn to name, none for a turn with no project
@@ -378,7 +390,8 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.UpdatedAt = s.now().UTC()
 	current.Publish = s.publishes(ctx, current.ProjectID, current.Kind, via)
 	current.PublishIfClean = current.Kind == "" && s.reviewOn(ctx, current.ProjectID)
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: toRef(current), AuthorID: actor.ID, AuthorVia: via}}
+	current.KeepOthersDraft = current.PublishIfClean && !readsDrafts(ctx)
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(current), AuthorID: actor.ID, AuthorVia: via}}
 	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
 	}
@@ -403,7 +416,7 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	}
 	// A draft version's working title is unreviewed text too.
 	vs = slices.DeleteFunc(vs, func(v VersionSummary) bool {
-		return !readsDrafts(ctx) && v.Version > m.PublishedVersion && !slices.ContainsFunc(v.EditorIDs, func(id string) bool { return wrote(ctx, id) })
+		return !readsDrafts(ctx) && m.DraftVersion(v.Version) && !slices.ContainsFunc(v.EditorIDs, func(id string) bool { return wrote(ctx, id) })
 	})
 	return &History{Versions: vs, Changes: []struct{}{}}, nil
 }
@@ -540,7 +553,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		UpdatedAt:      now,
 	}
 	clone.Publish = !carriesDraft && s.publishes(ctx, destinationProjectID, "", "")
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(clone), AuthorID: actor.ID}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(clone), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, clone, "", evt); err != nil {
 		return nil, fmt.Errorf("clone memory %s: %w", id, err)
 	}

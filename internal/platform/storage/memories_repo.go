@@ -61,14 +61,6 @@ func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, a
 // publishOnSave publishes the copy a save just wrote when the use-case asked it to (ADR 0294).
 func publishOnSave(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory) error {
 	if !m.Publish {
-		// A save that leaves the published text as it is, a discard included, keeps the version agents are shown current.
-		n, err := q.FollowPublishedMemory(ctx, m.ID)
-		if err != nil {
-			return fmt.Errorf("follow published memory %s: %w", m.ID, err)
-		}
-		if n > 0 {
-			m.PublishedVersion = m.Version
-		}
 		var at time.Time
 		if m.PublishedAt != nil {
 			at = *m.PublishedAt
@@ -199,8 +191,13 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 				apperrs.ErrConflict, cur.Memory.Version, time.Unix(cur.Memory.UpdatedAt, 0).UTC().Format(time.RFC3339), expectedVersion)
 		}
 		// Read here, in the write: a reviewed save that would carry a pending draft out stays a draft (ADR 0294).
-		if m.PublishIfClean && toMemory(cur.Memory).UnpublishedChanges {
+		pending := toMemory(cur.Memory).UnpublishedChanges
+		if m.PublishIfClean && pending {
 			m.Publish = false
+		}
+		// Read here too: a save by someone never shown another author's waiting draft must not replace it.
+		if m.KeepOthersDraft && pending && cur.Memory.UpdatedBy != m.UpdatedBy {
+			return fmt.Errorf("%w: someone else's unpublished changes are waiting for a person to publish or discard them, and your save would replace text you were not shown", apperrs.ErrConflict)
 		}
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{

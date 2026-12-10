@@ -195,12 +195,13 @@ func memoryListTool(s *Service) mcptool.Tool {
 			"Read them with memory_get.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in memoryListIn) (any, error) {
+			ctx = asToolCall(ctx)
 			ms, total, err := s.PageForProject(ctx, in.ProjectID, in.Window())
 			if err != nil {
 				return nil, err
 			}
 			items := make([]memoryListItem, 0, len(ms))
-			for _, m := range PublishedOnly(ms) {
+			for _, m := range ms {
 				items = append(items, memoryListItem{
 					ID: m.ID, ProjectID: m.ProjectID, Kind: m.Kind, Title: m.Title, WhenToUse: m.WhenToUse, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, LastReadAt: m.LastReadAt,
 				})
@@ -216,6 +217,7 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			"unpublished_changes: agents read an older one.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in memoryGetIn) (any, error) {
+			ctx = asToolCall(ctx)
 			m, err := s.Get(ctx, in.ID)
 			if err != nil {
 				return nil, err
@@ -228,7 +230,7 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			out.Versions = versionInfos(h.Versions)
+			out.Versions = versionInfos(m, h.Versions)
 			if in.Version == 0 {
 				return out, nil
 			}
@@ -237,8 +239,8 @@ func memoryGetTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			out, err = withVersion(out, v)
-			if in.Version > m.PublishedVersion {
-				out.Body = fence.Unreviewed(out.Body)
+			if m.DraftVersion(in.Version) {
+				out = fenced(out)
 			}
 			return out, err
 		})
@@ -252,6 +254,7 @@ func memoryCreateTool(s *Service) mcptool.Tool {
 			"kind interview also returns the Interview template's questions.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in memoryCreateIn) (any, error) {
+			ctx = asToolCall(ctx)
 			if in.FromTicket != "" {
 				return propose(ctx, s, in)
 			}
@@ -306,6 +309,7 @@ func memoryUpdateTool(s *Service) mcptool.Tool {
 			"the sources fields change what it is pointed at, and drafts write or delete draft answers, which never count as answers.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryUpdateIn) (any, error) {
+			ctx = asToolCall(ctx)
 			in, err := overlayEdits(ctx, s, in)
 			if err != nil {
 				return nil, err
@@ -339,6 +343,14 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
 }
 
+// fenced puts text no person published between the markers, title and when-to-use line included: it reaches only
+// its author, and an agent may have written it (ADR 0294).
+func fenced(out memoryResult) memoryResult {
+	out.Body = fence.Unreviewed("Title: " + out.Title + "\nWhen to use: " + out.WhenToUse + "\n\n" + out.Body)
+	out.Title, out.WhenToUse = "Unreviewed draft", ""
+	return out
+}
+
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.
 func overlayEdits(ctx context.Context, s *Service, in memoryUpdateIn) (memoryUpdateIn, error) {
 	if len(in.Edits) == 0 {
@@ -359,6 +371,7 @@ func memoryDeleteTool(s *Service) mcptool.Tool {
 			"Returns the deleted id.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryDeleteIn) (any, error) {
+			ctx = asToolCall(ctx)
 			if err := s.Delete(ctx, in.ID); err != nil {
 				return nil, err
 			}
@@ -436,9 +449,8 @@ func saveAnswers(ctx context.Context, s *Service, m *Memory, answers []answerIn)
 // memoryOut shapes a memory for a tool result, with the questions and stored answers when it is the interview memory.
 func memoryOut(ctx context.Context, s *Service, m *Memory) (memoryResult, error) {
 	out, err := toMemoryResult(m)
-	// Text no person published reaches only its author, and between markers: an agent may have written it (ADR 0294).
 	if m.Unreviewed() {
-		out.Body = fence.Unreviewed(out.Body)
+		out = fenced(out)
 	}
 	if err != nil || m.Kind != KindInterview {
 		return out, err
@@ -520,10 +532,14 @@ func withVersion(out memoryResult, v *MemoryVersion) (memoryResult, error) {
 }
 
 // versionInfos names each kept version, newest first as the history lists them; a version's author is its first editor.
-func versionInfos(vs []VersionSummary) []memoryVersionInfo {
+func versionInfos(m *Memory, vs []VersionSummary) []memoryVersionInfo {
 	out := make([]memoryVersionInfo, 0, len(vs))
 	for _, v := range vs {
 		info := memoryVersionInfo{Version: v.Version, Title: v.Title, AuthorVia: v.Via, CreatedAt: v.CreatedAt}
+		// A draft version's title is read inside the markers, with memory_get on that version.
+		if m.DraftVersion(v.Version) {
+			info.Title = "Unreviewed draft"
+		}
 		if len(v.EditorIDs) > 0 {
 			info.AuthorID = v.EditorIDs[0]
 		}
