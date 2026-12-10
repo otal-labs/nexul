@@ -14,6 +14,7 @@ export const guideGroups = [
 			guide('docs-tickets-and-board'),
 			guide('chat-and-voice'),
 			guide('bots'),
+			guide('notifications'),
 			guide('calendar'),
 			guide('email'),
 			guide('automations'),

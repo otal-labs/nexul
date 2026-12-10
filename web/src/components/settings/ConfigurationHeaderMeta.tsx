@@ -3,6 +3,7 @@ import type { SettingsSection } from "@/components/settings/SettingsNav";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchInterviewTemplate } from "@/hooks/MemoryHooks";
+import { useFetchDestinations } from "@/hooks/NotificationDestinationHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -28,6 +29,11 @@ const MentionsMeta = () => {
   return <span className="tabular-nums">{workspace && count(fields, "field")}</span>;
 };
 
+const NotificationsMeta = () => {
+  const { data: destinations } = useFetchDestinations();
+  return <span className="tabular-nums">{destinations && count(destinations.length, "destination")}</span>;
+};
+
 const ImportMeta = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: imports } = useFetchImports(workspaceId);
@@ -45,5 +51,6 @@ export const ConfigurationHeaderMeta = ({ section }: ConfigurationHeaderMetaProp
     {section === "interview" && <InterviewMeta />}
     {section === "mentions" && <MentionsMeta />}
     {section === "import" && <ImportMeta />}
+    {section === "notifications" && <NotificationsMeta />}
   </span>
 );

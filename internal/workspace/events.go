@@ -19,6 +19,10 @@ const TopicNotificationCreated = "notification.created"
 // TopicNotificationPushRequested names the new rows and their recipients for the push sender; never bridged to the browser.
 const TopicNotificationPushRequested = "notification.push_requested"
 
+// TopicDestinationChanged names a notification destination added, changed, removed or sent to, so its settings page
+// refetches (ADR 0227).
+const TopicDestinationChanged = "notification.destination_changed"
+
 // Category topics (ws-15); web refetches the board's swimlanes and filter bar via WS push when categories change.
 const (
 	TopicCategoryCreated = "category.created"
@@ -54,6 +58,7 @@ func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
 		{Name: TopicNotificationCreated, Payload: NotificationCreatedEvent{}},
 		{Name: TopicNotificationPushRequested, Payload: NotificationPushRequestedEvent{}},
+		{Name: TopicDestinationChanged, Payload: DestinationChangedEvent{}},
 		{Name: TopicCategoryCreated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryUpdated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryDeleted, Payload: CategoryEvent{}},
@@ -114,6 +119,13 @@ type NotificationCreatedEvent struct {
 	UserIDs     []string `json:"user_ids" jsonschema:"The people whose inbox gained or lifted a notice."`
 	WorkspaceID string   `json:"workspace_id" jsonschema:"The workspace whose inbox holds the notices; empty for a subject that belongs to no workspace."`
 	ProjectID   string   `json:"project_id,omitempty" jsonschema:"The subject's project, when it has one."`
+}
+
+// DestinationChangedEvent is the payload for notification.destination_changed; it names the destination, never its URL.
+type DestinationChangedEvent struct {
+	ID          string `json:"id" jsonschema:"The destination that changed."`
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace it belongs to."`
+	Removed     bool   `json:"removed,omitempty" jsonschema:"True when it was deleted."`
 }
 
 // NotificationPushRequestedEvent is the payload for notification.push_requested: ids only, the phone fetches the content.
@@ -634,4 +646,44 @@ func HandleSweepFinished(ctx context.Context, svc *NotificationService, ev event
 		return apperrs.Fatal(fmt.Errorf("auto_play.sweep_finished missing the sweep id"))
 	}
 	return svc.onSweepFinished(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// deployUpdatedEvent mirrors deploy.updated independently (ADR 0017).
+type deployUpdatedEvent struct {
+	ID      string `json:"id"`
+	Status  string `json:"status"`
+	StackID string `json:"stack_id"`
+}
+
+// HandleDestinationAlert queues a failed deploy, a service down, an error-rate trip or a play waiting on an answer for
+// the destinations subscribed to it and returns (ADR 0227); their own relay sends, so no send runs on the bus.
+func HandleDestinationAlert(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	ctx = CtxWithEventKey(ctx, ev.ID)
+	switch ev.Topic {
+	case "deploy.updated":
+		var e deployUpdatedEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil || e.ID == "" || e.StackID == "" {
+			return apperrs.Fatal(fmt.Errorf("parse deploy.updated: %v", err))
+		}
+		return svc.onDeployUpdated(ctx, e)
+	case "service.container_stopped":
+		var e serviceOutageEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil || e.StackID == "" {
+			return apperrs.Fatal(fmt.Errorf("parse service.container_stopped: %v", err))
+		}
+		return svc.alertServiceDown(ctx, e)
+	case "stack.error_rate_crossed":
+		e, err := parseErrorRate(ev)
+		if err != nil {
+			return err
+		}
+		return svc.alertErrorRate(ctx, e)
+	case "play.run_waiting":
+		var e playRunFinishedEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil || e.TrailID == "" {
+			return apperrs.Fatal(fmt.Errorf("parse play.run_waiting: %v", err))
+		}
+		return svc.alertPlayWaiting(ctx, e)
+	}
+	return nil
 }

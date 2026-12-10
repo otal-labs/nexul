@@ -500,6 +500,16 @@ shows a shield when all three are green on the current commit. Agents read the
 same on `ticket_get`. ADR 0225.
 
 ---
+### Notifications that leave Nexul
+
+A workspace adds notification destinations under Configuration: a Slack or
+Discord incoming webhook, or a signed webhook of its own. Each gets the events
+it names (a deploy failed, a service went down, the error rate tripped, a play
+waits on an answer), optionally for one project, as a short line and a link
+back, from a queue of its own that never holds up the rest of Nexul. A
+destination reaches public addresses only, sends only what its owner can read,
+tries each send five times and switches itself off after three sends fail in a
+row. Email can join later as one more kind on the same queue. ADR 0227.
 
 ## Now — improving what's built
 

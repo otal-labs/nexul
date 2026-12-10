@@ -35,6 +35,8 @@ var notCredentials = map[string]string{
 	"server_url":               "a computer's harness address, which takes a token of its own",
 	"secrets_changed":          "the names of variables whose secret changed, never a value",
 	"stream_url":               "where the audit stream posts, refused with a user or password in it; its signing secret is never returned",
+	"url_host":                 "a notification destination's host alone; its URL and secret are never returned",
+	"new_secret":               "a notification destination's signing secret: it signs messages to an outside receiver and opens nothing in Nexul",
 
 	"attachment_create url":                "the attachment's path, which needs the reader's own sign-in",
 	"ticket_get test_target.url":           "a preview or test environment's address",

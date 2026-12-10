@@ -4,6 +4,7 @@ import type { InstanceSection } from "@/models/Access";
 
 const SETTINGS_SECTIONS = [
   "general",
+  "notifications",
   "import",
   "interview",
   "mentions",
@@ -27,6 +28,7 @@ const INSTANCE_SECTIONS: readonly SettingsSection[] = ["instance", "team", "sign
 
 export const sectionLabels: Record<SettingsSection, string> = {
   general: "General",
+  notifications: "Notifications",
   interview: "Interview template",
   mentions: "Mention chips",
   import: "Import",
@@ -48,6 +50,8 @@ export interface SettingsVisibility {
   showGeneral: boolean;
   showInterviewTemplate: boolean;
   showMentionLayout: boolean;
+  // Notifications opens to a destinations:read holder.
+  showNotifications: boolean;
   // Import runs for the workspace's Owner alone, which no permission names.
   showImport: boolean;
 }
@@ -60,6 +64,7 @@ export const visibleSettingsSections = (visibility: SettingsVisibility): Setting
     if (section === "general") return visibility.showGeneral;
     if (section === "interview") return visibility.showInterviewTemplate;
     if (section === "mentions") return visibility.showMentionLayout;
+    if (section === "notifications") return visibility.showNotifications;
     if (section === "import") return visibility.showImport;
     return true;
   });
@@ -75,6 +80,7 @@ interface SettingsNavProps {
 // The workspace's own settings, then the templates it hands new projects and chat: grouped like Your settings and Project settings.
 const configurationGroups: Partial<Record<SettingsSection, string>> = {
   general: "Workspace",
+  notifications: "Workspace",
   import: "Workspace",
   interview: "Templates",
   mentions: "Templates",

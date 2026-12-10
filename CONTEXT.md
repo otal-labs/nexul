@@ -1048,6 +1048,14 @@ A message written in another tool and copied into a thread by an import, shown u
 tool it came from. It is nobody's to edit and mentions nobody.
 _Avoid_: Bot message (a bot posts live through its URL)
 
+**Notification destination**:
+A place outside Nexul a workspace's chosen events post to: a Slack or Discord incoming webhook URL, or a signed
+webhook, at a public address only. It names the events it gets (deploy failed, service down, error-rate trip, play
+waiting on an answer) and at most one project, and posts a short line and a link back, never logs, ticket titles or
+secrets. It sends only what its owner, whoever last set its URL, events or project, can read. Its own queue sends in
+order and tries each send five times; three sends given up in a row switch it off and tell its owner (ADR 0227).
+_Avoid_: Notification channel (a Channel is a conversation), alert, integration
+
 **Watching a stack**:
 Getting a notification when one of its services goes down and another when it
 is back. Everyone who can read a stack in a project watches it by default; the

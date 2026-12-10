@@ -89,6 +89,7 @@ const settingsSectionsFor = (anywhere: string[] | undefined, permissions: string
     showGeneral: hasPermission(permissions, "workspaces:write"),
     showInterviewTemplate: hasPermission(permissions, "memories:read") || hasPermission(permissions, "memories:template"),
     showMentionLayout: hasPermission(permissions, "workspaces:write"),
+    showNotifications: hasPermission(permissions, "destinations:read"),
     showImport: owner,
   });
 };

@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
@@ -25,7 +26,7 @@ type Handler struct {
 
 // NewHandler wires the bot management gateway over the given service; its media proxy dials public addresses only.
 func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc, mediaClient: newMediaClient(guardedDialer(publicAddr).DialContext)}
+	return &Handler{svc: svc, mediaClient: newMediaClient(netguard.Dialer(mediaTimeout, netguard.PublicAddr).DialContext)}
 }
 
 type createRequest struct {

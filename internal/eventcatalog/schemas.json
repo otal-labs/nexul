@@ -6938,6 +6938,28 @@
       "workspace_id"
     ]
   },
+  "notification.destination_changed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The destination that changed."
+      },
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace it belongs to."
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when it was deleted."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "workspace_id"
+    ]
+  },
   "notification.push_requested": {
     "type": "object",
     "properties": {

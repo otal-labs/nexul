@@ -99,3 +99,42 @@ func (d crashNoticeDesk) TicketURL(ctx context.Context, ticketID string) (string
 	}
 	return strings.TrimRight(base, "/") + "/" + ws.Slug + "/tickets/" + t.ID, nil
 }
+
+// destinationPlaces adapts stacks and projects to workspace's StackPlaces seam (ADR 0017), for a failed deploy's message.
+type destinationPlaces struct {
+	stacks   *storage.StacksRepo
+	projects *storage.ProjectsRepo
+}
+
+func (p destinationPlaces) StackPlace(ctx context.Context, stackID string) (name, projectID, workspaceID string, err error) {
+	st, err := p.stacks.GetByID(ctx, stackID)
+	if err != nil {
+		return "", "", "", err
+	}
+	if st.ProjectID == "" {
+		return st.Name, "", "", nil
+	}
+	project, err := p.projects.Get(ctx, st.ProjectID)
+	if err != nil {
+		return "", "", "", err
+	}
+	return st.Name, st.ProjectID, project.WorkspaceID, nil
+}
+
+// workspaceLinks is a workspace's address under the instance's, which a destination's message links into.
+type workspaceLinks struct {
+	workspaces *storage.WorkspacesRepo
+	instance   dnsSettingsAdapter
+}
+
+func (l workspaceLinks) WorkspaceURL(ctx context.Context, workspaceID string) (string, error) {
+	base, err := l.instance.GetInstanceURL(ctx)
+	if err != nil || base == "" {
+		return "", err
+	}
+	ws, err := l.workspaces.Get(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(base, "/") + "/" + ws.Slug, nil
+}

@@ -1035,6 +1035,40 @@ type Notification struct {
 	ReadAt       sql.NullInt64
 }
 
+type NotificationDelivery struct {
+	ID            string
+	DestinationID string
+	EventKey      string
+	Event         string
+	Title         string
+	Link          string
+	SubjectType   string
+	SubjectID     string
+	ProjectID     string
+	Status        string
+	Attempts      int64
+	NextAttemptAt int64
+	HttpStatus    int64
+	Error         string
+	CreatedAt     int64
+}
+
+type NotificationDestination struct {
+	ID          string
+	WorkspaceID string
+	Name        string
+	Kind        string
+	Url         string
+	Secret      string
+	Events      string
+	ProjectID   string
+	Enabled     int64
+	OwnerID     string
+	Failures    int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
 type OauthClient struct {
 	ID           string
 	Name         string

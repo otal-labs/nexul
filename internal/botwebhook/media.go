@@ -8,12 +8,10 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -90,47 +88,6 @@ const (
 )
 
 var errMediaRefused = errors.New("media refused")
-
-// nonPublic are the ranges netip's own checks leave open: CGNAT, the documentation and benchmark nets, reserved
-// space, and IPv6 prefixes that embed an IPv4 address (NAT64, Teredo, 6to4).
-var nonPublic = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("64:ff9b:1::/48"),
-	netip.MustParsePrefix("100::/64"),
-	netip.MustParsePrefix("2001::/23"),
-	netip.MustParsePrefix("2001:db8::/32"),
-	netip.MustParsePrefix("2002::/16"),
-	netip.MustParsePrefix("fec0::/10"),
-}
-
-// publicAddr is false for loopback, private (RFC 1918, ULA), link-local (cloud metadata), multicast, and nonPublic.
-func publicAddr(ap netip.AddrPort) bool {
-	ip := ap.Addr().Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
-		return false
-	}
-	return !slices.ContainsFunc(nonPublic, func(p netip.Prefix) bool { return p.Contains(ip) })
-}
-
-// guardedDialer checks the address it is about to connect to, after DNS, so neither a redirect nor a rebinding
-// answer reaches a host allow refuses.
-func guardedDialer(allow func(netip.AddrPort) bool) *net.Dialer {
-	return &net.Dialer{Timeout: mediaTimeout, Control: func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !allow(ap) {
-			return fmt.Errorf("%w: %s is not a public address", errMediaRefused, address)
-		}
-		return nil
-	}}
-}
 
 // newMediaClient sends no cookies, no Referer, and no proxy hop, which would put the proxy's address past the guard.
 func newMediaClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {

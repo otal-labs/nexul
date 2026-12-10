@@ -11,8 +11,10 @@ import (
 )
 
 type notificationListIn struct {
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"Only notifications in this workspace, from workspace_list."`
-	UnreadOnly  bool   `json:"unread_only,omitzero" jsonschema:"Only notifications you have not read yet."`
+	WorkspaceID   string `json:"workspace_id,omitempty" jsonschema:"Only notifications in this workspace, from workspace_list."`
+	UnreadOnly    bool   `json:"unread_only,omitzero" jsonschema:"Only notifications you have not read yet."`
+	Destinations  bool   `json:"destinations,omitzero" jsonschema:"true with workspace_id lists its notification destinations instead."`
+	DestinationID string `json:"destination_id,omitempty" jsonschema:"Lists this destination's last 50 sends instead."`
 	mcptool.PageArgs
 }
 
@@ -63,6 +65,9 @@ func NotificationMCPTools(s *NotificationService) []mcptool.Tool {
 				userID, err := notificationCaller(ctx)
 				if err != nil {
 					return nil, err
+				}
+				if in.DestinationID != "" || in.Destinations {
+					return destinationList(ctx, s, in)
 				}
 				ns, total, err := s.Page(ctx, userID, InboxFilter{WorkspaceID: in.WorkspaceID, UnreadOnly: in.UnreadOnly}, in.Window())
 				if err != nil {
@@ -122,6 +127,22 @@ func markNotifications(ctx context.Context, s *NotificationService, userID strin
 		return notificationUpdated{All: true, Read: true}, s.MarkAllRead(ctx, userID, in.WorkspaceID)
 	}
 	return notificationUpdated{ID: in.ID, Read: true}, s.MarkRead(ctx, userID, in.ID)
+}
+
+// destinationList is a destination's last sends with destination_id, else the workspace's destinations.
+func destinationList(ctx context.Context, s *NotificationService, in notificationListIn) (any, error) {
+	if in.DestinationID != "" {
+		ds, err := s.DestinationDeliveries(ctx, in.DestinationID)
+		if err != nil {
+			return nil, err
+		}
+		return mcptool.Paginate(ds, in.PageArgs), nil
+	}
+	ds, err := s.ListDestinations(ctx, in.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return mcptool.Paginate(ds, in.PageArgs), nil
 }
 
 // notificationCaller is the authenticated user; an argument never names whose inbox a tool touches.
