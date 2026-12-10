@@ -325,7 +325,7 @@ func (t *turn) start(ctx context.Context, title string, prompts harness.TurnProm
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
 	}
-	if t.projectChanged(fresh, prompts) {
+	if t.projectChanged(fresh, prompts) || t.instanceChanged(fresh, prompts) {
 		src.Close()
 		t.target.SessionID = ""
 		return t.start(ctx, title, prompts)
@@ -354,6 +354,15 @@ func (t *turn) start(ctx context.Context, title string, prompts harness.TurnProm
 // projectChanged is a reused thread in another T3 project than the turn's; an answer belongs to the thread that asked it, wherever.
 func (t *turn) projectChanged(fresh bool, prompts harness.TurnPrompts) bool {
 	return prompts.Answer == nil && !fresh && !t.target.KeepSession && t.target.ProjectID != "" && t.snapshot.Thread.ProjectID != t.target.ProjectID
+}
+
+// instanceChanged is a turn on an instance of its own reusing a thread whose session lives on another instance that is
+// still there: Claude Code resumed under the new instance comes up without Nexul's tools, so the turn starts a thread
+// of its own. A thread left by an earlier run's own instance, gone since, is one T3 hands off from by itself.
+func (t *turn) instanceChanged(fresh bool, prompts harness.TurnPrompts) bool {
+	on := t.snapshot.Thread.ModelSelection.InstanceID
+	return prompts.Answer == nil && !fresh && !t.target.KeepSession && strings.HasPrefix(t.target.Provider, guestInstancePrefix) &&
+		on != "" && on != t.target.Provider && !strings.HasPrefix(on, guestInstancePrefix)
 }
 
 // create makes the turn's thread on the target's model and options, launching it with the prompt for a worktree.

@@ -452,6 +452,47 @@ func TestStartTurn_GoneThread_IsRecreatedOnceWithTheFullPrompt(t *testing.T) {
 	}
 }
 
+// A run on a provider instance of its own (a narrowed play, or a run on someone else's computer) must not resume a
+// thread another live instance's session sits on: Claude Code resumed there under the new instance comes up with none
+// of Nexul's tools, so on a real computer a narrowed play after a full one on the same ticket did nothing at all.
+func TestStartTurn_OwnInstanceOnAnotherInstancesThread_StartsAFreshThread(t *testing.T) {
+	t.Parallel()
+	guest := guestInstancePrefix + "01a2"
+	tests := []struct {
+		name      string
+		threadOn  string
+		wantFresh bool
+	}{
+		{"the thread's session is the computer's own instance", "claudeAgent", true},
+		{"the thread's session was an earlier run's own instance, gone since, which T3 hands off from", guestInstancePrefix + "0000", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, h := newFake(t, 2)
+			done := beginAs(t, h, harness.Target{Session: laptop(f), ProjectID: "pr-1", Provider: guest, Model: "claude-fable-5-1", SessionID: "th-1"}, testPrompts)
+			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribe to the stored thread")
+			f.Write(t3rpctest.Chunk(subID, snapshotWith(t, threadOn(tt.threadOn, "claude-fable-5-1"))))
+			want := "th-1"
+			if tt.wantFresh {
+				create := t3rpctest.WaitFor(t, f.Dispatched, "thread.create")
+				require.Equal(t, "thread.create", create["type"])
+				want, _ = create["threadId"].(string)
+				assert.NotEqual(t, "th-1", want)
+				assert.Equal(t, guest, create["modelSelection"].(map[string]any)["instanceId"])
+				f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribe to the new thread"), recorded(t, "thread-create"+nightly)[0]))
+			}
+			dispatch := t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")
+			require.Equal(t, "message.dispatch", dispatch["type"])
+			assert.Equal(t, want, dispatch["threadId"])
+			assert.Equal(t, "full prompt", dispatch["text"])
+			s := <-done
+			require.NoError(t, s.err)
+			assert.Equal(t, want, s.result.SessionID)
+		})
+	}
+}
+
 func TestStartTurn_RecreatedThreadGoneToo_FailsWithoutAThirdThread(t *testing.T) {
 	t.Parallel()
 	f, h := newFake(t, 2)
