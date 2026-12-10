@@ -35,8 +35,8 @@ func (e encodeCounted) MarshalJSON() ([]byte, error) {
 // liveFrameCost sends a ticket frame and a conversation frame to n readers, the way the hub does: each frame prepared
 // once, then checked for every reader. The first round fills the audience's memo with each reader's access, so the
 // second costs only what the audience reads for the frame itself; that is what it returns, with how often the typed
-// payload was encoded.
-func liveFrameCost(t *testing.T, n int) (statements, encodes int64) {
+// payload was encoded. between runs after the first round, as the write that causes the next frame does.
+func liveFrameCost(t *testing.T, n int, between ...func(permFixture)) (statements, encodes int64) {
 	t.Helper()
 	f, st, _ := newCountedFixtureDB(t)
 	ctx := context.Background()
@@ -62,10 +62,26 @@ func liveFrameCost(t *testing.T, n int) (statements, encodes int64) {
 		}
 	}
 	round()
+	for _, write := range between {
+		write(f)
+	}
 	st.Reset()
 	encoded.Store(0)
 	round()
 	return st.Count(), encoded.Load()
+}
+
+// TestStatements_LiveFrameAfterAWriteCostsTheSameAtAnyAudienceSize: every frame follows the commit that caused it, so
+// a ticket edited between two frames must not make the second read each connected person's roles and rules again.
+func TestStatements_LiveFrameAfterAWriteCostsTheSameAtAnyAudienceSize(t *testing.T) {
+	t.Parallel()
+	edit := func(f permFixture) {
+		_, err := f.svc.ticketsSvc.UpdateTicket(as(uOwner), f.ticket.ID, "Retitled between two frames", f.ticket.Body)
+		require.NoError(t, err)
+	}
+	one, _ := liveFrameCost(t, 1, edit)
+	many, _ := liveFrameCost(t, 20, edit)
+	assert.Equal(t, one, many, "twenty readers")
 }
 
 // TestStatements_LiveFrameCostsTheSameAtAnyAudienceSize: a frame naming a ticket and one naming a conversation load

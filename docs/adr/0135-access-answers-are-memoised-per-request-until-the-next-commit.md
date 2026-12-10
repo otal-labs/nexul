@@ -39,3 +39,6 @@ lists are no longer checked row by row. Decided 2026-10-09.
 
 Amended by ADR 0140: lists that page reach `ProjectsWith` through `CallerProjects`, `ProjectsAnywhere` and
 `DocsWith`, and filter by access in SQL rather than by a memoised check per row.
+
+Amended by ADR 0304: what a person holds is dropped only by a commit that writes memberships, roles or rules;
+where things live is still dropped at the next commit anywhere.

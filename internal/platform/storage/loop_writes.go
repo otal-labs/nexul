@@ -47,7 +47,12 @@ var (
 	// ClaimExpiryWrites wakes the claim expiry loop for a claim taken, renewed or released; the next lapse wakes it by
 	// timer.
 	ClaimExpiryWrites = []TableWrite{Writes("tickets")}
-	ReminderWrites    = []TableWrite{
+	// AccessPeopleWrites is every table the access memo reads what a person holds from: their memberships, their roles
+	// and those roles' permissions, the rules naming them or a role, and whether the workspace is archived.
+	AccessPeopleWrites = []TableWrite{
+		Writes("workspace_members"), Writes("member_roles"), Writes("roles"), Writes("permission_overwrites"), Writes("workspaces"),
+	}
+	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),
 	}

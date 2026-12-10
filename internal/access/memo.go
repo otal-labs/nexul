@@ -13,11 +13,18 @@ import (
 )
 
 // Memo holds the access reads one request has already made: memberships, overwrites, and where projects and docs
-// live, keyed by who and what they are about. Every answer is dropped at the next commit anywhere, so a memo never
-// answers past a write (ADR 0135).
+// live, keyed by who and what they are about. Where things live is dropped at the next commit anywhere, and what a
+// person holds at the next commit that writes a membership, a role or a rule, so a memo never answers past a write
+// that could change it (ADR 0135).
 type Memo struct {
+	mu     sync.Mutex
+	places memoReads
+	people memoReads
+}
+
+// memoReads is the answers that one kind of commit drops, valid until fence closes.
+type memoReads struct {
 	commits *wake.Broadcast
-	mu      sync.Mutex
 	fence   <-chan struct{}
 	reads   map[any]memoRead
 }
@@ -29,18 +36,27 @@ type memoRead struct {
 
 type memoKey struct{}
 
-// SetCommits wires the storage commit broadcast that clears every memo; unset, a memo lasts as long as its context.
-func (s *Service) SetCommits(commits *wake.Broadcast) {
-	s.commits = commits
+// SetCommits wires the storage commit broadcasts that clear every memo: every for where things live, and people for
+// what a person holds, which only a commit writing storage.AccessPeopleWrites can change. Unset, a memo lasts as long
+// as its context; with people nil, every clears both.
+func (s *Service) SetCommits(every, people *wake.Broadcast) {
+	if people == nil {
+		people = every
+	}
+	s.commits, s.peopleCommits = every, people
 }
 
 // NewMemo starts an empty memo; install it with WithMemo where a request attaches its actor.
 func (s *Service) NewMemo() *Memo {
-	m := &Memo{commits: s.commits, reads: map[any]memoRead{}}
-	if m.commits != nil {
-		m.fence = m.commits.Next()
+	return &Memo{places: newMemoReads(s.commits), people: newMemoReads(s.peopleCommits)}
+}
+
+func newMemoReads(commits *wake.Broadcast) memoReads {
+	r := memoReads{commits: commits, reads: map[any]memoRead{}}
+	if commits != nil {
+		r.fence = commits.Next()
 	}
-	return m
+	return r
 }
 
 // WithMemo carries m on ctx, so every access check made with ctx reads each layer at most once.
@@ -56,18 +72,28 @@ func (s *Service) memoized(ctx context.Context) context.Context {
 	return WithMemo(ctx, s.NewMemo())
 }
 
-// get returns key's answer and the fence it is valid under, first dropping everything if a commit has landed.
+// readsOf is the answers key lives among: a person's roles and rules, or where something lives.
+func (m *Memo) readsOf(key any) *memoReads {
+	switch key.(type) {
+	case memberKey, layersKey, overwriteKey, roleRulesKey, rulesKey, typeRulesKey, membershipKey:
+		return &m.people
+	}
+	return &m.places
+}
+
+// get returns key's answer and the fence it is valid under, first dropping its kind if a commit that changes it landed.
 func (m *Memo) get(key any) (<-chan struct{}, memoRead, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	rs := m.readsOf(key)
 	select {
-	case <-m.fence:
-		m.fence = m.commits.Next()
-		clear(m.reads)
+	case <-rs.fence:
+		rs.fence = rs.commits.Next()
+		clear(rs.reads)
 	default:
 	}
-	r, ok := m.reads[key]
-	return m.fence, r, ok
+	r, ok := rs.reads[key]
+	return rs.fence, r, ok
 }
 
 // put keeps an answer read under fence; one read before a commit the memo has since seen is thrown away.
@@ -77,8 +103,8 @@ func (m *Memo) put(fence <-chan struct{}, key any, r memoRead) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if fence == m.fence {
-		m.reads[key] = r
+	if rs := m.readsOf(key); fence == rs.fence {
+		rs.reads[key] = r
 	}
 }
 

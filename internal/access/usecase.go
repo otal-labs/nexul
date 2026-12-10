@@ -57,6 +57,7 @@ type Service struct {
 	computers      Computers
 	machines       MachineScopes
 	commits        *wake.Broadcast
+	peopleCommits  *wake.Broadcast
 	now            func() time.Time
 }
 
