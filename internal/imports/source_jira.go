@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,6 +28,8 @@ const (
 	jiraEvery = 100 * time.Millisecond
 	// jiraFields are the issue fields an import reads; custom fields stay in Jira.
 	jiraFields = "summary,description,status,issuetype,priority,labels,assignee,reporter,parent,comment,attachment,duedate"
+	// jiraScanFields are only what a scan counts, so it never downloads descriptions.
+	jiraScanFields = "status,assignee,comment"
 )
 
 // JiraSource is the Jira Cloud source: a project's issues with their comments, labels, type, priority and parent.
@@ -148,9 +151,13 @@ func (s *JiraSource) Scan(ctx context.Context, job Job) (Scan, error) {
 	found := job.Scanned
 	found.From, found.Cursor = t.site+"/browse/"+t.key, ""
 	at := job.Cursor
-	err = s.pages(ctx, c, t.key, job.Cursor, func(issues []jiraIssue, last string) error {
+	err = s.pages(ctx, c, t.key, job.Cursor, jiraScanFields, func(issues []jiraIssue, last string) error {
 		for _, i := range issues {
 			found.Tickets++
+			// Stop at the cap rather than read a project too large to import, or a site that never ends.
+			if found.Tickets > MaxTickets {
+				return fmt.Errorf("%w: it holds more than the %d tickets one import takes", apperrs.ErrInvalid, MaxTickets)
+			}
 			found.Comments += max(i.Fields.Comment.Total, len(i.Fields.Comment.Comments))
 			if p := jiraPerson(i.Fields.Assignee); !p.Zero() {
 				found.People = append(found.People, p)
@@ -175,7 +182,7 @@ func (s *JiraSource) Import(ctx context.Context, job Job, sink Sink) error {
 	if err != nil {
 		return err
 	}
-	return s.pages(ctx, c, t.key, job.Cursor, func(issues []jiraIssue, last string) error {
+	each := func(issues []jiraIssue, last string) error {
 		for _, i := range issues {
 			if err := s.allComments(ctx, c, &i); err != nil {
 				return err
@@ -185,7 +192,13 @@ func (s *JiraSource) Import(ctx context.Context, job Job, sink Sink) error {
 			}
 		}
 		return sink.Checkpoint(ctx, last)
-	})
+	}
+	err = s.pages(ctx, c, t.key, job.Cursor, jiraFields, each)
+	if errors.Is(err, errRefused) && job.Cursor != "" {
+		// The checkpointed issue was moved or deleted meanwhile, so Jira refuses the key; the sink skips what came in.
+		return s.pages(ctx, c, t.key, "", jiraFields, each)
+	}
+	return err
 }
 
 // open checks the credential reaches the project before anything is read.
@@ -206,13 +219,13 @@ func (s *JiraSource) open(ctx context.Context, job Job) (jiraTarget, *restClient
 
 // pages hands fn each page of the project's issues in key order after cursor, an issue key, with the page's last key.
 // A page restarts the search after the last key rather than keep a paging token, so a resume hours later still holds.
-func (s *JiraSource) pages(ctx context.Context, c *restClient, key, cursor string, fn func([]jiraIssue, string) error) error {
+func (s *JiraSource) pages(ctx context.Context, c *restClient, key, cursor, fields string, fn func([]jiraIssue, string) error) error {
 	for {
 		jql := fmt.Sprintf("project = %q", key)
 		if cursor != "" {
 			jql += fmt.Sprintf(" AND key > %q", cursor)
 		}
-		q := url.Values{"jql": {jql + " ORDER BY key ASC"}, "fields": {jiraFields}, "maxResults": {strconv.Itoa(s.page)}}
+		q := url.Values{"jql": {jql + " ORDER BY key ASC"}, "fields": {fields}, "maxResults": {strconv.Itoa(s.page)}}
 		var page struct {
 			Issues []jiraIssue `json:"issues"`
 			IsLast bool        `json:"isLast"`
@@ -223,7 +236,11 @@ func (s *JiraSource) pages(ctx context.Context, c *restClient, key, cursor strin
 		if len(page.Issues) == 0 {
 			return nil
 		}
-		cursor = page.Issues[len(page.Issues)-1].Key
+		last := page.Issues[len(page.Issues)-1].Key
+		if cursor != "" && !jiraKeyAfter(last, cursor) {
+			return fmt.Errorf("%w: Jira answered up to %s after %s, so its search does not move on", apperrs.ErrInvalid, last, cursor)
+		}
+		cursor = last
 		if err := fn(page.Issues, cursor); err != nil {
 			return err
 		}
@@ -325,4 +342,11 @@ func jiraPriority(name string) string {
 		return "low"
 	}
 	return ""
+}
+
+// jiraKeyAfter reports whether issue key a comes after b in a project, by the number after the dash.
+func jiraKeyAfter(a, b string) bool {
+	na, errA := strconv.Atoi(a[strings.LastIndex(a, "-")+1:])
+	nb, errB := strconv.Atoi(b[strings.LastIndex(b, "-")+1:])
+	return errA == nil && errB == nil && na > nb
 }

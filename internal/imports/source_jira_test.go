@@ -1,7 +1,10 @@
 package imports
 
 import (
+	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,11 +69,11 @@ func TestJira_Refusals(t *testing.T) {
 		{"a plain http site", func(t *testing.T) *JiraSource { return serveJira(t, newJiraStub()) }, "http://acme.atlassian.net/browse/ABC", jiraCred, apperrs.ErrInvalid, "by its link"},
 		{"a refused token", func(t *testing.T) *JiraSource { return serveJira(t, newJiraStub()) }, jiraFrom, "alice@example.com:wrong", apperrs.ErrUnauthorized, "refused the credential"},
 		{"a project the token cannot see", func(t *testing.T) *JiraSource { return serveJira(t, newJiraStub()) }, "https://acme.atlassian.net/browse/XYZ-4", jiraCred, apperrs.ErrNotFound, "/rest/api/3/project/XYZ"},
-		{"a limit that keeps refusing", func(t *testing.T) *JiraSource {
+		{"an hour-long quota pauses the import instead of sleeping", func(t *testing.T) *JiraSource {
 			stub := newJiraStub()
-			stub.RateLimited, stub.RetryAfter = 100, "1"
+			stub.RateLimited, stub.RetryAfter = 1, "3600"
 			return serveJira(t, stub)
-		}, jiraFrom, jiraCred, apperrs.ErrRetryable, "rate limit"},
+		}, jiraFrom, jiraCred, apperrs.ErrRetryable, "resets in 1h0m0s"},
 		// The guarded client refuses the dial itself, so a site naming the instance's own network fails for good.
 		{"a site at a private address", func(*testing.T) *JiraSource { return NewJiraSource("", nil) }, "https://" + strings.TrimPrefix(local.URL, "http://") + "/browse/ABC", jiraCred, apperrs.ErrInvalid, "not a public address"},
 	}
@@ -121,6 +124,54 @@ func TestJira_ImportsPageByPage_ReadsEveryComment_AndResumesAfterItsCheckpoint(t
 	require.NoError(t, src.Import(t.Context(), Job{From: jiraFrom, Credential: jiraCred, Cursor: "ABC-2"}, resumed))
 	require.Len(t, resumed.tickets, 1)
 	assert.Equal(t, "10003", resumed.tickets[0].SourceID)
+
+	gone := &recordingSink{}
+	require.NoError(t, src.Import(t.Context(), Job{From: jiraFrom, Credential: jiraCred, Cursor: "ABC-9"}, gone))
+	assert.Len(t, gone.tickets, 3, "a checkpoint on an issue deleted since starts over")
+}
+
+// endlessJira answers every search with a full page that is never the last: the page after the key asked, or, when
+// it ignores the key, always the first.
+func endlessJira(t *testing.T, ignoresKey bool) (*JiraSource, *stubAPI) {
+	t.Helper()
+	after := regexp.MustCompile(`key > "ABC-(\d+)"`)
+	stub := newStubAPI(t, func(r *http.Request) (int, http.Header, any) {
+		if r.URL.Path == "/rest/api/3/project/ABC" {
+			return 200, nil, map[string]string{"key": "ABC"}
+		}
+		from := 0
+		if m := after.FindStringSubmatch(r.URL.Query().Get("jql")); m != nil && !ignoresKey {
+			from, _ = strconv.Atoi(m[1])
+		}
+		issues := make([]map[string]any, 0, 100)
+		for n := from + 1; n <= from+100; n++ {
+			issues = append(issues, map[string]any{"id": strconv.Itoa(n), "key": "ABC-" + strconv.Itoa(n), "fields": map[string]any{}})
+		}
+		return 200, nil, map[string]any{"issues": issues, "isLast": false}
+	})
+	src := NewJiraSource(stub.srv.URL, stub.srv.Client())
+	src.sleep = (&sleeps{}).sleep
+	return src, stub
+}
+
+func TestJira_AScanStopsOnASiteThatNeverEnds(t *testing.T) {
+	t.Run("a search that does not move past its key fails on the second page", func(t *testing.T) {
+		src, stub := endlessJira(t, true)
+		_, err := src.Scan(t.Context(), Job{From: jiraFrom, Credential: jiraCred})
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "does not move on")
+		assert.Equal(t, 3, stub.count(), "the project and two searches")
+	})
+	t.Run("a project over the cap is refused once the cap is read", func(t *testing.T) {
+		src, stub := endlessJira(t, false)
+		_, err := src.Scan(t.Context(), Job{From: jiraFrom, Credential: jiraCred})
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "more than the 20000 tickets")
+		assert.LessOrEqual(t, stub.count(), 1+MaxTickets/100+1)
+		for _, r := range stub.requests[1:] {
+			assert.Equal(t, "status,assignee,comment", r.URL.Query().Get("fields"), "a scan never downloads descriptions")
+		}
+	})
 }
 
 func TestJira_AScanPausedOnAPageResumesAfterTheLastIssueItCounted(t *testing.T) {

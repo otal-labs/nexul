@@ -120,11 +120,15 @@ func (s *JiraStub) project(w http.ResponseWriter, key string) {
 	writeJSON(w, http.StatusNotFound, map[string]any{"errorMessages": []string{"No project could be found with key '" + key + "'."}})
 }
 
-// search answers the one JQL shape an import sends, in key order after the key it names.
+// search answers the one JQL shape an import sends, in key order after the key it names, refusing a key that is gone.
 func (s *JiraStub) search(w http.ResponseWriter, jql, maxResults string) {
 	m := jiraJQL.FindStringSubmatch(jql)
 	if m == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"errorMessages": []string{"The JQL query is not supported here"}})
+		return
+	}
+	if m[2] != "" && !slices.ContainsFunc(s.Issues, func(i JiraIssue) bool { return i.Key == m[2] }) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"errorMessages": []string{"An issue with key '" + m[2] + "' does not exist for field 'key'."}})
 		return
 	}
 	var matched []JiraIssue

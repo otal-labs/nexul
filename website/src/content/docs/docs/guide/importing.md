@@ -33,7 +33,7 @@ GitHub issues are read as Nexul's [GitHub App](/docs/guide/github-app/), so that
 
 - **Trello** takes your API key and a token, joined by a colon as `key:token`. Leave the board empty to import your only open board; with several, the scan lists them so you can paste one.
 - **Asana** takes a personal access token. Leave the project empty to import your only project; with several workspaces or projects, the scan lists them so you can paste a project's URL or id.
-- **Jira** takes the email you sign in to Atlassian with and an API token from your Atlassian account's security settings, joined by a colon as `email:token`. Paste any link into the project, such as `https://acme.atlassian.net/browse/ABC` or its board; the site must be at a public address. Only Jira Cloud is read.
+- **Jira** takes the email you sign in to Atlassian with and an API token from your Atlassian account's security settings, joined by a colon as `email:token`. Paste any link into the project, such as `https://acme.atlassian.net/browse/ABC` or its board; the site must be at a public address. Nexul calls the site's own address with basic authentication, as Atlassian documents for API tokens, and never goes through `api.atlassian.com`, so the token must work at your site's address. Only Jira Cloud is read.
 
 A token is stored encrypted while the import runs and deleted the moment it ends. Nexul sends it only to the tool it came from.
 
@@ -83,7 +83,7 @@ If Linear asks Nexul to slow down, the import waits and carries on by itself, fr
 
 ### From Jira
 
-- **Tickets.** Each issue becomes a ticket with its summary and description, a list of its attachments, and a line linking back to the issue and naming who reported it. An issue under an epic, and a sub-task, becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket, one level deep.
+- **Tickets.** Each issue becomes a ticket with its summary and description, a list of its attachments, and a line linking back to the issue and naming who reported it. An issue under an epic, and a sub-task, becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket. Nesting goes one level deep, so a sub-task under a story that is itself under an epic comes in as a top-level ticket: the story keeps its epic, and the sub-task loses its link to the story.
 - **Text.** Jira's rich text becomes markdown: paragraphs, headings, lists, quotes, code blocks and links. A mention becomes the person's name as plain text, and anything else, such as a panel or a table, keeps its text.
 - **Statuses.** Each status lands by its category: to do in the project's first backlog column, in progress in its first in-progress column, and done in its first done column. A status with no category goes to the first backlog column.
 - **Types and priority.** An issue's type becomes the project's [ticket type](/docs/guide/docs-tickets-and-board/#tickets) of the same name, such as Bug, and otherwise its default type. Highest becomes urgent, High high, Medium normal, and Low and Lowest low.

@@ -31,7 +31,15 @@ Decision: `import_run` and `POST /api/imports` take `source: jira`, the project'
   nobody here is mentioned, and any other node keeps its text.
 - **Files stay links.** Jira serves attachments only to signed-in people, through hosts that differ per site, so the
   first version lists them as links back to Jira instead of copying them.
-- **Size.** The framework's cap of 20,000 tickets per import holds; a larger project is refused at the scan.
+- **A scan that ends.** The one import runner serves every workspace, and the person chooses the host, so a scan asks
+  only for status, assignee and comments, stops and refuses the import as soon as it counts past the framework's
+  20,000-ticket cap, and fails when a page's last key is not past the key it asked after, so a site that never moves
+  on fails fast instead of holding the runner.
+- **Long quotas pause.** The shared REST reader sleeps through a `Retry-After` of up to a minute in place; a longer one
+  (Jira's quota resets can be an hour away) returns `RetryAfterError`, so the runner pauses that import alone and the
+  others go on.
+- **A cursor that is gone.** If the checkpointed issue is moved or deleted during a pause, Jira refuses its key; the
+  import then starts over from the first issue, as Asana's does, and the external ids skip what already came in.
 
 `import_run`'s parameter text names the new source and pays for it by shortening the source, from and credential
 descriptions; `advertisedBudget` is unchanged.
