@@ -351,7 +351,7 @@ The import page and `import_run` read one Jira Cloud project with an email and
 API token: issues as tickets with their comments, labels, type, priority,
 epic or parent, assignee by email and due date, rich text as markdown, and
 attachments left as links. The site is dialled only at a public address.
-Jira Server, saved mappings, sprints and custom fields come later. ADR 0263.
+Jira Server, saved mappings, sprints and custom fields come later. ADR 0267.
 
 ### What shipped
 
