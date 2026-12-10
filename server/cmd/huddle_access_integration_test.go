@@ -24,6 +24,7 @@ import (
 // reads the ticket or doc, so each change that takes the read away without naming the thread's conversation leaves the
 // reader out of the call at once, while the Owner, who still reads it, stays.
 func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
+	parallel(t)
 	for name, tt := range map[string]struct {
 		doc  bool
 		lose func(t *testing.T, f *permFixture)
