@@ -109,7 +109,7 @@ func sharing(t *testing.T, allow ...permissions.Action) (*Service, *fakeRepo, *m
 			`{"type":"text","text":"Ship in May. "},` +
 			`{"type":"text","text":"See the memo","marks":[{"type":"link","attrs":{"href":"https://nexul.example.com/acme/docs/WEB/0199c0de-0000-7000-8000-00000000d0c5"}}]},` +
 			`{"type":"mention","attrs":{"type":"user","id":"u-alice","label":"alice"}},` +
-			`{"type":"image","attrs":{"src":"/api/attachments/0199c0de-0000-7000-8000-0000000000f1"}}]}]}`}
+			`{"type":"image","attrs":{"src":"/api/attachments/0199c0de-0000-7000-8000-0000000000f4"}}]}]}`}
 	links := &memLinks{repo: repo, byHash: map[string]*ShareLink{}}
 	s.publishing.Links = links
 	return s, repo, links
@@ -192,8 +192,8 @@ func TestShareLink_ShowsTheDocOnceAndOnlyTheDoc(t *testing.T) {
 	}
 	_, err = s.PublicPage(context.Background(), st, "d-upgrade")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a link opens its own doc only")
-	_, err = s.PublicFile(context.Background(), st, "d-spec", "0199c0de-0000-7000-8000-0000000000f1")
-	require.ErrorIs(t, err, apperrs.ErrNotFound, "a link serves no files")
+	_, err = s.PublicFile(context.Background(), st, "d-spec", "0199c0de-0000-7000-8000-0000000000f4")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a link serves no files, not even the doc's own")
 	_, err = s.SearchPublic(context.Background(), st, "ship")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 

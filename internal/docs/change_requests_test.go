@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -264,6 +265,32 @@ func TestProposeChange_RefusesWhatAReviewerCouldNotSeeOrApply(t *testing.T) {
 		})
 	}
 	assert.Empty(t, repo.changes)
+}
+
+// TestProposeChange_HoldsTheEditCountAndSizeCaps: exactly the caps are proposed; one edit or one byte more is refused.
+func TestProposeChange_HoldsTheEditCountAndSizeCaps(t *testing.T) {
+	repo := newFakeRepo()
+	svc := newTestService(repo)
+	words := make([]string, MaxChangeEdits+1)
+	edits := make([]textedit.Edit, MaxChangeEdits+1)
+	for i := range words {
+		words[i] = fmt.Sprintf("w%03d", i)
+		edits[i] = textedit.Edit{Find: words[i], Replace: "x"}
+	}
+	d := mustDoc(t, svc, "project-1", "Runbook", strings.Join(words, " "))
+
+	_, err := svc.ProposeChange(agentCtx(), d.ID, edits)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.ErrorContains(t, err, "at most 50 edits")
+	_, err = svc.ProposeChange(agentCtx(), d.ID, edits[:MaxChangeEdits])
+	require.NoError(t, err)
+
+	big := []textedit.Edit{{Find: words[0], Replace: strings.Repeat("y", MaxChangeBytes-len(words[0])+1)}}
+	_, err = svc.ProposeChange(agentCtx(), d.ID, big)
+	assert.ErrorContains(t, err, "bytes")
+	big[0].Replace = big[0].Replace[1:]
+	_, err = svc.ProposeChange(agentCtx(), d.ID, big)
+	assert.NotErrorIs(t, err, apperrs.ErrInvalid, "exactly the byte cap")
 }
 
 func TestChangeRequestsOf_ShowsAgentsTheCountButNeverTheEdits(t *testing.T) {
