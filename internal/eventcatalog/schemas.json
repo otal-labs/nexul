@@ -7174,7 +7174,7 @@
       },
       "reason": {
         "type": "string",
-        "description": "Which cap it reached, such as its sender already filed 10 mails in the last hour."
+        "description": "Why it was dropped: a cap it reached, such as its sender already filed 10 mails in the last hour, or that a machine sent it, such as an automatic reply or a bounce."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

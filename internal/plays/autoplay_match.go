@@ -245,6 +245,9 @@ type momentPayload struct {
 // itself (ADR 0243).
 const mailedReporter = "email"
 
+// mailedSkip is why no auto play runs on a mailed ticket at any moment; a person may still run a play on it (ADR 0247).
+const mailedSkip = "it was filed from an email, whose text a stranger wrote; run a play on it yourself to work on it"
+
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
 var quietReporters = map[string]bool{"import": true, mailedReporter: true}
 
@@ -588,6 +591,9 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 	if m.refused != "" {
 		return false, r.didntRun(ctx, it, m.refused)
 	}
+	if f.Reporter == mailedReporter {
+		return false, r.recordSkip(ctx, it, mailedSkip)
+	}
 	if m.targetType == TargetTicket {
 		swept, err := r.queue.SweepWorkingOn(ctx, m.targetType, m.targetID)
 		if err != nil {
@@ -614,7 +620,7 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 		return false, err
 	}
 	if other != "" {
-		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
+		return false, r.recordSkip(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
 	}
 	id := it.ID
 	it.ID = pullRequestRunID(it, m.pr.key)
@@ -624,13 +630,13 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 	}
 	if waiting != "" {
 		it.ID = id
-		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
+		return false, r.recordSkip(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
 	}
 	return r.offer(ctx, a, it)
 }
 
-// skipPullRequest records it skipped with reason, so the ticket's thread says why the pull request woke nothing.
-func (r *Runner) skipPullRequest(ctx context.Context, it *QueueItem, reason string) error {
+// recordSkip records it skipped with reason, so the ticket's thread says why the moment started nothing.
+func (r *Runner) recordSkip(ctx context.Context, it *QueueItem, reason string) error {
 	now := it.QueuedAt
 	it.Status, it.Reason, it.DecidedAt = QueueSkipped, reason, &now
 	_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))

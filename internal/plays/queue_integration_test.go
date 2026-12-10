@@ -266,6 +266,37 @@ func TestQueue_Moments_MatchTheirAutoPlays(t *testing.T) {
 	}
 }
 
+func TestQueue_AMailedTicket_StartsNoAutoPlayAtAnyMoment(t *testing.T) {
+	stage := plays.StageReview
+	mover := map[string]any{"kind": "user", "user_id": tester}
+	ticket := map[string]any{"id": "t-1", "project_id": project}
+	for name, tt := range map[string]struct {
+		moment  plays.Moment
+		topic   string
+		payload map[string]any
+	}{
+		"moved into the stage": {plays.MomentTicketEnteredStage, "ticket.status_changed", map[string]any{"ticket": ticket, "from": "st-progress", "to": "st-review", "actor": mover}},
+		"developer set":        {plays.MomentTicketDeveloperSet, "ticket.developer_changed", map[string]any{"ticket": ticket, "to": "login-u-dev", "actor": mover}},
+		"unblocked":            {plays.MomentTicketUnblocked, "ticket.unblocked", map[string]any{"ticket_id": "t-1", "project_id": project, "actor": mover}},
+		"test failed":          {plays.MomentTicketTestFailed, "ticket.test_failed", map[string]any{"ticket": ticket, "tester": "login-u-tester"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, openStore(t))
+			r.SetStatus("st-progress", plays.StageProgress)
+			r.SetStatus("st-review", plays.StageReview)
+			r.autoPlay(t, r.play(t, "Fix it").ID, tt.moment, func(a *plays.AutoPlay) { a.MomentStage, a.RunOn = &stage, plays.RunOnCauser })
+			r.ticket("t-1", func(f *plays.Facts) { f.Reporter = "email" })
+
+			r.moment(t, tt.topic, tt.payload)
+
+			items := r.queued(t, "t-1")
+			require.Len(t, items, 1)
+			assert.Equal(t, plays.QueueSkipped, items[0].Status)
+			assert.Contains(t, items[0].Reason, "filed from an email")
+		})
+	}
+}
+
 func TestQueue_PersonSetAfterEnteringTheStage_RunsTheStagesAutoPlay(t *testing.T) {
 	progress := plays.StageProgress
 	onlyDev := func(a *plays.AutoPlay) {

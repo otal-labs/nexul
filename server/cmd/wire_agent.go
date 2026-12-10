@@ -142,7 +142,7 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 	if st, err := a.statuses.Get(ctx, string(t.Status)); err == nil {
 		done = st.Kind == workspace.StatusKindDone
 	}
-	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Body: body, Done: done}, nil
+	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Body: body, Done: done, Mailed: t.Reporter.Kind == tickets.ReporterKindEmail}, nil
 }
 
 // ticketKey renders PREFIX-NUMBER (ADR 0004), or the id for a ticket whose project has no prefix.

@@ -195,6 +195,16 @@ func (s *Service) file(ctx context.Context, in Inbound, recipient string, raw []
 	if m.From == "" {
 		return s.dropped(ctx, projectID, "the mail names no sender")
 	}
+	if m.Automatic != "" {
+		return s.dropped(ctx, projectID, m.Automatic)
+	}
+	own, err := s.fromItself(ctx, in.Address, m.From)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if own {
+		return s.dropped(ctx, projectID, "it came from this instance's own address")
+	}
 	now := s.cfg.Now().UTC()
 	filed, err := s.cfg.Repo.Claim(ctx, Claim{MessageID: m.MessageID, ProjectID: projectID, Sender: m.From, At: now},
 		Caps{Since: now.Add(-time.Hour), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerProjectHour, PerInstance: PerInstanceHour})
@@ -232,6 +242,22 @@ func (s *Service) addressee(ctx context.Context, inbound, recipient string) (pro
 		return "", "no project has this address, or it was turned off", nil
 	}
 	return projectID, "", err
+}
+
+// fromItself is mail sent from the instance's sending address or a project's own address, which a forward rule returned.
+func (s *Service) fromItself(ctx context.Context, inbound, from string) (bool, error) {
+	if _, project := addressToken(inbound, from); project || strings.EqualFold(inbound, from) {
+		return true, nil
+	}
+	fields, err := s.cfg.Connector.Fields(ctx)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	sender, err := netmail.ParseAddress(fields["from"])
+	return err == nil && strings.EqualFold(sender.Address, from), nil
 }
 
 // dropped logs why a mail filed nothing, without its sender or text, and counts it against its project, whose managers

@@ -680,7 +680,7 @@ func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreCha
 	return s.tellOwners(ctx, KindRestoreChanged, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: title, actorID: e.RequestedBy})
 }
 
-// onMailDropped tells whoever may change the project; the notice names the cap, never a sender or the mail.
+// onMailDropped tells whoever may change the project; the notice names why, never a sender or the mail.
 func (s *NotificationService) onMailDropped(ctx context.Context, e mailDroppedEvent) error {
 	if s.managers == nil {
 		return nil

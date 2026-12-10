@@ -2,8 +2,11 @@
 package fence
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
 // zwsp goes between the backticks of a run, so the text reads the same while no line ends in three of them.
@@ -17,4 +20,11 @@ var runs = regexp.MustCompile("`{3,}")
 func Block(lang, text string) string {
 	text = runs.ReplaceAllStringFunc(text, func(run string) string { return strings.Join(strings.Split(run, ""), zwsp) })
 	return "```" + lang + "\n" + text + "\n```"
+}
+
+// Markers are a fresh pair of lines around untrusted text in an agent's prompt: their nonce is unknown to whoever wrote
+// the text, so nothing inside can print the closing one, nested or not.
+func Markers(kind string) (begin, end string) {
+	nonce := ids.New()
+	return fmt.Sprintf("----- BEGIN %s %s -----", kind, nonce), fmt.Sprintf("----- END %s %s -----", kind, nonce)
 }

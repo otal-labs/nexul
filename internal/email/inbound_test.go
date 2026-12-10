@@ -287,3 +287,39 @@ func TestReceive_TakesAgainAMailWhoseFilingCrashed(t *testing.T) {
 	assert.Equal(t, email.OutcomeFiled, f.post(t, addr, "alice@example.com", "crash@example.com").Outcome)
 	assert.Len(t, d.filed, 1)
 }
+
+func TestReceive_DropsMailAMachineSentWithoutFilingOrAnsweringIt(t *testing.T) {
+	f, d, addr := inbound(t)
+	f.conn.fields = map[string]string{"from": "Acme Nexul <notify@example.com>"}
+	ctx := t.Context()
+	with := func(header, from string) string {
+		return header + "\r\n" + mailFrom(from, "m-"+strings.ToLower(header)+"@example.com", "I am out of the office.")
+	}
+
+	for name, tc := range map[string]struct{ raw, reason string }{
+		"an auto-reply by RFC 3834":    {with("Auto-Submitted: auto-replied", "bob@example.org"), "automatic reply"},
+		"an auto-reply by X-Autoreply": {with("X-Autoreply: yes", "bob@example.org"), "automatic reply"},
+		"bulk mail":                    {with("Precedence: bulk", "news@example.org"), "bulk or list"},
+		"list mail":                    {with("List-Id: <dev.example.org>", "bob@example.org"), "bulk or list"},
+		"a bounce":                     {with("X-Note: none", "MAILER-DAEMON@example.org"), "bounce"},
+		"a delivery report": {"From: mx@example.org\r\nMessage-ID: <dsn@example.org>\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=b\r\n\r\n" +
+			"--b\r\nContent-Type: text/plain\r\n\r\nYour mail could not be delivered.\r\n--b--\r\n", "bounce"},
+		"the instance's own missed mail": {with("X-Note: forwarded", "notify@example.com"), "own address"},
+		"a project's address, forwarded": {with("X-Note: forwarded", strings.Replace(addr, "tickets+", "tickets+zz", 1)), "own address"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := f.svc.Receive(ctx, signed(addr, tc.raw, f.now, secret))
+			require.NoError(t, err)
+			assert.Equal(t, email.OutcomeDropped, got.Outcome)
+			assert.Contains(t, got.Reason, tc.reason)
+		})
+	}
+	assert.Empty(t, d.filed)
+	a, err := f.svc.ProjectAddress(ctx, "project-general")
+	require.NoError(t, err)
+	assert.Equal(t, 8, a.DroppedLastHour, "each drop shows on the Mail card")
+
+	person, err := f.svc.Receive(ctx, signed(addr, with("Auto-Submitted: no", "alice@example.com"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, person.Outcome, "Auto-Submitted: no is a person's mail")
+}

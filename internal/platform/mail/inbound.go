@@ -50,6 +50,8 @@ type Inbound struct {
 	Attachments []Attachment
 	// Dropped counts the attachments past MaxAttachments.
 	Dropped int
+	// Automatic says why a machine sent the mail, such as an auto-reply or a bounce, read from its headers; "" for a person's.
+	Automatic string
 }
 
 // Attachment is one file a received mail carried.
@@ -83,6 +85,7 @@ func ParseInbound(raw []byte) (Inbound, error) {
 	if date, err := msg.Header.Date(); err == nil {
 		in.Date = date.UTC()
 	}
+	in.Automatic = automatic(msg.Header, in.From)
 	w := walker{in: &in}
 	if err := w.walk(textproto.MIMEHeader(msg.Header), msg.Body, 0); err != nil {
 		return Inbound{}, err
@@ -96,6 +99,32 @@ func ParseInbound(raw []byte) (Inbound, error) {
 		in.Text, in.TextCut = strings.ToValidUTF8(in.Text[:MaxText], ""), true
 	}
 	return in, nil
+}
+
+// automatic reads the headers auto-responders, mailing lists and mail servers mark their mail with (RFC 3834, RFC 2919,
+// RFC 3464); a mail answered or filed from them is how two systems start mailing each other in a loop.
+func automatic(h netmail.Header, from string) string {
+	if v := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); v != "" && v != "no" {
+		return "it is an automatic reply or notice"
+	}
+	if h.Get("X-Autoreply") != "" || h.Get("X-Autorespond") != "" {
+		return "it is an automatic reply"
+	}
+	switch strings.ToLower(strings.TrimSpace(h.Get("Precedence"))) {
+	case "bulk", "junk", "list":
+		return "it is bulk or list mail"
+	case "auto_reply":
+		return "it is an automatic reply"
+	}
+	if h.Get("List-Id") != "" {
+		return "it is bulk or list mail"
+	}
+	local, _, _ := strings.Cut(from, "@")
+	mediaType, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
+	if local == "mailer-daemon" || local == "postmaster" || strings.TrimSpace(h.Get("Return-Path")) == "<>" || mediaType == "multipart/report" {
+		return "it is a bounce or delivery report"
+	}
+	return ""
 }
 
 // walker collects a mail's first plain and HTML text and its files, part by part.
