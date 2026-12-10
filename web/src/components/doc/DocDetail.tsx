@@ -8,6 +8,7 @@ import { DocAutoPlaysSection } from "@/components/doc/DocAutoPlaysSection";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBodySection } from "@/components/doc/DocBodySection";
 import { DocChangesPanel } from "@/components/doc/DocChangesPanel";
+import { DocCommentsSection } from "@/components/doc/comments/DocCommentsSection";
 import { DocLockedSignal } from "@/components/doc/DocLockedSignal";
 import { DocPublicSignal } from "@/components/doc/DocPublicSignal";
 import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
@@ -129,6 +130,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           <article
             ref={articleRef}
             hidden={view !== "doc"}
+            data-doc-body
             className="relative"
             onPointerMove={onPointerMove}
             onPointerLeave={onPointerLeave}
@@ -142,6 +144,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
           {/* The rail holds the trail once it is drawn; both read the same query, so there is one request. */}
           {canThread && (
             <div className="space-y-4 @min-[50rem]:hidden">
+              {view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
               <DocAutoPlaysSection workspaceId={workspaceId} docId={doc.id} className="-mx-2" />
               <TrailSection workspaceId={workspaceId} targetType="doc" targetId={doc.id} />
             </div>
@@ -152,6 +155,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
         <div className="hidden w-52 shrink-0 @min-[50rem]:has-[section]:block">
           <div className={cn(stickyRailClass, "-mx-2 flex flex-col gap-8 overflow-y-auto px-2")}>
             <DocToc headings={view === "doc" ? headings : []} />
+            {canThread && view === "doc" && <DocCommentsSection doc={doc} className="-mx-2" />}
             {canThread && <DocAutoPlaysSection workspaceId={workspaceId} docId={doc.id} className="-mx-2" />}
             {canThread && (
               <TrailSection
