@@ -81,7 +81,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 			{Type: "doc", ID: "d-locked"},
 		})
 		require.NoError(t, err)
-		require.Len(t, chips, 3)
+		require.Len(t, chips, 2, "the doc alice cannot open is left out, as one that does not exist is")
 
 		assert.Equal(t, "Fix the bug", chips[0].Title)
 		assert.Equal(t, "open", chips[0].Status)
@@ -96,9 +96,6 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 
 		assert.Equal(t, "Architecture notes", chips[1].Title)
 		assert.True(t, chips[1].CanOpen)
-
-		assert.Equal(t, "Secret vault", chips[2].Title, "inaccessible target still discloses title")
-		assert.False(t, chips[2].CanOpen, "inaccessible target is inert")
 	})
 
 	t.Run("granted user opens the doc", func(t *testing.T) {
@@ -116,7 +113,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 			{Type: "ticket", ID: ticket.ID}, {Type: "doc", ID: "d-open"}, {Type: "doc", ID: "d-locked"},
 		})
 		require.NoError(t, err)
-		assert.Empty(t, chips, "a locked chip names its target only to the workspace's members")
+		assert.Empty(t, chips, "nothing of a workspace they are not in")
 	})
 
 	t.Run("missing targets are omitted", func(t *testing.T) {

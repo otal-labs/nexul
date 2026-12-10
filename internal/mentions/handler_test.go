@@ -22,8 +22,6 @@ type stubAccess struct {
 
 func (s *stubAccess) RequireProject(context.Context, string, permissions.Action) error { return nil }
 
-func (s *stubAccess) RequireWorkspaceOf(context.Context, string) error { return nil }
-
 func (s *stubAccess) Can(_ context.Context, _, docID string, action permissions.Action) (bool, error) {
 	if action != permissions.DocsRead {
 		return false, nil

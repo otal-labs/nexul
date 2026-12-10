@@ -154,6 +154,4 @@ type TicketTypeSource interface {
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
-	// RequireWorkspaceOf refuses a caller who does not belong to the workspace projectID is in.
-	RequireWorkspaceOf(ctx context.Context, projectID string) error
 }

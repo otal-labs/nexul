@@ -135,8 +135,6 @@ func (f *fakeAccessChecker) RequireProject(context.Context, string, permissions.
 	return f.err
 }
 
-func (f *fakeAccessChecker) RequireWorkspaceOf(context.Context, string) error { return nil }
-
 func newTestService(t *testing.T, tickets TicketSource, docs DocSource, statuses StatusSource, access AccessChecker) *Service {
 	t.Helper()
 	if tickets == nil {
@@ -240,11 +238,9 @@ func TestResolve_DocChip_AccessAware(t *testing.T) {
 
 	chips, err := svc.Resolve(actorCtx("u-1"), "", []Ref{{Type: "doc", ID: "d-1"}, {Type: "doc", ID: "d-2"}})
 	require.NoError(t, err)
-	require.Len(t, chips, 2)
+	require.Len(t, chips, 1, "a doc the caller cannot open resolves as one that does not exist")
+	assert.Equal(t, "d-1", chips[0].ID)
 	assert.True(t, chips[0].CanOpen)
-	assert.False(t, chips[1].CanOpen)
-	assert.Equal(t, "Secrets", chips[1].Title, "inaccessible targets still disclose title")
-	assert.Equal(t, "d-2", chips[1].ID)
 }
 
 func TestResolve_StatusLabelFallback(t *testing.T) {

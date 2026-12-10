@@ -40,7 +40,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 			"Finds people, tickets, and docs to @-mention, or with refs resolves references already in a document to live chips. "+
 				"A search returns at most 50 matches, each with its type, id, title, and status; "+
 				"a person's title is their display name and carries their login. "+
-				"refs return the current title, status, project key parts, and whether you can open it, and leave out targets that no longer exist. "+
+				"refs return the current title, status, and project key parts, and leave out targets you cannot open or that no longer exist. "+
 				"With kind it searches like the app's search box over one workspace: tickets, docs, pull requests (which open their ticket), stacks, automations, channels, memories, and meetings, "+
 				"each hit marked in_body when only its body or notes matched; kind all returns up to 10 title and 10 body hits per kind and names the kinds cut short in more, "+
 				"and a single kind returns up to 50 of each. "+
