@@ -93,6 +93,8 @@ type Bug struct {
 	High bool
 	// Reporter, when set, names the instance's own automation that files it instead of the caller.
 	Reporter string
+	// Developer is the login of the member the stack's ownership gives it to, empty for nobody.
+	Developer string
 }
 
 // Desk is the tickets side of the intake (ADR 0017).

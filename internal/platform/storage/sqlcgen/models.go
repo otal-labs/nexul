@@ -1847,6 +1847,14 @@ type StackCrashTicket struct {
 	TicketID string
 }
 
+type StackOwnership struct {
+	StackID    string
+	OwnerID    string
+	Rules      string
+	Codeowners int64
+	UpdatedAt  int64
+}
+
 type StackRequestMinute struct {
 	StackID   string
 	Source    string

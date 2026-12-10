@@ -159,6 +159,43 @@ export interface StackWithBranches extends Stack {
 }
 
 // A doc of the stack's project that holds the team's steps for it; snippet is its first lines.
+// Who a stack's new crash and error tickets go to (internal/deploy/ownership.go): the last matching rule, then the
+// repository's CODEOWNERS, then the owner. People are logins.
+export interface OwnerRule {
+  service?: string;
+  path?: string;
+  owner: string;
+}
+
+export interface Ownership {
+  owner: string;
+  rules: OwnerRule[];
+  codeowners: boolean;
+}
+
+export interface CodeOwnersLine {
+  line: number;
+  pattern: string;
+  owners: string[];
+}
+
+// The CODEOWNERS a stack reads; mapped names each owner's member by login, and an owner missing from it maps to nobody.
+export interface CodeOwnersFile {
+  repository: string;
+  branch?: string;
+  found: boolean;
+  problem?: string;
+  lines?: CodeOwnersLine[];
+  skipped?: number;
+  mapped: Record<string, string>;
+  unmapped: string[];
+}
+
+export interface OwnershipView extends Ownership {
+  stack_id: string;
+  codeowners_file?: CodeOwnersFile;
+}
+
 export interface Runbook {
   doc_id: string;
   title: string;

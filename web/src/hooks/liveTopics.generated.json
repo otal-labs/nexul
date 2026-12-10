@@ -163,6 +163,7 @@
   "stack.episode_unacknowledged",
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",
+  "stack.ownership_changed",
   "stack.runbooks_changed",
   "stack.stats_sampled",
   "stack.status_page_changed",

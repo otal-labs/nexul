@@ -28,7 +28,7 @@ type crashTicketDesk struct {
 }
 
 // File gives the ticket the project's default type; a bug type needs a found-in, which no one can name here, so it is marked unknown.
-func (d crashTicketDesk) File(ctx context.Context, projectID, title, body string) (string, error) {
+func (d crashTicketDesk) File(ctx context.Context, projectID, title, body, developer string) (string, error) {
 	typeID, err := d.types.FirstType(ctx, projectID)
 	if err != nil {
 		return "", err
@@ -41,11 +41,21 @@ func (d crashTicketDesk) File(ctx context.Context, projectID, title, body string
 		}
 		opt.OriginUnknown = tickets.IsBugType(name)
 	}
-	t, err := d.tickets.Create(ctx, projectID, title, body, "", "", opt)
+	t, err := createOwned(ctx, d.tickets, projectID, title, body, developer, opt)
 	if err != nil {
 		return "", err
 	}
 	return t.ID, nil
+}
+
+// createOwned files the ticket with its owner as developer, and without one when the owner lost the project since its
+// ownership was read: the alert matters more than who it names.
+func createOwned(ctx context.Context, svc *tickets.Service, projectID, title, body, developer string, opt tickets.CreateOptions) (*tickets.Ticket, error) {
+	t, err := svc.Create(ctx, projectID, title, body, "", developer, opt)
+	if err == nil || developer == "" || !errors.Is(err, apperrs.ErrInvalid) {
+		return t, err
+	}
+	return svc.Create(ctx, projectID, title, body, "", "", opt)
 }
 
 // Open treats a ticket in a done column, or in the legacy done or closed status, as finished.

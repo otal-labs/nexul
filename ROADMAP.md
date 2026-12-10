@@ -472,7 +472,10 @@ page that tells it as one story, read from the records that already hold it:
 the deploy before it, the ticket and its comments, runs, new errors and who was
 told, each line shown only to whoever can open its source. A person acknowledges an episode there, which holds
 its unread notice's mail back for half an hour. Once it recovers, its timeline is written into a retrospective
-doc holding only what every reader of the doc may open, with sections left for a person to write. A bug in Nexul itself becomes a diagnosed issue
+doc holding only what every reader of the doc may open, with sections left for a person to write. A stack's ownership gives its new crash and error tickets
+a developer: a rule for the crashed service or the error's path, then the repository's CODEOWNERS mapped through
+members' linked GitHub accounts only, then the stack's owner; it grants no access, and filing starts no auto play. Role
+and team owners wait for on-call rotations. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 

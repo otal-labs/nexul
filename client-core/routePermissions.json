@@ -415,6 +415,7 @@
   "PUT /api/setup/instance-url": ["none"],
   "PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement": ["stacks:write"],
   "PUT /api/stacks/{id}/errors": ["stacks:write"],
+  "PUT /api/stacks/{id}/ownership": ["stacks:write"],
   "PUT /api/stacks/{id}/runbooks/{doc_id}": ["stacks:write"],
   "PUT /api/stacks/{id}/watchers/me": ["stacks:read"],
   "PUT /api/templates/{kind}": ["templates:write"],

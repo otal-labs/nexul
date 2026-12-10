@@ -358,6 +358,14 @@ func (s Sample) Group() Grouping {
 	return Grouping{Fingerprint: fingerprint("event", s.Level), Title: "Event without a message"}
 }
 
+// CulpritFile is the file of the frame the group's culprit names, the newest app frame; "" for a message.
+func (s Sample) CulpritFile() string {
+	if n := len(s.Exceptions); n > 0 {
+		return topFrame(s.Exceptions[n-1].Frames).Filename
+	}
+	return ""
+}
+
 func topFrame(frames []Frame) Frame {
 	for _, f := range slices.Backward(frames) {
 		if f.InApp {

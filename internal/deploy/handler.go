@@ -50,6 +50,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/stacks/{id}/watchers/me", h.unwatch)
 	mux.HandleFunc("PUT /api/stacks/{id}/runbooks/{doc_id}", h.addRunbook)
 	mux.HandleFunc("DELETE /api/stacks/{id}/runbooks/{doc_id}", h.removeRunbook)
+	mux.HandleFunc("GET /api/stacks/{id}/ownership", h.ownership)
+	mux.HandleFunc("PUT /api/stacks/{id}/ownership", h.updateOwnership)
 	mux.HandleFunc("GET /api/stacks/{id}/checks", h.listChecks)
 	mux.HandleFunc("POST /api/stacks/{id}/checks", h.createCheck)
 	mux.HandleFunc("PATCH /api/stacks/{id}/checks/{check_id}", h.updateCheck)
@@ -424,6 +426,30 @@ func (h *Handler) addRunbook(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) removeRunbook(w http.ResponseWriter, r *http.Request) {
 	runbooks, err := h.svc.RemoveRunbook(r.Context(), r.PathValue("id"), r.PathValue("doc_id"))
 	writeRunbooks(w, runbooks, err)
+}
+
+func (h *Handler) ownership(w http.ResponseWriter, r *http.Request) {
+	v, err := h.svc.Ownership(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+// updateOwnership replaces the whole ownership: owner, rules and the CODEOWNERS switch.
+func (h *Handler) updateOwnership(w http.ResponseWriter, r *http.Request) {
+	var req Ownership
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	v, err := h.svc.UpdateOwnership(r.Context(), r.PathValue("id"), req)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
 }
 
 func writeRunbooks(w http.ResponseWriter, runbooks []Runbook, err error) {

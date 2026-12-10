@@ -8,7 +8,7 @@ import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 import { api, errorMessage } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
-import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
+import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Ownership, type OwnershipView, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { StackStats } from "@/models/StackStats";
@@ -128,6 +128,28 @@ export const useSetStackRunbook = (stackId: string) => {
     onSuccess: ({ runbooks }, { linked }) => {
       client.setQueryData<StackWithBranches>([getStackKey, stackId], (stack) => stack && { ...stack, runbooks });
       toast.success(linked ? "Runbook added" : "Runbook removed");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// Under the stack's own key, so the stack's live frames refetch it with the stack.
+const stackOwnershipKey = (stackId: string) => [getStackKey, stackId, "ownership"];
+
+export const useFetchStackOwnership = (stackId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: stackOwnershipKey(stackId),
+    queryFn: async () => (await api.get<OwnershipView>(`/api/stacks/${stackId}/ownership`)).data,
+    enabled,
+  });
+
+export const useUpdateStackOwnership = (stackId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("stacks:write", async (ownership: Ownership) => (await api.put<OwnershipView>(`/api/stacks/${stackId}/ownership`, ownership)).data),
+    onSuccess: (view) => {
+      client.setQueryData(stackOwnershipKey(stackId), view);
+      toast.success("Ownership saved");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -257,7 +279,7 @@ export const stackFollower: LiveFollower = {
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.
   // The same read carries the open error-rate episode, so a crossing and a recovery refetch it too, and the names of
   // the secrets whose value changed since the last deploy, and the runbooks the viewer may open.
-  ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
+  ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
   // A stack's rule can hide it or its deploys from whom it names, so its lists and its own reads refetch; a machine's
