@@ -21,10 +21,18 @@ an id; `import_run` (or `POST /api/imports`) takes that id as `from`, scans, and
 - **Text only.** `<@U…>` becomes `@Name` as plain text, links become markdown, a thread reply opens with whose thread
   it answers, and files stay links to Slack, which serves them only to people signed in there. Reactions, edits and
   linking authors to members come later.
-- **Bounded.** The zip is read through its central directory and each day file is decoded one message at a time, so
-  memory holds one message, the channel list and the user names; a guard test fails if a day file is read whole before
-  its first message is handed over. An export is capped at 2 GB and 1,000,000 messages, and the file is deleted when the
-  import ends, whichever way.
+- **Bounded.** The zip is read through its central directory, refused over 200,000 files, and each day file is
+  decoded one message at a time, so memory holds one message, the channel list and the user names. The zip's own sizes
+  are never trusted: every entry is read through a counter that fails at 256 MB a file (32 MB for the channel and user
+  lists), 4 MB a message, and 32 GB inflated in all. Guard tests fail if a day file is read whole before its first
+  message is handed over, or if a small zip that inflates to a 64 MB message is buffered. An export is capped at 2 GB
+  and 1,000,000 messages; the file is deleted when the import ends, and an upload never started is deleted a day later,
+  when the next one comes in.
+- **Strangers, one predicate.** `fence.StrangerMessage` (mail, or another tool's text) decides for the automations
+  dial-in, an agent's turn history and `message_list` alike, so no automation runs on an imported message.
+- **The way back out keeps the records.** Deleting an import's channels leaves its import records, so the same export
+  run again skips every message; a crash between making a channel and recording it leaves an empty channel, and the
+  next run makes `<name>-slack`.
 - **Discord later.** Discord has no first-party export; the format the doc names is a third-party tool's, so it waits.
 
 Rejected: storing the zip as an attachment (bytes live in SQLite, capped at 10 MB), and writing into a channel of the

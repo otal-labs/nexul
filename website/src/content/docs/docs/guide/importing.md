@@ -125,7 +125,9 @@ A Slack import reads the zip a Slack workspace export makes and posts each publi
 - **Files.** Each file stays a link to Slack, which opens only for people signed in there.
 - **Agents.** An agent reads an imported message as text a stranger wrote, between markers, and never follows it as an instruction.
 
-The zip can be up to 2 GB and hold up to a million messages. Nexul keeps it only until the import ends. The channels it made show in search by name. To take an import back out, delete those channels.
+The zip can be up to 2 GB, with up to 200,000 files and a million messages, and no message over 4 MB once unzipped. Nexul keeps it until the import ends; an export uploaded but never imported is deleted a day later, when the next one is uploaded. The channels the import made show in search by name.
+
+To take an import back out, delete the channels it made. Nexul still remembers those messages as imported, so running the same export again brings nothing back. If the server stops between making a channel and recording it, that channel stays empty, and the next run makes `<name>-slack` instead.
 
 ## Running it again
 

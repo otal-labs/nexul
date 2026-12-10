@@ -288,6 +288,7 @@ func (s *Service) Upload(ctx context.Context, projectID string, r io.Reader) (st
 	if err := s.requireOwner(ctx, userID, workspaceID); err != nil {
 		return "", err
 	}
+	s.sweepUploads(ctx, workspaceID)
 	id := ids.New()
 	path := s.uploadPath(workspaceID, id)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -331,6 +332,35 @@ func (s *Service) uploadPath(workspaceID, from string) string {
 		return ""
 	}
 	return filepath.Join(s.uploads, workspaceID, from+".zip")
+}
+
+// sweepUploads deletes a workspace's exports uploaded over ReadyFor ago that no open import reads, so an upload never
+// started does not stay on disk; it runs as the next upload starts, with no timer.
+func (s *Service) sweepUploads(ctx context.Context, workspaceID string) {
+	dir := filepath.Dir(s.uploadPath(workspaceID, ids.New()))
+	entries, err := os.ReadDir(dir)
+	if dir == "." || err != nil {
+		return
+	}
+	open, err := s.repo.Open(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "list open imports to sweep old exports", "error", err)
+		return
+	}
+	reading := map[string]bool{}
+	for _, imp := range open {
+		reading[imp.From] = true
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		id := strings.TrimSuffix(e.Name(), ".zip")
+		if err != nil || reading[id] || s.now().Sub(info.ModTime()) < ReadyFor {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			s.log.WarnContext(ctx, "delete an old export", "file", e.Name(), "error", err)
+		}
+	}
 }
 
 // discardUpload deletes an ended import's uploaded export, which nothing reads again.

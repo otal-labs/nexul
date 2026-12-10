@@ -752,11 +752,11 @@ func (s *Service) contextMessages(ctx context.Context, history []ConversationMes
 			author = m.AuthorName + " (" + m.Via + ")"
 		}
 		cm := ContextMessage{Author: author, Body: noteBody(m), At: m.CreatedAt}
-		if m.Via == mailVia {
-			cm.Author, cm.Body, cm.Mailed = author+" (by email)", fence.MailedText(m.AuthorKind == "bot", m.Body), true
+		if fence.StrangerMessage(m.AuthorKind, m.Via) {
+			cm.Body, cm.Mailed = fence.MessageText(m.AuthorKind, m.Via, m.Body), true
 		}
-		if m.AuthorKind == "external" {
-			cm.Body, cm.Mailed = fence.External(m.Via, m.Body), true
+		if m.Via == mailVia {
+			cm.Author = author + " (by email)"
 		}
 		all = append(all, cm)
 		// A reply by email reached no live session, so unlike a message relayed from the harness it is sent on.

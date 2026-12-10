@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -237,4 +238,85 @@ func TestSlackSource_HandsOverTheFirstMessageBeforeReadingTheRestOfALargeDay(t *
 	require.ErrorIs(t, err, errStopped)
 	require.Greater(t, len(export), 1<<20)
 	assert.Less(t, sink.readAt, int64(128<<10), "the first message arrives after reading a sliver of a %d-byte export", len(export))
+}
+
+// bombZip is a small zip whose one entry inflates to size: a day file holding one message of that many letters.
+func bombZip(t *testing.T, size int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("channels.json")
+	require.NoError(t, err)
+	_, err = w.Write([]byte(`[{"id":"C1","name":"general"}]`))
+	require.NoError(t, err)
+	w, err = zw.Create("general/2024-03-01.json")
+	require.NoError(t, err)
+	_, err = w.Write([]byte(`[{"type":"message","user":"U1","ts":"1709280000.000100","text":"`))
+	require.NoError(t, err)
+	chunk := bytes.Repeat([]byte("a"), 1<<20)
+	for range size >> 20 {
+		_, err = w.Write(chunk)
+		require.NoError(t, err)
+	}
+	_, err = w.Write([]byte(`"}]`))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+func TestSlackSource_RefusesAnExportThatInflatesPastItsCaps(t *testing.T) {
+	export := bombZip(t, 64<<20)
+	require.Less(t, len(export), 1<<20, "the zip itself is small")
+	src := &SlackSource{open: func(string) (io.ReaderAt, int64, io.Closer, error) {
+		return bytes.NewReader(export), int64(len(export)), io.NopCloser(nil), nil
+	}}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	_, err := src.Scan(t.Context(), Job{File: "export.zip"})
+
+	runtime.ReadMemStats(&after)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(32<<20), "a 64 MB message is refused before it is buffered")
+}
+
+func TestSlackSource_RefusesAnExportWithTooManyFiles(t *testing.T) {
+	files := map[string]any{"channels.json": []map[string]any{{"id": "C1", "name": "general"}}}
+	for i := range 5 {
+		files[fmt.Sprintf("general/2024-03-0%d.json", i+1)] = []map[string]any{}
+	}
+	export := slackZip(t, files)
+	src := &SlackSource{maxEntries: 4, open: func(string) (io.ReaderAt, int64, io.Closer, error) {
+		return bytes.NewReader(export), int64(len(export)), io.NopCloser(nil), nil
+	}}
+
+	_, err := src.Scan(t.Context(), Job{File: "export.zip"})
+
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+func TestUpload_DeletesStaleExportsNoOpenImportReads(t *testing.T) {
+	svc, _, _, dir := newSlackService(t)
+	stale, err := svc.Upload(as(testOwner), testProject, bytes.NewReader(acmeExport(t)))
+	require.NoError(t, err)
+	reading, err := svc.Upload(as(testOwner), testProject, bytes.NewReader(acmeExport(t)))
+	require.NoError(t, err)
+	_, err = svc.Start(as(testOwner), Start{Source: SourceSlack, ProjectID: testProject, From: reading})
+	require.NoError(t, err)
+	old := time.Now().Add(-2 * ReadyFor)
+	for _, id := range []string{stale, reading} {
+		require.NoError(t, os.Chtimes(filepath.Join(dir, testWorkspace, id+".zip"), old, old))
+	}
+
+	fresh, err := svc.Upload(as(testOwner), testProject, bytes.NewReader(acmeExport(t)))
+	require.NoError(t, err)
+
+	entries, err := os.ReadDir(filepath.Join(dir, testWorkspace))
+	require.NoError(t, err)
+	var left []string
+	for _, e := range entries {
+		left = append(left, strings.TrimSuffix(e.Name(), ".zip"))
+	}
+	assert.ElementsMatch(t, []string{reading, fresh}, left, "an old export no open import reads is deleted; one an import reads stays")
 }

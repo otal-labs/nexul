@@ -27,6 +27,8 @@ const SourceSlack = "slack"
 type SlackSource struct {
 	// open reads the export; tests count the bytes it hands out.
 	open func(file string) (io.ReaderAt, int64, io.Closer, error)
+	// maxEntries caps the files an export may hold; zero is MaxExportEntries.
+	maxEntries int
 }
 
 // NewSlackSource reads exports from the files the import service keeps.
@@ -84,6 +86,36 @@ type slackMessage struct {
 	} `json:"files"`
 }
 
+// What reading an export may inflate to; the zip's own sizes are never trusted.
+const (
+	maxEntryBytes    = 256 << 20
+	maxListBytes     = 32 << 20
+	maxMessageBytes  = 4 << 20
+	maxInflatedBytes = 32 << 30
+)
+
+// capped reads one entry of an export, failing once it inflates past the entry's cap, the room left for one message,
+// or the export's total, so a small zip can never make the decoder buffer a huge value.
+type capped struct {
+	r io.Reader
+	// inflated is the export's running total over this scan or import.
+	inflated *int64
+	// entry and window are what is left of the entry and of the message being decoded.
+	entry, window int64
+	name          string
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	room := min(int64(len(p)), c.entry, c.window, maxInflatedBytes-*c.inflated)
+	if room <= 0 {
+		return 0, fmt.Errorf("%w: %s holds more than one import reads (%d MB a file, %d MB a message, %d GB in all)",
+			apperrs.ErrInvalid, c.name, maxEntryBytes>>20, maxMessageBytes>>20, maxInflatedBytes>>30)
+	}
+	n, err := c.r.Read(p[:room])
+	c.entry, c.window, *c.inflated = c.entry-int64(n), c.window-int64(n), *c.inflated+int64(n)
+	return n, err
+}
+
 // slackExport is an open export: its public channels, each with its day files in date order, and who posted.
 type slackExport struct {
 	zr       *zip.Reader
@@ -91,6 +123,7 @@ type slackExport struct {
 	channels []slackChannel
 	days     map[string][]*zip.File
 	names    map[string]string
+	inflated int64
 }
 
 func (s *SlackSource) read(job Job) (*slackExport, error) {
@@ -108,6 +141,10 @@ func (s *SlackSource) read(job Job) (*slackExport, error) {
 	if err != nil {
 		_ = closer.Close()
 		return nil, fmt.Errorf("%w: the file is not a readable zip archive", apperrs.ErrInvalid)
+	}
+	if limit := cmp.Or(s.maxEntries, MaxExportEntries); len(zr.File) > limit {
+		_ = closer.Close()
+		return nil, fmt.Errorf("%w: the export holds %d files, more than the %d one import reads", apperrs.ErrInvalid, len(zr.File), limit)
 	}
 	ex := &slackExport{zr: zr, closer: closer, days: map[string][]*zip.File{}, names: map[string]string{}}
 	if err := ex.load(); err != nil {
@@ -156,8 +193,17 @@ func (ex *slackExport) decodeFile(name string, into any) error {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	if err := json.NewDecoder(f).Decode(into); err != nil {
-		return fmt.Errorf("%w: %s is not what a Slack export holds", apperrs.ErrInvalid, name)
+	r := &capped{r: f, inflated: &ex.inflated, entry: maxListBytes, window: maxListBytes, name: name}
+	if err := json.NewDecoder(r).Decode(into); err != nil {
+		return cmp.Or(invalid(err), fmt.Errorf("%w: %s is not what a Slack export holds", apperrs.ErrInvalid, name))
+	}
+	return nil
+}
+
+// invalid is err when it already says why the export is refused, else nil.
+func invalid(err error) error {
+	if errors.Is(err, apperrs.ErrInvalid) {
+		return err
 	}
 	return nil
 }
@@ -169,14 +215,15 @@ func (ex *slackExport) each(f *zip.File, fn func(slackMessage) error) error {
 		return fmt.Errorf("%w: %s cannot be read", apperrs.ErrInvalid, f.Name)
 	}
 	defer func() { _ = rc.Close() }()
-	dec := json.NewDecoder(rc)
+	r := &capped{r: rc, inflated: &ex.inflated, entry: maxEntryBytes, window: maxMessageBytes, name: f.Name}
+	dec := json.NewDecoder(r)
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
-		return fmt.Errorf("%w: %s is not a list of messages", apperrs.ErrInvalid, f.Name)
+		return cmp.Or(invalid(err), fmt.Errorf("%w: %s is not a list of messages", apperrs.ErrInvalid, f.Name))
 	}
-	for dec.More() {
+	for r.window = maxMessageBytes; dec.More(); r.window = maxMessageBytes {
 		var m slackMessage
 		if err := dec.Decode(&m); err != nil {
-			return fmt.Errorf("%w: %s holds a message that cannot be read", apperrs.ErrInvalid, f.Name)
+			return cmp.Or(invalid(err), fmt.Errorf("%w: %s holds a message that cannot be read", apperrs.ErrInvalid, f.Name))
 		}
 		if !postable(m) {
 			continue

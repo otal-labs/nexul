@@ -30,6 +30,8 @@ const (
 	// MaxMessages caps one chat export, and MaxExportBytes the file it comes in.
 	MaxMessages    = 1_000_000
 	MaxExportBytes = 2 << 30
+	// MaxExportEntries caps the files in one export; ponytail: the zip's directory is read whole, so this bounds it.
+	MaxExportEntries = 200_000
 	// MaxListedFailures caps the failures a report names; the count goes on past it.
 	MaxListedFailures = 200
 	// ReadyFor is how long a scanned import waits to be confirmed before it is cancelled.

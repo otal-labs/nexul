@@ -15,6 +15,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
@@ -382,10 +383,10 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, wor
 	return true, true
 }
 
-// inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a comment that
-// arrived as a reply by email, reach no automation.
+// inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a message no
+// member wrote, reach no automation.
 func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogEvent) (bool, error) {
-	if eventbus.MembersOnly(ev.Payload) || mailedComment(ev.Payload) {
+	if eventbus.MembersOnly(ev.Payload) || strangerMessage(ev.Payload) {
 		return false, nil
 	}
 	if h.cfg.Scope == nil {
@@ -398,16 +399,15 @@ func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogE
 	return every || slices.Contains(workspaceIDs, workspaceID), nil
 }
 
-// mailedComment is a message that arrived by email, a person's reply or a bot's post of mail to its address: nothing
-// verified who wrote it, so no automation acts on it, as no auto play does.
-func mailedComment(payload []byte) bool {
+// strangerMessage is a message event whose message no member wrote, mailed in or imported, so no automation acts on it.
+func strangerMessage(payload []byte) bool {
 	var p struct {
 		Message struct {
 			AuthorKind string `json:"author_kind"`
 			Via        string `json:"via"`
 		} `json:"message"`
 	}
-	return json.Unmarshal(payload, &p) == nil && (p.Message.AuthorKind == "user" || p.Message.AuthorKind == "bot") && p.Message.Via == "email"
+	return json.Unmarshal(payload, &p) == nil && fence.StrangerMessage(p.Message.AuthorKind, p.Message.Via)
 }
 
 func (h *DialinHandler) enabled(ctx context.Context, automationID string) bool {
