@@ -3,6 +3,9 @@ package deploy_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -11,17 +14,19 @@ import (
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // retroDocs is the docs seam in memory: bodies by doc id, the needs every reader holds, and the caller's view of a doc.
 type retroDocs struct {
-	db       *sql.DB
-	bodies   map[string]string
-	trashed  map[string]bool
-	held     map[deploy.ReaderNeed]bool
-	unread   bool
-	onCreate func()
+	db        *sql.DB
+	bodies    map[string]string
+	trashed   map[string]bool
+	held      map[deploy.ReaderNeed]bool
+	unread    bool
+	failWrite bool
+	onCreate  func()
 }
 
 func newRetroDocs(db *sql.DB) *retroDocs {
@@ -38,6 +43,9 @@ func (d *retroDocs) Create(_ context.Context, _, _, _, markdown string) (string,
 }
 
 func (d *retroDocs) Write(_ context.Context, docID, _, markdown string) error {
+	if d.failWrite {
+		return errors.New("disk full")
+	}
 	d.bodies[docID] = markdown
 	return nil
 }
@@ -114,7 +122,7 @@ func TestWriteRetrospective_HoldsOnlyWhatEveryReaderOpens(t *testing.T) {
 	}
 }
 
-// TestWriteRetrospective_OnePerEpisode refuses an open episode, returns the linked doc to a caller who may read it and
+// TestWriteRetrospective_OnePerEpisode refuses a token held to projects and an open episode, returns the linked doc to a caller who may read it and
 // refuses one who can't without naming it, writes a new one once the old is trashed, and trashes its own doc when
 // another writer linked first.
 func TestWriteRetrospective_OnePerEpisode(t *testing.T) {
@@ -124,7 +132,10 @@ func TestWriteRetrospective_OnePerEpisode(t *testing.T) {
 	docs.held = map[deploy.ReaderNeed]bool{stackNeed: true, ticketNeed: true}
 	f.svc.SetRetrospectives(docs)
 
-	_, err := f.svc.WriteRetrospective(signedIn(), episodeStack, "o-open", "")
+	scoped := identity.WithActor(context.Background(), identity.Actor{ID: "alice", Projects: []string{"project-general"}})
+	_, err := f.svc.WriteRetrospective(scoped, episodeStack, "o-1", "")
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a token held to projects is served no stack")
+	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-open", "")
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "an open episode")
 	assert.Empty(t, docs.bodies, "makes no doc")
 
@@ -166,4 +177,66 @@ func TestWriteRetrospective_OnePerEpisode(t *testing.T) {
 	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
 	require.ErrorIs(t, err, apperrs.ErrConflict, "another writer linked first")
 	assert.True(t, docs.trashed["doc-c"], "its own doc goes to the trash")
+}
+
+// TestWriteRetrospective_RefusesWhatItCannotWrite walks the ways a write fails before or after its doc exists: nothing
+// is linked, and a doc it made and could not finish goes to the trash.
+func TestWriteRetrospective_RefusesWhatItCannotWrite(t *testing.T) {
+	f := newEpisodeFixture(t)
+	f.svc.SetGate(episodeGate{})
+	_, err := f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "with no docs wired")
+
+	docs := newRetroDocs(f.db)
+	f.svc.SetRetrospectives(docs)
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		gate    episodeGate
+		episode string
+		want    error
+	}{
+		{"nobody signed in", context.Background(), episodeGate{}, "o-1", apperrs.ErrUnauthorized},
+		{"no such episode", signedIn(), episodeGate{}, "o-nope", apperrs.ErrNotFound},
+		{"a caller who can't read the stack", signedIn(), episodeGate{refused: []permissions.Action{permissions.StacksRead}}, "o-1", apperrs.ErrForbidden},
+	} {
+		f.svc.SetGate(tc.gate)
+		_, err := f.svc.WriteRetrospective(tc.ctx, "", tc.episode, "")
+		assert.ErrorIs(t, err, tc.want, tc.name)
+	}
+	f.svc.SetGate(episodeGate{})
+	assert.Empty(t, docs.bodies)
+
+	docs.failWrite = true
+	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
+	require.Error(t, err)
+	assert.True(t, docs.trashed["doc-a"], "an unfinished doc goes to the trash")
+	tl, err := f.svc.EpisodeTimeline(signedIn(), episodeStack, "o-1", "")
+	require.NoError(t, err)
+	assert.Empty(t, tl.RetrospectiveDocID)
+
+	_, err = f.db.Exec("UPDATE stacks SET project_id = NULL WHERE id = ?", episodeStack)
+	require.NoError(t, err)
+	_, err = f.svc.WriteRetrospective(signedIn(), episodeStack, "o-1", "")
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "an instance stack has no folder to write into")
+}
+
+// TestRetrospectiveRoute_AnswersCreatedThenTheSameDoc holds the HTTP contract: 201 with a new doc, 200 with the one
+// written, and 400 for a body that is not JSON.
+func TestRetrospectiveRoute_AnswersCreatedThenTheSameDoc(t *testing.T) {
+	f := newEpisodeFixture(t)
+	f.svc.SetGate(episodeGate{})
+	f.svc.SetRetrospectives(newRetroDocs(f.db))
+	h := deploy.NewHandler(f.svc).Routes()
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(signedIn(), http.MethodPost, "/api/stacks/"+episodeStack+"/episodes/o-1/retrospective", strings.NewReader(body)))
+		return rec
+	}
+	assert.Equal(t, http.StatusBadRequest, post("folder").Code)
+	first := post(`{}`)
+	assert.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+	again := post(`{}`)
+	assert.Equal(t, http.StatusOK, again.Code)
+	assert.Contains(t, again.Body.String(), `"existing":true`)
 }
