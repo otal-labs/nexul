@@ -199,6 +199,12 @@ type TicketNotes struct {
 	Notes          []*Message `json:"notes"`
 }
 
+// DocComments is a doc's comments and the thread holding them, empty when the doc has no thread yet.
+type DocComments struct {
+	ConversationID string     `json:"conversation_id"`
+	Comments       []*Message `json:"comments"`
+}
+
 // mentionPattern matches a login-shaped @token not inside a word, so an email's domain is no mention; it doesn't validate against real workspace members.
 var mentionPattern = regexp.MustCompile(`(?:^|[^\w.])@([\w-]+)`)
 

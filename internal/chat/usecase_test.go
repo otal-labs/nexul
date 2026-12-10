@@ -458,7 +458,7 @@ func (f *fakeRepo) SetMessageResolved(_ context.Context, id, by string, at *time
 func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool) ([]*Message, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []*Message
+	out := []*Message{}
 	for _, m := range f.messages {
 		root := f.messages[cmp.Or(m.ReplyTo, m.ID)]
 		if m.ConversationID != conversationID || m.DeletedAt != nil || root == nil || root.Anchor == "" || (openOnly && root.ResolvedAt != nil) {

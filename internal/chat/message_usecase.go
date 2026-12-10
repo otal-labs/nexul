@@ -735,6 +735,22 @@ func (s *Service) ResolveComment(ctx context.Context, messageID, callerID string
 	return m, nil
 }
 
+// CommentsOfDoc is ListDocComments by the doc's id; a doc nobody has commented on has an empty list, and no thread is started.
+func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, openOnly bool) (DocComments, error) {
+	c, err := s.ExistingThread(ctx, KindDocThread, docID, callerID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return DocComments{Comments: []*Message{}}, nil
+	}
+	if err != nil {
+		return DocComments{}, err
+	}
+	ms, err := s.repo.ListDocComments(ctx, c.ID, openOnly)
+	if err != nil {
+		return DocComments{}, err
+	}
+	return DocComments{ConversationID: c.ID, Comments: ms}, nil
+}
+
 // ListDocComments returns the comments and replies in a doc's thread oldest first, only the open ones when openOnly.
 func (s *Service) ListDocComments(ctx context.Context, conversationID, callerID string, openOnly bool) ([]*Message, error) {
 	conversationID = strings.TrimSpace(conversationID)

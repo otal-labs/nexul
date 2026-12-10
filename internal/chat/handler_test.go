@@ -86,7 +86,7 @@ func TestHandler_ScheduledMessages_ScheduleChangeSendNowAndCancel(t *testing.T) 
 }
 
 func TestHandler_DocComments_PostResolveAndList(t *testing.T) {
-	s := newTestServiceWithDocAccess(newFakeRepo(), newFakeDocAccess("owner:doc-1"))
+	s := newTestServiceWithDocAccess(newFakeRepo(), newFakeDocAccess("owner:doc-1", "owner:doc-2"))
 	thread, err := s.GetOrCreateDocThread(t.Context(), "w-1", "doc-1", "owner")
 	require.NoError(t, err)
 	h := NewHandler(s, fakeProjectTickets{}).Routes()
@@ -108,6 +108,8 @@ func TestHandler_DocComments_PostResolveAndList(t *testing.T) {
 	rec = call("owner", http.MethodPut, "/api/chat/messages/"+comment.ID+"/resolved", `{"resolved":true}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"resolved_by":"owner"`)
-	assert.JSONEq(t, "[]", call("owner", http.MethodGet, "/api/chat/conversations/"+thread.ID+"/comments?open=true", "").Body.String())
-	assert.Contains(t, call("owner", http.MethodGet, "/api/chat/conversations/"+thread.ID+"/comments", "").Body.String(), comment.ID)
+	assert.JSONEq(t, `{"conversation_id":"`+thread.ID+`","comments":[]}`, call("owner", http.MethodGet, "/api/chat/docs/doc-1/comments?open=true", "").Body.String())
+	assert.Contains(t, call("owner", http.MethodGet, "/api/chat/docs/doc-1/comments", "").Body.String(), comment.ID)
+	assert.JSONEq(t, `{"conversation_id":"","comments":[]}`, call("owner", http.MethodGet, "/api/chat/docs/doc-2/comments", "").Body.String(), "a doc without a thread lists none and starts none")
+	assert.Equal(t, http.StatusForbidden, call("stranger", http.MethodGet, "/api/chat/docs/doc-1/comments", "").Code)
 }

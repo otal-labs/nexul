@@ -122,7 +122,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/chat/messages/{id}/note", h.replaceNote)
 	mux.HandleFunc("PUT /api/chat/messages/{id}/reactions", h.react)
 	mux.HandleFunc("PUT /api/chat/messages/{id}/resolved", h.resolve)
-	mux.HandleFunc("GET /api/chat/conversations/{id}/comments", h.listComments)
+	mux.HandleFunc("GET /api/chat/docs/{docID}/comments", h.docComments)
 	mux.HandleFunc("GET /api/chat/conversations/{id}/scheduled-messages", h.listScheduled)
 	mux.HandleFunc("POST /api/chat/conversations/{id}/scheduled-messages", h.schedule)
 	mux.HandleFunc("PATCH /api/chat/scheduled-messages/{id}", h.updateScheduled)
@@ -393,8 +393,8 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, m)
 }
 
-func (h *Handler) listComments(w http.ResponseWriter, r *http.Request) {
-	ms, err := h.svc.ListDocComments(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), r.URL.Query().Get("open") == "true")
+func (h *Handler) docComments(w http.ResponseWriter, r *http.Request) {
+	ms, err := h.svc.CommentsOfDoc(r.Context(), r.PathValue("docID"), identity.UserID(r.Context()), r.URL.Query().Get("open") == "true")
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
