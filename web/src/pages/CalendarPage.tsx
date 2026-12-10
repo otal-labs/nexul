@@ -1,3 +1,4 @@
+import { CalendarFeedButton } from "@/components/calendar/CalendarFeedButton";
 import { CalendarMonth } from "@/components/calendar/CalendarMonth";
 import { CalendarToolbar } from "@/components/calendar/CalendarToolbar";
 import { CalendarWeek } from "@/components/calendar/CalendarWeek";
@@ -15,7 +16,12 @@ export const CalendarPage = () => {
   const { view, days, byDay, error, empty } = useCalendarEntries();
   return (
     <Container className="flex min-h-full flex-col gap-4 py-8">
-      <PageHeader crumbs={[workspaceCrumb]} title="Calendar" actions={<NewMeetingButton />} className="border-b-0 pb-0" />
+      <PageHeader crumbs={[workspaceCrumb]} title="Calendar" actions={
+          <div className="flex items-center gap-2">
+            <CalendarFeedButton />
+            <NewMeetingButton />
+          </div>
+        } className="border-b-0 pb-0" />
       <CalendarToolbar empty={empty} />
       {error && <ErrorDisplay error={error} title="Couldn't load the calendar." />}
       {view === "month" && <CalendarMonth days={days} byDay={byDay} />}

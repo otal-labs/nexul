@@ -1,0 +1,61 @@
+package httpx
+
+import (
+	"net/http"
+	"net/netip"
+	"sync"
+
+	"golang.org/x/time/rate"
+)
+
+// AddrLimiter bounds an anonymous route: a bucket per client address, so one flooding address never crowds out
+// another, and one for the whole route as a backstop far above what one address may send.
+type AddrLimiter struct {
+	perAddr   rate.Limit
+	addrBurst int
+	maxAddrs  int
+	all       *rate.Limiter
+	mu        sync.Mutex
+	// byAddr starts over when it grows past maxAddrs, which forgets only who was recently busy.
+	byAddr map[netip.Prefix]*rate.Limiter
+}
+
+// NewAddrLimiter lets each address perAddr requests a second with a burst of addrBurst, and the route perSecond with
+// a burst of burst, remembering at most maxAddrs addresses.
+func NewAddrLimiter(perAddr rate.Limit, addrBurst int, perSecond rate.Limit, burst, maxAddrs int) *AddrLimiter {
+	return &AddrLimiter{
+		perAddr: perAddr, addrBurst: addrBurst, maxAddrs: maxAddrs, all: rate.NewLimiter(perSecond, burst),
+		byAddr: map[netip.Prefix]*rate.Limiter{},
+	}
+}
+
+// Allow spends one request of the client's address (ClientAddr, so behind a trusted proxy the forwarded one), then
+// one of the route's.
+func (l *AddrLimiter) Allow(r *http.Request) bool {
+	key := addrKey(ClientAddr(r))
+	l.mu.Lock()
+	lim, ok := l.byAddr[key]
+	if !ok {
+		if len(l.byAddr) >= l.maxAddrs {
+			l.byAddr = map[netip.Prefix]*rate.Limiter{}
+		}
+		lim = rate.NewLimiter(l.perAddr, l.addrBurst)
+		l.byAddr[key] = lim
+	}
+	l.mu.Unlock()
+	return lim.Allow() && l.all.Allow()
+}
+
+// addrKey is an IPv4 client's address, or an IPv6 client's /64, which one host holds whole.
+func addrKey(addr string) netip.Prefix {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return netip.PrefixFrom(ip, 32)
+	}
+	p, _ := ip.Prefix(64) // a valid IPv6 address always has a /64
+	return p
+}

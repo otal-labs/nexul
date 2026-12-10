@@ -54,6 +54,9 @@ type Config struct {
 	InstanceURL func(ctx context.Context) (string, error)
 	// BookingKey signs booking challenges and the cancel and reschedule links.
 	BookingKey []byte
+	// Feeds and Reach serve each person's calendar feed (ADR 0264).
+	Feeds FeedRepo
+	Reach Reach
 }
 
 // Service is the calendar use-case layer; every change goes out through the outbox.
@@ -66,6 +69,8 @@ type Service struct {
 	mailer   Mailer
 	bots     BotCheck
 	guard    *guard
+	feeds    FeedRepo
+	reach    Reach
 	now      func() time.Time
 
 	instanceURL func(ctx context.Context) (string, error)
@@ -75,7 +80,7 @@ type Service struct {
 func NewService(cfg Config) *Service {
 	return &Service{
 		repo: cfg.Repo, gate: cfg.Gate, channels: cfg.Channels, members: cfg.Members, people: cfg.People, mailer: cfg.Mailer,
-		bots: cfg.BotCheck, guard: newGuard(cfg.BookingKey), now: time.Now, instanceURL: cfg.InstanceURL,
+		bots: cfg.BotCheck, guard: newGuard(cfg.BookingKey), feeds: cfg.Feeds, reach: cfg.Reach, now: time.Now, instanceURL: cfg.InstanceURL,
 	}
 }
 

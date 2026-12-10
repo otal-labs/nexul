@@ -393,6 +393,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Repo: store.Meetings, Gate: accessSvc, Channels: calendarChannels{svc: chatSvc}, Members: workspaceMembersStore{members: store.WorkspaceMembers},
 		People: bookingPeople{users: store.Users}, Mailer: bookingMailer{svc: emailSvc},
 		BotCheck: bookingBotCheck{svc: connectorsSvc}, InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, BookingKey: crypto.DeriveKey("nexul booking key:" + cfg.AuthSecret),
+		Feeds: store.Meetings, Reach: accessSvc,
 	})
 	mentionsSvc.SetNamed(searchSources(deploySvc, automationsSvc, chatSvc, memoriesSvc, calendarSvc, store, accessSvc))
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).

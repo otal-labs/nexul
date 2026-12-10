@@ -272,6 +272,12 @@ type Botwebhook struct {
 	DeletedBy      string
 }
 
+type CalendarFeed struct {
+	UserID     string
+	SecretHash string
+	CreatedAt  int64
+}
+
 type Category struct {
 	ID        string
 	ProjectID string
