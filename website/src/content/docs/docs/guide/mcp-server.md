@@ -99,7 +99,7 @@ Each address may register 60 apps an hour, and an app that registers but is neve
 | Area | Tools |
 |---|---|
 | Workspaces and projects | `workspace_list`, `workspace_update`, `project_list`, `project_get`, `project_create`, `project_update`, `project_delete` |
-| Tickets | `ticket_list`, `ticket_get`, `ticket_create`, `ticket_update`, `ticket_delete`, `ticket_test_report` |
+| Tickets | `ticket_list`, `ticket_get`, `ticket_create`, `ticket_update`, `ticket_delete`, `ticket_test_report`, `ticket_review_report` |
 | Docs | `doc_list`, `doc_get`, `doc_create`, `doc_update`, `doc_delete` |
 | Memories | `memory_list`, `memory_get`, `memory_create`, `memory_update`, `memory_delete` |
 | Attachments | `attachment_create`, `attachment_get` |
