@@ -189,7 +189,7 @@ func invite(in mailInput, summary, organiserEmail, organiserName, manage string)
 		"STATUS:" + status,
 	}
 	if in.m.Link != "" {
-		lines = append(lines, "LOCATION:"+icsText(in.m.Link), "URL:"+in.m.Link)
+		lines = append(lines, "LOCATION:"+icsText(in.m.Link), "URL:"+icsURL(in.m.Link))
 	}
 	if organiserEmail != "" {
 		lines = append(lines, "ORGANIZER;CN="+icsParam(organiserName)+":mailto:"+organiserEmail)
@@ -212,6 +212,17 @@ func icsText(v string) string {
 	v = strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`).Replace(v)
 	return strings.Map(func(r rune) rune {
 		if (r < 0x20 && r != '\t') || (r >= 0x7f && r <= 0x9f) {
+			return -1
+		}
+		return r
+	}, v)
+}
+
+// icsURL is a URI value with the control characters a link never holds dropped: a line break in it would start a
+// property of the writer's choosing, such as an attendee, in everyone's calendar.
+func icsURL(v string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
 			return -1
 		}
 		return r

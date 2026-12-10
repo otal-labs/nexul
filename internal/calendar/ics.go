@@ -42,7 +42,7 @@ func writeICS(now time.Time, events []icsEvent) []byte {
 		}
 		line(&b, "SUMMARY:"+icsText(e.Summary))
 		if e.URL != "" {
-			line(&b, "URL:"+e.URL)
+			line(&b, "URL:"+icsURL(e.URL))
 		}
 		line(&b, "END:VEVENT")
 	}
