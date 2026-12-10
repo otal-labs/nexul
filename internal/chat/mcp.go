@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
@@ -106,6 +107,7 @@ type messageResult struct {
 	Reactions []Reaction      `json:"reactions,omitempty"`
 	// Handoffs leave out each hand-off's steps, which would crowd an agent's context.
 	Handoffs []handoffSummary `json:"handoffs,omitempty"`
+	Via      string           `json:"via,omitempty"`
 }
 
 // maxSummaryReply keeps the 20 hand-off summaries of one reply under 10,000 tokens.
@@ -404,7 +406,11 @@ func conversationByID(ctx context.Context, s *Service, id string) (string, error
 func toMessageResult(m *Message, file *NoteFile) messageResult {
 	out := messageResult{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
-		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions,
+		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
+	}
+	// A reply by email reaches an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
+	if m.Via == ViaEmail {
+		out.Body = fence.MailedReply(m.Body)
 	}
 	if file != nil {
 		out.File = &noteFileResult{ID: file.ID, Name: file.Name, Markdown: file.Markdown}

@@ -51,6 +51,8 @@ type Message struct {
 	ID string
 	// Unsubscribe is the https link that stops mail like this one, sent as List-Unsubscribe.
 	Unsubscribe string
+	// ReplyTo is the address a reply goes to, such as a reply address minted for this one mail; empty sends none.
+	ReplyTo string
 }
 
 // ParseServer reads the email connector's fields: host, port, username, password and from.
@@ -168,6 +170,9 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 	if strings.ContainsAny(m.Unsubscribe, "\r\n<> ") {
 		return nil, errors.New("an unsubscribe link is one url")
 	}
+	if strings.ContainsAny(m.ReplyTo, "\r\n<> ,") {
+		return nil, errors.New("a reply address is one bare address")
+	}
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	id, err := messageID(m.ID)
@@ -188,6 +193,9 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 	}
 	if m.Unsubscribe != "" {
 		head = append(head, "List-Unsubscribe: <"+m.Unsubscribe+">")
+	}
+	if m.ReplyTo != "" {
+		head = append(head, "Reply-To: <"+m.ReplyTo+">")
 	}
 	out := bytes.NewBufferString(strings.Join(head, "\r\n") + "\r\n\r\n")
 

@@ -77,3 +77,62 @@ func TestInboundEmail_AHostileMailFilesOneQuietTicket(t *testing.T) {
 	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE subject_id = ?`, tk.ID).Scan(&told))
 	assert.Zero(t, told, "a mention inside a mail tells nobody")
 }
+
+// TestInboundEmail_AReplyPostsOneFencedCommentAsItsPersonAndTellsNobody replies to a writer's reply address, twice, with
+// an @Agent and a mention above a quoted notification, through the real chat and tickets: one comment as the writer,
+// marked email, its quote cut and its text fenced, no mention parsed and nobody told; a member who cannot read the
+// ticket posts nothing through an address minted for them before.
+func TestInboundEmail_AReplyPostsOneFencedCommentAsItsPersonAndTellsNobody(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	owner := as(uOwner)
+	secret := "0123456789abcdef0123456789abcdef"
+	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
+	require.NoError(t, err)
+	tk, err := f.svc.ticketsSvc.Create(owner, "project-general", "Printer on fire", "", "", "")
+	require.NoError(t, err)
+	// replyAddress stores what a missed-item mail to user mints: their address, and a token for this ticket.
+	replyAddress := func(user, token string) string {
+		_, err := f.db.Exec(`INSERT INTO email_preferences (user_id, address, level, mailed_through, unsubscribe_token, updated_at) VALUES (?, ?, 'all', 0, ?, 0)`,
+			user, user+"@example.com", "unsubscribe-"+user)
+		require.NoError(t, err)
+		sum := sha256.Sum256([]byte(token))
+		_, err = f.db.Exec(`INSERT INTO email_reply_tokens (token_hash, user_id, ticket_id, address, expires_at) VALUES (?, ?, ?, ?, ?)`,
+			hex.EncodeToString(sum[:]), user, tk.ID, user+"@example.com", time.Now().Add(time.Hour).Unix())
+		require.NoError(t, err)
+		return "tickets+r-" + token + "@example.com"
+	}
+	send := func(to, from, id, text string) email.Receipt {
+		raw := "From: " + from + "\r\nMessage-ID: <" + id + ">\r\nSubject: Re: Unread: Printer on fire\r\n\r\n" + text + "\r\n"
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(ts + "\n" + to + "\n" + raw))
+		got, err := f.svc.emailSvc.Receive(context.Background(), email.Delivery{Timestamp: ts, Recipient: to, Signature: "sha256=" + hex.EncodeToString(mac.Sum(nil)), Body: strings.NewReader(raw)})
+		require.NoError(t, err)
+		return got
+	}
+	writer := replyAddress(uWriter, "writertoken")
+	reply := "Looks good @Agent @u-owner\n\nOn Thu, 10 Dec 2026 at 09:00, Acme <tickets@example.com> wrote:\n> Printer on fire"
+
+	got := send(writer, uWriter+"@example.com", "reply-1@example.com", reply)
+	assert.Equal(t, email.Receipt{Outcome: email.OutcomeReplied, TicketID: tk.ID}, got)
+	again := send(writer, uWriter+"@example.com", "reply-1@example.com", reply)
+	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: tk.ID}, again)
+	lost := send(replyAddress(uPlain, "plaintoken"), uPlain+"@example.com", "reply-2@example.com", "me too")
+	assert.Equal(t, email.OutcomeDropped, lost.Outcome)
+	assert.Contains(t, lost.Reason, "can no longer open the ticket")
+
+	thread, err := f.svc.chatSvc.GetOrCreateTicketThread(owner, "workspace-default", tk.ID, uOwner)
+	require.NoError(t, err)
+	ms, err := f.svc.chatSvc.ListMessages(owner, thread.ID, uOwner, 10)
+	require.NoError(t, err)
+	require.Len(t, ms, 1)
+	assert.Equal(t, uWriter, ms[0].AuthorID)
+	assert.Equal(t, "email", ms[0].Via)
+	assert.Empty(t, ms[0].Mentions, "no @Agent turn and no mention")
+	assert.Contains(t, ms[0].Body, "```text\nLooks good @Agent @u-owner\n```")
+	assert.NotContains(t, ms[0].Body, "wrote:", "the quote is cut")
+	var told int
+	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM notifications`).Scan(&told))
+	assert.Zero(t, told, "nobody is told, the replier included, so no mail answers it")
+}

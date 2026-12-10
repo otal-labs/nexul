@@ -23,10 +23,19 @@ import (
 
 const secret = "0123456789abcdef0123456789abcdef-acme"
 
-// desk records what a received mail filed, answering with a ticket id or fail.
+// desk records what a received mail filed or replied, answering with a ticket id or fail.
 type desk struct {
-	filed []email.Filing
-	fail  error
+	filed   []email.Filing
+	replies []email.Reply
+	fail    error
+}
+
+func (d *desk) PostReply(_ context.Context, r email.Reply) error {
+	if d.fail != nil {
+		return d.fail
+	}
+	d.replies = append(d.replies, r)
+	return nil
 }
 
 func (d *desk) FileMail(_ context.Context, f email.Filing) (string, error) {

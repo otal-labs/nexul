@@ -79,7 +79,7 @@ func (s *Service) settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	st := Settings{Enabled: on, LastError: failure, InboundEnabled: in.Enabled, InboundAddress: in.Address, InboundSecretSet: in.Secret != ""}
+	st := Settings{Enabled: on, LastError: failure, InboundEnabled: in.Enabled, InboundAddress: in.Address, InboundSecretSet: in.Secret != "", RepliesEnabled: in.Replies}
 	if failure != "" {
 		st.LastErrorAt = &at
 	}

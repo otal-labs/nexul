@@ -566,6 +566,18 @@ on one, or on a ticket it blocks, is told a stranger wrote it, with its title
 set apart. Letting auto plays run on mailed tickets waits for a read-only
 profile for those runs. ADR 0253.
 
+### Reply by email
+
+Once an admin turns it on, a missed-item mail about one ticket carries a reply
+address minted for that person and that ticket, and a reply posts what was
+written above the quote as a comment on the ticket, as that person, marked via
+email and shown as plain text. Only a reply from the address the mail went to
+posts, for 14 days, and only as a comment: it notifies nobody, starts no run,
+auto play or automation, and any agent that reads it is told it may be anyone's
+words. Auto-replies and anything that doesn't hold are dropped without a word
+back, and turning replies or a person's mail off deletes their addresses.
+ADR 0263.
+
 ### Triage new tickets
 
 A built-in **Triage with AI** play sorts a ticket as it is filed: it suggests
@@ -786,7 +798,7 @@ personal token, the agent on a paired computer, or a run with a token of its
 own, with the computer and the play run's trail. It is read from the
 credential, never from what the caller sends, and the audit stream carries it
 too. A full play run on its starter's own computer still reads as that
-computer. ADR 0257.
+computer. ADR 0263.
 
 ---
 

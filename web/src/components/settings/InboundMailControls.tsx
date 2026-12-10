@@ -35,6 +35,15 @@ export const InboundMailControls = () => {
         />
         {data?.inbound_enabled ? "Inbound mail is on" : "Inbound mail is off"}
       </label>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Switch
+          aria-label="Take replies"
+          checked={data?.replies_enabled ?? false}
+          disabled={action.state !== "live" || !data?.inbound_enabled || setInbound.isPending}
+          onCheckedChange={(on) => setInbound.mutate({ replies_enabled: on })}
+        />
+        {data?.replies_enabled ? "Replies post as comments" : "Replies by email are off"}
+      </label>
       <ActionButton permission="connectors:write" verb="set up inbound mail" size="sm" variant="outline" onClick={setUp}>
         {ready ? "Change inbound" : "Set up inbound"}
       </ActionButton>

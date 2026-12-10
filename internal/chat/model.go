@@ -103,6 +103,9 @@ const (
 	AuthorExternal AuthorKind = "external"
 )
 
+// ViaEmail is the via of a comment that arrived as a reply by email.
+const ViaEmail = "email"
+
 // Message is one chat message: markdown body, own edit/delete, a nullable attachment door.
 type Message struct {
 	ID             string     `json:"id"`
@@ -122,7 +125,8 @@ type Message struct {
 	Reactions []Reaction `json:"reactions,omitempty"`
 	// Handoffs is the work an Agent reply handed to other agents (ADR 0116); nil on any other message.
 	Handoffs []Handoff `json:"handoffs,omitempty"`
-	// Via names the harness its author wrote it in, such as T3, when it was relayed from there; empty when written in Nexul.
+	// Via names the harness its author wrote it in, such as T3, when it was relayed from there, or email for a reply by
+	// email; empty when written in Nexul.
 	Via string `json:"via,omitempty"`
 	// AuthorName and AuthorAvatarURL are what a bot or external message showed when posted, kept through any rename.
 	AuthorName      string `json:"author_name,omitempty"`

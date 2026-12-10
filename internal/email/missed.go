@@ -119,6 +119,14 @@ func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []It
 		items, through = items[:missedLimit], now
 	}
 	m := s.missedMessage(ctx, p, items, through.Equal(now))
+	// Only a mail about one ticket takes a reply: in a batch, nothing says which ticket a reply means.
+	if len(items) == 1 {
+		replyTo, err := s.replyAddress(ctx, p, items[0])
+		if err != nil {
+			return err
+		}
+		m = withReplyTo(m, replyTo)
+	}
 	// deliver logs a refusal and records it as mail.failed and on Settings; the batch is done either way.
 	_ = s.deliver(ctx, m, p.UserID)
 	return s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
@@ -157,6 +165,16 @@ func (s *Service) missedMessage(ctx context.Context, p StoredPreference, items [
 		subject = "Unread: " + items[0].Title
 	}
 	return mail.Message{To: p.Address, Kind: "missed", Subject: oneLine(subject), Text: b.String(), Unsubscribe: unsubscribe}
+}
+
+// withReplyTo sends m's replies to replyTo, opening it with the line a reply is cut at; an empty one leaves m as it was.
+func withReplyTo(m mail.Message, replyTo string) mail.Message {
+	if replyTo == "" {
+		return m
+	}
+	m.ReplyTo = replyTo
+	m.Text = "--- " + mail.ReplyAbove + " to comment on the ticket as yourself; only your text is posted. ---\n\n" + m.Text
+	return m
 }
 
 // kindLabel words an inbox item's kind for a mail.

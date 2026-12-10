@@ -53,6 +53,7 @@ type patchRequest struct {
 	InboundEnabled *bool   `json:"inbound_enabled"`
 	InboundAddress *string `json:"inbound_address"`
 	InboundSecret  *string `json:"inbound_secret"`
+	RepliesEnabled *bool   `json:"replies_enabled"`
 }
 
 // readWindow is how long the relay has to send one mail.

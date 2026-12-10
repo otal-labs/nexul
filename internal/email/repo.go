@@ -44,12 +44,18 @@ type Repo interface {
 	// Dropped counts a dropped mail for the project and writes ev with the first one in an hour.
 	Dropped(ctx context.Context, projectID string, at time.Time, ev eventbus.OutboxEvent) error
 	DroppedSince(ctx context.Context, projectID string, since time.Time) (int, error)
+	// MintReplyToken stores t and clears every token expired by its time.
+	MintReplyToken(ctx context.Context, t ReplyToken, now time.Time) error
+	// ReplyTarget is apperrs.ErrNotFound for a hash that names no token holding at now.
+	ReplyTarget(ctx context.Context, hash string, now time.Time) (ReplyTarget, error)
 }
 
-// Desk files a received mail as a ticket without email importing tickets (ADR 0017); it returns the ticket's id
-// even when a file failed after the ticket was made.
+// Desk files a received mail as a ticket, or posts a reply as a comment, without email importing tickets or chat
+// (ADR 0017); FileMail returns the ticket's id even when a file failed after the ticket was made.
 type Desk interface {
 	FileMail(ctx context.Context, f Filing) (string, error)
+	// PostReply posts r on its ticket's thread as its person, with what they may do; a refusal is a permissions error.
+	PostReply(ctx context.Context, r Reply) error
 }
 
 // Access is what a person's inbox may show, without email importing access (ADR 0017).

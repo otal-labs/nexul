@@ -175,6 +175,9 @@ describe("isContinuation", () => {
     ["is the same bot posting as another name", message({ author_kind: "bot", author_id: "b1", author_name: "CI" }), message({ author_kind: "bot", author_id: "b1", author_name: "GitHub", created_at: at(10, 1) }), false],
     ["is the same bot with another avatar", message({ author_kind: "bot", author_id: "b1", author_name: "CI" }), message({ author_kind: "bot", author_id: "b1", author_name: "CI", author_avatar_url: "https://example.com/a.png", created_at: at(10, 1) }), false],
     ["is a bot after a person sharing its id", message({}), message({ author_kind: "bot", created_at: at(10, 1) }), false],
+    ["is the same person's reply by email after their own message", message({}), message({ via: "email", created_at: at(10, 1) }), false],
+    ["is the same person typing after their reply by email", message({ via: "email" }), message({ created_at: at(10, 1) }), false],
+    ["is the same person's second reply by email", message({ via: "email" }), message({ via: "email", created_at: at(10, 1) }), true],
     ["is the same GitHub commenter again", message({ author_kind: "external", author_id: "github:carol", author_name: "carol" }), message({ author_kind: "external", author_id: "github:carol", author_name: "carol", created_at: at(10, 1) }), true],
   ])("a message that %s", (_name, prev, curr, expected) => {
     expect(isContinuation(prev, curr)).toBe(expected);

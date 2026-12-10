@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const addEmailUnsubscribed = `-- name: AddEmailUnsubscribed :exec
@@ -67,6 +68,15 @@ func (q *Queries) DeleteEmailProjectAddress(ctx context.Context, projectID strin
 	return err
 }
 
+const deleteExpiredEmailReplyTokens = `-- name: DeleteExpiredEmailReplyTokens :exec
+DELETE FROM email_reply_tokens WHERE expires_at <= ?1
+`
+
+func (q *Queries) DeleteExpiredEmailReplyTokens(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredEmailReplyTokens, now)
+	return err
+}
+
 const getEmailEnabled = `-- name: GetEmailEnabled :one
 SELECT enabled FROM email_settings WHERE id = 1
 `
@@ -95,19 +105,25 @@ func (q *Queries) GetEmailFailure(ctx context.Context) (GetEmailFailureRow, erro
 }
 
 const getEmailInbound = `-- name: GetEmailInbound :one
-SELECT inbound_enabled, inbound_address, inbound_secret FROM email_settings WHERE id = 1
+SELECT inbound_enabled, inbound_address, inbound_secret, replies_enabled FROM email_settings WHERE id = 1
 `
 
 type GetEmailInboundRow struct {
 	InboundEnabled int64
 	InboundAddress string
 	InboundSecret  string
+	RepliesEnabled int64
 }
 
 func (q *Queries) GetEmailInbound(ctx context.Context) (GetEmailInboundRow, error) {
 	row := q.db.QueryRowContext(ctx, getEmailInbound)
 	var i GetEmailInboundRow
-	err := row.Scan(&i.InboundEnabled, &i.InboundAddress, &i.InboundSecret)
+	err := row.Scan(
+		&i.InboundEnabled,
+		&i.InboundAddress,
+		&i.InboundSecret,
+		&i.RepliesEnabled,
+	)
 	return i, err
 }
 
@@ -201,6 +217,43 @@ func (q *Queries) GetEmailProjectByToken(ctx context.Context, token string) (str
 	return project_id, err
 }
 
+const getEmailReplyToken = `-- name: GetEmailReplyToken :one
+SELECT r.user_id, r.ticket_id, r.address, t.project_id
+FROM email_reply_tokens r
+JOIN tickets t ON t.id = r.ticket_id
+JOIN users u ON u.id = r.user_id
+JOIN email_preferences e ON e.user_id = r.user_id
+WHERE r.token_hash = ?1 AND r.expires_at > ?2 AND u.account_status = 'active'
+  AND e.address = r.address AND e.level <> 'off'
+  AND r.address NOT IN (SELECT address FROM email_unsubscribed)
+`
+
+type GetEmailReplyTokenParams struct {
+	TokenHash string
+	Now       int64
+}
+
+type GetEmailReplyTokenRow struct {
+	UserID    string
+	TicketID  string
+	Address   string
+	ProjectID sql.NullString
+}
+
+// A reply address holds while it has not expired, its person is active, and their missed-item mail still goes to the
+// address it was mailed to, which nobody unsubscribed: changing or stopping that mail revokes every address mailed before.
+func (q *Queries) GetEmailReplyToken(ctx context.Context, arg GetEmailReplyTokenParams) (GetEmailReplyTokenRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailReplyToken, arg.TokenHash, arg.Now)
+	var i GetEmailReplyTokenRow
+	err := row.Scan(
+		&i.UserID,
+		&i.TicketID,
+		&i.Address,
+		&i.ProjectID,
+	)
+	return i, err
+}
+
 const insertEmailInbound = `-- name: InsertEmailInbound :exec
 INSERT INTO email_inbound (message_id, project_id, sender, received_at) VALUES (?, ?, ?, ?)
 `
@@ -222,6 +275,29 @@ func (q *Queries) InsertEmailInbound(ctx context.Context, arg InsertEmailInbound
 	return err
 }
 
+const insertEmailReplyToken = `-- name: InsertEmailReplyToken :exec
+INSERT INTO email_reply_tokens (token_hash, user_id, ticket_id, address, expires_at) VALUES (?, ?, ?, ?, ?)
+`
+
+type InsertEmailReplyTokenParams struct {
+	TokenHash string
+	UserID    string
+	TicketID  string
+	Address   string
+	ExpiresAt int64
+}
+
+func (q *Queries) InsertEmailReplyToken(ctx context.Context, arg InsertEmailReplyTokenParams) error {
+	_, err := q.db.ExecContext(ctx, insertEmailReplyToken,
+		arg.TokenHash,
+		arg.UserID,
+		arg.TicketID,
+		arg.Address,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const isEmailUnsubscribed = `-- name: IsEmailUnsubscribed :one
 SELECT COUNT(*) FROM email_unsubscribed WHERE address = ?
 `
@@ -234,7 +310,7 @@ func (q *Queries) IsEmailUnsubscribed(ctx context.Context, address string) (int6
 }
 
 const listMissedMailItems = `-- name: ListMissedMailItems :many
-SELECT n.id, n.kind, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
+SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
        CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name,
        CAST(COALESCE(CASE n.kind
          WHEN 'service.container_stopped' THEN (SELECT MAX(o.acknowledged_at) FROM service_outages o
@@ -270,6 +346,8 @@ type ListMissedMailItemsParams struct {
 type ListMissedMailItemsRow struct {
 	ID             string
 	Kind           string
+	SubjectType    string
+	SubjectID      string
 	SubjectTitle   string
 	CreatedAt      int64
 	WorkspaceSlug  string
@@ -301,6 +379,8 @@ func (q *Queries) ListMissedMailItems(ctx context.Context, arg ListMissedMailIte
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.SubjectType,
+			&i.SubjectID,
 			&i.SubjectTitle,
 			&i.CreatedAt,
 			&i.WorkspaceSlug,
@@ -390,15 +470,16 @@ func (q *Queries) SetEmailFailure(ctx context.Context, arg SetEmailFailureParams
 }
 
 const setEmailInbound = `-- name: SetEmailInbound :exec
-INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?)
+INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, replies_enabled, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET inbound_enabled = excluded.inbound_enabled, inbound_address = excluded.inbound_address,
-  inbound_secret = excluded.inbound_secret, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+  inbound_secret = excluded.inbound_secret, replies_enabled = excluded.replies_enabled, updated_by = excluded.updated_by, updated_at = excluded.updated_at
 `
 
 type SetEmailInboundParams struct {
 	InboundEnabled int64
 	InboundAddress string
 	InboundSecret  string
+	RepliesEnabled int64
 	UpdatedBy      string
 	UpdatedAt      int64
 }
@@ -408,6 +489,7 @@ func (q *Queries) SetEmailInbound(ctx context.Context, arg SetEmailInboundParams
 		arg.InboundEnabled,
 		arg.InboundAddress,
 		arg.InboundSecret,
+		arg.RepliesEnabled,
 		arg.UpdatedBy,
 		arg.UpdatedAt,
 	)

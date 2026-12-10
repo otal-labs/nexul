@@ -128,11 +128,13 @@ const sameAuthor = (prev: ChatMessage, curr: ChatMessage): boolean => {
   return curr.author_kind === "user";
 };
 
-// A message continues the previous one's group when it is the same person's or bot's ordinary message, at most five
-// minutes after it and on the same day. Agent turns and system lines carry trails and question cards, so they never group.
+// A message continues the previous one's group when it is the same person's or bot's ordinary message, by the same via,
+// at most five minutes after it and on the same day. Agent turns and system lines carry trails and question cards, so they never group.
 export const isContinuation = (prev: ChatMessage | undefined, curr: ChatMessage): boolean => {
   if (prev === undefined || prev.deleted_at) return false;
   if (!sameAuthor(prev, curr)) return false;
+  // Each message's header names where it came from, such as via email, so a change of via starts a new group.
+  if ((prev.via ?? "") !== (curr.via ?? "")) return false;
   const gapMs = Date.parse(curr.created_at) - Date.parse(prev.created_at);
   if (!(gapMs >= 0 && gapMs <= CONTINUATION_WINDOW_MS)) return false;
   return new Date(prev.created_at).toDateString() === new Date(curr.created_at).toDateString();

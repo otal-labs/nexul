@@ -99,8 +99,9 @@ func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, s
 	out := make([]email.Item, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, email.Item{
-			ID: row.ID, Kind: row.Kind, Title: row.SubjectTitle, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
-			WorkspaceSlug: row.WorkspaceSlug, WorkspaceName: row.WorkspaceName, HeldUntil: heldUntil(row.AcknowledgedAt),
+			ID: row.ID, Kind: row.Kind, SubjectType: row.SubjectType, SubjectID: row.SubjectID, Title: row.SubjectTitle,
+			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), WorkspaceSlug: row.WorkspaceSlug, WorkspaceName: row.WorkspaceName,
+			HeldUntil: heldUntil(row.AcknowledgedAt),
 		})
 	}
 	return out, nil
@@ -186,7 +187,7 @@ func (r *EmailRepo) Inbound(ctx context.Context) (email.Inbound, error) {
 	if err != nil {
 		return email.Inbound{}, fmt.Errorf("get inbound mail: %w", err)
 	}
-	in := email.Inbound{Enabled: row.InboundEnabled != 0, Address: row.InboundAddress}
+	in := email.Inbound{Enabled: row.InboundEnabled != 0, Address: row.InboundAddress, Replies: row.RepliesEnabled != 0}
 	if row.InboundSecret == "" {
 		return in, nil
 	}
@@ -209,7 +210,8 @@ func (r *EmailRepo) SetInbound(ctx context.Context, in email.Inbound, by string,
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SetEmailInbound(ctx, sqlcgen.SetEmailInboundParams{
-			InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, UpdatedBy: by, UpdatedAt: at.Unix(),
+			InboundEnabled: boolToInt(in.Enabled), InboundAddress: in.Address, InboundSecret: sealed, RepliesEnabled: boolToInt(in.Replies),
+			UpdatedBy: by, UpdatedAt: at.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("set inbound mail: %w", err)
@@ -356,4 +358,30 @@ func (r *EmailRepo) Release(ctx context.Context, messageID string) error {
 		}
 		return nil
 	})
+}
+
+// MintReplyToken stores one reply address's token hash and clears the expired ones, in one transaction.
+func (r *EmailRepo) MintReplyToken(ctx context.Context, t email.ReplyToken, now time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := q.DeleteExpiredEmailReplyTokens(ctx, now.Unix()); err != nil {
+			return fmt.Errorf("clear expired reply addresses: %w", err)
+		}
+		err := q.InsertEmailReplyToken(ctx, sqlcgen.InsertEmailReplyTokenParams{
+			TokenHash: t.Hash, UserID: t.UserID, TicketID: t.TicketID, Address: t.Address, ExpiresAt: t.ExpiresAt.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("store reply address: %w", classifyWriteErr(err))
+		}
+		return nil
+	})
+}
+
+// ReplyTarget is the ticket and person a reply address holds for at now.
+func (r *EmailRepo) ReplyTarget(ctx context.Context, hash string, now time.Time) (email.ReplyTarget, error) {
+	row, err := r.q.GetEmailReplyToken(ctx, sqlcgen.GetEmailReplyTokenParams{TokenHash: hash, Now: now.Unix()})
+	if err != nil {
+		return email.ReplyTarget{}, fmt.Errorf("get reply address: %w", notFoundIfNoRows(err))
+	}
+	return email.ReplyTarget{UserID: row.UserID, TicketID: row.TicketID, ProjectID: row.ProjectID.String, Address: row.Address}, nil
 }

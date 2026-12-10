@@ -42,7 +42,7 @@ func (s *Service) SetDesk(d Desk) { s.desk = d }
 
 // updateInbound applies the inbound fields of p; turning it on needs both an address and a secret.
 func (s *Service) updateInbound(ctx context.Context, p Patch, actor string) error {
-	if p.InboundEnabled == nil && p.InboundAddress == nil && p.InboundSecret == nil {
+	if p.InboundEnabled == nil && p.InboundAddress == nil && p.InboundSecret == nil && p.RepliesEnabled == nil {
 		return nil
 	}
 	next, err := s.cfg.Repo.Inbound(ctx)
@@ -60,8 +60,19 @@ func (s *Service) updateInbound(ctx context.Context, p Patch, actor string) erro
 			return fmt.Errorf("%w: the signing secret is at least %d characters, such as the output of openssl rand -hex 32", apperrs.ErrInvalid, minSecret)
 		}
 	}
+	if err := switches(&next, p); err != nil {
+		return err
+	}
+	return s.cfg.Repo.SetInbound(ctx, next, actor, s.cfg.Now().UTC())
+}
+
+// switches applies p's inbound and replies switches: inbound needs an address and a secret, and replies need inbound.
+func switches(next *Inbound, p Patch) error {
 	if p.InboundEnabled != nil {
 		next.Enabled = *p.InboundEnabled
+	}
+	if p.RepliesEnabled != nil {
+		next.Replies = *p.RepliesEnabled
 	}
 	if next.Address == "" || next.Secret == "" {
 		if p.InboundEnabled != nil && *p.InboundEnabled {
@@ -69,7 +80,15 @@ func (s *Service) updateInbound(ctx context.Context, p Patch, actor string) erro
 		}
 		next.Enabled = false
 	}
-	return s.cfg.Repo.SetInbound(ctx, next, actor, s.cfg.Now().UTC())
+	if next.Enabled {
+		return nil
+	}
+	if p.RepliesEnabled != nil && *p.RepliesEnabled {
+		return fmt.Errorf("%w: turn inbound mail on before replies by email", apperrs.ErrInvalid)
+	}
+	// Replies come in through inbound mail, so turning it off stops every reply address too.
+	next.Replies = false
+	return nil
 }
 
 // inboundAddress takes the relay's address, such as tickets@example.com; a project's address adds +token to it.
@@ -113,10 +132,15 @@ func (s *Service) projectAddress(ctx context.Context, projectID string) (Project
 		return ProjectAddress{}, err
 	}
 	if in.Address != "" {
-		at := strings.LastIndex(in.Address, "@")
-		out.Address = in.Address[:at] + "+" + token + in.Address[at:]
+		out.Address = plusAddress(in.Address, token)
 	}
 	return out, nil
+}
+
+// plusAddress is base@domain with +tag added to its local part.
+func plusAddress(base, tag string) string {
+	at := strings.LastIndex(base, "@")
+	return base[:at] + "+" + tag + base[at:]
 }
 
 // SetProjectAddress turns the project's address on or off; turning it on again makes a new address, so an address
@@ -176,6 +200,9 @@ func (s *Service) Receive(ctx context.Context, d Delivery) (Receipt, error) {
 	if !hmac.Equal(sig, mac(in.Secret, d, raw)) {
 		return Receipt{}, fmt.Errorf("%w: the signature does not match", apperrs.ErrUnauthorized)
 	}
+	if token, ok := addressToken(in.Address, d.Recipient); ok && strings.HasPrefix(token, replyPrefix) {
+		return s.reply(ctx, in, strings.TrimPrefix(token, replyPrefix), raw)
+	}
 	return s.file(ctx, in, d.Recipient, raw)
 }
 
@@ -206,8 +233,7 @@ func (s *Service) file(ctx context.Context, in Inbound, recipient string, raw []
 		return s.dropped(ctx, projectID, "it came from this instance's own address")
 	}
 	now := s.cfg.Now().UTC()
-	filed, err := s.cfg.Repo.Claim(ctx, Claim{MessageID: m.MessageID, ProjectID: projectID, Sender: m.From, At: now},
-		Caps{Since: now.Add(-time.Hour), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerProjectHour, PerInstance: PerInstanceHour})
+	filed, err := s.cfg.Repo.Claim(ctx, Claim{MessageID: m.MessageID, ProjectID: projectID, Sender: m.From, At: now}, hourCaps(now))
 	var capped CapError
 	if errors.As(err, &capped) {
 		return s.dropped(ctx, projectID, capped.Error())
@@ -229,6 +255,11 @@ func (s *Service) file(ctx context.Context, in Inbound, recipient string, raw []
 		return Receipt{}, err
 	}
 	return Receipt{Outcome: OutcomeFiled, TicketID: ticketID}, nil
+}
+
+// hourCaps are the hourly caps counted back from now, which filed tickets and posted replies share.
+func hourCaps(now time.Time) Caps {
+	return Caps{Since: now.Add(-time.Hour), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerProjectHour, PerInstance: PerInstanceHour}
 }
 
 // addressee is the project whose address the mail was sent to, or the reason no project takes it.

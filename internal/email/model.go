@@ -29,6 +29,8 @@ type Settings struct {
 	InboundEnabled   bool   `json:"inbound_enabled"`
 	InboundAddress   string `json:"inbound_address,omitempty"`
 	InboundSecretSet bool   `json:"inbound_secret_set"`
+	// RepliesEnabled says a reply to a mail about one ticket posts as a comment on it, from its person's own address.
+	RepliesEnabled bool `json:"replies_enabled"`
 }
 
 // Patch changes the SMTP server fields given, then the switch; Remove deletes the server, which stops all mail.
@@ -44,13 +46,16 @@ type Patch struct {
 	InboundEnabled *bool
 	InboundAddress *string
 	InboundSecret  *string
+	RepliesEnabled *bool
 }
 
-// Inbound is how mail comes in: the relay's address, the secret it signs each mail with, and the switch.
+// Inbound is how mail comes in: the relay's address, the secret it signs each mail with, and the switches.
 type Inbound struct {
 	Enabled bool
 	Address string
 	Secret  string
+	// Replies says a reply to a notification mail posts as a comment; nothing takes replies while Enabled is off.
+	Replies bool
 }
 
 // ProjectAddress is a project's mail address, empty while it is off or inbound mail is not set up.
@@ -78,6 +83,8 @@ const (
 	OutcomeFiled     Outcome = "filed"
 	OutcomeDuplicate Outcome = "duplicate"
 	OutcomeDropped   Outcome = "dropped"
+	// OutcomeReplied is a reply posted as a comment on TicketID's thread.
+	OutcomeReplied Outcome = "replied"
 )
 
 // Receipt answers the relay: the ticket a mail filed, or why it filed none.
@@ -139,6 +146,31 @@ type Filing struct {
 	Attachments []mail.Attachment
 }
 
+// ReplyToken is a reply address's secret part, kept as its hash: one person, one ticket, the address it was mailed to.
+type ReplyToken struct {
+	Hash      string
+	UserID    string
+	TicketID  string
+	Address   string
+	ExpiresAt time.Time
+}
+
+// ReplyTarget is the ticket a reply address that holds was minted for, and who for.
+type ReplyTarget struct {
+	UserID    string
+	TicketID  string
+	ProjectID string
+	Address   string
+}
+
+// Reply is a comment a reply by mail posts as UserID; Key, the mail's Message-ID, posts it once however often it comes.
+type Reply struct {
+	UserID   string
+	TicketID string
+	Body     string
+	Key      string
+}
+
 // Level is how much of a person's inbox is mailed when it goes unread.
 type Level string
 
@@ -182,6 +214,8 @@ type Scope struct {
 type Item struct {
 	ID            string
 	Kind          string
+	SubjectType   string
+	SubjectID     string
 	Title         string
 	CreatedAt     time.Time
 	WorkspaceSlug string

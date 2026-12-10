@@ -416,7 +416,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope}
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)
-	emailSvc.SetDesk(mailDesk{desk: issueDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes}, files: attachmentsSvc})
+	emailSvc.SetDesk(mailDesk{desk: issueDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes}, files: attachmentsSvc, chat: chatSvc, projects: store.Projects})
 	crashIntakeSvc := crashintake.NewService(
 		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes, comments: crashDesk},
 		crashIntakeNotes{tickets: ticketsSvc, chat: chatSvc, projects: store.Projects, users: store.Users},

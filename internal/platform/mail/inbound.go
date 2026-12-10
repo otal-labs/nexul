@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/text/encoding/htmlindex"
+
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -52,6 +54,8 @@ type Inbound struct {
 	Dropped int
 	// Automatic says why a machine sent the mail, such as an auto-reply or a bounce, read from its headers; "" for a person's.
 	Automatic string
+	// UnknownCharset names a text part's charset nothing here can decode, its bytes kept with "�" for the rest.
+	UnknownCharset string
 }
 
 // Attachment is one file a received mail carried.
@@ -170,9 +174,9 @@ func (w *walker) walk(header textproto.MIMEHeader, body io.Reader, depth int) er
 	case name != "" || disposition == "attachment":
 		w.attach(name, data)
 	case mediaType == "text/plain" && w.plain == "":
-		w.plain = utf8(data, params["charset"])
+		w.plain = w.text(data, params["charset"])
 	case mediaType == "text/html" && w.html == "":
-		w.html = utf8(data, params["charset"])
+		w.html = w.text(data, params["charset"])
 	}
 	return nil
 }
@@ -220,22 +224,45 @@ func decoded(encoding string, body io.Reader) io.Reader {
 	return body
 }
 
-// utf8 reads data in its declared charset; Latin-1 is decoded, and any other byte that is not UTF-8 is replaced.
-func utf8(data []byte, charset string) string {
-	switch strings.ToLower(charset) {
-	case "iso-8859-1", "latin1", "windows-1252":
-		runes := make([]rune, len(data))
-		for i, b := range data {
-			runes[i] = rune(b)
-		}
-		return string(runes)
+// text reads data in its declared charset, marking one nothing here decodes.
+func (w *walker) text(data []byte, charset string) string {
+	out, ok := utf8(data, charset)
+	if !ok {
+		w.in.UnknownCharset = charset
 	}
-	return strings.ToValidUTF8(string(data), "�")
+	return out
 }
+
+// utf8 reads data in its declared charset by its WHATWG label; a charset no label names keeps the bytes that are UTF-8
+// and replaces the rest, and says so.
+func utf8(data []byte, charset string) (string, bool) {
+	charset = strings.ToLower(strings.TrimSpace(charset))
+	if charset == "" || charset == "utf-8" || charset == "us-ascii" {
+		return strings.ToValidUTF8(string(data), "�"), true
+	}
+	enc, err := htmlindex.Get(charset)
+	if err != nil {
+		return strings.ToValidUTF8(string(data), "�"), false
+	}
+	out, err := enc.NewDecoder().Bytes(data)
+	if err != nil {
+		return strings.ToValidUTF8(string(data), "�"), false
+	}
+	return strings.ToValidUTF8(string(out), "�"), true
+}
+
+// wordDecoder decodes RFC 2047 words in any charset a WHATWG label names, so a subject reads as written.
+var wordDecoder = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
+	enc, err := htmlindex.Get(charset)
+	if err != nil {
+		return nil, err
+	}
+	return enc.NewDecoder().Reader(input), nil
+}}
 
 // decodeWords decodes RFC 2047 encoded words, keeping the raw text when a charset is unknown.
 func decodeWords(s string) string {
-	out, err := new(mime.WordDecoder).DecodeHeader(s)
+	out, err := wordDecoder.DecodeHeader(s)
 	if err != nil {
 		return strings.ToValidUTF8(s, "�")
 	}

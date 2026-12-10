@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -303,6 +304,9 @@ type messageCreatedPayload struct {
 
 // mentionAgentKind mirrors chat.MentionAgent's wire value.
 const mentionAgentKind = "agent"
+
+// mailVia is the via chat stores on a comment that arrived as a reply by email.
+const mailVia = "email"
 
 // leftRunningLine closes a reply whose turn stopped waiting for work it handed off (ADR 0116).
 const leftRunningLine = "Part of this work is still running in T3 Code."
@@ -716,8 +720,12 @@ func (s *Service) contextMessages(ctx context.Context, history []ConversationMes
 			author = m.AuthorName + " (" + m.Via + ")"
 		}
 		cm := ContextMessage{Author: author, Body: noteBody(m), At: m.CreatedAt}
+		if m.Via == mailVia {
+			cm.Author, cm.Body, cm.Mailed = author+" (by email)", fence.MailedReply(m.Body), true
+		}
 		all = append(all, cm)
-		relayed := m.Via != "" && m.AuthorKind != "bot" && m.AuthorKind != "external"
+		// A reply by email reached no live session, so unlike a message relayed from the harness it is sent on.
+		relayed := m.Via != "" && m.Via != mailVia && m.AuthorKind != "bot" && m.AuthorKind != "external"
 		if !relayed && (m.AuthorKind != "agent" || m.Note != nil) {
 			others = append(others, cm)
 		}
@@ -768,7 +776,10 @@ func (s *Service) turnImages(ctx context.Context, client harness.Client, target 
 	requestImgs = bodyImages(ctx, request, s.attachments, takes, &budget)
 	bodies := make([]string, len(msgs))
 	for i, m := range msgs {
-		bodies[i] = m.Body
+		// A mailed comment's image links are the stranger's, so none is fetched.
+		if !m.Mailed {
+			bodies[i] = m.Body
+		}
 	}
 	contextImgs = bodyImages(ctx, strings.Join(bodies, "\n"), s.attachments, takes, &budget)
 	if target != nil {
