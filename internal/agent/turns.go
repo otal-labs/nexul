@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // activeTurn is an in-flight turn: the client it runs on and the target to interrupt.
@@ -246,7 +247,7 @@ func (s *Service) AnswerFromChat(ctx context.Context, conversationID, userID, re
 	if !gone {
 		return nil
 	}
-	go s.runChatTurn(TurnRequest{ConversationID: conversationID, ViaUserID: userID, RequestBody: body,
+	go s.runChatTurn(eventbus.WithHeldTo(context.Background(), eventbus.HeldTo(ctx)), TurnRequest{ConversationID: conversationID, ViaUserID: userID, RequestBody: body,
 		Answer: &harness.PendingAnswer{RequestID: requestID, Answer: answer}})
 	return nil
 }

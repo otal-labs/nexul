@@ -39,6 +39,7 @@ var scopeRules = map[string]scopeRule{
 	"identity.linked": instanceScope, "identity.unlinked": instanceScope,
 	"passkey.added": instanceScope, "passkey.removed": instanceScope,
 	"personal_access_token.minted": instanceScope, "personal_access_token.revoked": instanceScope,
+	"approval.requested": instanceScope, "approval.decided": instanceScope,
 	"computer.paired": instanceScope, "computer.setup_confirmed": instanceScope,
 	"computer.setup_unconfirmed": instanceScope, "computer.tunnel_created": instanceScope,
 	"computer.tunnel_removed": instanceScope, "computer.tunnel_status_changed": instanceScope,

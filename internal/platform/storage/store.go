@@ -57,6 +57,7 @@ type Store struct {
 	OAuthClients          *OAuthClientsRepo
 	Access                *AccessRepo
 	PATs                  *PATsRepo
+	ToolApprovals         *ToolApprovalsRepo
 	Sessions              *SessionsRepo
 	Passkeys              *PasskeysRepo
 	Projects              *ProjectsRepo
@@ -160,6 +161,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		ConnectCodes:          &ConnectCodesRepo{db: db, w: w, q: q},
 		Access:                &AccessRepo{db: db, w: w, q: q, hot: hot},
 		PATs:                  &PATsRepo{db: db, w: w, q: q},
+		ToolApprovals:         &ToolApprovalsRepo{db: db, w: w, q: q},
 		OAuthClients:          &OAuthClientsRepo{db: db, w: w, q: q},
 		Sessions:              &SessionsRepo{db: db, w: w, q: q},
 		Passkeys:              &PasskeysRepo{db: db, w: w, q: q},

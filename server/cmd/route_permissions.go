@@ -47,6 +47,10 @@ var routePermissions = map[string][]string{
 	"PUT /api/auth/settings/oauth/{provider}":   {"instance:write"},
 	"POST /api/auth/tokens":                     none,
 	"DELETE /api/auth/tokens/{id}":              none,
+	"PATCH /api/auth/tokens/{id}":               none,
+	"POST /api/auth/tokens/{id}/deny-waiting":   none,
+	"POST /api/auth/approvals/{id}/approve":     none,
+	"POST /api/auth/approvals/{id}/deny":        none,
 
 	"POST /api/automation-hosts/enroll":                        none,
 	"POST /api/automation-hosts/enrollments":                   {"machines:write"},

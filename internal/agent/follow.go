@@ -104,7 +104,7 @@ func (s *Service) follow(conversationID, threadID, userID, computerID, since str
 			return
 		}
 	}
-	s.runChatTurn(TurnRequest{ConversationID: conversationID, ViaUserID: userID, Watch: true, Since: since, Target: &TargetOverride{ComputerID: computerID}})
+	s.runChatTurn(ctx, TurnRequest{ConversationID: conversationID, ViaUserID: userID, Watch: true, Since: since, Target: &TargetOverride{ComputerID: computerID}})
 }
 
 // claimFollow reserves a conversation no turn is running on for one catch-up; false when a turn or a catch-up has it.

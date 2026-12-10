@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -24,6 +25,10 @@ type PATsRepo struct {
 }
 
 func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts ...eventbus.OutboxEvent) error {
+	ask, err := askToolsJSON(p.AskTools)
+	if err != nil {
+		return err
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreatePAT(ctx, sqlcgen.CreatePATParams{
 			ID:            p.ID,
@@ -37,6 +42,7 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 			RefreshHash:   sql.NullString{String: p.RefreshHash, Valid: p.RefreshHash != ""},
 			ExpiresAt:     nullUnixPtr(p.ExpiresAt),
 			Toolset:       cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
+			AskTools:      ask,
 		})
 		if err != nil {
 			return fmt.Errorf("insert pat %s: %w", p.ID, classifyWriteErr(err))
@@ -50,7 +56,15 @@ func (r *PATsRepo) GetActiveForComputer(ctx context.Context, userID, computerID 
 	if err != nil {
 		return nil, fmt.Errorf("get active pat for computer %s: %w", computerID, notFoundIfNoRows(err))
 	}
-	return toPAT(row), nil
+	return toPAT(row)
+}
+
+func (r *PATsRepo) GetNewestForComputer(ctx context.Context, userID, computerID string) (*auth.PersonalAccessToken, error) {
+	row, err := r.q.GetNewestComputerPAT(ctx, sqlcgen.GetNewestComputerPATParams{UserID: userID, ComputerID: computerID})
+	if err != nil {
+		return nil, fmt.Errorf("get newest pat for computer %s: %w", computerID, notFoundIfNoRows(err))
+	}
+	return toPAT(row)
 }
 
 func (r *PATsRepo) GetByHash(ctx context.Context, hash string) (*auth.PersonalAccessToken, error) {
@@ -58,7 +72,7 @@ func (r *PATsRepo) GetByHash(ctx context.Context, hash string) (*auth.PersonalAc
 	if err != nil {
 		return nil, fmt.Errorf("get pat: %w", notFoundIfNoRows(err))
 	}
-	return toPAT(row), nil
+	return toPAT(row)
 }
 
 func (r *PATsRepo) ListActiveRun(ctx context.Context) ([]auth.PersonalAccessToken, error) {
@@ -68,7 +82,11 @@ func (r *PATsRepo) ListActiveRun(ctx context.Context) ([]auth.PersonalAccessToke
 	}
 	out := make([]auth.PersonalAccessToken, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, *toPAT(row))
+		p, err := toPAT(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
 	}
 	return out, nil
 }
@@ -80,7 +98,11 @@ func (r *PATsRepo) ListByUser(ctx context.Context, userID string) ([]auth.Person
 	}
 	out := make([]auth.PersonalAccessToken, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, *toPAT(row))
+		p, err := toPAT(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
 	}
 	return out, nil
 }
@@ -127,8 +149,8 @@ func (r *PATsRepo) RotateByRefresh(ctx context.Context, oldRefreshHash, clientID
 		if err != nil {
 			return fmt.Errorf("rotate grant: %w", notFoundIfNoRows(err))
 		}
-		out = toPAT(row)
-		return nil
+		out, err = toPAT(row)
+		return err
 	})
 	return out, err
 }
@@ -138,10 +160,54 @@ func (r *PATsRepo) GetByPreviousRefresh(ctx context.Context, hash string) (*auth
 	if err != nil {
 		return nil, fmt.Errorf("get grant by previous refresh: %w", notFoundIfNoRows(err))
 	}
-	return toPAT(row), nil
+	return toPAT(row)
 }
 
-func toPAT(row sqlcgen.PersonalAccessToken) *auth.PersonalAccessToken {
+func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []string) error {
+	ask, err := askToolsJSON(tools)
+	if err != nil {
+		return err
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetPATAskTools(ctx, sqlcgen.SetPATAskToolsParams{AskTools: ask, ID: id, UserID: userID})
+		if err != nil {
+			return fmt.Errorf("set ask tools of pat %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("set ask tools of pat %s: %w", id, apperrs.ErrNotFound)
+		}
+		return nil
+	})
+}
+
+func (r *PATsRepo) RunAskTools(ctx context.Context, userID string) ([]string, error) {
+	lists, err := r.q.ListRunAskTools(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list ask tools of %s: %w", userID, err)
+	}
+	var out []string
+	for _, l := range lists {
+		var tools []string
+		if err := json.Unmarshal([]byte(l), &tools); err != nil {
+			return nil, fmt.Errorf("decode ask tools of %s: %w", userID, err)
+		}
+		out = append(out, tools...)
+	}
+	return out, nil
+}
+
+func askToolsJSON(tools []string) (string, error) {
+	if tools == nil {
+		tools = []string{}
+	}
+	b, err := json.Marshal(tools)
+	if err != nil {
+		return "", fmt.Errorf("encode ask tools: %w", err)
+	}
+	return string(b), nil
+}
+
+func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
 	p := &auth.PersonalAccessToken{
 		ID:            row.ID,
 		UserID:        row.UserID,
@@ -153,6 +219,10 @@ func toPAT(row sqlcgen.PersonalAccessToken) *auth.PersonalAccessToken {
 		OAuthClientID: row.OauthClientID,
 		RefreshHash:   row.RefreshHash.String,
 		Toolset:       mcptool.Toolset(row.Toolset),
+	}
+	// An unreadable list refuses the token rather than letting it skip its gate.
+	if err := json.Unmarshal([]byte(row.AskTools), &p.AskTools); err != nil {
+		return nil, fmt.Errorf("decode ask tools of pat %s: %w", row.ID, err)
 	}
 	if row.ExpiresAt.Valid {
 		t := time.Unix(row.ExpiresAt.Int64, 0).UTC()
@@ -166,5 +236,5 @@ func toPAT(row sqlcgen.PersonalAccessToken) *auth.PersonalAccessToken {
 		t := time.Unix(row.RevokedAt.Int64, 0).UTC()
 		p.RevokedAt = &t
 	}
-	return p
+	return p, nil
 }

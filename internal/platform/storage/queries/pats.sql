@@ -1,6 +1,6 @@
 -- name: CreatePAT :exec
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset, ask_tools)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetPATByHash :one
 SELECT * FROM personal_access_tokens WHERE token_hash = ?;
@@ -10,7 +10,7 @@ SELECT * FROM personal_access_tokens WHERE token_hash = ?;
 SELECT * FROM personal_access_tokens WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND oauth_client_id = '';
 
 -- name: ListPATsByUser :many
-SELECT * FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC;
+SELECT * FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC, rowid DESC;
 
 -- name: RevokePAT :execrows
 UPDATE personal_access_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL;
@@ -32,3 +32,20 @@ RETURNING *;
 
 -- name: GetPATByPreviousRefresh :one
 SELECT * FROM personal_access_tokens WHERE previous_refresh_hash = ? AND revoked_at IS NULL;
+
+-- name: SetPATAskTools :execrows
+UPDATE personal_access_tokens SET ask_tools = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL;
+
+-- name: GetNewestComputerPAT :one
+SELECT * FROM personal_access_tokens
+WHERE user_id = ? AND computer_id = ? AND computer_id != ''
+ORDER BY created_at DESC, rowid DESC LIMIT 1;
+
+-- name: ListRunAskTools :many
+-- The ask-first lists a new run of the person takes: every token of theirs but a run's own, unrevoked or the newest of
+-- its computer, since setting that computer up again carries it on.
+SELECT p.ask_tools FROM personal_access_tokens p
+WHERE p.user_id = sqlc.arg(user_id) AND p.ask_tools != '[]' AND NOT (p.expires_at IS NOT NULL AND p.oauth_client_id = '')
+    AND (p.revoked_at IS NULL OR (p.computer_id != '' AND p.id = (
+        SELECT n.id FROM personal_access_tokens n WHERE n.user_id = p.user_id AND n.computer_id = p.computer_id
+        ORDER BY n.created_at DESC, n.rowid DESC LIMIT 1)));

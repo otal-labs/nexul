@@ -153,6 +153,90 @@
       "account_id"
     ]
   },
+  "approval.decided": {
+    "type": "object",
+    "properties": {
+      "approval_id": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string"
+      },
+      "token_id": {
+        "type": "string"
+      },
+      "token_name": {
+        "type": "string"
+      },
+      "tool": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "description": "pending when asked; approved or denied once its owner answers.",
+        "enum": [
+          "pending",
+          "approved",
+          "denied"
+        ]
+      },
+      "first": {
+        "type": "boolean",
+        "description": "On approval.requested, true when the token had no other call waiting, so its owner is notified once per wait."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "approval_id",
+      "user_id",
+      "token_id",
+      "token_name",
+      "tool",
+      "status"
+    ]
+  },
+  "approval.requested": {
+    "type": "object",
+    "properties": {
+      "approval_id": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string"
+      },
+      "token_id": {
+        "type": "string"
+      },
+      "token_name": {
+        "type": "string"
+      },
+      "tool": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "description": "pending when asked; approved or denied once its owner answers.",
+        "enum": [
+          "pending",
+          "approved",
+          "denied"
+        ]
+      },
+      "first": {
+        "type": "boolean",
+        "description": "On approval.requested, true when the token had no other call waiting, so its owner is notified once per wait."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "approval_id",
+      "user_id",
+      "token_id",
+      "token_name",
+      "tool",
+      "status"
+    ]
+  },
   "auto_play.created": {
     "type": "object",
     "properties": {

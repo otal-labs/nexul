@@ -285,6 +285,10 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		return workspace.HandleTokenRejected(ctx, svc.notifSvc, ev)
 	})
 
+	mustSubscribe(ctx, bus, "notifications", auth.TopicApprovalRequested, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleApprovalRequested(ctx, svc.notifSvc, ev)
+	})
+
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerStopped, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleServiceStopped(ctx, svc.notifSvc, ev)
 	})

@@ -194,9 +194,12 @@ type fakeTargets struct {
 	guestInstance string
 	guestErr      error
 	guestClosed   atomic.Int32
+	// heldTo is the ask-first list the last OpenGuestRun was called under.
+	heldTo atomic.Value
 }
 
-func (f *fakeTargets) OpenGuestRun(_ context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
+func (f *fakeTargets) OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
+	f.heldTo.Store(eventbus.HeldTo(ctx))
 	if computer.UserID == userID || computer.UserID == "" {
 		return func(context.Context) {}, nil
 	}
@@ -1655,4 +1658,23 @@ func TestRunTurn_WatchRefused_PostsReconnectFailure(t *testing.T) {
 	assert.Equal(t, "Agent turn failed to reconnect: computer offline", systemPosts[0].body)
 	require.NotNil(t, obs.result)
 	assert.Equal(t, harness.TurnError, obs.result.State)
+}
+
+// TestHandleMessageCreated_AMentionAHeldCallPostedRunsHeld: the @Agent turn a held call's message starts opens its run
+// under the same ask-first tools, so the computer is handed a token that asks before them (ADR 0236).
+func TestHandleMessageCreated_AMentionAHeldCallPostedRunsHeld(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conv := newFakeConversations(Conversation{ID: "conv-1"})
+		client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(
+			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}},
+		)}}
+		targets := &fakeTargets{target: testTarget()}
+		svc := NewService(Config{Conversations: conv, Targets: targets, Harnesses: registryOf(client), Live: &fakeLive{}})
+
+		held := eventbus.WithHeldTo(context.Background(), []string{"stack_deploy"})
+		require.NoError(t, svc.HandleMessageCreated(held, messageCreatedEvent(t, "conv-1", "u-1", "@Agent deploy stack s1 now", true)))
+		synctest.Wait()
+
+		assert.Equal(t, []string{"stack_deploy"}, targets.heldTo.Load())
+	})
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -63,7 +64,8 @@ const playRunInstanceLabel = "Nexul play run"
 func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
-	if own && !toolset.Narrowed() {
+	// A run set off by a call held to ask-first tools needs a token holding them, on one's own computer too (ADR 0236).
+	if own && !toolset.Narrowed() && len(eventbus.HeldTo(ctx)) == 0 {
 		return noop, nil
 	}
 	if !own {

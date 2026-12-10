@@ -27,6 +27,7 @@ export const NotificationKind = {
   DestinationSwitchedOff: "notification.destination_switched_off",
   BackupFailed: "instance.backup_failed",
   RestoreChanged: "instance.restore_changed",
+  ApprovalRequested: "approval.requested",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -53,6 +54,8 @@ export const SubjectType = {
   Destination: "destination",
   // Opens Settings, Instance, Backups; the id is the backup's name.
   Backups: "backups",
+  // Opens the calls one of the viewer's tokens asked before; the id is the token's.
+  Approval: "approval",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

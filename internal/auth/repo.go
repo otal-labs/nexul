@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // IdentityStore persists the provider accounts a user signs in with; every write is user-scoped.
@@ -117,6 +118,45 @@ type PATStore interface {
 	RotateByRefresh(ctx context.Context, oldRefreshHash, clientID string, expiresAfter time.Time, next PersonalAccessToken) (*PersonalAccessToken, error)
 	// GetByPreviousRefresh returns the unrevoked grant that last rotated away from this refresh hash, or ErrNotFound.
 	GetByPreviousRefresh(ctx context.Context, hash string) (*PersonalAccessToken, error)
+	// GetNewestForComputer returns the computer's newest token, revoked or not, or ErrNotFound.
+	GetNewestForComputer(ctx context.Context, userID, computerID string) (*PersonalAccessToken, error)
+	// RunAskTools returns the ask-first tools a new run of userID takes: every list but a run token's own, from the
+	// unrevoked tokens and each computer's newest one.
+	RunAskTools(ctx context.Context, userID string) ([]string, error)
+	// SetAskTools replaces an unrevoked token's ask-first tools; another user's or a revoked token is ErrNotFound.
+	SetAskTools(ctx context.Context, id, userID string, tools []string) error
+}
+
+// AskResult is what asking for an approval did.
+type AskResult int
+
+const (
+	// AskOpen opened an approval or found the call's open one.
+	AskOpen AskResult = iota
+	// AskExpired found the call's open approval had run out of time, and opened none.
+	AskExpired
+	// AskFull found the token at its cap of waiting approvals, and opened none.
+	AskFull
+)
+
+// ApprovalStore keeps the approvals gated calls wait on (ADR 0236); every state change is one conditional write.
+type ApprovalStore interface {
+	// Ask returns the open approval for a's token, tool and arguments, opening a with event's outbox row when none is,
+	// event told whether the token had none other waiting; nothing is opened when the open one had just run out of time
+	// (AskExpired) or the token already has max waiting (AskFull).
+	Ask(ctx context.Context, a Approval, now time.Time, max int, event func(first bool) eventbus.OutboxEvent) (*Approval, AskResult, error)
+	// Use marks one approved, unexpired approval of exactly this call used, and reports whether there was one.
+	Use(ctx context.Context, tokenID, tool, argumentsHash string, now time.Time) (bool, error)
+	// TakeDenied marks one denied approval of exactly this call told and returns its reason; false when none is untold.
+	TakeDenied(ctx context.Context, tokenID, tool, argumentsHash string, now time.Time) (reason string, found bool, err error)
+	Get(ctx context.Context, id string) (*Approval, error)
+	// Decide moves userID's pending, unexpired approval to status, writing evts; false when it was not pending.
+	Decide(ctx context.Context, id, userID string, status ApprovalStatus, reason string, now, useBy time.Time, evts ...eventbus.OutboxEvent) (bool, error)
+	// DenyWaiting denies every one of userID's approvals of tokenID still waiting, writing one event per approval, and
+	// returns how many it denied.
+	DenyWaiting(ctx context.Context, tokenID, userID, reason string, now time.Time, event func(Approval) eventbus.OutboxEvent) (int, error)
+	// List pages userID's approvals newest first, only the ones still waiting with waitingOnly, and counts them.
+	List(ctx context.Context, userID, tokenID string, waitingOnly bool, now time.Time, w paging.Window) ([]Approval, int, error)
 }
 
 // OAuthClientStore keeps the MCP clients that registered themselves.

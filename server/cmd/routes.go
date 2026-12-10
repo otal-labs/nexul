@@ -235,7 +235,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	spec := openapi.New(openapi.Info{Title: "Nexul API", Version: "v1"})
 	spec.AddSecuritySchemes()
 
-	mcpServer := mcp.New(mcp.RegistryOptions{
+	mcpOptions := mcp.RegistryOptions{
 		Docs:          svc.docsSvc,
 		Attachments:   svc.attachmentsSvc,
 		Memories:      svc.memoriesSvc,
@@ -285,7 +285,10 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Logger:      logger,
 		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL,
 		Audit:       svc.integrationsSvc.AuditTool(resolveAuditActor),
-	})
+		Gate:        svc.authSvc.Gate,
+	}
+	svc.authSvc.SetAskableTools(mcp.AskableTools(mcpOptions))
+	mcpServer := mcp.New(mcpOptions)
 
 	httpMux := httpx.NewServeMux()
 	mountGateway(httpMux, "/auth", svc.authHandler.Routes())
@@ -468,6 +471,12 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/auth/tokens", "Mint a personal access token", "auth")
 	spec.Register("GET", "/api/auth/tokens", "List personal access tokens", "auth")
 	spec.Register("DELETE", "/api/auth/tokens/{id}", "Revoke a personal access token", "auth")
+	spec.Register("PATCH", "/api/auth/tokens/{id}", "Set a personal access token's ask-first MCP tools", "auth")
+	spec.Register("POST", "/api/auth/tokens/{id}/deny-waiting", "Deny every call of the token still waiting on an approval", "auth")
+	spec.Register("GET", "/api/auth/approvals", "List the caller's approvals of gated tool calls, newest first; waiting=true keeps the waiting ones", "auth")
+	spec.Register("GET", "/api/auth/approvals/{id}", "Get one of the caller's approvals with the call's tool and exact arguments", "auth")
+	spec.Register("POST", "/api/auth/approvals/{id}/approve", "Approve a waiting tool call once; only its token's owner, signed in to a device", "auth")
+	spec.Register("POST", "/api/auth/approvals/{id}/deny", "Deny a waiting tool call with an optional reason the agent is told", "auth")
 	spec.Register("GET", "/api/auth/github-link", "Whether the caller's own GitHub sign-in lists their repositories: connected, reconnect, or none", "auth")
 	spec.Register("DELETE", "/api/auth/github-link", "Forget the caller's GitHub token, so no repositories list for them; session only", "auth")
 	spec.Register("POST", "/api/auth/connect-codes", "Issue a two-minute connect code for the phone app; session only, a personal access token is refused", "auth")

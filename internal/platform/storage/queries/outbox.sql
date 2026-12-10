@@ -1,8 +1,8 @@
 -- name: EnqueueOutbox :exec
-INSERT INTO outbox (id, topic, payload) VALUES (?, ?, ?);
+INSERT INTO outbox (id, topic, payload, held_to) VALUES (?, ?, ?, ?);
 
 -- name: ListUnpublishedOutbox :many
-SELECT id, topic, payload, created_at FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?;
+SELECT id, topic, payload, created_at, held_to FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?;
 
 -- name: MarkOutboxPublished :execrows
 UPDATE outbox SET published = 1 WHERE id = ?;

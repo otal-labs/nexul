@@ -27,6 +27,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/oauthx"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -184,6 +185,8 @@ type Config struct {
 	Allowlist     AllowlistStore
 	Settings      SettingsStore
 	PATs          PATStore
+	// Approvals keeps the approvals a token's ask-first calls wait on; nil refuses every such call.
+	Approvals ApprovalStore
 	// OAuthClients keeps registered MCP clients; nil turns MCP sign-in off.
 	OAuthClients OAuthClientStore
 	// Sessions stores one row per signed-in device (ADR 0083); every sign-in path mints through it.
@@ -260,6 +263,12 @@ type Service struct {
 	ceremonies *passkeyCeremonies
 	// ssoOnly is the enterprise single sign-on switch; see SetSSOOnly.
 	ssoOnly func(context.Context) bool
+	// askable are the tools a token may ask before; see SetAskableTools.
+	askable []string
+	// decided wakes the calls held on an approval when any is decided.
+	decided wake.Broadcast
+	// hold is how long a gated call is held open waiting for its answer; see SetApprovalHold.
+	hold time.Duration
 }
 
 // WelcomeReader reads a person's Welcome wizard progress without auth importing the welcome domain (ADR 0017).
@@ -288,6 +297,7 @@ func NewService(cfg Config) *Service {
 		ceremonies:    newPasskeyCeremonies(),
 		registrations: newFailureLimiter(oauthRegistrations, oauthRegistrationSpan),
 		oauthCodes:    newOAuthCodes(),
+		hold:          approvalHold,
 	}
 }
 

@@ -1117,6 +1117,7 @@ type Outbox struct {
 	Payload   []byte
 	CreatedAt int64
 	Published int64
+	HeldTo    string
 }
 
 type PairingComputer struct {
@@ -1259,6 +1260,7 @@ type PersonalAccessToken struct {
 	ExpiresAt           sql.NullInt64
 	PreviousRefreshHash sql.NullString
 	Toolset             string
+	AskTools            string
 }
 
 type Play struct {
@@ -1336,6 +1338,7 @@ type PlayQueue struct {
 	PullRequest      int64
 	HeadSha          string
 	Wake             string
+	HeldTo           string
 }
 
 type PlayTrail struct {
@@ -1369,6 +1372,7 @@ type PlayTrail struct {
 	PassedOver          string
 	InstructionsVersion sql.NullInt64
 	Toolset             string
+	HeldTo              string
 }
 
 type ProcessedEvent struct {
@@ -1812,6 +1816,22 @@ type TicketView struct {
 type TicketsFt struct {
 	Title string
 	Body  string
+}
+
+type ToolApproval struct {
+	ID            string
+	TokenID       string
+	UserID        string
+	Tool          string
+	Arguments     string
+	ArgumentsHash string
+	Status        string
+	Reason        string
+	DecidedBy     string
+	CreatedAt     int64
+	ExpiresAt     int64
+	DecidedAt     sql.NullInt64
+	UsedAt        sql.NullInt64
 }
 
 type Topology struct {

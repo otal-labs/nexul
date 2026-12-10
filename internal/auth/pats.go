@@ -26,16 +26,24 @@ const patTouchInterval = 5 * time.Minute
 
 // MintPAT creates a PAT for the calling user; the raw token is returned once and never persisted, only its hash.
 func (s *Service) MintPAT(ctx context.Context, userID, name string) (string, *PersonalAccessToken, error) {
-	return s.mintPAT(ctx, userID, name, "", nil, "")
+	return s.mintPAT(ctx, userID, name, "", nil, nil, "")
 }
 
 // MintRunPAT mints the token one run reaches Nexul with as userID, served only toolset's MCP tools (ADR 0210, ADR
-// 0228); it expires at expires, and the run revokes it sooner when it ends.
+// 0228); it expires at expires, and the run revokes it sooner when it ends. It asks before every tool any of userID's
+// tokens asks before, and before every tool the call that set the run off was held to, which ctx carries (ADR 0236).
 func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
 	if toolset != "" && !toolset.Valid() {
 		return "", nil, fmt.Errorf("%w: unknown toolset %q", apperrs.ErrInvalid, toolset)
 	}
-	return s.mintPAT(ctx, userID, name, "", &expires, toolset)
+	// A run token's own list is left out: it came from the work that set that run off, which its context carries on.
+	ask, err := s.cfg.PATs.RunAskTools(ctx, userID)
+	if err != nil {
+		return "", nil, err
+	}
+	ask = append(ask, eventbus.HeldTo(ctx)...)
+	slices.Sort(ask)
+	return s.mintPAT(ctx, userID, name, "", &expires, slices.Compact(ask), toolset)
 }
 
 // MintComputerPAT mints the token a paired computer's providers connect to MCP with, replacing its active one.
@@ -44,13 +52,23 @@ func (s *Service) MintComputerPAT(ctx context.Context, userID, computerID, compu
 	if computerID == "" {
 		return "", nil, fmt.Errorf("%w: computer id is required", apperrs.ErrInvalid)
 	}
+	// The replacement keeps the newest token's ask-first tools, a revoked one's too, so neither setting the computer up
+	// again nor revoking its token first lifts its gate.
+	var ask []string
+	old, err := s.cfg.PATs.GetNewestForComputer(ctx, userID, computerID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return "", nil, fmt.Errorf("get token for computer %s: %w", computerID, err)
+	}
+	if old != nil {
+		ask = old.AskTools
+	}
 	if err := s.RevokeComputerPAT(ctx, userID, computerID); err != nil {
 		return "", nil, err
 	}
-	return s.mintPAT(ctx, userID, "Nexul MCP on "+strings.TrimSpace(computerName), computerID, nil, "")
+	return s.mintPAT(ctx, userID, "Nexul MCP on "+strings.TrimSpace(computerName), computerID, nil, ask, "")
 }
 
-func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, expires *time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
+func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, expires *time.Time, ask []string, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", nil, fmt.Errorf("%w: token name is required", apperrs.ErrInvalid)
@@ -71,6 +89,7 @@ func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, 
 		ComputerID: computerID,
 		TokenHash:  hashToken(raw),
 		ExpiresAt:  expires,
+		AskTools:   ask,
 		Toolset:    toolset,
 	}
 	if err := s.cfg.PATs.Create(ctx, pat, tokenEvent(TopicTokenMinted, *pat)); err != nil {
@@ -140,33 +159,33 @@ func tokenEvent(topic string, p PersonalAccessToken) eventbus.OutboxEvent {
 
 // AuthenticatePAT is used instead of Verify when the token carries the dep_ prefix.
 func (s *Service) AuthenticatePAT(ctx context.Context, raw string) (*User, error) {
-	user, _, err := s.authenticatePAT(ctx, raw)
+	user, _, _, err := s.authenticatePAT(ctx, raw)
 	return user, err
 }
 
-func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *PersonalAccessToken, error) {
+func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Session, *PersonalAccessToken, error) {
 	pat, err := s.cfg.PATs.GetByHash(ctx, hashToken(raw))
 	if err != nil {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	if pat.RevokedAt != nil {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	if pat.ExpiresAt != nil && !s.cfg.Now().Before(*pat.ExpiresAt) {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	user, err := s.cfg.Users.GetUserByID(ctx, pat.UserID)
 	if err != nil {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	if !accountIsActive(user.AccountStatus) {
-		return nil, nil, apperrs.ErrUnauthorized
+		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	if pat.LastUsedAt == nil || s.cfg.Now().Sub(*pat.LastUsedAt) >= patTouchInterval {
 		// Best-effort last-used stamp; a write failure must not reject an otherwise valid request.
 		_ = s.cfg.PATs.TouchLastUsed(ctx, pat.ID)
 	}
-	return user, pat, nil
+	return user, nil, pat, nil
 }
 
 // newToken mints a raw bearer: prefix + 32 bytes of randomness, base64url; sessions and PATs share it.

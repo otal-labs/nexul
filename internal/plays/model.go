@@ -237,7 +237,9 @@ type Trail struct {
 	// its starter alone.
 	PassedOver []PassedOver `json:"passed_over,omitempty"`
 	// Toolset is the play's toolset when the run started; a narrowed run reaches Nexul on a token of its own (ADR 0228).
-	Toolset        mcptool.Toolset `json:"toolset"`
+	Toolset mcptool.Toolset `json:"toolset"`
+	// HeldTo are the ask-first tools of the call that set the run off; every turn's token asks before them (ADR 0236).
+	HeldTo         []string        `json:"-"`
 	ReplyMessageID string          `json:"reply_message_id"`
 	Activity       []ActivityEntry `json:"activity"`
 	// Question is the latest question the run stopped on, nil for a run that never asked one.

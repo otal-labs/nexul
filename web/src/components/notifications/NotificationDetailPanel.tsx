@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { Container } from "@/components/Container";
 import { DocSkeleton } from "@/components/doc/DocSkeleton";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { ApprovalNoticeDetail } from "@/components/notifications/ApprovalNoticeDetail";
 import { ComputerMoveDetail } from "@/components/notifications/ComputerMoveDetail";
 import { InterviewNoticeDetail } from "@/components/notifications/InterviewNoticeDetail";
 import { DestinationNoticeDetail } from "@/components/notifications/DestinationNoticeDetail";
@@ -66,5 +67,6 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.Machine && <MachineNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Destination && <DestinationNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Backups && <BackupsNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.Approval && <ApprovalNoticeDetail tokenId={selected.subject_id} />}
   </div>
 );

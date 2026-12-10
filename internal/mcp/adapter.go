@@ -55,7 +55,12 @@ type server struct {
 	audit func(ctx context.Context, tool string)
 	// projectID resolves a project key such as REF to its id for any tool's project_id; nil takes ids only.
 	projectID func(ctx context.Context, idOrKey string) (string, error)
+	// gate holds a call its token asks before until its owner approves it (ADR 0236); nil lets every call through.
+	gate Gate
 }
+
+// Gate decides whether a call runs now: nil runs it, an error answers it instead and it does not run.
+type Gate func(ctx context.Context, tool string, mintsCredential bool, args json.RawMessage) error
 
 // handler builds one SDK server per toolset and serves each request the one its token is held to, so a tool a
 // narrowed toolset leaves out is neither listed nor callable (ADR 0228); all of them sit behind the origin check.
@@ -107,7 +112,7 @@ func (s server) sdkServer(toolset mcptool.Toolset, limits *limiters, logger *slo
 		if s.projectID != nil {
 			t.Call = projectKeys(t.Call, s.projectID)
 		}
-		srv.AddTool(sdkTool(t), toolHandler(t, limits, s.audit, logger))
+		srv.AddTool(sdkTool(t), toolHandler(t, limits, s.audit, s.gate, logger))
 	}
 	for _, r := range s.resources {
 		r.register(srv, logger)
@@ -203,7 +208,7 @@ func compact(s *jsonschema.Schema) {
 }
 
 // toolHandler runs a tool as the caller and turns every failure into an isError result the model can read.
-func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, string), logger *slog.Logger) sdk.ToolHandler {
+func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, string), gate Gate, logger *slog.Logger) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		traceID := logging.TraceIDFromCtx(ctx)
 		if traceID == "" {
@@ -218,6 +223,18 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 		}
 		if t.Hints.MintsCredential && actor.Grant != "" {
 			return errorResult("A signed-in app cannot create credentials; revoking it must cut it off. Use a personal access token for this."), nil
+		}
+		// A read changes nothing, so it never waits on an approval; one that mints a credential still meets the gate.
+		if gate != nil && (!t.Hints.ReadOnly || t.Hints.MintsCredential) {
+			if err := gate(ctx, t.Name, t.Hints.MintsCredential, req.Params.Arguments); err != nil {
+				message, internal := toolErrorMessage(err, traceID)
+				if internal {
+					log.Error("mcp tool call gate failed", "err", err)
+					return errorResult(message), nil
+				}
+				log.Info("mcp tool call held", "outcome", errorClass(err))
+				return errorResult(message), nil
+			}
 		}
 		start := time.Now()
 		ctx = auditnote.With(ctx)

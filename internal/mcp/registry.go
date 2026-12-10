@@ -96,7 +96,9 @@ type RegistryOptions struct {
 	// InstanceURL is the configured public URL; a browser request from any other origin is refused.
 	InstanceURL func(context.Context) (string, error)
 	// Audit records a call to a tool that changes state.
-	Audit  func(ctx context.Context, tool string)
+	Audit func(ctx context.Context, tool string)
+	// Gate holds a call its token asks before until its owner approves it; nil lets every call through.
+	Gate   Gate
 	Logger *slog.Logger
 }
 
@@ -112,7 +114,19 @@ func New(opts RegistryOptions) http.Handler {
 		memo:         accessMemo(opts.Access),
 		audit:        opts.Audit,
 		projectID:    projectResolver(opts.Workspace),
+		gate:         opts.Gate,
 	}.handler(opts.InstanceURL)
+}
+
+// AskableTools names the tools a token may ask before: every tool that changes something.
+func AskableTools(opts RegistryOptions) []string {
+	var names []string
+	for _, t := range registryTools(opts) {
+		if !t.Hints.ReadOnly {
+			names = append(names, t.Name)
+		}
+	}
+	return names
 }
 
 // projectResolver turns a project key into its id; with no workspace service wired, tools take ids only.

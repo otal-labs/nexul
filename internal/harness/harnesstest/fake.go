@@ -3,8 +3,10 @@ package harnesstest
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // Client implements harness.Client with per-method function fields; an unset field returns the zero value and nil.
@@ -26,6 +28,9 @@ type Client struct {
 	AnswerSecretFn     func(ctx context.Context, t harness.Target, requestID, secret string) error
 	SettleFn           func(ctx context.Context, t harness.Target) error
 	SteerFn            func(ctx context.Context, t harness.Target) error
+	// OpenGuestFn makes a run's own provider instance; unset, the computer cannot, as an older orchestrator.
+	OpenGuestFn  func(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error)
+	CloseGuestFn func(ctx context.Context, s harness.Session, instanceID string) error
 }
 
 // Registry wraps c as the sole client of its kind (KindT3Code when unset).
@@ -37,6 +42,22 @@ func Registry(c *Client) harness.Registry {
 }
 
 func (c *Client) Kind() harness.Kind { return c.KindValue }
+
+// OpenGuest makes a run's own instance through OpenGuestFn; unset, it refuses as a computer that cannot.
+func (c *Client) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error) {
+	if c.OpenGuestFn == nil {
+		return "", fmt.Errorf("%w: this computer makes no instances of a run's own", apperrs.ErrConflict)
+	}
+	return c.OpenGuestFn(ctx, s, base, mcpURL, token, label)
+}
+
+// CloseGuest removes an instance OpenGuest made, through CloseGuestFn when set.
+func (c *Client) CloseGuest(ctx context.Context, s harness.Session, instanceID string) error {
+	if c.CloseGuestFn == nil {
+		return nil
+	}
+	return c.CloseGuestFn(ctx, s, instanceID)
+}
 
 func (c *Client) Pair(ctx context.Context, serverURL, secret string) (harness.PairResult, error) {
 	if c.PairFn == nil {

@@ -12,6 +12,8 @@ type Entry struct {
 	Topic     string
 	Payload   []byte
 	CreatedAt time.Time
+	// HeldTo are the ask-first tools the row was written under; its event carries them.
+	HeldTo []string
 }
 
 // Storer exposes the unpublished rows and the publish mark.

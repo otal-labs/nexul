@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -226,6 +228,12 @@ func (h *Handler) ProtectedRoutes() http.Handler {
 	mux.HandleFunc("GET /api/auth/tokens", h.listPATs)
 	mux.HandleFunc("POST /api/auth/tokens", h.mintPAT)
 	mux.HandleFunc("DELETE /api/auth/tokens/{id}", h.revokePAT)
+	mux.HandleFunc("PATCH /api/auth/tokens/{id}", h.updatePAT)
+	mux.HandleFunc("POST /api/auth/tokens/{id}/deny-waiting", h.denyWaiting)
+	mux.HandleFunc("GET /api/auth/approvals", h.listApprovals)
+	mux.HandleFunc("GET /api/auth/approvals/{id}", h.getApproval)
+	mux.HandleFunc("POST /api/auth/approvals/{id}/approve", h.decideApproval(true))
+	mux.HandleFunc("POST /api/auth/approvals/{id}/deny", h.decideApproval(false))
 	mux.HandleFunc("GET /api/auth/oauth/authorize", h.oauthConsent)
 	mux.HandleFunc("POST /api/auth/oauth/authorize", h.decideOAuth)
 	mux.HandleFunc("GET /api/auth/sessions", h.listSessions)
@@ -369,8 +377,8 @@ func (h *Handler) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Token != "" {
 		rawAuth := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		user, _, held, authErr := h.svc.authenticate(r.WithContext(ctx), rawAuth)
-		if authErr != nil || user == nil || held.mcpOnly() {
+		user, _, pat, authErr := h.svc.authenticate(r.WithContext(ctx), rawAuth)
+		if authErr != nil || user == nil || mcpOnly(pat) {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
@@ -752,7 +760,91 @@ func (h *Handler) listPATs(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tokens": tokens, "askable_tools": h.svc.AskableTools(), "always_asked": AlwaysAsked()})
+}
+
+// updatePAT changes a token's ask-first tools; an omitted ask_tools keeps them.
+func (h *Handler) updatePAT(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AskTools *[]string `json:"ask_tools"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if req.AskTools != nil {
+		if err := h.svc.SetAskTools(r.Context(), currentUserID(r), r.PathValue("id"), *req.AskTools); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	h.listPATs(w, r)
+}
+
+type approvalsPage struct {
+	Items []Approval `json:"items"`
+	Total int        `json:"total"`
+}
+
+// listApprovals pages the caller's approvals newest first; waiting=true keeps the ones still waiting for an answer.
+func (h *Handler) listApprovals(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	items, total, err := h.svc.ListApprovals(r.Context(), currentUserID(r), q.Get("token_id"), q.Get("waiting") == "true", paging.Window{Offset: offset, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, approvalsPage{Items: items, Total: total})
+}
+
+func (h *Handler) getApproval(w http.ResponseWriter, r *http.Request) {
+	a, err := h.svc.GetApproval(r.Context(), currentUserID(r), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, a)
+}
+
+// denyWaiting denies every call of the token still waiting on an approval.
+func (h *Handler) denyWaiting(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	n, err := h.svc.DenyWaitingApprovals(r.Context(), r.PathValue("id"), req.Reason)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]int{"denied": n})
+}
+
+func (h *Handler) decideApproval(approve bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Reason string `json:"reason"`
+		}
+		if r.ContentLength != 0 {
+			if err := httpx.DecodeJSON(r, &req); err != nil {
+				httpx.WriteError(w, err)
+				return
+			}
+		}
+		a, err := h.svc.DecideApproval(r.Context(), r.PathValue("id"), approve, req.Reason)
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, a)
+	}
 }
 
 func (h *Handler) revokePAT(w http.ResponseWriter, r *http.Request) {

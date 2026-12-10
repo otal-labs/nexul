@@ -1192,3 +1192,25 @@ func TestHandlePlayUpdated_RetriesThatPlaysHeldRunsAtOnce(t *testing.T) {
 	r.dispatch(t)
 	assert.Equal(t, plays.QueueStarted, r.only(t, "t-1").Status, "a saved play's held run looks again at once")
 }
+
+// TestDispatch_ARunAHeldCallSetOffIsHeldToItsTools: a moment from a call held to ask-first tools queues a run that keeps
+// them through the queue, onto its trail and into its turn, where the run's own token is minted with them (ADR 0236).
+func TestDispatch_ARunAHeldCallSetOffIsHeldToItsTools(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+	r.ticket("t-1")
+	held := []string{"stack_deploy"}
+	raw, err := json.Marshal(map[string]any{"ticket_id": "t-1", "project_id": project, "actor": map[string]any{"kind": "user:mcp", "user_id": tester}})
+	require.NoError(t, err)
+
+	require.NoError(t, r.Runner.HandleAutoPlayMoment(eventbus.WithHeldTo(t.Context(), held), eventbus.Event{ID: ids.New(), Topic: "ticket.unblocked", Payload: raw, HeldTo: held}))
+	assert.Equal(t, held, r.only(t, "t-1").HeldTo, "the queued run keeps the tools across a restart")
+
+	r.dispatch(t)
+	trails, err := r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	require.Len(t, trails, 1)
+	assert.Equal(t, held, trails[0].HeldTo, "and so does its trail, for every later turn")
+	assert.Equal(t, held, r.LastTurnHeldTo(t.Context()), "its turn runs held to them")
+}

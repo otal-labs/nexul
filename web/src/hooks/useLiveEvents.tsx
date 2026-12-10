@@ -62,6 +62,7 @@ import { welcomeFollower } from "@/hooks/WelcomeHooks";
 import { getMyRoleKey, workspaceFollower } from "@/hooks/WorkspaceHooks";
 import type { MeResponse } from "@/models/User";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
+import { approvalFollower } from "@/hooks/ApprovalHooks";
 
 const viewersOwnChange = ({ user_id: userID }: { user_id?: string }, { client }: Live) =>
   !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && client.invalidateQueries();
@@ -91,6 +92,7 @@ const permissionFollower: LiveFollower = {
 // Each domain follows its own topics next to its keys (ADR 0134); the socket only routes.
 const followers: LiveFollower[] = [
   accessGridFollower,
+  approvalFollower,
   authFollower,
   botwebhookFollower,
   importFollower,
