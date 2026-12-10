@@ -618,6 +618,16 @@ runner whose writes only record, so nothing is saved, started or counted, and
 agents run it with `play_update` `dry_run`. Replaying a recorded event through
 an automation waits for a worker with no network of its own. ADR 0252.
 
+### Test plans
+
+A built-in **Plan tests with AI** play, pressed on a ticket in Testing, reads
+the ticket, its doc and its open pull requests' diffs at their head commits,
+and posts a test plan as a note on the ticket: preconditions, numbered steps
+per acceptance criterion with the expected result, and the edge cases the diff
+touches. It never edits the ticket, so a rerun adds a new plan beside the old
+one. It is narrowed to tickets and
+docs and gets the ticket's text fenced. It has no auto play yet. ADR 0266.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

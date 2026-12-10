@@ -445,6 +445,8 @@ func Builtins() []Builtin {
 			Description: fixPRDescription, Instructions: fixPRInstructions, AutoPlays: fixPRAutoPlays()},
 		{Key: TriageKey, Label: triageLabel, Type: TypeTicket, ShowWhenStage: &backlog, Toolset: mcptool.ToolsetTicketsDocs,
 			KeepsToolset: true, Description: triageDescription, Instructions: triageInstructions, AutoPlays: []AutoPlayInput{triageAutoPlay()}},
+		{Key: TestPlanKey, Label: testPlanLabel, Type: TypeTicket, ShowWhenStage: &testingStage, Toolset: mcptool.ToolsetTicketsDocs,
+			KeepsToolset: true, Description: testPlanDescription, Instructions: testPlanInstructions},
 	}
 }
 

@@ -56,9 +56,17 @@ func (r *Runner) ticketBlocks(ctx context.Context, play *Play, trail *Trail) ([]
 	return append(links, review), nil
 }
 
-// reviewBlock names a review run's pull requests and the head each is pinned to; "" for any other play or target.
+// headsHeader introduces, per built-in play that reads its ticket's diff, the pull requests pinned to their heads.
+var headsHeader = map[string]string{
+	ReviewKey:   "Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:",
+	TestPlanKey: "Plan tests for these open pull requests, each read at its head commit against its base branch:",
+}
+
+// reviewBlock names a review or test plan run's pull requests and the head each is pinned to; "" for any other play or
+// target.
 func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (string, error) {
-	if play.BuiltinKey != ReviewKey || trail.TargetType != TargetTicket || r.links == nil {
+	header, ok := headsHeader[play.BuiltinKey]
+	if !ok || trail.TargetType != TargetTicket || r.links == nil {
 		return "", nil
 	}
 	heads, err := r.links.PullRequestHeads(ctx, trail.TargetID)
@@ -71,7 +79,7 @@ func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (str
 	if len(heads) == 0 {
 		return "This ticket has no open linked pull request.", nil
 	}
-	lines := []string{"Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:"}
+	lines := []string{header}
 	for _, h := range heads {
 		base := ""
 		if h.Base != "" {

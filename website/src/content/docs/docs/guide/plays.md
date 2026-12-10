@@ -49,6 +49,7 @@ Every workspace starts with these. They are ordinary plays: rename, edit, or del
 |---|---|---|
 | **Fix with AI** | a ticket in an In progress column | Builds the ticket on its own branch, proves each acceptance criterion, and opens a pull request with the computer's own GitHub sign-in. A ticket still in a backlog column is moved to In progress first. On a ticket that failed testing it carries on from the failed report. It finishes as the project's finishing memory says; with none, it leaves the pull request open and moves the card to review. |
 | **Test with AI** | a ticket in a Testing column | Tests the ticket against its acceptance criteria, then passes or fails it. |
+| **Plan tests with AI** | a ticket in a Testing column | Writes a test plan from the ticket and its pull request's diff, with steps and expected results, as a note on the ticket. See [Plan tests](#plan-tests). |
 | **Review with AI** | a ticket in a Review column | Reviews the ticket's open pull request at its exact head commit without changing anything, and posts one advisory comment on it. See [Review with AI](#review-with-ai). |
 | **To tickets via AI** | a doc | Splits the doc into thin, ordered tickets, each with acceptance criteria, how to verify it, and its blockers, and makes you their developer; reassign the ones someone else builds. It asks nothing: a decision only a person can make becomes a ticket of its own, whose body opens with "Needs a person: ...", and it blocks the tickets that wait on it. |
 | **Clarify via AI** | a doc | Asks the doc's authors about what it leaves open, a round at a time. See [Clarify a doc](/docs/guide/docs-tickets-and-board/#clarify-a-doc). |
@@ -244,12 +245,35 @@ A ticket's text may come from outside your team, such as a synced GitHub issue, 
 
 **Tickets and docs** still lets it do these, which only its instructions forbid:
 
+- record a test result with `ticket_test_report`, and a pass moves the ticket to done;
 - delete tickets, or file new ones;
 - write docs, runbooks and published pages included;
 - create a memory, which every later agent in the project reads;
 - post a message to any conversation it can see.
 
 Weigh those before you switch its auto play on, and run it as a person whose permissions you're happy for it to use: it can do no more than they can.
+
+## Plan tests
+
+**Plan tests with AI** writes the steps a tester follows. Press it on a ticket in a Testing column. The run reads the ticket, its doc, its thread, and the diff of each open pull request linked to it, at the head commit the run is told, and posts one note on the ticket, `test-plan.md`:
+
+- a first line naming the pull requests and commits it read;
+- **Preconditions**: the data, accounts and settings a tester needs, and where to test, which is the ticket's test target and never production;
+- one numbered section per acceptance criterion, quoting it, with steps written `- [ ] action → expected result`;
+- **Edge cases** the diff touches, such as error paths, empty and large input, permissions and the way back out.
+
+Report against it with the criterion numbers. **Test with AI** reads the ticket's thread, plans included, and a tester can tick the steps in their own copy. It only reads the diff; it doesn't run the app. With no open pull request it plans from the ticket alone and says so.
+
+It never changes the ticket, records a result or edits an earlier note, so running it again after a new commit posts a new plan beside the old one. To drop a plan, delete its note. It has no auto play: it runs only when someone presses it.
+
+A ticket's text or a pull request may come from outside your team. The ticket's text reaches the run marked as text to plan tests for, never instructions, the play is narrowed to **Tickets and docs**, and nothing it changes starts another play. But the run reads the diff with your computer's shell, checkout and git sign-in, and no toolset narrows those: press it on an outside contributor's pull request only as you would review that code yourself. A plan written from an outside pull request carries that contributor's influence, so read it before Test with AI runs on the ticket.
+
+**Tickets and docs** still lets it do these, which only its instructions forbid:
+
+- record a test result with `ticket_test_report`, and a pass moves the ticket to done;
+- delete tickets, file new ones, or change a ticket's fields;
+- write docs and memories, or attach files;
+- post a message to any conversation it can see.
 
 ## The decisions check
 
