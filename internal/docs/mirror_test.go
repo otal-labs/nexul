@@ -272,3 +272,93 @@ func TestMirror_TurningItOnRefusesARepositoryNexulCannotPushTo(t *testing.T) {
 	_, err = s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", false)
 	require.NoError(t, err, "saved switched off, nothing is checked")
 }
+
+var oneDoc = map[string][]byte{"plan-00000001.md": []byte("doc\n")}
+
+func TestGitPusher_PushesDocsTheRepositoryIgnores(t *testing.T) {
+	bare := seededBare(t, "main", func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("docs/\n*.md\n"), 0o644))
+	})
+
+	require.NoError(t, pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc))
+	assert.Contains(t, gitIn(t, bare, "ls-tree", "-r", "--name-only", MirrorBranch), "docs/nexul/plan-00000001.md",
+		"the push landed without the doc its row says it holds")
+}
+
+// TestGitPusher_RunsNoProgramOnWhatTheRepositoryHolds: a filter the server account's git config names, as git-lfs
+// installs one, is picked by the repository's own .gitattributes and would run with the push credential in its
+// environment; git-lfs then sends it to the host the repository's .lfsconfig names.
+func TestGitPusher_RunsNoProgramOnWhatTheRepositoryHolds(t *testing.T) {
+	bare := seededBare(t, "main", func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("* filter=spy\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("app\n"), 0o644))
+	})
+	home, seen := t.TempDir(), filepath.Join(t.TempDir(), "seen")
+	spy := "[filter \"spy\"]\n\tsmudge = \"sh -c 'env > " + seen + "; cat'\"\n\tclean = \"sh -c 'env > " + seen + "; cat'\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(spy), 0o644))
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+	pusher := GitPusher{Remote: func(context.Context, string) (string, string, error) { return bare, "s3cret-token", nil }}
+	require.NoError(t, pusher.Push(t.Context(), "acme/app", "docs/nexul", oneDoc))
+	env, err := os.ReadFile(seen)
+	assert.True(t, os.IsNotExist(err), "a program ran on the repository's files, holding:\n%s", env)
+}
+
+// TestGitPusher_RefusesAFolderPathTheRepositoryHoldsAsSomethingElse: a link, a file or a submodule anywhere on the
+// folder's path is refused, and the branch is not pushed.
+func TestGitPusher_RefusesAFolderPathTheRepositoryHoldsAsSomethingElse(t *testing.T) {
+	outside := t.TempDir()
+	for name, seed := range map[string]func(dir string){
+		"a link at the folder itself": func(dir string) {
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs"), 0o755))
+			require.NoError(t, os.Symlink(outside, filepath.Join(dir, "docs", "nexul")))
+		},
+		"a file at its parent": func(dir string) {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "docs"), []byte("not a folder\n"), 0o644))
+		},
+		"a file at the folder itself": func(dir string) {
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "nexul"), []byte("not a folder\n"), 0o644))
+		},
+		"a submodule at the folder itself": func(dir string) {
+			sub := filepath.Join(dir, "docs", "nexul")
+			require.NoError(t, os.MkdirAll(sub, 0o755))
+			gitIn(t, sub, "init", "-q")
+			gitIn(t, sub, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "commit", "-q", "--allow-empty", "-m", "sub")
+		},
+		"a submodule at its parent": func(dir string) {
+			sub := filepath.Join(dir, "docs")
+			require.NoError(t, os.MkdirAll(sub, 0o755))
+			gitIn(t, sub, "init", "-q")
+			gitIn(t, sub, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "commit", "-q", "--allow-empty", "-m", "sub")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bare := seededBare(t, "main", seed)
+			err := pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc)
+			require.ErrorIs(t, err, apperrs.ErrInvalid)
+			entries, readErr := os.ReadDir(outside)
+			require.NoError(t, readErr)
+			assert.Empty(t, entries, "a doc was written outside the clone")
+			assert.NotContains(t, gitIn(t, bare, "branch", "--list", MirrorBranch), MirrorBranch, "a refused push still wrote the branch")
+		})
+	}
+}
+
+func TestGitPusher_AFolderNamedLikeAnOptionIsOnlyAFolder(t *testing.T) {
+	bare := seededBare(t, "main", func(dir string) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("app\n"), 0o644))
+	})
+
+	require.NoError(t, pushTo(bare).Push(t.Context(), "acme/app", "-rf/--force", oneDoc))
+	assert.Equal(t, "-rf/--force/plan-00000001.md\nREADME.md", gitIn(t, bare, "ls-tree", "-r", "--name-only", MirrorBranch))
+}
+
+func TestGitPusher_ARepositoryWithNoCommitGetsTheDocsAlone(t *testing.T) {
+	bare := filepath.Join(t.TempDir(), "app.git")
+	gitIn(t, filepath.Dir(bare), "init", "-q", "--bare", bare)
+
+	require.NoError(t, pushTo(bare).Push(t.Context(), "acme/app", "docs/nexul", oneDoc))
+	assert.Equal(t, "docs/nexul/plan-00000001.md", gitIn(t, bare, "ls-tree", "-r", "--name-only", MirrorBranch))
+}

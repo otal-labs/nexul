@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"modernc.org/sqlite"
 
+	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -100,6 +101,15 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _, _ = s.AutomationEventLog.Settled(ctx)
 			_, _ = s.AutomationEventLog.After(ctx, []string{"ticket.created"}, automations.Cursor{}, 50)
 		}},
+		{"docs mirror", DocsMirrorWrites, []string{"projects"}, func(ctx context.Context, s *Store) {
+			_, _ = s.Docs.EnabledMirrors(ctx)
+			_, _ = s.Docs.MirrorDocs(ctx, "project-general")
+			_, _ = s.Projects.Get(ctx, "project-general")
+			_, _ = s.WorkspaceMembers.ListByWorkspace(ctx, "workspace-default")
+			readers := access.NewService(s.Access, noUsers{})
+			_, _ = readers.InProject(ctx, "alice", "project-general", permissions.DocsRead)
+			_ = readers.CanDocs(ctx, "alice", "project-general", []string{"doc-1"}, permissions.DocsRead)
+		}},
 		{"doc settle", SettleWrites, nil, func(ctx context.Context, s *Store) {
 			_, _, _ = s.Docs.NextSettleDue(ctx)
 		}},
@@ -181,6 +191,11 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		})
 	}
 }
+
+// noUsers leaves instance-wide powers out of an access check: they only ever add a reader with no deny.
+type noUsers struct{}
+
+func (noUsers) ListUsers(context.Context) ([]*access.User, error) { return nil, nil }
 
 // storedTables is every table the schema stores rows in, leaving out table-valued functions such as json_each.
 func storedTables(t *testing.T, db *sql.DB) map[string]bool {

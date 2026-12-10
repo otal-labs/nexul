@@ -10,10 +10,10 @@ var (
 	// add an event past a cursor.
 	DialinWrites = []TableWrite{Inserts("outbox"), Writes("automations"), Writes("workspaces")}
 	SettleWrites = []TableWrite{Writes("doc_settles")}
-	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, and its own rows,
-	// whose outcome writes wake it once more to find nothing new.
+	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, a role given or changed,
+	// and its own rows, whose outcome writes wake it once more to find nothing new.
 	DocsMirrorWrites = []TableWrite{
-		Writes("docs"), Writes("doc_folders"), Writes("permission_overwrites"), Writes("workspace_members"), Writes("member_roles"),
+		Writes("docs"), Writes("doc_folders"), Writes("permission_overwrites"), Writes("workspace_members"), Writes("member_roles"), Writes("roles"),
 		Writes("docs_git_mirrors"),
 	}
 	// IssueSweepWrites wakes the issue sweep to backfill a sync just turned on; the sweep itself runs on a timer.

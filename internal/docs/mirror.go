@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -340,7 +339,8 @@ func (g GitPusher) Check(ctx context.Context, repository string) error {
 }
 
 // Push builds one commit on top of the repository's default branch that replaces dir with files, and force-pushes it
-// to MirrorBranch, so a pull request from it changes dir alone.
+// to MirrorBranch, so a pull request from it changes dir alone. Nothing the repository holds is checked out: the commit
+// is built in the index from blobs written here, so no link, ignore rule, attribute or filter in it has any say.
 func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[string][]byte) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -354,53 +354,105 @@ func (g GitPusher) Push(ctx context.Context, repository, dir string, files map[s
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	git := gitRunner(ctx, work, token)
-	// A link checked out as a plain file can't lead a write outside the clone.
-	if err := runGit(git, [][]string{{"init", "-q"}, {"config", "core.symlinks", "false"}}); err != nil {
+	if _, err := git(nil, "init", "-q"); err != nil {
 		return err
 	}
 	hasBase, err := mirrorBase(git, url)
 	if err != nil {
 		return err
 	}
+	commit := []string{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit-tree", "-m", mirrorCommitMessage}
 	if hasBase {
-		if err := runGit(git, [][]string{{"fetch", "-q", "--depth=1", url, "HEAD"}, {"checkout", "-q", "FETCH_HEAD"}}); err != nil {
+		if err := stageBase(git, url, dir); err != nil {
 			return err
 		}
+		commit = append(commit, "-p", "FETCH_HEAD")
 	}
-	target, err := insideClone(work, dir)
+	if err := stageMirrorFiles(git, dir, files); err != nil {
+		return err
+	}
+	// --missing-ok: the tree names the default branch's files, which were never fetched.
+	tree, err := git(nil, "write-tree", "--missing-ok")
 	if err != nil {
 		return err
 	}
-	if err := writeMirrorFiles(target, files); err != nil {
+	made, err := git(nil, append(commit, tree)...)
+	if err != nil {
 		return err
 	}
-	return runGit(git, [][]string{
-		{"add", "-A", "--", dir},
-		{"-c", "user.name=Nexul", "-c", "user.email=docs@nexul.invalid", "commit", "-q", "--allow-empty", "-m", mirrorCommitMessage},
-		{"push", "-q", "--force", url, "HEAD:refs/heads/" + MirrorBranch},
-	})
+	_, err = git(nil, "push", "-q", "--force", url, made+":refs/heads/"+MirrorBranch)
+	return err
 }
 
-func gitRunner(ctx context.Context, work, token string) func(...string) (string, error) {
-	return func(args ...string) (string, error) {
+// fetchTip fetches one commit of ref with its folders and none of its files, where the host can leave them out.
+func fetchTip(git gitRun, url, ref string) error {
+	_, err := git(nil, "fetch", "-q", "--depth=1", "--filter=blob:none", url, ref)
+	return err
+}
+
+// stageBase puts the default branch's tree in the index without dir, refusing a dir that is not a folder there.
+func stageBase(git gitRun, url, dir string) error {
+	if err := fetchTip(git, url, "HEAD"); err != nil {
+		return err
+	}
+	if _, err := git(nil, "read-tree", "FETCH_HEAD"); err != nil {
+		return err
+	}
+	at := ""
+	for part := range strings.SplitSeq(dir, "/") {
+		at = path.Join(at, part)
+		entry, err := git(nil, "ls-tree", "FETCH_HEAD", "--", at)
+		if err != nil {
+			return err
+		}
+		if kind := strings.Fields(entry); len(kind) > 1 && kind[1] != "tree" {
+			return fmt.Errorf("%w: %s in the repository is a link, a file or a submodule, not a folder; pick another folder", apperrs.ErrInvalid, at)
+		}
+	}
+	_, err := git(nil, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", dir)
+	return err
+}
+
+// stageMirrorFiles writes each file as a blob and names it under dir in the index.
+func stageMirrorFiles(git gitRun, dir string, files map[string][]byte) error {
+	var entries bytes.Buffer
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		blob, err := git(files[name], "hash-object", "-w", "--stdin")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&entries, "100644 %s\t%s\n", blob, path.Join(dir, name))
+	}
+	_, err := git(entries.Bytes(), "update-index", "--add", "--index-info")
+	return err
+}
+
+// gitRun runs one git command in the push's own repository with stdin, answering what it printed.
+type gitRun func(stdin []byte, args ...string) (string, error)
+
+func gitRunner(ctx context.Context, work, token string) gitRun {
+	return func(stdin []byte, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", work}, args...)...)
 		cmd.Env = gitEnv(token)
-		out, err := cmd.CombinedOutput()
-		text := strings.TrimSpace(string(out))
-		if token != "" {
-			text = strings.ReplaceAll(text, token, "***")
-		}
+		cmd.Stdin = bytes.NewReader(stdin)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
 		if err != nil {
-			return text, fmt.Errorf("git %s: %s", args[0], text)
+			text := strings.TrimSpace(stderr.String())
+			if token != "" {
+				text = strings.ReplaceAll(text, token, "***")
+			}
+			return "", fmt.Errorf("git %s: %s", args[0], text)
 		}
-		return text, nil
+		return strings.TrimSpace(string(out)), nil
 	}
 }
 
 // mirrorBase refuses a repository whose default branch is MirrorBranch, and a MirrorBranch whose tip the mirror did not
 // make; it reports whether there is a default branch to build on.
-func mirrorBase(git func(...string) (string, error), url string) (bool, error) {
-	out, err := git("ls-remote", "--symref", url, "HEAD", "refs/heads/"+MirrorBranch)
+func mirrorBase(git gitRun, url string) (bool, error) {
+	out, err := git(nil, "ls-remote", "--symref", url, "HEAD", "refs/heads/"+MirrorBranch)
 	if err != nil {
 		return false, err
 	}
@@ -418,68 +470,19 @@ func mirrorBase(git func(...string) (string, error), url string) (bool, error) {
 	if !hasBranch {
 		return hasBase, nil
 	}
-	if _, err := git("fetch", "-q", "--depth=1", url, "refs/heads/"+MirrorBranch); err != nil {
+	if err := fetchTip(git, url, "refs/heads/"+MirrorBranch); err != nil {
 		return false, err
 	}
-	if msg, err := git("log", "-1", "--format=%s", "FETCH_HEAD"); err != nil || msg != mirrorCommitMessage {
+	if msg, err := git(nil, "log", "-1", "--format=%s", "FETCH_HEAD"); err != nil || msg != mirrorCommitMessage {
 		return false, fmt.Errorf("%w: the repository already has a %s branch the mirror did not make; delete or rename it", apperrs.ErrInvalid, MirrorBranch)
 	}
 	return hasBase, nil
 }
 
-// insideClone is dir under work, refused when any part of it in the checkout is a link or a file, so nothing the
-// repository holds can point a delete or a write outside the clone.
-func insideClone(work, dir string) (string, error) {
-	p := work
-	for part := range strings.SplitSeq(dir, "/") {
-		p = filepath.Join(p, part)
-		fi, err := os.Lstat(p)
-		if os.IsNotExist(err) {
-			break
-		}
-		if err != nil {
-			return "", err
-		}
-		if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("%w: %s in the repository is a link or a file, not a folder; pick another folder", apperrs.ErrInvalid, strings.TrimPrefix(p, work+string(filepath.Separator)))
-		}
-	}
-	target := filepath.Join(work, filepath.FromSlash(dir))
-	if !strings.HasPrefix(target, work+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: the folder leaves the repository", apperrs.ErrInvalid)
-	}
-	return target, nil
-}
-
-func runGit(git func(...string) (string, error), steps [][]string) error {
-	for _, a := range steps {
-		if _, err := git(a...); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// writeMirrorFiles replaces target with files, so a doc gone from the set leaves no file behind.
-func writeMirrorFiles(target string, files map[string][]byte) error {
-	if err := os.RemoveAll(target); err != nil {
-		return err
-	}
-	for name, body := range files {
-		p := filepath.Join(target, filepath.FromSlash(path.Clean(name)))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(p, body, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // gitEnv hands the token to git in its environment, never its arguments, so no process list or error shows it.
 func gitEnv(token string) []string {
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
+	// No config of the server's account or machine applies: a filter or helper named there would run holding the token.
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
 	if token == "" {
 		return env
 	}
