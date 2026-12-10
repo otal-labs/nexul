@@ -14,6 +14,7 @@ import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDet
 import { BackupsNoticeDetail } from "@/components/notifications/BackupsNoticeDetail";
 import { RunCapsNoticeDetail } from "@/components/notifications/RunCapsNoticeDetail";
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
+import { ShippedNoticeDetail } from "@/components/notifications/ShippedNoticeDetail";
 import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
 import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail";
 import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
@@ -74,5 +75,6 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.MemoryProposals && <MemoryProposalsNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.RunCaps && <RunCapsNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.MailAddress && <MailNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.Shipped && <ShippedNoticeDetail notification={selected} />}
   </div>
 );

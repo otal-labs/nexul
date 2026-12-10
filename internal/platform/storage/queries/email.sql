@@ -41,7 +41,7 @@ WHERE n.user_id = sqlc.arg(user_id) AND n.created_at > sqlc.arg(after) AND n.rea
          WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
          WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
          WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
+         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
 ORDER BY n.created_at, n.id
 LIMIT sqlc.arg(page_limit);
 

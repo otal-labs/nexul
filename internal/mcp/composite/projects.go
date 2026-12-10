@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
@@ -64,6 +65,7 @@ type projectDetail struct {
 	MailAddress  *email.ProjectAddress  `json:"mail_address,omitempty"`
 	Views        []viewResult           `json:"views"`
 	DeleteImpact workspace.DeleteImpact `json:"delete_impact"`
+	Shipped      *workspace.Shipped     `json:"shipped,omitempty"`
 }
 
 // viewResult is a saved view ticket_list runs by id; its filter stays out, since running it is how an agent reads it.
@@ -117,7 +119,9 @@ type labelResult struct {
 }
 
 type projectGetIn struct {
-	ID string `json:"id" jsonschema:"The project's id, from project_list."`
+	ID           string `json:"id" jsonschema:"The project's id, from project_list."`
+	ShippedSince string `json:"shipped_since,omitempty" jsonschema:"A date such as 2026-12-01."`
+	ShippedUntil string `json:"shipped_until,omitempty" jsonschema:"Ends shipped there, not now."`
 }
 
 func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) mcptool.Tool {
@@ -130,14 +134,39 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 			"which ticket_list runs. It also returns delete_impact, "+
 			"the tickets, repositories, services, and docs that block deleting it, and its setup: whether the project "+
 			"wizard was finished and which steps were done or skipped. "+
+			"shipped_since adds shipped: tickets finished or moved to done with their pull requests, and deploys that "+
+			"ended. "+
 			"Who is in the project is set by its rules, which permission_overwrite_list "+
 			"reads and permission_overwrite_update changes. Call it before ticket_create or ticket_update to get valid "+
 			"status, type, and category ids, and before doc_create or doc_update to get folder ids; change any of "+
 			"these with project_update.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in projectGetIn) (any, error) {
-			return projectView(ctx, w, t, r, in.ID)
+			if in.ShippedSince+in.ShippedUntil == "" {
+				return projectView(ctx, w, t, r, in.ID)
+			}
+			return projectShipped(ctx, w, t, r, in)
 		})
+}
+
+// projectShipped is project_get with its digest; a member who may open the project but not read its settings still
+// gets the digest and the project itself, as the HTTP route gives them.
+func projectShipped(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (projectDetail, error) {
+	window, err := workspace.ShippedWindowOf(in.ShippedSince, in.ShippedUntil, time.Now())
+	if err != nil {
+		return projectDetail{}, err
+	}
+	shipped, err := w.Shipped(ctx, in.ID, window)
+	if err != nil {
+		return projectDetail{}, err
+	}
+	d, err := projectView(ctx, w, t, r, in.ID)
+	if errors.Is(err, apperrs.ErrForbidden) {
+		d = projectDetail{}
+		d.Project, err = getProject(ctx, w, in.ID)
+	}
+	d.Shipped = shipped
+	return d, err
 }
 
 func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, id string) (projectDetail, error) {

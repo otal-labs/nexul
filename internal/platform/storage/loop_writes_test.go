@@ -17,8 +17,10 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // tablesRead records every table a statement compiled on the database reads.
@@ -142,6 +144,10 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
 			_, _ = s.Email.MissedOptedIn(ctx)
 			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
+		}},
+		{"shipped digest", ShippedDigestWrites, []string{"tickets", "statuses", "ticket_changes", "deploys", "stacks", "machines"}, func(ctx context.Context, s *Store) {
+			_, _ = s.Shipped.ShippedDigestReaders(ctx)
+			_, _ = s.Shipped.ShippedCounts(ctx, []string{"p-1"}, []string{"p-1"}, permissions.StackReach{}, workspace.ShippedWindow{Since: now.Add(-time.Hour), Until: now})
 		}},
 	}
 	for _, tt := range tests {

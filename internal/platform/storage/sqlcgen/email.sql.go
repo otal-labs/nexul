@@ -246,7 +246,7 @@ WHERE n.user_id = ?1 AND n.created_at > ?2 AND n.read = 0
          WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
          WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
          WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
+         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
 ORDER BY n.created_at, n.id
 LIMIT ?6
 `

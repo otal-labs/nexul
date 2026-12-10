@@ -309,6 +309,8 @@ const (
 	KindAutoRunCapCrossed Kind = "auto_play.cap_crossed"
 	// KindMailDropped tells a project's managers its mail address dropped mail at a cap, once an hour (ADR 0243).
 	KindMailDropped Kind = "mail.dropped"
+	// KindShippedDigest is a week's what-shipped notice for one project, filed only for someone who turned it on.
+	KindShippedDigest Kind = "shipped.digest"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -350,6 +352,8 @@ const (
 	SubjectRunCaps SubjectType = "run_caps"
 	// SubjectMailAddress opens the project's settings, where its Mail card counts dropped mail; its id is the project's.
 	SubjectMailAddress SubjectType = "mail_address"
+	// SubjectShipped opens a week's what-shipped digest; its id is the project's, and the week ends at its created_at.
+	SubjectShipped SubjectType = "shipped"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

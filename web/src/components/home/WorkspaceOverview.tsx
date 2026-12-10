@@ -2,13 +2,14 @@ import { Container } from "@/components/Container";
 import { HomeDocsSection } from "@/components/home/HomeDocsSection";
 import { HomeInboxSection } from "@/components/home/HomeInboxSection";
 import { HomeRunsSection } from "@/components/home/HomeRunsSection";
+import { HomeShippedSection } from "@/components/home/HomeShippedSection";
 import { HomeTicketsSection } from "@/components/home/HomeTicketsSection";
 import { WorkspaceOverviewHeader } from "@/components/home/WorkspaceOverviewHeader";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
 import { useSidebarProject } from "@/hooks/useSidebarProject";
 
-// A workspace opens on the person's own work in the project the sidebar shows: what waits on them, what is unread, what runs, what was written lately.
+// A workspace opens on the person's own work in the project the sidebar shows: what waits on them, what is unread, what runs, what was written and what shipped lately.
 export const WorkspaceOverview = () => {
   const { current: project } = useSidebarProject();
   const can = useAreaAccess(project?.id);
@@ -20,6 +21,7 @@ export const WorkspaceOverview = () => {
         <div className="grid gap-y-10 empty:hidden">
           {project && can?.("tickets") && <HomeTicketsSection project={project} />}
           {project && can?.("docs") && <HomeDocsSection project={project} />}
+          {project && <HomeShippedSection project={project} />}
         </div>
         <div className="grid gap-y-10">
           <HomeInboxSection />

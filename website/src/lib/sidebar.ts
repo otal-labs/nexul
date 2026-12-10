@@ -13,6 +13,7 @@ export const guideGroups = [
 			guide('people-and-access'),
 			guide('welcome-wizard'),
 			guide('docs-tickets-and-board'),
+			guide('what-shipped'),
 			guide('chat-and-voice'),
 			guide('bots'),
 			guide('notifications'),

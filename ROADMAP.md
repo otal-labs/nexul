@@ -294,6 +294,15 @@ agent, files what's wrong on the board of the doc's project, linked to the doc
 and quoting the passage. One open `doc-feedback` ticket per doc collects every
 report on its thread until it's done. ADR 0235.
 
+### What shipped
+
+The workspace home lists what shipped in the sidebar's project over the last
+week: tickets finished by a merged pull request or moved to done, with their
+pull requests, and deploys that ended, each only to someone who may read it.
+`project_get` returns the same for any window up to 92 days. A weekly digest,
+off until a person turns it on, files one inbox item per project each Monday,
+assembled by the server with no run. ADR 0247.
+
 ### A welcome wizard for every role
 
 A newcomer's first sign-in opens a short wizard with their profile, then just

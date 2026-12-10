@@ -31,7 +31,10 @@ type Service struct {
 	tickets    TicketProjects
 	instance   InstanceTemplates
 	memories   MemorySeeds
-	now        func() time.Time
+	// shipped and shippedStacks are what a digest reads; SetShipped wires them.
+	shipped       ShippedRepo
+	shippedStacks ShippedStacks
+	now           func() time.Time
 }
 
 // InstanceTemplates reads the instance's text for a template kind and key, the code default until edited (ADR 0103).

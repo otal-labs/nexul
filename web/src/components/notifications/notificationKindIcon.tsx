@@ -21,6 +21,7 @@ import {
   MessageSquareReplyIcon,
   MoonStarIcon,
   ShieldQuestionIcon,
+  PackageCheckIcon,
   SparklesIcon,
   UserPlusIcon,
   type LucideIcon,
@@ -66,4 +67,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.MemoryProposed]: LightbulbIcon,
   [NotificationKind.AutoRunCapCrossed]: GaugeIcon,
   [NotificationKind.MailDropped]: MailXIcon,
+  [NotificationKind.ShippedDigest]: PackageCheckIcon,
 };

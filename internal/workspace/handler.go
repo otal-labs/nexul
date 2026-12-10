@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -102,6 +103,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/projects/{id}", h.delete)
 	mux.HandleFunc("GET /api/projects/{id}/impact", h.impact)
 	mux.HandleFunc("GET /api/projects/{id}/ticket-counts", h.ticketCounts)
+	mux.HandleFunc("GET /api/projects/{id}/shipped", h.shipped)
 	mux.HandleFunc("GET /api/projects/{id}/access", h.access)
 	mux.HandleFunc("GET /api/projects/{id}/repos", h.listRepos)
 	mux.HandleFunc("POST /api/projects/{id}/repos", h.addRepo)
@@ -250,6 +252,21 @@ func (h *Handler) ticketCounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, counts)
+}
+
+// shipped is what shipped in the project over since and until, the last week when neither is given.
+func (h *Handler) shipped(w http.ResponseWriter, r *http.Request) {
+	window, err := ShippedWindowOf(r.URL.Query().Get("since"), r.URL.Query().Get("until"), time.Now())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	out, err := h.svc.Shipped(r.Context(), r.PathValue("id"), window)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
 // access lists the Restricted members holding access to the project, for project settings' People with access.

@@ -28,15 +28,18 @@ const docs = [
   doc("Roadmap", "2026-01-04T00:00:00Z"),
 ];
 
-const serving = (list: DocListItem[] | Error) => (url: string) => {
+const nothingShipped = { tickets: [], tickets_total: 0, deploys: [], deploys_total: 0 };
+
+const serving = (list: DocListItem[] | Error, shipped: unknown = nothingShipped) => (url: string) => {
   if (url === "/api/projects") return [{ id: "p-1", name: "Web", prefix: "WEB" }];
+  if (url === "/api/projects/p-1/shipped") return shipped;
   if (url === "/api/docs" && list instanceof Error) throw list;
   if (url === "/api/docs") return list;
   return [];
 };
 
-const renderHome = (permissions: string[], list: DocListItem[] | Error = docs) => {
-  mocks.get.mockImplementation(asReader({ permissions }, serving(list)));
+const renderHome = (permissions: string[], list: DocListItem[] | Error = docs, shipped?: unknown) => {
+  mocks.get.mockImplementation(asReader({ permissions }, serving(list, shipped)));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
@@ -91,5 +94,25 @@ describe("the workspace home's recently edited docs", () => {
       expect.stringContaining("Roadmap"),
       "1 more in docs",
     ]);
+  });
+});
+
+describe("the workspace home's shipped section", () => {
+  it("links each shipped ticket by its key and each deploy to its page, and counts what the rows leave out", async () => {
+    renderHome([], docs, {
+      tickets: [{ id: "t-1", key: "WEB-12", number: 12, title: "Export to CSV", shipped_at: "2026-01-09T00:00:00Z", pull_requests: [{ owner: "acme", repo: "app", number: 7, title: "", state: "merged" }] }],
+      tickets_total: 3,
+      deploys: [{ id: "d-1", stack_id: "s-1", stack_name: "web", status: "failed", ref: "main", commit_sha: "abc1234def", at: "2026-01-09T00:00:00Z" }],
+      deploys_total: 1,
+    });
+    const section = await screen.findByRole("region", { name: "Shipped this week" });
+
+    const ticket = await within(section).findByRole("link", { name: /Export to CSV/ });
+    expect(ticket).toHaveAttribute("href", "/acme/tickets/WEB-12");
+    expect(ticket).toHaveTextContent("WEB-12 · #7 merged");
+    const deploy = within(section).getByRole("link", { name: /Deploy failed/ });
+    expect(deploy).toHaveAttribute("href", "/acme/stacks/s-1/deploys/d-1");
+    expect(deploy).toHaveTextContent("Deploy failed · abc1234 · main");
+    expect(section).toHaveTextContent("2 more tickets");
   });
 });
