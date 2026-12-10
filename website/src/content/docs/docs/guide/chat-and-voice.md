@@ -31,7 +31,7 @@ Writing a channel's rules takes `channels:write`, and you can only allow, or lif
 
 ## Write messages
 
-Messages are markdown. **Enter** sends, **Shift+Enter** starts a new line. Paste, drop, or attach images. Type `@` to mention a member, or `@Agent` to bring in an agent.
+Messages are markdown. **Enter** sends, **Shift+Enter** starts a new line. Paste, drop, or attach images. Type `@` to mention a member, or `@Agent` to bring in an agent. In a ticket's thread, `@Agent` followed by a ticket play's name starts that play on the ticket instead of a reply; see [Assign a ticket to an agent](/docs/guide/plays/#assign-a-ticket-to-an-agent).
 
 Hover a message to react, or to edit or delete your own; on a touch screen, tap the message to show those buttons and its time. A deleted message leaves its place in the conversation.
 

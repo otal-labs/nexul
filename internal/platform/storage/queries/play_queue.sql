@@ -6,9 +6,9 @@ ON CONFLICT DO NOTHING;
 -- name: InsertAssignedQueueItem :execrows
 -- Queues an assigned run only while nothing else is on the ticket: no run waiting or going there and no claim held,
 -- checked in the statement that writes it, so two racing assignments, or a claim and an assignment, never both land (ADR 0281).
-INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, queued_at, not_before, held_to)
+INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, queued_at, not_before, held_to, wake)
 SELECT sqlc.arg(id), sqlc.arg(workspace_id), sqlc.arg(project_id), 'ticket', sqlc.arg(target_id), sqlc.arg(play_id), sqlc.arg(play_label), '',
-       sqlc.arg(person_id), sqlc.arg(run_on), sqlc.arg(moment), sqlc.arg(via), sqlc.arg(priority), 'queued', sqlc.arg(queued_at), sqlc.arg(queued_at), sqlc.arg(held_to)
+       sqlc.arg(person_id), sqlc.arg(run_on), sqlc.arg(moment), sqlc.arg(via), sqlc.arg(priority), 'queued', sqlc.arg(queued_at), sqlc.arg(queued_at), sqlc.arg(held_to), sqlc.arg(wake)
 WHERE NOT EXISTS (SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = sqlc.arg(target_id) AND pq.status IN ('queued', 'dispatching'))
   AND NOT EXISTS (SELECT 1 FROM play_trails tr WHERE tr.target_type = 'ticket' AND tr.target_id = sqlc.arg(target_id) AND tr.state IN ('starting', 'running', 'waiting'))
   AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id = sqlc.arg(target_id) AND t.claim_id != '')

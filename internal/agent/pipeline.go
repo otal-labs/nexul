@@ -357,7 +357,10 @@ func (s *Service) mentionOf(req TurnRequest) Mention {
 		m.ComputerID = req.Target.ComputerID
 	}
 	if conv, err := s.conversations.GetConversation(context.Background(), req.ConversationID); err == nil {
-		m.ThreadID = conv.ThreadID
+		m.ThreadID, m.WorkspaceID = conv.ThreadID, conv.WorkspaceID
+		if conv.IsTicketThread {
+			m.TicketID = conv.TicketID
+		}
 	}
 	return m
 }

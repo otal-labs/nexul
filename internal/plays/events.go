@@ -105,7 +105,7 @@ type RunRef struct {
 	TargetID    string     `json:"target_id"`
 	TargetTitle string     `json:"target_title"`
 	StarterID   string     `json:"starter_id"`
-	Via         Via        `json:"via" enum:"web,mcp"`
+	Via         Via        `json:"via" enum:"web,mcp,automation,mention"`
 	WorkspaceID string     `json:"workspace_id,omitempty"`
 }
 

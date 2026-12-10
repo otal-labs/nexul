@@ -8903,7 +8903,8 @@
         "enum": [
           "web",
           "mcp",
-          "automation"
+          "automation",
+          "mention"
         ]
       },
       "queued_at": {
@@ -9155,7 +9156,8 @@
         "enum": [
           "web",
           "mcp",
-          "automation"
+          "automation",
+          "mention"
         ]
       },
       "queued_at": {
@@ -9336,7 +9338,9 @@
         "type": "string",
         "enum": [
           "web",
-          "mcp"
+          "mcp",
+          "automation",
+          "mention"
         ]
       },
       "workspace_id": {
@@ -9407,7 +9411,9 @@
         "type": "string",
         "enum": [
           "web",
-          "mcp"
+          "mcp",
+          "automation",
+          "mention"
         ]
       },
       "workspace_id": {
@@ -9468,7 +9474,9 @@
         "type": "string",
         "enum": [
           "web",
-          "mcp"
+          "mcp",
+          "automation",
+          "mention"
         ]
       },
       "workspace_id": {
@@ -9524,7 +9532,9 @@
         "type": "string",
         "enum": [
           "web",
-          "mcp"
+          "mcp",
+          "automation",
+          "mention"
         ]
       },
       "workspace_id": {
@@ -9587,7 +9597,9 @@
         "type": "string",
         "enum": [
           "web",
-          "mcp"
+          "mcp",
+          "automation",
+          "mention"
         ]
       },
       "workspace_id": {

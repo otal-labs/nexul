@@ -60,7 +60,7 @@ func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem
 		n, err := r.q.WithTx(tx).InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
 			ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
 			PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
-			QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","),
+			QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake,
 		})
 		if err != nil {
 			return fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))

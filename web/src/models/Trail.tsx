@@ -49,7 +49,7 @@ export interface Trail {
   project_id: string;
   conversation_id: string;
   starter_id: string;
-  via: "web" | "mcp" | "automation";
+  via: "web" | "mcp" | "automation" | "mention";
   selected_memory_ids: string[];
   custom_instructions: string;
   computer_id: string;

@@ -4,7 +4,7 @@ import { cn, keepInView } from "@/lib/utils";
 interface ComposerMentionSuggestionsProps {
   matches: MentionCandidate[];
   selectedIndex: number;
-  onPick: (handle: string) => void;
+  onPick: (candidate: MentionCandidate) => void;
 }
 
 export const ComposerMentionSuggestions = ({ matches, selectedIndex, onPick }: ComposerMentionSuggestionsProps) => (
@@ -21,14 +21,15 @@ export const ComposerMentionSuggestions = ({ matches, selectedIndex, onPick }: C
         aria-selected={index === selectedIndex}
         ref={index === selectedIndex ? keepInView : undefined}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => onPick(candidate.handle)}
+        onClick={() => onPick(candidate)}
         className={cn(
           "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
           index === selectedIndex && "bg-accent",
         )}
       >
-        @{candidate.label}
+        {candidate.kind === "play" ? candidate.label : `@${candidate.label}`}
         {candidate.kind === "agent" && <span className="ml-auto text-xs text-muted-foreground">Agent</span>}
+        {candidate.kind === "play" && <span className="ml-auto text-xs text-muted-foreground">Play</span>}
       </button>
     ))}
   </div>

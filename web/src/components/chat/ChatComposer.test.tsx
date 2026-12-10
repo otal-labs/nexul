@@ -123,6 +123,35 @@ describe("ChatComposer", () => {
     expect(screen.queryByRole("option", { name: /@olive/ })).not.toBeInTheDocument();
   });
 
+  it("lists the ticket's plays after @Agent in a ticket's thread, and picking one inserts its name", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) =>
+      url.includes("/plays/applicable") ? { data: [{ id: "p1", label: "Fix it" }, { id: "p2", label: "Review it" }] } : { data: people },
+    );
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ChatComposer workspaceId="ws-1" conversationId="c-1" ticketProjectId="pr-1" onSend={vi.fn(async () => {})} />
+      </QueryClientProvider>,
+    );
+    const input = screen.getByLabelText("Message");
+    await user.type(input, "@Agent f");
+    expect(await screen.findByRole("option", { name: /Fix it/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Review it/ })).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(input).toHaveValue("@Agent Fix it ");
+    await user.type(input, "the login");
+    expect(screen.queryByRole("listbox", { name: "Mention suggestions" })).not.toBeInTheDocument();
+  });
+
+  it("offers no plays after @Agent outside a ticket's thread", async () => {
+    const user = userEvent.setup();
+    renderComposer();
+    await user.type(screen.getByLabelText("Message"), "@Agent f");
+    expect(screen.queryByRole("listbox", { name: "Mention suggestions" })).not.toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).includes("/plays/applicable"))).toBe(false);
+  });
+
   it("picks a mention with Enter, inserting the handle and closing the picker", async () => {
     const user = userEvent.setup();
     renderComposer();

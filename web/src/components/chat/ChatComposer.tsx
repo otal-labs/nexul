@@ -18,12 +18,15 @@ import { ComposerScheduleButton } from "@/components/chat/ComposerScheduleButton
 import { ComposerSteerHint } from "@/components/chat/ComposerSteerHint";
 import { useComposerAttachments } from "@/hooks/ComposerAttachmentHooks";
 import { useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
+import { useFetchAssignablePlays } from "@/hooks/PlayHooks";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import {
   buildMentionCandidates,
   composeMessageBody,
   findMentionTrigger,
+  findPlayTrigger,
   matchesMentionPrefix,
+  type MentionCandidate,
   type MentionTriggerState,
 } from "@/models/Chat";
 
@@ -33,6 +36,8 @@ interface ChatComposerProps {
   workspaceId: string;
   conversationId: string;
   placeholder?: string;
+  // ticketProjectId: set in a ticket's thread, where "@Agent <play>" starts that play on the ticket.
+  ticketProjectId?: string;
   // dockRef receives the slot above the field that an open question renders into.
   dockRef?: (element: HTMLDivElement | null) => void;
   // queue: the Agent's turn this starts waits behind the one under way instead of steering into it.
@@ -40,24 +45,29 @@ interface ChatComposerProps {
 }
 
 // ponytail: mention picker anchors to the composer, not the caret; upgrade to text-mirror measurement if felt.
-export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Message…", dockRef, onSend }: ChatComposerProps) => {
+export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Message…", ticketProjectId = "", dockRef, onSend }: ChatComposerProps) => {
   const value = useChatDraftStore((s) => s.drafts[conversationId] ?? "");
   const setDraft = useChatDraftStore((s) => s.setDraft);
   const setValue = (text: string) => setDraft(conversationId, text);
-  const [trigger, setTrigger] = useState<MentionTriggerState | undefined>(undefined);
+  const [trigger, setTrigger] = useState<(MentionTriggerState & { play?: boolean }) | undefined>(undefined);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { data: people } = useFetchWorkspacePeople(workspaceId);
   const { pending, isUploading, addFiles, remove, reset } = useComposerAttachments(conversationId);
-  const candidates = buildMentionCandidates(people ?? []);
+  const { data: plays } = useFetchAssignablePlays(workspaceId, ticketProjectId);
+  const candidates: MentionCandidate[] = trigger?.play
+    ? (plays ?? []).map((p) => ({ kind: "play", handle: p.label, label: p.label }))
+    : buildMentionCandidates(people ?? []);
   const matches = trigger
     ? candidates.filter((c) => matchesMentionPrefix(c, trigger.query)).slice(0, MAX_MENTION_MATCHES)
     : [];
 
   const syncTrigger = (text: string, caret: number) => {
-    setTrigger(findMentionTrigger(text.slice(0, caret)));
+    const before = text.slice(0, caret);
+    const play = ticketProjectId ? findPlayTrigger(before) : undefined;
+    setTrigger(findMentionTrigger(before) ?? (play && { ...play, play: true }));
     setSelectedIndex(0);
   };
 
@@ -70,15 +80,15 @@ export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Messa
     syncTrigger(value, event.currentTarget.selectionStart ?? value.length);
   };
 
-  const pickMention = (handle: string) => {
+  const pickMention = (candidate: MentionCandidate) => {
     if (!trigger) return;
     const caret = textareaRef.current?.selectionStart ?? value.length;
     const before = value.slice(0, trigger.start);
     const after = value.slice(caret);
-    const next = `${before}@${handle} ${after}`;
-    setValue(next);
+    const inserted = candidate.kind === "play" ? `${candidate.handle} ` : `@${candidate.handle} `;
+    setValue(`${before}${inserted}${after}`);
     setTrigger(undefined);
-    const cursor = before.length + handle.length + 2;
+    const cursor = before.length + inserted.length;
     requestAnimationFrame(() => textareaRef.current?.setSelectionRange(cursor, cursor));
   };
 
@@ -146,7 +156,7 @@ export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Messa
       if (event.key === "Enter" || event.key === "Tab") {
         event.preventDefault();
         const picked = matches[selectedIndex];
-        if (picked) pickMention(picked.handle);
+        if (picked) pickMention(picked);
         return;
       }
       if (event.key === "Escape") {

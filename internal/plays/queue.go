@@ -54,7 +54,7 @@ type QueueItem struct {
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
 	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`
 	TrailID       string       `json:"trail_id" jsonschema:"The run's trail once started, or the failed trail of a run that didn't run."`
-	Via           Via          `json:"via" enum:"web,mcp,automation"`
+	Via           Via          `json:"via" enum:"web,mcp,automation,mention"`
 	QueuedAt      time.Time    `json:"queued_at"`
 	DecidedAt     *time.Time   `json:"decided_at"`
 	NotBefore     time.Time    `json:"not_before" jsonschema:"The item is not tried before this; an offline computer or a setup gap is tried again a minute later."`

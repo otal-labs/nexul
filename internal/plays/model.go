@@ -166,6 +166,8 @@ const (
 	ViaMCP Via = "mcp"
 	// ViaAutomation is a run an automation queued with runPlay.
 	ViaAutomation Via = "automation"
+	// ViaMention is a run a person started by naming its play after @Agent in a ticket's thread (ADR 0298).
+	ViaMention Via = "mention"
 )
 
 // TrailState is where a run stands; starting precedes the harness accepting, waiting is a turn stopped on a

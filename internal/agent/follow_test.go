@@ -227,14 +227,16 @@ func TestHandleMessageCreated_OffersTheMentionToTheRunFirst(t *testing.T) {
 	for _, take := range []bool{true, false} {
 		synctest.Test(t, func(t *testing.T) {
 			client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
-			svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+			conv := Conversation{ID: "conv-1", WorkspaceID: "ws-1", IsTicketThread: true, TicketID: "t-1"}
+			svc := NewService(Config{Conversations: newFakeConversations(conv), Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
 			c := &fakeContinuer{take: take}
 			svc.SetContinuer(c)
 
 			require.NoError(t, svc.HandleMessageCreated(t.Context(), messageCreatedEvent(t, "conv-1", "u-1", "@Agent carry on", true)))
 			synctest.Wait()
 
-			assert.Equal(t, []Mention{{ConversationID: "conv-1", UserID: "u-1", Message: "@Agent carry on"}}, c.calls)
+			assert.Equal(t, []Mention{{ConversationID: "conv-1", UserID: "u-1", Message: "@Agent carry on", WorkspaceID: "ws-1", TicketID: "t-1"}}, c.calls,
+				"a ticket thread's mention names its ticket, where a play it names starts")
 			assert.Equal(t, !take, client.lastPrompt != "", "a chat turn runs only when the run leaves the mention")
 		})
 	}

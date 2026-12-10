@@ -18,8 +18,8 @@ type ThreadFollower interface {
 	FollowThread(ctx context.Context, conversationID, threadID, userID, computerID, since string) (done <-chan struct{}, ok bool)
 }
 
-// RunContinuer takes an Agent mention on a conversation whose newest run has ended as that run's next turn (ADR 0128),
-// so the target keeps showing the work as a run; false leaves it to a plain turn.
+// RunContinuer takes an Agent mention as a run: a ticket play it names starts on its ticket (ADR 0298), else a mention on
+// a conversation whose newest run has ended is that run's next turn (ADR 0128); false leaves it to a plain turn.
 type RunContinuer interface {
 	ContinueThread(ctx context.Context, m Mention) bool
 }
@@ -33,6 +33,9 @@ type Mention struct {
 	ComputerID string
 	UserID     string
 	Message    string
+	// WorkspaceID and TicketID are the conversation's; TicketID is "" outside a ticket's thread.
+	WorkspaceID string
+	TicketID    string
 }
 
 // SetContinuer registers the continuer a mention is offered to first.
