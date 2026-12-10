@@ -8,7 +8,10 @@ import { personName } from "@/utils/TeamUtility";
 
 // Account status is instance-wide: disabling blocks sign-in everywhere, and each way in has its way back. Changing it
 // takes accounts:write and removing an account accounts:delete, each held in any workspace.
-export const TeamAccountActions = ({ person }: { person: TeamPerson }) => {
+// Only what the actions read, so the access review passes its own rows.
+type AccountPerson = Pick<TeamPerson, "id" | "login" | "name" | "display_name" | "status"> & { workspaces: readonly unknown[] };
+
+export const TeamAccountActions = ({ person }: { person: AccountPerson }) => {
   const update = useUpdateAccountStatus();
   const remove = useRemoveAccount();
   const { open: confirm } = useConfirmationDialog();

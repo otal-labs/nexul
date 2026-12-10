@@ -250,6 +250,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Allowlist:           store.Allowlist,
 		Settings:            store.Settings,
 		PATs:                store.PATs,
+		AccessReview:        store.Users,
 		Approvals:           store.ToolApprovals,
 		OAuthClients:        store.OAuthClients,
 		Sessions:            store.Sessions,

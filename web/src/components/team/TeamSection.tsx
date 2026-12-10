@@ -11,6 +11,7 @@ import { CreateInvitationDialog } from "@/components/member/CreateInvitationDial
 import { EndedInvitationsSection } from "@/components/member/EndedInvitationsSection";
 import { InvitationsFeed } from "@/components/member/InvitationsFeed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { AccessReviewFeed } from "@/components/team/AccessReviewFeed";
 import { TeamFeed } from "@/components/team/TeamFeed";
 import { TeamPersonDialog } from "@/components/team/TeamPersonDialog";
 import { useHasInstancePermission } from "@/hooks/AccessHooks";
@@ -59,6 +60,7 @@ export const TeamSection = () => {
         tabs={[
           { value: "people", label: "People" },
           { value: "invitations", label: "Invitations" },
+          { value: "review", label: "Review", hidden: !everyone },
         ]}
       >
         <PageTabsContent value="people">
@@ -72,6 +74,9 @@ export const TeamSection = () => {
           <InvitationsFeed />
           <AcceptedInvitationsSection onOpen={open} />
           <EndedInvitationsSection />
+        </PageTabsContent>
+        <PageTabsContent value="review">
+          <AccessReviewFeed />
         </PageTabsContent>
       </PageTabs>
       <TeamPersonDialog personId={personId} onClose={() => open(null)} />

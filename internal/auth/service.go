@@ -185,6 +185,8 @@ type Config struct {
 	Allowlist     AllowlistStore
 	Settings      SettingsStore
 	PATs          PATStore
+	// AccessReview reads every account's grants for a reviewer; nil refuses the review.
+	AccessReview AccessReviewStore
 	// Approvals keeps the approvals a token's ask-first calls wait on; nil refuses every such call.
 	Approvals ApprovalStore
 	// OAuthClients keeps registered MCP clients; nil turns MCP sign-in off.

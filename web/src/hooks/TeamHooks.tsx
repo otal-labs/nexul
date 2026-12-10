@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { getProjectPeopleKey, getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
+import { getAccessReviewKey } from "@/models/AccessReview";
 import { getTeamKey, heldRoles, type Team, type TeamPerson } from "@/models/Team";
 import { personName } from "@/utils/TeamUtility";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
@@ -23,6 +24,7 @@ const invalidateTeam = (client: QueryClient) =>
     client.invalidateQueries({ queryKey: [getTeamKey] }),
     client.invalidateQueries({ queryKey: [getWorkspacePeopleKey] }),
     client.invalidateQueries({ queryKey: [getProjectPeopleKey] }),
+    client.invalidateQueries({ queryKey: [getAccessReviewKey] }),
   ]);
 
 const useTeamMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, success: (input: TInput) => string) => {

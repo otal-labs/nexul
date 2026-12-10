@@ -33,7 +33,7 @@ A link is for someone without an account here. If a person who already has one o
 
 ## Manage people
 
-**Settings → Team** has two tabs. **People** lists everyone on the instance: **Online** for who is online and when the others were last seen, the GitHub, Google or Discord marks of the accounts they sign in with, each beside its GitHub or Discord username, their roles as chips (three, then a count whose tooltip names the rest, or **No roles**) or how many workspaces they are in, and **Disabled** or **Removed** for an account that can't sign in. Open a person to see one tab per workspace they're in, each with their roles there as chips and **View as**. Roles aren't changed here: **Change on Access** opens that workspace's **Roles and people** ([Give someone a role](#give-someone-a-role)).
+**Settings → Team** has two tabs, and a third, **Review**, for a holder of `accounts:read`. **People** lists everyone on the instance: **Online** for who is online and when the others were last seen, the GitHub, Google or Discord marks of the accounts they sign in with, each beside its GitHub or Discord username, their roles as chips (three, then a count whose tooltip names the rest, or **No roles**) or how many workspaces they are in, and **Disabled** or **Removed** for an account that can't sign in. Open a person to see one tab per workspace they're in, each with their roles there as chips and **View as**. Roles aren't changed here: **Change on Access** opens that workspace's **Roles and people** ([Give someone a role](#give-someone-a-role)).
 
 ### Setup progress
 
@@ -48,6 +48,14 @@ A person with no role in a workspace stays a member. Opening it, they see **No r
 Everyone sees their own roles in **Settings → Profile → Your roles**, one line per workspace, and the account row at the bottom of the sidebar lists them for the workspace in view.
 
 Team takes `accounts:read`, and shows everyone on the instance.
+
+### Review access
+
+**Settings → Team → Review** shows what every account holds and when it was last used, for a monthly look at who still needs what. Each person shows their roles in each workspace, when they last signed in, and each live token under their name: its name, whether it's a personal token, a computer's token or an app's sign-in, the projects it's held to (or **Every project**), and when it was last used. **Stale** marks an active account with no sign-in, or holding a token unused, for 30 days, and those come first. Pick **60 days** or **90 days** to widen the window. A person who has never signed in only turns stale 30 days after their account was made, and a disabled account never does.
+
+Nothing is removed because it looks stale. **Disable** and **Remove account** sit on each row, with the same confirmations as on People. To end a single token, its owner revokes it in **Settings → Security**, and disabling the account stops all of its tokens. No token value is ever shown. The review takes `accounts:read`.
+
+Not covered yet: integration, automation, CI report and email bot tokens, doc share links, published folders, calendar feeds and notification destinations. There's no reminder or recorded sign-off yet.
 
 ## Give someone a role
 
