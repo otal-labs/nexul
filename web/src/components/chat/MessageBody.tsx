@@ -3,6 +3,7 @@ import type { ClipboardEvent } from "react";
 import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/chat";
 import { splitDiscordTimes, type TimedTextPart } from "@nexul/client-core/discordTime";
 
+import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { DiscordTimeChip } from "@/components/chat/DiscordTimeChip";
 import { MessageFile } from "@/components/chat/MessageFile";
 import { MessageImage } from "@/components/chat/MessageImage";
@@ -48,13 +49,15 @@ const copyPillUrls = (event: ClipboardEvent<HTMLParagraphElement>) => {
 interface MessageSegmentProps {
   segment: MessageBodySegment;
   mentionHandles: string[];
+  pages: boolean;
 }
 
-const MessageSegment = ({ segment, mentionHandles }: MessageSegmentProps) => (
+const MessageSegment = ({ segment, mentionHandles, pages }: MessageSegmentProps) => (
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
     {segment.kind === "file" && <MessageFile src={segment.src} name={segment.name} />}
-    {segment.kind === "code" && (
+    {segment.kind === "code" && pages && segment.page && <ChatHtmlPage code={segment.code} />}
+    {segment.kind === "code" && !(pages && segment.page) && (
       <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs leading-relaxed">
         <code>{segment.code}</code>
       </pre>
@@ -72,7 +75,9 @@ const MessageSegment = ({ segment, mentionHandles }: MessageSegmentProps) => (
 interface MessageBodyProps {
   body: string;
   mentionHandles: string[];
+  // pages offers html-page fences as runnable pages; only a member's message does, never mail, a bot or a stranger.
+  pages?: boolean;
 }
 
-export const MessageBody = ({ body, mentionHandles }: MessageBodyProps) =>
-  splitMessageBody(body).map((segment, i) => <MessageSegment key={i} segment={segment} mentionHandles={mentionHandles} />);
+export const MessageBody = ({ body, mentionHandles, pages = false }: MessageBodyProps) =>
+  splitMessageBody(body).map((segment, i) => <MessageSegment key={i} segment={segment} mentionHandles={mentionHandles} pages={pages} />);

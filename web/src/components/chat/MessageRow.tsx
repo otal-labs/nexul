@@ -1,10 +1,11 @@
 import { memo, useState, type ReactNode } from "react";
 
 import type { Person } from "@nexul/client-core/person";
-import { externalAuthor, isNote } from "@nexul/client-core/chat";
+import { externalAuthor, isNote, splitHtmlPages } from "@nexul/client-core/chat";
 
 import { AgentQueuedLine } from "@/components/chat/AgentQueuedLine";
 import { BotMessageRow } from "@/components/chat/BotMessageRow";
+import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { ChatQuestionCard } from "@/components/chat/ChatQuestionCard";
 import { ChatSecretCard } from "@/components/chat/ChatSecretCard";
 import { MessageActions } from "@/components/chat/MessageActions";
@@ -62,7 +63,7 @@ const MessageBubble = ({ message, own, grouped, actions }: MessageBubbleProps) =
   >
     {own && <OwnMessageMeta message={message} revealed={!grouped} />}
     {actions}
-    <MessageBody body={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />
+    <MessageBody body={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} pages={message.author_kind === "user" && message.via !== "email"} />
   </div>
 );
 
@@ -74,6 +75,12 @@ const SystemMessageRow = ({ body, trailBlock }: { body: string; trailBlock: Trai
     </div>
   </div>
 );
+
+// The reply's html-page fences run as pages between its prose.
+const AgentReply = ({ text }: { text: string }) =>
+  splitHtmlPages(text).map((part, i) =>
+    part.kind === "page" ? <ChatHtmlPage key={i} code={part.code} /> : <TrailReplyProse key={i} text={part.text} />,
+  );
 
 interface AgentMessageBodyProps {
   message: ChatMessage;
@@ -89,7 +96,7 @@ const AgentMessageBody = ({ message, trailBlock, questionAnswered }: AgentMessag
   return (
     <>
       {trailBlock && trailBlock.turns.length > 0 && <MessageTrailTurns turns={trailBlock.turns} />}
-      {question === null && secret === null && <TrailReplyProse text={message.body} />}
+      {question === null && secret === null && <AgentReply text={message.body} />}
       {secret !== null && <ChatSecretCard conversationId={message.conversation_id} request={secret} answered={questionAnswered} />}
       {question !== null && trailBlock && <TrailQuestionBody trail={trailBlock.trail} />}
       {question !== null && !trailBlock && (
