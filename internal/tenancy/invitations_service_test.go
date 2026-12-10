@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 type invitationRepoFake struct {
@@ -156,6 +157,7 @@ func TestInvitationService_Create_OneTimeURLAndLifetime(t *testing.T) {
 	assert.Equal(t, uuid.Version(4), parsed.Version())
 	assert.Equal(t, 7*24*time.Hour, repo.created[0].ExpiresAt.Sub(repo.created[0].CreatedAt))
 	assert.NotContains(t, created.URL, repo.created[0].ID)
+	assert.Equal(t, "https://nexul.example/invite#"+redact.Masked, redact.Tokens(created.URL), "the link is masked wherever a run prints it")
 }
 
 type mailerFake struct {

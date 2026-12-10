@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,10 +18,11 @@ const (
 	maxLearned = 512
 	// maxKnown bounds the set; past it the oldest value is forgotten so a newer one is learned.
 	maxKnown = 20_000
+	// maxBucket bounds the values sharing a head, which a scan confirms one by one wherever the head appears.
+	maxBucket = 32
+	// longValue is where a learned value stops needing a word of its own: no ordinary word is that long.
+	longValue = 20
 )
-
-// secretEnv is a stack environment name that marks its value secret.
-var secretEnv = regexp.MustCompile(`(?i)(?:` + strings.Join(secretWords, "|") + `)$`)
 
 // learned is a value kept only as its length, 32 bits of a keyed hash of its last 8 bytes, and an HMAC of all of it.
 type learned struct {
@@ -74,7 +74,7 @@ func Learn(values ...string) {
 // LearnEnv learns the values a stack's environment marks secret by name; a secret reference names a value, never holds one.
 func LearnEnv(env map[string]string) {
 	for name, v := range env {
-		if secretEnv.MatchString(name) && !strings.Contains(v, "://") {
+		if secretName(name) && !strings.Contains(v, "://") {
 			known.learn(v)
 		}
 	}
@@ -135,6 +135,9 @@ func (k *knownSet) add(v string) {
 		k.forget(k.order[0])
 		k.order = k.order[1:]
 	}
+	if bucket := k.heads[head]; len(bucket) >= maxBucket {
+		k.heads[head] = bucket[1:]
+	}
 	k.heads[head] = append(k.heads[head], l)
 	k.order = append(k.order, learnedRef{head, sum})
 	k.filter[(head&0xffff)>>6] |= 1 << (head & 63)
@@ -180,7 +183,7 @@ func (k *knownSet) match(s string, i int, key uint32, spans []span) []span {
 	k.probes.Add(1)
 	for _, l := range k.heads[key] {
 		end := i + l.n
-		if end > len(s) || !standsAlone(s, i, end) || uint32(k.hash(s[end-window:end])>>32) != l.tail {
+		if end > len(s) || l.n < longValue && !standsAlone(s, i, end) || uint32(k.hash(s[end-window:end])>>32) != l.tail {
 			continue
 		}
 		k.confirms.Add(1)

@@ -111,17 +111,18 @@ func TestConnectorsRepo_SaveCredentials_NoRefreshToken(t *testing.T) {
 	assert.Equal(t, "", rawRefresh)
 }
 
-func TestConnectorsRepo_GetCredentials_LearnsEachManualField(t *testing.T) {
+func TestConnectorsRepo_GetCredentials_LearnsOnlyTheFieldsMarkedSecret(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	token := "acme-pasted-api-token-7f3a9c"
+	password, host := "acme-smtp-pass-7f3a9c", "smtp.acme-mail-relay.example"
 	require.NoError(t, s.Connectors.SaveCredentials(context.Background(), connectors.Credentials{
-		ConnectorID: "acme-manual", ManualFields: map[string]string{"api_token": token}, ConnectedBy: "user-1",
+		ConnectorID: "email", ManualFields: map[string]string{"host": host, "username": "alerts@acme-mail.example", "password": password}, ConnectedBy: "user-1",
 	}))
 
-	_, err := s.Connectors.GetCredentials(context.Background(), "acme-manual")
+	_, err := s.Connectors.GetCredentials(context.Background(), "email")
 	require.NoError(t, err)
-	assert.Equal(t, "printed "+redact.Masked, redact.Tokens("printed "+token))
+	assert.Equal(t, "dial tcp "+host+":587 as alerts@acme-mail.example with "+redact.Masked,
+		redact.Tokens("dial tcp "+host+":587 as alerts@acme-mail.example with "+password), "a host or user name stays readable")
 }
 
 // TestConnectorsRepo_ManualFields_RoundTripEncrypted proves ticket 10's

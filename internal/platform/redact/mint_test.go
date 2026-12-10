@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,41 +17,51 @@ import (
 
 const learnedAtMint = "learned"
 
-// mints is every function that draws from crypto/rand, and why what it makes never shows in a trail unmasked: it calls
+// mints is every function that draws randomness (crypto/rand, a random UUID), and why what it makes never shows in a trail unmasked: it calls
 // Learn, it carries a prefix a token shape masks, or it is no secret.
 var mints = map[string]string{
-	"ee/auditlog/usecase.go:newSecret":                           learnedAtMint,
-	"internal/auth/connect.go:newConnectCode":                    learnedAtMint,
-	"internal/auth/invitations.go:newCredential":                 learnedAtMint,
-	"internal/auth/pats.go:newToken":                             learnedAtMint,
-	"internal/botwebhook/usecase.go:newToken":                    learnedAtMint,
-	"internal/deploy/checks.go:newCheckToken":                    learnedAtMint,
-	"internal/dns/cloudflare/tunnel.go:newTunnelSecret":          learnedAtMint,
-	"internal/email/usecase.go:newToken":                         learnedAtMint,
-	"internal/integrations/usecase.go:newWebhookSecret":          learnedAtMint,
-	"internal/platform/config/config.go:loadOrCreateSecret":      learnedAtMint,
-	"internal/platform/hostcred/hostcred.go:MintCredential":      learnedAtMint,
-	"internal/workspace/destination_usecase.go:newSigningSecret": learnedAtMint,
+	"ee/auditlog/usecase.go:newSecret":                                 learnedAtMint,
+	"internal/auth/connect.go:newConnectCode":                          learnedAtMint,
+	"internal/auth/invitations.go:newCredential":                       learnedAtMint,
+	"internal/auth/pats.go:newToken":                                   learnedAtMint,
+	"internal/botwebhook/usecase.go:newToken":                          learnedAtMint,
+	"internal/deploy/checks.go:newCheckToken":                          learnedAtMint,
+	"internal/dns/cloudflare/tunnel.go:newTunnelSecret":                learnedAtMint,
+	"internal/email/usecase.go:newToken":                               learnedAtMint,
+	"internal/integrations/usecase.go:newWebhookSecret":                learnedAtMint,
+	"internal/platform/config/config.go:loadOrCreateSecret":            learnedAtMint,
+	"internal/platform/hostcred/hostcred.go:MintCredential":            learnedAtMint,
+	"internal/workspace/destination_usecase.go:newSigningSecret":       learnedAtMint,
+	"internal/tenancy/invitations_service.go:InvitationService.Create": learnedAtMint,
+	"internal/platform/crypto/crypto.go:Encrypt":                       learnedAtMint,
 
 	"internal/automations/usecase.go:mintToken": "prefix dat_",
 	"internal/integrations/usecase.go:newToken": "prefix dit_",
 
-	"ee/sso/saml_signin.go:Service.StartSAML":                        "no secret: a relay state checked once",
-	"ee/sso/usecase.go:Service.Start":                                "no secret: an OAuth state checked once",
-	"internal/auth/service.go:Service.NewState":                      "no secret: an OAuth state checked once",
-	"internal/backups/model.go:NewInstanceID":                        "no secret: an id",
-	"internal/calendar/booking_guard.go:guard.challenge":             "no secret: a salt sent to the browser",
-	"internal/connectors/handler.go:newNonce":                        "no secret: an OAuth nonce checked once",
-	"internal/crashintake/groups.go:newKey":                          "no secret: a DSN key, public in every app that reports",
-	"internal/docs/publish.go:newSiteID":                             "no secret: a public site's id",
-	"internal/email/inbound.go:Service.SetProjectAddress":            "no secret: a mail address given to senders",
-	"internal/exports/usecase.go:Service.Start":                      "no secret: an export's id",
-	"internal/install/detach.go:Host.detach":                         "no secret: a service unit's name",
-	"internal/install/stack.go:randomSecret":                         "not the server: the installer writes it to the host",
-	"internal/platform/mail/mail.go:messageID":                       "no secret: a Message-ID",
-	"internal/platform/redact/known.go:newKnownSet":                  "not shown anywhere: the mask's own key",
-	"internal/runner/enrollment.go:Service.CreatePersonalEnrollment": "no secret: an enrollment's name",
-	"internal/runner/fingerprints.go:Fingerprints.makeKey":           "not the server: a runner's own key",
+	"ee/sso/saml_metadata.go:newSPKeyPair":       "shape: a private key block",
+	"internal/platform/githubapp/jwt.go:SignJWT": "shape: a JWT",
+
+	"ee/sso/saml_signin.go:Service.StartSAML":                         "no secret: a relay state checked once",
+	"ee/sso/usecase.go:Service.Start":                                 "no secret: an OAuth state checked once",
+	"internal/auth/service.go:Service.NewState":                       "no secret: an OAuth state checked once",
+	"internal/backups/model.go:NewInstanceID":                         "no secret: an id",
+	"internal/auth/service.go:newUserID":                              "no secret: a user's id",
+	"internal/platform/ids/ids.go:New":                                "no secret: a row's id",
+	"internal/platform/logging/trace.go:NewTraceID":                   "no secret: a trace id",
+	"internal/platform/storage/workspace_repo.go:seedMemory":          "no secret: a row's id",
+	"internal/platform/storage/workspace_repo.go:seedProjectDefaults": "no secret: a row's id",
+	"internal/calendar/booking_guard.go:guard.challenge":              "no secret: a salt sent to the browser",
+	"internal/connectors/handler.go:newNonce":                         "no secret: an OAuth nonce checked once",
+	"internal/crashintake/groups.go:newKey":                           "no secret: a DSN key, public in every app that reports",
+	"internal/docs/publish.go:newSiteID":                              "no secret: a public site's id",
+	"internal/email/inbound.go:Service.SetProjectAddress":             "no secret: a mail address given to senders",
+	"internal/exports/usecase.go:Service.Start":                       "no secret: an export's id",
+	"internal/install/detach.go:Host.detach":                          "no secret: a service unit's name",
+	"internal/install/stack.go:randomSecret":                          "not the server: the installer writes it to the host",
+	"internal/platform/mail/mail.go:messageID":                        "no secret: a Message-ID",
+	"internal/platform/redact/known.go:newKnownSet":                   "not shown anywhere: the mask's own key",
+	"internal/runner/enrollment.go:Service.CreatePersonalEnrollment":  "no secret: an enrollment's name",
+	"internal/runner/fingerprints.go:Fingerprints.makeKey":            "not the server: a runner's own key",
 }
 
 // A new kind of secret minted with no prefix a shape knows, and never learned, would reach a trail unmasked.
@@ -77,7 +88,7 @@ func TestMints_EverySecretIsPrefixedOrLearned(t *testing.T) {
 		return nil
 	}))
 	for key := range mints {
-		assert.True(t, found[key], "%s is listed but no longer draws from crypto/rand", key)
+		assert.True(t, found[key], "%s is listed but no longer draws randomness", key)
 	}
 }
 
@@ -88,7 +99,7 @@ func skipped(dir string) bool {
 func checkMint(t *testing.T, key string, learns bool) {
 	t.Helper()
 	why, ok := mints[key]
-	if !assert.True(t, ok, "%s draws from crypto/rand: learn what it makes, give it a prefix a shape masks, or list why it is no secret", key) {
+	if !assert.True(t, ok, "%s draws randomness: learn what it makes, give it a prefix a shape masks, or list why it is no secret", key) {
 		return
 	}
 	if why == learnedAtMint {
@@ -99,44 +110,77 @@ func checkMint(t *testing.T, key string, learns bool) {
 	}
 }
 
-// randFuncs names each function in path that calls crypto/rand's Read or Text, and whether it calls redact.Learn.
+// sources are the calls that draw randomness, by import path: what a secret is minted from.
+var sources = map[string][]string{
+	"crypto/rand":            {"Read", "Text", "Reader"},
+	"github.com/google/uuid": {"New", "NewRandom", "NewString"},
+}
+
+// randFuncs names each function or package-level function value in path that draws randomness, and whether it calls
+// redact.Learn.
 func randFuncs(t *testing.T, path string) map[string]bool {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	require.NoError(t, err)
-	randName := randImport(f)
+	names := sourceImports(f)
 	out := map[string]bool{}
-	if randName == "" {
+	if len(names) == 0 {
 		return out
 	}
 	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		if draws, learns := inspect(fn.Body, randName); draws {
-			out[funcName(fn)] = learns
+		for name, body := range bodies(decl) {
+			if draws, learns := inspect(body, names); draws {
+				out[name] = learns
+			}
 		}
 	}
 	return out
 }
 
-// randImport is the name crypto/rand is imported under in f, "" when it is not.
-func randImport(f *ast.File) string {
-	for _, imp := range f.Imports {
-		if p, _ := strconv.Unquote(imp.Path.Value); p != "crypto/rand" {
+// bodies is a function declaration's body, or each function literal a package-level var holds, by name.
+func bodies(decl ast.Decl) map[string]ast.Node {
+	out := map[string]ast.Node{}
+	if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
+		out[funcName(fn)] = fn.Body
+	}
+	gen, ok := decl.(*ast.GenDecl)
+	if !ok {
+		return out
+	}
+	for _, spec := range gen.Specs {
+		vs, ok := spec.(*ast.ValueSpec)
+		if !ok {
 			continue
 		}
-		if imp.Name != nil {
-			return imp.Name.Name
+		for i, v := range vs.Values {
+			if lit, ok := v.(*ast.FuncLit); ok && i < len(vs.Names) {
+				out[vs.Names[i].Name] = lit.Body
+			}
 		}
-		return "rand"
 	}
-	return ""
+	return out
 }
 
-// inspect reports whether body calls crypto/rand's Read or Text, and whether it learns what it makes.
-func inspect(body *ast.BlockStmt, randName string) (draws, learns bool) {
+// sourceImports maps the names f imports a randomness source under to the calls that draw from it.
+func sourceImports(f *ast.File) map[string][]string {
+	out := map[string][]string{}
+	for _, imp := range f.Imports {
+		p, _ := strconv.Unquote(imp.Path.Value)
+		calls, ok := sources[p]
+		if !ok {
+			continue
+		}
+		name := p[strings.LastIndex(p, "/")+1:]
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		out[name] = calls
+	}
+	return out
+}
+
+// inspect reports whether body draws randomness, and whether it learns what it makes.
+func inspect(body ast.Node, names map[string][]string) (draws, learns bool) {
 	ast.Inspect(body, func(n ast.Node) bool {
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
@@ -146,7 +190,7 @@ func inspect(body *ast.BlockStmt, randName string) (draws, learns bool) {
 		if !ok {
 			return true
 		}
-		draws = draws || x.Name == randName && (sel.Sel.Name == "Read" || sel.Sel.Name == "Text")
+		draws = draws || slices.Contains(names[x.Name], sel.Sel.Name)
 		learns = learns || x.Name == "redact" && sel.Sel.Name == "Learn" || x.Name == "known" && sel.Sel.Name == "learn"
 		return true
 	})

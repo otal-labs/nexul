@@ -72,6 +72,15 @@ func TestRelay_Emit_RedactsCutsAndFlattensWhatItWrites(t *testing.T) {
 	assert.Equal(t, `["a","[redacted token]"]`, got["list"])
 }
 
+// A token the cut would split keeps no part of itself: masked first, it is only a placeholder by the time it is cut.
+func TestRelay_Emit_MasksBeforeItCuts(t *testing.T) {
+	c := &capture{}
+	token := "ses_" + strings.Repeat("b", 50)
+	NewRelay(c).Emit(t.Context(), Stamp{Source: "automations"}, []Record{{Level: "error", Message: strings.Repeat("x", maxChars-20) + token}})
+
+	assert.NotContains(t, c.recs[0].Message, "ses_bbbb")
+}
+
 func TestRelay_Emit_ClampsTheClockAndMapsLevels(t *testing.T) {
 	c := &capture{}
 	NewRelay(c).Emit(t.Context(), Stamp{}, []Record{

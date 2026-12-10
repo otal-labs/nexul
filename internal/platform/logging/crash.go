@@ -62,7 +62,7 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 				attrs["is_top_level"] = *rep.Body.IsTopLevel
 			}
 			if rep.Body.Stack != "" {
-				attrs["stack"] = redact.Tokens(truncate(rep.Body.Stack, maxCrashStack))
+				attrs["stack"] = truncate(redact.Tokens(rep.Body.Stack), maxCrashStack)
 			}
 			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+rep.Body.Reason+")",
 				slog.String("url", redact.Tokens(pathOf(rep.URL))), slog.String("user_agent", rep.UserAgent), slog.Any("attrs", attrs))

@@ -86,7 +86,7 @@ func TestLearn_MasksAValueTheInstanceOpened(t *testing.T) {
 		{"a random value", "cf=" + random + ";", "cf=" + Masked + ";"},
 		{"a short value with three kinds of character", "id Acme-9z8y.", "id " + Masked + "."},
 		{"a stack secret", "env=acme-env-9z8y7x6w5v", "env=" + Masked},
-		{"a value inside a longer word", "x" + random + "y", "x" + random + "y"},
+		{"a short value inside a longer word", "xAcme-9z8yz", "xAcme-9z8yz"},
 		{"a webhook's path, its host left", "post https://hooks.example.com/services/T0ACME/B0ACME/acme7SecretPath now", "post https://hooks.example.com" + Masked + " now"},
 		{"the same host with another path", "post https://hooks.example.com/services/other", "post https://hooks.example.com/services/other"},
 		{"values never learned", "production-acme-env op://Acme/item/field short two words-acme-x1", "production-acme-env op://Acme/item/field short two words-acme-x1"},
@@ -148,6 +148,61 @@ func TestJSON_StaysValidWhateverItMasks(t *testing.T) {
 }
 
 // Every prefix a shape starts with, after every character JSON escapes, must come back as valid JSON.
+// A long learned value cannot cut into an ordinary word, so it is masked wherever it sits; only a short one needs a word of its own.
+func TestLearn_ALongValueIsMaskedInsideAWord(t *testing.T) {
+	t.Parallel()
+	long := "Zq8rT2mW9xLp4KvN7sYc3"
+	Learn(long)
+	for _, in := range []string{"\x1b[32m" + long, "id_" + long, long + "_v2", "v" + long, "0x" + long, `{"a":"x\n` + long + `"}` + "\n" + `{"b":1}`} {
+		got, n := Secrets(in)
+		assert.NotContains(t, got, long, in)
+		assert.Equal(t, 1, n, in)
+	}
+}
+
+// Thousands of values sharing their first 8 bytes made every scan confirm each of them.
+func TestLearn_AHeadHoldsAFewDozenValues(t *testing.T) {
+	k := newKnownSet()
+	for i := range 200 {
+		k.learn(fmt.Sprintf("acme-same-head-%04d-0a1b2c3d", i))
+	}
+	assert.Len(t, k.heads[uint32(k.hash("acme-same-head-")>>32)], maxBucket)
+	assert.Len(t, k.find("acme-same-head-0199-0a1b2c3d", nil), 1, "the newest is kept")
+	assert.Empty(t, k.find("acme-same-head-0000-0a1b2c3d", nil), "the oldest in the head is dropped")
+}
+
+func TestSecrets_ADuplicateKeyIsMaskedToo(t *testing.T) {
+	t.Parallel()
+	token := "dep_" + strings.Repeat("A1b2-", 9)
+	for _, in := range []string{`{"a":"` + token + `","a":1}`, `{"password":"hunter2hunter2","password":null}`} {
+		got, _ := Secrets(in)
+		assert.NotContains(t, got, token, in)
+		assert.NotContains(t, got, "hunter2hunter2", in)
+	}
+	raw, _, err := JSON(json.RawMessage(`{"a":"` + token + `","a":1}`))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), token)
+	assert.True(t, json.Valid(raw))
+}
+
+func TestSecrets_NamesAndValues(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, in, want string }{
+		{"a name ending in askpass", "SSH_ASKPASS=/usr/bin/ssh-askpass", "SSH_ASKPASS=/usr/bin/ssh-askpass"},
+		{"a name ending in bypass", "BYPASS=localhost,127.0.0.1", "BYPASS=localhost,127.0.0.1"},
+		{"paging and look-alike fields", `{"bypass":"localhost,127.0.0.1","compass":"north-north-east","next_page_token":"CgwIABIIabcdefgh","pageToken":"CgwIABIIabcdefgh","continuation_token":"CgwIABIIabcdefgh"}`, `{"bypass":"localhost,127.0.0.1","compass":"north-north-east","next_page_token":"CgwIABIIabcdefgh","pageToken":"CgwIABIIabcdefgh","continuation_token":"CgwIABIIabcdefgh"}`},
+		{"a secret field in camel case", `{"clientSecret":"anything-at-all"}`, `{"clientSecret":"` + Masked + `"}`},
+		{"dollars in a value", "PASSWORD=pa$$w0rd12345678", "PASSWORD=" + Masked},
+		{"a dollar mid value", "PASSWORD=hunter2hunter$tail99 next", "PASSWORD=" + Masked + " next"},
+		{"a quoted value with a space", "DB_PASSWORD='p@ss word 12345'", "DB_PASSWORD='" + Masked + "'"},
+		{"a reference to another variable", "PASSWORD=$DB_PASSWORD", "PASSWORD=$DB_PASSWORD"},
+	}
+	for _, tt := range tests {
+		got, _ := Secrets(tt.in)
+		assert.Equal(t, tt.want, got, tt.name)
+	}
+}
+
 func TestJSON_StaysValidAfterEveryEscape(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(1, 2))

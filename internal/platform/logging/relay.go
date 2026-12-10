@@ -63,7 +63,7 @@ func (r *Relay) Emit(ctx context.Context, s Stamp, recs []Record) {
 		if at.IsZero() || at.After(now.Add(time.Minute)) {
 			at = now
 		}
-		out := slog.NewRecord(at, relayLevel(rec.Level), redact.Tokens(cut(rec.Message)), 0)
+		out := slog.NewRecord(at, relayLevel(rec.Level), cut(redact.Tokens(rec.Message)), 0)
 		out.AddAttrs(slog.String("source", s.Source), slog.String("name", s.Name), slog.String("source_id", s.ID),
 			slog.String("machine", s.Machine), slog.String("version", s.Version))
 		out.AddAttrs(payloadAttrs(rec.Attrs)...)
@@ -105,14 +105,14 @@ func flatten(prefix string, m map[string]any, out *[]slog.Attr) {
 		case map[string]any:
 			flatten(key+".", v, out)
 		case string:
-			*out = append(*out, slog.String(key, redact.Tokens(cut(v))))
+			*out = append(*out, slog.String(key, cut(redact.Tokens(v))))
 		case float64:
 			*out = append(*out, slog.Float64(key, v))
 		case bool:
 			*out = append(*out, slog.Bool(key, v))
 		default:
 			b, _ := json.Marshal(v) // a value that cannot be encoded is written empty
-			*out = append(*out, slog.String(key, redact.Tokens(cut(string(b)))))
+			*out = append(*out, slog.String(key, cut(redact.Tokens(string(b)))))
 		}
 	}
 }
@@ -174,7 +174,7 @@ func asString(v any) string {
 
 // add queues rec, dropping the oldest when the queue is full and counting it.
 func (q *Queue) add(rec Record) {
-	rec.Message = redact.Tokens(cut(rec.Message))
+	rec.Message = cut(redact.Tokens(rec.Message))
 	scrub(rec.Attrs)
 	size := recordSize(rec)
 	if size > maxRecordBytes {
@@ -200,7 +200,7 @@ func scrub(attrs map[string]any) {
 	for k, v := range attrs {
 		switch x := v.(type) {
 		case string:
-			attrs[k] = redact.Tokens(cut(x))
+			attrs[k] = cut(redact.Tokens(x))
 		case map[string]any:
 			scrub(x)
 		}

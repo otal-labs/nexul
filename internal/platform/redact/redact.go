@@ -18,21 +18,24 @@ const Placeholder = "[redacted token]"
 // Masked replaces every other secret: a well-known key shape or a value the instance learned.
 const Masked = "[masked secret]"
 
-// shape is one pattern; group is the submatch hidden, 0 for the whole match, word holds the match to the start of a
-// word, and keep, when set, spares a match that is no secret.
+// shape is one pattern; group is the submatch hidden, 0 for the whole match and -1 for the first that matched, word
+// holds the match to the start of a word, and keep, when set, spares a match that is no secret.
 type shape struct {
 	re          *regexp.Regexp
 	group       int
 	placeholder string
 	word        bool
-	keep        func(match string) bool
+	keep        func(s string, start, end int) bool
 }
 
 // secretWords end an env-style name whose value is secret, as a .env file or a stack's environment spells one.
 var secretWords = []string{"SECRET", "SECRET_KEY", "TOKEN", "PASSWORD", "PASSWD", "PASS", "API_KEY", "APIKEY", "PRIVATE_KEY", "ACCESS_KEY"}
 
-// secretFields are JSON field names whose string value is secret.
+// secretFields are the JSON field names a printed, undecodable fragment is checked for.
 var secretFields = []string{"password", "passwd", "secret", "client_secret", "api_key", "apiKey", "token", "access_token", "refresh_token"}
+
+// envValue runs to the closing quote, or unquoted to the next space or quote: a shell value has no bare space.
+const envValue = `(?:"([^"\n]{8,})"|'([^'\n]{8,})'|([^\s"'\\]{8,}))`
 
 // prefixed builds one shape per literal prefix: a pattern that starts with a literal is scanned by strings.Index,
 // hundreds of times faster than one that starts with a class.
@@ -72,13 +75,13 @@ var shapes = slices.Concat(
 	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`, "eyJ"),
 	prefixed(shape{placeholder: Masked, word: true}, `(?:live|test)_[A-Za-z0-9]{16,}`, "sk_", "rk_"),
 	prefixed(shape{placeholder: Masked, word: true, keep: wordy}, `[A-Za-z0-9_-]{20,}`, "sk-"),
-	prefixed(shape{placeholder: Masked, group: 1, keep: notAValue}, `["']?([^\s"'\\$]{8,})`, append(suffixed(secretWords, "="), "password=", "passwd=")...),
+	prefixed(shape{placeholder: Masked, group: -1, keep: notASecretLine}, envValue, append(suffixed(secretWords, "="), "password=", "passwd=")...),
 	prefixed(shape{placeholder: Masked, group: 1, keep: notAValue}, `\s*"([^"\\]{8,})"`, suffixed(secretFields, `":`)...),
 )
 
 // wordy spares a branch or slug such as sk-fix-login-redirect: a key has a run of 16 or more with a digit in it.
-func wordy(match string) bool {
-	for part := range strings.SplitSeq(match, "-") {
+func wordy(s string, start, end int) bool {
+	for part := range strings.SplitSeq(s[start:end], "-") {
 		if len(part) >= 16 && strings.ContainsAny(part, "0123456789") {
 			return false
 		}
@@ -86,22 +89,83 @@ func wordy(match string) bool {
 	return true
 }
 
-// notAValue spares a variable left unset in a config file.
-func notAValue(match string) bool {
-	_, v, _ := strings.Cut(match, "=")
-	if _, field, ok := strings.Cut(match, `":`); ok {
-		v = field
-	}
+// notAValue spares a field left unset in a config file.
+func notAValue(s string, start, end int) bool {
+	_, v, _ := strings.Cut(s[start:end], `":`)
 	return unset(v)
 }
+
+// notASecretLine spares a NAME=value whose whole name is no secret's, as SSH_ASKPASS, and a value left unset or
+// pointing at another variable.
+func notASecretLine(s string, start, end int) bool {
+	nameStart := start
+	for nameStart > 0 && isWordByte(s[nameStart-1]) {
+		nameStart--
+	}
+	name, v, _ := strings.Cut(s[nameStart:end], "=")
+	return !secretName(name) || unset(v) || reference.MatchString(strings.Trim(v, `"'`))
+}
+
+var reference = regexp.MustCompile(`^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$`)
 
 func unset(v string) bool {
 	v = strings.ToLower(strings.Trim(v, ` "'`))
 	return v == "" || v == "undefined" || v == "null" || v == "none" || v == "changeme"
 }
 
-func secretKey(k string) bool {
-	return slices.Contains(secretFields, k) || secretEnv.MatchString(k)
+// secretName reports whether a variable or field name marks its value secret: its last word is one, as DB_PASSWORD,
+// clientSecret or api-key, but not a paging token or a word that only ends in one, as BYPASS or SSH_ASKPASS.
+func secretName(name string) bool {
+	words := nameWords(name)
+	if len(words) == 0 {
+		return false
+	}
+	last, prev := words[len(words)-1], ""
+	if len(words) > 1 {
+		prev = words[len(words)-2]
+	}
+	switch last {
+	case "secret", "password", "passwd", "pass", "apikey":
+		return true
+	case "token":
+		return prev != "page" && prev != "continuation" && prev != "cursor" && prev != "sync"
+	case "key":
+		return prev == "secret" || prev == "api" || prev == "private" || prev == "access"
+	}
+	return false
+}
+
+// nameWords splits a name at _, -, . and camel case, in lower case: APIKey is api key, nNPM_TOKEN n npm token.
+func nameWords(name string) []string {
+	var words []string
+	cut := 0
+	for i := range len(name) {
+		if c := name[i]; c == '_' || c == '-' || c == '.' {
+			words = appendWord(words, name[cut:i])
+			cut = i + 1
+			continue
+		}
+		if i > cut && camelStart(name, i) {
+			words = appendWord(words, name[cut:i])
+			cut = i
+		}
+	}
+	return appendWord(words, name[cut:])
+}
+
+func appendWord(words []string, w string) []string {
+	if w == "" {
+		return words
+	}
+	return append(words, strings.ToLower(w))
+}
+
+// camelStart reports whether name[i] starts a camel-case word: an upper case letter after a lower one, or the last
+// upper case letter of an acronym that a lower one follows.
+func camelStart(name string, i int) bool {
+	upper := func(c byte) bool { return 'A' <= c && c <= 'Z' }
+	lower := func(c byte) bool { return 'a' <= c && c <= 'z' || '0' <= c && c <= '9' }
+	return upper(name[i]) && (lower(name[i-1]) || upper(name[i-1]) && i+1 < len(name) && lower(name[i+1]))
 }
 
 // find appends a span per match; a match it spares is searched again one byte on, so task-sk-proj-… still finds the key.
@@ -112,11 +176,18 @@ func (sh shape) find(s string, spans []span) []span {
 			return spans
 		}
 		start, end := at+m[0], at+m[1]
-		if sh.word && !startsWord(s, start) || sh.keep != nil && sh.keep(s[start:end]) {
+		if sh.word && !startsWord(s, start) || sh.keep != nil && sh.keep(s, start, end) {
 			at = start + 1
 			continue
 		}
-		spans = append(spans, span{at + m[2*sh.group], at + m[2*sh.group+1], sh.placeholder})
+		g := sh.group
+		if g < 0 {
+			g = 1
+			for m[2*g] < 0 {
+				g++
+			}
+		}
+		spans = append(spans, span{at + m[2*g], at + m[2*g+1], sh.placeholder})
 		at = max(end, start+1)
 	}
 	return spans
@@ -140,7 +211,7 @@ type span struct {
 func Secrets(s string) (string, int) {
 	if tree, ok := decodeJSON(s); ok {
 		tree, n := maskTree(tree)
-		if n == 0 {
+		if n == 0 && !duplicateKeys(s) {
 			return s, 0
 		}
 		out, err := json.Marshal(tree)
@@ -207,7 +278,7 @@ func maskTree(v any) (any, int) {
 		}
 	case map[string]any:
 		for k := range t {
-			if str, ok := t[k].(string); ok && str != Masked && secretKey(k) && !unset(str) {
+			if str, ok := t[k].(string); ok && str != Masked && secretName(k) && !unset(str) {
 				t[k] = Masked
 				n++
 				continue
@@ -245,7 +316,7 @@ func JSON(v any) (json.RawMessage, bool, error) {
 		return nil, false, fmt.Errorf("decode for redaction: %w", err)
 	}
 	tree, n := maskTree(tree)
-	if n == 0 {
+	if n == 0 && !duplicateKeys(string(raw)) {
 		return raw, false, nil
 	}
 	out, err := json.Marshal(tree)
@@ -253,6 +324,76 @@ func JSON(v any) (json.RawMessage, bool, error) {
 		return nil, false, fmt.Errorf("marshal redacted: %w", err)
 	}
 	return out, true, nil
+}
+
+// duplicateKeys reports whether an object in s names a key twice. Decoding keeps only the last, so the walk never
+// sees the first; encoding the decoded value again drops it, as every JSON reader would.
+func duplicateKeys(s string) bool {
+	if !strings.Contains(s, `":`) {
+		return false
+	}
+	dec := json.NewDecoder(strings.NewReader(s))
+	var stack keyStack
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if stack.take(tok) {
+			return true
+		}
+	}
+}
+
+// keyStack follows the objects and arrays a token stream is inside; an array's frame has no keys.
+type keyStack []keyFrame
+
+type keyFrame struct {
+	keys    map[string]bool
+	wantKey bool
+}
+
+// take reads one token and reports whether it is a key its object already named.
+func (st *keyStack) take(tok json.Token) bool {
+	switch t := tok.(type) {
+	case json.Delim:
+		st.delim(t)
+		return false
+	case string:
+		if top := st.top(); top != nil && top.wantKey {
+			dup := top.keys[t]
+			top.keys[t], top.wantKey = true, false
+			return dup
+		}
+	}
+	st.valueDone()
+	return false
+}
+
+func (st *keyStack) delim(d json.Delim) {
+	switch d {
+	case '{':
+		*st = append(*st, keyFrame{keys: map[string]bool{}, wantKey: true})
+	case '[':
+		*st = append(*st, keyFrame{})
+	default:
+		*st = (*st)[:len(*st)-1]
+		st.valueDone()
+	}
+}
+
+func (st *keyStack) top() *keyFrame {
+	if len(*st) == 0 {
+		return nil
+	}
+	return &(*st)[len(*st)-1]
+}
+
+// valueDone marks a value finished, so an object's next string is a key.
+func (st *keyStack) valueDone() {
+	if top := st.top(); top != nil && top.keys != nil {
+		top.wantKey = true
+	}
 }
 
 // Publisher is the live-push seam the domains each declare; Live wraps one.
