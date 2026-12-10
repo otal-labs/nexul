@@ -39,3 +39,31 @@ func TestOnOwnDevice_OnlyAPersonsSessionOutsideMCP(t *testing.T) {
 		assert.False(t, actor.OnOwnDevice(), name)
 	}
 }
+
+// TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice: the proof a consent use-case takes is made for a device session alone,
+// so every credential an agent can hold, and the server's own work, gets none (ADR 0309).
+func TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice(t *testing.T) {
+	session := WithActor(t.Context(), Actor{ID: "u-alice", Session: true})
+	own, ok := OwnDeviceFrom(session)
+	assert.True(t, ok)
+	assert.Equal(t, session, own.Context(), "the use-case works on the request the proof came from")
+
+	refused := map[string]Actor{
+		"a token":                     {ID: "u-alice"},
+		"a session's bearer over MCP": {ID: "u-alice", Session: true, MCP: true},
+		"a sign-in grant":             {ID: "u-alice", Session: true, Grant: "client-1"},
+		"viewing as someone":          {ID: "u-alice", Session: true, Viewer: &ViewerRef{ID: "u-bob"}},
+		"an automation":               {ID: "u-alice", Session: true, Automation: &AutomationRef{ID: "a-1"}},
+		"a project-held token":        {ID: "u-alice", Projects: []string{"p-1"}},
+		"an integration's token":      {ID: "u-alice", Scopes: []string{"docs:publish"}},
+		"a session with nobody":       {Session: true},
+	}
+	for name, actor := range refused {
+		_, ok := OwnDeviceFrom(WithActor(t.Context(), actor))
+		assert.False(t, ok, name)
+	}
+	_, ok = OwnDeviceFrom(t.Context())
+	assert.False(t, ok, "the server's own work is no person deciding")
+
+	assert.Panics(t, func() { OwnDevice{}.Context() }, "a proof nobody made carries no request to act on")
+}
