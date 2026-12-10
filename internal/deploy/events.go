@@ -48,6 +48,8 @@ const (
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
 	// TopicStatusPageChanged is a project's status page saved, switched on or off, or an incident's summary changed.
 	TopicStatusPageChanged = "stack.status_page_changed"
+	// TopicEpisodeRetrospective is a resolved episode's retrospective written into a doc; only open pages follow it.
+	TopicEpisodeRetrospective = "stack.episode_retrospective_written"
 	// TopicDeployLog is consumed, not published: the runner domain streams output batches on it.
 	TopicDeployLog = "deploy.log"
 )
@@ -70,6 +72,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
 		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
+		{Name: TopicEpisodeRetrospective, Payload: EpisodeAckEvent{}},
 		{Name: TopicCheckFailed, Payload: CheckEvent{}},
 		{Name: TopicCheckRecovered, Payload: CheckEvent{}},
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
@@ -235,12 +238,13 @@ type RunbooksChangedEvent struct {
 	StackID   string `json:"stack_id" jsonschema:"The stack whose runbooks changed; stack_get lists the ones you can open."`
 }
 
-// EpisodeAckEvent is the stack.episode_acknowledged and stack.episode_unacknowledged payload.
+// EpisodeAckEvent is the stack.episode_acknowledged, stack.episode_unacknowledged and
+// stack.episode_retrospective_written payload; never the retrospective's doc, which may be closed to some stack readers.
 type EpisodeAckEvent struct {
 	ProjectID string `json:"project_id,omitempty" jsonschema:"The stack's project; empty for an instance stack."`
 	StackID   string `json:"stack_id" jsonschema:"The stack the episode is on."`
 	EpisodeID string `json:"episode_id" jsonschema:"The outage or error-rate episode; stack_get with episode reads it."`
-	ActorID   string `json:"actor_id" jsonschema:"The person who acknowledged it or withdrew the acknowledgement."`
+	ActorID   string `json:"actor_id" jsonschema:"The person who acknowledged it, withdrew the acknowledgement or wrote its retrospective."`
 }
 
 // PushTrigger mirrors gitprovider's PushEvent wire shape so deploy never imports gitprovider (ADR 0017).

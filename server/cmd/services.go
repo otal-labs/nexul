@@ -165,9 +165,10 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	ticketsSvc.SetViews(store.Tickets)
 	ticketsSvc.SetMerges(store.Tickets)
 	ticketsSvc.SetSourceDocs(ticketSourceDocs{svc: docsSvc})
-	ticketsSvc.SetReleases(store.Tickets, releaseDocs{
+	recordDocs := releaseDocs{
 		docs: docsSvc, stored: store.Docs, access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers},
-	})
+	}
+	ticketsSvc.SetReleases(store.Tickets, recordDocs)
 	mentionsSvc := mentions.New(mentions.Config{
 		Tickets:     mentionTicketSource{repo: store.Tickets},
 		Docs:        mentionDocSource{repo: store.Docs},
@@ -585,6 +586,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	}
 	// The runner is built after these services, so the episode reads ask it once it exists.
 	deploySvc.SetEpisodes(store.Episodes, episodeRuns{svc: out})
+	deploySvc.SetRetrospectives(retroDocs{recordDocs})
+	docsSvc.SetRetrospectives(docRetrospectives{deploy: deploySvc})
 	return out
 }
 

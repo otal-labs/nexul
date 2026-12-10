@@ -1,11 +1,12 @@
-import { EyeOffIcon, HandIcon } from "lucide-react";
-import { Link } from "react-router";
+import { EyeOffIcon, FileTextIcon, HandIcon, NotebookPenIcon } from "lucide-react";
+import { Link, useNavigate } from "react-router";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
 import type { Crumb } from "@/components/PageBreadcrumb";
 import { HeroCell, HeroDetail, HeroLine } from "@/components/stack/StackHeroCells";
-import { useAcknowledgeEpisode } from "@/hooks/EpisodeHooks";
+import { useAcknowledgeEpisode, useWriteRetrospective } from "@/hooks/EpisodeHooks";
 import { useProjectCrumb, useWorkspaceCrumb } from "@/hooks/useCrumbs";
 import { useNow } from "@/hooks/useNow";
 import { useActorNamer } from "@/hooks/usePersonNamer";
@@ -121,6 +122,37 @@ const AckButton = ({ timeline, stack }: { timeline: EpisodeTimeline; stack: Stac
   );
 };
 
+// A resolved episode's retrospective: open it when the reader may, else write it into a new doc and go there.
+const RetrospectiveButton = ({ timeline, projectId }: { timeline: EpisodeTimeline; projectId: string }) => {
+  const wsPath = useWorkspacePath();
+  const navigate = useNavigate();
+  const write = useWriteRetrospective(timeline.stack_id, episodeId(timeline.episode));
+  if (timeline.retrospective_doc_id) {
+    return (
+      <Button variant="outline" size="sm" asChild>
+        <Link to={wsPath(`/docs/${timeline.retrospective_doc_id}`)}>
+          <FileTextIcon />
+          Open retrospective
+        </Link>
+      </Button>
+    );
+  }
+  return (
+    <ActionButton
+      permission="docs:write"
+      projectId={projectId}
+      verb="write a retrospective"
+      variant="outline"
+      size="sm"
+      icon={NotebookPenIcon}
+      loading={write.isPending}
+      onClick={() => write.mutate(undefined, { onSuccess: (retro) => navigate(wsPath(`/docs/${retro.doc_id}`)) })}
+    >
+      Write retrospective
+    </ActionButton>
+  );
+};
+
 export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
   const wsPath = useWorkspacePath();
   const { data: stack, isError } = useFetchStack(timeline.stack_id);
@@ -135,7 +167,10 @@ export const EpisodeHeader = ({ timeline }: EpisodeHeaderProps) => {
       <PageHeader
         crumbs={crumbs}
         title={episodeTitle(timeline.episode, !endedAt)}
-        actions={stack && !endedAt && <AckButton timeline={timeline} stack={stack} />}
+        actions={
+          stack &&
+          (endedAt ? stack.project_id && <RetrospectiveButton timeline={timeline} projectId={stack.project_id} /> : <AckButton timeline={timeline} stack={stack} />)
+        }
         meta={
           <>
             <span className="font-mono text-xs">{timeline.stack_name}</span>

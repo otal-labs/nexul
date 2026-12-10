@@ -58,6 +58,8 @@ type Episode struct {
 	ErrorRate *ErrorRateEpisode `json:"error_rate,omitempty"`
 	// Acknowledged is the person who acknowledged it and until when its repeats are held back; nil when nobody did.
 	Acknowledged *Acknowledgement `json:"acknowledged,omitempty"`
+	// RetrospectiveDocID is the doc its retrospective was written into, read only through readableRetrospective.
+	RetrospectiveDocID string `json:"-"`
 }
 
 // Acknowledgement is a person saying they are on an episode. It ends with the episode or after AckSilence; Live says
@@ -141,6 +143,8 @@ type EpisodeTimeline struct {
 	Before    string         `json:"before,omitempty"`
 	// Partial is true when some of the episode is in places the reader can't open.
 	Partial bool `json:"partial"`
+	// RetrospectiveDocID is the episode's retrospective, set only for a reader who may open that doc.
+	RetrospectiveDocID string `json:"retrospective_doc_id,omitempty"`
 }
 
 // EpisodeQuery names the sources one timeline page reads: Stack for the stack's deploys, runs and errors, TicketID for
@@ -170,6 +174,9 @@ type EpisodeRepo interface {
 	Acknowledge(ctx context.Context, ep *Episode, by string, at, liveAfter time.Time, evt eventbus.OutboxEvent) (bool, error)
 	// Unacknowledge clears the open episode's acknowledgement, writing evt with it; false when it had none.
 	Unacknowledge(ctx context.Context, ep *Episode, evt eventbus.OutboxEvent) (bool, error)
+	// LinkRetrospective links docID to ep unless its link changed since ep was read, writing evt with it; false when it
+	// had.
+	LinkRetrospective(ctx context.Context, ep *Episode, docID string, evt eventbus.OutboxEvent) (bool, error)
 }
 
 // RunAccess answers which play runs the caller may read (the plays domain, ADR 0017).
@@ -221,6 +228,9 @@ func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, befor
 	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.stack || hiddenTicket}
 	if err := s.fillTimeline(ctx, out, sight, until, beforeAt, beforeKey); err != nil {
 		return nil, fmt.Errorf("read timeline of episode %s: %w", episodeID, err)
+	}
+	if out.RetrospectiveDocID, err = s.readableRetrospective(ctx, ep); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

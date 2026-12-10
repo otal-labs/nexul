@@ -106,6 +106,8 @@ type Service struct {
 	// statusPages are projects' public status pages, and statusCache what strangers last read of each.
 	statusPages StatusPageRepo
 	statusCache *statusCache
+	// retros writes an episode's retrospective into a doc.
+	retros RetrospectiveDocs
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

@@ -45,6 +45,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/episodes/{episode_id}", h.episode)
 	mux.HandleFunc("PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement", h.acknowledge)
 	mux.HandleFunc("DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement", h.unacknowledge)
+	mux.HandleFunc("POST /api/stacks/{id}/episodes/{episode_id}/retrospective", h.writeRetrospective)
 	mux.HandleFunc("PUT /api/stacks/{id}/watchers/me", h.watch)
 	mux.HandleFunc("DELETE /api/stacks/{id}/watchers/me", h.unwatch)
 	mux.HandleFunc("PUT /api/stacks/{id}/runbooks/{doc_id}", h.addRunbook)
@@ -335,6 +336,27 @@ func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
 	timeline, err := h.svc.UnacknowledgeEpisode(r.Context(), r.PathValue("id"), r.PathValue("episode_id"))
 	writeTimeline(w, timeline, err)
+}
+
+// writeRetrospective answers 201 with a new doc, or 200 with the one already written.
+func (h *Handler) writeRetrospective(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FolderID string `json:"folder_id"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	retro, err := h.svc.WriteRetrospective(r.Context(), r.PathValue("id"), r.PathValue("episode_id"), req.FolderID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	status := http.StatusCreated
+	if retro.Existing {
+		status = http.StatusOK
+	}
+	httpx.WriteJSON(w, status, retro)
 }
 
 func writeTimeline(w http.ResponseWriter, timeline *EpisodeTimeline, err error) {

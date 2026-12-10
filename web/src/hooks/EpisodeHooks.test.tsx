@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { episodeFollower } from "@/hooks/EpisodeHooks";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
-const page = (id: string, endedAt: string | undefined, deploys: { id: string; status: string }[] = []) => ({
+const page = (id: string, endedAt: string | undefined, deploys: { id: string; status: string }[] = [], retro?: string) => ({
   pages: [
     {
+      ...(retro && { retrospective_doc_id: retro }),
       episode: { kind: "outage", outage: { id, stack_id: "s-1", started_at: "2026-12-01T10:00:00Z", ...(endedAt && { ended_at: endedAt }) } },
       lines: deploys.map((d) => ({ kind: "deploy", id: d.id, status: d.status, at: "2026-12-01T10:05:00Z", title: "" })),
     },
@@ -17,7 +18,7 @@ const page = (id: string, endedAt: string | undefined, deploys: { id: string; st
 const episodes = () =>
   seeded([
     [["getEpisode", "s-1", "o-open"], page("o-open", undefined, [{ id: "d-1", status: "running" }])],
-    [["getEpisode", "s-1", "o-closed"], page("o-closed", "2026-12-01T10:30:00Z")],
+    [["getEpisode", "s-1", "o-closed"], page("o-closed", "2026-12-01T10:30:00Z", [], "doc-retro")],
     [["getEpisode", "s-2", "o-other"], page("o-other", undefined)],
   ]);
 
@@ -28,6 +29,12 @@ const stale = (client: ReturnType<typeof episodes>) => [
 ];
 
 describe("the episode follower", () => {
+  it("refetches only the episode whose retrospective was trashed", async () => {
+    const client = episodes();
+    await followFrame(episodeFollower, "doc.trashed", { id: "doc-retro", project_id: "p-1" }, client);
+    expect(stale(client)).toEqual([false, true, false]);
+  });
+
   it("refetches only the outage a crash or recovery frame names", async () => {
     const client = episodes();
     await followFrame(episodeFollower, "service.container_recovered", { stack_id: "s-1", outage_id: "o-closed" }, client);

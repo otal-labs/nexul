@@ -47,6 +47,15 @@ export interface EpisodeTimeline {
   lines: EpisodeLine[];
   before?: string;
   partial: boolean;
+  // Set only when the reader may open the episode's retrospective doc.
+  retrospective_doc_id?: string;
+}
+
+export interface EpisodeRetrospective {
+  doc_id: string;
+  existing: boolean;
+  left_out: number;
+  message?: string;
 }
 
 export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: string | undefined } => {

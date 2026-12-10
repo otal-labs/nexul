@@ -61,6 +61,8 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"delete a missing doc", allowed, testCtx(), "doc_delete", `{"id":"nope"}`, apperrs.ErrNotFound},
 		{"delete without the delete bit", readOnly, testCtx(), "doc_delete", `{"id":"` + d.ID + `"}`, apperrs.ErrForbidden},
 		{"create without an actor", allowed, context.Background(), "doc_create", `{"project_id":"project-1","title":"Spec"}`, apperrs.ErrUnauthorized},
+		{"a retrospective with a title of its own", allowed, testCtx(), "doc_create", `{"project_id":"project-1","episode_id":"o-1","title":"Mine"}`, apperrs.ErrInvalid},
+		{"a retrospective with nothing to write it", allowed, testCtx(), "doc_create", `{"project_id":"project-1","episode_id":"o-1"}`, apperrs.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,6 +187,26 @@ func TestDocGetAndCreate_SpeakMarkdown(t *testing.T) {
 	out, err = callTool(testCtx(), t, s, "doc_get", `{"id":"`+created.ID+`"}`)
 	require.NoError(t, err)
 	assert.Equal(t, "# Title\n\nBody **bold**", out.(docResult).Body)
+}
+
+// writtenRetro stands in for deploy: it writes the episode's retrospective as an ordinary doc and says what it left out.
+type writtenRetro struct{ s *Service }
+
+func (w writtenRetro) WriteRetrospective(ctx context.Context, episodeID, _ string) (string, string, error) {
+	d, err := w.s.Create(ctx, "project-1", "Retrospective: "+episodeID, "Resolved")
+	if err != nil {
+		return "", "", err
+	}
+	return d.ID, "2 timeline lines left out", nil
+}
+
+func TestDocCreate_AnEpisodeReturnsItsRetrospectiveWithTheNote(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	s.SetRetrospectives(writtenRetro{s})
+	out, err := callTool(testCtx(), t, s, "doc_create", `{"project_id":"project-1","episode_id":"o-1"}`)
+	require.NoError(t, err)
+	got := out.(docResult)
+	assert.Equal(t, "2 timeline lines left out", got.Note)
 }
 
 func TestDocList(t *testing.T) {

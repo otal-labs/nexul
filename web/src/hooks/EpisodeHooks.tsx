@@ -6,7 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import type { DeployFrame } from "@/hooks/DeployHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
-import { episodeSpan, type EpisodeTimeline } from "@/models/Episode";
+import { episodeSpan, type EpisodeRetrospective, type EpisodeTimeline } from "@/models/Episode";
 
 export const getEpisodeKey = "getEpisode";
 
@@ -27,6 +27,20 @@ export const useAcknowledgeEpisode = (stackId: string, episodeId: string) => {
   return useMutation({
     mutationFn: requires("stacks:write", async (acknowledge: boolean) => (acknowledge ? api.put(url) : api.delete(url))),
     onSuccess: () => client.invalidateQueries({ queryKey: [getEpisodeKey, stackId, episodeId] }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// Writes a resolved episode's timeline into a doc in the project's default folder, or finds the one written before;
+// message says how many lines were left out because not every reader of the doc may open them.
+export const useWriteRetrospective = (stackId: string, episodeId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("docs:write", async () => (await api.post<EpisodeRetrospective>(`/api/stacks/${stackId}/episodes/${episodeId}/retrospective`, {})).data),
+    onSuccess: async (retro) => {
+      await client.invalidateQueries({ queryKey: [getEpisodeKey, stackId, episodeId] });
+      if (!retro.existing) toast.success("Wrote the retrospective", retro.message ? { description: retro.message } : undefined);
+    },
     onError: (error) => toast.error(errorMessage(error)),
   });
 };
@@ -57,8 +71,15 @@ export const episodeFollower: LiveFollower = {
     client.invalidateQueries({ queryKey: [getEpisodeKey, stack_id, episode_id] }),
   ),
   ...followEach(
-    ["stack.episode_acknowledged", "stack.episode_unacknowledged"],
+    ["stack.episode_acknowledged", "stack.episode_unacknowledged", "stack.episode_retrospective_written"],
     ({ stack_id, episode_id }: { stack_id: string; episode_id: string }, { client }) => client.invalidateQueries({ queryKey: [getEpisodeKey, stack_id, episode_id] }),
   ),
   "deploy.updated": (frame: DeployFrame, { client }) => deployMoved(client, frame),
+  // A retrospective trashed or deleted unlinks itself, so only the page that links it refetches.
+  ...followEach(["doc.trashed", "doc.deleted"], ({ id }: { id: string }, { client }) =>
+    client.invalidateQueries({
+      queryKey: [getEpisodeKey],
+      predicate: (query) => (query.state.data as InfiniteData<EpisodeTimeline> | undefined)?.pages[0]?.retrospective_doc_id === id,
+    }),
+  ),
 };

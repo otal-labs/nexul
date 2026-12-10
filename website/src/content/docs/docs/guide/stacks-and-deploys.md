@@ -114,6 +114,16 @@ Nothing new is stored for it beyond an acknowledgement: each line is read from t
 
 Agents read the same timeline with `stack_get` and `episode`: the `id` from `open_outages`, `open_error_rate_episode` or a crash ticket, and `before` from the previous answer for older lines. A page can come back with no lines and a `before` when everything on it was a run the agent can't read; keep paging. A page that ends on a run you can't read continues from that run's second, so another line from that same second may be skipped. The answer shows who acknowledged the episode and until when, under `acknowledged`; a lesson proposed from the ticket shows only in the web app. A machine's disk alert and a failing stack check have no page.
 
+### Retrospective
+
+Once an episode has recovered, **Write retrospective** in its page's header writes its timeline into a new doc in the stack's project, in the project's default folder, and opens it. The doc says the episode is resolved, links its page and its crash ticket, and gives its span; the timeline sits oldest first in one plain-text block, since ticket titles, comments and error messages can be anyone's words; and **What happened**, **Why it happened** and **What we change** are left for you to write. Nothing is drafted for you yet, and no follow-up tickets are made from it.
+
+A doc is read by everyone who can read its folder, so it holds only the lines every one of them could open at their source: the stack's deploys and errors only when all of them may read the stack, and the crash ticket and its comments only when all of them may read tickets in the ticket's project. Play runs, the lesson proposed from the ticket and the sends to notification destinations never go in. In a workspace of more than 200 members nobody is checked one by one, so none of those lines go in. The doc's first line, and the message when it is written, says how many lines were left out; the episode page still shows each reader what they can open. The lines are chosen for the people who could read the doc when it was written: moving it to a folder more people read, into a published folder, or sharing it by link shows them to new readers.
+
+It needs permission to read the stack and to write docs in the project. It is never written into a published folder, whoever asks: write it in a private folder, edit it, then move it there yourself, which takes permission to publish. An episode still open is refused. Each episode has one retrospective: pressing again, or anyone else pressing, opens it, for whoever can read the doc; the page shows **Open retrospective** to them. Moving the doc to the trash, or deleting it, unlinks it, and the next press writes a new one.
+
+Agents write it with `doc_create` and `episode_id`, and may name a `folder_id`; the answer's `note` says how many lines were left out, or that it was written before.
+
 ### Crash tickets
 
 A stack can open a ticket for you. Turn on **Open a ticket when a service crashes** under **Settings → Alerts**; it is off until someone does. It needs the stack to be in a project, and changing it needs permission to change the stack. Agents set it with `stack_update` and its `crash_tickets` field, and `stack_get` shows it.

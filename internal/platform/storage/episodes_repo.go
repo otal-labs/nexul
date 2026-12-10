@@ -30,7 +30,7 @@ const commentCut = 280
 func (r *EpisodesRepo) Get(ctx context.Context, id string) (*deploy.Episode, error) {
 	o, err := r.q.EpisodeGetOutage(ctx, id)
 	if err == nil {
-		return &deploy.Episode{Kind: deploy.EpisodeKindOutage, Outage: toOutage(o), Acknowledged: toAck(o.AcknowledgedBy, o.AcknowledgedAt)}, nil
+		return &deploy.Episode{Kind: deploy.EpisodeKindOutage, Outage: toOutage(o), Acknowledged: toAck(o.AcknowledgedBy, o.AcknowledgedAt), RetrospectiveDocID: o.RetrospectiveDocID}, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("get outage %s: %w", id, err)
@@ -39,7 +39,7 @@ func (r *EpisodesRepo) Get(ctx context.Context, id string) (*deploy.Episode, err
 	if err != nil {
 		return nil, fmt.Errorf("get episode %s: %w", id, notFoundIfNoRows(err))
 	}
-	return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e), Acknowledged: toAck(e.AcknowledgedBy, e.AcknowledgedAt)}, nil
+	return &deploy.Episode{Kind: deploy.EpisodeKindErrorRate, ErrorRate: toErrorRateEpisode(e), Acknowledged: toAck(e.AcknowledgedBy, e.AcknowledgedAt), RetrospectiveDocID: e.RetrospectiveDocID}, nil
 }
 
 func toAck(by string, at int64) *deploy.Acknowledgement {
@@ -64,6 +64,15 @@ func (r *EpisodesRepo) Unacknowledge(ctx context.Context, ep *deploy.Episode, ev
 			return q.EpisodeUnacknowledgeOutage(ctx, ep.Outage.ID)
 		}
 		return q.EpisodeUnacknowledgeErrorRate(ctx, ep.ErrorRate.ID)
+	})
+}
+
+func (r *EpisodesRepo) LinkRetrospective(ctx context.Context, ep *deploy.Episode, docID string, evt eventbus.OutboxEvent) (bool, error) {
+	return r.change(ctx, evt, func(q *sqlcgen.Queries) (int64, error) {
+		if ep.Outage != nil {
+			return q.EpisodeLinkRetrospectiveOutage(ctx, sqlcgen.EpisodeLinkRetrospectiveOutageParams{DocID: docID, ID: ep.Outage.ID, Was: ep.RetrospectiveDocID})
+		}
+		return q.EpisodeLinkRetrospectiveErrorRate(ctx, sqlcgen.EpisodeLinkRetrospectiveErrorRateParams{DocID: docID, ID: ep.ErrorRate.ID, Was: ep.RetrospectiveDocID})
 	})
 }
 

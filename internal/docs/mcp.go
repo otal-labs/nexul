@@ -31,6 +31,8 @@ type docResult struct {
 	Watching bool            `json:"watching"`
 	// Clarification is the doc's rounds of questions and answers, empty until a Clarify via AI run opens one.
 	Clarification *Clarification `json:"clarification"`
+	// Note says a retrospective was written before, or how many of its timeline lines were left out.
+	Note string `json:"note,omitempty"`
 	// FolderGone is set by a restore that found the doc's folder deleted, so the doc went to the default folder.
 	FolderGone bool `json:"folder_gone,omitzero"`
 	// CurrentVersion is set only when an older version is shown in place of the current one.
@@ -66,6 +68,7 @@ type docCreateIn struct {
 	Body        string `json:"body,omitempty" jsonschema:"The doc's body, as markdown. An html-page fence runs as a sandboxed page, styled by the app's CSS vars (--foreground, --card, --border, --brand)."`
 	FolderID    string `json:"folder_id,omitempty" jsonschema:"The folder of project_id for the new doc, from project_get's doc_folders; omit for the default folder, Main. Not allowed with clone_from_id."`
 	CloneFromID string `json:"clone_from_id,omitempty" jsonschema:"A doc to copy, from doc_list, with its attachments, into project_id; its own project_id duplicates it there."`
+	EpisodeID   string `json:"episode_id,omitempty" jsonschema:"A resolved episode, from stack_get: writes its retrospective into its stack's project, or returns the one written; omit title and body."`
 }
 
 type docUpdateIn struct {
@@ -193,12 +196,35 @@ func docCreateTool(s *Service) mcptool.Tool {
 			"project_get lists a project's folders and project_update creates them.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in docCreateIn) (any, error) {
+			if in.EpisodeID != "" {
+				return writeRetrospective(withViaMCP(ctx), s, in)
+			}
 			d, err := createOrClone(withViaMCP(ctx), s, in)
 			if err != nil {
 				return nil, err
 			}
 			return toDocResult(ctx, s, d)
 		})
+}
+
+func writeRetrospective(ctx context.Context, s *Service, in docCreateIn) (any, error) {
+	if in.Title != "" || in.Body != "" || in.CloneFromID != "" {
+		return nil, fmt.Errorf("%w: episode_id writes the retrospective's own title and body; omit title, body and clone_from_id, then change it with doc_update", apperrs.ErrInvalid)
+	}
+	if s.retros == nil {
+		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, in.EpisodeID)
+	}
+	docID, note, err := s.retros.WriteRetrospective(ctx, in.EpisodeID, in.FolderID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.Get(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := toDocResult(ctx, s, d)
+	out.Note = note
+	return out, err
 }
 
 func createOrClone(ctx context.Context, s *Service, in docCreateIn) (*Doc, error) {

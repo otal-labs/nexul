@@ -194,6 +194,19 @@ func (s *Service) withPublications(ctx context.Context, folders []*Folder, pubs 
 }
 
 // listPublications reads a project's publications, none when publishing is not wired.
+// FolderPublished says whether folderID of projectID is published as a public site; the default folder ("") never is.
+func (s *Service) FolderPublished(ctx context.Context, projectID, folderID string) (bool, error) {
+	if folderID == "" {
+		return false, nil
+	}
+	pubs, err := s.listPublications(ctx, projectID)
+	if err != nil {
+		return false, fmt.Errorf("publications of project %s: %w", projectID, err)
+	}
+	_, ok := pubs[folderID]
+	return ok, nil
+}
+
 func (s *Service) listPublications(ctx context.Context, projectID string) (map[string]*Publication, error) {
 	if s.publishing.Repo == nil {
 		return nil, nil

@@ -226,7 +226,7 @@ func (q *Queries) EpisodeErrorGroups(ctx context.Context, arg EpisodeErrorGroups
 }
 
 const episodeGetErrorRate = `-- name: EpisodeGetErrorRate :one
-SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at FROM error_rate_episodes WHERE id = ?
+SELECT id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM error_rate_episodes WHERE id = ?
 `
 
 func (q *Queries) EpisodeGetErrorRate(ctx context.Context, id string) (ErrorRateEpisode, error) {
@@ -245,13 +245,14 @@ func (q *Queries) EpisodeGetErrorRate(ctx context.Context, id string) (ErrorRate
 		&i.EndedAt,
 		&i.AcknowledgedBy,
 		&i.AcknowledgedAt,
+		&i.RetrospectiveDocID,
 	)
 	return i, err
 }
 
 const episodeGetOutage = `-- name: EpisodeGetOutage :one
 
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at FROM service_outages WHERE id = ?
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM service_outages WHERE id = ?
 `
 
 // An episode's timeline (ADR 0259) reads each source between the episode's window and a (time, id) cursor, newest
@@ -271,6 +272,7 @@ func (q *Queries) EpisodeGetOutage(ctx context.Context, id string) (ServiceOutag
 		&i.EndedAt,
 		&i.AcknowledgedBy,
 		&i.AcknowledgedAt,
+		&i.RetrospectiveDocID,
 	)
 	return i, err
 }
@@ -298,6 +300,43 @@ func (q *Queries) EpisodeLesson(ctx context.Context, ticketID string) (EpisodeLe
 		&i.ProposedAt,
 	)
 	return i, err
+}
+
+const episodeLinkRetrospectiveErrorRate = `-- name: EpisodeLinkRetrospectiveErrorRate :execrows
+UPDATE error_rate_episodes SET retrospective_doc_id = ?1 WHERE id = ?2 AND retrospective_doc_id = ?3
+`
+
+type EpisodeLinkRetrospectiveErrorRateParams struct {
+	DocID string
+	ID    string
+	Was   string
+}
+
+func (q *Queries) EpisodeLinkRetrospectiveErrorRate(ctx context.Context, arg EpisodeLinkRetrospectiveErrorRateParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeLinkRetrospectiveErrorRate, arg.DocID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const episodeLinkRetrospectiveOutage = `-- name: EpisodeLinkRetrospectiveOutage :execrows
+UPDATE service_outages SET retrospective_doc_id = ?1 WHERE id = ?2 AND retrospective_doc_id = ?3
+`
+
+type EpisodeLinkRetrospectiveOutageParams struct {
+	DocID string
+	ID    string
+	Was   string
+}
+
+// Only over the link the writer read (none, or a doc since trashed), so two writers never both link one.
+func (q *Queries) EpisodeLinkRetrospectiveOutage(ctx context.Context, arg EpisodeLinkRetrospectiveOutageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, episodeLinkRetrospectiveOutage, arg.DocID, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const episodeSends = `-- name: EpisodeSends :many
