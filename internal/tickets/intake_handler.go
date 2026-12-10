@@ -71,7 +71,7 @@ func NewIntakeHandler(svc *Service, gate *publicweb.Gate, log *slog.Logger) *Int
 func (h *IntakeHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /pub/intake/{site}", h.gate.Wrap(h.page))
-	mux.HandleFunc("POST /pub/intake/{site}", h.gate.Wrap(h.submit))
+	mux.HandleFunc("POST /pub/intake/{site}", h.admit(h.gate.WrapUpload(MaxIntakeBytes, h.submit)))
 	mux.HandleFunc("GET /pub/intake/{site}/widget.js", h.gate.Wrap(h.widget))
 	return mux
 }
@@ -113,28 +113,33 @@ func (h *IntakeHandler) widget(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, strings.Replace(intakeWidget, "__TITLE__", string(title), 1))
 }
 
+// admit spends the address's submit budget and checks the size it declares before the gate reads a byte of the body.
+func (h *IntakeHandler) admit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("via") == "widget" {
+			// The widget posts from the team's own site with no credentials, so any origin may read the answer.
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+		if !h.limit.Allow(r) {
+			w.Header().Set("Retry-After", "30")
+			http.Error(w, "Too many reports from here; try again in a minute.", http.StatusTooManyRequests)
+			return
+		}
+		if r.ContentLength < 0 || r.ContentLength > MaxIntakeBytes {
+			http.Error(w, "The report is too large; attach at most "+strconv.Itoa(MaxIntakeFiles)+" images of 2 MB each.", http.StatusRequestEntityTooLarge)
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (h *IntakeHandler) submit(w http.ResponseWriter, r *http.Request) {
 	widget := r.URL.Query().Get("via") == "widget"
-	if widget {
-		// The widget posts from the team's own site with no credentials, so any origin may read the answer.
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-	}
-	if !h.limit.Allow(r) {
-		w.Header().Set("Retry-After", "30")
-		h.refuse(w, r, widget, "", nil, http.StatusTooManyRequests, "Too many reports from here; try again in a minute.")
-		return
-	}
-	if r.ContentLength < 0 || r.ContentLength > MaxIntakeBytes {
-		h.refuse(w, r, widget, "", nil, http.StatusRequestEntityTooLarge,
-			"The report is too large; attach at most "+strconv.Itoa(MaxIntakeFiles)+" images of 2 MB each.")
-		return
-	}
 	f, err := h.svc.PublicIntakeForm(r.Context(), r.PathValue("site"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, MaxIntakeBytes)
 	sub, err := readSubmission(r)
 	if err != nil {
 		h.refuse(w, r, widget, f.Title, &sub, http.StatusBadRequest, "The report could not be read; send it again with smaller images.")

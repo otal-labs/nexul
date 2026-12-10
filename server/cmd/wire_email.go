@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/attachments"
@@ -85,7 +86,11 @@ func (d intakeDesk) FileIntake(ctx context.Context, projectID string, sub ticket
 			errs = append(errs, fmt.Errorf("attach %s: %w", f.Name, err))
 		}
 	}
-	return t.ID, errors.Join(errs...)
+	// The report is filed: the sender is answered so, or a retry would file it twice; what went missing is logged.
+	if err := errors.Join(errs...); err != nil {
+		slog.ErrorContext(ctx, "intake report filed without all of its label and files", "ticket_id", t.ID, "error", err)
+	}
+	return t.ID, nil
 }
 
 // emailConnectorFields reads and writes the email connector's fields for the email use-cases.

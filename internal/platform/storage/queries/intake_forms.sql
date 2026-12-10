@@ -12,3 +12,9 @@ WHERE f.site = ? AND f.site <> '' AND w.archived_at IS NULL;
 INSERT INTO intake_forms (project_id, site, title, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT(project_id) DO UPDATE SET site = excluded.site, title = excluded.title, updated_by = excluded.updated_by,
     updated_at = excluded.updated_at;
+
+-- name: IntakeFiledSince :one
+-- What a project's intake form filed since then, for its daily cap: reports and their images' bytes.
+SELECT COUNT(*) AS reports,
+    CAST(COALESCE(SUM((SELECT SUM(a.size) FROM attachments a WHERE a.ticket_id = t.id)), 0) AS INTEGER) AS bytes
+FROM tickets t WHERE t.project_id = ? AND t.reporter_kind = 'form' AND t.created_at >= ?;

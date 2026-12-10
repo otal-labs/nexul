@@ -25,8 +25,10 @@ at `/pub/intake/<address>/widget.js` that sends to it.
   live with the ticket's other attachments and are read only by members.
 - **Abuse without a sign-in.** The public gate's per-address budget and ceiling (ADR 0255, ADR 0270), then a submit
   budget of its own per address (one every 30 seconds after a burst of 5, an IPv6 client by its /64) and per form (one
-  every 6 seconds after a burst of 10, whoever sends), so a flood from many addresses still fills no backlog. A body over
-  8 MB, or one that does not say its length, is refused before a byte of it is read. A hidden field only a bot fills is
+  every 6 seconds after a burst of 10, whoever sends), so a flood from many addresses still fills no backlog, and at most 200 reports and 200 MB of images per form per day,
+  counted from the database so a restart forgets none. A body over 6 MB, or one that does not say its length, is refused
+  before a byte of it is read; a body is read whole within 30 seconds before it takes one of the public gate's places, so
+  stalled senders shut no other public route (the doc sites' MCP route reads its body the same way). A hidden field only a bot fills is
   thanked and files nothing. No captcha: it would send every reader's address to a third party.
 - **An Owner's act, in the web app.** Saving the form takes `tickets:publish`, a new verb on tickets that no shipped role
   holds (only an Owner, until a role is given it), and a person's own device session (`Actor.OnOwnDevice`): a personal

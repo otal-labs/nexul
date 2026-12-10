@@ -45,6 +45,15 @@ INSERT INTO tickets (id, project_id, number, title, body, status, position, crea
 	_, err = repo.IntakeFormBySite(ctx, "site-a")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 
+	_, err = db.Exec(`INSERT INTO attachments (id, ticket_id, name, content_type, size, data, created_at) VALUES ('f-1', 't-form', 'shot.png', 'image/png', 3, x'000000', 1)`)
+	require.NoError(t, err)
+	reports, stored, err := repo.IntakeFiledSince(ctx, "p-web", time.Unix(1, 0))
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1, 3}, []int64{int64(reports), stored}, "a day's cap counts the form's reports and their images, not a person's")
+	reports, _, err = repo.IntakeFiledSince(ctx, "p-web", time.Unix(2, 0))
+	require.NoError(t, err)
+	assert.Zero(t, reports, "only since then")
+
 	stranger, err := repo.StrangerWritten(ctx, []string{"t-form", "t-person"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{"t-form": true}, stranger, "a form's ticket is fenced in prompts and skipped by auto plays")

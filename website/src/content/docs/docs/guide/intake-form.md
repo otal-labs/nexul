@@ -34,10 +34,11 @@ Add one tag to your site's pages, with your form's address:
 <script src="https://nexul.example.com/pub/intake/<address>/widget.js" async></script>
 ```
 
-It adds a **Feedback** button in the bottom right corner. The reader types a title, a description and an optional email, and can tick **Attach a screenshot of this page**: the browser then asks which tab to share, and one frame of it is sent. The widget sends nothing else from the page, and nothing about the reader's session.
+It adds a **Feedback** button in the bottom right corner. The reader types a title, a description and an optional email, and can tick **Attach a screenshot of this page**: the browser then asks what to share. The reader may pick any tab, any window or the whole screen, and one frame of what they pick is stored on the ticket as it is, so it may show more than your page. The widget sends nothing else from the page, and nothing about the reader's session.
 
 ## Limits
 
 - Images only: PNG, JPEG, GIF or WebP, at most three of 2 MB each, checked by their contents. They are not scanned.
 - One address sends a report every 30 seconds after the first five; one form takes one every 6 seconds after the first ten, whoever sends them.
-- A report over 8 MB is refused before it is read.
+- A report over 6 MB is refused before it is read, and one that takes over 30 seconds to arrive is dropped.
+- One form files at most 200 reports and 200 MB of images a day; past that it says so until the next day.

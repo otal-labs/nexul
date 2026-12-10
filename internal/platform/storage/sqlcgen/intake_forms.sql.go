@@ -7,7 +7,32 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const intakeFiledSince = `-- name: IntakeFiledSince :one
+SELECT COUNT(*) AS reports,
+    CAST(COALESCE(SUM((SELECT SUM(a.size) FROM attachments a WHERE a.ticket_id = t.id)), 0) AS INTEGER) AS bytes
+FROM tickets t WHERE t.project_id = ? AND t.reporter_kind = 'form' AND t.created_at >= ?
+`
+
+type IntakeFiledSinceParams struct {
+	ProjectID sql.NullString
+	CreatedAt int64
+}
+
+type IntakeFiledSinceRow struct {
+	Reports int64
+	Bytes   int64
+}
+
+// What a project's intake form filed since then, for its daily cap: reports and their images' bytes.
+func (q *Queries) IntakeFiledSince(ctx context.Context, arg IntakeFiledSinceParams) (IntakeFiledSinceRow, error) {
+	row := q.db.QueryRowContext(ctx, intakeFiledSince, arg.ProjectID, arg.CreatedAt)
+	var i IntakeFiledSinceRow
+	err := row.Scan(&i.Reports, &i.Bytes)
+	return i, err
+}
 
 const intakeFormBySite = `-- name: IntakeFormBySite :one
 SELECT f.project_id, f.site, f.title, f.updated_by, f.updated_at FROM intake_forms f

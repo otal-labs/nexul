@@ -181,12 +181,13 @@ type ticketRef struct {
 // importedTicketKind is the reporter kind of a ticket an import filed, which tells nobody (ADR 0201).
 const importedTicketKind = "import"
 
-// mailedTicketKind is the reporter kind of a ticket a received mail filed, whose @names a stranger typed (ADR 0243).
-const mailedTicketKind = "email"
+// strangerReporterKinds file tickets whose @names a stranger typed: a received mail, an intake form's report and a
+// feedback board's request (ADR 0243, ADR 0300).
+var strangerReporterKinds = map[string]bool{"email": true, "form": true, "public": true}
 
-// textMentions are the logins written as @login in the title or body, none for a mailed ticket.
+// textMentions are the logins written as @login in the title or body, none for a ticket a stranger wrote.
 func (t ticketRef) textMentions() []string {
-	if t.Reporter.Kind == mailedTicketKind {
+	if strangerReporterKinds[t.Reporter.Kind] {
 		return nil
 	}
 	return extractMentions(t.Title + " " + t.Body)

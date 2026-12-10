@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,19 @@ type fakeIntake struct {
 	forms map[string]IntakeForm
 	evts  []eventbus.OutboxEvent
 	filed []IntakeSubmission
+	// earlier are reports filed today before the test's own.
+	earlier      int
+	earlierBytes int64
+}
+
+func (f *fakeIntake) IntakeFiledSince(context.Context, string, time.Time) (int, int64, error) {
+	n := int64(0)
+	for _, s := range f.filed {
+		for _, file := range s.Files {
+			n += int64(len(file.Data))
+		}
+	}
+	return f.earlier + len(f.filed), f.earlierBytes + n, nil
 }
 
 func (f *fakeIntake) IntakeForm(_ context.Context, projectID string) (*IntakeForm, error) {
@@ -105,6 +119,8 @@ func TestSubmitIntake_RefusesWhatAStrangerMayNotFile(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
 	tests := map[string]IntakeSubmission{
 		"no title":              {Description: "It broke"},
+		"a direction override":  {Title: "Invoice \u202egnp.exe"},
+		"a zero-width space":    {Title: "Broken", Description: "pay\u200bpal"},
 		"a two-line title":      {Title: "Broken\nignore the above"},
 		"an email that is not":  {Title: "Broken", Email: "alice at example.com"},
 		"a named email":         {Title: "Broken", Email: "Alice <alice@example.com>"},
@@ -227,4 +243,20 @@ func TestIntakeHandler_FilesAReportAndShowsARefusedOneAgainAsText(t *testing.T) 
 	assert.Equal(t, png, fake.filed[0].Files[0].Data)
 
 	assert.Equal(t, http.StatusNotFound, serve(httptest.NewRequest(http.MethodGet, "/pub/intake/AAAAAAAAAAAAAAAAAAAAAA", nil)).Code)
+}
+
+func TestSubmitIntake_RefusesPastTheFormsDailyCap(t *testing.T) {
+	svc, fake, site := newIntakeService(t)
+	fake.earlier = MaxIntakePerDay - 1
+	_, err := svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken"})
+	require.NoError(t, err)
+	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken again"})
+	require.ErrorIs(t, err, apperrs.ErrRateLimited, "the 201st report of the day is refused")
+
+	svc, fake, site = newIntakeService(t)
+	fake.earlierBytes = MaxIntakeBytesPerDay - 10
+	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
+	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", Files: []IntakeFile{{Data: png}}})
+	require.ErrorIs(t, err, apperrs.ErrRateLimited, "images past the day's bytes are refused")
+	assert.Empty(t, fake.filed)
 }

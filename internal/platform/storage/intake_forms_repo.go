@@ -41,6 +41,14 @@ func (r *TicketsRepo) SaveIntakeForm(ctx context.Context, f *tickets.IntakeForm,
 	})
 }
 
+func (r *TicketsRepo) IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (int, int64, error) {
+	row, err := r.q.IntakeFiledSince(ctx, sqlcgen.IntakeFiledSinceParams{ProjectID: sql.NullString{String: projectID, Valid: true}, CreatedAt: since.Unix()})
+	if err != nil {
+		return 0, 0, fmt.Errorf("intake reports of project %s: %w", projectID, err)
+	}
+	return int(row.Reports), row.Bytes, nil
+}
+
 func toIntakeForm(row sqlcgen.IntakeForm) *tickets.IntakeForm {
 	return &tickets.IntakeForm{ProjectID: row.ProjectID, Site: row.Site, Title: row.Title, UpdatedBy: row.UpdatedBy,
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()}

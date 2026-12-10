@@ -4,7 +4,9 @@
 package publicweb
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -28,6 +30,10 @@ const (
 	Requests = 4
 	// Wait is how long a request waits for one of those places before it is told to retry.
 	Wait = 2 * time.Second
+	// UploadWait is how long a stranger's body may take to arrive, before it holds a place or starts its Timeout.
+	UploadWait = 30 * time.Second
+	// Uploads is how many bodies arrive at once across every route; one more is told to retry.
+	Uploads = 16
 )
 
 // Gate admits a stranger's request: one per server, shared by every public route, so a status page and a doc site
@@ -35,19 +41,31 @@ const (
 type Gate struct {
 	// busy holds a place for each public request running now.
 	busy chan struct{}
-	mu   sync.Mutex
+	// uploads holds a place for each body arriving now, apart from busy so a slow sender holds none of the reads'.
+	uploads chan struct{}
+	mu      sync.Mutex
 	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
 	limits map[string]*rate.Limiter
 }
 
 func NewGate() *Gate {
-	return &Gate{limits: map[string]*rate.Limiter{}, busy: make(chan struct{}, Requests)}
+	return &Gate{limits: map[string]*rate.Limiter{}, busy: make(chan struct{}, Requests), uploads: make(chan struct{}, Uploads)}
 }
 
 // Wrap limits the address and the requests reading at once (one more waits up to Wait for a place), bounds the request
 // by Timeout, and marks every answer uncached and unable to run anything. The place is given back at the answer's first
 // byte, so a slow reader's download holds none.
 func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
+	return g.wrap(0, next)
+}
+
+// WrapUpload is Wrap for a request with a body of at most maxBytes: the body is read whole within UploadWait before the
+// request takes a place or starts its Timeout, so stalled senders shut no other public route.
+func (g *Gate) WrapUpload(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
+	return g.wrap(maxBytes, next)
+}
+
+func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		hdr := w.Header()
 		hdr.Set("Cache-Control", "no-store")
@@ -57,6 +75,9 @@ func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
 		if !g.allow(LimitKey(httpx.ClientAddr(r))) {
 			hdr.Set("Retry-After", "10")
 			http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+			return
+		}
+		if maxBytes > 0 && !g.readBody(w, r, maxBytes) {
 			return
 		}
 		wait := time.NewTimer(Wait)
@@ -76,6 +97,33 @@ func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
 		defer cancel()
 		next(held, r.WithContext(ctx))
 	}
+}
+
+// readBody replaces r's body with its bytes read whole, or answers why not: too many arriving at once, too large, or
+// too slow.
+func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, maxBytes int64) bool {
+	if r.ContentLength < 0 || r.ContentLength > maxBytes {
+		http.Error(w, "The request is too large.", http.StatusRequestEntityTooLarge)
+		return false
+	}
+	select {
+	case g.uploads <- struct{}{}:
+		defer func() { <-g.uploads }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "Busy; try again in a moment.", http.StatusServiceUnavailable)
+		return false
+	}
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(UploadWait))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+	_ = rc.SetReadDeadline(time.Time{})
+	if err != nil {
+		http.Error(w, "The request did not arrive whole in time.", http.StatusRequestTimeout)
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return true
 }
 
 func (g *Gate) allow(addr string) bool {
@@ -111,6 +159,9 @@ func (p *placeWriter) Write(b []byte) (int, error) {
 	p.free()
 	return p.ResponseWriter.Write(b)
 }
+
+// Unwrap lets http.NewResponseController reach the connection beneath.
+func (p *placeWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
 // Flush lets a streamed answer through the place's wrapper.
 func (p *placeWriter) Flush() {

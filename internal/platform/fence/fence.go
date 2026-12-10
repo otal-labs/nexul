@@ -139,11 +139,17 @@ func stranger(origin, whose, kind, label, text string) string {
 		"%s.\n%s\n%s\n%s", origin, whose, label, end, begin, text, end)
 }
 
+// Hidden is a character a reader cannot see that changes how text reads: a control but a line break or tab, or a
+// format character such as a direction override or a zero-width space.
+func Hidden(r rune) bool {
+	return (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r)
+}
+
 // Plain keeps valid UTF-8 text with no control characters but line breaks and tabs, and no format characters (direction
 // overrides, zero-width spaces) that would make a name read as something else, cut to n runes.
 func Plain(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
-		if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) {
+		if Hidden(r) {
 			return -1
 		}
 		return r

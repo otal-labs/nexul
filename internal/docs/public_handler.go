@@ -41,7 +41,7 @@ func (h *PublicHandler) Routes() http.Handler {
 	mux.HandleFunc("GET /pub/{site}/search", h.site(folderOnly(h.search)))
 	mux.HandleFunc("GET /pub/{site}/{doc}", h.site(h.page))
 	mux.HandleFunc("GET /pub/{site}/{doc}/files/{file}", h.site(folderOnly(h.file)))
-	mux.HandleFunc("POST /pub/{site}/mcp", h.site(folderOnly(h.serveMCP)))
+	mux.HandleFunc("POST /pub/{site}/mcp", h.siteWith(func(next http.HandlerFunc) http.HandlerFunc { return h.gate.WrapUpload(publicMCPBody, next) }, folderOnly(h.serveMCP)))
 	return mux
 }
 
@@ -61,7 +61,12 @@ func folderOnly(next siteHandler) siteHandler {
 // site reads the site fresh behind the shared gate, so an unpublished one answers 404 on the next request, and marks
 // every answer unindexed unless the publisher chose.
 func (h *PublicHandler) site(next siteHandler) http.HandlerFunc {
-	return h.gate.Wrap(func(w http.ResponseWriter, r *http.Request) {
+	return h.siteWith(h.gate.Wrap, next)
+}
+
+// siteWith is site behind wrap, the gate's upload wrap for a route that reads a body.
+func (h *PublicHandler) siteWith(wrap func(http.HandlerFunc) http.HandlerFunc, next siteHandler) http.HandlerFunc {
+	return wrap(func(w http.ResponseWriter, r *http.Request) {
 		st, err := h.svc.PublicSite(r.Context(), r.PathValue("site"))
 		if err != nil {
 			h.fail(w, r, err)

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -44,6 +45,9 @@ const (
 	// A form takes a burst of 10 and then one every 6 seconds, whoever sends them, so a flood fills no backlog.
 	intakePerSecond = 1.0 / 6
 	intakeBurst     = 10
+	// A form files at most this many reports and image bytes a day, read from the database so a restart forgets none.
+	MaxIntakePerDay      = 200
+	MaxIntakeBytesPerDay = 200 << 20
 )
 
 // intakeImages are the files a stranger may attach: images the browser shows inline and never runs.
@@ -100,6 +104,8 @@ type IntakeStore interface {
 	// workspace's included.
 	IntakeFormBySite(ctx context.Context, site string) (*IntakeForm, error)
 	SaveIntakeForm(ctx context.Context, f *IntakeForm, evts ...eventbus.OutboxEvent) error
+	// IntakeFiledSince is how many reports the project's form filed since then and their images' bytes.
+	IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (reports int, bytes int64, err error)
 }
 
 // IntakeDesk files a submission as a ticket in the project's backlog with its files, for no person.
@@ -207,6 +213,18 @@ func (s *Service) SubmitIntake(ctx context.Context, site string, sub IntakeSubmi
 	if !s.intakeAllow(f.ProjectID) {
 		return "", fmt.Errorf("%w: this form is busy; try again in a minute", apperrs.ErrRateLimited)
 	}
+	// ponytail: checked just before filing, so reports filed at the same moment (at most the gate's few) may pass the cap by that many.
+	reports, stored, err := s.intake.store.IntakeFiledSince(ctx, f.ProjectID, s.now().Add(-24*time.Hour))
+	if err != nil {
+		return "", fmt.Errorf("intake reports of project %s: %w", f.ProjectID, err)
+	}
+	var size int64
+	for _, file := range sub.Files {
+		size += int64(len(file.Data))
+	}
+	if reports >= MaxIntakePerDay || stored+size > MaxIntakeBytesPerDay {
+		return "", fmt.Errorf("%w: this form has taken all the reports it can today; try again tomorrow", apperrs.ErrRateLimited)
+	}
 	id, err := s.intake.desk.FileIntake(ctx, f.ProjectID, sub)
 	if err != nil {
 		return id, fmt.Errorf("file intake submission in project %s: %w", f.ProjectID, err)
@@ -222,6 +240,9 @@ func cleanSubmission(sub IntakeSubmission) (IntakeSubmission, error) {
 	sub.Description = strings.TrimSpace(sub.Description)
 	if !utf8.ValidString(sub.Description) || utf8.RuneCountInString(sub.Description) > MaxIntakeDescription {
 		return sub, fmt.Errorf("%w: the description is at most %d characters", apperrs.ErrInvalid, MaxIntakeDescription)
+	}
+	if strings.ContainsFunc(strings.ReplaceAll(sub.Description, "\r", ""), fence.Hidden) {
+		return sub, fmt.Errorf("%w: the description holds characters that cannot be seen", apperrs.ErrInvalid)
 	}
 	if sub.Email, err = intakeLine(sub.Email, "email", MaxIntakeEmail, false); err != nil {
 		return sub, err
@@ -268,6 +289,8 @@ func intakeLine(raw, what string, maxRunes int, required bool) (string, error) {
 		return "", fmt.Errorf("%w: the %s is at most %d characters", apperrs.ErrInvalid, what, maxRunes)
 	case strings.ContainsAny(line, "\r\n"):
 		return "", fmt.Errorf("%w: the %s is one line", apperrs.ErrInvalid, what)
+	case strings.ContainsFunc(line, fence.Hidden):
+		return "", fmt.Errorf("%w: the %s holds characters that cannot be seen", apperrs.ErrInvalid, what)
 	}
 	return line, nil
 }
