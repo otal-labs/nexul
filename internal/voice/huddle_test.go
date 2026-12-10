@@ -91,7 +91,7 @@ func TestHuddle_APollDuringAConnectNeitherEndsNorForgetsIt(t *testing.T) {
 func TestHuddle_ARoomLiveKitReportsAfterARestartIsAHuddle(t *testing.T) {
 	cred, calls := fakeLiveKit(t, 200)
 	bus := &fakePublisher{}
-	conv := &fakeConversations{voiceChannels: map[string]bool{"vc": true}, readers: map[string]bool{}}
+	conv := &fakeConversations{voiceChannels: map[string]bool{"vc": true}, readers: map[string]bool{"u-2": true}}
 	s := newTestService(t, conv, cred, nil, bus)
 
 	require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "thread-1", ParticipantIdentity: "u-2", ParticipantName: "Bob"}))
@@ -99,6 +99,7 @@ func TestHuddle_ARoomLiveKitReportsAfterARestartIsAHuddle(t *testing.T) {
 	started, _ := huddleEvents(bus)
 	require.Len(t, started, 1)
 	assert.Equal(t, "thread-1", started[0].ConversationID)
+	conv.readers["u-2"] = false
 	require.NoError(t, s.RemoveFromCall(t.Context(), "thread-1", []string{"u-2"}))
 	assert.Contains(t, *calls, "RemoveParticipant thread-1 u-2")
 }

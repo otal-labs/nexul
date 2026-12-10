@@ -14,7 +14,7 @@ func TestWebhookHandler_ValidDeliveryUpdatesOccupancy(t *testing.T) {
 	cred := &fakeCredentials{client: livekitTestClient("secret1")}
 	bus := &fakePublisher{}
 	svc := NewService(Config{
-		Conversations: &fakeConversations{},
+		Conversations: &fakeConversations{allRead: true},
 		Credentials:   cred,
 		Users:         &fakeUserNames{},
 		Bus:           bus,
@@ -59,7 +59,7 @@ func TestWebhookHandler_AFloodOfBadDeliveriesWritesFewLogLines(t *testing.T) {
 
 func TestWebhookHandler_WrongSignature_Rejected(t *testing.T) {
 	cred := &fakeCredentials{client: livekitTestClient("secret1")}
-	svc := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
+	svc := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
 	h := NewWebhookHandler(svc, cred, nil)
 
 	body := []byte(`{"event":"participant_joined","room":{"name":"conv-1"},"participant":{"identity":"u-1","name":"Ada"}}`)
@@ -78,7 +78,7 @@ func TestWebhookHandler_WrongSignature_Rejected(t *testing.T) {
 
 func TestWebhookHandler_NoConnectorConfigured_AcceptsWithoutApplying(t *testing.T) {
 	cred := &fakeCredentials{err: errNotConfigured}
-	svc := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
+	svc := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
 	h := NewWebhookHandler(svc, cred, nil)
 
 	body := []byte(`{"event":"participant_joined","room":{"name":"conv-1"},"participant":{"identity":"u-1","name":"Ada"}}`)

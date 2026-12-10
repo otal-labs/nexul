@@ -23,6 +23,10 @@ type fakeConversations struct {
 	voiceChannels, private map[string]bool
 	readers, posters, gone map[string]bool
 	err, readsErr          error
+	// allRead has everyone read every conversation, for tests about something else.
+	allRead bool
+	// reads counts Reads calls.
+	reads int
 }
 
 func (f *fakeConversations) Posts(_ context.Context, _, userID string) (bool, error) {
@@ -40,7 +44,8 @@ func (f *fakeConversations) IsVoiceChannel(_ context.Context, conversationID str
 }
 
 func (f *fakeConversations) Reads(_ context.Context, _, userID string) (bool, error) {
-	return f.readers[userID], f.readsErr
+	f.reads++
+	return f.allRead || f.readers[userID], f.readsErr
 }
 
 func (f *fakeConversations) MembersOnly(_ context.Context, conversationID string) (bool, error) {
@@ -110,7 +115,7 @@ func (f *fakePublisher) all() []OccupancyChangedEvent {
 func newTestService(t *testing.T, conv *fakeConversations, cred *fakeCredentials, users *fakeUserNames, bus *fakePublisher) *Service {
 	t.Helper()
 	if conv == nil {
-		conv = &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}}
+		conv = &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, allRead: true}
 	}
 	if cred == nil {
 		cred = &fakeCredentials{client: livekit.Client{WSURL: "wss://lk.example.com", APIKey: "key1", APISecret: "secret1"}}
@@ -200,6 +205,33 @@ func TestHandleWebhook(t *testing.T) {
 	t.Run("room_finished clears a tracked room and publishes", testHandleWebhookRoomFinished)
 	t.Run("room_finished on an untracked room is a no-op, no publish", testHandleWebhookRoomFinishedUntracked)
 	t.Run("room_started is a no-op, no publish", testHandleWebhookRoomStarted)
+	t.Run("participant_joined by someone who lost the read takes them back out", testHandleWebhookJoinWithoutTheRead)
+}
+
+// testHandleWebhookJoinWithoutTheRead: a client that kept its media token after being taken out reconnects; the joined
+// webhook takes it, and its lobby listener, straight back out without counting it in the call.
+func testHandleWebhookJoinWithoutTheRead(t *testing.T) {
+	cred, calls := fakeLiveKit(t, 200)
+	bus := &fakePublisher{}
+	conv := &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{}}
+	s := newTestService(t, conv, cred, nil, bus)
+	for _, identity := range []string{"u-1", livekit.ListenerIdentity("u-1")} {
+		require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: identity}))
+	}
+	assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 listen:u-1"}, *calls)
+	assert.Empty(t, bus.all(), "never counted in the call")
+	assert.False(t, s.InCall("conv-1"))
+	assert.Equal(t, 2, conv.reads, "one read per join, whoever else is in the room")
+
+	// A retried or late joined webhook for someone who already left: LiveKit no longer has them, which is no error, and
+	// only that identity is ever named.
+	late, lateCalls := fakeLiveKit(t, http.StatusNotFound)
+	s = newTestService(t, &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{"u-2": true}}, late, nil, &fakePublisher{})
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-2"}))
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1"}))
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1"}))
+	assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 u-1"}, *lateCalls)
+	assert.True(t, s.InCall("conv-1"), "u-2, who reads it, stays")
 }
 
 func testHandleWebhookParticipantJoined(t *testing.T) {
@@ -380,7 +412,7 @@ func TestRemoveFromCall(t *testing.T) {
 }
 
 func TestOccupancyEvents_MarkPrivateVoiceChannelsMembersOnly(t *testing.T) {
-	conv := &fakeConversations{voiceChannels: map[string]bool{"public": true, "private": true}, private: map[string]bool{"private": true}}
+	conv := &fakeConversations{voiceChannels: map[string]bool{"public": true, "private": true}, private: map[string]bool{"private": true}, allRead: true}
 	tests := []struct {
 		name, room  string
 		membersOnly bool
