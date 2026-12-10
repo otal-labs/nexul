@@ -902,6 +902,21 @@ whoever holds `stacks:write` on the stack is sent them, and anyone else gets the
 file or a backup carries none.
 _Avoid_: Secrets (no value is marked, all are held back), config, settings
 
+**Backup**:
+A checked copy of the instance database in the one S3-compatible bucket an Owner named, taken nightly or by Backup
+now (ADR 0229). It is a plain SQLite file named `nexul-<instance>-<version>-<time>.db`; a copy the bucket held before
+the instance saw it, that another instance wrote, or that dates from before a restore, is _found_: listed and
+restorable, never deleted by retention. A
+**snapshot** is the local copy in `data/backups/` taken before a migration; the database a restore replaced sits
+beside them as `before-restore-<time>.db` and is not one.
+_Avoid_: Dump, export, archive
+
+**Restore**:
+Replacing the whole instance database with a backup: checked and staged first, swapped in at the next start, and the
+replaced database kept beside the snapshots. It needs the backup's name typed back and `instance:restore`. Not the way back
+from an archive, which is an _unarchive_.
+_Avoid_: Rollback, import, recover
+
 **Secret reference**:
 A value that names, in full, where a secret lives in an external secrets manager, such as 1Password,
 instead of holding the secret. It is kept as closely as a secret value is. Nexul stores the reference; the side that uses the secret (a runner, an automations

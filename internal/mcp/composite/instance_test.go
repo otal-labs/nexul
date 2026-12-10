@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -155,6 +156,31 @@ func (fakeEmailSettings) Update(context.Context, email.Patch) (email.Settings, e
 }
 func (fakeEmailSettings) SendTest(context.Context, string) error { return nil }
 
+type fakeBackupSettings struct {
+	patches []backups.Patch
+	removed bool
+	started int
+}
+
+func (f *fakeBackupSettings) Summary(context.Context) (backups.Summary, error) {
+	return backups.Summary{View: backups.View{Bucket: "acme-backups", SecretSet: true}, Total: f.started}, nil
+}
+
+func (f *fakeBackupSettings) Update(_ context.Context, p backups.Patch) (backups.View, error) {
+	f.patches = append(f.patches, p)
+	return backups.View{}, nil
+}
+
+func (f *fakeBackupSettings) Remove(context.Context) (backups.View, error) {
+	f.removed = true
+	return backups.View{}, nil
+}
+
+func (f *fakeBackupSettings) RunNow(context.Context) (backups.Backup, error) {
+	f.started++
+	return backups.Backup{}, nil
+}
+
 func instanceCall(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, args string) (instanceSettings, error) {
 	t.Helper()
 	return instanceCallWith(t, l, s, &fakeBrandingSettings{}, args)
@@ -162,12 +188,12 @@ func instanceCall(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, args string
 
 func instanceCallWith(t *testing.T, l LicenseKeeper, s *fakeSSOSettings, b BrandingSettings, args string) (instanceSettings, error) {
 	t.Helper()
-	return instanceCallAll(t, instanceSettingsOf{l: l, s: s, m: s, b: b, a: &fakeAuditSettings{}, e: fakeEmailSettings{}}, args)
+	return instanceCallAll(t, instanceSettingsOf{l: l, s: s, m: s, b: b, a: &fakeAuditSettings{}, e: fakeEmailSettings{}, k: &fakeBackupSettings{}}, args)
 }
 
 func instanceCallAll(t *testing.T, d instanceSettingsOf, args string) (instanceSettings, error) {
 	t.Helper()
-	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}), "instance_update", args)
+	out, err := call(t, t.Context(), InstanceTools(d.l, d.s, d.m, d.b, d.a, fakeEmailSettings{}, d.k), "instance_update", args)
 	if err != nil {
 		return instanceSettings{}, err
 	}
@@ -194,7 +220,7 @@ func (r *recordingEmail) SendTest(_ context.Context, to string) error {
 func TestInstanceUpdate_EmailPassesThePasswordAndSendsTheTest(t *testing.T) {
 	t.Parallel()
 	e := &recordingEmail{}
-	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e), "instance_update",
+	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}), "instance_update",
 		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com"}}`)
 	require.NoError(t, err)
 	require.NotNil(t, e.patch.Password)
@@ -369,7 +395,7 @@ func TestInstanceUpdate_AuditFieldsPassThroughAndNeverCarryASecret(t *testing.T)
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{RetentionDays: 45}}
 	s := &fakeSSOSettings{}
-	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}}
+	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}, k: &fakeBackupSettings{}}
 
 	got, err := instanceCallAll(t, d, `{}`)
 	require.NoError(t, err)
@@ -397,7 +423,7 @@ func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneOrAfterAPatch(t *testi
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{Stats: auditlog.Stats{Dead: 3}}}
 	s := &fakeSSOSettings{}
-	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}}
+	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: a, e: fakeEmailSettings{}, k: &fakeBackupSettings{}}
 
 	got, err := instanceCallAll(t, d, `{"audit":{"retry_failed":true}}`)
 	require.NoError(t, err)
@@ -409,4 +435,40 @@ func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneOrAfterAPatch(t *testi
 	require.NoError(t, err)
 	assert.Len(t, a.patches, 1)
 	assert.Equal(t, 2, a.retried)
+}
+
+// The backups block is a patch, then a start: an omitted field is left alone, run_now alone changes no setting, and
+// remove sends nothing else.
+func TestInstanceUpdate_BackupsBlock_PatchesThenStartsAndRemovesAlone(t *testing.T) {
+	t.Parallel()
+	k := &fakeBackupSettings{}
+	s := &fakeSSOSettings{}
+	d := instanceSettingsOf{l: &fakeLicenseKeeper{}, s: s, m: s, b: &fakeBrandingSettings{}, a: &fakeAuditSettings{}, e: fakeEmailSettings{}, k: k}
+
+	got, err := instanceCallAll(t, d, `{}`)
+	require.NoError(t, err)
+	assert.Equal(t, "acme-backups", got.Backups.Bucket, "the backups are read back whatever the call changed")
+	assert.Empty(t, k.patches)
+
+	_, err = instanceCallAll(t, d, `{"backups":{"enabled":false,"keep":14,"secret_access_key":"op://vault/s3/secret"}}`)
+	require.NoError(t, err)
+	require.Len(t, k.patches, 1)
+	assert.False(t, *k.patches[0].Enabled, "false is a value, not an omission")
+	assert.Equal(t, 14, *k.patches[0].Keep)
+	assert.Equal(t, "op://vault/s3/secret", *k.patches[0].SecretAccessKey)
+	assert.Nil(t, k.patches[0].Bucket, "an omitted field is left alone")
+	assert.Zero(t, k.started)
+
+	got, err = instanceCallAll(t, d, `{"backups":{"run_now":true}}`)
+	require.NoError(t, err)
+	assert.Len(t, k.patches, 1, "run_now alone saves nothing")
+	assert.Equal(t, 1, got.Backups.Total, "the answer is read after the backup started")
+
+	_, err = instanceCallAll(t, d, `{"backups":{"remove":true,"keep":3}}`)
+	require.NoError(t, err)
+	assert.True(t, k.removed)
+	assert.Len(t, k.patches, 1, "remove sends nothing else")
+
+	_, err = instanceCallAll(t, d, `{"backups":{"restore":"nexul-v1.0.0-20260301T020000.db"}}`)
+	require.Error(t, err, "a restore is never an update's side effect")
 }

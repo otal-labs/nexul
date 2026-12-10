@@ -88,6 +88,8 @@ type Service struct {
 	// audit reads the audit log settings instance_get includes; nil on a build that wires none.
 	audit func(context.Context) (any, error)
 	email func(context.Context) (any, error)
+	// backups reads the backup settings and newest backups instance_get includes; nil on a build that wires none.
+	backups func(context.Context) (any, error)
 	// stylingGuide is how to write branding css, which instance_get returns when asked; empty on a build that wires none.
 	stylingGuide string
 	// shellJobs, shells and shellQueue run commands on machines' runners (ADR 0209); nil runs none.

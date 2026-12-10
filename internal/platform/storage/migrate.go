@@ -103,19 +103,32 @@ func applyPending(db *sql.DB, pending []string) error {
 
 // checkNotNewer refuses to proceed when schema_migrations names a version this binary's embedded set does not
 // know: an older binary against a newer database, guarded rather than let loose on a schema it can't understand.
-func checkNotNewer(db *sql.DB, backupDir, binaryVersion string) (err error) {
-	versions, err := embeddedVersions()
+func checkNotNewer(db *sql.DB, backupDir, binaryVersion string) error {
+	unknown, _, err := schemaVersions(db)
 	if err != nil {
 		return err
+	}
+	if unknown != "" {
+		return newerSchemaError(unknown, backupDir, binaryVersion)
+	}
+	return nil
+}
+
+// schemaVersions reads schema_migrations: the first version this binary's embedded set does not know, empty when it
+// knows them all, and the newest version recorded.
+func schemaVersions(db *sql.DB) (unknown, newest string, err error) {
+	versions, err := embeddedVersions()
+	if err != nil {
+		return "", "", err
 	}
 	known := make(map[string]bool, len(versions))
 	for _, v := range versions {
 		known[v] = true
 	}
 
-	rows, err := db.Query(`SELECT version FROM schema_migrations`)
+	rows, err := db.Query(`SELECT version FROM schema_migrations ORDER BY version`)
 	if err != nil {
-		return fmt.Errorf("read schema_migrations: %w", err)
+		return "", "", fmt.Errorf("read schema_migrations: %w", err)
 	}
 	defer func() {
 		err = errors.Join(err, rows.Close())
@@ -124,14 +137,14 @@ func checkNotNewer(db *sql.DB, backupDir, binaryVersion string) (err error) {
 	for rows.Next() {
 		var v string
 		if err := rows.Scan(&v); err != nil {
-			return fmt.Errorf("scan schema_migrations: %w", err)
+			return "", "", fmt.Errorf("scan schema_migrations: %w", err)
 		}
-		if known[v] {
-			continue
+		newest = v
+		if unknown == "" && !known[v] {
+			unknown = v
 		}
-		return newerSchemaError(v, backupDir, binaryVersion)
 	}
-	return rows.Err()
+	return unknown, newest, rows.Err()
 }
 
 func newerSchemaError(schemaVersion, backupDir, binaryVersion string) error {

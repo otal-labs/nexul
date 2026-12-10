@@ -46,46 +46,48 @@ const (
 	MachinesDelete   Action = "machines:delete"
 	MachinesCreate   Action = "machines:create"
 	// MachinesShell runs commands on a machine's runners, as the user each runs as: root on Linux (ADR 0209).
-	MachinesShell      Action = "machines:shell"
-	DNSRead            Action = "dns:read"
-	DNSWrite           Action = "dns:write"
-	DNSDelete          Action = "dns:delete"
-	ReviewsRead        Action = "reviews:read"
-	ReposRead          Action = "repos:read"
-	ConnectorsRead     Action = "connectors:read"
-	ConnectorsWrite    Action = "connectors:write"
-	ChatWrite          Action = "chat:write"
-	ChannelsRead       Action = "channels:read"
-	ChannelsWrite      Action = "channels:write"
-	ChannelsDelete     Action = "channels:delete"
-	ChannelsPost       Action = "channels:post"
-	BotwebhookRead     Action = "botwebhook:read"
-	BotwebhookWrite    Action = "botwebhook:write"
-	BotwebhookDelete   Action = "botwebhook:delete"
-	WorkspacesWrite    Action = "workspaces:write"
-	WorkspacesDelete   Action = "workspaces:delete"
-	WorkspacesCreate   Action = "workspaces:create"
-	MembersWrite       Action = "members:write"
-	MembersViewAs      Action = "members:view_as"
-	RolesWrite         Action = "roles:write"
-	RolesClone         Action = "roles:clone"
-	AutomationsRead    Action = "automations:read"
-	AutomationsWrite   Action = "automations:write"
-	AutomationsDelete  Action = "automations:delete"
-	PlaysRead          Action = "plays:read"
-	PlaysWrite         Action = "plays:write"
-	PlaysDelete        Action = "plays:delete"
-	PlaysRun           Action = "plays:run"
-	AutoplaysRead      Action = "autoplays:read"
-	AutoplaysWrite     Action = "autoplays:write"
-	AutoplaysDelete    Action = "autoplays:delete"
-	MemoriesRead       Action = "memories:read"
-	MemoriesWrite      Action = "memories:write"
-	MemoriesDelete     Action = "memories:delete"
-	MemoriesClone      Action = "memories:clone"
-	MemoriesTemplate   Action = "memories:template"
-	InstanceRead       Action = "instance:read"
-	InstanceWrite      Action = "instance:write"
+	MachinesShell     Action = "machines:shell"
+	DNSRead           Action = "dns:read"
+	DNSWrite          Action = "dns:write"
+	DNSDelete         Action = "dns:delete"
+	ReviewsRead       Action = "reviews:read"
+	ReposRead         Action = "repos:read"
+	ConnectorsRead    Action = "connectors:read"
+	ConnectorsWrite   Action = "connectors:write"
+	ChatWrite         Action = "chat:write"
+	ChannelsRead      Action = "channels:read"
+	ChannelsWrite     Action = "channels:write"
+	ChannelsDelete    Action = "channels:delete"
+	ChannelsPost      Action = "channels:post"
+	BotwebhookRead    Action = "botwebhook:read"
+	BotwebhookWrite   Action = "botwebhook:write"
+	BotwebhookDelete  Action = "botwebhook:delete"
+	WorkspacesWrite   Action = "workspaces:write"
+	WorkspacesDelete  Action = "workspaces:delete"
+	WorkspacesCreate  Action = "workspaces:create"
+	MembersWrite      Action = "members:write"
+	MembersViewAs     Action = "members:view_as"
+	RolesWrite        Action = "roles:write"
+	RolesClone        Action = "roles:clone"
+	AutomationsRead   Action = "automations:read"
+	AutomationsWrite  Action = "automations:write"
+	AutomationsDelete Action = "automations:delete"
+	PlaysRead         Action = "plays:read"
+	PlaysWrite        Action = "plays:write"
+	PlaysDelete       Action = "plays:delete"
+	PlaysRun          Action = "plays:run"
+	AutoplaysRead     Action = "autoplays:read"
+	AutoplaysWrite    Action = "autoplays:write"
+	AutoplaysDelete   Action = "autoplays:delete"
+	MemoriesRead      Action = "memories:read"
+	MemoriesWrite     Action = "memories:write"
+	MemoriesDelete    Action = "memories:delete"
+	MemoriesClone     Action = "memories:clone"
+	MemoriesTemplate  Action = "memories:template"
+	InstanceRead      Action = "instance:read"
+	InstanceWrite     Action = "instance:write"
+	// InstanceRestore replaces the instance database with a backup, so only an Owner holds it unless a role is given it.
+	InstanceRestore    Action = "instance:restore"
 	SignInsMove        Action = "sign_ins:move"
 	AccountsRead       Action = "accounts:read"
 	AccountsWrite      Action = "accounts:write"
@@ -146,6 +148,7 @@ const (
 	shell    = "shell"
 	viewAs   = "view_as"
 	move     = "move"
+	restore  = "restore"
 )
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
@@ -175,6 +178,7 @@ var verbLabel = map[Action]string{
 	SignInsMove:      "Move sign-ins between accounts",
 	// One permission adds, changes, tests and deletes a destination, since each one decides what leaves the instance.
 	DestinationsWrite: "Add, change and delete notification destinations",
+	InstanceRestore:   "Restore the instance from a backup",
 }
 
 // Area is where a domain's permission applies (ADR 0097): inside one project, across the workspace, or instance-wide.
@@ -236,7 +240,7 @@ var domainTable = []domainInfo{
 	{"logs", "the instance's logs", []string{read}, AreaInstance},
 	{"accounts", "accounts", []string{read, write, delete}, AreaInstance},
 	{"sign_ins", "sign-ins", []string{move}, AreaInstance},
-	{"instance", "instance settings, upgrades, and failed events", []string{read, write}, AreaInstance},
+	{"instance", "instance settings, upgrades, and failed events", []string{read, write, restore}, AreaInstance},
 	// templates:read scopes a token's reads; a signed-in member reads instance templates with membership alone.
 	{"templates", "instance templates", []string{read, write}, AreaInstance},
 }
@@ -254,7 +258,7 @@ const SignInProviders = "sign_in_providers"
 
 // instanceAreas lists the fixed instance areas in display order; ConnectorArea adds one per connector.
 var instanceAreas = []InstanceArea{
-	{"instance", "the instance", []Action{InstanceRead, InstanceWrite, EventsRead}},
+	{"instance", "the instance", []Action{InstanceRead, InstanceWrite, InstanceRestore, EventsRead}},
 	{SignInProviders, "sign-in providers", []Action{InstanceRead, InstanceWrite}},
 	{"sign_ins", "moving sign-ins between accounts", []Action{SignInsMove}},
 	{"dns", "DNS and gateways", []Action{DNSRead, DNSWrite, DNSDelete}},

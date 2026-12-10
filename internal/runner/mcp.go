@@ -320,7 +320,7 @@ func instanceGetTool(s *Service) mcptool.Tool {
 		"Returns the instance's running version and release channel, the channel's newest release, whether an upgrade "+
 			"can start now and if not why, the latest upgrade record, and the enterprise license (licensee, features, expiry, "+
 			"state) the single sign-on settings (sso for OIDC, saml), the branding (product name, accent, themes, css), the "+
-			"audit log's days kept and stream, and email, its SMTP server and whether mail is on (instance_update changes them). Poll it after instance_upgrade; refresh asks "+
+			"audit log's days kept and stream, email, its SMTP server and whether mail is on, and backups, the nightly backup's bucket and newest copies (instance_update changes them). Poll it after instance_upgrade; refresh asks "+
 			"GitHub for a release from the last few minutes. Pass logs to also read the instance's own logs (server, "+
 			"browser, runners, automations hosts), newest first, 100 lines by default, at most 500; pass the result's "+
 			"until back with next_offset for the next page. It needs logs:read besides instance:read and never includes a "+
@@ -357,7 +357,7 @@ func (s *Service) readInstanceSettings(ctx context.Context, detail *instanceDeta
 		into *any
 	}{
 		{s.license, &detail.License}, {s.sso, &detail.SSO}, {s.saml, &detail.SAML}, {s.branding, &detail.Branding},
-		{s.audit, &detail.Audit}, {s.email, &detail.Email},
+		{s.audit, &detail.Audit}, {s.email, &detail.Email}, {s.backups, &detail.Backups},
 	} {
 		if r.read == nil {
 			continue
@@ -380,6 +380,7 @@ type instanceDetail struct {
 	Branding     any            `json:"branding,omitempty"`
 	Audit        any            `json:"audit,omitempty"`
 	Email        any            `json:"email,omitempty"`
+	Backups      any            `json:"backups,omitempty"`
 	StylingGuide string         `json:"styling_guide,omitempty"`
 	Logs         *logstore.Page `json:"logs,omitempty"`
 }

@@ -27,6 +27,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.MachineThresholdCrossed]: "disk over the limit",
   [NotificationKind.MachineThresholdRecovered]: "disk back under the limit",
   [NotificationKind.DestinationSwitchedOff]: "destination switched off",
+  [NotificationKind.BackupFailed]: "backup failed",
+  [NotificationKind.RestoreChanged]: "restore",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

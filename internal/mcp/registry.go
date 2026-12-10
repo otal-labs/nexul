@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -69,6 +70,7 @@ type RegistryOptions struct {
 	Branding      *branding.Service
 	AuditLog      *auditlog.Service
 	Email         *email.Service
+	Backups       *backups.Service
 	// Hosts adapts each host kind (runner, automations host, machine) to the shared host_create and host_delete tools.
 	Hosts       map[string]composite.HostKind
 	DNS         *dns.Service
@@ -144,7 +146,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		topology.MCPTools(opts.Topology),
 		deploy.MCPTools(opts.Deploy),
 		runner.MCPTools(opts.Runner),
-		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email),
+		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups),
 		composite.HostTools(opts.Hosts),
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),

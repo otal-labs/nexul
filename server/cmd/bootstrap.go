@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
@@ -23,22 +24,39 @@ func mustLoadConfig() *config.Config {
 	return cfg
 }
 
-// bootstrapStore opens the SQLite database, runs migrations, and derives the at-rest encryption key.
-func bootstrapStore(cfg *config.Config) (*storage.Store, []byte) {
+// bootstrapStore swaps in a staged restore, opens the SQLite database, runs migrations, and derives the at-rest
+// encryption key. restored is how the swap went, nil when none was staged.
+func bootstrapStore(cfg *config.Config) (store *storage.Store, encKey []byte, restored *backups.RestoreOutcome) {
+	backupDir := filepath.Join(filepath.Dir(cfg.DBPath), "backups")
+	// Before the database is opened, so no connection holds the file a restore replaces (ADR 0229).
+	restored, err := storage.ApplyPendingRestore(context.Background(), cfg.DBPath, backupDir)
+	if err != nil {
+		fail(fmt.Errorf("apply the staged restore: %w", err))
+	}
 	db, err := storage.OpenDB(cfg.DBPath)
 	if err != nil {
 		fail(fmt.Errorf("open db: %w", err))
 	}
-	backupDir := filepath.Join(filepath.Dir(cfg.DBPath), "backups")
 	if err := storage.MigrateWithBackup(db, backupDir, version.Version); err != nil {
 		fail(fmt.Errorf("migrate db: %w", err))
 	}
-	encKey := crypto.DeriveKey(cfg.AuthSecret)
-	store := storage.New(db, encKey)
+	encKey = crypto.DeriveKey(cfg.AuthSecret)
+	store = storage.New(db, encKey)
 	if err := store.Stacks.SealStackSecrets(context.Background()); err != nil {
 		fail(fmt.Errorf("seal stack secrets: %w", err))
 	}
-	return store, encKey
+	return store, encKey, restored
+}
+
+// recordRestore tells the instance how the swap at start went, once the database it left is open.
+func recordRestore(ctx context.Context, svc *backups.Service, restored *backups.RestoreOutcome, logger *slog.Logger) {
+	if restored == nil {
+		return
+	}
+	logger.Warn("restore staged before this start", "name", restored.Name, "kept_as", restored.KeptAs, "refused", restored.Error)
+	if err := svc.RecordRestore(ctx, *restored); err != nil {
+		logger.Warn("record the restore failed", "error", err)
+	}
 }
 
 // bootstrapBus constructs the in-process event bus wired to the store's dedupe and dead-letter tables.

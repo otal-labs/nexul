@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -231,6 +232,11 @@ var liveRules = map[string]liveRule{
 	sso.TopicSAMLChanged:               anywhere(permissions.InstanceRead),
 	sso.TopicExpectedChanged:           anywhere(permissions.SignInsMove),
 	auditlog.TopicSettingsChanged:      anywhere(permissions.InstanceRead),
+	backups.TopicStarted:               anywhere(permissions.InstanceRead),
+	backups.TopicCompleted:             anywhere(permissions.InstanceRead),
+	backups.TopicFailed:                anywhere(permissions.InstanceRead),
+	backups.TopicSettingsChanged:       anywhere(permissions.InstanceRead),
+	backups.TopicRestoreChanged:        anywhere(permissions.InstanceRead),
 	topicTopologyCanvas:                topologyCanvasFrame,
 	dns.TopicRecordChanged:             anywhere(permissions.DNSRead),
 	dns.TopicTunnelChanged:             anywhere(permissions.DNSRead),

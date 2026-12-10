@@ -1,0 +1,312 @@
+package backups
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/secretref"
+)
+
+// reachTimeout bounds the bucket listing a save and a start wait on.
+const reachTimeout = 20 * time.Second
+
+// Gate checks the caller holds an instance permission in any workspace.
+type Gate interface {
+	RequireAnywhere(ctx context.Context, action permissions.Action) error
+}
+
+// Secrets resolves a secret key that is a secret reference; a nil Secrets takes each stored value as it is.
+type Secrets interface {
+	// Read asks the manager now, for a reference being saved.
+	Read(ctx context.Context, stored string) (string, error)
+	// Value may answer from a recent read, for a backup.
+	Value(ctx context.Context, stored string) (string, error)
+}
+
+// Config wires the backup use-cases.
+type Config struct {
+	Repo    Repo
+	Files   Files
+	Gate    Gate
+	Secrets Secrets
+	// Dial opens the bucket the settings name, their secret key already resolved; nil is S3.
+	Dial func(Settings) (Bucket, error)
+	// Version is the running server's, which names each backup.
+	Version string
+	Now     func() time.Time
+	Log     *slog.Logger
+}
+
+// Service is the backup use-case layer the HTTP gateway, the MCP tools and the nightly loop call.
+type Service struct {
+	cfg Config
+	// base outlives a request, for the backup or restore one starts.
+	base context.Context
+	// restart stops the server so its service manager starts it again, which is when a staged restore is swapped in.
+	restart func()
+	// job is held while a backup or a restore runs, so two never overlap.
+	job  sync.Mutex
+	jobs sync.WaitGroup
+	// nightly is the loop Start launches.
+	nightly sync.WaitGroup
+
+	mu      sync.Mutex
+	restore *RestoreState
+}
+
+// NewService wires the use-cases over cfg.
+func NewService(cfg Config) *Service {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Dial == nil {
+		cfg.Dial = dialS3
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.Default()
+	}
+	return &Service{cfg: cfg, base: context.Background(), restart: func() {}}
+}
+
+func (s *Service) require(ctx context.Context, action permissions.Action) error {
+	if s.cfg.Gate == nil {
+		return permissions.Ungated(ctx)
+	}
+	return s.cfg.Gate.RequireAnywhere(ctx, action)
+}
+
+// View returns the settings as they stand; it needs instance:read.
+func (s *Service) View(ctx context.Context) (View, error) {
+	if err := s.require(ctx, permissions.InstanceRead); err != nil {
+		return View{}, err
+	}
+	st, err := s.cfg.Repo.Settings(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(st), nil
+}
+
+func (s *Service) view(st Settings) View {
+	v := View{
+		Enabled: st.Enabled, Endpoint: st.Endpoint, Region: st.Region, Bucket: st.Bucket, Prefix: st.Prefix,
+		AccessKeyID: st.AccessKeyID, SecretSet: st.SecretAccessKey != "", Keep: st.Kept(),
+	}
+	if st.Enabled {
+		next := NextRun(s.cfg.Now())
+		v.NextRunAt = &next
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.restore != nil {
+		r := *s.restore
+		v.Restore = &r
+	}
+	return v
+}
+
+// Summary is the settings and the newest backups together, as instance_get shows them.
+type Summary struct {
+	View
+	Newest []Backup `json:"newest"`
+	Total  int      `json:"total"`
+}
+
+// summarySize is how many backups a summary lists; the default keeps seven.
+const summarySize = 10
+
+// Summary returns the settings and the newest backups; it needs instance:read.
+func (s *Service) Summary(ctx context.Context) (Summary, error) {
+	v, err := s.View(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	newest, total, err := s.cfg.Repo.Page(ctx, paging.Window{Limit: summarySize})
+	if err != nil {
+		return Summary{}, err
+	}
+	return Summary{View: v, Newest: newest, Total: total}, nil
+}
+
+// Page returns the window's backups, newest first, and how many there are; it needs instance:read.
+func (s *Service) Page(ctx context.Context, w paging.Window) ([]Backup, int, error) {
+	if err := s.require(ctx, permissions.InstanceRead); err != nil {
+		return nil, 0, err
+	}
+	return s.cfg.Repo.Page(ctx, w.Clamped())
+}
+
+// Update saves the settings; it needs instance:write. A bucket that changed is listed before anything is stored, so
+// one that cannot be reached is refused with the reason, and the backups it already holds join the list.
+func (s *Service) Update(ctx context.Context, p Patch) (View, error) {
+	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
+		return View{}, err
+	}
+	cur, err := s.cfg.Repo.Settings(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	next, err := apply(cur, p)
+	if err != nil {
+		return View{}, err
+	}
+	var found []Object
+	moved := next.Configured() && !next.sameBucket(cur)
+	if moved {
+		if found, err = s.reach(ctx, next); err != nil {
+			return View{}, err
+		}
+	}
+	if next.InstanceID == "" {
+		if next.InstanceID, err = NewInstanceID(); err != nil {
+			return View{}, err
+		}
+	}
+	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
+	evt := s.settingsChanged(SettingsChangedEvent{Enabled: next.Enabled, Bucket: next.Bucket, Keep: next.Kept(), ChangedBy: next.UpdatedBy}, next.UpdatedAt)
+	if err := s.cfg.Repo.SetSettings(ctx, next, evt); err != nil {
+		return View{}, err
+	}
+	if moved {
+		if err := s.reconcile(ctx, found); err != nil {
+			return View{}, err
+		}
+	}
+	return s.view(next), nil
+}
+
+// apply returns cur with p's changes, checked.
+func apply(cur Settings, p Patch) (Settings, error) {
+	next := cur
+	setTrimmed(&next.Endpoint, p.Endpoint)
+	setTrimmed(&next.Region, p.Region)
+	setTrimmed(&next.Bucket, p.Bucket)
+	setTrimmed(&next.AccessKeyID, p.AccessKeyID)
+	next.Endpoint = strings.TrimRight(next.Endpoint, "/")
+	if p.Prefix != nil {
+		prefix, err := cleanPrefix(*p.Prefix)
+		if err != nil {
+			return Settings{}, err
+		}
+		next.Prefix = prefix
+	}
+	if secret := strings.TrimSpace(deref(p.SecretAccessKey)); secret != "" {
+		if err := secretref.Check("secret access key", secret); err != nil {
+			return Settings{}, err
+		}
+		next.SecretAccessKey = secret
+	}
+	if p.Keep != nil {
+		if err := checkKeep(*p.Keep); err != nil {
+			return Settings{}, err
+		}
+		next.Keep = *p.Keep
+	}
+	if p.Enabled != nil {
+		next.Enabled = *p.Enabled
+	}
+	if next.Endpoint != "" {
+		if err := checkEndpoint(next.Endpoint); err != nil {
+			return Settings{}, err
+		}
+	}
+	if next.Bucket != "" {
+		if err := checkBucket(next.Bucket); err != nil {
+			return Settings{}, err
+		}
+	}
+	if next.Enabled && !next.Configured() {
+		return Settings{}, fmt.Errorf("%w: backups need an endpoint, a bucket, an access key id and a secret access key before they can be switched on", apperrs.ErrInvalid)
+	}
+	return next, nil
+}
+
+// reach lists the bucket the settings name, reading a secret reference from its manager now; a failure is the
+// caller's to fix, so it comes back as invalid with the storage's own reason.
+func (s *Service) reach(ctx context.Context, st Settings) ([]Object, error) {
+	bucket, err := s.open(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
+	defer cancel()
+	found, err := bucket.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the bucket could not be reached: %s", apperrs.ErrInvalid, reason(err))
+	}
+	return found, nil
+}
+
+// dial opens the saved bucket, for a backup or a restore.
+func (s *Service) dial(ctx context.Context, st Settings) (Bucket, error) {
+	if s.cfg.Secrets != nil {
+		secret, err := s.cfg.Secrets.Value(ctx, st.SecretAccessKey)
+		if err != nil {
+			return nil, fmt.Errorf("read the secret access key: %w", err)
+		}
+		st.SecretAccessKey = secret
+	}
+	return s.cfg.Dial(st)
+}
+
+// Remove deletes the settings and the list, so the instance holds no key; the bucket's backups stay where they are
+// and join the list again when the bucket is saved again. It needs instance:write.
+func (s *Service) Remove(ctx context.Context) (View, error) {
+	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
+		return View{}, err
+	}
+	if !s.job.TryLock() {
+		return View{}, errBusy
+	}
+	defer s.job.Unlock()
+	now := s.cfg.Now()
+	evt := s.settingsChanged(SettingsChangedEvent{Keep: DefaultKeep, Removed: true, ChangedBy: actorID(ctx)}, now)
+	if err := s.cfg.Repo.Forget(ctx, evt); err != nil {
+		return View{}, err
+	}
+	return s.view(Settings{}), nil
+}
+
+func (s *Service) settingsChanged(e SettingsChangedEvent, at time.Time) eventbus.OutboxEvent {
+	e.ChangedAt = at.UTC()
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSettingsChanged, Payload: e}
+}
+
+var errBusy = fmt.Errorf("%w: a backup or a restore is already running; wait for it to finish", apperrs.ErrConflict)
+
+// reason is an error as the Owner reads it on a row or a refusal, kept to one short line.
+func reason(err error) string {
+	msg := strings.Join(strings.Fields(err.Error()), " ")
+	if len(msg) > 300 {
+		return msg[:300]
+	}
+	return msg
+}
+
+func setTrimmed(dst, src *string) {
+	if src != nil {
+		*dst = strings.TrimSpace(*src)
+	}
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func actorID(ctx context.Context) string {
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.ID
+}

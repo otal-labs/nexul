@@ -506,7 +506,15 @@ recorded on and greys out once the pull request moves on, and a board card
 shows a shield when all three are green on the current commit. Agents read the
 same on `ticket_get`. ADR 0225.
 
----
+### Backups and restore
+
+The instance database is copied to an S3-compatible bucket every night, from
+a consistent snapshot that is opened and integrity-checked before it is
+uploaded, and the newest few are kept. A restore, from the Backups card or
+`nexul server restore`, needs the backup's name typed back and its own
+permission; the checked copy is swapped in at the next start, and the
+database it replaces is kept. Off until an Owner switches it on. ADR 0229.
+
 ### Notifications that leave Nexul
 
 A workspace adds notification destinations under Configuration: a Slack or
@@ -517,6 +525,8 @@ back, from a queue of its own that never holds up the rest of Nexul. A
 destination reaches public addresses only, sends only what its owner can read,
 tries each send five times and switches itself off after three sends fail in a
 row. Email can join later as one more kind on the same queue. ADR 0227.
+
+---
 
 ## Now — improving what's built
 

@@ -1,0 +1,99 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/backups"
+	backupstest "github.com/otal-labs/nexul/internal/backups/testutil"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/roles"
+	"github.com/otal-labs/nexul/internal/tenancy"
+)
+
+// signedInAdmin is carol, whose role holds instance:read and instance:write but not instance:restore.
+func signedInAdmin(t *testing.T, store *storage.Store, svc *coreServices) string {
+	t.Helper()
+	ctx := t.Context()
+	_, _, err := store.Users.UpsertUser(ctx, &auth.Identity{UserID: "u-carol", Provider: auth.ProviderGitHub, ProviderUserID: "carol", Login: "carol"})
+	require.NoError(t, err)
+	now := time.Now()
+	require.NoError(t, store.Roles.Create(ctx, &roles.Role{ID: "role-admin", WorkspaceID: "workspace-default", Name: "Admin", Permissions: permissions.SetOf(permissions.InstanceRead, permissions.InstanceWrite), CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: "u-carol", WorkspaceID: "workspace-default", RoleID: "role-admin", CreatedAt: now}))
+	raw, _, err := svc.authSvc.MintPAT(ctx, "u-carol", "admin")
+	require.NoError(t, err)
+	return raw
+}
+
+// The backup routes through the real router: a fresh instance has backups off, a bad setting is refused on its
+// reason, Backup now runs against the bucket and is audited, and a restore needs both the typed name and
+// instance:restore, which a role that may change the settings does not hold.
+func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	_, owner := signedInOwner(t, store, svc)
+	admin := signedInAdmin(t, store, svc)
+	reader := signedInReader(t, store, svc)
+	srv := httptest.NewServer(backupstest.NewFakeS3("acme-backups"))
+	t.Cleanup(srv.Close)
+
+	rec := callAPI(t, h, http.MethodGet, "/api/instance/backups/settings", owner, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"enabled":false,"endpoint":"","region":"","bucket":"","prefix":"","access_key_id":"","secret_access_key_set":false,"keep":7}`, rec.Body.String())
+	rec = callAPI(t, h, http.MethodGet, "/api/instance/backups", reader, "")
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+
+	rec = callAPI(t, h, http.MethodPost, "/api/instance/backups", owner, "")
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "save the bucket and its keys")
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", owner, `{"endpoint":"`+srv.URL+`","bucket":"no-such-bucket","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "could not be reached")
+
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", admin, `{"endpoint":"`+srv.URL+`","bucket":"acme-backups","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "s3cret", "the secret key never comes back")
+	assert.Contains(t, rec.Body.String(), `"secret_access_key_set":true`)
+
+	rec = callAPI(t, h, http.MethodPost, "/api/instance/backups", admin, "")
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	svc.backupsSvc.Wait()
+	rec = callAPI(t, h, http.MethodGet, "/api/instance/backups?limit=10", admin, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var page struct {
+		Items   []backups.Backup `json:"items"`
+		Total   int              `json:"total"`
+		HasMore bool             `json:"has_more"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, 1, page.Total)
+	assert.False(t, page.HasMore)
+	made := page.Items[0]
+	require.Equal(t, backups.StatusCompleted, made.Status, made.Error)
+	assert.Equal(t, "u-carol", made.StartedBy)
+
+	restore := "/api/instance/backups/" + made.ID + "/restore"
+	rec = callAPI(t, h, http.MethodPost, restore, admin, `{"confirm":"`+made.Name+`"}`)
+	require.Equal(t, http.StatusForbidden, rec.Code, "changing the settings does not give the restore: "+rec.Body.String())
+	rec = callAPI(t, h, http.MethodPost, restore, owner, `{"confirm":"restore"}`)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "confirm must repeat the backup's name")
+	rec = callAPI(t, h, http.MethodPost, "/api/instance/backups/no-such-backup/restore", owner, `{"confirm":"x"}`)
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+
+	var audited []string
+	for _, row := range auditRows(t, store) {
+		audited = append(audited, row.Action)
+	}
+	assert.Contains(t, audited, "POST /api/instance/backups")
+	assert.Contains(t, audited, "POST "+restore, "a refused restore is still a recorded attempt")
+}

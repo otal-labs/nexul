@@ -1,5 +1,6 @@
 import { GatewaysSection } from "@/components/dns/GatewaysSection";
 import { TunnelsSection } from "@/components/dns/TunnelsSection";
+import { BackupsSection } from "@/components/backups/BackupsSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ArchivedWorkspacesSection } from "@/components/settings/ArchivedWorkspacesSection";
@@ -40,6 +41,7 @@ const InstancePanel = () => {
       <LicenseSection />
       <BrandingSection />
       <AuditLogSection />
+      <BackupsSection />
     </>
   );
 };

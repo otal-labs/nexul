@@ -38,6 +38,10 @@ const routeGet = (anywhere: string[], permissions: string[] = []) => (url: strin
   if (url === "/api/team") return Promise.reject(new Error("403"));
   if (url === "/api/instance/license") return Promise.resolve({ data: { state: "none", licensee: "", instance_url: "", features: [], auto_refresh: false } });
   if (url === "/api/instance/saml") return Promise.resolve({ data: unsetSaml() });
+  if (url === "/api/instance/backups") return Promise.resolve({ data: { items: [], total: 0, has_more: false } });
+  if (url === "/api/instance/backups/settings") {
+    return Promise.resolve({ data: { enabled: false, endpoint: "", region: "", bucket: "", prefix: "", access_key_id: "", secret_access_key_set: false, keep: 7 } });
+  }
   if (url === "/api/connectors") {
     return Promise.resolve({ data: [{ connector: { id: "github", name: "GitHub" }, status: { configured: true } }] });
   }
