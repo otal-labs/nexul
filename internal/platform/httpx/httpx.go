@@ -61,13 +61,33 @@ func details(status int, err error) any {
 	return d.ErrorDetails()
 }
 
-// DecodeJSON reads a JSON request body, rejecting malformed bodies as
-// ErrInvalid (HTTP 400).
+// MaxJSONBody is the most DecodeJSON reads: above the largest body a client sends (a 10 MB image as base64), so the
+// decoder never holds whatever a caller chooses to send.
+const MaxJSONBody = 32 << 20
+
+// StrangerBody is the most a route with no session reads of a JSON body: its codes and tokens are a few hundred bytes.
+const StrangerBody = 64 << 10
+
+// DecodeJSON reads a JSON request body of at most MaxJSONBody, or the smaller cap its route set, rejecting malformed
+// and larger bodies as ErrInvalid (HTTP 400).
 func DecodeJSON(r *http.Request, v any) error {
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, MaxJSONBody)).Decode(v)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return fmt.Errorf("%w: the request body is too large", apperrs.ErrInvalid)
+	}
+	if err != nil {
 		return fmt.Errorf("%w: invalid json body", apperrs.ErrInvalid)
 	}
 	return nil
+}
+
+// LimitBody caps the body every request to next may send at maxBytes, before a byte of it is read.
+func LimitBody(maxBytes int64, next http.Handler) http.Handler {
+	return WithRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+		next.ServeHTTP(w, r)
+	}), RoutesOf(next))
 }
 
 // Message is the text WriteError would send for err, "internal error" for one that is not a known sentinel; for a

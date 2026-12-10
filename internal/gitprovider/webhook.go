@@ -46,11 +46,15 @@ func (h *WebhookHandler) WithTicketResolver(r TicketResolver) *WebhookHandler {
 	return h
 }
 
+// maxWebhookBody is GitHub's own ceiling for a delivery.
+const maxWebhookBody = 25 << 20
+
 func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	logger := logging.FromCtx(r.Context())
 	if len(h.secret) == 0 {
 		logger.Warn("webhook receiver has no secret; requests are not authenticated")
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxWebhookBody)
 	payload, err := githubapi.ValidatePayload(r, h.secret)
 	if err != nil {
 		logger.Warn("webhook signature validation failed", "error", err)

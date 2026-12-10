@@ -327,7 +327,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mcpServer := mcp.New(mcpOptions)
 
 	httpMux := httpx.NewServeMux()
-	mountGateway(httpMux, "/auth", svc.authHandler.Routes())
+	// A route with no session reads a code or a token, so its body is capped before anyone is known (the larger ones,
+	// such as mail and CI reports, set their own cap).
+	stranger := func(h http.Handler) http.Handler { return httpx.LimitBody(httpx.StrangerBody, h) }
+	authPublic := stranger(svc.authHandler.Routes())
+	mountGateway(httpMux, "/auth", authPublic)
 	httpMux.Handle("/auth/connectors/", svc.connectorsHandler.PublicRoutes())
 	ssoPublic := svc.ssoHandler.PublicRoutes()
 	httpMux.Handle("GET /auth/oidc", ssoPublic)
@@ -337,11 +341,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /auth/saml/acs", ssoPublic)
 	httpMux.Handle("GET /auth/saml/metadata", ssoPublic)
 	// A machine holds no session: these authenticate with an enrollment code or the runner's own credential.
-	runnerPublic := runnerHTTP.PublicRoutes()
+	runnerPublic := stranger(runnerHTTP.PublicRoutes())
 	httpMux.Handle("GET /api/runners/download/{target}", runnerPublic)
 	httpMux.Handle("POST /api/runners/enroll", runnerPublic)
 	httpMux.Handle("POST /api/runners/self/remove", runnerPublic)
-	automationHostsPublic := automationHostsHTTP.PublicRoutes()
+	automationHostsPublic := stranger(automationHostsHTTP.PublicRoutes())
 	httpMux.Handle("POST /api/automation-hosts/enroll", automationHostsPublic)
 	httpMux.Handle("POST /api/automation-hosts/self/remove", automationHostsPublic)
 	httpMux.Handle("GET /api/automation-hosts/self/assignments", automationHostsPublic)
@@ -384,24 +388,24 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	brandingPublic := branding.NewHandler(svc.brandingSvc).PublicRoutes()
 	httpMux.Handle("GET /api/branding", brandingPublic)
 	httpMux.Handle("GET /api/branding/logo", brandingPublic)
-	httpMux.Handle("GET /api/auth/bootstrap-status", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/setup/unlock", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/auth/connect-codes/exchange", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/auth/passkeys/login/start", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/auth/passkeys/login/finish", svc.authHandler.Routes())
+	httpMux.Handle("GET /api/auth/bootstrap-status", authPublic)
+	httpMux.Handle("POST /api/setup/unlock", authPublic)
+	httpMux.Handle("POST /api/auth/connect-codes/exchange", authPublic)
+	httpMux.Handle("POST /api/auth/passkeys/login/start", authPublic)
+	httpMux.Handle("POST /api/auth/passkeys/login/finish", authPublic)
 	// Bootstrap lives on the public mux but needs the setup pass, so only session/PAT/pass auth wraps it.
-	httpMux.Handle("POST /api/auth/bootstrap", userAuth(svc.authHandler.Routes()))
-	httpMux.Handle("POST /api/auth/bootstrap/verify", userAuth(svc.authHandler.Routes()))
-	httpMux.Handle("POST /api/invitations/preview", svc.invitationHandler.PublicRoutes())
+	httpMux.Handle("POST /api/auth/bootstrap", userAuth(authPublic))
+	httpMux.Handle("POST /api/auth/bootstrap/verify", userAuth(authPublic))
+	httpMux.Handle("POST /api/invitations/preview", stranger(svc.invitationHandler.PublicRoutes()))
 	// Whoever a missed-item mail reached turns it off from its link, signed in or not.
-	httpMux.Handle("POST /api/email/unsubscribe", email.NewHandler(svc.emailSvc).PublicRoutes())
+	httpMux.Handle("POST /api/email/unsubscribe", stranger(email.NewHandler(svc.emailSvc).PublicRoutes()))
 	// A mail relay holds no session: each mail is signed with the inbound secret instead (ADR 0243).
 	httpMux.Handle("POST /api/inbound-email", email.NewHandler(svc.emailSvc).PublicRoutes())
 	// CI sends its test reports with a project's report token alone, never a session (ADR 0280).
 	httpMux.Handle("POST /api/ci-reports", ticketsHandler.CIReportRoutes())
-	httpMux.Handle("POST /api/invitations/oauth", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/invitations/acceptance", svc.authHandler.Routes())
-	httpMux.Handle("POST /api/invitations/redeem", svc.authHandler.Routes())
+	httpMux.Handle("POST /api/invitations/oauth", authPublic)
+	httpMux.Handle("POST /api/invitations/acceptance", authPublic)
+	httpMux.Handle("POST /api/invitations/redeem", authPublic)
 	// Automation tokens, then integration tokens, then session/PAT/setup pass — one audit-logged handler underneath all.
 	httpMux.Handle("/api/", withAccessMemo(svc.accessSvc, svc.automationsSvc.RequireAutomation(
 		func(h http.Handler) http.Handler { return svc.integrationsSvc.RequireIntegration(userAuth, h) },
