@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -229,6 +230,63 @@ func TestStackList(t *testing.T) {
 	got, err = call(t, s, "stack_list", `{"project_id":"other"}`)
 	require.NoError(t, err)
 	assert.Empty(t, got.(mcptool.Page[stackSummary]).Items)
+}
+
+// runbookOnly is a catalog where only the named stacks have a runbook.
+type runbookOnly []string
+
+func (r runbookOnly) Catalog(_ context.Context, ids []string) ([]CatalogFacts, error) {
+	out := make([]CatalogFacts, 0, len(ids))
+	for _, id := range ids {
+		f := CatalogFacts{StackID: id}
+		if slices.Contains(r, id) {
+			f.RunbookDocIDs = []string{"doc-" + id}
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// everyDoc is doc access that lets the caller open every doc.
+type everyDoc struct{}
+
+func (everyDoc) Readable(_ context.Context, _ string, docIDs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range docIDs {
+		out[id] = true
+	}
+	return out
+}
+
+func (everyDoc) OpenToTicketReaders(context.Context, string, []string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func TestStackList_CarriesScorecardsOnlyWhenAskedAndNarrowsToAFailingRule(t *testing.T) {
+	s, stack, _ := stackFixture(t)
+	_, err := call(t, s, "stack_list", `{"failing":"runbook"}`)
+	require.ErrorIs(t, err, apperrs.ErrFatal, "a filter the server cannot answer is refused, not ignored")
+
+	s.SetCatalog(runbookOnly{stack.ID})
+	s.SetRunbooks(nil, everyDoc{})
+	_, err = call(t, s, "stack_list", `{"failing":"docs"}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	got, err := call(t, s, "stack_list", `{"project_id":"proj-1"}`)
+	require.NoError(t, err)
+	assert.Nil(t, got.(mcptool.Page[stackSummary]).Items[0].Scorecard, "a plain list pays for no scorecard")
+
+	got, err = call(t, s, "stack_list", `{"project_id":"proj-1","scorecard":true}`)
+	require.NoError(t, err)
+	items := got.(mcptool.Page[stackSummary]).Items
+	require.Len(t, items, 1)
+	require.NotNil(t, items[0].Scorecard)
+	assert.Equal(t, 1, items[0].Scorecard.Score)
+	assert.NotContains(t, items[0].Scorecard.Failing, RuleRunbook)
+
+	got, err = call(t, s, "stack_list", `{"project_id":"proj-1","failing":"runbook"}`)
+	require.NoError(t, err)
+	assert.Empty(t, got.(mcptool.Page[stackSummary]).Items, "the one stack has a runbook")
 }
 
 func TestStackGet_CarriesServicesDeploysAndOnlyEnvKeys(t *testing.T) {

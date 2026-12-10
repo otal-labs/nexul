@@ -1,0 +1,152 @@
+package deploy_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
+)
+
+func TestCatalog_RefusesARuleItDoesNotKnow(t *testing.T) {
+	svc := newService(t, openStore(t))
+	_, err := svc.Catalog(t.Context(), "", "", "owner")
+	require.ErrorIs(t, err, apperrs.ErrFatal, "unwired, the catalog says so instead of scoring every stack zero")
+
+	store := openStore(t)
+	svc = newService(t, store)
+	svc.SetCatalog(store.Stacks)
+	_, err = svc.Catalog(t.Context(), "", "", "has_tests")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "failing is one of")
+}
+
+// denyDocs is doc access that refuses the listed docs, as a folder rule would.
+type denyDocs []string
+
+func (d denyDocs) Readable(_ context.Context, _ string, docIDs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range docIDs {
+		out[id] = !slices.Contains(d, id)
+	}
+	return out
+}
+
+func (denyDocs) OpenToTicketReaders(context.Context, string, []string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+// noInstanceRead is a caller who reads stacks but not the instance's settings.
+type noInstanceRead struct{ allowGate }
+
+func (noInstanceRead) RequireAnywhere(_ context.Context, action permissions.Action) error {
+	if action == permissions.InstanceRead {
+		return apperrs.ErrForbidden
+	}
+	return nil
+}
+
+func newCatalogRig(t *testing.T) *deploy.Service {
+	t.Helper()
+	db := migrated.DB(t)
+	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := newService(t, store)
+	svc.SetCatalog(store.Stacks)
+	svc.SetRunbooks(store.StackRunbooks, denyDocs{"doc-denied"})
+	for _, q := range []string{
+		`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1)`,
+		`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('project-other', 'Other', 'OTH', 1, 'workspace-default', 1, 1)`,
+		`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, crash_tickets, error_rate_enabled, build_repo_owner, build_repo_name, created_at, updated_at)
+			VALUES ('s-full', 'project-general', 'api', 'api', 'm1', 'compose', 1, 1, 'acme', 'api', 1, 1),
+			       ('s-bare', 'project-general', 'worker', 'worker', 'm1', 'compose', 0, 0, '', '', 1, 1),
+			       ('s-other', 'project-other', 'zeta', 'zeta', 'm1', 'compose', 0, 0, '', '', 1, 1)`,
+		`INSERT INTO stack_ownership (stack_id, owner_id, updated_at) VALUES ('s-full', 'u-alice', 1), ('s-bare', '', 1)`,
+		`INSERT INTO docs (id, project_id, title, body, created_at, updated_at, deleted_at)
+			VALUES ('doc-1', 'project-general', 'Restart api', '', 1, 1, NULL), ('doc-trashed', 'project-general', 'Old steps', '', 1, 1, 5),
+			       ('doc-denied', 'project-general', 'Secret steps', '', 1, 1, NULL)`,
+		`INSERT INTO stack_runbooks (stack_id, doc_id, created_at) VALUES ('s-full', 'doc-1', 1), ('s-bare', 'doc-trashed', 1), ('s-bare', 'doc-denied', 1)`,
+		`INSERT INTO stack_checks (id, stack_id, kind, name, interval_seconds, enabled, created_at, updated_at)
+			VALUES ('c-on', 's-full', 'heartbeat', 'cron', 60, 1, 1, 1), ('c-off', 's-bare', 'heartbeat', 'cron', 60, 0, 1, 1)`,
+		`INSERT INTO backup_settings (id, instance_id, enabled, updated_at) VALUES (1, 'i-1', 1, 1)`,
+		`INSERT INTO status_pages (project_id, site, title, updated_by, updated_at)
+			VALUES ('project-general', 'acme', 'Acme', 'u-alice', 1), ('project-other', '', 'Draft', 'u-alice', 1)`,
+		`INSERT INTO status_page_stacks (project_id, stack_id, name, position)
+			VALUES ('project-general', 's-full', 'API', 0), ('project-general', 's-other', 'Zeta', 1), ('project-other', 's-other', 'Zeta', 0)`,
+		`INSERT INTO tickets (id, project_id, title, status, number, created_at, updated_at)
+			VALUES ('t-open', 'project-general', 'api crashed', 'open', 1, 1, 1), ('t-done', 'project-general', 'api crashed', 'done', 2, 1, 1)`,
+		`INSERT INTO stack_crash_tickets (stack_id, subject, ticket_id) VALUES ('s-full', 'web', 't-open'), ('s-full', 'db', 't-done')`,
+		`INSERT INTO error_rate_episodes (id, stack_id, started_at, peak_percent, requests, errors, limit_percent, window_minutes, min_requests)
+			VALUES ('e-1', 's-full', 1, 9, 100, 9, 5, 5, 20)`,
+		`INSERT INTO service_outages (id, stack_id, service, container, started_at) VALUES ('o-1', 's-bare', 'worker', 'worker-1', 1)`,
+		`INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, created_at, updated_at)
+			VALUES ('d-old', 's-full', 'api', '', '', 'failed', 'compose', 100, 100), ('d-new', 's-full', 'api', '', '', 'healthy', 'compose', 200, 200)`,
+	} {
+		_, err := db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	return svc
+}
+
+// TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt seeds one stack with every rule's record and others with none or
+// only ones that must not count, and reads the catalog: each rule, the health, open tickets and last deploy come from
+// those records alone.
+func TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt(t *testing.T) {
+	svc := newCatalogRig(t)
+
+	entries, err := svc.Catalog(t.Context(), "", "", "")
+	require.NoError(t, err)
+	require.Len(t, entries, 3)
+	full, bare, other := entries[0], entries[1], entries[2]
+
+	assert.Equal(t, "api", full.Name)
+	assert.Equal(t, deploy.Scorecard{Score: 7, Total: 7, Failing: []deploy.ScorecardRule{}}, full.Scorecard)
+	assert.Equal(t, "alice", full.Owner)
+	assert.Equal(t, 1, full.Runbooks)
+	assert.Equal(t, 1, full.OpenTickets, "the done crash ticket is not open")
+	assert.Equal(t, "degraded", full.Health, "an open error-rate episode")
+	require.NotNil(t, full.LastDeploy)
+	assert.Equal(t, "healthy", full.LastDeploy.Status, "the newest deploy, not the first")
+	assert.Equal(t, "acme/api", full.BuildSource.RepoOwner+"/"+full.BuildSource.RepoName)
+
+	assert.Equal(t, 1, bare.Scorecard.Score, "only the instance's backups pass")
+	assert.Equal(t, []deploy.ScorecardRule{deploy.RuleOwner, deploy.RuleRunbook, deploy.RuleHealthCheck, deploy.RuleCrashTickets, deploy.RuleErrorRate, deploy.RuleStatusPage}, bare.Scorecard.Failing,
+		"an empty owner, a switched-off check, a trashed runbook and one the caller can't open pass nothing")
+	assert.Equal(t, 0, bare.Runbooks, "a trashed runbook and one the caller can't open leave no trace")
+	assert.Equal(t, "down", bare.Health, "a service is down")
+	assert.Nil(t, bare.LastDeploy)
+
+	assert.Contains(t, other.Scorecard.Failing, deploy.RuleStatusPage, "another project's page and a page with no address do not count")
+
+	failing, err := svc.Catalog(t.Context(), "project-general", "", deploy.RuleRunbook)
+	require.NoError(t, err)
+	require.Len(t, failing, 1)
+	assert.Equal(t, "s-bare", failing[0].ID)
+}
+
+// TestCatalog_ShowsTheBackupsRuleOnlyToWhoeverReadsTheInstance: whether backups are on is instance:read's to know.
+func TestCatalog_ShowsTheBackupsRuleOnlyToWhoeverReadsTheInstance(t *testing.T) {
+	svc := newCatalogRig(t)
+	caller := identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true})
+
+	svc.SetGate(noInstanceRead{})
+	entries, err := svc.Catalog(caller, "project-general", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, deploy.Scorecard{Score: 6, Total: 6, Failing: []deploy.ScorecardRule{}}, entries[0].Scorecard)
+	assert.NotContains(t, entries[1].Scorecard.Failing, deploy.RuleBackups)
+	hidden, err := svc.Catalog(caller, "project-general", "", deploy.RuleBackups)
+	require.NoError(t, err)
+	assert.Empty(t, hidden, "filtering by the hidden rule tells nothing either")
+
+	svc.SetGate(allowGate{})
+	entries, err = svc.Catalog(caller, "project-general", "", "")
+	require.NoError(t, err)
+	assert.Equal(t, 7, entries[0].Scorecard.Total)
+}

@@ -33,6 +33,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/deploys/{id}/retry", h.retry)
 	mux.HandleFunc("POST /api/stacks", h.createStack)
 	mux.HandleFunc("GET /api/stacks", h.listStacks)
+	mux.HandleFunc("GET /api/stacks/catalog", h.catalog)
 	mux.HandleFunc("GET /api/stacks/{id}", h.getStack)
 	mux.HandleFunc("PATCH /api/stacks/{id}", h.updateStack)
 	mux.HandleFunc("DELETE /api/stacks/{id}", h.deleteStack)
@@ -219,6 +220,17 @@ func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, stacks)
+}
+
+// catalog is the service catalog: every base stack the viewer reads, with its owner, state and scorecard.
+func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	entries, err := h.svc.Catalog(r.Context(), q.Get("project_id"), q.Get("workspace_id"), ScorecardRule(q.Get("failing")))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, entries)
 }
 
 // stackResponse wraps a stack with its branch deployments so the SPA renders both from one fetch.

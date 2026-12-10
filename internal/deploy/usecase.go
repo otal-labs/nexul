@@ -112,6 +112,8 @@ type Service struct {
 	ownership  OwnershipRepo
 	people     People
 	codeOwners *codeOwnersCache
+	// catalog derives each stack's scorecard and catalog row (ADR 0292).
+	catalog CatalogRepo
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

@@ -27,6 +27,7 @@ export const AutomationPage = page(() => import("@/pages/AutomationPage"), (m) =
 export const AutomationsPage = page(() => import("@/pages/AutomationsPage"), (m) => m.AutomationsPage);
 export const BookingManagePage = page(() => import("@/pages/BookingManagePage"), (m) => m.BookingManagePage);
 export const BookingPage = page(() => import("@/pages/BookingPage"), (m) => m.BookingPage);
+export const CatalogPage = page(() => import("@/pages/CatalogPage"), (m) => m.CatalogPage);
 export const BoardPage = page(() => import("@/pages/BoardPage"), (m) => m.BoardPage);
 export const CalendarPage = page(() => import("@/pages/CalendarPage"), (m) => m.CalendarPage);
 export const ChatPage = page(() => import("@/pages/ChatPage"), (m) => m.ChatPage);
@@ -83,6 +84,7 @@ const warmed: (() => Promise<unknown>)[] = [
   ProjectWizardPage.preload,
   ReleasesPage.preload,
   RunnersPage.preload,
+  CatalogPage.preload,
   SetupPage.preload,
   StackPage.preload,
   TicketPage.preload,
