@@ -128,7 +128,7 @@ describe("StackScreen changed-secret notice", () => {
     await renderWithLatest("healthy");
 
     expect(await screen.findByText("DB_PASSWORD changed since the last deploy")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Redeploy" })).toHaveLength(1);
+    expect(await screen.findAllByRole("button", { name: "Redeploy" })).toHaveLength(1);
     await userEvent.press(screen.getByRole("button", { name: "Redeploy" }));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/redeploy", params: { stackId: "s-1", image: "api:2" } });

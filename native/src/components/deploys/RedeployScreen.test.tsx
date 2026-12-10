@@ -86,9 +86,11 @@ describe("RedeployScreen", () => {
     await screen.findByText("api:2");
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
     await act(async () => {});
-    const control = screen.queryByRole("button", { name: "Redeploy" });
-    expect(control === null).toBe(hint === undefined);
-    expect(control?.props.accessibilityHint).toBe(hint);
+    await waitFor(() => {
+      const control = screen.queryByRole("button", { name: "Redeploy" });
+      expect(control === null).toBe(hint === undefined);
+      expect(control?.props.accessibilityHint).toBe(hint);
+    });
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -97,10 +99,9 @@ describe("RedeployScreen", () => {
     explained = [{ action: "deploys:write", allowed: false, source: { kind: "no_deploy_to", sentence: "No Deploy to on machine edge-box" } }];
     await renderScreen();
 
-    const control = await screen.findByRole("button", { name: "Redeploy" });
-
-    await waitFor(() => expect(control.props.accessibilityHint).toBe("No Deploy to on machine edge-box"));
-    await userEvent.setup().press(control);
+    // Re-queried: the live button flashes first and the locked one replaces it when the stack's answer arrives.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redeploy" }).props.accessibilityHint).toBe("No Deploy to on machine edge-box"));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Redeploy" }));
     expect(api.post).not.toHaveBeenCalled();
   });
 });
