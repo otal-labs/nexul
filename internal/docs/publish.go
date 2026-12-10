@@ -165,9 +165,10 @@ func (s *Service) requireIntoPublic(ctx context.Context, projectID, folderID str
 	return nil
 }
 
-// withPublications marks each published folder with its publication and the site's address.
+// withPublications sets each folder's publication with the site's address, none for a folder that is not published.
 func (s *Service) withPublications(ctx context.Context, folders []*Folder, pubs map[string]*Publication) {
 	for _, f := range folders {
+		f.Public = nil
 		p, ok := pubs[f.ID]
 		if !ok {
 			continue

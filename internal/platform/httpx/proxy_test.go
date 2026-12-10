@@ -62,3 +62,27 @@ func TestTrustProxies_NoneConfigured_IgnoresTheHeader(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	assert.Equal(t, "127.0.0.1", got)
 }
+
+// A request is through an untrusted proxy when it carries a forwarding header and still reads as a loopback or private
+// peer: no header, or a public peer the server can count on its own, is not.
+func TestProxyUntrusted(t *testing.T) {
+	for _, c := range []struct {
+		name, peer, header, value string
+		want                      bool
+	}{
+		{"no forwarding header", "127.0.0.1:1", "", "", false},
+		{"forwarded through a local proxy", "127.0.0.1:1", "X-Forwarded-For", "198.51.100.4", true},
+		{"a tunnel on the private network", "10.0.0.7:1", "Forwarded", "for=198.51.100.4", true},
+		{"a real address, the proxy trusted", "198.51.100.4:0", "X-Forwarded-For", "198.51.100.4", false},
+		{"an unreadable peer", "not-an-address", "X-Real-IP", "198.51.100.4", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r.RemoteAddr = c.peer
+			if c.header != "" {
+				r.Header.Set(c.header, c.value)
+			}
+			assert.Equal(t, c.want, ProxyUntrusted(r))
+		})
+	}
+}
