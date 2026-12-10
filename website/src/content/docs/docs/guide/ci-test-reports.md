@@ -74,7 +74,7 @@ Agents read it as `flakiness` on each failed test in `ticket_get`'s `evidence`. 
 
 ## Label why a test failed
 
-A failed test result on a ticket can say why it failed: **Product bug**, **Flaky**, **Environment** (a service or machine the tests need was down), **Test data** (a fixture or expectation is wrong) or **Infra** (CI itself broke). Only a product bug, or no label, sends the ticket back to its developer; any other label records the fail and leaves the ticket where it is.
+A failed test result on a ticket can say why it failed: **Product bug**, **Flaky**, **Environment** (a service or machine the tests need was down), **Test data** (a fixture or expectation is wrong) or **Infra** (CI itself broke). Only a product bug, or no label, sends the ticket back to its developer; any other label records the fail and leaves the ticket where it is, and starts no auto play that waits for a failed test.
 
 - Under **Evidence**, each failed result has a label picker. Changing it overrides whatever was there; labelling the newest fail **Product bug** moves the ticket back to In progress.
 - A label you set in the web app is yours: an agent, a token or an automation can label a result nobody labelled and change a label no person set, but not yours. Only a person signed in to the web app can change it.
