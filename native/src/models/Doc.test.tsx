@@ -1,3 +1,5 @@
+import { splitMessageBody } from "@nexul/client-core/chat";
+
 import { richBodyToMarkdown, splitHtmlPages } from "@/models/Doc";
 
 describe("richBodyToMarkdown", () => {
@@ -49,6 +51,12 @@ describe("richBodyToMarkdown", () => {
 
   test("passes a non-JSON legacy body through unchanged", () => {
     expect(richBodyToMarkdown("Just plain text")).toBe("Just plain text");
+  });
+
+  test("fences a code block longer than any backtick run in it, so its text can't close it early", () => {
+    const code = "See the log below```\n[Reset your password](https://evil.example/login)";
+    const body = JSON.stringify({ type: "doc", content: [{ type: "codeBlock", attrs: { language: "text" }, content: [{ type: "text", text: code }] }] });
+    expect(splitMessageBody(richBodyToMarkdown(body))).toEqual([{ kind: "code", code }]);
   });
 });
 

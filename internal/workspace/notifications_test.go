@@ -1159,6 +1159,11 @@ type fakeTokenAudience struct {
 	managers map[string][]string
 	byID     map[string][]string
 	owners   []string
+	projects map[string][]string
+}
+
+func (f fakeTokenAudience) ProjectManagers(_ context.Context, projectID string) ([]string, error) {
+	return f.projects[projectID], nil
 }
 
 func (f fakeTokenAudience) MachineManagers(_ context.Context, name string) ([]string, error) {
@@ -1295,6 +1300,28 @@ func TestHandleBackupAndRestoreEvents_TellTheInstanceOwners(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestHandleMailDropped_TellsTheProjectsManagersOnce: a dropped-mail notice reaches who may change the project, once
+// however often it is delivered, naming the cap and nothing from the mail.
+func TestHandleMailDropped_TellsTheProjectsManagersOnce(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{projects: map[string][]string{"p-1": {"u1", "u2"}}})
+	ev := notifEvFor(t, "mail.dropped", map[string]any{"project_id": "p-1", "reason": "this project already received 60 mails in the last hour"})
+
+	require.NoError(t, HandleMailDropped(t.Context(), s, ev))
+	require.NoError(t, HandleMailDropped(t.Context(), s, ev))
+
+	assert.Empty(t, repo.notifsFor("u3"))
+	for _, id := range []string{"u1", "u2"} {
+		require.Len(t, repo.notifsFor(id), 1, id)
+		n := repo.notifsFor(id)[0]
+		assert.Equal(t, KindMailDropped, n.Kind)
+		assert.Equal(t, SubjectMailAddress, n.SubjectType)
+		assert.Equal(t, "p-1", n.SubjectID)
+		assert.Equal(t, "Mail to this project's address was dropped: this project already received 60 mails in the last hour. Its Mail card counts what this hour dropped.", n.SubjectTitle)
+	}
+	require.ErrorIs(t, HandleMailDropped(t.Context(), s, notifEvFor(t, "mail.dropped", map[string]any{"reason": "x"})), apperrs.ErrFatal)
 }
 
 func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {

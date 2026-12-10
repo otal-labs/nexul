@@ -22,6 +22,8 @@ export const ReporterKind = {
   GitHub: "github",
   // An import filed it; source names the tool it came from.
   Import: "import",
+  // A received mail filed it; source is the sender the mail claims, which nothing checked.
+  Email: "email",
 } as const;
 
 export type ReporterKind = (typeof ReporterKind)[keyof typeof ReporterKind];
@@ -93,6 +95,7 @@ export const reporterOnBehalfOf = (reporter: TicketReporter, nameOf: NameOf = as
   if (reporter.kind === ReporterKind.UserMCP) return reporter.login ? `from ${nameOf(reporter.login)}` : "";
   if (reporter.kind === ReporterKind.Automation) return reporter.automation_name ?? "";
   if (reporter.kind === ReporterKind.Import) return reporter.source ? `imported from ${reporter.source}` : "imported";
+  if (reporter.kind === ReporterKind.Email) return `email from ${reporter.source ?? "an unknown sender"}, unverified`;
   return "";
 };
 

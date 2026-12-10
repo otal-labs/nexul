@@ -32,6 +32,7 @@ describe("ticket people", () => {
     expect(reporterLabel({ kind: "user", login: "onik97" })).toBe("onik97");
     expect(reporterLabel({ kind: "user:mcp", login: "onik97" })).toBe("Nexul · from onik97");
     expect(reporterLabel({ kind: "import", source: "github" })).toBe("Nexul · imported from github");
+    expect(reporterLabel({ kind: "email", source: "alice@example.com" })).toBe("Nexul · email from alice@example.com, unverified");
     expect(reporterLabel({ kind: "automation", automation_name: "Triage" })).toBe("Nexul · Triage");
     expect(reporterLabel({ kind: "user:mcp" })).toBe("Nexul");
     expect(reporterLabel({ kind: "github", login: "alice" })).toBe("alice on GitHub");

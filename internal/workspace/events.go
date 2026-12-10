@@ -181,6 +181,17 @@ type ticketRef struct {
 // importedTicketKind is the reporter kind of a ticket an import filed, which tells nobody (ADR 0201).
 const importedTicketKind = "import"
 
+// mailedTicketKind is the reporter kind of a ticket a received mail filed, whose @names a stranger typed (ADR 0243).
+const mailedTicketKind = "email"
+
+// textMentions are the logins written as @login in the title or body, none for a mailed ticket.
+func (t ticketRef) textMentions() []string {
+	if t.Reporter.Kind == mailedTicketKind {
+		return nil
+	}
+	return extractMentions(t.Title + " " + t.Body)
+}
+
 // serviceOutageEvent mirrors the deploy domain's service.container_stopped and service.container_recovered payloads.
 type serviceOutageEvent struct {
 	WorkspaceID string `json:"workspace_id"`
@@ -720,6 +731,24 @@ func HandleTokenRejected(ctx context.Context, svc *NotificationService, ev event
 		return apperrs.Fatal(fmt.Errorf("%s missing its source or manager", secretref.TopicTokenRejected))
 	}
 	return svc.onTokenRejected(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// mailDroppedEvent mirrors the email domain's mail.dropped payload.
+type mailDroppedEvent struct {
+	ProjectID string `json:"project_id"`
+	Reason    string `json:"reason"`
+}
+
+// HandleMailDropped tells a project's managers its mail address dropped mail at a cap; it fires once an hour at most.
+func HandleMailDropped(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e mailDroppedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse mail.dropped: %w", err))
+	}
+	if e.ProjectID == "" {
+		return apperrs.Fatal(errors.New("mail.dropped missing its project"))
+	}
+	return svc.onMailDropped(CtxWithEventKey(ctx, ev.ID), e)
 }
 
 // backupFailedEvent is the slice of instance.backup_failed the notifier reads.

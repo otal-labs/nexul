@@ -68,6 +68,18 @@ func TestSweep_QueuesWhatMatches_HighestPriorityFirst_UpToItsCap_Once(t *testing
 	assert.Len(t, r.sweepItems(t, s), 2, "a firing sweeps once")
 }
 
+func TestSweep_PassesAMailedTicketBy(t *testing.T) {
+	r := newRig(t, openStore(t))
+	a := r.nightly(t, r.play(t, "Groom the backlog").ID)
+	r.ticket("t-1")
+	r.ticket("t-2", func(f *plays.Facts) { f.Reporter = "email" })
+
+	s := r.sweep(t, a)
+
+	assert.Equal(t, []string{"t-1"}, targets(r.sweepItems(t, s)))
+	assert.Equal(t, 1, s.Matched)
+}
+
 func TestSweep_SkipsATicketAlreadyQueuedOrRunning(t *testing.T) {
 	r := newRig(t, openStore(t))
 	fix := r.play(t, "Fix it")

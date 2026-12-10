@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -30,16 +31,23 @@ type IssueSyncs interface {
 	Set(ctx context.Context, projectID string, c issuesync.Change) (issuesync.Sync, error)
 }
 
+// MailAddresses is the slice of the email use-cases project_get and project_update read and set a project's address through.
+type MailAddresses interface {
+	ProjectAddress(ctx context.Context, projectID string) (email.ProjectAddress, error)
+	SetProjectAddress(ctx context.Context, projectID string, on bool) (email.ProjectAddress, error)
+}
+
 // projectReaders are what a project's view reads beyond the workspace and tickets.
 type projectReaders struct {
 	folders DocFolders
 	syncs   IssueSyncs
+	mail    MailAddresses
 }
 
 // ProjectTools are the project tools that also read and set label colors, doc folders and issue syncs, which
 // tickets, docs and issuesync own.
-func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs) []mcptool.Tool {
-	r := projectReaders{folders: d, syncs: syncs}
+func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses) []mcptool.Tool {
+	r := projectReaders{folders: d, syncs: syncs, mail: mail}
 	return []mcptool.Tool{projectGetTool(w, t, r), projectUpdateTool(w, t, r)}
 }
 
@@ -53,6 +61,7 @@ type projectDetail struct {
 	Labels       []labelResult          `json:"labels"`
 	DocFolders   []docFolderResult      `json:"doc_folders"`
 	IssueSyncs   []issueSyncResult      `json:"github_issue_sync"`
+	MailAddress  *email.ProjectAddress  `json:"mail_address,omitempty"`
 	Views        []viewResult           `json:"views"`
 	DeleteImpact workspace.DeleteImpact `json:"delete_impact"`
 }
@@ -155,6 +164,9 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 	if d.Views, err = projectViews(ctx, t, p.ID); err != nil {
 		return d, err
 	}
+	if d.MailAddress, err = projectMailAddress(ctx, r.mail, id); err != nil {
+		return d, err
+	}
 	d.DeleteImpact, err = w.DeleteImpact(ctx, id)
 	return d, err
 }
@@ -229,6 +241,21 @@ func projectDocFolders(ctx context.Context, d DocFolders, projectID string) ([]d
 	return out, nil
 }
 
+// projectMailAddress is the project's mail address, left out for a caller who may not change the project.
+func projectMailAddress(ctx context.Context, mail MailAddresses, projectID string) (*email.ProjectAddress, error) {
+	if mail == nil {
+		return nil, nil
+	}
+	a, err := mail.ProjectAddress(ctx, projectID)
+	if errors.Is(err, apperrs.ErrForbidden) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
 func projectIssueSyncs(ctx context.Context, syncs IssueSyncs, projectID string) ([]issueSyncResult, error) {
 	all, err := syncs.Syncs(ctx, projectID)
 	if err != nil {
@@ -251,6 +278,7 @@ type projectUpdateIn struct {
 	AddRepos      []repoAddIn        `json:"add_repos,omitempty" jsonschema:"Repositories to attach; a repository belongs to one project only."`
 	RemoveRepos   []repoRefIn        `json:"remove_repos,omitempty" jsonschema:"Repositories of this project to detach."`
 	IssueSync     *issueSyncIn       `json:"github_issue_sync,omitempty" jsonschema:"Syncs one of its GitHub repositories' issues to tickets."`
+	MailAddress   *bool              `json:"mail_address,omitempty" jsonschema:"True makes a new address mail files tickets through; false stops it."`
 	Statuses      *statusChanges     `json:"statuses,omitempty" jsonschema:"Status columns to create, change, or delete."`
 	Categories    *categoryChanges   `json:"categories,omitempty" jsonschema:"Categories to create, change, or delete."`
 	TicketTypes   *ticketTypeChanges `json:"ticket_types,omitempty" jsonschema:"Ticket types to create, change, or delete."`
@@ -388,7 +416,7 @@ func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReader
 			if _, err := getProject(ctx, w, in.ID); err != nil {
 				return nil, err
 			}
-			u := projectUpdate{w: w, t: t, folders: r.folders, syncs: r.syncs, id: in.ID}
+			u := projectUpdate{w: w, t: t, folders: r.folders, syncs: r.syncs, mail: r.mail, id: in.ID}
 			applied, err := runSteps(ctx, u.steps(in))
 			if err != nil {
 				return nil, err
@@ -407,6 +435,7 @@ type projectUpdate struct {
 	t       *tickets.Service
 	folders DocFolders
 	syncs   IssueSyncs
+	mail    MailAddresses
 	id      string
 }
 
@@ -431,6 +460,11 @@ func (u projectUpdate) steps(in projectUpdateIn) []step {
 	steps = append(steps, u.repoSteps(in)...)
 	if in.IssueSync != nil {
 		steps = append(steps, step{"github_issue_sync", "", func(ctx context.Context) error { return u.setIssueSync(ctx, *in.IssueSync) }})
+	}
+	if in.MailAddress != nil {
+		steps = append(steps, step{"mail_address", "", func(ctx context.Context) error {
+			return discard(u.mail.SetProjectAddress(ctx, u.id, *in.MailAddress))
+		}})
 	}
 	steps = append(steps, u.statusSteps(in.Statuses)...)
 	steps = append(steps, u.categorySteps(in.Categories)...)

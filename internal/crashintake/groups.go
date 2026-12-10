@@ -17,6 +17,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -429,10 +430,9 @@ func errorBody(stack StackRef, g *Group) string {
 		add("Tag "+t.Key, t.Value)
 	}
 	text := strings.Join(lines, "\n")
-	fence := codeFence(text)
-	return fmt.Sprintf("Error group `%s` on stack %s (`%s`), first seen %s%s. Newest frame first; frames marked [app] are the app's own.\n\n%stext\n%s\n%s\n\n"+
+	return fmt.Sprintf("Error group `%s` on stack %s (`%s`), first seen %s%s. Newest frame first; frames marked [app] are the app's own.\n\n%s\n\n"+
 		"Its count and last event are on the stack's Errors tab, and in error_group_list on stack `%s`.\n",
-		g.ID, stack.Name, stack.ID, g.FirstSeen.Format(time.RFC3339), deployClause(g.FirstDeploy), fence, text, fence, stack.ID)
+		g.ID, stack.Name, stack.ID, g.FirstSeen.Format(time.RFC3339), deployClause(g.FirstDeploy), fence.Block("text", text), stack.ID)
 }
 
 // deployClause names the deploy live at a moment, from the server's own records.

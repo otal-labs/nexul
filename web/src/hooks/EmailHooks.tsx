@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { EmailSettings, MailLevel, MailPreference } from "@/models/Email";
+import type { EmailSettings, MailLevel, MailPreference, ProjectMailAddress } from "@/models/Email";
 
 export const getEmailSettingsKey = "getEmailSettings";
+export const getProjectMailAddressKey = "getProjectMailAddress";
 export const getMailPreferenceKey = "getMailPreference";
 
 export const useFetchEmailSettings = () =>
@@ -23,6 +24,38 @@ export const useSetMailOn = () => {
       client.setQueryData([getEmailSettingsKey], settings);
       toast.success(settings.enabled ? "Mail is on" : "Mail is off");
     },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export interface InboundPatch {
+  inbound_enabled?: boolean;
+  inbound_address?: string;
+  inbound_secret?: string;
+}
+
+export const useSetInbound = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("connectors:write", async (patch: InboundPatch) => (await api.patch<EmailSettings>("/api/email", patch)).data),
+    onSuccess: (settings) => client.setQueryData([getEmailSettingsKey], settings),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export const useFetchProjectMailAddress = (projectId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [getProjectMailAddressKey, projectId],
+    queryFn: async () => (await api.get<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`)).data,
+    enabled: enabled && !!projectId,
+  });
+
+export const useSetProjectMailAddress = (projectId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("projects:write", async (enabled: boolean) =>
+      (await api.put<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`, { enabled })).data),
+    onSuccess: (address) => client.setQueryData([getProjectMailAddressKey, projectId], address),
     onError: (error) => toast.error(errorMessage(error)),
   });
 };

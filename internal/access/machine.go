@@ -370,6 +370,29 @@ func (s *Service) MachineManagersByID(ctx context.Context, machineID string) ([]
 	return managers, nil
 }
 
+// ProjectManagers is who holds projects:write on projectID; a project that no longer exists has none.
+func (s *Service) ProjectManagers(ctx context.Context, projectID string) ([]string, error) {
+	users, err := s.users.ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	ctx = s.memoized(ctx)
+	managers := []string{}
+	for _, u := range users {
+		held, err := s.InProject(ctx, u.ID, projectID, permissions.ProjectsWrite)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			managers = append(managers, u.ID)
+		}
+	}
+	return managers, nil
+}
+
 // MachinesSeen is the ids of the machines userID sees, from one read of the rules reaching them however many machines
 // carry any: every machine for the instance Owner. A list filters by it in SQL (ADR 0140).
 func (s *Service) MachinesSeen(ctx context.Context, userID string) ([]string, error) {

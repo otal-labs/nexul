@@ -1,0 +1,289 @@
+package email_test
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/email"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence/fencetest"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+)
+
+const secret = "0123456789abcdef0123456789abcdef-acme"
+
+// desk records what a received mail filed, answering with a ticket id or fail.
+type desk struct {
+	filed []email.Filing
+	fail  error
+}
+
+func (d *desk) FileMail(_ context.Context, f email.Filing) (string, error) {
+	if d.fail != nil {
+		return "", d.fail
+	}
+	d.filed = append(d.filed, f)
+	return fmt.Sprintf("ticket-%d", len(d.filed)), nil
+}
+
+// inbound is a fixture with inbound mail on and project-general's address turned on.
+func inbound(t *testing.T) (*fixture, *desk, string) {
+	t.Helper()
+	f := newFixture(t)
+	d := &desk{}
+	f.svc.SetDesk(d)
+	ctx := t.Context()
+	_, err := f.svc.Update(ctx, email.Patch{InboundAddress: new("Tickets@Example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	require.NoError(t, err)
+	a, err := f.svc.SetProjectAddress(ctx, "project-general", true)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(a.Address, "tickets+") && strings.HasSuffix(a.Address, "@example.com"), a.Address)
+	return f, d, a.Address
+}
+
+func signed(to, raw string, at time.Time, key string) email.Delivery {
+	ts := strconv.FormatInt(at.Unix(), 10)
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(ts + "\n" + to + "\n" + raw))
+	return email.Delivery{Timestamp: ts, Recipient: to, Signature: "sha256=" + hex.EncodeToString(mac.Sum(nil)), Body: strings.NewReader(raw)}
+}
+
+func mailFrom(from, id, text string) string {
+	return "From: " + from + "\r\nMessage-ID: <" + id + ">\r\nSubject: Printer on fire\r\n\r\n" + text + "\r\n"
+}
+
+func TestReceive_FilesNothingUnlessOnSignedAndAddressedToAProject(t *testing.T) {
+	f, d, addr := inbound(t)
+	ctx := t.Context()
+	raw := mailFrom("alice@example.com", "m1@example.com", "hello")
+
+	for name, tc := range map[string]struct {
+		delivery email.Delivery
+		err      error
+		dropped  string
+	}{
+		"a wrong secret":    {delivery: signed(addr, raw, f.now, secret+"x"), err: apperrs.ErrUnauthorized},
+		"a stale timestamp": {delivery: signed(addr, raw, f.now.Add(-6*time.Minute), secret), err: apperrs.ErrUnauthorized},
+		"a recipient re-signed": {delivery: func() email.Delivery {
+			d := signed(addr, raw, f.now, secret)
+			d.Recipient = "tickets+other@example.com"
+			return d
+		}(), err: apperrs.ErrUnauthorized},
+		"another domain":   {delivery: signed(strings.Replace(addr, "example.com", "example.org", 1), raw, f.now, secret), dropped: "not a project's address"},
+		"an unknown token": {delivery: signed("tickets+nosuchtoken@example.com", raw, f.now, secret), dropped: "no project has this address"},
+		"no sender":        {delivery: signed(addr, "Subject: hi\r\n\r\nbody\r\n", f.now, secret), dropped: "names no sender"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := f.svc.Receive(ctx, tc.delivery)
+			if tc.err != nil {
+				require.ErrorIs(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, email.OutcomeDropped, got.Outcome)
+			assert.Contains(t, got.Reason, tc.dropped)
+		})
+	}
+
+	_, err := f.svc.SetProjectAddress(ctx, "project-general", false)
+	require.NoError(t, err)
+	got, err := f.svc.Receive(ctx, signed(addr, raw, f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeDropped, got.Outcome, "a turned off address files nothing")
+
+	_, err = f.svc.Update(ctx, email.Patch{InboundEnabled: new(false)})
+	require.NoError(t, err)
+	_, err = f.svc.Receive(ctx, signed(addr, raw, f.now, secret))
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "inbound mail off")
+	assert.Empty(t, d.filed)
+}
+
+func TestReceive_FilesEachMailOnceUnderTheSenderCap(t *testing.T) {
+	f, d, addr := inbound(t)
+	ctx := t.Context()
+
+	d.fail = errors.New("database is locked")
+	_, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "m0@example.com", "first"), f.now, secret))
+	require.Error(t, err)
+	d.fail = nil
+	got, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "m0@example.com", "first"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.Receipt{Outcome: email.OutcomeFiled, TicketID: "ticket-1"}, got, "a failed filing leaves the mail for the relay's retry")
+
+	again, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "m0@example.com", "first"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: "ticket-1"}, again)
+
+	for i := 1; i < email.PerSenderHour; i++ {
+		got, err := f.svc.Receive(ctx, signed(addr, mailFrom("Alice@Example.com", fmt.Sprintf("m%d@example.com", i), "more"), f.now, secret))
+		require.NoError(t, err)
+		require.Equal(t, email.OutcomeFiled, got.Outcome)
+	}
+	capped, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "over@example.com", "one too many"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeDropped, capped.Outcome)
+	assert.Contains(t, capped.Reason, "last hour")
+	assert.Len(t, d.filed, email.PerSenderHour)
+
+	f.now = f.now.Add(61 * time.Minute)
+	later, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "over@example.com", "one too many"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, later.Outcome, "the cap is per hour")
+}
+
+// TestReceive_ShowsTheMailVerbatim files a mail whose text tries to close the code block and mention someone; the body
+// lands in client-core/testdata/fences, where client-core's reader checks nothing escapes the block.
+func TestReceive_ShowsTheMailVerbatim(t *testing.T) {
+	f, d, addr := inbound(t)
+
+	_, err := f.svc.Receive(t.Context(), signed(addr, mailFrom("\"Mallory\" <mallory@example.com>", "m@example.com", fencetest.Hostile), f.now, secret))
+	require.NoError(t, err)
+
+	require.Len(t, d.filed, 1)
+	got := d.filed[0]
+	assert.Equal(t, "project-general", got.ProjectID)
+	assert.Equal(t, "Printer on fire", got.Title)
+	assert.Equal(t, "mallory@example.com", got.Sender)
+	fencetest.Golden(t, "mail", got.Body)
+}
+
+func TestInboundSettings_SecretNeverComesBackAndTurningOnNeedsItAll(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+
+	_, err := f.svc.Update(ctx, email.Patch{InboundEnabled: new(true)})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "no address or secret yet")
+	_, err = f.svc.Update(ctx, email.Patch{InboundSecret: new("short")})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = f.svc.Update(ctx, email.Patch{InboundAddress: new("tickets+x@example.com")})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	st, err := f.svc.Update(ctx, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	require.NoError(t, err)
+	assert.True(t, st.InboundEnabled && st.InboundSecretSet)
+	var sealed string
+	require.NoError(t, f.db.QueryRow(`SELECT inbound_secret FROM email_settings`).Scan(&sealed))
+	assert.NotContains(t, sealed, secret, "stored sealed")
+
+	st, err = f.svc.Update(ctx, email.Patch{InboundSecret: new("")})
+	require.NoError(t, err)
+	assert.False(t, st.InboundEnabled, "clearing the secret turns inbound mail off")
+
+	refused := email.NewService(email.Config{Repo: storage.New(f.db, []byte("0123456789abcdef0123456789abcdef")).Email, Connector: f.conn, Gate: readOnly{}})
+	_, err = refused.SetProjectAddress(ctx, "project-general", true)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = refused.ProjectAddress(ctx, "project-general")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+}
+
+func TestSetProjectAddress_TurningItOnAgainRetiresTheOldAddress(t *testing.T) {
+	f, d, old := inbound(t)
+	ctx := t.Context()
+
+	fresh, err := f.svc.SetProjectAddress(ctx, "project-general", true)
+	require.NoError(t, err)
+	require.NotEqual(t, old, fresh.Address)
+
+	got, err := f.svc.Receive(ctx, signed(old, mailFrom("alice@example.com", "a@example.com", "x"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeDropped, got.Outcome)
+	got, err = f.svc.Receive(ctx, signed(strings.ToUpper(fresh.Address), mailFrom("alice@example.com", "b@example.com", "x"), f.now, secret))
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, got.Outcome, "addresses match in any case")
+	assert.Len(t, d.filed, 1)
+}
+
+// addProject gives the fixture another project with its address on, for the instance cap.
+func (f *fixture) addProject(t *testing.T, id string) string {
+	t.Helper()
+	_, err := f.db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) SELECT ?, ?, ?, 9, workspace_id, 1, 1 FROM projects WHERE id = 'project-general'`,
+		id, id, "X"+id[len(id)-1:])
+	require.NoError(t, err)
+	a, err := f.svc.SetProjectAddress(t.Context(), id, true)
+	require.NoError(t, err)
+	return a.Address
+}
+
+// post signs and posts a mail from sender a tenth of a second after the last, under the door's own rate.
+func (f *fixture) post(t *testing.T, addr, sender, id string) email.Receipt {
+	t.Helper()
+	f.now = f.now.Add(100 * time.Millisecond)
+	got, err := f.svc.Receive(t.Context(), signed(addr, mailFrom(sender, id, "x"), f.now, secret))
+	require.NoError(t, err)
+	return got
+}
+
+func TestReceive_DropsPastTheProjectAndInstanceCaps(t *testing.T) {
+	for name, tc := range map[string]struct {
+		projects int
+		filed    int
+		reason   string
+	}{
+		"one project":   {projects: 1, filed: email.PerProjectHour, reason: "this project already received 60 mails"},
+		"four projects": {projects: 4, filed: email.PerInstanceHour, reason: "this instance already received 200 mails"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, d, addr := inbound(t)
+			addrs := []string{addr}
+			for i := 1; i < tc.projects; i++ {
+				addrs = append(addrs, f.addProject(t, fmt.Sprintf("proj%d", i)))
+			}
+			for i := range tc.filed {
+				got := f.post(t, addrs[i%len(addrs)], fmt.Sprintf("s%d@example.com", i), fmt.Sprintf("m%d@example.com", i))
+				require.Equal(t, email.OutcomeFiled, got.Outcome, i)
+			}
+
+			over := f.post(t, addrs[0], "fresh@example.com", "over@example.com")
+
+			assert.Equal(t, email.OutcomeDropped, over.Outcome)
+			assert.Contains(t, over.Reason, tc.reason)
+			assert.Len(t, d.filed, tc.filed)
+		})
+	}
+}
+
+func TestReceive_TellsTheProjectOnceForAnHourOfDroppedMail(t *testing.T) {
+	f, _, addr := inbound(t)
+	for i := range email.PerSenderHour + 15 {
+		f.post(t, addr, "mallory@example.com", fmt.Sprintf("m%d@example.com", i))
+	}
+
+	var told int
+	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE topic = 'mail.dropped'`).Scan(&told))
+	assert.Equal(t, 1, told, "15 drops, one notice")
+	a, err := f.svc.ProjectAddress(t.Context(), "project-general")
+	require.NoError(t, err)
+	assert.Equal(t, 15, a.DroppedLastHour)
+
+	f.now = f.now.Add(61 * time.Minute)
+	f.post(t, addr, "other@example.com", "next-hour@example.com")
+	a, err = f.svc.ProjectAddress(t.Context(), "project-general")
+	require.NoError(t, err)
+	assert.Zero(t, a.DroppedLastHour, "a new hour starts the count over")
+}
+
+func TestReceive_TakesAgainAMailWhoseFilingCrashed(t *testing.T) {
+	f, d, addr := inbound(t)
+	store := storage.New(f.db, []byte("0123456789abcdef0123456789abcdef"))
+	var projectID string
+	require.NoError(t, f.db.QueryRow(`SELECT project_id FROM email_project_addresses`).Scan(&projectID))
+	_, err := store.Email.Claim(t.Context(), email.Claim{MessageID: "crash@example.com", ProjectID: projectID, Sender: "alice@example.com", At: f.now},
+		email.Caps{Since: f.now.Add(-time.Hour), StaleBefore: f.now.Add(-email.StaleClaim), PerSender: 10, PerProject: 60, PerInstance: 200})
+	require.NoError(t, err, "claimed, then the server stopped before the ticket was recorded")
+
+	assert.Equal(t, email.OutcomeDuplicate, f.post(t, addr, "alice@example.com", "crash@example.com").Outcome, "still filing, as far as anyone can tell")
+	f.now = f.now.Add(email.StaleClaim + time.Second)
+	assert.Equal(t, email.OutcomeFiled, f.post(t, addr, "alice@example.com", "crash@example.com").Outcome)
+	assert.Len(t, d.filed, 1)
+}

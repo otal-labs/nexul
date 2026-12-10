@@ -52,11 +52,11 @@ var registry = map[string]Connector{
 			{Key: "api_secret", Label: "API secret", Secret: true},
 		},
 	},
-	// Manual credential: any SMTP server, which every mail the instance sends goes through once mail is turned on.
+	// Manual credential: any SMTP server, which every mail the instance sends goes through once mail is turned on; inbound mail needs none (ADR 0243).
 	"email": {
 		ID:          "email",
 		Name:        "Email",
-		Description: "Sends invitations, missed-item mail and booking invites from your SMTP server",
+		Description: "Sends invitations, missed-item mail and booking invites, and files mail to projects as tickets",
 		Category:    "communication",
 		Icon:        "email",
 		Manual: []CredentialField{

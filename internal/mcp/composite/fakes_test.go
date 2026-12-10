@@ -207,7 +207,7 @@ func (f fixture) ticketTools() []mcptool.Tool {
 }
 
 func (f fixture) projectTools() []mcptool.Tool {
-	return ProjectTools(f.projects, f.tickets, f.folders, f.syncs)
+	return ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil)
 }
 
 func call(t *testing.T, ctx context.Context, tools []mcptool.Tool, name, args string) (any, error) {

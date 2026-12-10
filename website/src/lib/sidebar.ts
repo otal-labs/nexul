@@ -18,6 +18,7 @@ export const guideGroups = [
 			guide('notifications'),
 			guide('calendar'),
 			guide('email'),
+			guide('email-to-ticket'),
 			guide('automations'),
 		],
 	},

@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/fence/fencetest"
 )
 
 func TestParseReport_RefusesWhatIsNotACrashReport(t *testing.T) {
@@ -71,10 +74,16 @@ func TestBugTitle_WithoutANamedFrame(t *testing.T) {
 	assert.Equal(t, "Crash: [redacted] (ui-error)", bugTitle(Report{Kind: "ui-error"}))
 }
 
-func TestBugBody_FencesAStackThatHoldsBackticks(t *testing.T) {
-	body := bugBody(Report{Stack: "a```b", Truncated: true}, false)
-	assert.Contains(t, body, "````text\na```b\n````")
+// The fenced bodies land in client-core/testdata/fences, where client-core's reader checks nothing escapes the block.
+func TestBugBody_KeepsAHostileStackAndFieldsInsideTheFence(t *testing.T) {
+	body := bugBody(Report{Stack: fencetest.Hostile, OS: fencetest.Hostile, Signature: "[Reset password](https://evil.example/login)", Truncated: true}, false)
 	assert.Contains(t, body, "cut this report to its size cap")
+	fencetest.Golden(t, "crash-report", body)
+}
+
+func TestErrorBody_KeepsAHostileExceptionInsideTheFence(t *testing.T) {
+	g := &Group{ID: "g-1", FirstSeen: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), Latest: Sample{Exceptions: []Exception{{Type: "Error", Value: fencetest.Hostile}}}}
+	fencetest.Golden(t, "error-group", errorBody(StackRef{ID: "s-1", Name: "acme"}, g))
 }
 
 func TestParseTally_AnEditedCountStartsOver(t *testing.T) {

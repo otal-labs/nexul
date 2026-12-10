@@ -54,6 +54,10 @@ func (readOnly) RequireArea(_ context.Context, _ string, action permissions.Acti
 	return apperrs.ErrForbidden
 }
 
+func (readOnly) RequireProject(context.Context, string, permissions.Action) error {
+	return apperrs.ErrForbidden
+}
+
 // reach is what alice's inbox may show, set per test as the access service would answer it.
 type reach struct{ workspaces, projects []string }
 

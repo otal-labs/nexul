@@ -276,7 +276,8 @@ func (r *Runner) Sweep(ctx context.Context, a *AutoPlay, fired time.Time) error 
 	return nil
 }
 
-// sweepMatches are the workspace's tickets a's play and conditions take, highest priority first, board order kept within one.
+// sweepMatches are the workspace's tickets a's play and conditions take, highest priority first, board order kept within one;
+// a mailed ticket is never swept, as no person chose to run a play on a stranger's text.
 func (r *Runner) sweepMatches(ctx context.Context, a *AutoPlay, play *Play) ([]TicketFacts, error) {
 	if !play.Enabled {
 		return nil, nil
@@ -286,7 +287,7 @@ func (r *Runner) sweepMatches(ctx context.Context, a *AutoPlay, play *Play) ([]T
 		return nil, fmt.Errorf("read the tickets of workspace %s: %w", a.WorkspaceID, err)
 	}
 	matched := slices.DeleteFunc(all, func(t TicketFacts) bool {
-		return slices.Contains(play.ExcludedProjectIDs, t.ProjectID) || !a.Conditions.holds(t.Facts)
+		return t.Reporter == mailedReporter || slices.Contains(play.ExcludedProjectIDs, t.ProjectID) || !a.Conditions.holds(t.Facts)
 	})
 	slices.SortStableFunc(matched, func(x, y TicketFacts) int {
 		return cmp.Compare(levelRank[a.Priority.level(y.Facts)], levelRank[a.Priority.level(x.Facts)])

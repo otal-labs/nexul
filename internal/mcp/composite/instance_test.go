@@ -217,14 +217,17 @@ func (r *recordingEmail) SendTest(_ context.Context, to string) error {
 	return nil
 }
 
-func TestInstanceUpdate_EmailPassesThePasswordAndSendsTheTest(t *testing.T) {
+func TestInstanceUpdate_EmailPassesTheSecretsAndSendsTheTest(t *testing.T) {
 	t.Parallel()
 	e := &recordingEmail{}
 	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}), "instance_update",
-		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com"}}`)
+		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com","inbound_secret":"s3cret","inbound_enabled":true}}`)
 	require.NoError(t, err)
 	require.NotNil(t, e.patch.Password)
 	assert.Equal(t, "p4ss", *e.patch.Password)
+	require.NotNil(t, e.patch.InboundSecret)
+	assert.Equal(t, "s3cret", *e.patch.InboundSecret)
+	assert.True(t, *e.patch.InboundEnabled)
 	assert.True(t, *e.patch.Enabled)
 	assert.Equal(t, "alice@example.com", e.tested, "test_to sends the test after the patch")
 }

@@ -1,4 +1,5 @@
 import {
+  MailXIcon,
   ArrowRightLeftIcon,
   AtSignIcon,
   BellRingIcon,
@@ -64,4 +65,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.RestoreChanged]: DatabaseBackupIcon,
   [NotificationKind.MemoryProposed]: LightbulbIcon,
   [NotificationKind.AutoRunCapCrossed]: GaugeIcon,
+  [NotificationKind.MailDropped]: MailXIcon,
 };

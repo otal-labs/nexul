@@ -70,6 +70,18 @@ func (s *Service) Upload(ctx context.Context, owner Owner, name string, data []b
 	if err != nil {
 		return nil, err
 	}
+	return s.store(ctx, owner, actor.ID, name, data)
+}
+
+// Attach stores a file on a ticket for the server's own intake, such as a received mail; a person's call is refused.
+func (s *Service) Attach(ctx context.Context, ticketID, name string, data []byte) (*Attachment, error) {
+	if err := permissions.Ungated(ctx); err != nil {
+		return nil, err
+	}
+	return s.store(ctx, Owner{TicketID: ticketID}, "", name, data)
+}
+
+func (s *Service) store(ctx context.Context, owner Owner, uploadedBy, name string, data []byte) (*Attachment, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("%w: file is empty", apperrs.ErrInvalid)
 	}
@@ -85,7 +97,7 @@ func (s *Service) Upload(ctx context.Context, owner Owner, name string, data []b
 		Name:           cleanName(name),
 		ContentType:    http.DetectContentType(data),
 		Size:           int64(len(data)),
-		UploadedBy:     actor.ID,
+		UploadedBy:     uploadedBy,
 		CreatedAt:      s.now().UTC(),
 		Data:           data,
 	}

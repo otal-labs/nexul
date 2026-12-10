@@ -7066,6 +7066,24 @@
       "started_at"
     ]
   },
+  "mail.dropped": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The project whose address dropped the mail."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Which cap it reached, such as its sender already filed 10 mails in the last hour."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "reason"
+    ]
+  },
   "mail.failed": {
     "type": "object",
     "properties": {
@@ -11265,7 +11283,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -11279,7 +11298,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -11441,7 +11460,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -11455,7 +11475,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -11605,7 +11625,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -11619,7 +11640,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -11794,7 +11815,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -11808,7 +11830,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -12004,7 +12026,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -12018,7 +12041,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -12141,7 +12164,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -12155,7 +12179,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -12483,7 +12507,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -12497,7 +12522,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -12664,7 +12689,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -12678,7 +12704,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -12866,7 +12892,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -12880,7 +12907,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -13068,7 +13095,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -13082,7 +13110,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [
@@ -13324,7 +13352,8 @@
                   "user:mcp",
                   "automation",
                   "github",
-                  "import"
+                  "import",
+                  "email"
                 ]
               },
               "login": {
@@ -13338,7 +13367,7 @@
               },
               "source": {
                 "type": "string",
-                "description": "The tool an imported ticket came from, such as github; empty for any other reporter."
+                "description": "The tool an imported ticket came from, such as github, or the unverified sender of a mailed one."
               }
             },
             "required": [

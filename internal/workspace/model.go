@@ -307,6 +307,8 @@ const (
 	KindApprovalRequested Kind = "approval.requested"
 	KindMemoryProposed    Kind = "memory.proposed"
 	KindAutoRunCapCrossed Kind = "auto_play.cap_crossed"
+	// KindMailDropped tells a project's managers its mail address dropped mail at a cap, once an hour (ADR 0243).
+	KindMailDropped Kind = "mail.dropped"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -346,6 +348,8 @@ const (
 	SubjectMemoryProposals SubjectType = "memory_proposals"
 	// SubjectRunCaps opens the Agent page's limits; its id is the workspace's.
 	SubjectRunCaps SubjectType = "run_caps"
+	// SubjectMailAddress opens the project's settings, where its Mail card counts dropped mail; its id is the project's.
+	SubjectMailAddress SubjectType = "mail_address"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

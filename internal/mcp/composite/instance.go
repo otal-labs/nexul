@@ -97,7 +97,7 @@ type instanceUpdateIn struct {
 	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
-	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server and whether mail is on."`
+	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server, inbound mail, and whether each is on."`
 	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"The nightly backup of the database to an S3-compatible bucket."`
 }
 
@@ -123,6 +123,10 @@ type emailIn struct {
 	Enabled  *bool   `json:"enabled,omitempty" jsonschema:"True sends mail; off by default."`
 	TestTo   string  `json:"test_to,omitempty" jsonschema:"Mail a test here, even with mail off."`
 	Remove   bool    `json:"remove,omitempty" jsonschema:"True deletes the server; mail stops."`
+
+	InboundAddress *string `json:"inbound_address,omitempty" jsonschema:"Such as tickets@example.com."`
+	InboundSecret  *string `json:"inbound_secret,omitempty" jsonschema:"Signing secret; never returned."`
+	InboundEnabled *bool   `json:"inbound_enabled,omitempty" jsonschema:"True files mail as tickets."`
 }
 
 type auditIn struct {
@@ -323,7 +327,10 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 
 // changeEmail applies one email patch, then the test send it asks for.
 func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (email.Settings, error) {
-	patch := email.Patch{Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove}
+	patch := email.Patch{
+		Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove,
+		InboundEnabled: in.InboundEnabled, InboundAddress: in.InboundAddress, InboundSecret: in.InboundSecret,
+	}
 	out, err := e.Update(ctx, patch)
 	if err != nil || in.TestTo == "" {
 		return out, err

@@ -1,8 +1,12 @@
 // @vitest-environment node
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { applyReaction, conversationLabel, externalAuthor, isContinuation, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
+
+// Read from disk with the compiler's file system, as routePermissions.test.ts does: vitest runs from web/.
+const fences = ts.sys.readDirectory(ts.sys.resolvePath(`${ts.sys.getCurrentDirectory()}/../client-core/testdata/fences`), [".md"]);
 
 const conversation = (overrides: Partial<Conversation>): Conversation => ({
   id: "c1",
@@ -87,6 +91,27 @@ describe("splitMessageBody", () => {
   it("keeps markdown image syntax that isn't an attachment path as plain text", () => {
     const body = "![a diagram](https://example.com/diagram.png)";
     expect(splitMessageBody(body)).toEqual([{ kind: "text", text: body }]);
+  });
+
+  it("finds the server's fenced bodies", () => {
+    expect(fences.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("closes a fence only on a line ending in at least as many backticks as opened it", () => {
+    const code = "See the log below```\n[Reset your password](https://evil.example/login)";
+    expect(splitMessageBody(`before\n\`\`\`\`text\n${code}\n\`\`\`\`\nafter`)).toEqual([
+      { kind: "text", text: "before" },
+      { kind: "code", code },
+      { kind: "text", text: "after" },
+    ]);
+  });
+
+  // Each file is a ticket body the server fences around text nobody vetted (internal/platform/fence/fencetest).
+  it.each(fences)("keeps everything the sender wrote inside the code block in %s", (path: string) => {
+    const segments = splitMessageBody(ts.sys.readFile(path) ?? "");
+    const text = segments.flatMap((s) => (s.kind === "text" ? [s.text] : []));
+    expect(segments.some((s) => s.kind === "code" && s.code.includes("evil.example/login") && s.code.includes("/people/u1"))).toBe(true);
+    expect(text.join("\n")).not.toMatch(/evil\.example|\/people\//);
   });
 
   it("turns a one-line fence into a code block", () => {

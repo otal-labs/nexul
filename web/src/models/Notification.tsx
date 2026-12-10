@@ -34,6 +34,8 @@ export const NotificationKind = {
   ApprovalRequested: "approval.requested",
   MemoryProposed: "memory.proposed",
   AutoRunCapCrossed: "auto_play.cap_crossed",
+  // A project's mail address dropped mail at a cap; told once an hour to who may change the project.
+  MailDropped: "mail.dropped",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -66,6 +68,8 @@ export const SubjectType = {
   MemoryProposals: "memory_proposals",
   // Opens the Agent page, whose Limits hold the workspace's caps on automatic runs; the id is the workspace's.
   RunCaps: "run_caps",
+  // Opens the project's settings, where its Mail card counts dropped mail; the id is the project's.
+  MailAddress: "mail_address",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

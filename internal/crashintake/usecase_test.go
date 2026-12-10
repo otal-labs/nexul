@@ -65,7 +65,7 @@ func TestIntake_NoTicketHasTheFingerprint_FilesABugOfUnknownOrigin(t *testing.T)
 	bug := desk.filed[0]
 	assert.Equal(t, Bug{ProjectID: "p1", TypeName: DefaultBugType, Title: "Crash: TypeError in renderPanel (ui-error)", Body: bug.Body}, bug)
 	assert.True(t, strings.HasPrefix(bug.Body, FingerprintLine+fp+"\n"), "the fingerprint line opens the body")
-	for _, want := range []string{"- Kind: ui-error", "- Process type: renderer", "- First version: 1.4.0", "- OS: linux x64", "renderPanel\nloadPanel"} {
+	for _, want := range []string{"Kind: ui-error", "Process type: renderer", "First version: 1.4.0", "OS: linux x64", "renderPanel\nloadPanel"} {
 		assert.Contains(t, bug.Body, want)
 	}
 	assert.Zero(t, notes.posts)

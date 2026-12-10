@@ -36,7 +36,8 @@ type Config struct {
 
 // Service is the one place mail leaves the instance.
 type Service struct {
-	cfg Config
+	cfg  Config
+	desk Desk
 }
 
 // NewService wires the email use-cases.
@@ -74,7 +75,11 @@ func (s *Service) settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	st := Settings{Enabled: on, LastError: failure}
+	in, err := s.cfg.Repo.Inbound(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	st := Settings{Enabled: on, LastError: failure, InboundEnabled: in.Enabled, InboundAddress: in.Address, InboundSecretSet: in.Secret != ""}
 	if failure != "" {
 		st.LastErrorAt = &at
 	}
@@ -117,6 +122,9 @@ func (s *Service) Update(ctx context.Context, p Patch) (Settings, error) {
 		if err := s.cfg.Repo.SetEnabled(ctx, *p.Enabled, actor, s.cfg.Now().UTC()); err != nil {
 			return Settings{}, err
 		}
+	}
+	if err := s.updateInbound(ctx, p, actor); err != nil {
+		return Settings{}, err
 	}
 	return s.settings(ctx)
 }
