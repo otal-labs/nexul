@@ -19,6 +19,9 @@ import (
 // ponytail: substring scan of the newest links; an FTS table over pr_title once a workspace links tens of thousands.
 const searchPRScan = 200
 
+// searchReleaseScan caps the releases one search reads before ranking.
+const searchReleaseScan = 200
+
 // searchSources lists each kind the search box finds beside tickets and docs through its own domain's access checks.
 func searchSources(deploySvc *deploy.Service, automationsSvc *automations.Service, chatSvc *chat.Service, memoriesSvc *memories.Service, calendarSvc *calendar.Service, store *storage.Store, gate projectGate) map[mentions.Kind]mentions.NamedSource {
 	return map[mentions.Kind]mentions.NamedSource{
@@ -28,6 +31,7 @@ func searchSources(deploySvc *deploy.Service, automationsSvc *automations.Servic
 		mentions.KindChannel:     searchChannels{svc: chatSvc},
 		mentions.KindMemory:      searchMemories{svc: memoriesSvc},
 		mentions.KindMeeting:     searchMeetings{svc: calendarSvc},
+		mentions.KindRelease:     searchReleases{repo: store.Tickets, gate: gate},
 	}
 }
 
@@ -134,6 +138,27 @@ func (a searchMeetings) Find(ctx context.Context, workspaceID string, words []st
 	out := make([]mentions.Named, 0, len(ms))
 	for _, m := range ms {
 		out = append(out, mentions.Named{ID: m.ID, Title: m.Title, Hint: m.StartsAt.Format("2006-01-02"), Body: m.CallNotes, UpdatedAt: m.UpdatedAt})
+	}
+	return out, nil
+}
+
+type searchReleases struct {
+	repo *storage.TicketsRepo
+	gate projectGate
+}
+
+// Find narrows by the first word in SQL and keeps the releases whose project's tickets the caller may read.
+func (a searchReleases) Find(ctx context.Context, workspaceID string, words []string) ([]mentions.Named, error) {
+	releases, err := a.repo.SearchReleases(ctx, workspaceID, words[0], searchReleaseScan)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]mentions.Named, 0, len(releases))
+	for _, r := range releases {
+		if permissions.Refused(a.gate.RequireProject(ctx, r.ProjectID, permissions.TicketsRead)) {
+			continue
+		}
+		out = append(out, mentions.Named{ID: r.ID, Title: r.Name, Hint: r.Date, ProjectID: r.ProjectID, UpdatedAt: r.UpdatedAt})
 	}
 	return out, nil
 }

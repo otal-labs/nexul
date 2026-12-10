@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -64,6 +65,7 @@ type projectDetail struct {
 	IssueSyncs   []issueSyncResult      `json:"github_issue_sync"`
 	MailAddress  *email.ProjectAddress  `json:"mail_address,omitempty"`
 	Views        []viewResult           `json:"views"`
+	Releases     []*tickets.Release     `json:"releases"`
 	DeleteImpact workspace.DeleteImpact `json:"delete_impact"`
 	Shipped      *workspace.Shipped     `json:"shipped,omitempty"`
 }
@@ -130,8 +132,8 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 			"order (each with its stage: backlog, progress, review, testing, or done), categories, ticket types "+
 			"(each with the body_template a new ticket fills), labels with colors, repositories "+
 			"(each with its role, app or tests), where its tests live, and its doc folders (the default Main first, "+
-			"where a new doc goes unless doc_create names another), its GitHub issue syncs, and the views you see, "+
-			"which ticket_list runs. It also returns delete_impact, "+
+			"where a new doc goes unless doc_create names another), its GitHub issue syncs, the views you see, "+
+			"which ticket_list runs, and its newest live releases, which release_update changes. It also returns delete_impact, "+
 			"the tickets, repositories, services, and docs that block deleting it, and its setup: whether the project "+
 			"wizard was finished and which steps were done or skipped. "+
 			"shipped_since adds shipped: tickets finished or moved to done with their pull requests, and deploys that "+
@@ -194,6 +196,9 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		return d, err
 	}
 	if d.MailAddress, err = projectMailAddress(ctx, r.mail, id); err != nil {
+		return d, err
+	}
+	if d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit}); err != nil {
 		return d, err
 	}
 	d.DeleteImpact, err = w.DeleteImpact(ctx, id)

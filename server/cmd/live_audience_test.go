@@ -93,6 +93,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{memories.TopicDraftSaved, memories.DraftEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", DraftID: "d-1", Question: "Testing"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{workspace.TopicProjectSetupChanged, workspace.ProjectSetupChangedEvent{ProjectID: "project-general", WorkspaceID: "workspace-default", Setup: workspace.NewSetup(true)}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
 		{docs.TopicWatchersChanged, docs.WatchersChangedEvent{Doc: docs.WatchedDoc{ID: f.doc, ProjectID: "project-general"}, UserID: uReader, Watching: true}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{tickets.TopicReleaseUpdated, tickets.ReleaseEvent{Release: tickets.Release{ID: "r-1", ProjectID: "project-general"}, TicketID: f.ticket.ID}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 	}
 	for _, tc := range cases {
 		raw, err := json.Marshal(tc.payload)

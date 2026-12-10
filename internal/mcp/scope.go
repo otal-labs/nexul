@@ -7,7 +7,9 @@ var inProject = map[string]bool{
 	"project_list": true, "project_get": true,
 	"ticket_list": true, "ticket_get": true, "ticket_create": true, "ticket_update": true, "ticket_delete": true,
 	"ticket_test_report": true, "ticket_review_report": true,
-	"doc_list": true, "doc_get": true, "doc_create": true, "doc_update": true, "doc_delete": true,
+	// A release is its project's, and the tickets it lists come through the access-filtered ticket list.
+	"release_update": true,
+	"doc_list":       true, "doc_get": true, "doc_create": true, "doc_update": true, "doc_delete": true,
 	"memory_list": true, "memory_get": true, "memory_create": true, "memory_update": true, "memory_delete": true,
 	"attachment_create": true, "attachment_get": true,
 	// A DM, a channel and a doc's thread are refused below the tool; a ticket's, interview's or stack's thread is its project's.

@@ -151,6 +151,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/tickets/{id}/blocked-by", h.addBlocker)
 	mux.HandleFunc("DELETE /api/tickets/{id}/blocked-by/{blockerId}", h.removeBlocker)
 	mux.HandleFunc("PUT /api/tickets/{id}/parent", h.setParent)
+	mux.HandleFunc("GET /api/tickets/{id}/release", h.ticketRelease)
+	mux.HandleFunc("PUT /api/tickets/{id}/release", h.setRelease)
 	mux.HandleFunc("DELETE /api/tickets/{id}/parent", h.removeParent)
 	mux.HandleFunc("GET /api/tickets/{id}/test-target", h.testTarget)
 	mux.HandleFunc("POST /api/tickets/{id}/test/pass", h.testPass)
@@ -253,7 +255,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Has("priority") {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") {
 		h.rows(w, r)
 		return
 	}
@@ -294,7 +296,7 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id")}
+	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id")}
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
 	}

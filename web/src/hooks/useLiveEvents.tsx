@@ -32,6 +32,7 @@ import { machineCommandFollower } from "@/hooks/MachineCommandHooks";
 import { machineFollower } from "@/hooks/MachineHooks";
 import { memoryFollower } from "@/hooks/MemoryHooks";
 import { memoryProposalFollower } from "@/hooks/MemoryProposalHooks";
+import { releaseFollower } from "@/hooks/ReleaseHooks";
 import { noteFollower } from "@/hooks/NoteHooks";
 import { notificationDestinationFollower } from "@/hooks/NotificationDestinationHooks";
 import { notificationFollower } from "@/hooks/NotificationHooks";
@@ -135,6 +136,7 @@ const followers: LiveFollower[] = [
   playFollower,
   projectFollower,
   reactionFollower,
+  releaseFollower,
   repositoryFollower,
   roleFollower,
   runnerFollower,

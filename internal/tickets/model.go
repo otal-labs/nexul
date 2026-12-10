@@ -270,6 +270,8 @@ type TicketFilter struct {
 	// Priorities keeps the tickets at any of these priorities, PriorityNone for those without one, and orders them
 	// highest first, then oldest, when no query, lane, next move or due range orders them.
 	Priorities []Priority
+	// ReleaseID keeps the tickets in this release.
+	ReleaseID string
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.

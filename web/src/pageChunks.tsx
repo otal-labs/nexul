@@ -47,6 +47,7 @@ export const AgentPage = page(() => import("@/pages/AgentPage"), (m) => m.AgentP
 export const ProjectSettingsPage = page(() => import("@/pages/ProjectSettingsPage"), (m) => m.ProjectSettingsPage);
 export const ProjectWizardImportPage = page(() => import("@/pages/ProjectWizardImportPage"), (m) => m.ProjectWizardImportPage);
 export const ProjectWizardPage = page(() => import("@/pages/ProjectWizardPage"), (m) => m.ProjectWizardPage);
+export const ReleasesPage = page(() => import("@/pages/ReleasesPage"), (m) => m.ReleasesPage);
 export const RunnersPage = page(() => import("@/pages/RunnersPage"), (m) => m.RunnersPage);
 export const SetupPage = page(() => import("@/pages/SetupPage"), (m) => m.SetupPage);
 export const StackPage = page(() => import("@/pages/StackPage"), (m) => m.StackPage);
@@ -78,6 +79,7 @@ const warmed: (() => Promise<unknown>)[] = [
   ProjectSettingsPage.preload,
   ProjectWizardImportPage.preload,
   ProjectWizardPage.preload,
+  ReleasesPage.preload,
   RunnersPage.preload,
   SetupPage.preload,
   StackPage.preload,

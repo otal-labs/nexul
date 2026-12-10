@@ -9310,6 +9310,228 @@
       "setup"
     ]
   },
+  "release.created": {
+    "type": "object",
+    "properties": {
+      "release": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "The planned or shipped day, YYYY-MM-DD; empty when none is set."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "shipped"
+            ]
+          },
+          "notes_doc_id": {
+            "type": "string",
+            "description": "The doc its notes were drafted into; empty until then."
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The user id of whoever created it; empty for an automation."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "date",
+          "state",
+          "notes_doc_id",
+          "archived",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket that joined or left the release; empty for any other change."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who made the change; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A release was added to a project.",
+    "required": [
+      "release"
+    ]
+  },
+  "release.shipped": {
+    "type": "object",
+    "properties": {
+      "release": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "The planned or shipped day, YYYY-MM-DD; empty when none is set."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "shipped"
+            ]
+          },
+          "notes_doc_id": {
+            "type": "string",
+            "description": "The doc its notes were drafted into; empty until then."
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The user id of whoever created it; empty for an automation."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "date",
+          "state",
+          "notes_doc_id",
+          "archived",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket that joined or left the release; empty for any other change."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who made the change; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person marked a release shipped; it follows the release.updated for the same change. Nothing is published or sent by it.",
+    "required": [
+      "release"
+    ]
+  },
+  "release.updated": {
+    "type": "object",
+    "properties": {
+      "release": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "The planned or shipped day, YYYY-MM-DD; empty when none is set."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "shipped"
+            ]
+          },
+          "notes_doc_id": {
+            "type": "string",
+            "description": "The doc its notes were drafted into; empty until then."
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The user id of whoever created it; empty for an automation."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "date",
+          "state",
+          "notes_doc_id",
+          "archived",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket that joined or left the release; empty for any other change."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who made the change; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A release was renamed, re-dated, shipped or unshipped, archived or restored, was listed into a doc, or a ticket joined or left it; ticket_id names that ticket.",
+    "required": [
+      "release"
+    ]
+  },
   "repository.installation.assigned": {
     "type": "object",
     "properties": {

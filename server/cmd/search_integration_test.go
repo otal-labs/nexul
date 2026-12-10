@@ -39,6 +39,8 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 	require.NoError(t, err)
 	automation, _, err := f.svc.automationsSvc.Create(owner, uOwner, wsDefault, "Checkout alerts", []string{"tickets:read"})
 	require.NoError(t, err)
+	release, err := f.svc.ticketsSvc.CreateRelease(owner, pGeneral, "Checkout launch", "")
+	require.NoError(t, err)
 
 	other, err := f.svc.tenancySvc.Create(owner, uOwner, "Globex")
 	require.NoError(t, err)
@@ -63,6 +65,7 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 		assert.Equal(t, []hit{
 			{"ticket", titled.ID}, {"ticket", bodied.ID}, {"doc", "doc-checkout"}, {"pull_request", "acme/app#9"},
 			{"stack", "stack-checkout"}, {"automation", automation.ID}, {"channel", channel.ID}, {"memory", memory.ID},
+			{"release", release.ID},
 		}, find(t, uOwner))
 	})
 
@@ -100,7 +103,7 @@ func TestIntegration_SearchBox_FindsEveryKindTheCallerCanOpenInTheWorkspace(t *t
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var got mentions.Found
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-		assert.Len(t, got.Hits, 8, "one title hit per kind plus the ticket found in its body")
+		assert.Len(t, got.Hits, 9, "one title hit per kind plus the ticket found in its body")
 		assert.Empty(t, got.More)
 	})
 }

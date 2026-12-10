@@ -42,6 +42,8 @@ type Service struct {
 	reviews  ReviewLedger
 	runs     RunningPlays
 	views    ViewRepo
+	releases ReleaseRepo
+	notes    NotesDocs
 	now      func() time.Time
 
 	feedbackMu sync.Mutex

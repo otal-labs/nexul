@@ -23,7 +23,8 @@ import (
 
 // TicketTools are the ticket tools that show project keys and names, or reach into the workspace and code review domains.
 func TicketTools(t *tickets.Service, w *workspace.Service, r *codereview.Service) []mcptool.Tool {
-	return []mcptool.Tool{ticketListTool(t, w), ticketGetTool(t, w, r), ticketCreateTool(t, w), ticketUpdateTool(t, w)}
+	return []mcptool.Tool{ticketListTool(t, w), ticketGetTool(t, w, r), ticketCreateTool(t, w), ticketUpdateTool(t, w),
+		releaseUpdateTool(t, w)}
 }
 
 const (
@@ -184,6 +185,7 @@ type ticketListIn struct {
 	ParentID    string             `json:"parent_id,omitempty" jsonschema:"Only the sub-tickets of this id or key."`
 	Lane        string             `json:"lane,omitempty" enum:"needs_you,working,in_review,ready_to_merge" jsonschema:"Only next_move's (default me) tickets in this lane."`
 	Priority    []tickets.Priority `json:"priority,omitempty" jsonschema:"Only these priorities, \"\" for none."`
+	ReleaseID   string             `json:"release_id,omitempty" jsonschema:"Only this release's tickets, from project_get."`
 	mcptool.PageArgs
 }
 
@@ -214,6 +216,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
 				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
 				Priorities: in.Priority,
+				ReleaseID:  in.ReleaseID,
 			}
 			if in.Lane != "" {
 				return laneList(ctx, t, w, f, tickets.Lane(in.Lane), in.Window())
@@ -707,6 +710,7 @@ type ticketUpdateIn struct {
 	FoundInUnknown   bool          `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
 	ClearFoundIn     bool          `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
 	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key; an empty string detaches it."`
+	ReleaseID        *string       `json:"release_id,omitempty" jsonschema:"A release from project_get; an empty string takes it out of its release."`
 	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Ids or keys of tickets that must merge a pull request or reach a done-stage column first."`
 	RemoveBlockerIDs []string      `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
 	LinkPR           *prLinkIn     `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
@@ -759,7 +763,7 @@ type ticketsUpdateResult struct {
 func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_update", "Update ticket",
 		"Changes a ticket's title, body, project, status column and position, type, category, developer "+
-			"and tester, due date, priority, source doc, labels, found-in link, blockers, and linked pull requests and branches. "+
+			"and tester, due date, priority, source doc, labels, found-in link, parent, release, blockers, and linked pull requests and branches. "+
 			"Changes apply in the order listed and "+
 			"stop at the first failure; with ids, each ticket in turn, returning the keys changed. To record a test "+
 			"result, which also moves the ticket, use ticket_test_report; to remove a ticket, ticket_delete.",
@@ -1044,6 +1048,11 @@ func (u ticketUpdate) linkSteps(in ticketUpdateIn) []step {
 	}
 	if in.ParentID != nil {
 		steps = append(steps, step{"parent_id", ticketHint, func(ctx context.Context) error { return u.parent(ctx, *in.ParentID) }})
+	}
+	if in.ReleaseID != nil {
+		steps = append(steps, step{"release_id", "project_get lists a project's releases", func(ctx context.Context) error {
+			return discard(u.t.SetRelease(ctx, u.id, *in.ReleaseID))
+		}})
 	}
 	for i, ref := range in.AddBlockerIDs {
 		steps = append(steps, step{fmt.Sprintf("add_blocker_ids[%d]", i), ticketHint, func(ctx context.Context) error { return u.blocker(ctx, ref, u.t.AddBlocker) }})

@@ -1,0 +1,90 @@
+import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleDashedIcon, Ellipsis, FileTextIcon, NotebookPenIcon, PencilIcon } from "lucide-react";
+import { Link } from "react-router";
+
+import { ActionButton } from "@/components/action/ActionButton";
+import { ActionMenuItem } from "@/components/action/ActionMenuItem";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useListReleaseIntoDoc, useUpdateRelease } from "@/hooks/ReleaseHooks";
+import { useReleaseDialog } from "@/hooks/useReleaseDialog";
+import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import type { Release } from "@/models/Release";
+
+interface ReleaseActionsProps {
+  release: Release;
+}
+
+// Listing writes the tickets into a doc a person writes the notes in; shipping only marks the release, it sends nothing.
+export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
+  const wsPath = useWorkspacePath();
+  const listIntoDoc = useListReleaseIntoDoc();
+  const update = useUpdateRelease();
+  const openEdit = useReleaseDialog(release.project_id);
+  const shipped = release.state === "shipped";
+  const projectId = release.project_id;
+
+  return (
+    <>
+      {release.notes_doc_id && (
+        <Button variant="outline" size="sm" asChild>
+          <Link to={wsPath(`/docs/${release.notes_doc_id}`)}>
+            <FileTextIcon />
+            Open list
+          </Link>
+        </Button>
+      )}
+      {!release.notes_doc_id && (
+        <ActionButton
+          permission="tickets:write"
+          projectId={projectId}
+          verb="list a release into a doc"
+          variant="outline"
+          size="sm"
+          icon={NotebookPenIcon}
+          loading={listIntoDoc.isPending}
+          onClick={() => listIntoDoc.mutate(release.id)}
+        >
+          List in a doc
+        </ActionButton>
+      )}
+      <ActionButton
+        permission="tickets:write"
+        projectId={projectId}
+        verb="ship releases"
+        size="sm"
+        variant={shipped ? "outline" : "default"}
+        icon={shipped ? CircleDashedIcon : CircleCheckIcon}
+        loading={update.isPending}
+        onClick={() => update.mutate({ id: release.id, state: shipped ? "planned" : "shipped" })}
+      >
+        {shipped ? "Mark planned" : "Mark shipped"}
+      </ActionButton>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-8" aria-label="Release actions">
+            <Ellipsis className="size-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-48 p-1">
+          <ActionMenuItem permission="tickets:write" projectId={projectId} icon={PencilIcon} onSelect={() => void openEdit(release)}>
+            Edit
+          </ActionMenuItem>
+          {release.notes_doc_id && (
+            <ActionMenuItem permission="tickets:write" projectId={projectId} icon={NotebookPenIcon} onSelect={() => listIntoDoc.mutate(release.id)}>
+              List again
+            </ActionMenuItem>
+          )}
+          <ActionMenuItem
+            permission="tickets:write"
+            projectId={projectId}
+            icon={release.archived ? ArchiveRestoreIcon : ArchiveIcon}
+            separated
+            onSelect={() => update.mutate({ id: release.id, archived: !release.archived })}
+          >
+            {release.archived ? "Restore" : "Archive"}
+          </ActionMenuItem>
+        </PopoverContent>
+      </Popover>
+    </>
+  );
+};

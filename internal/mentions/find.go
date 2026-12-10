@@ -22,10 +22,11 @@ const (
 	KindChannel     Kind = "channel"
 	KindMemory      Kind = "memory"
 	KindMeeting     Kind = "meeting"
+	KindRelease     Kind = "release"
 )
 
 // findKinds is the order the box shows its kinds in.
-var findKinds = []Kind{KindTicket, KindDoc, KindPullRequest, KindStack, KindAutomation, KindChannel, KindMemory, KindMeeting}
+var findKinds = []Kind{KindTicket, KindDoc, KindPullRequest, KindStack, KindAutomation, KindChannel, KindMemory, KindMeeting, KindRelease}
 
 // keyTier ranks a ticket its key names above any title match.
 const keyTier = 4
@@ -126,7 +127,7 @@ func checkFind(words []string, workspaceID, kind string) error {
 		return fmt.Errorf("%w: workspace_id is required", apperrs.ErrInvalid)
 	}
 	if kind != "" && !slices.Contains(findKinds, Kind(kind)) {
-		return fmt.Errorf("%w: kind %q must be one of ticket, doc, pull_request, stack, automation, channel, memory, or meeting", apperrs.ErrInvalid, kind)
+		return fmt.Errorf("%w: kind %q must be one of ticket, doc, pull_request, stack, automation, channel, memory, meeting, or release", apperrs.ErrInvalid, kind)
 	}
 	return nil
 }

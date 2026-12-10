@@ -388,6 +388,10 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 		if n == 0 {
 			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, apperrs.ErrNotFound)
 		}
+		err = r.q.WithTx(tx).DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
+		if err != nil {
+			return fmt.Errorf("take ticket %s out of a release of its old workspace: %w", ticketID, err)
+		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }

@@ -14,6 +14,7 @@ export const guideGroups = [
 			guide('welcome-wizard'),
 			guide('docs-tickets-and-board'),
 			guide('what-shipped'),
+			guide('releases'),
 			guide('chat-and-voice'),
 			guide('bots'),
 			guide('notifications'),
