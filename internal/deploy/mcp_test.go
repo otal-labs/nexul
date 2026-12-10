@@ -240,23 +240,43 @@ func (r runbookOnly) Catalog(_ context.Context, ids []string) ([]CatalogFacts, e
 	for _, id := range ids {
 		f := CatalogFacts{StackID: id}
 		if slices.Contains(r, id) {
-			f.Runbooks = 1
+			f.RunbookDocIDs = []string{"doc-" + id}
 		}
 		out = append(out, f)
 	}
 	return out, nil
 }
 
-func TestStackList_CarriesScorecardsAndNarrowsToAFailingRule(t *testing.T) {
+// everyDoc is doc access that lets the caller open every doc.
+type everyDoc struct{}
+
+func (everyDoc) Readable(_ context.Context, _ string, docIDs []string) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range docIDs {
+		out[id] = true
+	}
+	return out
+}
+
+func (everyDoc) OpenToTicketReaders(context.Context, string, []string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func TestStackList_CarriesScorecardsOnlyWhenAskedAndNarrowsToAFailingRule(t *testing.T) {
 	s, stack, _ := stackFixture(t)
 	_, err := call(t, s, "stack_list", `{"failing":"runbook"}`)
 	require.ErrorIs(t, err, apperrs.ErrFatal, "a filter the server cannot answer is refused, not ignored")
 
 	s.SetCatalog(runbookOnly{stack.ID})
+	s.SetRunbooks(nil, everyDoc{})
 	_, err = call(t, s, "stack_list", `{"failing":"docs"}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 
 	got, err := call(t, s, "stack_list", `{"project_id":"proj-1"}`)
+	require.NoError(t, err)
+	assert.Nil(t, got.(mcptool.Page[stackSummary]).Items[0].Scorecard, "a plain list pays for no scorecard")
+
+	got, err = call(t, s, "stack_list", `{"project_id":"proj-1","scorecard":true}`)
 	require.NoError(t, err)
 	items := got.(mcptool.Page[stackSummary]).Items
 	require.Len(t, items, 1)

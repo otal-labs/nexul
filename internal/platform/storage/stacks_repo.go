@@ -445,10 +445,13 @@ func (r *StacksRepo) Catalog(ctx context.Context, stackIDs []string) ([]deploy.C
 	out := make([]deploy.CatalogFacts, 0, len(rows))
 	for _, row := range rows {
 		f := deploy.CatalogFacts{
-			StackID: row.ID, OwnerLogin: row.OwnerLogin, HasOwner: row.HasOwner == 1, Runbooks: int(row.Runbooks),
+			StackID: row.ID, OwnerLogin: row.OwnerLogin, HasOwner: row.HasOwner == 1,
 			HasCheck: row.HasCheck == 1, CrashTickets: row.CrashTickets == 1, ErrorRate: row.ErrorRateEnabled == 1,
 			BackupsOn: row.BackupsOn == 1, OnStatusPage: row.OnStatusPage == 1, OpenTickets: int(row.OpenTickets),
 			Down: row.Down == 1, Degraded: row.Degraded == 1, LastDeployStatus: row.LastDeployStatus,
+		}
+		if err := json.Unmarshal([]byte(row.RunbookDocIds), &f.RunbookDocIDs); err != nil {
+			return nil, fmt.Errorf("read the runbooks of stack %s: %w", row.ID, err)
 		}
 		if row.LastDeployAt > 0 {
 			f.LastDeployAt = time.Unix(row.LastDeployAt, 0).UTC()

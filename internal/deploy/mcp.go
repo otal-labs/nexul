@@ -112,13 +112,14 @@ func deployCancelTool(s *Service) mcptool.Tool {
 type stackListIn struct {
 	ProjectID   string        `json:"project_id,omitempty" jsonschema:"Only this project's stacks, by the project's id from project_list. Omit for every stack, the instance's own gateways included."`
 	WorkspaceID string        `json:"workspace_id,omitempty" jsonschema:"Only the stacks of this workspace's projects, by its id from workspace_list; project_id wins when both are given."`
-	Failing     ScorecardRule `json:"failing,omitempty" jsonschema:"Only stacks failing this scorecard rule, such as runbook."`
+	Scorecard   bool          `json:"scorecard,omitzero" jsonschema:"True adds scorecards."`
+	Failing     ScorecardRule `json:"failing,omitempty" jsonschema:"Only stacks failing this rule, such as runbook."`
 	mcptool.PageArgs
 }
 
 func stackListTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_list", "List stacks",
-		"Lists stacks, the deployable units of a project. Each has its machine, strategy, repository and scorecard. "+
+		"Lists stacks, the deployable units of a project. Each has its machine, strategy and repository. "+
 			"stack_get has its branch deployments, services and recent deploys.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in stackListIn) (any, error) {
@@ -126,7 +127,7 @@ func stackListTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			if s.catalog == nil && in.Failing == "" {
+			if !in.Scorecard && in.Failing == "" {
 				return mcptool.Paginate(toStackSummaries(stacks), in.PageArgs), nil
 			}
 			return s.scoredSummaries(ctx, stacks, in)

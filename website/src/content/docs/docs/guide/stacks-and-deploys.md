@@ -174,17 +174,17 @@ Agents change it with `stack_update` and `watching`, which needs only read acces
 
 **Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, the repository it builds from, its last deploy, its health, its open crash tickets, its runbooks and its score. A stack you can't read never shows. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule, and **Up** otherwise. Filter by name, owner or repository, by project, by health, or by a rule the stack fails, such as **No runbook**. The filters stay in the address, so a filtered view is a link you can share.
 
-The score counts how many of seven rules a stack passes, such as `5/7`; select it to see the ones it misses:
+The score counts how many of the rules a stack passes, such as `5/7`; select it to see the ones it misses:
 
 - **Owner**: its [ownership](#ownership) names an owner.
-- **Runbook**: at least one [runbook](#runbooks) is linked.
+- **Runbook**: at least one [runbook](#runbooks) is linked that you can open; a runbook in the trash, archived, or in a folder closed to you doesn't count.
 - **Health check**: at least one [check](#checks) is switched on.
 - **Crash tickets**: [crash tickets](#crash-tickets) are on.
 - **Error-rate rule**: the [error-rate rule](#error-rate) is on.
-- **Backups**: the instance's backups are on. They cover every stack at once, so this rule passes or fails for all of them together.
-- **Status page**: a status page lists the stack.
+- **Backups**: the instance's backups are on. They cover every stack at once, so this rule passes or fails for all of them together. Only people who can read the instance's settings are scored on it; everyone else is scored out of six.
+- **Status page**: the status page of the stack's own project lists it, and the page has an address.
 
-Each rule is read from those settings when the catalog opens, so fixing one shows straight away; nothing is stored and nothing runs on a schedule. The rules are fixed, and the score has no history. Agents read the same score on each stack from `stack_list`, under `scorecard`, and `stack_list` with `failing` set to a rule, such as `runbook`, lists only the stacks that fail it.
+Each rule is read from those settings when the catalog loads; nothing is stored and nothing runs on a schedule. A page left open keeps what it read, so after fixing a rule elsewhere, open the catalog again or reload it to see the new score. The rules are fixed, the score has no history, and there is no notice when a rule starts failing. Agents ask `stack_list` with `scorecard` set to true for each stack's score, and with `failing` set to a rule, such as `runbook`, for only the stacks that fail it.
 
 ## When a machine's disk fills
 

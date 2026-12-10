@@ -4,12 +4,14 @@ SELECT s.id,
     COALESCE(o.owner_id, '') AS owner_id,
     COALESCE(u.login, '') AS owner_login,
     CAST(COALESCE(o.owner_id, '') <> '' AS INTEGER) AS has_owner,
-    CAST((SELECT COUNT(*) FROM stack_runbooks r WHERE r.stack_id = s.id) AS INTEGER) AS runbooks,
+    CAST(COALESCE((SELECT json_group_array(r.doc_id) FROM stack_runbooks r JOIN docs d ON d.id = r.doc_id
+        WHERE r.stack_id = s.id AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL), '[]') AS TEXT) AS runbook_doc_ids,
     CAST(EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1) AS INTEGER) AS has_check,
     s.crash_tickets,
     s.error_rate_enabled,
     CAST(EXISTS (SELECT 1 FROM backup_settings b WHERE b.enabled = 1) AS INTEGER) AS backups_on,
-    CAST(EXISTS (SELECT 1 FROM status_page_stacks p WHERE p.stack_id = s.id) AS INTEGER) AS on_status_page,
+    CAST(EXISTS (SELECT 1 FROM status_page_stacks p JOIN status_pages sp ON sp.project_id = p.project_id
+        WHERE p.project_id = s.project_id AND p.stack_id = s.id AND sp.site <> '') AS INTEGER) AS on_status_page,
     CAST((SELECT COUNT(*) FROM stack_crash_tickets k JOIN tickets t ON t.id = k.ticket_id LEFT JOIN statuses st ON st.id = t.status
         WHERE k.stack_id = s.id AND t.finished_at IS NULL AND COALESCE(st.kind, '') <> 'done') AS INTEGER) AS open_tickets,
     CAST(EXISTS (SELECT 1 FROM service_outages so WHERE so.stack_id = s.id AND so.ended_at IS NULL)

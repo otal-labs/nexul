@@ -3,10 +3,12 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // ScorecardRule is one of the fixed pass-or-fail rules every stack is scored on (ADR 0292).
@@ -27,10 +29,11 @@ var ScorecardRules = []ScorecardRule{RuleOwner, RuleRunbook, RuleHealthCheck, Ru
 
 // CatalogFacts is what the store derives about one stack from the records that hold it; nothing here is stored as such.
 type CatalogFacts struct {
-	StackID          string
-	OwnerLogin       string
-	HasOwner         bool
-	Runbooks         int
+	StackID    string
+	OwnerLogin string
+	HasOwner   bool
+	// RunbookDocIDs are the live docs of the stack's project linked as its runbooks, before the caller's doc access.
+	RunbookDocIDs    []string
 	HasCheck         bool
 	CrashTickets     bool
 	ErrorRate        bool
@@ -104,20 +107,27 @@ func (s *Service) checkCatalog(failing ScorecardRule) error {
 
 func (s *Service) catalogOf(ctx context.Context, stacks []*Stack, failing ScorecardRule) ([]CatalogEntry, error) {
 	ids := make([]string, 0, len(stacks))
+	project := make(map[string]string, len(stacks))
 	for _, st := range stacks {
 		ids = append(ids, st.ID)
+		project[st.ID] = st.ProjectID
 	}
 	facts, err := s.catalog.Catalog(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the catalog: %w", err)
 	}
+	rules, err := s.callerRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	readable := s.readableRunbookDocs(ctx, facts, project)
 	byID := make(map[string]CatalogFacts, len(facts))
 	for _, f := range facts {
 		byID[f.StackID] = f
 	}
 	out := make([]CatalogEntry, 0, len(stacks))
 	for _, st := range stacks {
-		entry := catalogEntry(st, byID[st.ID])
+		entry := catalogEntry(st, byID[st.ID], rules, readable)
 		if failing != "" && !slices.Contains(entry.Scorecard.Failing, failing) {
 			continue
 		}
@@ -126,13 +136,56 @@ func (s *Service) catalogOf(ctx context.Context, stacks []*Stack, failing Scorec
 	return out, nil
 }
 
-func catalogEntry(st *Stack, f CatalogFacts) CatalogEntry {
+// callerRules is every rule but backups for a caller who can't read the instance's settings, where backups are kept.
+func (s *Service) callerRules(ctx context.Context) ([]ScorecardRule, error) {
+	err := permissions.Ungated(ctx)
+	if s.gate != nil {
+		err = s.gate.RequireAnywhere(ctx, permissions.InstanceRead)
+	}
+	if err == nil {
+		return ScorecardRules, nil
+	}
+	if !permissions.Refused(err) {
+		return nil, fmt.Errorf("read the catalog: %w", err)
+	}
+	return slices.DeleteFunc(slices.Clone(ScorecardRules), func(r ScorecardRule) bool { return r == RuleBackups }), nil
+}
+
+// readableRunbookDocs is which linked runbook docs the caller may open, asked once per project, as a stack's own
+// runbooks are: a doc they can't open leaves no trace.
+func (s *Service) readableRunbookDocs(ctx context.Context, facts []CatalogFacts, project map[string]string) map[string]bool {
+	byProject := map[string][]string{}
+	for _, f := range facts {
+		if p := project[f.StackID]; p != "" {
+			byProject[p] = append(byProject[p], f.RunbookDocIDs...)
+		}
+	}
+	out := map[string]bool{}
+	if s.runbookAccess == nil {
+		return out
+	}
+	for p, docIDs := range byProject {
+		if len(docIDs) == 0 {
+			continue
+		}
+		maps.Copy(out, s.runbookAccess.Readable(ctx, p, docIDs))
+	}
+	return out
+}
+
+func catalogEntry(st *Stack, f CatalogFacts, rules []ScorecardRule, readable map[string]bool) CatalogEntry {
+	runbooks := 0
+	for _, id := range f.RunbookDocIDs {
+		if readable[id] {
+			runbooks++
+		}
+	}
 	passes := map[ScorecardRule]bool{
-		RuleOwner: f.HasOwner, RuleRunbook: f.Runbooks > 0, RuleHealthCheck: f.HasCheck, RuleCrashTickets: f.CrashTickets,
+		RuleOwner: f.HasOwner, RuleRunbook: runbooks > 0, RuleHealthCheck: f.HasCheck, RuleCrashTickets: f.CrashTickets,
 		RuleErrorRate: f.ErrorRate, RuleBackups: f.BackupsOn, RuleStatusPage: f.OnStatusPage,
 	}
-	card := Scorecard{Total: len(ScorecardRules), Failing: []ScorecardRule{}}
-	for _, rule := range ScorecardRules {
+	card := Scorecard{Total: len(rules), Failing: []ScorecardRule{}}
+	for _, rule := range rules {
 		if passes[rule] {
 			card.Score++
 			continue
@@ -141,7 +194,7 @@ func catalogEntry(st *Stack, f CatalogFacts) CatalogEntry {
 	}
 	entry := CatalogEntry{
 		ID: st.ID, ProjectID: st.ProjectID, Name: st.Name, Machine: st.Machine, BuildSource: st.BuildSource,
-		Owner: f.OwnerLogin, Health: catalogHealth(f), OpenTickets: f.OpenTickets, Runbooks: f.Runbooks, Scorecard: card,
+		Owner: f.OwnerLogin, Health: catalogHealth(f), OpenTickets: f.OpenTickets, Runbooks: runbooks, Scorecard: card,
 	}
 	if f.LastDeployStatus != "" {
 		entry.LastDeploy = &CatalogDeploy{Status: f.LastDeployStatus, At: f.LastDeployAt}
