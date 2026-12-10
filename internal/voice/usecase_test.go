@@ -25,6 +25,8 @@ type fakeConversations struct {
 	err, readsErr          error
 	// allRead has everyone read every conversation, for tests about something else.
 	allRead bool
+	// reads counts Reads calls.
+	reads int
 }
 
 func (f *fakeConversations) Posts(_ context.Context, _, userID string) (bool, error) {
@@ -42,6 +44,7 @@ func (f *fakeConversations) IsVoiceChannel(_ context.Context, conversationID str
 }
 
 func (f *fakeConversations) Reads(_ context.Context, _, userID string) (bool, error) {
+	f.reads++
 	return f.allRead || f.readers[userID], f.readsErr
 }
 
@@ -210,13 +213,25 @@ func TestHandleWebhook(t *testing.T) {
 func testHandleWebhookJoinWithoutTheRead(t *testing.T) {
 	cred, calls := fakeLiveKit(t, 200)
 	bus := &fakePublisher{}
-	s := newTestService(t, &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{}}, cred, nil, bus)
+	conv := &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{}}
+	s := newTestService(t, conv, cred, nil, bus)
 	for _, identity := range []string{"u-1", livekit.ListenerIdentity("u-1")} {
 		require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: identity}))
 	}
 	assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 listen:u-1"}, *calls)
 	assert.Empty(t, bus.all(), "never counted in the call")
 	assert.False(t, s.InCall("conv-1"))
+	assert.Equal(t, 2, conv.reads, "one read per join, whoever else is in the room")
+
+	// A retried or late joined webhook for someone who already left: LiveKit no longer has them, which is no error, and
+	// only that identity is ever named.
+	late, lateCalls := fakeLiveKit(t, http.StatusNotFound)
+	s = newTestService(t, &fakeConversations{voiceChannels: map[string]bool{"conv-1": true}, readers: map[string]bool{"u-2": true}}, late, nil, &fakePublisher{})
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-2"}))
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1"}))
+	require.NoError(t, s.HandleWebhook(context.Background(), livekit.Event{Type: "participant_joined", Room: "conv-1", ParticipantIdentity: "u-1"}))
+	assert.Equal(t, []string{"RemoveParticipant conv-1 u-1", "RemoveParticipant conv-1 u-1"}, *lateCalls)
+	assert.True(t, s.InCall("conv-1"), "u-2, who reads it, stays")
 }
 
 func testHandleWebhookParticipantJoined(t *testing.T) {
