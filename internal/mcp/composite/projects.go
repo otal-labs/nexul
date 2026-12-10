@@ -103,11 +103,17 @@ type statusResult struct {
 	Position int                  `json:"position"`
 }
 
+// categoryResult is a category; one with days is a cycle and carries its progress, done tickets against all of them.
 type categoryResult struct {
 	ID       string       `json:"id"`
 	Name     string       `json:"name"`
 	Color    colors.Color `json:"color,omitempty"`
 	Position int          `json:"position"`
+	StartsOn string       `json:"starts_on,omitempty"`
+	EndsOn   string       `json:"ends_on,omitempty"`
+	Current  bool         `json:"current,omitzero"`
+	Done     *int         `json:"done,omitempty"`
+	Total    *int         `json:"total,omitempty"`
 }
 
 type ticketTypeResult struct {
@@ -231,9 +237,8 @@ func (d *projectDetail) addBoard(ctx context.Context, w *workspace.Service, id s
 	if err != nil {
 		return err
 	}
-	d.Categories = make([]categoryResult, 0, len(cats))
-	for _, c := range cats {
-		d.Categories = append(d.Categories, categoryResult{ID: c.ID, Name: c.Name, Color: c.Color, Position: c.Position})
+	if d.Categories, err = categoryResults(ctx, w, id, cats); err != nil {
+		return err
 	}
 	types, err := w.ListTicketTypesByProject(ctx, id)
 	if err != nil {
@@ -244,6 +249,29 @@ func (d *projectDetail) addBoard(ctx context.Context, w *workspace.Service, id s
 		d.TicketTypes = append(d.TicketTypes, ticketTypeResult{ID: tt.ID, Name: tt.Name, Color: tt.Color, BodyTemplate: tt.BodyTemplate, DoneChecklist: tt.DoneChecklist, Position: tt.Position})
 	}
 	return nil
+}
+
+// categoryResults reads the ticket counts only when the project has a cycle, so a project without one pays nothing.
+func categoryResults(ctx context.Context, w *workspace.Service, projectID string, cats []*workspace.Category) ([]categoryResult, error) {
+	today := time.Now().UTC().Format(time.DateOnly)
+	out := make([]categoryResult, 0, len(cats))
+	var counts *workspace.TicketUsage
+	for _, c := range cats {
+		r := categoryResult{ID: c.ID, Name: c.Name, Color: c.Color, Position: c.Position, StartsOn: c.StartsOn, EndsOn: c.EndsOn, Current: c.CurrentOn(today)}
+		if c.StartsOn != "" && counts == nil {
+			usage, err := w.TicketCounts(ctx, projectID)
+			if err != nil {
+				return nil, err
+			}
+			counts = &usage
+		}
+		if c.StartsOn != "" {
+			done, total := counts.DoneByCategory[c.ID], counts.ByCategory[c.ID]
+			r.Done, r.Total = &done, &total
+		}
+		out = append(out, r)
+	}
+	return out, nil
 }
 
 // projectLabels mirrors the board's filter bar: every label in use in the project, with its color for each.
@@ -401,6 +429,21 @@ type categoryChanges struct {
 type categoryCreateIn struct {
 	Name  string `json:"name" jsonschema:"The category's name."`
 	Color string `json:"color,omitempty" jsonschema:"A display color."`
+	cycleDays
+}
+
+// cycleDays make a category a cycle; project_update sends both or, to clear them, both empty.
+type cycleDays struct {
+	StartsOn *string `json:"starts_on,omitempty" jsonschema:"Cycle start, YYYY-MM-DD; \"\" clears."`
+	EndsOn   *string `json:"ends_on,omitempty" jsonschema:"Cycle end."`
+}
+
+// days is nil when neither day was sent, which keeps a category's days.
+func (d cycleDays) days() *workspace.CycleDays {
+	if d.StartsOn == nil && d.EndsOn == nil {
+		return nil
+	}
+	return &workspace.CycleDays{StartsOn: valueOr(d.StartsOn, ""), EndsOn: valueOr(d.EndsOn, "")}
 }
 
 type categoryUpdateIn struct {
@@ -408,6 +451,7 @@ type categoryUpdateIn struct {
 	Name     *string `json:"name,omitempty" jsonschema:"A new name."`
 	Color    *string `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
 	Position *int    `json:"position,omitempty" jsonschema:"Its place in the order, 0 for first."`
+	cycleDays
 }
 
 type ticketTypeChanges struct {
@@ -719,7 +763,7 @@ func (u projectUpdate) categorySteps(c *categoryChanges) []step {
 	var steps []step
 	for i, cat := range c.Create {
 		steps = append(steps, step{fmt.Sprintf("categories.create[%d]", i), "", func(ctx context.Context) error {
-			return discard(u.w.CreateCategory(ctx, u.id, cat.Name, colors.Color(cat.Color)))
+			return discard(u.w.CreateCategory(ctx, u.id, cat.Name, colors.Color(cat.Color), cat.days()))
 		}})
 	}
 	for i, cat := range c.Update {
@@ -748,9 +792,9 @@ func (u projectUpdate) updateCategory(ctx context.Context, in categoryUpdateIn) 
 	if err := u.owns("category", in.ID, current.ProjectID); err != nil {
 		return err
 	}
-	if in.Name != nil || in.Color != nil {
+	if in.Name != nil || in.Color != nil || in.days() != nil {
 		color := colors.Color(valueOr(in.Color, string(current.Color)))
-		if _, err := u.w.RenameCategory(ctx, in.ID, valueOr(in.Name, current.Name), color); err != nil {
+		if _, err := u.w.UpdateCategory(ctx, in.ID, valueOr(in.Name, current.Name), color, in.days()); err != nil {
 			return err
 		}
 	}

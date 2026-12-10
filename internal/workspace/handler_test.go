@@ -133,7 +133,7 @@ func TestHandler_TicketCounts(t *testing.T) {
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "A"}
 		rec := do(t, h.Routes(), http.MethodGet, "/api/projects/p-1/ticket-counts", "", "")
 		require.Equal(t, http.StatusOK, rec.Code)
-		assert.JSONEq(t, `{"tickets_by_status":{},"tickets_by_category":{},"tickets_by_type":{},"tickets_by_label":{}}`, rec.Body.String())
+		assert.JSONEq(t, `{"tickets_by_status":{},"tickets_by_category":{},"done_tickets_by_category":{},"tickets_by_type":{},"tickets_by_label":{}}`, rec.Body.String())
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -523,6 +524,7 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"open": 2, "done": 1}, got.ByStatus)
 	assert.Equal(t, map[string]int{"c-1": 2}, got.ByCategory)
+	assert.Equal(t, map[string]int{"c-1": 1}, got.DoneByCategory, "a cycle's progress counts its tickets at the done stage")
 	assert.Equal(t, map[string]int{"ticket-type-bug": 2}, got.ByType)
 	assert.Equal(t, map[string]int{"ui": 2, "backend": 1}, got.ByLabel)
 
@@ -530,4 +532,80 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 	require.NoError(t, err)
 	assert.Empty(t, empty.ByStatus)
 	assert.NotNil(t, empty.ByLabel)
+}
+
+func TestTicketsRepo_Page_CurrentCycle(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	day := func(offset int) string { return time.Now().UTC().AddDate(0, 0, offset).Format(time.DateOnly) }
+	for _, c := range []struct{ id, starts, ends string }{
+		{"c-now", day(-1), day(1)}, {"c-past", day(-10), day(-2)}, {"c-plain", "", ""},
+	} {
+		cat := newTestCategory(c.id, "project-general", c.id, 0)
+		require.NoError(t, s.Categories.Create(ctx, cat))
+		cat.StartsOn, cat.EndsOn = c.starts, c.ends
+		require.NoError(t, s.Categories.Update(ctx, cat))
+		ticket := newTestTicket("t-"+c.id, "")
+		ticket.CategoryID = c.id
+		require.NoError(t, s.Tickets.Create(ctx, ticket))
+	}
+	current := tickets.CurrentCycle
+	all := tickets.TicketScope{All: true}
+
+	ts, total, err := s.Tickets.Page(ctx, tickets.TicketFilter{CategoryID: &current}, all, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-c-now"}, dueIDs(ts), "only the cycle whose days hold today, never an ended one or a plain category")
+	assert.Equal(t, 1, total)
+
+	ts, _, err = s.Tickets.Page(ctx, tickets.TicketFilter{View: tickets.ViewFilter{CategoryID: &current}}, all, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-c-now"}, dueIDs(ts), "a saved view's current cycle reads the same day")
+}
+
+func TestCategoriesRepo_ACycleOverlappingAnotherIsRefusedInTheWrite(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-2", "Web", 1)))
+	sprint := newTestCategory("c-1", "p-1", "Sprint 1", 0)
+	sprint.StartsOn, sprint.EndsOn = "2026-12-01", "2026-12-14"
+	require.NoError(t, s.Categories.Create(ctx, sprint))
+
+	clash := newTestCategory("c-2", "p-1", "Sprint 2", 1)
+	clash.StartsOn, clash.EndsOn = "2026-12-14", "2026-12-28"
+	require.ErrorIs(t, s.Categories.Create(ctx, clash), apperrs.ErrConflict, "sharing one day is an overlap")
+	_, err := s.Categories.Get(ctx, "c-2")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a refused create leaves no category")
+
+	other := newTestCategory("c-9", "p-2", "Other", 0)
+	other.StartsOn, other.EndsOn = "2026-12-01", "2026-12-14"
+	require.NoError(t, s.Categories.Create(ctx, other), "another project's cycle does not clash")
+
+	// Two saves at once on different categories of one project with overlapping days: one lands.
+	for _, id := range []string{"c-a", "c-b"} {
+		require.NoError(t, s.Categories.Create(ctx, newTestCategory(id, "p-1", id, 2)))
+	}
+	errs := make(chan error, 2)
+	for _, id := range []string{"c-a", "c-b"} {
+		go func() {
+			c := newTestCategory(id, "p-1", id, 2)
+			c.StartsOn, c.EndsOn = "2027-01-04", "2027-01-15"
+			errs <- s.Categories.Update(ctx, c)
+		}()
+	}
+	first, second := <-errs, <-errs
+	assert.Equal(t, 1, countNil(first, second), "exactly one save lands")
+	assert.True(t, errors.Is(first, apperrs.ErrConflict) || errors.Is(second, apperrs.ErrConflict))
+}
+
+func countNil(errs ...error) int {
+	n := 0
+	for _, err := range errs {
+		if err == nil {
+			n++
+		}
+	}
+	return n
 }

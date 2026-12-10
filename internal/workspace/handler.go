@@ -65,6 +65,9 @@ type saveCategoryRequest struct {
 	ProjectID string `json:"project_id"`
 	Name      string `json:"name"`
 	Color     string `json:"color"`
+	// StartsOn and EndsOn, when sent, set or with "" clear a cycle's days; absent keeps them.
+	StartsOn *string `json:"starts_on"`
+	EndsOn   *string `json:"ends_on"`
 }
 
 type reorderCategoriesRequest struct {
@@ -359,7 +362,7 @@ func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	c, err := h.svc.CreateCategory(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color))
+	c, err := h.svc.CreateCategory(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color), req.days())
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -382,7 +385,7 @@ func (h *Handler) renameCategory(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	c, err := h.svc.RenameCategory(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color))
+	c, err := h.svc.UpdateCategory(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color), req.days())
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -587,4 +590,19 @@ func (h *Handler) reorderStatuses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// days is nil when the request sent neither day, so a save without them keeps a cycle's days.
+func (req saveCategoryRequest) days() *CycleDays {
+	if req.StartsOn == nil && req.EndsOn == nil {
+		return nil
+	}
+	d := CycleDays{}
+	if req.StartsOn != nil {
+		d.StartsOn = *req.StartsOn
+	}
+	if req.EndsOn != nil {
+		d.EndsOn = *req.EndsOn
+	}
+	return &d
 }

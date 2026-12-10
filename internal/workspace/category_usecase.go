@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -12,8 +13,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// CreateCategory adds a category to a project with the next display position (projects:write).
-func (s *Service) CreateCategory(ctx context.Context, projectID, name string, color colors.Color) (*Category, error) {
+// CreateCategory adds a category to a project with the next display position (projects:write); with days it is a cycle,
+// refused in the same write when it overlaps another of the project's cycles.
+func (s *Service) CreateCategory(ctx context.Context, projectID, name string, color colors.Color, days *CycleDays) (*Category, error) {
 	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
@@ -29,6 +31,10 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 	if color != "" && !colors.Valid(color) {
 		return nil, fmt.Errorf("%w: category color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
 	}
+	days, err := cleanCycleDays(days)
+	if err != nil {
+		return nil, err
+	}
 	cats, err := s.cats.ListByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list categories for project %s: %w", projectID, err)
@@ -41,6 +47,9 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 	}
 	now := s.now().UTC()
 	c := &Category{ID: ids.New(), ProjectID: projectID, Name: name, Position: position, Color: color, CreatedAt: now, UpdatedAt: now}
+	if days != nil {
+		c.StartsOn, c.EndsOn = days.StartsOn, days.EndsOn
+	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryCreated, Payload: CategoryEvent{Category: *c}}
 	if err := s.cats.Create(ctx, c, evt); err != nil {
 		return nil, fmt.Errorf("create category: %w", err)
@@ -89,8 +98,9 @@ func (s *Service) ListCategoriesByProject(ctx context.Context, projectID string)
 	return cats, nil
 }
 
-// RenameCategory updates a category's name and/or color (projects:write); its identity never changes.
-func (s *Service) RenameCategory(ctx context.Context, id, name string, color colors.Color) (*Category, error) {
+// UpdateCategory sets a category's name and color and, given days, sets or clears its cycle days (projects:write), in one
+// write and one event: an overlap with another of the project's cycles refuses all of it. Its identity never changes.
+func (s *Service) UpdateCategory(ctx context.Context, id, name string, color colors.Color, days *CycleDays) (*Category, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: category name is required", apperrs.ErrInvalid)
@@ -99,9 +109,13 @@ func (s *Service) RenameCategory(ctx context.Context, id, name string, color col
 	if color != "" && !colors.Valid(color) {
 		return nil, fmt.Errorf("%w: category color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
 	}
+	days, err := cleanCycleDays(days)
+	if err != nil {
+		return nil, err
+	}
 	current, err := s.cats.Get(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("rename category %s: %w", id, err)
+		return nil, fmt.Errorf("update category %s: %w", id, err)
 	}
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
 		return nil, err
@@ -109,10 +123,13 @@ func (s *Service) RenameCategory(ctx context.Context, id, name string, color col
 	updated := *current
 	updated.Name = name
 	updated.Color = color
+	if days != nil {
+		updated.StartsOn, updated.EndsOn = days.StartsOn, days.EndsOn
+	}
 	updated.UpdatedAt = s.now().UTC()
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryUpdated, Payload: CategoryEvent{Category: updated}}
 	if err := s.cats.Update(ctx, &updated, evt); err != nil {
-		return nil, fmt.Errorf("rename category %s: %w", id, err)
+		return nil, fmt.Errorf("update category %s: %w", id, err)
 	}
 	return &updated, nil
 }
@@ -176,4 +193,28 @@ func (s *Service) MoveTicketToCategory(ctx context.Context, ticketID, categoryID
 		return fmt.Errorf("move ticket %s: %w", ticketID, err)
 	}
 	return nil
+}
+
+// cleanCycleDays trims days and holds them to both or neither, each a real YYYY-MM-DD, the start not after the end; nil
+// stays nil, which keeps a category's days.
+func cleanCycleDays(days *CycleDays) (*CycleDays, error) {
+	if days == nil {
+		return nil, nil
+	}
+	d := CycleDays{StartsOn: strings.TrimSpace(days.StartsOn), EndsOn: strings.TrimSpace(days.EndsOn)}
+	if (d.StartsOn == "") != (d.EndsOn == "") {
+		return nil, fmt.Errorf("%w: a cycle needs both starts_on and ends_on; clear both to drop its dates", apperrs.ErrInvalid)
+	}
+	if d.StartsOn == "" {
+		return &d, nil
+	}
+	for _, day := range []string{d.StartsOn, d.EndsOn} {
+		if _, err := time.Parse(time.DateOnly, day); err != nil {
+			return nil, fmt.Errorf("%w: cycle days are YYYY-MM-DD, such as 2026-12-01", apperrs.ErrInvalid)
+		}
+	}
+	if d.StartsOn > d.EndsOn {
+		return nil, fmt.Errorf("%w: starts_on must not be after ends_on", apperrs.ErrInvalid)
+	}
+	return &d, nil
 }

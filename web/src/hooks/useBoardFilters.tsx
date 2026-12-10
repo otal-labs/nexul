@@ -5,11 +5,13 @@ import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/clie
 
 import type { BoardFilters } from "@/components/board/BoardFilterBar";
 import { useFetchMe } from "@/hooks/AuthHooks";
+import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
+import { isCurrentCycle } from "@/models/Category";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@/models/TicketLane";
@@ -61,8 +63,9 @@ const sameViewFilter = (a: TicketViewFilter, b: TicketViewFilter) =>
 
 const isEmptyViewFilter = (f: TicketViewFilter) => sameViewFilter(f, toViewFilter(EMPTY_FILTERS));
 
-const matchesCategory = (ticket: Ticket, categoryId: BoardFilters["categoryId"]) => {
+const matchesCategory = (ticket: Ticket, categoryId: BoardFilters["categoryId"], currentCycleIds: Set<string>) => {
   if (categoryId === "uncategorized") return ticket.category_id === "";
+  if (categoryId === "current") return currentCycleIds.has(ticket.category_id);
   if (categoryId) return ticket.category_id === categoryId;
   return true;
 };
@@ -76,7 +79,7 @@ const matchesSearch = (ticket: Ticket, search: string) => {
 
 const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: FilterSets) =>
   (filters.projectIds.length === 0 || sets.projectIds.has(ticket.project_id)) &&
-  matchesCategory(ticket, filters.categoryId) &&
+  matchesCategory(ticket, filters.categoryId, sets.currentCycleIds) &&
   (!filters.typeId || ticket.type_id === filters.typeId) &&
   (filters.statusIds.length === 0 || sets.statusIds.has(ticket.status)) &&
   (filters.labels.length === 0 || (ticket.labels ?? []).some((l) => sets.labels.has(l))) &&
@@ -99,6 +102,7 @@ interface FilterSets {
   waitingIds: Set<string>;
   laneIds: Set<string>;
   blockedIds: Set<string>;
+  currentCycleIds: Set<string>;
   myId: string;
 }
 
@@ -117,6 +121,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const { data: me } = useFetchMe();
   const { data: statuses } = useFetchProjectStatuses(projectId);
+  const { data: categories } = useFetchProjectCategories(projectId);
   const myId = me?.user.id ?? "";
 
   const projectTickets = useMemo(
@@ -147,6 +152,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const setsFor = useMemo(() => {
     const testingStatusIds = new Set((statuses ?? []).filter((s) => s.kind === StatusKind.Testing).map((s) => s.id));
     const blockedIds = new Set(Object.entries(blockers ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id));
+    const currentCycleIds = new Set((categories ?? []).filter((c) => isCurrentCycle(c)).map((c) => c.id));
     return (f: BoardFilters): FilterSets => ({
       projectIds: new Set(f.projectIds),
       labels: new Set(f.labels),
@@ -157,9 +163,10 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
       waitingIds: new Set(waitingIds),
       laneIds: new Set(lanePage?.items.map((it) => it.ticket.id)),
       blockedIds,
+      currentCycleIds,
       myId,
     });
-  }, [statuses, blockers, playingIds, waitingIds, lanePage, myId]);
+  }, [statuses, categories, blockers, playingIds, waitingIds, lanePage, myId]);
 
   const filteredTickets = useMemo(() => {
     const sets = setsFor(filters);

@@ -9,6 +9,7 @@ import type { DropTargetData } from "@/components/board/dragMove";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useTicketRunCounts } from "@/hooks/TrailHooks";
 import { cn } from "@/lib/utils";
+import { cycleRange, cycleTiming } from "@/models/Category";
 import { resolveProject } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import { byPriority } from "@/models/TicketPriority";
@@ -65,6 +66,12 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
             />
             <span title={lane.label} className="min-w-0 truncate text-sm font-semibold">{lane.label}</span>{" "}
             {allDone && <CircleCheckBig className="size-3 shrink-0 self-center text-success" role="img" aria-label="All done" />}{" "}
+            {!!lane.category?.starts_on && (
+              <span className="flex shrink-0 items-baseline gap-1.5 text-xs tabular-nums text-muted-foreground">
+                <span className="font-mono max-md:hidden">{cycleRange(lane.category)}</span>
+                <span>{cycleTiming(lane.category)}</span>
+              </span>
+            )}{" "}
             {runs.running + runs.waiting > 0 && (
               <span className="flex shrink-0 items-baseline gap-2.5 text-xs tabular-nums text-muted-foreground">
                 {runs.running > 0 && (

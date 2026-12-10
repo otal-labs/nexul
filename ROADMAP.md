@@ -291,6 +291,15 @@ open; nothing is sent, and marking a release shipped only marks it. Agents use
 that drafts the notes themselves into that doc for a person to edit and
 approve, run from a button on the release, and deleting a release. ADR 0254.
 
+### Cycles
+
+A category with a first and a last day is a cycle: its swimlane on the board
+shows its days and how many are left beside its done count, the board filters
+to the current cycle, and agents read each cycle's progress on `project_get`
+and list the current one's tickets with `ticket_list`. Still open: a
+burn-down chart, a person rolling a finished cycle's open tickets into the
+next, and a cycle report on the what-shipped digest. ADR 0275.
+
 ### A second reader on every pull request
 
 The built-in Review with AI play reviews a ticket's open pull request at the

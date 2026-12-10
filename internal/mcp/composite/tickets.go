@@ -179,7 +179,7 @@ type ticketListIn struct {
 	BlockedOnly bool               `json:"blocked_only,omitzero" jsonschema:"Only tickets waiting on a blocker."`
 	DueFrom     string             `json:"due_from,omitempty" jsonschema:"Only tickets due on or after this YYYY-MM-DD; either date leaves out undated ones."`
 	DueTo       string             `json:"due_to,omitempty" jsonschema:"Only tickets due on or before this YYYY-MM-DD."`
-	CategoryID  *string            `json:"category_id,omitempty" jsonschema:"Only this category's, from project_get; empty for uncategorized."`
+	CategoryID  *string            `json:"category_id,omitempty" jsonschema:"Only this category's, from project_get; empty for uncategorized, current for today's cycle."`
 	StatusID    string             `json:"status_id,omitempty" jsonschema:"Only this status column's tickets, from project_get."`
 	Developer   *string            `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
 	NextMove    string             `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's."`

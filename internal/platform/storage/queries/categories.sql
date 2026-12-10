@@ -1,5 +1,5 @@
 -- name: CreateCategory :exec
-INSERT INTO categories (id, project_id, name, position, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO categories (id, project_id, name, position, color, starts_on, ends_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCategory :one
 SELECT * FROM categories WHERE id = ?;
@@ -11,7 +11,7 @@ SELECT * FROM categories WHERE project_id = ? ORDER BY position, id;
 SELECT * FROM categories ORDER BY project_id, position, id;
 
 -- name: UpdateCategory :execrows
-UPDATE categories SET name = ?, color = ?, updated_at = ? WHERE id = ?;
+UPDATE categories SET name = ?, color = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?;
 
 -- name: DeleteCategory :execrows
 DELETE FROM categories WHERE id = ?;
@@ -21,3 +21,10 @@ UPDATE categories SET position = ?, updated_at = ? WHERE id = ? AND project_id =
 
 -- name: CountCategoryTickets :one
 SELECT COUNT(*) FROM tickets WHERE category_id = ?;
+
+-- name: CategoryCycleClash :many
+-- Read inside the write that sets a cycle's days, so two saves at once cannot both land overlapping cycles.
+SELECT name, starts_on, ends_on FROM categories
+WHERE project_id = sqlc.arg(project_id) AND id != sqlc.arg(id) AND starts_on != ''
+  AND starts_on <= sqlc.arg(ends_on) AND ends_on >= sqlc.arg(starts_on)
+LIMIT 1;

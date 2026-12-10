@@ -357,6 +357,11 @@ func (q *pageQuery) onBoard(f tickets.TicketFilter) {
 		q.where("COALESCE(t.category_id, '') = ''")
 		return
 	}
+	if *f.CategoryID == tickets.CurrentCycle {
+		// The UTC day, as the cycle days are read everywhere (ADR 0275); idx_categories_cycle keeps the read to cycles.
+		q.where("t.category_id IN (SELECT id FROM categories WHERE starts_on != '' AND starts_on <= date('now') AND ends_on >= date('now'))")
+		return
+	}
 	q.where("t.category_id = ?", *f.CategoryID)
 }
 

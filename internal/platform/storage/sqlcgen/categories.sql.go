@@ -10,6 +10,55 @@ import (
 	"database/sql"
 )
 
+const categoryCycleClash = `-- name: CategoryCycleClash :many
+SELECT name, starts_on, ends_on FROM categories
+WHERE project_id = ?1 AND id != ?2 AND starts_on != ''
+  AND starts_on <= ?3 AND ends_on >= ?4
+LIMIT 1
+`
+
+type CategoryCycleClashParams struct {
+	ProjectID string
+	ID        string
+	EndsOn    string
+	StartsOn  string
+}
+
+type CategoryCycleClashRow struct {
+	Name     string
+	StartsOn string
+	EndsOn   string
+}
+
+// Read inside the write that sets a cycle's days, so two saves at once cannot both land overlapping cycles.
+func (q *Queries) CategoryCycleClash(ctx context.Context, arg CategoryCycleClashParams) ([]CategoryCycleClashRow, error) {
+	rows, err := q.db.QueryContext(ctx, categoryCycleClash,
+		arg.ProjectID,
+		arg.ID,
+		arg.EndsOn,
+		arg.StartsOn,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CategoryCycleClashRow
+	for rows.Next() {
+		var i CategoryCycleClashRow
+		if err := rows.Scan(&i.Name, &i.StartsOn, &i.EndsOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCategoryTickets = `-- name: CountCategoryTickets :one
 SELECT COUNT(*) FROM tickets WHERE category_id = ?
 `
@@ -22,7 +71,7 @@ func (q *Queries) CountCategoryTickets(ctx context.Context, categoryID sql.NullS
 }
 
 const createCategory = `-- name: CreateCategory :exec
-INSERT INTO categories (id, project_id, name, position, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO categories (id, project_id, name, position, color, starts_on, ends_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateCategoryParams struct {
@@ -31,6 +80,8 @@ type CreateCategoryParams struct {
 	Name      string
 	Position  int64
 	Color     string
+	StartsOn  string
+	EndsOn    string
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -42,6 +93,8 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 		arg.Name,
 		arg.Position,
 		arg.Color,
+		arg.StartsOn,
+		arg.EndsOn,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -61,7 +114,7 @@ func (q *Queries) DeleteCategory(ctx context.Context, id string) (int64, error) 
 }
 
 const getCategory = `-- name: GetCategory :one
-SELECT id, project_id, name, position, created_at, updated_at, color FROM categories WHERE id = ?
+SELECT id, project_id, name, position, created_at, updated_at, color, starts_on, ends_on FROM categories WHERE id = ?
 `
 
 func (q *Queries) GetCategory(ctx context.Context, id string) (Category, error) {
@@ -75,12 +128,14 @@ func (q *Queries) GetCategory(ctx context.Context, id string) (Category, error) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Color,
+		&i.StartsOn,
+		&i.EndsOn,
 	)
 	return i, err
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT id, project_id, name, position, created_at, updated_at, color FROM categories ORDER BY project_id, position, id
+SELECT id, project_id, name, position, created_at, updated_at, color, starts_on, ends_on FROM categories ORDER BY project_id, position, id
 `
 
 func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
@@ -100,6 +155,8 @@ func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Color,
+			&i.StartsOn,
+			&i.EndsOn,
 		); err != nil {
 			return nil, err
 		}
@@ -115,7 +172,7 @@ func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
 }
 
 const listCategoriesByProject = `-- name: ListCategoriesByProject :many
-SELECT id, project_id, name, position, created_at, updated_at, color FROM categories WHERE project_id = ? ORDER BY position, id
+SELECT id, project_id, name, position, created_at, updated_at, color, starts_on, ends_on FROM categories WHERE project_id = ? ORDER BY position, id
 `
 
 func (q *Queries) ListCategoriesByProject(ctx context.Context, projectID string) ([]Category, error) {
@@ -135,6 +192,8 @@ func (q *Queries) ListCategoriesByProject(ctx context.Context, projectID string)
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Color,
+			&i.StartsOn,
+			&i.EndsOn,
 		); err != nil {
 			return nil, err
 		}
@@ -174,12 +233,14 @@ func (q *Queries) ReorderCategoryPosition(ctx context.Context, arg ReorderCatego
 }
 
 const updateCategory = `-- name: UpdateCategory :execrows
-UPDATE categories SET name = ?, color = ?, updated_at = ? WHERE id = ?
+UPDATE categories SET name = ?, color = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateCategoryParams struct {
 	Name      string
 	Color     string
+	StartsOn  string
+	EndsOn    string
 	UpdatedAt int64
 	ID        string
 }
@@ -188,6 +249,8 @@ func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) 
 	result, err := q.db.ExecContext(ctx, updateCategory,
 		arg.Name,
 		arg.Color,
+		arg.StartsOn,
+		arg.EndsOn,
 		arg.UpdatedAt,
 		arg.ID,
 	)

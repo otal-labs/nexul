@@ -176,7 +176,7 @@ func (f *fakeRepo) Page(_ context.Context, filter TicketFilter, _ TicketScope, w
 	for _, t := range f.tickets {
 		if (filter.ProjectID == "" || t.ProjectID == filter.ProjectID) && (filter.DocID == "" || t.DocID == filter.DocID) &&
 			(len(filter.Priorities) == 0 || slices.Contains(filter.Priorities, t.Priority)) &&
-			(filter.ReleaseID == "" || f.inRelease[t.ID] == filter.ReleaseID) {
+			(filter.ReleaseID == "" || f.inRelease[t.ID] == filter.ReleaseID) && (filter.CategoryID == nil || t.CategoryID == *filter.CategoryID) {
 			out = append(out, t)
 		}
 	}

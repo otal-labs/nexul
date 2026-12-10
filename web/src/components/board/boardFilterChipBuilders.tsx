@@ -65,11 +65,20 @@ const deletedChips = (known: { id: string }[] | undefined, active: string[], lab
 
 export const buildCategoryChips = (categories: Category[] | undefined, filters: BoardFilters, onToggle: (id: string | null) => void): ChipOption[] => {
   const list = categories ?? [];
-  const named = filters.categoryId && filters.categoryId !== "uncategorized" ? [filters.categoryId] : [];
+  const named = filters.categoryId && filters.categoryId !== "uncategorized" && filters.categoryId !== "current" ? [filters.categoryId] : [];
   const deleted = deletedChips(categories, named, "Deleted category", () => onToggle(null));
   if (list.length === 0) return deleted;
   return [
     ...deleted,
+    // Offered once a category has days, and kept while on so it can be switched off.
+    ...(list.some((category) => !!category.starts_on) || filters.categoryId === "current"
+      ? [{
+          key: "__current__",
+          label: "Current cycle",
+          active: filters.categoryId === "current",
+          onToggle: () => onToggle(filters.categoryId === "current" ? null : "current"),
+        }]
+      : []),
     {
       key: "__uncategorized__",
       label: "Uncategorized",
