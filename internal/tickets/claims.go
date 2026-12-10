@@ -38,6 +38,9 @@ func (s *Service) Claim(ctx context.Context, id string, minutes int, claimID str
 	if err != nil {
 		return nil, "", fmt.Errorf("claim ticket %s: %w", id, err)
 	}
+	if err := s.refuseMerged(ctx, current); err != nil {
+		return nil, "", fmt.Errorf("claim ticket %s: %w", id, err)
+	}
 	by, err := s.CallerLogin(ctx)
 	if err != nil {
 		return nil, "", err

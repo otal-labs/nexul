@@ -264,6 +264,9 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	if err := s.refuseDone(ctx, t); err != nil {
 		return nil, err
 	}
+	if err := s.refuseMerged(ctx, t); err != nil {
+		return nil, err
+	}
 	target, err := s.TestTarget(ctx, id)
 	if err != nil {
 		return nil, err

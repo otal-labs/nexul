@@ -1138,6 +1138,9 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 	if current.Status == to {
 		return current, nil
 	}
+	if err := s.refuseMerged(ctx, current); err != nil {
+		return nil, fmt.Errorf("update ticket %s status: %w", id, err)
+	}
 	exists, err := s.statuses.Exists(ctx, string(to))
 	if err != nil {
 		return nil, fmt.Errorf("check status %s: %w", to, err)
