@@ -3,7 +3,7 @@ export const guide = (slug: string) => (slug === 'index' ? 'docs/guide' : `docs/
 
 export const guideGroups = [
 	{ label: 'Get started', items: [guide('index'), guide('install'), guide('setup-wizard'), guide('github-app'), guide('upgrade'), guide('backups'), guide('enterprise-license'), guide('single-sign-on'), guide('branding'), guide('audit-log')] },
-	{ label: 'Deploy', items: [guide('runners'), guide('stacks-and-deploys'), guide('external-secrets'), guide('topology-and-dns'), guide('logs'), guide('error-tracking')] },
+	{ label: 'Deploy', items: [guide('runners'), guide('stacks-and-deploys'), guide('external-secrets'), guide('topology-and-dns'), guide('logs'), guide('error-tracking'), guide('status-page')] },
 	{
 		label: 'Work together',
 		items: [

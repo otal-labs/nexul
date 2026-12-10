@@ -404,6 +404,8 @@
   "PUT /api/projects/{id}/issue-sync": ["projects:write"],
   "PUT /api/projects/{id}/mail-address": ["projects:write"],
   "PUT /api/projects/{id}/setup": ["projects:write"],
+  "PUT /api/projects/{id}/status-page": ["stacks:publish"],
+  "PUT /api/projects/{id}/status-page/incidents/{incident_id}": ["stacks:publish"],
   "PUT /api/projects/{id}/tests-location": ["projects:write"],
   "PUT /api/repositories/installations/{account}/workspaces/{workspaceID}": ["projects:create"],
   "PUT /api/setup/instance-url": ["none"],

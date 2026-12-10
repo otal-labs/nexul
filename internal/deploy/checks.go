@@ -197,7 +197,8 @@ type CheckRepo interface {
 	// UpdateCheck reads the check inside one write transaction and hands it to change, then stores what change left
 	// with the events it returns; ErrCheckUnchanged from change stores nothing. ErrNotFound when the check is gone.
 	UpdateCheck(ctx context.Context, id string, change func(*Check) ([]eventbus.OutboxEvent, error)) (*Check, error)
-	DeleteCheck(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
+	// DeleteCheck removes the check, keeping an open episode as ended at at.
+	DeleteCheck(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// DueChecks are the enabled checks due by now, soonest first; NextCheckDue is when the soonest is, ok false with none.
 	DueChecks(ctx context.Context, now time.Time, limit int) ([]*Check, error)
 	NextCheckDue(ctx context.Context) (time.Time, bool, error)
@@ -558,7 +559,7 @@ func (s *Service) DeleteCheck(ctx context.Context, stackID, checkID string) erro
 	if err != nil {
 		return err
 	}
-	return s.checks.DeleteCheck(ctx, c.ID, s.checksChanged(place))
+	return s.checks.DeleteCheck(ctx, c.ID, s.now().UTC(), s.checksChanged(place))
 }
 
 // RecordHeartbeat notes a ping on the check token belongs to. An unknown token, a switched-off check and a ping inside

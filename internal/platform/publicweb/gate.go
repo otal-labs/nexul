@@ -1,0 +1,133 @@
+// Package publicweb is what every route a stranger reads shares: one budget per address, one ceiling of requests
+// reading at once across the instance, and the headers that keep an answer uncached and unable to run anything
+// (ADR 0255).
+package publicweb
+
+import (
+	"context"
+	"net/http"
+	"net/netip"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+
+	"github.com/otal-labs/nexul/internal/platform/httpx"
+)
+
+// What one address may ask of every public route together: a reader's page views and an agent's reads, never a crawl
+// of the instance.
+const (
+	PerSecond = 5
+	Burst     = 60
+	Timeout   = 10 * time.Second
+	// addresses bounds the limiter's memory; past it the counts start again.
+	addresses = 10000
+	// Requests is how many public requests run at once across every route and reader, so strangers together hold at
+	// most this many of the database's 8 connections and a few pages' worth of memory.
+	Requests = 4
+	// Wait is how long a request waits for one of those places before it is told to retry.
+	Wait = 2 * time.Second
+)
+
+// Gate admits a stranger's request: one per server, shared by every public route, so a status page and a doc site
+// spend the same budget.
+type Gate struct {
+	// busy holds a place for each public request running now.
+	busy chan struct{}
+	mu   sync.Mutex
+	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
+	limits map[string]*rate.Limiter
+}
+
+func NewGate() *Gate {
+	return &Gate{limits: map[string]*rate.Limiter{}, busy: make(chan struct{}, Requests)}
+}
+
+// Wrap limits the address and the requests reading at once (one more waits up to Wait for a place), bounds the request
+// by Timeout, and marks every answer uncached and unable to run anything. The place is given back at the answer's first
+// byte, so a slow reader's download holds none.
+func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		hdr := w.Header()
+		hdr.Set("Cache-Control", "no-store")
+		hdr.Set("X-Content-Type-Options", "nosniff")
+		hdr.Set("Referrer-Policy", "no-referrer")
+		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		if !g.allow(LimitKey(httpx.ClientAddr(r))) {
+			hdr.Set("Retry-After", "10")
+			http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+			return
+		}
+		wait := time.NewTimer(Wait)
+		defer wait.Stop()
+		select {
+		case g.busy <- struct{}{}:
+		case <-r.Context().Done():
+			return
+		case <-wait.C:
+			hdr.Set("Retry-After", "2")
+			http.Error(w, "Busy; try again in a moment.", http.StatusServiceUnavailable)
+			return
+		}
+		held := &placeWriter{ResponseWriter: w, release: func() { <-g.busy }}
+		defer held.free()
+		ctx, cancel := context.WithTimeout(r.Context(), Timeout)
+		defer cancel()
+		next(held, r.WithContext(ctx))
+	}
+}
+
+func (g *Gate) allow(addr string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	l, ok := g.limits[addr]
+	if !ok {
+		if len(g.limits) >= addresses {
+			g.limits = map[string]*rate.Limiter{}
+		}
+		l = rate.NewLimiter(PerSecond, Burst)
+		g.limits[addr] = l
+	}
+	return l.Allow()
+}
+
+// placeWriter gives its request's place back at the first byte of the answer: the reads are done by then, and a slow
+// reader's download must not hold a place every route shares.
+type placeWriter struct {
+	http.ResponseWriter
+	release func()
+	once    sync.Once
+}
+
+func (p *placeWriter) free() { p.once.Do(p.release) }
+
+func (p *placeWriter) WriteHeader(code int) {
+	p.free()
+	p.ResponseWriter.WriteHeader(code)
+}
+
+func (p *placeWriter) Write(b []byte) (int, error) {
+	p.free()
+	return p.ResponseWriter.Write(b)
+}
+
+// Flush lets a streamed answer through the place's wrapper.
+func (p *placeWriter) Flush() {
+	if f, ok := p.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// LimitKey is whose budget a request spends: its IPv4 address, or its IPv6 /64, which one subscriber holds whole.
+func LimitKey(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil || ip.Unmap().Is4() {
+		return addr
+	}
+	p, err := ip.Prefix(64)
+	if err != nil {
+		return addr
+	}
+	return p.String()
+}

@@ -2,7 +2,6 @@ package docs
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -10,51 +9,28 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
-
-	"golang.org/x/time/rate"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
 )
 
-// What one address may ask of every public site together: a reader's page views and an agent's reads, never a crawl
-// of the instance.
-const (
-	publicPerSecond = 5
-	publicBurst     = 60
-	publicTimeout   = 10 * time.Second
-	publicMCPBody   = 64 << 10
-	// publicAddresses bounds the limiter's memory; past it the counts start again.
-	publicAddresses = 10000
-	// publicRequests is how many public requests run at once across every site and reader, so strangers together hold
-	// at most this many of the database's 8 connections and a few pages' worth of memory; one more is told to retry.
-	publicRequests = 4
-	// publicWait is how long a request waits for one of those places before it is told to retry.
-	publicWait = 2 * time.Second
-)
+const publicMCPBody = 64 << 10
 
 // PublicHandler serves published folders to anyone, signed in or not: pages, their markdown, llms.txt, search, the
 // files a page shows, and a read-only MCP endpoint (ADR 0255).
 type PublicHandler struct {
-	svc *Service
-	mcp http.Handler
-	log *slog.Logger
-	// busy holds a place for each public request running now.
-	busy chan struct{}
-	mu   sync.Mutex
-	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
-	limits map[string]*rate.Limiter
+	svc  *Service
+	mcp  http.Handler
+	log  *slog.Logger
+	gate *publicweb.Gate
 }
 
-func NewPublicHandler(svc *Service, log *slog.Logger) *PublicHandler {
-	h := &PublicHandler{svc: svc, log: log, limits: map[string]*rate.Limiter{}, busy: make(chan struct{}, publicRequests)}
-	h.mcp = publicMCP(svc)
-	return h
+// NewPublicHandler serves the sites behind gate, which every public route of the server shares.
+func NewPublicHandler(svc *Service, gate *publicweb.Gate, log *slog.Logger) *PublicHandler {
+	return &PublicHandler{svc: svc, log: log, gate: gate, mcp: publicMCP(svc)}
 }
 
 // Routes are mounted at PublicPath with no session, cookie or CORS of the signed-in API.
@@ -82,102 +58,20 @@ func folderOnly(next siteHandler) siteHandler {
 	}
 }
 
-// site limits the address and the requests reading at once (one more waits up to publicWait for a place), reads the
-// site fresh, so an unpublished one answers 404 on the next request, and marks every answer uncached, unindexed unless
-// the publisher chose, and unable to run anything.
+// site reads the site fresh behind the shared gate, so an unpublished one answers 404 on the next request, and marks
+// every answer unindexed unless the publisher chose.
 func (h *PublicHandler) site(next siteHandler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		hdr := w.Header()
-		hdr.Set("Cache-Control", "no-store")
-		hdr.Set("X-Content-Type-Options", "nosniff")
-		hdr.Set("Referrer-Policy", "no-referrer")
-		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		if !h.allow(limitKey(httpx.ClientAddr(r))) {
-			hdr.Set("Retry-After", "10")
-			http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
-			return
-		}
-		wait := time.NewTimer(publicWait)
-		defer wait.Stop()
-		select {
-		case h.busy <- struct{}{}:
-		case <-r.Context().Done():
-			return
-		case <-wait.C:
-			hdr.Set("Retry-After", "2")
-			http.Error(w, "Busy; try again in a moment.", http.StatusServiceUnavailable)
-			return
-		}
-		held := &placeWriter{ResponseWriter: w, release: func() { <-h.busy }}
-		defer held.free()
-		w = held
-		ctx, cancel := context.WithTimeout(r.Context(), publicTimeout)
-		defer cancel()
-		r = r.WithContext(ctx)
-		st, err := h.svc.PublicSite(ctx, r.PathValue("site"))
+	return h.gate.Wrap(func(w http.ResponseWriter, r *http.Request) {
+		st, err := h.svc.PublicSite(r.Context(), r.PathValue("site"))
 		if err != nil {
 			h.fail(w, r, err)
 			return
 		}
 		if !st.Indexable {
-			hdr.Set("X-Robots-Tag", "noindex, nofollow")
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		}
 		next(w, r, st)
-	}
-}
-
-func (h *PublicHandler) allow(addr string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	l, ok := h.limits[addr]
-	if !ok {
-		if len(h.limits) >= publicAddresses {
-			h.limits = map[string]*rate.Limiter{}
-		}
-		l = rate.NewLimiter(publicPerSecond, publicBurst)
-		h.limits[addr] = l
-	}
-	return l.Allow()
-}
-
-// placeWriter gives its request's place back at the first byte of the answer: the reads are done by then, and a slow
-// reader's download must not hold a place every site shares.
-type placeWriter struct {
-	http.ResponseWriter
-	release func()
-	once    sync.Once
-}
-
-func (p *placeWriter) free() { p.once.Do(p.release) }
-
-func (p *placeWriter) WriteHeader(code int) {
-	p.free()
-	p.ResponseWriter.WriteHeader(code)
-}
-
-func (p *placeWriter) Write(b []byte) (int, error) {
-	p.free()
-	return p.ResponseWriter.Write(b)
-}
-
-// Flush lets a streamed answer through the place's wrapper.
-func (p *placeWriter) Flush() {
-	if f, ok := p.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-// limitKey is whose budget a request spends: its IPv4 address, or its IPv6 /64, which one subscriber holds whole.
-func limitKey(addr string) string {
-	ip, err := netip.ParseAddr(addr)
-	if err != nil || ip.Unmap().Is4() {
-		return addr
-	}
-	p, err := ip.Prefix(64)
-	if err != nil {
-		return addr
-	}
-	return p.String()
+	})
 }
 
 // fail answers in plain text: a missing site or page is 404 with nothing about why.

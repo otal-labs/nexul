@@ -164,6 +164,7 @@
   "stack.error_rate_recovered",
   "stack.runbooks_changed",
   "stack.stats_sampled",
+  "stack.status_page_changed",
   "status.created",
   "status.deleted",
   "status.updated",

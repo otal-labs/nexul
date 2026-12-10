@@ -151,6 +151,13 @@ stored as a hash, and dead on expiry (30 days unless chosen, a year at most), re
 (ADR 0261). Not a guest: nobody signs in.
 _Avoid_: Public link, guest link, magic link
 
+**Status page**:
+A project's public page at `/pub/status/<address>`: the stacks an Owner listed, under display names they typed, each
+operational, degraded or down from its checks, outages and error-rate episodes, with its incidents and their one-line
+summaries. Changing it takes `stacks:publish` from a person's web session; switching it off answers 404 from the next
+request (ADR 0270).
+_Avoid_: Uptime page, public dashboard
+
 **Instance**:
 One self-hosted install of Nexul, owned by one person or group.
 Single-tenant by design.

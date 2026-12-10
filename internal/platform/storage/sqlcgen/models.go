@@ -1821,6 +1821,14 @@ type StackCheck struct {
 	UpdatedAt       int64
 }
 
+type StackCheckEpisode struct {
+	ID        string
+	CheckID   string
+	StackID   string
+	StartedAt int64
+	EndedAt   int64
+}
+
 type StackCrashTicket struct {
 	StackID  string
 	Subject  string
@@ -1856,6 +1864,30 @@ type Status struct {
 	Icon      string
 	CreatedAt int64
 	UpdatedAt int64
+}
+
+type StatusPage struct {
+	ProjectID string
+	Site      string
+	Title     string
+	Version   int64
+	UpdatedBy string
+	UpdatedAt int64
+}
+
+type StatusPageNote struct {
+	ProjectID  string
+	IncidentID string
+	Summary    string
+	UpdatedBy  string
+	UpdatedAt  int64
+}
+
+type StatusPageStack struct {
+	ProjectID string
+	StackID   string
+	Name      string
+	Position  int64
 }
 
 type Ticket struct {

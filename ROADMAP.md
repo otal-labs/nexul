@@ -784,6 +784,15 @@ and is listed with who made it and the last day it was opened until revoked.
 Guest accounts, links to folders, boards and tickets, and passwords on a link
 come later. ADR 0261.
 
+### Status page
+
+A project can publish a status page at `/pub/status/<address>`: the stacks an
+Owner lists, under names they type, as operational, degraded or down from
+their checks, crashes and error rate, with the incidents of the last 30 days
+and a one-line summary an Owner can write. Only `stacks:publish` changes it,
+from the web app; switching it off answers 404 on the next request.
+Subscribers and uptime bars come later. ADR 0270.
+
 ---
 
 ### Notifications that leave Nexul

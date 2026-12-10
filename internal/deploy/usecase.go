@@ -103,6 +103,9 @@ type Service struct {
 	// episodes reads outages and error-rate episodes as timelines, and runAccess which play runs a caller may read.
 	episodes  EpisodeRepo
 	runAccess RunAccess
+	// statusPages are projects' public status pages, and statusCache what strangers last read of each.
+	statusPages StatusPageRepo
+	statusCache *statusCache
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).
