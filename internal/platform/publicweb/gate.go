@@ -30,10 +30,16 @@ const (
 	Requests = 4
 	// Wait is how long a request waits for one of those places before it is told to retry.
 	Wait = 2 * time.Second
-	// UploadWait is how long a stranger's body may take to arrive, before it holds a place or starts its Timeout.
+	// UploadWait is the longest a stranger's body may take to arrive, before it holds a place or starts its Timeout.
 	UploadWait = 30 * time.Second
+	// A body gets uploadGrace plus the time its declared length takes at uploadRate bytes a second, so a stalled form
+	// is cut in seconds while a few megabytes of images keep the whole UploadWait.
+	uploadGrace = 5 * time.Second
+	uploadRate  = 32 << 10
 	// Uploads is how many bodies arrive at once across every route; one more is told to retry.
 	Uploads = 16
+	// AddressUploads is how many of them one address may hold, so stalling its own shuts nobody else's.
+	AddressUploads = 4
 )
 
 // Gate admits a stranger's request: one per server, shared by every public route, so a status page and a doc site
@@ -46,10 +52,12 @@ type Gate struct {
 	mu      sync.Mutex
 	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
 	limits map[string]*rate.Limiter
+	// arriving counts the bodies each address is sending now.
+	arriving map[string]int
 }
 
 func NewGate() *Gate {
-	return &Gate{limits: map[string]*rate.Limiter{}, busy: make(chan struct{}, Requests), uploads: make(chan struct{}, Uploads)}
+	return &Gate{limits: map[string]*rate.Limiter{}, arriving: map[string]int{}, busy: make(chan struct{}, Requests), uploads: make(chan struct{}, Uploads)}
 }
 
 // Wrap limits the address and the requests reading at once (one more waits up to Wait for a place), bounds the request
@@ -72,12 +80,13 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		hdr.Set("X-Content-Type-Options", "nosniff")
 		hdr.Set("Referrer-Policy", "no-referrer")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		if !g.allow(LimitKey(httpx.ClientAddr(r))) {
+		addr := LimitKey(httpx.ClientAddr(r))
+		if !g.allow(addr) {
 			hdr.Set("Retry-After", "10")
 			http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 			return
 		}
-		if maxBytes > 0 && !g.readBody(w, r, maxBytes) {
+		if maxBytes > 0 && !g.readBody(w, r, addr, maxBytes) {
 			return
 		}
 		wait := time.NewTimer(Wait)
@@ -99,13 +108,19 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// readBody replaces r's body with its bytes read whole, or answers why not: too many arriving at once, too large, or
-// too slow.
-func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, maxBytes int64) bool {
+// readBody replaces r's body with its bytes read whole, or answers why not: too many arriving at once from addr or
+// from everyone, too large, or too slow.
+func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, maxBytes int64) bool {
 	if r.ContentLength < 0 || r.ContentLength > maxBytes {
 		http.Error(w, "The request is too large.", http.StatusRequestEntityTooLarge)
 		return false
 	}
+	if !g.arrive(addr, 1) {
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+		return false
+	}
+	defer g.arrive(addr, -1)
 	select {
 	case g.uploads <- struct{}{}:
 		defer func() { <-g.uploads }()
@@ -115,7 +130,7 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, maxBytes int64) 
 		return false
 	}
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(UploadWait))
+	_ = rc.SetReadDeadline(time.Now().Add(uploadWait(r.ContentLength)))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	_ = rc.SetReadDeadline(time.Time{})
 	if err != nil {
@@ -123,6 +138,25 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, maxBytes int64) 
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
+	return true
+}
+
+// uploadWait is how long a body of length bytes may take to arrive.
+func uploadWait(length int64) time.Duration {
+	return min(UploadWait, uploadGrace+time.Duration(length)*time.Second/uploadRate)
+}
+
+// arrive counts a body of addr starting (1) or done (-1), refusing one past AddressUploads.
+func (g *Gate) arrive(addr string, n int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if n > 0 && g.arriving[addr] >= AddressUploads {
+		return false
+	}
+	g.arriving[addr] += n
+	if g.arriving[addr] <= 0 {
+		delete(g.arriving, addr)
+	}
 	return true
 }
 
