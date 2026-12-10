@@ -301,9 +301,6 @@ const (
 	KindBackupFailed      Kind = "instance.backup_failed"
 	KindRestoreChanged    Kind = "instance.restore_changed"
 	KindApprovalRequested Kind = "approval.requested"
-	KindDestinationOff    Kind = "notification.destination_switched_off"
-	KindBackupFailed      Kind = "instance.backup_failed"
-	KindRestoreChanged    Kind = "instance.restore_changed"
 	KindMemoryProposed    Kind = "memory.proposed"
 )
 

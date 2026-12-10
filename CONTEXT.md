@@ -500,7 +500,7 @@ A lesson drawn from a failure's ticket, waiting for a person: its title, when-to
 evidence (log lines, errors) it rests on. No agent turn names it until someone who may write memories accepts it, which
 saves an ordinary memory, never always included, and never with the evidence. Accepting needs the web app, signed in as
 yourself. One per ticket ever, five open per project, and it expires after 14 days. The Investigate a crash play
-proposes one (ADR 0236).
+proposes one (ADR 0238).
 _Avoid_: Draft memory, suggested memory, auto-memory, lesson (as a stored thing)
 
 **Decisions check**:

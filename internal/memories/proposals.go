@@ -41,7 +41,7 @@ const (
 // ErrProposalCap is returned when a project already holds MaxOpenProposals open proposals.
 var ErrProposalCap = fmt.Errorf("%w: this project already has %d open memory proposals; a person accepts or dismisses one on the Memories page first", apperrs.ErrConflict, MaxOpenProposals)
 
-// Proposal is a memory drafted from a failure's ticket that no run reads until a person accepts it (ADR 0236). Body is
+// Proposal is a memory drafted from a failure's ticket that no run reads until a person accepts it (ADR 0238). Body is
 // the exact markdown the memory would get; Evidence is quoted material shown beside it and never copied into a memory.
 type Proposal struct {
 	ID          string     `json:"id"`
