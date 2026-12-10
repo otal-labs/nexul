@@ -330,3 +330,17 @@ func TestHubResetFailures(t *testing.T) {
 		})
 	}
 }
+
+// gatedWriter refuses edit joins, as the docs writer does for an agent on a doc whose folder requires review.
+type gatedWriter struct{ fakeWriter }
+
+func (*gatedWriter) RefuseEdit(context.Context, string) error { return errors.New("review required") }
+
+// TestHubRefusesAnEditJoinItsWriterGates keeps the shared state from ever taking a commit the doc would refuse; viewing stays open.
+func TestHubRefusesAnEditJoinItsWriterGates(t *testing.T) {
+	hub := NewHub(testLogger(), newFakeStore(), &fakeAccess{allowed: true}, &gatedWriter{}, permissions.DocsWrite, permissions.DocsRead)
+	srv := serveHub(t, hub, "alice")
+
+	dialExpectError(t, srv, "/ws/collab/doc-1?mode=edit", http.StatusForbidden)
+	recv(t, dial(t, srv, "/ws/collab/doc-1?mode=view"))
+}

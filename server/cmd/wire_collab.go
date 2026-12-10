@@ -25,6 +25,14 @@ func (w collabDocWriter) CommitSitting(ctx context.Context, docID string, editor
 	return w.docs.CommitSitting(ctx, docID, editorIDs)
 }
 
+// The hub finds the gate by type assertion, so losing the method would open the editor silently.
+var _ collab.EditGate = collabDocWriter{}
+
+// RefuseEdit keeps an agent or token out of the shared editor of a doc whose folder requires review.
+func (w collabDocWriter) RefuseEdit(ctx context.Context, docID string) error {
+	return w.docs.RefuseLiveEdit(ctx, docID)
+}
+
 func (w collabDocWriter) Locked(ctx context.Context, docID string) (bool, error) {
 	return w.docs.Locked(ctx, docID)
 }

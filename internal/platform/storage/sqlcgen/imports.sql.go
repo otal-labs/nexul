@@ -26,8 +26,8 @@ func (q *Queries) ClearImportCredential(ctx context.Context, arg ClearImportCred
 }
 
 const createImport = `-- name: CreateImport :exec
-INSERT INTO imports (id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO imports (id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at, from_session)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateImportParams struct {
@@ -45,6 +45,7 @@ type CreateImportParams struct {
 	ReportJson          string
 	CreatedAt           int64
 	UpdatedAt           int64
+	FromSession         int64
 }
 
 func (q *Queries) CreateImport(ctx context.Context, arg CreateImportParams) error {
@@ -63,6 +64,7 @@ func (q *Queries) CreateImport(ctx context.Context, arg CreateImportParams) erro
 		arg.ReportJson,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.FromSession,
 	)
 	return err
 }
@@ -89,7 +91,7 @@ func (q *Queries) DeleteImportSourceID(ctx context.Context, arg DeleteImportSour
 }
 
 const getImport = `-- name: GetImport :one
-SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at FROM imports WHERE id = ?
+SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at, from_session FROM imports WHERE id = ?
 `
 
 func (q *Queries) GetImport(ctx context.Context, id string) (Import, error) {
@@ -110,6 +112,7 @@ func (q *Queries) GetImport(ctx context.Context, id string) (Import, error) {
 		&i.ReportJson,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FromSession,
 	)
 	return i, err
 }
@@ -250,7 +253,7 @@ func (q *Queries) ListImportPeople(ctx context.Context, workspaceID string) ([]L
 }
 
 const listImportsByWorkspace = `-- name: ListImportsByWorkspace :many
-SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at FROM imports WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at, from_session FROM imports WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 type ListImportsByWorkspaceParams struct {
@@ -282,6 +285,7 @@ func (q *Queries) ListImportsByWorkspace(ctx context.Context, arg ListImportsByW
 			&i.ReportJson,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.FromSession,
 		); err != nil {
 			return nil, err
 		}
@@ -297,7 +301,7 @@ func (q *Queries) ListImportsByWorkspace(ctx context.Context, arg ListImportsByW
 }
 
 const listOpenImports = `-- name: ListOpenImports :many
-SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at FROM imports WHERE state IN ('scanning', 'ready', 'importing') ORDER BY created_at, id
+SELECT id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at, from_session FROM imports WHERE state IN ('scanning', 'ready', 'importing') ORDER BY created_at, id
 `
 
 func (q *Queries) ListOpenImports(ctx context.Context) ([]Import, error) {
@@ -324,6 +328,7 @@ func (q *Queries) ListOpenImports(ctx context.Context) ([]Import, error) {
 			&i.ReportJson,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.FromSession,
 		); err != nil {
 			return nil, err
 		}

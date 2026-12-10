@@ -181,6 +181,7 @@ func (s *Service) Start(ctx context.Context, in Start) (*Import, error) {
 	imp := &Import{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: in.ProjectID, Source: in.Source, From: in.From, State: StateScanning,
 		CreatedBy: userID, Credential: strings.TrimSpace(in.Credential), CreatedAt: now, UpdatedAt: now,
+		FromSession: startedOnOwnDevice(ctx),
 	}
 	err = s.repo.Create(ctx, imp, progressEvent(imp))
 	if errors.Is(err, apperrs.ErrConflict) {
@@ -291,4 +292,10 @@ func callerID(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("%w: an import is run by a signed-in person", apperrs.ErrUnauthorized)
 	}
 	return actor.ID, nil
+}
+
+// startedOnOwnDevice is a person starting the import in their own web session, not a token, an agent or a view-as.
+func startedOnOwnDevice(ctx context.Context) bool {
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.OnOwnDevice()
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 
-func (r *DocsRepo) InsertChangeRequest(ctx context.Context, c *docs.ChangeRequest, maxOpen int, evts ...eventbus.OutboxEvent) error {
+func (r *DocsRepo) InsertChangeRequest(ctx context.Context, c *docs.ChangeRequest, maxOpen, maxByProposer int, evts ...eventbus.OutboxEvent) error {
 	edits, err := json.Marshal(c.Edits)
 	if err != nil {
 		return fmt.Errorf("encode change request %s: %w", c.ID, err)
@@ -27,6 +27,13 @@ func (r *DocsRepo) InsertChangeRequest(ctx context.Context, c *docs.ChangeReques
 		}
 		if open >= int64(maxOpen) {
 			return docs.ErrChangeCap
+		}
+		mine, err := q.CountOpenDocChangeRequestsByProposer(ctx, sqlcgen.CountOpenDocChangeRequestsByProposerParams{ProposedBy: c.ProposedBy, DocID: c.DocID})
+		if err != nil {
+			return fmt.Errorf("count open change requests of %s: %w", c.ProposedBy, err)
+		}
+		if mine >= int64(maxByProposer) {
+			return docs.ErrProposerCap
 		}
 		err = q.InsertDocChangeRequest(ctx, sqlcgen.InsertDocChangeRequestParams{
 			ID: c.ID, DocID: c.DocID, Edits: string(edits), BaseVersion: int64(c.BaseVersion),

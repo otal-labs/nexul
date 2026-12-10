@@ -48,6 +48,12 @@ type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 }
 
+// EditGate is a DocWriter that can refuse an edit-mode join the caller's role allows, such as an agent's on a doc whose
+// folder requires review, so the shared state never takes a commit the doc would refuse.
+type EditGate interface {
+	RefuseEdit(ctx context.Context, docID string) error
+}
+
 // DocWriter commits skip heavyweight version rows: no version per keystroke or save.
 type DocWriter interface {
 	CommitCollab(ctx context.Context, docID, title, body string) error

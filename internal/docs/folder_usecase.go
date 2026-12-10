@@ -98,7 +98,7 @@ func (s *Service) RenameFolder(ctx context.Context, id, name string) (*Folder, e
 // SetFolderReview turns a folder's review on or off (docs:write in its project): with it on, an agent's edit to one of
 // the folder's own docs becomes a change request. Only a person in the web app changes it, or a run could switch it off.
 func (s *Service) SetFolderReview(ctx context.Context, id string, on bool) (*Folder, error) {
-	if !personInBrowser(ctx) {
+	if !ownSession(ctx) {
 		return nil, fmt.Errorf("%w: turn a folder's review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
 	}
 	f, err := s.writableFolder(ctx, id)

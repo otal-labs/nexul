@@ -853,6 +853,7 @@ type Import struct {
 	ReportJson          string
 	CreatedAt           int64
 	UpdatedAt           int64
+	FromSession         int64
 }
 
 type ImportItem struct {

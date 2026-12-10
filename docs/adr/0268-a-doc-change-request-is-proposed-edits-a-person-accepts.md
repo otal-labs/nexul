@@ -19,18 +19,27 @@ person accepts or declines it. It follows the memory proposal's rule (ADR 0238):
   docs (not the folders inside it, as with publishing) into a refusal for anything but a person in their own web
   session: MCP, any token, an agent's sign-in grant, viewing as someone. `doc_update` with `edits` or `body` there
   saves a change request instead and answers with its id; a title change, `revert_to_version` or a Clarify round's
-  `no_gaps` rewrite is refused with the reason, and so is an agent moving a doc out of the folder. People typing in the
-  browser save live as before. Only a person in the web app with `docs:write` in the project turns the switch on or off,
+  `no_gaps` rewrite is refused with the reason, and so is an agent moving a doc out of the folder. The live editor is
+  gated the same way twice: an edit-mode join is refused to such a caller, so the shared editing state never takes text
+  that would be refused, and a collaborative commit checks again. Creating a doc in the folder (`doc_create`, a clone, a
+  release's notes) is refused to them too, or an agent could replace a reviewed doc with a same-titled one; the refusal
+  says to propose changes to an existing doc or ask a person to create it. Deleting stays open: the trash keeps a doc
+  whole for thirty days (ADR 0248), so a delete is undone, not reviewed. An import a person started in their own web
+  session writes as that person, so it fills a review folder; one started with a token is an agent's and is refused.
+  People typing in the browser save live as before. Only a person in the web app with `docs:write` in the project turns the switch on or off,
   or a run could switch it off; `doc.folder.updated` carries it.
 - **Anyone who may talk about a doc may propose.** Proposing on any doc, review on or not, is `doc_update` with
   `propose: true`, or `POST /api/docs/{id}/change-requests`. It needs the doc's read bit and `docs:thread`, the right to
   post in its thread, so a doc or folder rule decides it per doc. The edits must apply when proposed. At most 10 open
-  requests per doc, counted in the insert's transaction, 50 edits and 200,000 bytes each, and no Unicode format
+  requests per doc and 30 per proposer across a workspace, both counted in the insert's transaction, so one agent
+  with the right on many docs cannot flood their watchers; 50 edits and 200,000 bytes each, and no Unicode format
   character, which a browser draws as nothing.
 - **A person decides, in the browser.** Accept and Decline take a person's own web session and `docs:write` on that
   doc, a doc rule's deny included. A run or token never decides any request, its own or another's. The person whose
   agent proposed may accept it: that is the solo owner's way through, and the review the feature exists for. There is
-  no separate review permission yet.
+  no separate review permission yet. The version an accept saves is credited to the proposer first, through the way
+  they proposed it (`mcp` or the play), then to the person who accepted it, so History never reads as if the
+  accepter wrote the text.
 - **Text an agent wrote stays out of agents' reach until accepted.** Only a reviewer, a person in the web app who may
   write the doc, reads a request's edits; `doc_get` and the list route give everyone else the count. The Changes view
   shows them as History's code diff of plain lines, never rendered as markdown, so nothing in them can mention, link or

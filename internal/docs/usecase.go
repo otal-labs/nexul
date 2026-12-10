@@ -117,6 +117,9 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireCreateReviewed(ctx, folderID); err != nil {
+		return nil, err
+	}
 	if err := s.requireIntoPublic(ctx, projectID, folderID); err != nil {
 		return nil, err
 	}
@@ -175,6 +178,9 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	}
 	folderID, err = s.folderIn(ctx, destinationProjectID, folderID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireCreateReviewed(ctx, folderID); err != nil {
 		return nil, err
 	}
 	if err := s.requireIntoPublic(ctx, destinationProjectID, folderID); err != nil {
@@ -847,6 +853,9 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	}
 	if current.Locked {
 		return errLocked(current.ID)
+	}
+	if err := s.requireReviewed(ctx, current); err != nil {
+		return err
 	}
 	title = strings.TrimSpace(title)
 	current.Settler = settler(ctx, body != current.Body || title != "" && title != current.Title)

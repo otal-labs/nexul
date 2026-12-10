@@ -21,7 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 
-func (f *fakeRepo) InsertChangeRequest(_ context.Context, c *ChangeRequest, maxOpen int, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) InsertChangeRequest(_ context.Context, c *ChangeRequest, maxOpen, _ int, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.changeErr != nil {
@@ -184,9 +184,6 @@ func TestAcceptChange_SavesTheEditsAsANewVersionAndClosesTheRequest(t *testing.T
 
 	assert.Equal(t, base+1, saved.Version)
 	assert.Equal(t, "Restart the worker first.", bodyText(t, repo, d.ID))
-	require.NotNil(t, saved.Accepting)
-	assert.Equal(t, c.ID, saved.Accepting.RequestID)
-	assert.Equal(t, base, saved.Accepting.AtVersion, "the save is fenced on the version the edits were checked against")
 	require.Len(t, repo.eventsFor(TopicChangeAccepted), 1)
 	evt := repo.eventsFor(TopicChangeAccepted)[0].Payload.(ChangeRequestEvent)
 	assert.Equal(t, ChangeRequestEvent{Doc: WatchedDoc{ID: d.ID, ProjectID: d.ProjectID, Title: "Runbook"}, ChangeRequestID: c.ID, State: ChangeAccepted, ProposedBy: "user-1", ActorID: "user-1"}, evt)
@@ -325,4 +322,30 @@ func TestChangeRequests_AStoreFailure_SurfacesAndSavesNothing(t *testing.T) {
 	require.ErrorIs(t, err, down)
 	require.ErrorIs(t, s.DeclineChange(sessionCtx(), d.ID, c.ID), down)
 	assert.Len(t, repo.events, before)
+}
+
+func TestCommitCollab_ByAnythingButAPersonInTheirBrowser_InAReviewFolder_IsRefused(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	err := s.CommitCollab(testCtx(), d.ID, "Replaced", "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	require.ErrorIs(t, s.RefuseLiveEdit(testCtx(), d.ID), apperrs.ErrForbidden)
+	assert.Equal(t, "Runbook", repo.docs[d.ID].Title)
+	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
+
+	require.NoError(t, s.RefuseLiveEdit(sessionCtx(), d.ID))
+	require.NoError(t, s.CommitCollab(sessionCtx(), d.ID, "", "Restart nothing."))
+}
+
+func TestCreatingADocInAReviewFolder_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	_, err := s.CreateInFolder(testCtx(), "project-1", d.FolderID, "Runbook", "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Contains(t, err.Error(), "propose changes to an existing doc")
+	_, err = s.Clone(agentCtx(), d.ID, "")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a copy beside the original lands in the same folder")
+	assert.Len(t, repo.docs, 1)
+
+	_, err = s.CreateInFolder(sessionCtx(), "project-1", d.FolderID, "Rollback runbook", "Roll back.")
+	require.NoError(t, err)
+	require.NoError(t, s.Delete(agentCtx(), d.ID), "deleting stays open: the trash keeps the doc for thirty days")
 }

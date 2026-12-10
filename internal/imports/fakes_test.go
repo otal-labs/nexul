@@ -230,7 +230,9 @@ func (s fakeSource) Info() Info { return Info{Title: "Fake", FileHosts: []string
 
 // fakeDesk keeps what an import wrote; fail refuses the ticket titled with it.
 type fakeDesk struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// sessions is, per ticket filed, whether it was filed as a person's own session act.
+	sessions []bool
 	tickets  map[string]NewTicket
 	comments map[string][]NewComment
 	files    map[string]string
@@ -252,9 +254,11 @@ func newFakeDesk() *fakeDesk {
 	return &fakeDesk{tickets: map[string]NewTicket{}, comments: map[string][]NewComment{}, files: map[string]string{}, filed: map[string]int{}, blocks: map[string][]string{}, parents: map[string]string{}}
 }
 
-func (d *fakeDesk) FileTicket(_ context.Context, t NewTicket) error {
+func (d *fakeDesk) FileTicket(ctx context.Context, t NewTicket) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	a, _ := identity.ActorFromCtx(ctx)
+	d.sessions = append(d.sessions, a.Session)
 	if t.Title == d.fail {
 		return fmt.Errorf("%w: title refused", apperrs.ErrInvalid)
 	}

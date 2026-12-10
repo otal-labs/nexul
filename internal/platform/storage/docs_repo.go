@@ -148,7 +148,8 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if n == 0 {
 			return fmt.Errorf("update doc %s: %w", d.ID, apperrs.ErrNotFound)
 		}
-		if err := writeSaveVersion(ctx, q, d, soleEditor(editorID), via); err != nil {
+		editors, via := savedBy(d, editorID, via)
+		if err := writeSaveVersion(ctx, q, d, editors, via); err != nil {
 			return err
 		}
 		if err := addAutoWatcher(ctx, q, d.ID, editorID, d.UpdatedAt); err != nil {
@@ -159,6 +160,19 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
+}
+
+// savedBy credits an accepted change request's version to its proposer, through the way they proposed it, before the
+// person who accepted it, so History never reads as if the accepter wrote the text.
+func savedBy(d *docs.Doc, editorID, via string) ([]string, string) {
+	a := d.Accepting
+	if a == nil || a.ProposedBy == "" {
+		return soleEditor(editorID), via
+	}
+	if a.ProposedBy == editorID {
+		return soleEditor(editorID), a.ProposedVia
+	}
+	return []string{a.ProposedBy, editorID}, a.ProposedVia
 }
 
 // SetArchived flips a doc's archived flag without bumping its version.

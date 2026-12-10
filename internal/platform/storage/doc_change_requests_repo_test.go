@@ -24,14 +24,19 @@ func TestDocChangeRequests_CapFenceAndDecisions(t *testing.T) {
 	require.NoError(t, s.Docs.CreateFolder(ctx, &docs.Folder{ID: "f-runbooks", ProjectID: "project-general", Name: "Runbooks", CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-1", ProjectID: "project-general", FolderID: "f-runbooks", Title: "Runbook", Body: "v1", Version: 1, CreatedAt: now, UpdatedAt: now}))
 
-	propose := func(id string) error {
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-2", ProjectID: "project-general", FolderID: "f-runbooks", Title: "Other", Body: "v1", Version: 1, CreatedAt: now, UpdatedAt: now}))
+	proposeOn := func(docID, id, by string) error {
 		return s.Docs.InsertChangeRequest(ctx, &docs.ChangeRequest{
-			ID: id, DocID: "d-1", Edits: []textedit.Edit{{Find: "v1", Replace: "v2"}}, BaseVersion: 1, ProposedBy: "u-alice", ProposedAt: now,
-		}, 2)
+			ID: id, DocID: docID, Edits: []textedit.Edit{{Find: "v1", Replace: "v2"}}, BaseVersion: 1, ProposedBy: by, ProposedVia: "mcp", ProposedAt: now,
+		}, 2, 3)
 	}
+	propose := func(id string) error { return proposeOn("d-1", id, "u-alice") }
 	require.NoError(t, propose("c-1"))
 	require.NoError(t, propose("c-2"))
 	require.ErrorIs(t, propose("c-3"), docs.ErrChangeCap)
+	require.NoError(t, proposeOn("d-2", "c-4", "u-alice"))
+	require.ErrorIs(t, proposeOn("d-2", "c-5", "u-alice"), docs.ErrProposerCap, "the proposer's open requests across the workspace are capped too")
+	require.NoError(t, proposeOn("d-2", "c-6", "u-carol"))
 	n, err := s.Docs.CountOpenChangeRequests(ctx, "d-1")
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
@@ -44,8 +49,14 @@ func TestDocChangeRequests_CapFenceAndDecisions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, got.Version, "the refused accept saved nothing")
 
-	fresh := &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v2 edited", UpdatedAt: now, Accepting: &docs.ChangeAcceptance{RequestID: "c-1", AtVersion: 2, DecidedBy: "u-bob", DecidedAt: now}}
+	fresh := &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v2 edited", UpdatedAt: now, Accepting: &docs.ChangeAcceptance{
+		RequestID: "c-1", AtVersion: 2, DecidedBy: "u-bob", DecidedAt: now, ProposedBy: "u-alice", ProposedVia: "mcp",
+	}}
 	require.NoError(t, s.Docs.Update(ctx, fresh, "u-bob", ""))
+	history, err := s.Docs.ListVersionSummaries(ctx, "d-1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u-alice", "u-bob"}, history[0].EditorIDs, "the proposer wrote the text; the person who accepted it is credited after")
+	assert.Equal(t, "mcp", history[0].Via)
 	c, err := s.Docs.GetChangeRequest(ctx, "c-1")
 	require.NoError(t, err)
 	assert.Equal(t, docs.ChangeAccepted, c.State)

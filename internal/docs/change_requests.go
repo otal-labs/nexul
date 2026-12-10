@@ -12,7 +12,6 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -31,10 +30,15 @@ const (
 	// MaxChangeEdits and MaxChangeBytes bound one request's edits, find and replace text together.
 	MaxChangeEdits = 50
 	MaxChangeBytes = 200_000
+	// MaxOpenByProposer caps one person's open requests across a workspace, so their agent cannot flood every doc's watchers.
+	MaxOpenByProposer = 30
 )
 
 // ErrChangeCap is returned when a doc already holds MaxOpenChangeRequests open change requests.
 var ErrChangeCap = fmt.Errorf("%w: this doc already has %d open change requests; a person accepts or declines one in the web app first", apperrs.ErrConflict, MaxOpenChangeRequests)
+
+// ErrProposerCap is returned when the proposer already holds MaxOpenByProposer open change requests in the workspace.
+var ErrProposerCap = fmt.Errorf("%w: you already have %d open change requests in this workspace; wait until people accept or decline some", apperrs.ErrConflict, MaxOpenByProposer)
 
 // ChangeRequest is a proposed edit to a doc, doc_update's find/replace pairs against its markdown, that changes nothing
 // until a person accepts it. Edits are a stranger's or an agent's text until then, so only a reviewer reads them.
@@ -71,12 +75,16 @@ type ChangeAcceptance struct {
 	AtVersion int
 	DecidedBy string
 	DecidedAt time.Time
+	// ProposedBy and ProposedVia credit the version to whoever wrote the edits, before the person who accepted them.
+	ProposedBy  string
+	ProposedVia string
 }
 
 // ChangeRequestRepo persists a doc's change requests; deleting the doc deletes them, and an accept rides Repo.Update.
 type ChangeRequestRepo interface {
-	// InsertChangeRequest stores c unless its doc already holds maxOpen open ones (ErrChangeCap), in one transaction.
-	InsertChangeRequest(ctx context.Context, c *ChangeRequest, maxOpen int, evts ...eventbus.OutboxEvent) error
+	// InsertChangeRequest stores c unless its doc already holds maxOpen open ones (ErrChangeCap) or its proposer holds
+	// maxByProposer in the doc's workspace (ErrProposerCap), counted in the insert's transaction.
+	InsertChangeRequest(ctx context.Context, c *ChangeRequest, maxOpen, maxByProposer int, evts ...eventbus.OutboxEvent) error
 	GetChangeRequest(ctx context.Context, id string) (*ChangeRequest, error)
 	// ListOpenChangeRequests returns a doc's open change requests, oldest first.
 	ListOpenChangeRequests(ctx context.Context, docID string) ([]*ChangeRequest, error)
@@ -85,16 +93,10 @@ type ChangeRequestRepo interface {
 	DeclineChangeRequest(ctx context.Context, id, decidedBy string, at time.Time, evts ...eventbus.OutboxEvent) error
 }
 
-// personInBrowser is a person acting in their own web session: never MCP, a token, an agent's sign-in or a view-as.
-func personInBrowser(ctx context.Context) bool {
-	a, _ := identity.ActorFromCtx(ctx)
-	return ctx.Value(viaMCPKey{}) == nil && a.Session && a.Grant == "" && a.Viewer == nil
-}
-
 // ReviewRequired reports whether a save to the doc by the caller must be a change request instead: its folder requires
 // review and the caller is not a person in their own web session.
 func (s *Service) ReviewRequired(ctx context.Context, docID string) (bool, error) {
-	if personInBrowser(ctx) {
+	if ownSession(ctx) {
 		return false, nil
 	}
 	d, err := s.repo.GetByID(ctx, docID)
@@ -118,7 +120,7 @@ func (s *Service) folderReviews(ctx context.Context, folderID string) (bool, err
 
 // requireReviewed refuses a save that skips review: an agent's or token's write to a doc whose folder requires review.
 func (s *Service) requireReviewed(ctx context.Context, d *Doc) error {
-	if personInBrowser(ctx) {
+	if ownSession(ctx) {
 		return nil
 	}
 	review, err := s.folderReviews(ctx, d.FolderID)
@@ -126,6 +128,28 @@ func (s *Service) requireReviewed(ctx context.Context, d *Doc) error {
 		return err
 	}
 	return fmt.Errorf("%w: doc %s is in a folder that requires review; send the change as edits, which a person accepts in the web app (doc_update propose, or POST /api/docs/%s/change-requests)", apperrs.ErrForbidden, d.ID, d.ID)
+}
+
+// RefuseLiveEdit refuses opening the doc's shared editor to a caller whose save requireReviewed would refuse.
+func (s *Service) RefuseLiveEdit(ctx context.Context, docID string) error {
+	d, err := s.repo.GetByID(ctx, docID)
+	if err != nil {
+		return fmt.Errorf("doc %s: %w", docID, err)
+	}
+	return s.requireReviewed(ctx, d)
+}
+
+// requireCreateReviewed refuses a new doc in a folder that requires review to anything but a person in their own web
+// session, or an agent could replace a reviewed doc with a same-titled one.
+func (s *Service) requireCreateReviewed(ctx context.Context, folderID string) error {
+	if ownSession(ctx) {
+		return nil
+	}
+	review, err := s.folderReviews(ctx, folderID)
+	if err != nil || !review {
+		return err
+	}
+	return fmt.Errorf("%w: this folder requires review, so only a person in the web app creates docs in it; propose changes to an existing doc instead (doc_update propose), or ask a person to create it", apperrs.ErrForbidden)
 }
 
 // ProposeChange saves edits to a doc as an open change request, leaving the doc as it is. It needs the doc's read bit
@@ -154,9 +178,9 @@ func (s *Service) ProposeChange(ctx context.Context, docID string, edits []texte
 		ProposedBy: actor, ProposedVia: viaOf(ctx), ProposedAt: now,
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeProposed, Payload: changeEvent(d, c, actor)}
-	err = s.repo.InsertChangeRequest(ctx, c, MaxOpenChangeRequests, evt)
-	if errors.Is(err, ErrChangeCap) {
-		return nil, ErrChangeCap
+	err = s.repo.InsertChangeRequest(ctx, c, MaxOpenChangeRequests, MaxOpenByProposer, evt)
+	if errors.Is(err, ErrChangeCap) || errors.Is(err, ErrProposerCap) {
+		return nil, err
 	}
 	if err != nil {
 		return nil, fmt.Errorf("propose change to doc %s: %w", d.ID, err)
@@ -207,7 +231,7 @@ func (s *Service) ChangeRequestsOf(ctx context.Context, docID string) (*ChangeRe
 		return nil, fmt.Errorf("change requests of doc %s: %w", d.ID, err)
 	}
 	out := &ChangeRequests{Open: len(cs), Items: []*ChangeRequest{}}
-	if !personInBrowser(ctx) || !s.can(ctx, d.ID, permissions.DocsWrite) {
+	if !ownSession(ctx) || !s.can(ctx, d.ID, permissions.DocsWrite) {
 		return out, nil
 	}
 	out.CanDecide = true
@@ -250,7 +274,9 @@ func (s *Service) AcceptChange(ctx context.Context, docID, id string) (*Doc, err
 	}
 	c.State = ChangeAccepted
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChangeAccepted, Payload: changeEvent(d, c, actorID(ctx))}
-	accepting := &ChangeAcceptance{RequestID: c.ID, AtVersion: d.Version, DecidedBy: actorID(ctx), DecidedAt: s.now().UTC()}
+	accepting := &ChangeAcceptance{
+		RequestID: c.ID, AtVersion: d.Version, DecidedBy: actorID(ctx), DecidedAt: s.now().UTC(), ProposedBy: c.ProposedBy, ProposedVia: c.ProposedVia,
+	}
 	return s.update(ctx, d.ID, d.Title, body, saveOpts{accepting: accepting, events: []eventbus.OutboxEvent{evt}})
 }
 
@@ -271,7 +297,7 @@ func (s *Service) DeclineChange(ctx context.Context, docID, id string) error {
 // decidable loads an open change request of docID that the caller may decide: a person in their own web session, never
 // a run or token, holding docs:write on that doc, a doc rule's deny included.
 func (s *Service) decidable(ctx context.Context, docID, id string) (*ChangeRequest, *Doc, error) {
-	if !personInBrowser(ctx) {
+	if !ownSession(ctx) {
 		return nil, nil, fmt.Errorf("%w: accept or decline a change request in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	d, err := s.Get(ctx, docID)

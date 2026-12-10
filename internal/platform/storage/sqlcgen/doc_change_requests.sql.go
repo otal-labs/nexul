@@ -21,6 +21,27 @@ func (q *Queries) CountOpenDocChangeRequests(ctx context.Context, docID string) 
 	return count, err
 }
 
+const countOpenDocChangeRequestsByProposer = `-- name: CountOpenDocChangeRequestsByProposer :one
+SELECT COUNT(*) FROM doc_change_requests c
+JOIN docs d ON d.id = c.doc_id
+JOIN projects p ON p.id = d.project_id
+WHERE c.proposed_by = ?1 AND c.state = 'open'
+  AND p.workspace_id = (SELECT p2.workspace_id FROM docs d2 JOIN projects p2 ON p2.id = d2.project_id WHERE d2.id = ?2)
+`
+
+type CountOpenDocChangeRequestsByProposerParams struct {
+	ProposedBy string
+	DocID      string
+}
+
+// The proposer's open requests on docs of the workspace docID is in.
+func (q *Queries) CountOpenDocChangeRequestsByProposer(ctx context.Context, arg CountOpenDocChangeRequestsByProposerParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenDocChangeRequestsByProposer, arg.ProposedBy, arg.DocID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const decideDocChangeRequest = `-- name: DecideDocChangeRequest :execrows
 UPDATE doc_change_requests SET state = ?, decided_by = ?, decided_at = ?, version = ? WHERE id = ? AND state = 'open'
 `
