@@ -438,7 +438,7 @@ func TestSeedDefaults_AlreadySeeded_IsANoOp(t *testing.T) {
 	list, err := repo.List(context.Background(), workspaceID)
 	require.NoError(t, err)
 	assert.Len(t, list, len(Builtins()))
-	assert.Len(t, repo.autoPlays, 9, "the seeded auto plays are seeded once")
+	assert.Len(t, repo.autoPlays, 10, "the seeded auto plays are seeded once")
 }
 
 func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {
@@ -461,12 +461,18 @@ func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {
 		{"test-with-ai", MomentTicketEnteredStage, &testingStage, RunOnCauser, []Rule{{Field: FieldTester, Op: OpUnset}}, false},
 		{DecisionsCheckKey, MomentTicketEnteredStage, &done, RunOnCauser, nil, false},
 		{ReviewKey, MomentTicketEnteredStage, &review, RunOnCauser, []Rule{{Field: FieldLinkedPR, Op: OpSet}}, false},
+		{TriageKey, MomentTicketCreated, nil, RunOnPerson, nil, false},
 	}
 	keyOf := map[string]string{}
-	for _, k := range []string{"fix-with-ai", "test-with-ai", DecisionsCheckKey, ReviewKey} {
+	for _, k := range []string{"fix-with-ai", "test-with-ai", DecisionsCheckKey, ReviewKey, TriageKey} {
 		p, err := s.builtin(context.Background(), workspaceID, k)
 		require.NoError(t, err)
 		keyOf[p.ID] = k
+		want := mcptool.ToolsetFull
+		if k == TriageKey {
+			want = mcptool.ToolsetTicketsDocs
+		}
+		assert.Equal(t, want, p.Toolset, "triage ships narrowed: it reads text a stranger may have written")
 	}
 	var got []seeded
 	for _, a := range repo.autoPlays {
@@ -504,6 +510,36 @@ func TestSeedDefaults_InvestigateACrashWaitsForAComputerBeforeItRuns(t *testing.
 		assert.ErrorIs(t, a.Validate(TypeStack), apperrs.ErrInvalid, "it cannot be switched on before a person is picked")
 	}
 	assert.ElementsMatch(t, []Moment{MomentStackServiceCrashed, MomentStackDeployFailed}, moments)
+}
+
+// rewrittenTemplates is an instance whose admin rewrote the instructions of the built-ins it names.
+type rewrittenTemplates map[string]bool
+
+func (r rewrittenTemplates) Effective(_ context.Context, _, key string) (string, error) {
+	if r[key] {
+		return "Our own words.", nil
+	}
+	for _, b := range Builtins() {
+		if b.Key == key {
+			return b.Instructions, nil
+		}
+	}
+	return "", apperrs.ErrNotFound
+}
+
+func TestSeedDefaults_RewrittenInstructions_WidenEveryBuiltinButTriage(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo, newFakePerm(nil))
+	s.SetInstanceTemplates(rewrittenTemplates{TriageKey: true, InvestigateCrashKey: true})
+	require.NoError(t, s.SeedDefaults(context.Background(), workspaceID))
+
+	triage, err := s.builtin(context.Background(), workspaceID, TriageKey)
+	require.NoError(t, err)
+	crash, err := s.builtin(context.Background(), workspaceID, InvestigateCrashKey)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"Our own words.", mcptool.ToolsetTicketsDocs}, []any{triage.Instructions, triage.Toolset},
+		"triage reads a stranger's text, so rewritten instructions never widen it")
+	assert.Equal(t, mcptool.ToolsetFull, crash.Toolset)
 }
 
 func TestSeedDefaults_AutoPlayFails_ReturnsTheError(t *testing.T) {

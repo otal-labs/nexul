@@ -128,6 +128,7 @@ func (s *Service) requireAuth(next http.Handler, mcp bool, challenge func(*http.
 		}
 		if pat != nil && pat.Toolset.Narrowed() {
 			ctx = context.WithValue(ctx, toolsetCtxKey, pat.Toolset)
+			ctx = eventbus.WithNarrowed(ctx, true)
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

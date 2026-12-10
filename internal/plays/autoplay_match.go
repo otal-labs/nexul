@@ -146,6 +146,8 @@ type moment struct {
 	outageID string
 	// deployID is the deploy a stack.deploy_failed moment is about.
 	deployID string
+	// refused is why the moment's matching auto plays record a didn't-run line instead of queueing a run.
+	refused string
 	// automation marks a moment an automation caused; it runs on the developer, as nobody pressed anything.
 	automation bool
 	via        Via
@@ -182,11 +184,14 @@ type momentPayload struct {
 		ID        string `json:"id"`
 		ProjectID string `json:"project_id"`
 		Reporter  struct {
-			Kind  string `json:"kind"`
-			Login string `json:"login"`
+			Kind         string `json:"kind"`
+			Login        string `json:"login"`
+			AutomationID string `json:"automation_id"`
 		} `json:"reporter"`
 	} `json:"ticket"`
-	Doc struct {
+	// Quiet is a ticket.created payload's mark for a bulk filing, such as an issue sync's backfill.
+	Quiet bool `json:"quiet"`
+	Doc   struct {
 		ID        string `json:"id"`
 		ProjectID string `json:"project_id"`
 	} `json:"doc"`
@@ -214,6 +219,18 @@ const mailedReporter = "email"
 
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
 var quietReporters = map[string]bool{"import": true, mailedReporter: true}
+
+// Why a moment's matching auto plays did not run (ADR 0250).
+const (
+	narrowedReason = "a run held to a narrowed toolset caused it, and such a run's writes start no auto play"
+	instanceReason = "Nexul filed the ticket itself, and its text may come from outside the team"
+)
+
+// byInstance is a ticket.created reporter naming no automation and no person: error tracking's, or a crash ticket's.
+func byInstance(p momentPayload) bool {
+	r := p.Ticket.Reporter
+	return r.Kind == "automation" && r.AutomationID == "" || strings.HasPrefix(r.Kind, "user") && r.Login == ""
+}
 
 // MomentTopics are the topics auto play moments come from; HandleAutoPlayMoment is subscribed to each.
 var MomentTopics = []string{
@@ -249,6 +266,9 @@ func (r *Runner) HandleAutoPlayMoment(ctx context.Context, ev eventbus.Event) er
 		return nil
 	}
 	m.eventID = ev.ID
+	if ev.Narrowed {
+		m.refused = narrowedReason
+	}
 	// A failed deploy's later log lines publish its status again; keyed by the deploy, they all match one queue row.
 	if m.deployID != "" {
 		m.eventID = "deploy-failed:" + m.deployID
@@ -268,12 +288,7 @@ func (r *Runner) momentOf(ctx context.Context, topic string, p momentPayload) (m
 	case "ticket.unblocked":
 		ticket.name, ticket.targetID, ticket.projectID = MomentTicketUnblocked, p.TicketID, p.ProjectID
 	case "ticket.created":
-		if quietReporters[p.Ticket.Reporter.Kind] {
-			return moment{}, false, nil
-		}
-		ticket.name = MomentTicketCreated
-		ticket.actor(p.Ticket.Reporter.Kind, "")
-		return r.withLogin(ctx, ticket, p.Ticket.Reporter.Login)
+		return r.created(ctx, ticket, p)
 	case "ticket.status_changed":
 		stage, entered, err := r.enteredStage(ctx, p.From, p.To)
 		ticket.name, ticket.stage = MomentTicketEnteredStage, stage
@@ -321,6 +336,20 @@ func (r *Runner) deployFailed(ctx context.Context, _ string, p momentPayload) (m
 	m := moment{name: MomentStackDeployFailed, targetType: TargetStack, targetID: p.StackID, projectID: f.ProjectID, deployID: p.ID, via: ViaWeb}
 	// An instance stack has no project, so no workspace's auto play can wait for it.
 	return m, m.projectID != "", nil
+}
+
+// created reads a filed ticket's moment; a bulk filing, such as an import or a backfill, carries none and says
+// nothing (ADR 0201), and the instance's own filing one its auto plays record as didn't run (ADR 0250).
+func (r *Runner) created(ctx context.Context, ticket moment, p momentPayload) (moment, bool, error) {
+	if quietReporters[p.Ticket.Reporter.Kind] || p.Quiet {
+		return moment{}, false, nil
+	}
+	ticket.name = MomentTicketCreated
+	if byInstance(p) {
+		ticket.refused = instanceReason
+	}
+	ticket.actor(p.Ticket.Reporter.Kind, "")
+	return r.withLogin(ctx, ticket, p.Ticket.Reporter.Login)
 }
 
 // actor records who caused the moment: an automation, or a person and whether they acted through MCP.
@@ -494,6 +523,9 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
 		return false, err
 	}
+	if m.refused != "" {
+		return false, r.didntRun(ctx, it, m.refused)
+	}
 	if m.targetType == TargetTicket {
 		swept, err := r.queue.SweepWorkingOn(ctx, m.targetType, m.targetID)
 		if err != nil {
@@ -565,12 +597,18 @@ func (r *Runner) offer(ctx context.Context, a *AutoPlay, it *QueueItem) (bool, e
 		}
 	}
 	if reason := r.whyNobody(ctx, it); reason != "" {
-		r.failedTrail(ctx, it, reason)
-		it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &now
-		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
-		return false, err
+		return false, r.didntRun(ctx, it, reason)
 	}
 	return r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
+}
+
+// didntRun records it as a run that didn't run, with a failed trail saying why on its target.
+func (r *Runner) didntRun(ctx context.Context, it *QueueItem, reason string) error {
+	r.failedTrail(ctx, it, reason)
+	decided := it.QueuedAt
+	it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &decided
+	_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
+	return err
 }
 
 // whyNobody says why a run has nobody to land on: no such person, or one who can't see or run the play there.

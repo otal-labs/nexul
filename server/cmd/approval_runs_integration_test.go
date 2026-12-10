@@ -171,6 +171,43 @@ func TestApprovalRuns_AHeldMoveQueuesARunHeldToTheSameTools(t *testing.T) {
 	assert.Equal(t, "stack_deploy", held)
 }
 
+// TestApprovalRuns_ANarrowedRunsMoveStartsNoAutoPlay: a tickets_docs run moving a ticket into Review, where an auto play
+// is switched on, starts nothing; the mark crosses the outbox and the bus, and the ticket says why (ADR 0250).
+func TestApprovalRuns_ANarrowedRunsMoveStartsNoAutoPlay(t *testing.T) {
+	t.Parallel()
+	c := newSharingCast(t)
+	promoteAlice(t, c)
+	play := toolJSON(t, c.h, c.alice, "play_create", `{"workspace_id":"workspace-default","label":"Watch","type":"ticket","show_when_stage":"review","instructions":"Look.","enabled":true}`)
+	playID := play["id"].(string)
+	added := toolJSON(t, c.h, c.alice, "play_update", `{"workspace_id":"workspace-default","id":"`+playID+`","add_auto_plays":[{"moment":"ticket.entered_stage","moment_stage":"review","run_on":"causer"}]}`)
+	autoPlayID := added["auto_plays"].([]any)[0].(map[string]any)["id"].(string)
+	toolJSON(t, c.h, c.alice, "play_update", `{"workspace_id":"workspace-default","id":"`+playID+`","update_auto_plays":[{"id":"`+autoPlayID+`","enabled":true}]}`)
+	project := toolJSON(t, c.h, c.alice, "project_create", `{"workspace_id":"workspace-default","name":"Acme","prefix":"ACM"}`)
+	projectID := project["id"].(string)
+	ticketID := toolJSON(t, c.h, c.alice, "ticket_create", `{"project_id":"`+projectID+`","title":"Ship it"}`)["id"].(string)
+	var review string
+	for _, st := range toolJSON(t, c.h, c.alice, "project_get", `{"id":"`+projectID+`"}`)["statuses"].([]any) {
+		if st := st.(map[string]any); st["stage"] == "review" {
+			review = st["id"].(string)
+		}
+	}
+	require.NotEmpty(t, review)
+	client := &guestClient{}
+	_, closeRun, err := c.openRun(t, "u-alice", client, mcptool.ToolsetTicketsDocs)
+	require.NoError(t, err)
+	defer closeRun(t.Context())
+
+	_, failed := toolText(t, c.h, client.token, "ticket_update", `{"id":"`+ticketID+`","status_id":"`+review+`"}`)
+	require.False(t, failed, "the run may move the ticket")
+
+	var status, reason string
+	require.Eventually(t, func() bool {
+		return c.db.QueryRowContext(t.Context(), `SELECT status, reason FROM play_queue WHERE target_id = ?`, ticketID).Scan(&status, &reason) == nil
+	}, 10*time.Second, 10*time.Millisecond, "the auto play records the move")
+	assert.Equal(t, string(plays.QueueDidntRun), status)
+	assert.Contains(t, reason, "narrowed toolset")
+}
+
 // TestApprovalRuns_APlayStartedUnderAHeldCallHandsItsComputerAHeldToken crosses the seam the segment tests meet at: a
 // play pressed under a call held to stack_deploy runs through the real runner, agent pipeline and pairing, and the
 // computer is handed a run token of its own that asks before stack_deploy, on its starter's own computer.

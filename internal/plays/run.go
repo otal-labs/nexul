@@ -35,6 +35,8 @@ type TicketTarget struct {
 	Key       string
 	Title     string
 	Stage     Stage
+	// Body is handed only to a triage run, fenced as text to classify (ADR 0250).
+	Body string
 }
 
 // DocTarget is the slice of a doc the runner needs.
@@ -400,6 +402,8 @@ type target struct {
 	stack    []string
 	// wake is what a pull request moment hands its run: the failing checks or the review's text.
 	wake string
+	// ticketTitle and ticketBody are a ticket's text, which only a triage run is handed.
+	ticketTitle, ticketBody string
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.
 	memoryIDs    []string
 	computerRule labels.ComputerRule

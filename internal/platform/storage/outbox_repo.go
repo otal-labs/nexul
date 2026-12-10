@@ -30,7 +30,7 @@ func (r *OutboxRepo) Unpublished(ctx context.Context, limit int) ([]outbox.Entry
 	for _, row := range rows {
 		out = append(out, outbox.Entry{
 			ID: row.ID, Topic: row.Topic, Payload: row.Payload,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), HeldTo: splitHeldTo(row.HeldTo),
+			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), HeldTo: splitHeldTo(row.HeldTo), Narrowed: row.Narrowed != 0,
 		})
 	}
 	return out, nil
@@ -72,7 +72,7 @@ func insertOutboxRow(ctx context.Context, tx *sql.Tx, id, topic string, payload 
 		return fmt.Errorf("marshal outbox payload: %w", err)
 	}
 	held := strings.Join(eventbus.HeldTo(ctx), ",")
-	if err := sqlcgen.New(tx).EnqueueOutbox(ctx, sqlcgen.EnqueueOutboxParams{ID: id, Topic: topic, Payload: b, HeldTo: held}); err != nil {
+	if err := sqlcgen.New(tx).EnqueueOutbox(ctx, sqlcgen.EnqueueOutboxParams{ID: id, Topic: topic, Payload: b, HeldTo: held, Narrowed: boolToInt(eventbus.Narrowed(ctx))}); err != nil {
 		return fmt.Errorf("enqueue outbox %s: %w", id, classifyWriteErr(err))
 	}
 	return nil

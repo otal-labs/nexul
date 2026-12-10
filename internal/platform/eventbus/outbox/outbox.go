@@ -14,6 +14,8 @@ type Entry struct {
 	CreatedAt time.Time
 	// HeldTo are the ask-first tools the row was written under; its event carries them.
 	HeldTo []string
+	// Narrowed marks a row a run held to a narrowed toolset wrote; its event carries it.
+	Narrowed bool
 }
 
 // Storer exposes the unpublished rows and the publish mark.

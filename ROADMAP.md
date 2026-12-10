@@ -522,6 +522,17 @@ instance, files once per Message-ID, and starts nothing on its own: no
 mentions, no notices, no auto play or sweep. The first mail a project drops in
 an hour tells its managers. ADR 0243.
 
+### Triage new tickets
+
+A built-in **Triage with AI** play sorts a ticket as it is filed: it suggests
+the type, category, priority and labels from the project's lists, or sets them once its
+instructions say apply, names likely duplicates, suggests a developer and
+leaves one note. Its auto play ships switched off and starts once per ticket.
+The ticket's text reaches the run fenced as text to sort, and the play is
+narrowed to tickets and docs. Nothing a narrowed run changes starts an auto
+play, and no auto play starts on an import, a repository's first issue sync,
+or a ticket Nexul files itself. ADR 0250.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

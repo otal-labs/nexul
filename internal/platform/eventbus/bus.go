@@ -24,6 +24,8 @@ type Event struct {
 	Payload   json.RawMessage `json:"payload"`
 	// HeldTo are the ask-first tools of the token whose call wrote the event; work it sets off is held to them (ADR 0236).
 	HeldTo []string `json:"held_to,omitempty"`
+	// Narrowed marks an event a play run held to a narrowed toolset caused; it starts no auto play (ADR 0250).
+	Narrowed bool `json:"narrowed,omitempty"`
 }
 
 type heldToKey struct{}
@@ -52,6 +54,23 @@ func HeldToProjects(ctx context.Context) bool {
 func HeldTo(ctx context.Context) []string {
 	t, _ := ctx.Value(heldToKey{}).([]string)
 	return t
+}
+
+type narrowedKey struct{}
+
+// WithNarrowed marks ctx as acting for a run held to a narrowed toolset, so every event written under it says so; a
+// mark already on ctx is kept, so a chain of work set off by such a run never loses it.
+func WithNarrowed(ctx context.Context, narrowed bool) context.Context {
+	if !narrowed {
+		return ctx
+	}
+	return context.WithValue(ctx, narrowedKey{}, true)
+}
+
+// Narrowed reports whether ctx acts for a run held to a narrowed toolset.
+func Narrowed(ctx context.Context) bool {
+	n, _ := ctx.Value(narrowedKey{}).(bool)
+	return n
 }
 
 // Handler processes a single event; ErrRetryable/ErrFatal route it, anything else is treated as retryable.

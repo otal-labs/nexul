@@ -91,7 +91,7 @@ func (d issueDesk) fileInBacklog(ctx context.Context, projectID, title, body, de
 	if err != nil {
 		return nil, err
 	}
-	opt := tickets.CreateOptions{Status: tickets.Status(column), Reporter: &reporter}
+	opt := tickets.CreateOptions{Status: tickets.Status(column), Reporter: &reporter, Quiet: issuesync.Backfilling(ctx)}
 	if opt.TypeID, err = d.types.FirstType(ctx, projectID); err != nil {
 		return nil, err
 	}

@@ -11686,6 +11686,10 @@
           "type": "string"
         },
         "description": "People the body @-mentions, by user id."
+      },
+      "quiet": {
+        "type": "boolean",
+        "description": "True when it was filed in bulk, such as a GitHub issue sync's first backfill of a repository; no ticket.created auto play starts on it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

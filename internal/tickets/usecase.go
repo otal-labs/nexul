@@ -210,6 +210,8 @@ type CreateOptions struct {
 	Import *ImportedTicket
 	// Labels are attached in the same write as the ticket, so ticket.created already carries them.
 	Labels []string
+	// Quiet marks one of a bulk filing, such as an issue sync's backfill, that no ticket.created auto play starts on.
+	Quiet bool
 }
 
 // ImportedTicket is what an import fixes about a ticket it files (ADR 0201).
@@ -401,7 +403,8 @@ func normalizeLabels(labels []string) []string {
 
 // persist writes the ticket, and its found-in and parent links in the same transaction when it was filed with them.
 func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) error {
-	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Ticket: *t, MentionedUserIDs: richtext.PersonMentions(t.Body)}}}
+	created := CreatedEvent{Ticket: *t, MentionedUserIDs: richtext.PersonMentions(t.Body), Quiet: opt.Quiet}
+	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCreated, Payload: created}}
 	var links []TicketLink
 	if opt.OriginID != "" || opt.OriginUnknown {
 		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkFoundIn, TargetID: opt.OriginID, CreatedAt: t.CreatedAt})

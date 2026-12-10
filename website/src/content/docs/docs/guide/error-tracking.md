@@ -23,7 +23,7 @@ import sentry_sdk
 sentry_sdk.init(dsn="https://3f2a9c1e77aa4b1e9d2a1c2b3d4e5f60@nexul.example.com/7", release="shop@1.4.0", environment="production")
 ```
 
-A DSN is not a secret: a browser app's DSN ships in its JavaScript, so anyone can send events to it, up to the limits below. Until an auto play can tell these tickets apart, an auto play on **Ticket created** set to run as a named person also starts on each ticket error tracking opens.
+A DSN is not a secret: a browser app's DSN ships in its JavaScript, so anyone can send events to it, up to the limits below. So no auto play on **Ticket created** starts on a ticket error tracking opens; each one that would have run shows a **didn't run** line on the ticket saying why.
 
 **Turn off** stops the DSN at once: the SDK's events are refused from then on. Turning it on again issues a new DSN, never the old one.
 

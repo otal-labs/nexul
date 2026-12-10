@@ -58,7 +58,7 @@ Each GitHub repository in **Settings → Repositories** has an **Issues** switch
 - **Comments** on the issue appear on the ticket's thread under the commenter's GitHub name and picture, and their edits and deletions follow.
 - **Removing the label** pauses the issue: nothing more changes until the label is back. A **deleted or transferred** issue stops syncing, and its ticket stays.
 
-The ticket's reporter shows the issue's author on GitHub. Changes the GitHub App makes itself are skipped, and Nexul catches anything a lost webhook missed within 15 minutes. When both sides change the same field, GitHub's change wins.
+Turning the switch on brings the matching open issues in at once, and that first batch starts no [auto play](/docs/guide/plays/#auto-plays) on **Ticket created**, so a repository with hundreds of issues doesn't queue hundreds of runs. An issue that arrives later starts them as any new ticket does. The ticket's reporter shows the issue's author on GitHub. Changes the GitHub App makes itself are skipped, and Nexul catches anything a lost webhook missed within 15 minutes. When both sides change the same field, GitHub's change wins.
 
 Changes made in Nexul go back to the issue, written by the GitHub App:
 

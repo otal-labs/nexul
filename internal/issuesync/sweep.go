@@ -55,6 +55,14 @@ func (s *Service) Sweep(ctx context.Context, all bool) error {
 	return errors.Join(errs...)
 }
 
+type backfillKey struct{}
+
+// Backfilling reports a ticket filed by a repository's first sweep, one of many at once, which starts no auto play.
+func Backfilling(ctx context.Context) bool {
+	b, _ := ctx.Value(backfillKey{}).(bool)
+	return b
+}
+
 // sweep lists one sync's issues page by page: the open ones it matches on the first run, then every issue changed
 // since the last. It records the sweep only once every page is read, so a pause or a failure retries from the same point.
 func (s *Service) sweep(ctx context.Context, sy Sync) error {
@@ -66,6 +74,7 @@ func (s *Service) sweep(ctx context.Context, sy Sync) error {
 	}
 	if backfill {
 		q.State = "open"
+		ctx = context.WithValue(ctx, backfillKey{}, true)
 	}
 	if backfill && sy.Mode == ModeLabel {
 		q.Labels = []string{sy.Label}
