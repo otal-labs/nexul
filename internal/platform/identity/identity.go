@@ -69,7 +69,7 @@ type OwnDevice struct{ ctx context.Context }
 // OwnDeviceFrom narrows ctx to its person on their own device; false for a token, a grant, an automation, a view-as
 // and the server's own work. Only an HTTP adapter asks: an MCP call is an agent's whatever credential it carries.
 func OwnDeviceFrom(ctx context.Context) (OwnDevice, bool) {
-	if a, _ := ActorFromCtx(ctx); !a.OnOwnDevice() {
+	if a, _ := ActorFromCtx(ctx); a.ID == "" || !a.OnOwnDevice() {
 		return OwnDevice{}, false
 	}
 	return OwnDevice{ctx: ctx}, true
