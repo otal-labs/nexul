@@ -299,7 +299,13 @@ func Secrets(s string) (string, int) {
 			return string(out), n
 		}
 	}
-	return plain(s)
+	out, n := plain(s)
+	// Masking can turn text into JSON naming a key twice, which the next pass would re-encode: do it now, once.
+	if _, ok := decodeJSON(out); ok && n > 0 && duplicateKeys(out) {
+		again, m := Secrets(out)
+		return again, n + m
+	}
+	return out, n
 }
 
 // plain masks s as text.

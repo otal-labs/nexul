@@ -12,6 +12,7 @@ func FuzzSecrets(f *testing.F) {
 	f.Add(`{"password":"hunter2hunter2","nested":"{\"api_key\":\"abcdefghij\"}"}`)
 	f.Add("-----BEGIN RSA PRIVATE KEY-----\nMIIB\nabc def.\n-----END RSA PRIVATE KEY-----")
 	f.Add("sk-sk-sk-sk-fix-login-redirect https://alice:secret@example.com/?token=abc&token=def")
+	f.Add("{\"\":\"&token=\x00\",\"\":\"\"}")
 	f.Add("Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIz")
 	f.Fuzz(func(t *testing.T, s string) {
 		regexpRuns.Store(0)
