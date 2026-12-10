@@ -99,6 +99,7 @@ func (r *AutomationsRepo) ListHealth(ctx context.Context, ids []string, since ti
 		h := automations.Health{Runs7d: automations.RunCounts{Total: int(row.RunsTotal), Failed: int(row.RunsFailed)}}
 		if row.LastOutcome.Valid {
 			h.LastRun = &automations.LastRun{
+				ID:        row.LastRunID.String,
 				Outcome:   automations.RunOutcome(row.LastOutcome.String),
 				StartedAt: time.Unix(row.LastStartedAt.Int64, 0).UTC(),
 				Error:     row.LastError.String,

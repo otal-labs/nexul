@@ -1,6 +1,6 @@
 import { CheckCircle2, Skull, XCircle, type LucideIcon } from "lucide-react";
 
-import { AutomationRunOutcome } from "@/enums/Automation";
+import { AutomationRunOutcome, type AutomationStepStatus } from "@/enums/Automation";
 
 // Mirrors internal/automations/runs.go's Run: one delivery attempt's execution report and logs.
 export interface AutomationRun {
@@ -15,6 +15,20 @@ export interface AutomationRun {
   duration_ms: number;
   logs: string;
   created_at: string;
+  // Only a single run's read carries them: its event's durable steps, shared by every run of that event.
+  steps?: AutomationRunStep[];
+}
+
+// Mirrors internal/automations/runs.go's Step.
+export interface AutomationRunStep {
+  name: string;
+  run_id: string;
+  status: AutomationStepStatus;
+  result?: unknown;
+  error?: string;
+  attempts: number;
+  started_at: string;
+  finished_at: string;
 }
 
 // One mark per outcome, read by the run rows, the run dialog and the list's status mark.

@@ -3,10 +3,12 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -79,6 +81,9 @@ func (r *AutomationRunsRepo) DeleteOlderThan(ctx context.Context, before time.Ti
 		if err != nil {
 			return fmt.Errorf("delete old automation runs: %w", err)
 		}
+		if _, err := r.q.WithTx(tx).DeleteAutomationStepsOlderThan(ctx, before.UnixMilli()); err != nil {
+			return fmt.Errorf("delete old automation steps: %w", err)
+		}
 		return nil
 	})
 	return n, err
@@ -91,4 +96,46 @@ func toAutomationRun(row sqlcgen.AutomationRun) automations.Run {
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), FinishedAt: time.Unix(row.FinishedAt, 0).UTC(),
 		DurationMS: int64(row.DurationMs), Logs: row.Logs, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 	}
+}
+
+// SaveStep counts and writes in one transaction so two frames can't both pass the cap.
+func (r *AutomationRunsRepo) SaveStep(ctx context.Context, automationID, eventID string, s automations.Step) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		others, err := q.CountOtherAutomationSteps(ctx, sqlcgen.CountOtherAutomationStepsParams{AutomationID: automationID, EventID: eventID, Name: s.Name})
+		if err != nil {
+			return fmt.Errorf("count automation steps: %w", err)
+		}
+		if others >= automations.MaxStepsPerEvent {
+			return fmt.Errorf("%w: an event holds at most %d steps", apperrs.ErrInvalid, automations.MaxStepsPerEvent)
+		}
+		err = q.SaveAutomationStep(ctx, sqlcgen.SaveAutomationStepParams{
+			AutomationID: automationID, EventID: eventID, Name: s.Name, RunID: s.RunID, Status: string(s.Status),
+			Result: string(s.Result), Error: s.Error, Attempts: int64(s.Attempts),
+			StartedAt: s.StartedAt.UnixMilli(), FinishedAt: s.FinishedAt.UnixMilli(),
+		})
+		if err != nil {
+			return classifyWriteErr(err)
+		}
+		return nil
+	})
+}
+
+func (r *AutomationRunsRepo) ListSteps(ctx context.Context, automationID, eventID string) ([]automations.Step, error) {
+	rows, err := r.q.ListAutomationSteps(ctx, sqlcgen.ListAutomationStepsParams{AutomationID: automationID, EventID: eventID})
+	if err != nil {
+		return nil, fmt.Errorf("list automation steps for %s: %w", eventID, err)
+	}
+	out := make([]automations.Step, 0, len(rows))
+	for _, row := range rows {
+		step := automations.Step{
+			Name: row.Name, RunID: row.RunID, Status: automations.StepStatus(row.Status), Error: row.Error,
+			Attempts: int(row.Attempts), StartedAt: time.UnixMilli(row.StartedAt).UTC(), FinishedAt: time.UnixMilli(row.FinishedAt).UTC(),
+		}
+		if row.Result != "" {
+			step.Result = json.RawMessage(row.Result)
+		}
+		out = append(out, step)
+	}
+	return out, nil
 }

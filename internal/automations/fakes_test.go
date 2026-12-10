@@ -582,3 +582,7 @@ func (f *fakeRunsRepo) DeleteOlderThan(_ context.Context, before time.Time) (int
 	}
 	return n, nil
 }
+
+func (f *fakeRunsRepo) SaveStep(context.Context, string, string, Step) error { return nil }
+
+func (f *fakeRunsRepo) ListSteps(context.Context, string, string) ([]Step, error) { return nil, nil }

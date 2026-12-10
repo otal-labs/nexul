@@ -1,5 +1,6 @@
 import { ApiClient } from "./api-client.ts";
 import type { ConfigSchema, ConfigValues } from "./config-schema.ts";
+import { createStep, type Step } from "./step.ts";
 
 // PlayNames is filled by `nexul types` (src/plays.generated.d.ts); while empty, any label type-checks.
 export interface PlayNames {}
@@ -34,6 +35,8 @@ export interface Ctx<S extends ConfigSchema = ConfigSchema> {
   secrets: Record<string, string>;
   log: (message: string, meta?: Record<string, unknown>) => void;
   runPlay: (play: TicketPlay, ticketId: string, opts?: RunPlayOptions) => Promise<QueuedRun>;
+  // step runs work once per event and remembers it, so a handler delivered again after a restart resumes past it.
+  step: Step;
 }
 
 // repository is the owner/name of the repository whose git event the handler runs for, so a play it queues runs in
@@ -44,6 +47,8 @@ export function buildCtx<S extends ConfigSchema>(
   secrets: Record<string, string>,
   log: (message: string, meta?: Record<string, unknown>) => void,
   repository?: string,
+  // Without a connection, as in tests, steps run in memory and sleeps return at once.
+  step: Step = createStep({ stored: {}, report: () => {}, pause: async () => {}, serverStores: true }),
 ): Ctx<S> {
   const runPlay = (play: TicketPlay, ticketId: string, opts: RunPlayOptions = {}) =>
     api.request<QueuedRun>("POST", "/api/plays/queue", {
@@ -53,7 +58,7 @@ export function buildCtx<S extends ConfigSchema>(
       priority: opts.priority,
       repository,
     });
-  return { api, config, secrets, log, runPlay };
+  return { api, config, secrets, log, runPlay, step };
 }
 
 // eventRepository is the owner/name of the repository a git event happened in; undefined for any other event.

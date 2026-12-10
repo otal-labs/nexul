@@ -48,6 +48,9 @@ type DialinConfig struct {
 	WriteTimeout time.Duration
 	// ReadLimit caps a single inbound frame; defaults to 2MiB.
 	ReadLimit int64
+	// MaxRunLength fails a run still going after it and drops the connection, which stops the handler; defaults to the
+	// SDK's 6 hours of paused time plus an hour of work (ADR 0291).
+	MaxRunLength time.Duration
 }
 
 // DialinHandler is the server-side WS endpoint automations dial into (ADR 0046); a new connection replaces the old one.
@@ -79,6 +82,9 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	}
 	if cfg.ReadLimit <= 0 {
 		cfg.ReadLimit = 2 << 20
+	}
+	if cfg.MaxRunLength <= 0 {
+		cfg.MaxRunLength = 7 * time.Hour
 	}
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
@@ -195,7 +201,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 		h.log.Warn("load workspace secrets failed", "automation_id", automationID, "error", err)
 		secrets = map[string]string{}
 	}
-	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets}
+	hello := Frame{Type: FrameHello, ConfigValues: automation.ConfigValues, Secrets: secrets, Features: []string{FeatureSteps}}
 	if err := h.sendFrame(ctx, c, hello); err != nil {
 		h.log.Warn("automation hello send failed", "automation_id", automationID, "error", err)
 		return
@@ -264,9 +270,50 @@ func (h *DialinHandler) dispatchFrame(ctx context.Context, c *automationConn, f 
 		}
 		h.recordRun(ctx, c.id, a, RunOutcomeCrash, f.Error, f.Log)
 		return nil
+	case FrameStepFinished:
+		return h.saveStep(ctx, c, f)
 	default:
 		return fmt.Errorf("%w: unexpected frame type %q from automation", apperrs.ErrInvalid, f.Type)
 	}
+}
+
+// saveStep stores a step of the run in flight against its event, so a redelivery of that event hands the result back.
+func (h *DialinHandler) saveStep(ctx context.Context, c *automationConn, f Frame) error {
+	eventID, err := c.activeEvent(f.RunID)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	step := Step{Name: f.Name, RunID: f.RunID, Status: StepDone, Attempts: max(f.Attempts, 1), StartedAt: now, FinishedAt: now}
+	if f.StartedAt > 0 {
+		step.StartedAt = time.UnixMilli(f.StartedAt).UTC()
+	}
+	if f.Outcome == OutcomeSuccess {
+		step.Result = f.Payload
+	}
+	if f.Outcome != OutcomeSuccess {
+		step.Status = StepFailed
+		step.Error = f.Error[:min(len(f.Error), maxStepError)]
+	}
+	if err := validateStep(step); err != nil {
+		return err
+	}
+	return h.cfg.Runs.SaveStep(ctx, c.id, eventID, step)
+}
+
+// doneSteps is the done steps' results by name, which a redelivered event skips.
+func (h *DialinHandler) doneSteps(ctx context.Context, automationID, eventID string) (map[string]json.RawMessage, error) {
+	steps, err := h.cfg.Runs.ListSteps(ctx, automationID, eventID)
+	if err != nil {
+		return nil, err
+	}
+	done := map[string]json.RawMessage{}
+	for _, s := range steps {
+		if s.Status == StepDone {
+			done[s.Name] = s.Result
+		}
+	}
+	return done, nil
 }
 
 // recordRun persists a report; a clean finish advances the cursor, a crash keeps it so reconnect redelivers (ADR 0046).
@@ -376,7 +423,13 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, wor
 			}
 			continue
 		}
-		if !h.deliverOne(ctx, c, ev) {
+		// Without the stored steps a redelivery would repeat their side effects, so a failed read waits for the next pass.
+		steps, err := h.doneSteps(ctx, c.id, ev.ID)
+		if err != nil {
+			h.log.Warn("load automation steps failed", "automation_id", c.id, "event_id", ev.ID, "error", err)
+			return false, true
+		}
+		if !h.deliverOne(ctx, c, ev, steps) {
 			return false, false
 		}
 	}
@@ -437,7 +490,7 @@ func (h *DialinHandler) SkipBacklog(ctx context.Context, automationID string) er
 }
 
 // deliverOne sends one event, blocking until its run resolves; false means the connection is closing.
-func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev LogEvent) bool {
+func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev LogEvent, steps map[string]json.RawMessage) bool {
 	done := make(chan struct{})
 	a := &activeRun{
 		id:         ids.New(),
@@ -448,18 +501,33 @@ func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev Lo
 		done:       done,
 	}
 	c.setActive(a)
-	frame := Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload}
+	frame := Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload, Steps: steps}
 	if err := h.sendFrame(ctx, c, frame); err != nil {
 		h.log.Warn("event send failed", "automation_id", c.id, "error", err)
 		c.detachActiveAny()
 		return false
 	}
+	timer := time.NewTimer(h.cfg.MaxRunLength)
+	defer timer.Stop()
 	select {
 	case <-done:
 		return true
 	case <-ctx.Done():
 		return false
+	case <-timer.C:
+		h.endOverlongRun(ctx, c, a)
+		return false
 	}
+}
+
+// endOverlongRun fails a run past MaxRunLength, advancing past its event so it isn't delivered again, and drops the
+// connection so the SDK stops the handler.
+func (h *DialinHandler) endOverlongRun(ctx context.Context, c *automationConn, a *activeRun) {
+	if _, err := c.detachActive(a.id); err == nil {
+		h.recordRun(ctx, c.id, a, RunOutcomeFailure, fmt.Sprintf("run went past %s", h.cfg.MaxRunLength), "")
+	}
+	h.log.Warn("automation run went past its length cap", "automation_id", c.id, "run_id", a.id)
+	_ = c.ws.Close(websocket.StatusPolicyViolation, "run went past its length cap")
 }
 
 // sendFrame writes one frame under the write timeout; writeMu serializes the delivery loop and the hello handshake.
@@ -495,6 +563,16 @@ func (c *automationConn) touchActive(runID string) error {
 	}
 	c.active.startedAt = time.Now().UTC()
 	return nil
+}
+
+// activeEvent is the event id of the named run in flight; a step for anything else is a protocol violation.
+func (c *automationConn) activeEvent(runID string) (string, error) {
+	c.runMu.Lock()
+	defer c.runMu.Unlock()
+	if c.active == nil || c.active.id != runID {
+		return "", fmt.Errorf("%w: step_finished for unknown run %s", apperrs.ErrInvalid, runID)
+	}
+	return c.active.eventID, nil
 }
 
 func (c *automationConn) appendActiveLog(runID, chunk string) error {

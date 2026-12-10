@@ -385,6 +385,106 @@ func TestDialinHandler_CrashMidRun_RedeliveredOnReconnect(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
+// A step stored before a crash comes back on the redelivered event and is never overwritten; a failed one runs again.
+func TestDialinHandler_StepsSurviveCrash_HandedBackOnRedelivery(t *testing.T) {
+	setup := newDialinSetup(t)
+	ctx := context.Background()
+	created, token, err := setup.svc.Create(ctx, "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = setup.svc.SetEnabled(ctx, "owner", created.ID, true)
+	require.NoError(t, err)
+	store := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef"))
+	steps := func() []automations.Step {
+		list, err := store.AutomationRuns.ListSteps(ctx, created.ID, "ev-1")
+		require.NoError(t, err)
+		return list
+	}
+
+	conn1 := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	var ev1 automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn1, &ev1))
+	assert.Empty(t, ev1.Steps)
+
+	require.NoError(t, wsjson.Write(ctx, conn1, automations.Frame{Type: automations.FrameStepFinished, RunID: "not-this-run", Name: "post", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`1`)}))
+	require.NoError(t, wsjson.Write(ctx, conn1, automations.Frame{Type: automations.FrameStepFinished, RunID: ev1.RunID, Name: "post", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`{"n":1}`), Attempts: 2}))
+	require.NoError(t, wsjson.Write(ctx, conn1, automations.Frame{Type: automations.FrameStepFinished, RunID: ev1.RunID, Name: "flaky", Outcome: automations.OutcomeFailure, Error: "boom"}))
+	require.Eventually(t, func() bool { return len(steps()) == 2 }, 2*time.Second, 10*time.Millisecond)
+	require.NoError(t, conn1.CloseNow())
+
+	conn2 := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	var ev2 automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn2, &ev2))
+	require.Equal(t, "ev-1", ev2.EventID)
+	assert.Equal(t, map[string]json.RawMessage{"post": json.RawMessage(`{"n":1}`)}, ev2.Steps, "only the done step is handed back")
+
+	require.NoError(t, wsjson.Write(ctx, conn2, automations.Frame{Type: automations.FrameStepFinished, RunID: ev2.RunID, Name: "post", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`{"n":2}`)}))
+	require.NoError(t, wsjson.Write(ctx, conn2, automations.Frame{Type: automations.FrameStepFinished, RunID: ev2.RunID, Name: "flaky", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`true`)}))
+	require.NoError(t, wsjson.Write(ctx, conn2, automations.Frame{Type: automations.FrameRunFinished, RunID: ev2.RunID, Outcome: automations.OutcomeSuccess}))
+	require.Eventually(t, func() bool {
+		runs, err := store.AutomationRuns.ListByAutomation(ctx, created.ID, 10)
+		return err == nil && len(runs) == 2
+	}, 2*time.Second, 10*time.Millisecond)
+
+	runs := automations.NewRunsService(store.AutomationRuns, store.Automations, allowAllPerm{})
+	run, err := runs.Get(ctx, "owner", created.ID, ev2.RunID)
+	require.NoError(t, err)
+	require.Len(t, run.Steps, 2)
+	byName := map[string]automations.Step{run.Steps[0].Name: run.Steps[0], run.Steps[1].Name: run.Steps[1]}
+	assert.JSONEq(t, `{"n":1}`, string(byName["post"].Result), "a done step is never overwritten")
+	assert.Equal(t, ev1.RunID, byName["post"].RunID)
+	assert.Equal(t, 2, byName["post"].Attempts)
+	assert.Equal(t, automations.StepDone, byName["flaky"].Status, "a failed step runs again and can finish")
+	assert.Empty(t, byName["flaky"].Error)
+
+	n, err := runs.Cleanup(ctx, -time.Minute)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), n)
+	assert.Empty(t, steps(), "steps follow the run retention")
+}
+
+// A run past its length cap fails, moves past its event and loses its connection, so a stuck or sleeping handler can't
+// hold the automation's queue; the hello tells the SDK this server stores steps.
+func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
+	ctx := context.Background()
+	db, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond, MaxRunLength: 100 * time.Millisecond,
+	})
+	svc.SetConnectionRegistry(dh)
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	setup := &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}
+	created, token, err := svc.Create(ctx, "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(ctx, "owner", created.ID, true)
+	require.NoError(t, err)
+
+	conn, _, err := websocket.Dial(ctx, setup.wsURL(token), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameAnnounce, Name: "x", Subscriptions: []string{"ticket.created"}}))
+	var hello automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn, &hello))
+	assert.Equal(t, []string{automations.FeatureSteps}, hello.Features)
+
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	var ev automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn, &ev))
+	require.Error(t, readClosedByServer(t, conn))
+
+	runs, err := store.AutomationRuns.ListByAutomation(ctx, created.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, automations.RunOutcomeFailure, runs[0].Outcome)
+	assert.Contains(t, runs[0].Error, "run went past")
+	cursor, _, err := store.AutomationCursors.Get(ctx, created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "ev-1", cursor.ID, "a run past its cap is not delivered again")
+}
+
 func TestDialinHandler_RunCrashedFrame_DoesNotAdvanceCursor(t *testing.T) {
 	setup := newDialinSetup(t)
 	created, token, err := setup.svc.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})

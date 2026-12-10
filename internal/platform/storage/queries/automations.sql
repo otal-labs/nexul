@@ -23,7 +23,7 @@ DELETE FROM automations WHERE id = ?;
 
 -- name: ListAutomationHealth :many
 SELECT a.id,
-       lr.outcome AS last_outcome, lr.started_at AS last_started_at, lr.error AS last_error,
+       lr.id AS last_run_id, lr.outcome AS last_outcome, lr.started_at AS last_started_at, lr.error AS last_error,
        (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = a.id AND r.started_at >= sqlc.arg(since)) AS runs_total,
        (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = a.id AND r.started_at >= sqlc.arg(since) AND r.outcome <> 'success') AS runs_failed,
        pv.sequence AS pending_sequence

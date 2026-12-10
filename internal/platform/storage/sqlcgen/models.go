@@ -196,6 +196,19 @@ type AutomationSecret struct {
 	UpdatedAt   int64
 }
 
+type AutomationStep struct {
+	AutomationID string
+	EventID      string
+	Name         string
+	RunID        string
+	Status       string
+	Result       string
+	Error        string
+	Attempts     int64
+	StartedAt    int64
+	FinishedAt   int64
+}
+
 type AutomationVersion struct {
 	ID           string
 	AutomationID string

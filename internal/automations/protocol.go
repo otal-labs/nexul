@@ -24,7 +24,12 @@ const (
 	FrameRunLog      FrameType = "run_log"
 	FrameRunFinished FrameType = "run_finished"
 	FrameRunCrashed  FrameType = "run_crashed"
+	// FrameStepFinished reports one durable step's end, done with its result or failed with its error (ADR 0291).
+	FrameStepFinished FrameType = "step_finished"
 )
+
+// FeatureSteps on a hello tells an SDK this server stores step results, so it may run steps (ADR 0291).
+const FeatureSteps = "steps"
 
 // Outcomes carried on a run_finished frame; a crash where the worker never reports rides on run_crashed instead.
 const (
@@ -48,6 +53,13 @@ type Frame struct {
 	Log           string            `json:"log,omitempty"`
 	Outcome       string            `json:"outcome,omitempty"`
 	Error         string            `json:"error,omitempty"`
+	// Features rides on a hello: what this server supports; "steps" means it stores durable step results.
+	Features []string `json:"features,omitempty"`
+	// Steps rides on an event: the done steps' results by name, for a redelivered event to skip.
+	Steps map[string]json.RawMessage `json:"steps,omitempty"`
+	// Attempts and StartedAt (Unix milliseconds) ride on step_finished.
+	Attempts  int   `json:"attempts,omitempty"`
+	StartedAt int64 `json:"started_at,omitempty"`
 }
 
 // Validate checks the fields required by the frame's type. Unknown types and
@@ -71,12 +83,21 @@ func (f *Frame) Validate() error {
 		if f.RunID == "" {
 			return fmt.Errorf("%w: %s requires run_id", apperrs.ErrInvalid, f.Type)
 		}
-	case FrameRunFinished:
-		if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
-			return fmt.Errorf("%w: run_finished requires run_id and a valid outcome", apperrs.ErrInvalid)
-		}
+	case FrameRunFinished, FrameStepFinished:
+		return f.validateReport()
 	default:
 		return fmt.Errorf("%w: unknown frame type %q", apperrs.ErrInvalid, f.Type)
+	}
+	return nil
+}
+
+// validateReport checks a run or step report, which names its run and how it ended; a step also names itself.
+func (f *Frame) validateReport() error {
+	if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
+		return fmt.Errorf("%w: %s requires run_id and a valid outcome", apperrs.ErrInvalid, f.Type)
+	}
+	if f.Type == FrameStepFinished && f.Name == "" {
+		return fmt.Errorf("%w: step_finished requires a name", apperrs.ErrInvalid)
 	}
 	return nil
 }

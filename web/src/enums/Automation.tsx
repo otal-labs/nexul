@@ -23,3 +23,11 @@ export const AutomationRunOutcome = {
 } as const;
 
 export type AutomationRunOutcome = (typeof AutomationRunOutcome)[keyof typeof AutomationRunOutcome];
+
+// Mirrors internal/automations/runs.go's StepStatus.
+export const AutomationStepStatus = {
+  Done: "done",
+  Failed: "failed",
+} as const;
+
+export type AutomationStepStatus = (typeof AutomationStepStatus)[keyof typeof AutomationStepStatus];

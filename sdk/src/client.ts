@@ -3,9 +3,11 @@ import { buildCtx, eventRepository } from "./context.ts";
 import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
 import type { EventPayloads, Topic } from "./events.generated.ts";
-import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, type Frame } from "./protocol.ts";
+import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, stepFinishedFrame, type Frame } from "./protocol.ts";
+import { createStep } from "./step.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_PAUSED_MS = 6 * 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 30_000;
 
 export type LogFn = (level: "info" | "warn" | "error", message: string, meta?: Record<string, unknown>) => void;
@@ -20,6 +22,8 @@ export interface DialinOptions {
   resolveSecrets?: (pool: Record<string, string>) => Promise<Record<string, string>>;
   // Called with true when a run starts and false when it ends, so a host knows when the automation is idle.
   onRunState?: (running: boolean) => void;
+  // The most one run may spend paused in step sleeps and retry waits, all told; 6 hours by default.
+  maxPausedMs?: number;
 }
 
 class TimeoutError extends Error {}
@@ -28,19 +32,57 @@ function toWsUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/ws/automations";
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+// withDeadline rejects once the handler has run ms, not counting the time it spent paused in a step's wait, once its
+// pauses add up past maxPausedMs, and as soon as signal fires.
+function withDeadline<T>(fn: (pause: (wait: number) => Promise<void>) => Promise<T>, ms: number, maxPausedMs: number, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new TimeoutError(`handler timed out after ${ms}ms`)), ms);
-    p.then(
+    let deadline = Date.now() + ms;
+    let paused = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      timer = setTimeout(() => {
+        if (Date.now() < deadline) return arm();
+        reject(new TimeoutError(`handler timed out after ${ms}ms`));
+      }, deadline - Date.now());
+    };
+    arm();
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    const pause = (wait: number) => {
+      if (paused + wait > maxPausedMs) return Promise.reject(new Error(`a run stays paused in step waits for at most ${maxPausedMs}ms in all`));
+      paused += wait;
+      deadline += wait;
+      return abortableSleep(wait, signal);
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    };
+    fn(pause).then(
       (v) => {
-        clearTimeout(timer);
+        settle();
         resolve(v);
       },
       (err) => {
-        clearTimeout(timer);
+        settle();
         reject(err);
       },
     );
+  });
+}
+
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -80,6 +122,8 @@ export class DialinClient<S extends ConfigSchema> {
   private secretsReady: Promise<void> = Promise.resolve();
   private ws: WebSocket | undefined;
   private stopped = false;
+  // Set by a hello that lists "steps": only such a server stores step results, so only then may a step run.
+  private stepsStored = false;
 
   constructor(
     private readonly automation: Automation<S>,
@@ -117,7 +161,11 @@ export class DialinClient<S extends ConfigSchema> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`${toWsUrl(this.opts.url)}?token=${encodeURIComponent(this.opts.token)}`);
       this.ws = ws;
+      this.stepsStored = false;
       let settled = false;
+      // A run belongs to its connection: once it closes, the server has recorded the run and may deliver the event again.
+      const closed = new AbortController();
+      const close = () => closed.abort(new Error("the connection closed, so this run stopped"));
 
       ws.addEventListener("open", () => {
         ws.send(
@@ -128,16 +176,18 @@ export class DialinClient<S extends ConfigSchema> {
         this.log("info", "automation connected", { name: this.automation.name });
       });
       ws.addEventListener("message", (ev) => {
-        void this.handleFrame(JSON.parse(ev.data as string) as Frame, ws).catch((err) =>
+        void this.handleFrame(JSON.parse(ev.data as string) as Frame, ws, closed.signal).catch((err) =>
           this.log("error", "frame handling failed", { error: String(err) }),
         );
       });
       ws.addEventListener("close", () => {
+        close();
         if (settled) return;
         settled = true;
         resolve();
       });
       ws.addEventListener("error", () => {
+        close();
         if (settled) return;
         settled = true;
         reject(new Error("automation websocket error"));
@@ -145,14 +195,15 @@ export class DialinClient<S extends ConfigSchema> {
     });
   }
 
-  private async handleFrame(frame: Frame, ws: WebSocket): Promise<void> {
+  private async handleFrame(frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
     if (frame.type === "hello") {
+      this.stepsStored = frame.features?.includes("steps") === true;
       this.config = (frame.config_values as ConfigValues<S>) ?? defaultConfigValues(this.automation.configSchema);
       this.secretsReady = this.openSecrets(frame.secrets ?? {});
       return this.secretsReady;
     }
     if (frame.type === "event") {
-      await this.runHandler(frame, ws);
+      await this.runHandler(frame, ws, signal);
     }
   }
 
@@ -170,46 +221,65 @@ export class DialinClient<S extends ConfigSchema> {
     }
   }
 
-  private async runHandler(frame: Frame, ws: WebSocket): Promise<void> {
+  private async runHandler(frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
     const runId = frame.run_id;
     const topic = frame.topic;
     if (!runId || !topic) return;
     await this.secretsReady;
     this.opts.onRunState?.(true);
     try {
-      await this.deliver(runId, topic, frame, ws);
+      await this.deliver(runId, topic, frame, ws, signal);
     } finally {
       this.opts.onRunState?.(false);
     }
   }
 
-  private async deliver(runId: string, topic: string, frame: Frame, ws: WebSocket): Promise<void> {
-    ws.send(JSON.stringify(runStartedFrame(runId)));
+  private async deliver(runId: string, topic: string, frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
+    // Nothing goes to a closed connection: the server already recorded the run as a crash.
+    const send = (f: Frame) => {
+      if (!signal.aborted) ws.send(JSON.stringify(f));
+    };
+    send(runStartedFrame(runId));
 
     const handler = this.automation.getHandler(topic);
     if (!handler) {
-      ws.send(JSON.stringify(runCrashedFrame(runId, `no handler registered for topic ${topic}`)));
+      send(runCrashedFrame(runId, `no handler registered for topic ${topic}`));
       return;
     }
 
     const emitLog = (message: string, meta?: Record<string, unknown>) => {
       const line = JSON.stringify({ ts: new Date().toISOString(), run_id: runId, message, ...meta });
-      ws.send(JSON.stringify(runLogFrame(runId, `${line}\n`)));
+      send(runLogFrame(runId, `${line}\n`));
     };
-    const ctx = buildCtx(this.api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload));
     const timeoutMs = this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const maxPausedMs = this.opts.maxPausedMs ?? DEFAULT_MAX_PAUSED_MS;
 
     try {
       const payload = frame.payload as EventPayloads[Topic];
-      const success = await withTimeout(withCapturedConsole(() => handler(payload, ctx), emitLog), timeoutMs);
-      ws.send(JSON.stringify(runFinishedFrame(runId, success === true ? "success" : "failure")));
+      const success = await withDeadline(
+        (pause) => {
+          const step = createStep({
+            stored: { ...frame.steps },
+            report: (r) => send(stepFinishedFrame(runId, r)),
+            pause,
+            signal,
+            serverStores: this.stepsStored,
+          });
+          const ctx = buildCtx(this.api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
+          return withCapturedConsole(() => handler(payload, ctx), emitLog);
+        },
+        timeoutMs,
+        maxPausedMs,
+        signal,
+      );
+      send(runFinishedFrame(runId, success === true ? "success" : "failure"));
     } catch (err) {
       if (err instanceof TimeoutError) {
         emitLog(err.message);
-        ws.send(JSON.stringify(runFinishedFrame(runId, "failure")));
+        send(runFinishedFrame(runId, "failure"));
         return;
       }
-      ws.send(JSON.stringify(runCrashedFrame(runId, err instanceof Error ? err.message : String(err))));
+      send(runCrashedFrame(runId, err instanceof Error ? err.message : String(err)));
     }
   }
 }

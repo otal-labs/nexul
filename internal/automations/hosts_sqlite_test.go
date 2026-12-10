@@ -624,7 +624,7 @@ func (f *hostsFixture) holdsToken(t *testing.T, credential string, workspaceIDs 
 
 func (f *hostsFixture) mcpTool(t *testing.T, name string) func(ctx context.Context, args json.RawMessage) (any, error) {
 	t.Helper()
-	for _, tool := range automations.MCPTools(f.svc) {
+	for _, tool := range automations.MCPTools(f.svc, nil) {
 		if tool.Name == name {
 			return tool.Call
 		}
@@ -844,7 +844,7 @@ func TestAutomationUpdateTool_MovesBetweenHosts(t *testing.T) {
 	f := newHostsFixture(t)
 	jobsID, _ := f.enroll(t, "jobs")
 	id := f.createAutomation(t, "a", true)
-	tools := automations.MCPTools(f.svc)
+	tools := automations.MCPTools(f.svc, nil)
 	var update func(ctx context.Context, args json.RawMessage) (any, error)
 	for _, tool := range tools {
 		if tool.Name == "automation_update" {

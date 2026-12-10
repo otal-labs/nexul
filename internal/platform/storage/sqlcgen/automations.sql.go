@@ -144,7 +144,7 @@ func (q *Queries) GetAutomationByTokenHash(ctx context.Context, tokenHash string
 
 const listAutomationHealth = `-- name: ListAutomationHealth :many
 SELECT a.id,
-       lr.outcome AS last_outcome, lr.started_at AS last_started_at, lr.error AS last_error,
+       lr.id AS last_run_id, lr.outcome AS last_outcome, lr.started_at AS last_started_at, lr.error AS last_error,
        (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = a.id AND r.started_at >= ?1) AS runs_total,
        (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = a.id AND r.started_at >= ?1 AND r.outcome <> 'success') AS runs_failed,
        pv.sequence AS pending_sequence
@@ -163,6 +163,7 @@ type ListAutomationHealthParams struct {
 
 type ListAutomationHealthRow struct {
 	ID              string
+	LastRunID       sql.NullString
 	LastOutcome     sql.NullString
 	LastStartedAt   sql.NullInt64
 	LastError       sql.NullString
@@ -182,6 +183,7 @@ func (q *Queries) ListAutomationHealth(ctx context.Context, arg ListAutomationHe
 		var i ListAutomationHealthRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.LastRunID,
 			&i.LastOutcome,
 			&i.LastStartedAt,
 			&i.LastError,

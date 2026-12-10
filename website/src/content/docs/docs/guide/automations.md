@@ -112,6 +112,29 @@ Play names are checked as you type. Run `bunx nexul types <automation-id>` and i
 
 Code you already pushed keeps the name it was written with. Renaming a play warns first: the play dialog lists the automations whose active or pending code still has the old label in quotes and asks before it saves, and `play_update` over MCP renames it and names them in its `warnings`. If someone renames or deletes that play anyway, `ctx.runPlay` throws, nothing is queued, and the run fails with the server's reason on the **Runs** tab, such as `no play named "Fix with AI" in this workspace`. Rename the play back, or update the name, push, and merge.
 
+## Durable steps
+
+A handler can be delivered the same event twice: when its host restarts or loses its connection mid-run, the run is recorded as a crash and the event comes again once it reconnects. Without steps, everything the handler did before the restart runs again. Wrap each side effect in `ctx.step.run` and it runs once per event:
+
+```ts
+automation.on("deploy.status_changed", async (payload, ctx) => {
+  const ticket = await ctx.step.run("file ticket", () => ctx.api.request<{ key: string }>("POST", "/api/tickets", { title: "Check the deploy" }), {
+    retries: 3,
+    backoffMs: 2000,
+  });
+  await ctx.step.sleep("let it settle", 10 * 60 * 1000);
+  await ctx.step.run("post", () => ctx.api.request("POST", "/api/messages", { body: `Deployed, see ${ticket.key}` }));
+  return true;
+});
+```
+
+- `ctx.step.run(name, fn, { retries, backoffMs })` stores what `fn` returns against the event. When the event is delivered again, a finished step returns that stored result without calling `fn`, so the handler carries on from the first step that didn't finish. A failing `fn` runs up to `retries` more times (0 by default, at most 10), waiting `backoffMs` (1 second by default, at most an hour) and twice as long each time after; out of retries, the step is recorded as failed and the run crashes.
+- `ctx.step.sleep(name, ms)` waits up to an hour. Its wake-up time is stored, so after a restart it waits only what is left. Time spent sleeping or waiting between retries doesn't count against the handler's timeout, but one run waits at most 6 hours in all, and a run still going after 7 hours fails. The automation handles one event at a time, so a long sleep holds back its next events.
+- Switching the automation off, or losing the connection, stops a run that is waiting: no step starts after it. When the event comes back, the steps that finished are skipped.
+- Steps need a Nexul server that stores them. Against an older one, `ctx.step.run` and `ctx.step.sleep` throw before running anything; update the server first.
+- A result must be JSON, at most 32 KB, and comes back as JSON: a `Date` comes back as a string. A handler runs at most 100 steps, and each needs its own name. Results are matched by name, so a version merged while an event waits keeps the results of steps whose names it kept and runs renamed ones again.
+- A run's dialog on the **Runs** tab lists its event's steps with how they ended, their tries and how long they took; a step an earlier delivery of the event finished says so. Agents read the same with `automation_list` and `id` plus `run_id` (`last_run.id`). Stored results are readable by whoever can read the automation and are kept 30 days, like runs.
+
 ## Versions
 
 Every push is kept as a version with its author, time, and message, and lands pending: a push never changes running code by itself. **Roll back to #N** on an older version makes it active again.
@@ -136,6 +159,6 @@ Move an automation by picking another host in **Runs on** on its page. The list 
 
 ## Switching off
 
-Switch an automation off and it receives nothing until you switch it on again. Events in between are skipped, not replayed. A host that loses its connection is different: it picks up where it left off when it reconnects.
+Switch an automation off and it receives nothing until you switch it on again. Events in between are skipped, not replayed. A host that loses its connection is different: it picks up where it left off when it reconnects, and an event it was in the middle of is delivered again from the start, past any [durable steps](#durable-steps) that finished.
 
 Its token stops working too: every API call with it is refused with `automation is switched off`, and its host stops running it. Switch it back on and the same token works again; there's nothing to mint.

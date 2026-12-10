@@ -64,6 +64,7 @@ type Health struct {
 
 // LastRun is the newest run's outcome, start and error.
 type LastRun struct {
+	ID        string     `json:"id"`
 	Outcome   RunOutcome `json:"outcome"`
 	StartedAt time.Time  `json:"started_at"`
 	Error     string     `json:"error,omitempty"`

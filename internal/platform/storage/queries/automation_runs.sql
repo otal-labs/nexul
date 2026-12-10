@@ -13,3 +13,21 @@ DELETE FROM automation_runs WHERE created_at < ?;
 
 -- name: ListFailedAutomationRunsByAutomation :many
 SELECT * FROM automation_runs WHERE automation_id = ? AND outcome <> 'success' ORDER BY started_at DESC, id DESC LIMIT ?;
+
+-- name: CountOtherAutomationSteps :one
+SELECT COUNT(*) FROM automation_steps WHERE automation_id = ? AND event_id = ? AND name <> ?;
+
+-- A done step is never overwritten, so a stored result can't be replaced by a later attempt.
+-- name: SaveAutomationStep :exec
+INSERT INTO automation_steps (automation_id, event_id, name, run_id, status, result, error, attempts, started_at, finished_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (automation_id, event_id, name) DO UPDATE SET
+    run_id = excluded.run_id, status = excluded.status, result = excluded.result, error = excluded.error,
+    attempts = excluded.attempts, started_at = excluded.started_at, finished_at = excluded.finished_at
+WHERE automation_steps.status <> 'done';
+
+-- name: ListAutomationSteps :many
+SELECT * FROM automation_steps WHERE automation_id = ? AND event_id = ? ORDER BY started_at, name;
+
+-- name: DeleteAutomationStepsOlderThan :execrows
+DELETE FROM automation_steps WHERE finished_at < ?;

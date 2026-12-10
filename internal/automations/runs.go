@@ -2,6 +2,7 @@ package automations
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -38,6 +39,36 @@ type Run struct {
 	DurationMS   int64      `json:"duration_ms"`
 	Logs         string     `json:"logs"`
 	CreatedAt    time.Time  `json:"created_at"`
+	// Steps are its event's durable steps, shared by every run of that event; only a single run's read fills them.
+	Steps []Step `json:"steps,omitempty"`
+}
+
+// StepStatus is how a durable step ended; a step still running has no row.
+type StepStatus string
+
+const (
+	StepDone   StepStatus = "done"
+	StepFailed StepStatus = "failed"
+)
+
+// Caps on what one event's steps may store (ADR 0291).
+const (
+	MaxStepsPerEvent  = 100
+	maxStepResult     = 32 << 10
+	maxStepNameLength = 200
+	maxStepError      = 4 << 10
+)
+
+// Step is one durable step of an event's handler: a done step's result is handed back instead of running it again.
+type Step struct {
+	Name       string          `json:"name"`
+	RunID      string          `json:"run_id"`
+	Status     StepStatus      `json:"status"`
+	Result     json.RawMessage `json:"result,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Attempts   int             `json:"attempts"`
+	StartedAt  time.Time       `json:"started_at"`
+	FinishedAt time.Time       `json:"finished_at"`
 }
 
 // RunsRepo persists run reports; implementation lives in internal/platform/storage.
@@ -47,7 +78,25 @@ type RunsRepo interface {
 	ListByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
 	// ListFailedByAutomation is ListByAutomation narrowed to failure and crash.
 	ListFailedByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
+	// DeleteOlderThan removes runs and steps that finished before the cutoff.
 	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
+	// SaveStep stores a step unless it is already done; ErrInvalid when the event already holds MaxStepsPerEvent others.
+	SaveStep(ctx context.Context, automationID, eventID string, step Step) error
+	ListSteps(ctx context.Context, automationID, eventID string) ([]Step, error)
+}
+
+// validateStep refuses a step the caps don't allow before it reaches the store.
+func validateStep(s Step) error {
+	if s.Name == "" || len(s.Name) > maxStepNameLength {
+		return fmt.Errorf("%w: a step name is 1 to %d bytes", apperrs.ErrInvalid, maxStepNameLength)
+	}
+	if len(s.Result) > maxStepResult {
+		return fmt.Errorf("%w: step %q result is over %d bytes", apperrs.ErrInvalid, s.Name, maxStepResult)
+	}
+	if s.Status != StepDone && s.Status != StepFailed {
+		return fmt.Errorf("%w: step status %q", apperrs.ErrInvalid, s.Status)
+	}
+	return nil
 }
 
 // appendCappedLog appends chunk to buf, discarding anything beyond maxRunLogBytes.
@@ -102,6 +151,10 @@ func (s *RunsService) Get(ctx context.Context, actorID, automationID, runID stri
 	}
 	if run.AutomationID != automationID {
 		return nil, fmt.Errorf("get run %s: %w", runID, apperrs.ErrNotFound)
+	}
+	run.Steps, err = s.repo.ListSteps(ctx, automationID, run.EventID)
+	if err != nil {
+		return nil, fmt.Errorf("list steps of run %s: %w", runID, err)
 	}
 	return run, nil
 }
