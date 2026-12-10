@@ -37,10 +37,10 @@ func appendAt(t *testing.T, s *Store, id string, at time.Time) {
 	}))
 }
 
-// TestMigration0240_OldRowsStayUnchainedAndTheChainStartsAfterThem upgrades a database holding an audit row: the row
+// TestMigration0242_OldRowsStayUnchainedAndTheChainStartsAfterThem upgrades a database holding an audit row: the row
 // is not rewritten, the first row written after chains from the genesis hash, and verification counts the old one.
-func TestMigration0240_OldRowsStayUnchainedAndTheChainStartsAfterThem(t *testing.T) {
-	db := migrateBefore(t, "0240")
+func TestMigration0242_OldRowsStayUnchainedAndTheChainStartsAfterThem(t *testing.T) {
+	db := migrateBefore(t, "0242")
 	_, err := db.Exec(`INSERT INTO audit_log (id, actor_type, actor_id, action, created_at) VALUES ('a-old', 'user', 'u-alice', 'mcp ticket_update', 1)`)
 	require.NoError(t, err)
 	require.NoError(t, Migrate(db))

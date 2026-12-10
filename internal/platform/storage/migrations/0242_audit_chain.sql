@@ -1,4 +1,4 @@
--- The hash chain over audit rows (ADR 0275): NULL on every row written before, which reads as not chained; no backfill.
+-- The hash chain over audit rows (ADR 0277): NULL on every row written before, which reads as not chained; no backfill.
 ALTER TABLE audit_log ADD COLUMN chain_seq INTEGER;
 ALTER TABLE audit_log ADD COLUMN chain_hash TEXT;
 ALTER TABLE audit_log ADD COLUMN chain_version INTEGER;

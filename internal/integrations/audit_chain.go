@@ -19,7 +19,7 @@ import (
 )
 
 // AuditChainVersion is the encoding a new row is hashed with; a row keeps the version it records, so a column added
-// later goes into a new version and never changes an old row's hash (ADR 0275).
+// later goes into a new version and never changes an old row's hash (ADR 0277).
 const AuditChainVersion = 1
 
 // AuditChainGenesis is the previous hash of the chain's first row.
