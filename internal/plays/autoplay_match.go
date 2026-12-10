@@ -493,20 +493,29 @@ func (r *Runner) matchLate(ctx context.Context, workspaceID string, late []*Auto
 	return queued, nil
 }
 
-// matchOne queues a's run on m, or records that it didn't run when nobody may run it; true when a run now waits.
-func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, m moment, f Facts) (bool, error) {
+// playFor is a's play when a may run on f at m; false when the stage differs, the play is gone or off, or a's conditions don't hold.
+func (r *Runner) playFor(ctx context.Context, a *AutoPlay, m moment, f Facts) (*Play, bool, error) {
 	if a.Moment == MomentTicketEnteredStage && (a.MomentStage == nil || *a.MomentStage != m.stage) {
-		return false, nil
+		return nil, false, nil
 	}
 	play, err := r.plays.Get(ctx, a.PlayID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("get play %s: %w", a.PlayID, err)
+		return nil, false, fmt.Errorf("get play %s: %w", a.PlayID, err)
 	}
 	if !play.Enabled || slices.Contains(play.ExcludedProjectIDs, f.ProjectID) || f.Archived || !a.Conditions.holds(f) {
-		return false, nil
+		return nil, false, nil
+	}
+	return play, true, nil
+}
+
+// matchOne queues a's run on m, or records that it didn't run when nobody may run it; true when a run now waits.
+func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, m moment, f Facts) (bool, error) {
+	play, ok, err := r.playFor(ctx, a, m, f)
+	if err != nil || !ok {
+		return false, err
 	}
 	now := r.now().UTC()
 	it := &QueueItem{
