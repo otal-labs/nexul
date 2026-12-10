@@ -38,7 +38,10 @@ var (
 	// ShippedDigestWrites wakes the weekly digest for someone turning it on or changing the timezone their week ends in;
 	// the next week's end wakes it by timer. What shipped only fills a digest, so it wakes nothing.
 	ShippedDigestWrites = []TableWrite{Writes("shipped_digests"), Writes("users")}
-	ReminderWrites      = []TableWrite{
+	// ClaimExpiryWrites wakes the claim expiry loop for a claim taken, renewed or released; the next lapse wakes it by
+	// timer.
+	ClaimExpiryWrites = []TableWrite{Writes("tickets")}
+	ReminderWrites    = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),
 	}

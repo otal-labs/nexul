@@ -84,6 +84,7 @@ type ticketResult struct {
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
 	FinishedAt  *time.Time       `json:"finished_at,omitempty"`
+	Claim       *tickets.Claim   `json:"claim,omitempty"`
 }
 
 // names caches each project's prefix and column, type, and category names for one call.
@@ -149,7 +150,7 @@ func (n *names) ticket(ctx context.Context, t *tickets.Ticket) (ticketResult, er
 		StatusID: string(t.Status), Status: pn.statuses[string(t.Status)],
 		TypeID: t.TypeID, Type: pn.types[t.TypeID], CategoryID: t.CategoryID, Category: pn.categories[t.CategoryID],
 		Developer: t.Developer, DeveloperID: t.DeveloperID, Tester: t.Tester, TesterID: t.TesterID, DueOn: t.DueOn, Priority: t.Priority, Reporter: t.Reporter, Labels: t.Labels, DocID: t.DocID,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt,
+		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, Claim: t.Claim,
 	}, nil
 }
 
@@ -173,19 +174,20 @@ func ticketKey(prefix string, number int) string {
 type ticketListIn struct {
 	ProjectID   string             `json:"project_id,omitempty" jsonschema:"Only tickets in this project, from project_list."`
 	DocID       string             `json:"doc_id,omitempty" jsonschema:"Only tickets filed from this doc, from doc_list."`
-	Query       string             `json:"query,omitempty" jsonschema:"Full-text search over titles, bodies, and thread notes, such as login timeout; note-only matches last."`
+	Query       string             `json:"query,omitempty" jsonschema:"Full-text search over titles, bodies and notes; note-only matches last."`
 	BlockedOnly bool               `json:"blocked_only,omitzero" jsonschema:"Only tickets waiting on a blocker."`
-	DueFrom     string             `json:"due_from,omitempty" jsonschema:"Only tickets due on or after this date (YYYY-MM-DD, such as 2026-10-01); either date leaves out tickets with none."`
-	DueTo       string             `json:"due_to,omitempty" jsonschema:"Only tickets due on or before this date (YYYY-MM-DD)."`
-	CategoryID  *string            `json:"category_id,omitempty" jsonschema:"Only this category's tickets, from project_get; an empty string for uncategorized ones."`
+	DueFrom     string             `json:"due_from,omitempty" jsonschema:"Only tickets due on or after this YYYY-MM-DD; either date leaves out undated ones."`
+	DueTo       string             `json:"due_to,omitempty" jsonschema:"Only tickets due on or before this YYYY-MM-DD."`
+	CategoryID  *string            `json:"category_id,omitempty" jsonschema:"Only this category's, from project_get; empty for uncategorized."`
 	StatusID    string             `json:"status_id,omitempty" jsonschema:"Only this status column's tickets, from project_get."`
 	Developer   *string            `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
 	NextMove    string             `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's."`
 	ViewID      string             `json:"view_id,omitempty" jsonschema:"A saved view from project_get; its filters combine with these."`
-	ParentID    string             `json:"parent_id,omitempty" jsonschema:"Only the sub-tickets of this id or key."`
+	ParentID    string             `json:"parent_id,omitempty" jsonschema:"Only this ticket's sub-tickets."`
 	Lane        string             `json:"lane,omitempty" enum:"needs_you,working,in_review,ready_to_merge" jsonschema:"Only next_move's (default me) tickets in this lane."`
 	Priority    []tickets.Priority `json:"priority,omitempty" jsonschema:"Only these priorities, \"\" for none."`
 	ReleaseID   string             `json:"release_id,omitempty" jsonschema:"Only this release's tickets, from project_get."`
+	Ready       bool               `json:"ready,omitzero" jsonschema:"Only open, unblocked, unclaimed tickets, next to claim first."`
 	mcptool.PageArgs
 }
 
@@ -193,7 +195,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_list", "List tickets",
 		"Lists tickets without their bodies; a blocked one carries the keys of the blockers it still waits on (waiting_on). "+
 			"ticket_get adds a ticket's body, links, pull requests, and reviews. Order: relevance with a query, else next_move's, "+
-			"else due date, else priority (highest first) when filtered by those, else oldest first.",
+			"else due date, else priority (highest first) when filtered by those or ready, else oldest first.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in ticketListIn) (any, error) {
 			if err := meToLogin(ctx, t, in.Developer); err != nil {
@@ -215,8 +217,8 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			f := tickets.TicketFilter{
 				ParentID: in.ParentID, ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
 				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
-				Priorities: in.Priority,
-				ReleaseID:  in.ReleaseID,
+				Priorities: in.Priority, Ready: in.Ready,
+				ReleaseID: in.ReleaseID,
 			}
 			if in.Lane != "" {
 				return laneList(ctx, t, w, f, tickets.Lane(in.Lane), in.Window())
@@ -286,6 +288,10 @@ func laneWhy(d tickets.LaneDetail, whose string) string {
 		return "approved" + pr
 	case tickets.ReasonPROpen:
 		return "awaiting review" + pr
+	case tickets.ReasonClaimed:
+		return whose + " claim holds it"
+	case tickets.ReasonClaimLapsed:
+		return whose + " claim lapsed unrenewed"
 	}
 	return "in a review column"
 }
@@ -518,12 +524,12 @@ type ticketCreateIn struct {
 	Title         string        `json:"title,omitempty" jsonschema:"A short summary."`
 	Tickets       []newTicketIn `json:"tickets,omitempty" jsonschema:"Instead of title and body, up to 100 tickets sharing every other field."`
 	Body          string        `json:"body,omitempty" jsonschema:"The body in markdown. Fill the type's body_template from project_get; omit it with a type_id to start from that template."`
-	TypeID        string        `json:"type_id,omitempty" jsonschema:"The ticket type's id, from project_get. Omit for the project's first type."`
+	TypeID        string        `json:"type_id,omitempty" jsonschema:"From project_get; omitted, the project's first type."`
 	CategoryID    string        `json:"category_id,omitempty" jsonschema:"The category's id, from project_get."`
 	Developer     string        `json:"developer,omitempty" jsonschema:"The member login who builds it, or me."`
 	Tester        string        `json:"tester,omitempty" jsonschema:"The member login who tests it, or me."`
 	DocID         string        `json:"doc_id,omitempty" jsonschema:"The doc this ticket is derived from, from doc_list."`
-	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the id or key of the ticket it was found in, such as REF-98."`
+	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the ticket it was found in, such as REF-98."`
 	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows which ticket it was found in."`
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
 	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project. Ignores other fields."`
@@ -691,33 +697,35 @@ func refOf(ctx context.Context, t *tickets.Service, w *workspace.Service, projec
 type ticketUpdateIn struct {
 	ID               string        `json:"id,omitempty" jsonschema:"The ticket's id or key, such as REF-102."`
 	IDs              []string      `json:"ids,omitempty" jsonschema:"Instead of id, up to 100 ids or keys to change alike."`
-	Workspace        string        `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when a key is in several of yours; found_in_id and blocker keys resolve there, or else in the ticket's own."`
+	Workspace        string        `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when a key is in several of yours; link keys resolve there, else in the ticket's own."`
 	Title            *string       `json:"title,omitempty" jsonschema:"A new title."`
 	Body             *string       `json:"body,omitempty" jsonschema:"The ticket's spec, as markdown; an empty string clears it. Change it only when a person asks; put what you learn later in a note (message_post's file), and if the spec looks wrong, say so."`
-	ProjectID        *string       `json:"project_id,omitempty" jsonschema:"Move the ticket to this project, by its id from project_list; set status_id to one of its columns too."`
-	StatusID         *string       `json:"status_id,omitempty" jsonschema:"Move the ticket to this status column, by its id from project_get; it lands at the bottom."`
+	ProjectID        *string       `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list; set status_id to one of its columns too."`
+	StatusID         *string       `json:"status_id,omitempty" jsonschema:"Move it to this column, from project_get; it lands at the bottom."`
 	Position         *int          `json:"position,omitempty" jsonschema:"The ticket's place in its column, 0 for the top."`
 	TypeID           *string       `json:"type_id,omitempty" jsonschema:"The ticket type's id, from project_get."`
-	CategoryID       *string       `json:"category_id,omitempty" jsonschema:"The category's id, from project_get; an empty string uncategorizes the ticket."`
+	CategoryID       *string       `json:"category_id,omitempty" jsonschema:"From project_get; an empty string uncategorizes it."`
 	Developer        *string       `json:"developer,omitempty" jsonschema:"The member login who builds it, or me; an empty string clears it."`
 	Tester           *string       `json:"tester,omitempty" jsonschema:"The member login who tests it, or me; an empty string clears it."`
-	DueOn            *string       `json:"due_on,omitempty" jsonschema:"The due date, YYYY-MM-DD such as 2026-10-30; an empty string clears it."`
+	DueOn            *string       `json:"due_on,omitempty" jsonschema:"YYYY-MM-DD such as 2026-10-30; an empty string clears it."`
 	Priority         *string       `json:"priority,omitempty" jsonschema:"urgent, high, normal or low; an empty string clears it."`
-	DocID            *string       `json:"doc_id,omitempty" jsonschema:"The doc this ticket is derived from, from doc_list; an empty string clears it."`
+	DocID            *string       `json:"doc_id,omitempty" jsonschema:"The source doc, from doc_list; an empty string clears it."`
 	AddLabels        []string      `json:"add_labels,omitempty" jsonschema:"Labels to attach."`
 	RemoveLabels     []string      `json:"remove_labels,omitempty" jsonschema:"Labels to detach."`
-	FoundInID        string        `json:"found_in_id,omitempty" jsonschema:"The id or key of the ticket this bug was found in; replaces any earlier found-in."`
+	FoundInID        string        `json:"found_in_id,omitempty" jsonschema:"The ticket this bug was found in; replaces any earlier one."`
 	FoundInUnknown   bool          `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
 	ClearFoundIn     bool          `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
-	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key; an empty string detaches it."`
+	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket; an empty string detaches it."`
 	ReleaseID        *string       `json:"release_id,omitempty" jsonschema:"A release from project_get; an empty string takes it out of its release."`
-	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Ids or keys of tickets that must merge a pull request or reach a done-stage column first."`
+	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Tickets that must merge a pull request or reach a done column first."`
 	RemoveBlockerIDs []string      `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
 	LinkPR           *prLinkIn     `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
 	LinkBranch       *branchLinkIn `json:"link_branch,omitempty" jsonschema:"A branch to link to the ticket."`
 	UnlinkPR         *prRefIn      `json:"unlink_pr,omitempty" jsonschema:"A linked pull request to unlink."`
 	UnlinkBranch     *branchLinkIn `json:"unlink_branch,omitempty" jsonschema:"A linked branch to unlink."`
-	RevertToVersion  *int          `json:"revert_to_version,omitempty" jsonschema:"Restore this version, listed by ticket_get, as a new one. Send it alone."`
+	RevertToVersion  *int          `json:"revert_to_version,omitempty" jsonschema:"Restore this version from ticket_get as a new one; send it alone."`
+	ClaimMinutes     *int          `json:"claim_minutes,omitempty" jsonschema:"Claim it for 1 to 1440 minutes, out of ready; 0 releases it."`
+	ClaimID          string        `json:"claim_id,omitempty" jsonschema:"Your claim's claim_id, to renew it."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 }
@@ -752,6 +760,8 @@ type branchLinkIn struct {
 type ticketUpdateResult struct {
 	Applied []string     `json:"applied"`
 	Ticket  ticketResult `json:"ticket"`
+	// ClaimID is the only place a claim's id is returned, so only its holder can renew it.
+	ClaimID string `json:"claim_id,omitempty"`
 }
 
 // ticketsUpdateResult is a change made to many tickets: the fields applied to each, and the tickets by key.
@@ -762,7 +772,7 @@ type ticketsUpdateResult struct {
 
 func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_update", "Update ticket",
-		"Changes a ticket's title, body, project, status column and position, type, category, developer "+
+		"Claims a ticket first, then changes its title, body, project, status column and position, type, category, developer "+
 			"and tester, due date, priority, source doc, labels, found-in link, parent, release, blockers, and linked pull requests and branches. "+
 			"Changes apply in the order listed and "+
 			"stop at the first failure; with ids, each ticket in turn, returning the keys changed. To record a test "+
@@ -795,7 +805,7 @@ func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			u := ticketUpdate{t: t, w: w, id: tk.ID, workspace: scope}
+			u := ticketUpdate{t: t, w: w, id: tk.ID, workspace: scope, claimID: new(string)}
 			applied, err := runSteps(t.WithViaMCPOn(ctx, tk.ID), u.allSteps(in))
 			if err != nil {
 				return nil, err
@@ -808,12 +818,15 @@ func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return ticketUpdateResult{Applied: applied, Ticket: shaped}, nil
+			return ticketUpdateResult{Applied: applied, Ticket: shaped, ClaimID: *u.claimID}, nil
 		})
 }
 
 // checkTargets refuses a call naming no ticket, or naming many with a field that only fits one.
 func (in ticketUpdateIn) checkTargets() error {
+	if in.ClaimID != "" && in.ClaimMinutes == nil {
+		return fmt.Errorf("%w: claim_id renews a claim; send it with claim_minutes", apperrs.ErrInvalid)
+	}
 	if in.ID != "" && len(in.IDs) > 0 {
 		return fmt.Errorf("%w: send id or ids, not both", apperrs.ErrInvalid)
 	}
@@ -828,7 +841,8 @@ func (in ticketUpdateIn) checkTargets() error {
 		sent bool
 	}{
 		{"title", in.Title != nil}, {"body", in.Body != nil}, {"edits", len(in.Edits) > 0},
-		{"position", in.Position != nil}, {"revert_to_version", in.RevertToVersion != nil},
+		{"position", in.Position != nil}, {"revert_to_version", in.RevertToVersion != nil}, {"claim_id", in.ClaimID != ""},
+		{"claim_minutes", in.ClaimMinutes != nil && *in.ClaimMinutes != 0},
 	} {
 		if f.sent {
 			return fmt.Errorf("%w: %s changes one ticket; send it with id, not ids", apperrs.ErrInvalid, f.name)
@@ -925,6 +939,8 @@ type ticketUpdate struct {
 	id string
 	// workspace is where the keys in the link fields resolve.
 	workspace string
+	// claimID receives the id a claim step took or renewed, for the result; nil where nothing returns it.
+	claimID *string
 }
 
 // allSteps is the one restore a revert makes, or the steps of the fields sent.
@@ -939,6 +955,10 @@ func (u ticketUpdate) allSteps(in ticketUpdateIn) []step {
 
 func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 	var steps []step
+	// First, so a ticket another worker holds is left as it was.
+	if in.ClaimMinutes != nil {
+		steps = append(steps, step{field: "claim_minutes", run: func(ctx context.Context) error { return u.claim(ctx, *in.ClaimMinutes, in.ClaimID) }})
+	}
 	edits := len(in.Edits) > 0
 	if in.Title != nil || in.Body != nil || edits {
 		steps = append(steps, step{field: pairLabel("title", in.Title != nil, "body", in.Body != nil || edits), run: func(ctx context.Context) error { return u.content(ctx, in.Title, in.Body, in.Edits) }})
@@ -973,6 +993,18 @@ func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 	steps = append(steps, u.labelSteps(in)...)
 	steps = append(steps, u.linkSteps(in)...)
 	return steps
+}
+
+// claim takes or renews the caller's claim for minutes, or releases the ticket at 0.
+func (u ticketUpdate) claim(ctx context.Context, minutes int, claimID string) error {
+	if minutes == 0 {
+		return discard(u.t.ReleaseClaim(ctx, u.id))
+	}
+	_, id, err := u.t.Claim(ctx, u.id, minutes, claimID)
+	if err == nil && u.claimID != nil {
+		*u.claimID = id
+	}
+	return err
 }
 
 // place puts the ticket at index in its column cell and renumbers the cell, as the board does when a card is dragged.

@@ -1855,6 +1855,9 @@ type Ticket struct {
 	DueOn                  string
 	ReporterSource         string
 	Priority               int64
+	ClaimID                string
+	ClaimedBy              string
+	ClaimedUntil           sql.NullInt64
 }
 
 type TicketBranchLink struct {

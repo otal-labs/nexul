@@ -1444,6 +1444,12 @@ How soon a ticket needs doing: urgent, high, normal or low, or none, which every
 edit the ticket sets it; a change publishes `ticket.updated`. A `priority:*` label is only a label.
 _Avoid_: Severity, importance, run priority (an auto play's own)
 
+**Claim** (ticket):
+A lease on a ticket that an agent or a person takes before working it, so nobody else picks it up: its holder renews
+it with the claim's id, and it lapses by itself when the lease ends, leaving the ticket ready again and in the holder's
+Needs you lane. Anyone who can edit the ticket releases it. ADR 0260.
+_Avoid_: Lock, assignment (that is the developer)
+
 **Found in**:
 A bug's link to the ticket it was found in, carried by every bug unless its
 reporter marked the origin unknown. A done ticket is never reopened; a bug

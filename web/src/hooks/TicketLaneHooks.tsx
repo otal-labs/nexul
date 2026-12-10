@@ -36,7 +36,10 @@ export const lanesMoved = (client: QueryClient, projectId: string, workspaceId?:
   });
 
 // Frames that move a ticket between the viewer's lanes; a run's state change arrives through trailFollower.
-const movingTopics = ["ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed"];
+const movingTopics = [
+  "ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed",
+  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired",
+];
 
 export const ticketLaneFollower: LiveFollower = {
   ...followEach(movingTopics, ({ ticket }: { ticket: { project_id: string } }, { client }) => lanesMoved(client, ticket.project_id)),

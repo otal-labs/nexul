@@ -195,6 +195,13 @@ export const useSetTicketPriority = () =>
     ({ priority }) => ({ priority }),
   );
 
+// Frees the ticket from its claim, whoever holds it, so a stopped agent's ticket can be picked up again.
+export const useReleaseTicketClaim = () =>
+  useTicketEdit(
+    requires("tickets:write", async ({ id }: { id: string }) => (await api.delete<Ticket>(`/api/tickets/${id}/claim`)).data),
+    () => ({ claim: undefined }),
+  );
+
 export const useSetTicketSource = () =>
   useTicketEdit(
     requires("tickets:write", async ({ id, docId }: { id: string; docId: string }) =>
@@ -309,7 +316,10 @@ interface TicketPayload {
 
 type StatusFrame = { status: { id: string; project_id: string; kind: string }; previous_kind?: string };
 
-const changedTopics = ["ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed", "ticket.finished"];
+const changedTopics = [
+  "ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed", "ticket.finished",
+  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired",
+];
 
 export const ticketFollower: LiveFollower = {
   "ticket.created": ({ ticket }: TicketPayload, { client }) => ticketCreated(client, ticket),

@@ -52,7 +52,18 @@ type Ticket struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 	FinishedAt  *time.Time `json:"finished_at,omitempty"`
 	Labels      []string   `json:"labels"`
+	Claim       *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
 }
+
+// Claim is a lease on a ticket (ADR 0260): By holds it until Until, and a claim without Until has lapsed. Its id, which
+// renews it, is never part of it: only the claim call returns that, so no reader can renew someone else's claim.
+type Claim struct {
+	By    string     `json:"by" jsonschema:"The login of who holds it."`
+	Until *time.Time `json:"until,omitempty" jsonschema:"When it lapses unless renewed; absent once it has."`
+}
+
+// Live reports whether the claim still holds at now.
+func (c *Claim) Live(now time.Time) bool { return c != nil && c.Until != nil && c.Until.After(now) }
 
 // Priority is how soon a ticket needs doing; empty means none was set.
 type Priority string
@@ -272,6 +283,8 @@ type TicketFilter struct {
 	Priorities []Priority
 	// ReleaseID keeps the tickets in this release.
 	ReleaseID string
+	// Ready keeps the open tickets waiting on no blocker and held by no live claim, the next ones to pick up (ADR 0260).
+	Ready bool
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.

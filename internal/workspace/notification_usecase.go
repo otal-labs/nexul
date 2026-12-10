@@ -489,6 +489,10 @@ func (s *NotificationService) onPlayRunFinished(ctx context.Context, e playRunFi
 	if e.Outcome == "failed" || e.Outcome == "interrupted" {
 		outcome = e.Outcome
 	}
+	// A stall is the run going quiet, not an error it reported: its starter learns that from the title (ADR 0260).
+	if e.Outcome == "failed" && e.Stalled {
+		outcome = "stalled"
+	}
 	return s.notifyPlayStarter(ctx, e, outcome, KindPlayRunFinished)
 }
 
@@ -506,10 +510,17 @@ func (s *NotificationService) onPlayRunResumed(ctx context.Context, e playRunFin
 	if e.Was != "failed" && e.Was != "interrupted" {
 		return nil
 	}
-	ended := playNotice(e, e.Was)
-	live := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationCreated, Payload: NotificationCreatedEvent{UserIDs: []string{e.StarterID}, WorkspaceID: ended.workspaceID, ProjectID: ended.projectID}}
-	if err := s.repo.Reword(ctx, e.StarterID, KindPlayRunFinished, ended.subjectType, ended.subjectID, ended.subjectTitle, playNotice(e, "resumed").subjectTitle, live); err != nil {
-		return fmt.Errorf("reword resumed run notice: %w", err)
+	endings := []string{e.Was}
+	// The resumed event cannot tell a stall from a failure, so a failed run's notice is looked for under both titles.
+	if e.Was == "failed" {
+		endings = append(endings, "stalled")
+	}
+	for _, was := range endings {
+		ended := playNotice(e, was)
+		live := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationCreated, Payload: NotificationCreatedEvent{UserIDs: []string{e.StarterID}, WorkspaceID: ended.workspaceID, ProjectID: ended.projectID}}
+		if err := s.repo.Reword(ctx, e.StarterID, KindPlayRunFinished, ended.subjectType, ended.subjectID, ended.subjectTitle, playNotice(e, "resumed").subjectTitle, live); err != nil {
+			return fmt.Errorf("reword resumed run notice: %w", err)
+		}
 	}
 	return nil
 }

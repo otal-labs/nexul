@@ -66,6 +66,7 @@ func TestFinish_FailedOutcome_EventCarriesTheReason(t *testing.T) {
 	e := finished[0].Payload.(RunFinishedEvent)
 	assert.Equal(t, TrailFailed, e.Outcome)
 	assert.Equal(t, "harness refused", e.LastError)
+	assert.False(t, e.Stalled, "an error the harness reported is no stall")
 	assert.Equal(t, "Roadmap", e.TargetTitle, "a doc run names the doc")
 	assert.Empty(t, f.trails.eventsFor(TopicRunStarted), "a run that never reached running has no started event")
 }
@@ -162,6 +163,9 @@ func TestSilence_NoHarnessUpdate_FailsTheRunOnce(t *testing.T) {
 		assert.Equal(t, "no harness update for 15m", final.LastError)
 		assert.Equal(t, "sess-1", final.HarnessSessionID, "the harness had accepted before going quiet")
 		assert.Equal(t, []string{"Run failed: no harness update for 15m"}, f.threads.noteBodies())
+		finished := f.trails.eventsFor(TopicRunFinished)
+		require.Len(t, finished, 1)
+		assert.True(t, finished[0].Payload.(RunFinishedEvent).Stalled, "the starter's notice says it stalled")
 		_, pipelineNotes := convs.snapshot()
 		assert.Empty(t, pipelineNotes, "the cancelled pipeline leaves the note to the runner")
 		assert.Equal(t, []TrailState{TrailStarting, TrailRunning, TrailFailed}, f.trails.recordedStates(), "the pipeline's later terminal is ignored")

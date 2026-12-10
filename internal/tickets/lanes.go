@@ -40,14 +40,18 @@ const (
 	ReasonApproved LaneReason = "approved"
 	// ReasonPROpen: an open linked pull request waits on a review.
 	ReasonPROpen LaneReason = "pr_open"
+	// ReasonClaimed: the person holds a live claim on it, with nothing above in motion (ADR 0260).
+	ReasonClaimed LaneReason = "claimed"
+	// ReasonClaimLapsed: the person's claim on it lapsed unrenewed, the stall of whatever held it.
+	ReasonClaimLapsed LaneReason = "claim_lapsed"
 	// ReasonReview: it is in a review column with no open pull request.
 	ReasonReview LaneReason = "review"
 )
 
 // LaneReasons maps each lane to the reasons that put a ticket in it.
 var LaneReasons = map[Lane][]LaneReason{
-	LaneNeedsYou:     {ReasonQuestion, ReasonToTest, ReasonChangesRequested, ReasonChecksFailing},
-	LaneWorking:      {ReasonRun, ReasonChecksPending},
+	LaneNeedsYou:     {ReasonQuestion, ReasonToTest, ReasonChangesRequested, ReasonChecksFailing, ReasonClaimLapsed},
+	LaneWorking:      {ReasonRun, ReasonChecksPending, ReasonClaimed},
 	LaneInReview:     {ReasonPROpen, ReasonReview},
 	LaneReadyToMerge: {ReasonApproved},
 }

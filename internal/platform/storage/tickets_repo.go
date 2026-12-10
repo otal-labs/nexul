@@ -201,6 +201,9 @@ func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	if !scope.All {
 		q.where("t.project_id IN (SELECT value FROM json_each(?))", readable)
 	}
+	if f.Ready {
+		q.ready(scope.All, readable, f.Query == "" && f.Lane == "" && f.WaitingOn == "" && f.DueFrom == "" && f.DueTo == "")
+	}
 	if f.BlockedOnly {
 		// Drawn from the links once, where a test per ticket would read every ticket's links.
 		q.where("t.id IN ("+blockedTickets+")", scope.All, readable)
@@ -251,6 +254,28 @@ func priorityRanks(priorities []tickets.Priority) string {
 	}
 	return "[" + strings.Join(ranks, ",") + "]"
 }
+
+// ready narrows the page to the tickets free to pick up (ADR 0260): open, waiting on no blocker the caller can read,
+// held by no live claim and built by no running play, and filed by a person or an automation rather than from outside
+// input; ordered, it reads them highest priority first, then oldest, so the first is the next.
+func (q *pageQuery) ready(all bool, readable string, ordered bool) {
+	q.where(ticketStage + " != 'done'")
+	q.where("t.id NOT IN ("+blockedTickets+")", all, readable)
+	q.where("COALESCE(t.claimed_until, 0) <= ?", time.Now().Unix())
+	q.where("NOT EXISTS (" + activeRun + ")")
+	q.where(outsideInput)
+	if ordered {
+		q.order = "t.priority DESC, t.created_at, t.id"
+	}
+}
+
+// outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a mail (ADR
+// 0243), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack crash's or an
+// error group's ticket by their link rows. A person's ticket from before reporters were recorded carries none of these,
+// so it stays ready; a person may still claim a left-out one by key.
+const outsideInput = `t.reporter_kind != 'email' AND NOT (t.reporter_kind = 'automation' AND t.reporter_automation_id = '')
+	AND t.id NOT IN (SELECT ticket_id FROM stack_crash_tickets)
+	AND t.id NOT IN (SELECT ticket_id FROM error_groups WHERE ticket_id IS NOT NULL)`
 
 // developedBy narrows the page to one developer's tickets, matched by login as ticket people are named (ADR 0170).
 func (q *pageQuery) developedBy(login *string) {
@@ -356,6 +381,7 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 				FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
 				ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
 				ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
+				ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil,
 			},
 			DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
 		}))
@@ -1038,6 +1064,12 @@ func toTicket(people sqlcgen.GetTicketRow) *tickets.Ticket {
 	}
 	if row.FinishedAt.Valid {
 		t.FinishedAt = atPtr(time.Unix(row.FinishedAt.Int64, 0).UTC())
+	}
+	if row.ClaimID != "" {
+		t.Claim = &tickets.Claim{By: row.ClaimedBy}
+		if row.ClaimedUntil.Valid {
+			t.Claim.Until = atPtr(time.Unix(row.ClaimedUntil.Int64, 0).UTC())
+		}
 	}
 	return t
 }

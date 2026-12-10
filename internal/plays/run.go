@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -480,7 +481,17 @@ func (r *Runner) waitingEvent(trail *Trail, targetTitle string) eventbus.OutboxE
 func (r *Runner) finishedEvent(trail *Trail, targetTitle string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunFinished, Payload: RunFinishedEvent{
 		RunRef: runRef(trail, targetTitle), Outcome: trail.State, LastError: trail.LastError, ReplyMessageID: trail.ReplyMessageID,
+		Stalled: trail.Stalled(),
 	}}
+}
+
+// stalledError opens the last error of a run its silence window failed, which is how a stall is told apart from a
+// failure the harness reported.
+const stalledError = "no harness update for "
+
+// Stalled reports a run that failed because its harness went quiet for the whole silence window (ADR 0260).
+func (t *Trail) Stalled() bool {
+	return t.State == TrailFailed && strings.HasPrefix(t.LastError, stalledError)
 }
 
 func trailStateOf(s harness.TurnState) TrailState {

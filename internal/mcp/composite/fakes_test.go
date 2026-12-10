@@ -246,6 +246,17 @@ func (r ticketRepo) CreateWithLinks(ctx context.Context, t *tickets.Ticket, link
 	return nil
 }
 
+// TakeClaim and ReleaseClaim hold a claim in memory; the conditional writes are storage's, tested there.
+func (r ticketRepo) TakeClaim(_ context.Context, id, _ string, c tickets.Claim, _ time.Time, _ ...eventbus.OutboxEvent) error {
+	r.w.tickets[id].Claim = &c
+	return nil
+}
+
+func (r ticketRepo) ReleaseClaim(_ context.Context, id string, _ ...eventbus.OutboxEvent) (bool, error) {
+	r.w.tickets[id].Claim = nil
+	return true, nil
+}
+
 func (r ticketRepo) GetByID(_ context.Context, id string) (*tickets.Ticket, error) {
 	r.w.gets++
 	t, ok := r.w.tickets[id]

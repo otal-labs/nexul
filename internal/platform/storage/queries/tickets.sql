@@ -63,7 +63,8 @@ WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
        tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
        tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
-       tickets.priority, CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
+       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
@@ -203,6 +204,29 @@ UPDATE tickets SET due_on = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpdateTicketPriority :execrows
 UPDATE tickets SET priority = ?, updated_at = ? WHERE id = ?;
+
+-- name: TakeTicketClaim :execrows
+-- Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260).
+UPDATE tickets SET claim_id = sqlc.arg(claim_id), claimed_by = sqlc.arg(claimed_by), claimed_until = sqlc.arg(claimed_until)
+WHERE id = sqlc.arg(id) AND (claimed_until IS NULL OR claimed_until <= sqlc.arg(now));
+
+-- name: RenewTicketClaim :execrows
+-- Moves the lease on only for the id the ticket's claim holds and its own holder, so an id is never adopted.
+UPDATE tickets SET claimed_until = sqlc.arg(claimed_until)
+WHERE id = sqlc.arg(id) AND claim_id != '' AND claim_id = sqlc.arg(claim_id) AND claimed_by = sqlc.arg(claimed_by);
+
+-- name: ReleaseTicketClaim :execrows
+UPDATE tickets SET claim_id = '', claimed_by = '', claimed_until = NULL WHERE id = ? AND claim_id != '';
+
+-- name: ListLapsingTicketClaims :many
+SELECT id FROM tickets WHERE claimed_until IS NOT NULL AND claimed_until <= ?;
+
+-- name: LapseTicketClaims :exec
+-- A lapsed claim keeps its holder, which puts the ticket in their Needs you lane, until someone releases or retakes it.
+UPDATE tickets SET claimed_until = NULL WHERE claimed_until IS NOT NULL AND claimed_until <= ?;
+
+-- name: NextTicketClaimDeadline :one
+SELECT MIN(claimed_until) FROM tickets WHERE claimed_until IS NOT NULL;
 
 -- name: ListTicketsDueBetween :many
 -- Due tickets in one workspace's projects, limited to the readable set unless the caller reads them all; the explicit non-empty test is what lets idx_tickets_due_on serve the range.

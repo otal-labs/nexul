@@ -63,6 +63,18 @@ type setPriorityRequest struct {
 	Priority string `json:"priority"`
 }
 
+// claimResponse is the one place a claim's id is returned: only its holder may renew it.
+type claimResponse struct {
+	Ticket  *Ticket `json:"ticket"`
+	ClaimID string  `json:"claim_id"`
+}
+
+// claimRequest takes or renews a claim; minutes defaults to DefaultClaimMinutes, and claim_id renews the claim it names.
+type claimRequest struct {
+	Minutes int    `json:"minutes"`
+	ClaimID string `json:"claim_id"`
+}
+
 type setPersonRequest struct {
 	Login string `json:"login"`
 }
@@ -135,6 +147,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/tickets/{id}/tester", h.setPerson(RoleTester))
 	mux.HandleFunc("PATCH /api/tickets/{id}/due-date", h.setDueOn)
 	mux.HandleFunc("PATCH /api/tickets/{id}/priority", h.setPriority)
+	mux.HandleFunc("PUT /api/tickets/{id}/claim", h.claim)
+	mux.HandleFunc("DELETE /api/tickets/{id}/claim", h.releaseClaim)
 	mux.HandleFunc("PATCH /api/tickets/{id}/source", h.setSource)
 	mux.HandleFunc("GET /api/tickets/{id}/labels", h.listLabels)
 	mux.HandleFunc("POST /api/tickets/{id}/labels", h.addLabel)
@@ -255,7 +269,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" {
 		h.rows(w, r)
 		return
 	}
@@ -289,14 +303,15 @@ type ticketRowsPage struct {
 	Total int         `json:"total"`
 }
 
-// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id, parent_id or
-// priority (comma separated, empty for none, highest first) keep, as rows, and how many they keep in all: the home's
-// lists, which read a few rows where the board reads the whole project.
+// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id, parent_id,
+// priority (comma separated, empty for none, highest first) or ready=true (free to pick up, next first) keep, as rows,
+// and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id")}
+	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id"),
+		Ready: q.Get("ready") == "true"}
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
 	}
@@ -487,6 +502,34 @@ func (h *Handler) setPriority(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetPriority(r.Context(), r.PathValue("id"), req.Priority)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
+}
+
+// claim takes the ticket for the caller, or renews their claim; another live claim answers 409 naming its holder.
+func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
+	var req claimRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if req.Minutes == 0 {
+		req.Minutes = DefaultClaimMinutes
+	}
+	t, claimID, err := h.svc.Claim(r.Context(), r.PathValue("id"), req.Minutes, req.ClaimID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, claimResponse{Ticket: t, ClaimID: claimID})
+}
+
+// releaseClaim frees the ticket from its claim, whoever holds it.
+func (h *Handler) releaseClaim(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.ReleaseClaim(r.Context(), r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
