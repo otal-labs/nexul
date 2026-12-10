@@ -120,7 +120,7 @@ func (s *Service) send(ctx context.Context, st Settings, row Pending) (int, erro
 	body, err := json.Marshal(delivery{
 		DeliveryID: ids.New(), ID: row.ID, CreatedAt: row.CreatedAt.UTC(), ActorType: row.ActorType, ActorID: row.ActorID,
 		TokenID: row.TokenID, Action: row.Action, InstanceURL: instanceURL,
-		Via: row.Via, ViaComputerID: row.ViaComputerID, ViaTrailID: row.ViaTrailID,
+		Via: row.Via, ViaComputerID: row.ViaComputerID, ViaTrailID: row.ViaTrailID, ChainSeq: row.ChainSeq, ChainHash: row.ChainHash,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("encode audit delivery: %w", err)

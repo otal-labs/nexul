@@ -3,7 +3,7 @@ INSERT INTO audit_stream_deliveries (audit_id, next_attempt_at, created_at) VALU
 
 -- name: AuditStreamDue :many
 -- The pending rows due by now, oldest audit row first, which is the order a receiver reads them in.
-SELECT d.audit_id, d.attempts, a.actor_type, a.actor_id, a.token_id, a.action, a.created_at, a.via, a.via_computer_id, a.via_trail_id
+SELECT d.audit_id, d.attempts, a.actor_type, a.actor_id, a.token_id, a.action, a.created_at, a.via, a.via_computer_id, a.via_trail_id, a.chain_seq, a.chain_hash
 FROM audit_stream_deliveries d JOIN audit_log a ON a.id = d.audit_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= sqlc.arg(now)
 ORDER BY a.created_at, a.id LIMIT sqlc.arg(max_rows);

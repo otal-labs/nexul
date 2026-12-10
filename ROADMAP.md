@@ -953,7 +953,16 @@ names the version it started from and is refused once that is stale. Agents and
 scripts get the same check with an expected version on `memory_update` and an
 expected `updated_at` on `ticket_update`. A ticket or doc says which play run is
 working on it and since when, above the text. Merging two edits comes later.
-ADR 0269.
+ADR 0273.
+
+### An audit log you can check
+
+Each new audit row is a link in a hash chain over its fields and the row
+before it, so an edited or removed row shows. Settings checks the chain and
+exports it with a small verifier that checks it offline; copying the head out
+of Nexul, or streaming rows with their hashes, is what catches someone who can
+rewrite the whole database. Retention prunes from a checkpoint without breaking
+it. Signed checkpoints and chained trails come later. ADR 0274.
 
 ---
 

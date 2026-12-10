@@ -34,9 +34,15 @@ func (s *Store) SetAuditStreaming(on func(context.Context) bool) {
 	s.auditStream.on.Store(&on)
 }
 
-// appendAudit writes one audit row and, when stream is set, its delivery in the same transaction, so a committed row
-// is never lost to the stream.
+// appendAudit writes one audit row, chained after the last one unless it is computer activity, and, when stream is
+// set, its delivery, all in one transaction under the single writer, so the chain cannot fork and a committed row is
+// never lost to the stream.
 func appendAudit(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.AppendAuditParams, stream bool) error {
+	if row.ComputerID == "" {
+		if err := chainAudit(ctx, q, &row); err != nil {
+			return err
+		}
+	}
 	if err := q.AppendAudit(ctx, row); err != nil {
 		return err
 	}
@@ -69,6 +75,7 @@ func (r *AuditStreamRepo) Due(ctx context.Context, limit int, now time.Time) ([]
 			ID: row.AuditID, ActorType: row.ActorType, ActorID: row.ActorID, TokenID: row.TokenID.String, Action: row.Action,
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Attempts: int(row.Attempts),
 			Via: row.Via.String, ViaComputerID: row.ViaComputerID.String, ViaTrailID: row.ViaTrailID.String,
+			ChainSeq: row.ChainSeq.Int64, ChainHash: row.ChainHash.String,
 		})
 	}
 	return out, nil

@@ -69,6 +69,9 @@ type Pending struct {
 	Attempts  int
 	// Via, ViaComputerID and ViaTrailID are how the change came in (ADR 0257); empty when not recorded.
 	Via, ViaComputerID, ViaTrailID string
+	// ChainSeq and ChainHash are the row's place and hash on the audit chain (ADR 0274); 0 and empty when not chained.
+	ChainSeq  int64
+	ChainHash string
 }
 
 // delivery is the body of one POST: the audit row, a delivery_id fresh per attempt, and the instance it came from;
@@ -86,6 +89,9 @@ type delivery struct {
 	Via           string `json:"via"`
 	ViaComputerID string `json:"via_computer_id"`
 	ViaTrailID    string `json:"via_trail_id"`
+	// A receiver that keeps these holds a copy of the chain outside the instance to check it against.
+	ChainSeq  int64  `json:"chain_seq"`
+	ChainHash string `json:"chain_hash"`
 }
 
 // TestResult is what a test delivery got back: the receiver's status, or why nothing came back.

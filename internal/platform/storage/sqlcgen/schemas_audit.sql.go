@@ -11,8 +11,9 @@ import (
 )
 
 const appendAudit = `-- name: AppendAudit :exec
-INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO audit_log (id, actor_type, actor_id, token_id, action, created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id,
+    chain_seq, chain_hash, chain_version)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AppendAuditParams struct {
@@ -28,6 +29,9 @@ type AppendAuditParams struct {
 	Via             sql.NullString
 	ViaComputerID   sql.NullString
 	ViaTrailID      sql.NullString
+	ChainSeq        sql.NullInt64
+	ChainHash       sql.NullString
+	ChainVersion    sql.NullInt64
 }
 
 func (q *Queries) AppendAudit(ctx context.Context, arg AppendAuditParams) error {
@@ -44,12 +48,176 @@ func (q *Queries) AppendAudit(ctx context.Context, arg AppendAuditParams) error 
 		arg.Via,
 		arg.ViaComputerID,
 		arg.ViaTrailID,
+		arg.ChainSeq,
+		arg.ChainHash,
+		arg.ChainVersion,
 	)
 	return err
 }
 
+const auditChainCheckpoint = `-- name: AuditChainCheckpoint :many
+SELECT seq, hash, created_at FROM audit_chain_checkpoint WHERE id = 1
+`
+
+type AuditChainCheckpointRow struct {
+	Seq       int64
+	Hash      string
+	CreatedAt int64
+}
+
+func (q *Queries) AuditChainCheckpoint(ctx context.Context) ([]AuditChainCheckpointRow, error) {
+	rows, err := q.db.QueryContext(ctx, auditChainCheckpoint)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditChainCheckpointRow
+	for rows.Next() {
+		var i AuditChainCheckpointRow
+		if err := rows.Scan(&i.Seq, &i.Hash, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditChainHead = `-- name: AuditChainHead :many
+SELECT seq, hash FROM (
+    SELECT chain_seq AS seq, chain_hash AS hash FROM audit_log WHERE chain_seq IS NOT NULL ORDER BY chain_seq DESC LIMIT 1
+) UNION ALL SELECT seq, hash FROM audit_chain_checkpoint
+ORDER BY seq DESC LIMIT 1
+`
+
+type AuditChainHeadRow struct {
+	Seq  sql.NullInt64
+	Hash sql.NullString
+}
+
+// The chain's last row, or the purge's checkpoint once every chained row is gone (ADR 0274).
+func (q *Queries) AuditChainHead(ctx context.Context) ([]AuditChainHeadRow, error) {
+	rows, err := q.db.QueryContext(ctx, auditChainHead)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditChainHeadRow
+	for rows.Next() {
+		var i AuditChainHeadRow
+		if err := rows.Scan(&i.Seq, &i.Hash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditChainPage = `-- name: AuditChainPage :many
+SELECT id, actor_type, actor_id, token_id, "action", created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id, chain_seq, chain_hash, chain_version FROM audit_log WHERE chain_seq >= ?1 ORDER BY chain_seq LIMIT ?2
+`
+
+type AuditChainPageParams struct {
+	FromSeq sql.NullInt64
+	MaxRows int64
+}
+
+func (q *Queries) AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditLog, error) {
+	rows, err := q.db.QueryContext(ctx, auditChainPage, arg.FromSeq, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditLog
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorType,
+			&i.ActorID,
+			&i.TokenID,
+			&i.Action,
+			&i.CreatedAt,
+			&i.ComputerID,
+			&i.ComputerOwnerID,
+			&i.JobID,
+			&i.Via,
+			&i.ViaComputerID,
+			&i.ViaTrailID,
+			&i.ChainSeq,
+			&i.ChainHash,
+			&i.ChainVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const auditChainPrefix = `-- name: AuditChainPrefix :many
+SELECT chain_seq, chain_hash, created_at FROM audit_log WHERE chain_seq IS NOT NULL ORDER BY chain_seq LIMIT ?
+`
+
+type AuditChainPrefixRow struct {
+	ChainSeq  sql.NullInt64
+	ChainHash sql.NullString
+	CreatedAt int64
+}
+
+func (q *Queries) AuditChainPrefix(ctx context.Context, limit int64) ([]AuditChainPrefixRow, error) {
+	rows, err := q.db.QueryContext(ctx, auditChainPrefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditChainPrefixRow
+	for rows.Next() {
+		var i AuditChainPrefixRow
+		if err := rows.Scan(&i.ChainSeq, &i.ChainHash, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countUnchainedAudit = `-- name: CountUnchainedAudit :one
+SELECT COUNT(*) FROM audit_log WHERE chain_seq IS NULL AND computer_id = ''
+`
+
+func (q *Queries) CountUnchainedAudit(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUnchainedAudit)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAuditBefore = `-- name: DeleteAuditBefore :execrows
-DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.created_at < ?1 LIMIT ?2)
+DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.chain_seq IS NULL AND a.created_at < ?1 LIMIT ?2)
 `
 
 type DeleteAuditBeforeParams struct {
@@ -57,6 +225,7 @@ type DeleteAuditBeforeParams struct {
 	MaxRows int64
 }
 
+// Rows outside the chain only; the chain is deleted from its start so it still verifies (ADR 0274).
 func (q *Queries) DeleteAuditBefore(ctx context.Context, arg DeleteAuditBeforeParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteAuditBefore, arg.Before, arg.MaxRows)
 	if err != nil {
@@ -65,8 +234,20 @@ func (q *Queries) DeleteAuditBefore(ctx context.Context, arg DeleteAuditBeforePa
 	return result.RowsAffected()
 }
 
+const deleteAuditChainThrough = `-- name: DeleteAuditChainThrough :execrows
+DELETE FROM audit_log WHERE chain_seq IS NOT NULL AND chain_seq <= ?
+`
+
+func (q *Queries) DeleteAuditChainThrough(ctx context.Context, chainSeq sql.NullInt64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAuditChainThrough, chainSeq)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listAudit = `-- name: ListAudit :many
-SELECT id, actor_type, actor_id, token_id, "action", created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id FROM audit_log WHERE computer_id = '' ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, actor_type, actor_id, token_id, "action", created_at, computer_id, computer_owner_id, job_id, via, via_computer_id, via_trail_id, chain_seq, chain_hash, chain_version FROM audit_log WHERE computer_id = '' ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 // An action on a person's computer is computer activity, never in the audit log itself.
@@ -92,6 +273,9 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64) ([]AuditLog, error
 			&i.Via,
 			&i.ViaComputerID,
 			&i.ViaTrailID,
+			&i.ChainSeq,
+			&i.ChainHash,
+			&i.ChainVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -107,7 +291,7 @@ func (q *Queries) ListAudit(ctx context.Context, limit int64) ([]AuditLog, error
 }
 
 const listComputerActivity = `-- name: ListComputerActivity :many
-SELECT a.id, a.actor_type, a.actor_id, a.token_id, a."action", a.created_at, a.computer_id, a.computer_owner_id, a.job_id, a.via, a.via_computer_id, a.via_trail_id,
+SELECT a.id, a.actor_type, a.actor_id, a.token_id, a."action", a.created_at, a.computer_id, a.computer_owner_id, a.job_id, a.via, a.via_computer_id, a.via_trail_id, a.chain_seq, a.chain_hash, a.chain_version,
     COALESCE(c.name, '') AS computer_name,
     COALESCE(NULLIF(o.name, ''), o.login, '') AS owner_name,
     COALESCE(j.command, '') AS command,
@@ -156,6 +340,9 @@ func (q *Queries) ListComputerActivity(ctx context.Context, limit int64) ([]List
 			&i.AuditLog.Via,
 			&i.AuditLog.ViaComputerID,
 			&i.AuditLog.ViaTrailID,
+			&i.AuditLog.ChainSeq,
+			&i.AuditLog.ChainHash,
+			&i.AuditLog.ChainVersion,
 			&i.ComputerName,
 			&i.OwnerName,
 			&i.Command,
@@ -226,5 +413,21 @@ func (q *Queries) PublishSchema(ctx context.Context, arg PublishSchemaParams) er
 		arg.Schema,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const saveAuditChainCheckpoint = `-- name: SaveAuditChainCheckpoint :exec
+INSERT INTO audit_chain_checkpoint (id, seq, hash, created_at) VALUES (1, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET seq = excluded.seq, hash = excluded.hash, created_at = excluded.created_at
+`
+
+type SaveAuditChainCheckpointParams struct {
+	Seq       int64
+	Hash      string
+	CreatedAt int64
+}
+
+func (q *Queries) SaveAuditChainCheckpoint(ctx context.Context, arg SaveAuditChainCheckpointParams) error {
+	_, err := q.db.ExecContext(ctx, saveAuditChainCheckpoint, arg.Seq, arg.Hash, arg.CreatedAt)
 	return err
 }
