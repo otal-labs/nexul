@@ -77,26 +77,27 @@ type RegistryOptions struct {
 	Backups       *backups.Service
 	PlayTraces    *traces.Service
 	// Hosts adapts each host kind (runner, automations host, machine) to the shared host_create and host_delete tools.
-	Hosts       map[string]composite.HostKind
-	DNS         *dns.Service
-	Automations *automations.Service
-	Access      *access.Service
-	Auth        *auth.Service
-	Invitations *tenancy.InvitationService
-	Workspaces  *tenancy.Service
-	Roles       *roles.Service
-	Mentions    *mentions.Service
-	Chat        *chat.Service
-	Botwebhooks *botwebhook.Service
-	Errors      *crashintake.Service
-	Imports     *imports.Service
-	Exports     *exports.Service
-	Calendar    *calendar.Service
-	Plays       *plays.Service
-	PlayRuns    *plays.Runner
-	Pairing     *pairing.Service
-	DeadLetter  DeadLetterStore
-	Publisher   deadletter.Publisher
+	Hosts          map[string]composite.HostKind
+	DNS            *dns.Service
+	Automations    *automations.Service
+	AutomationRuns *automations.RunsService
+	Access         *access.Service
+	Auth           *auth.Service
+	Invitations    *tenancy.InvitationService
+	Workspaces     *tenancy.Service
+	Roles          *roles.Service
+	Mentions       *mentions.Service
+	Chat           *chat.Service
+	Botwebhooks    *botwebhook.Service
+	Errors         *crashintake.Service
+	Imports        *imports.Service
+	Exports        *exports.Service
+	Calendar       *calendar.Service
+	Plays          *plays.Service
+	PlayRuns       *plays.Runner
+	Pairing        *pairing.Service
+	DeadLetter     DeadLetterStore
+	Publisher      deadletter.Publisher
 	// InstanceURL is the configured public URL; a browser request from any other origin is refused.
 	InstanceURL func(context.Context) (string, error)
 	// Audit records a call to a tool that changes state.
@@ -171,7 +172,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),
 		dns.MCPTools(opts.DNS),
-		automations.MCPTools(opts.Automations),
+		automations.MCPTools(opts.Automations, opts.AutomationRuns),
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),
 		composite.AccountTools(opts.Auth, opts.Workspaces, opts.SSO),

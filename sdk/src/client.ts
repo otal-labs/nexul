@@ -3,7 +3,8 @@ import { buildCtx, eventRepository } from "./context.ts";
 import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
 import type { EventPayloads, Topic } from "./events.generated.ts";
-import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, type Frame } from "./protocol.ts";
+import { announceFrame, runCrashedFrame, runFinishedFrame, runLogFrame, runStartedFrame, stepFinishedFrame, type Frame } from "./protocol.ts";
+import { createStep } from "./step.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_BACKOFF_MS = 30_000;
@@ -28,10 +29,23 @@ function toWsUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/ws/automations";
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+// withDeadline rejects once the handler has run ms, not counting the time it spent paused in a step's wait.
+function withDeadline<T>(fn: (pause: (wait: number) => Promise<void>) => Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new TimeoutError(`handler timed out after ${ms}ms`)), ms);
-    p.then(
+    let deadline = Date.now() + ms;
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      timer = setTimeout(() => {
+        if (Date.now() < deadline) return arm();
+        reject(new TimeoutError(`handler timed out after ${ms}ms`));
+      }, deadline - Date.now());
+    };
+    arm();
+    const pause = (wait: number) => {
+      deadline += wait;
+      return sleep(wait);
+    };
+    fn(pause).then(
       (v) => {
         clearTimeout(timer);
         resolve(v);
@@ -196,12 +210,19 @@ export class DialinClient<S extends ConfigSchema> {
       const line = JSON.stringify({ ts: new Date().toISOString(), run_id: runId, message, ...meta });
       ws.send(JSON.stringify(runLogFrame(runId, `${line}\n`)));
     };
-    const ctx = buildCtx(this.api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload));
     const timeoutMs = this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
     try {
       const payload = frame.payload as EventPayloads[Topic];
-      const success = await withTimeout(withCapturedConsole(() => handler(payload, ctx), emitLog), timeoutMs);
+      const success = await withDeadline((pause) => {
+        const step = createStep({
+          stored: { ...frame.steps },
+          report: (r) => ws.send(JSON.stringify(stepFinishedFrame(runId, r))),
+          pause,
+        });
+        const ctx = buildCtx(this.api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
+        return withCapturedConsole(() => handler(payload, ctx), emitLog);
+      }, timeoutMs);
       ws.send(JSON.stringify(runFinishedFrame(runId, success === true ? "success" : "failure")));
     } catch (err) {
       if (err instanceof TimeoutError) {

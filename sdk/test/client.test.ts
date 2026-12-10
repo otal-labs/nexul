@@ -182,6 +182,68 @@ describe("DialinClient protocol", () => {
     client.stop();
   });
 
+  it("hands back a stored step without running it again, and reports a retried one with its attempts", async () => {
+    const calls: string[] = [];
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      const posted = await ctx.step.run("post", () => {
+        calls.push("post");
+        return { n: 2 };
+      });
+      let tries = 0;
+      await ctx.step.run("notify", () => {
+        calls.push("notify");
+        if (++tries < 2) throw new Error("flaky");
+        return posted.n;
+      }, { retries: 1, backoffMs: 0 });
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client);
+
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {}, steps: { post: { n: 1 } } });
+    await ws.sentFrame("run_finished", "run_crashed");
+
+    expect(calls).toEqual(["notify", "notify"]);
+    const steps = ws.sent.filter((f) => f.type === "step_finished");
+    expect(steps).toEqual([expect.objectContaining({ name: "notify", outcome: "success", payload: 1, attempts: 2 })]);
+    expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
+    client.stop();
+  });
+
+  it("reports a step out of retries as failed and crashes the run", async () => {
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      await ctx.step.run("post", () => Promise.reject(new Error("down")), { retries: 2, backoffMs: 0 });
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x" });
+    const { ws } = await connect(client);
+
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    await ws.sentFrame("run_finished", "run_crashed");
+
+    expect(ws.sent).toContainEqual(expect.objectContaining({ type: "step_finished", name: "post", outcome: "failure", error: "down", attempts: 3 }));
+    expect(ws.sent).toContainEqual({ type: "run_crashed", run_id: "r1", error: "down" });
+    client.stop();
+  });
+
+  it("does not count a step's sleep against the handler timeout", async () => {
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      await ctx.step.sleep("wait", 60);
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 30 });
+    const { ws } = await connect(client);
+
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+    await ws.sentFrame("run_finished", "run_crashed");
+
+    expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
+    client.stop();
+  });
+
   it("crashes a run for a topic with no registered handler", async () => {
     const automation = defineAutomation({ name: "x", description: "y" });
     const client = new DialinClient(automation, { url: "http://instance", token: "dat_x" });

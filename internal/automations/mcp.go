@@ -52,6 +52,7 @@ func deref(s *string) string {
 
 type automationListIn struct {
 	ID          string `json:"id,omitempty" jsonschema:"An automation's id. Returns that one automation instead of a list."`
+	RunID       string `json:"run_id,omitempty" jsonschema:"With id, a run's id (last_run.id): returns that run with its logs and steps."`
 	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"A workspace's id, from workspace_list. Lists that workspace's automations; omit to list every workspace's you can read."`
 	mcptool.PageArgs
 }
@@ -75,7 +76,7 @@ type automationIDIn struct {
 }
 
 // MCPTools returns the automations tools.
-func MCPTools(s *Service) []mcptool.Tool {
+func MCPTools(s *Service, runs *RunsService) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("automation_list", "List a workspace's automations",
 			"Lists the automations of a workspace, or every workspace's you can read without workspace_id; "+
@@ -85,6 +86,13 @@ func MCPTools(s *Service) []mcptool.Tool {
 				"Needs automations:read in the automation's workspace.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in automationListIn) (any, error) {
+				if in.ID != "" && in.RunID != "" && runs != nil {
+					run, err := runs.Get(ctx, actorIDFromCtx(ctx), in.ID, in.RunID)
+					if err != nil {
+						return nil, notFoundHint(err)
+					}
+					return run, nil
+				}
 				if in.ID != "" {
 					a, err := s.Get(ctx, actorIDFromCtx(ctx), in.ID)
 					if err != nil {

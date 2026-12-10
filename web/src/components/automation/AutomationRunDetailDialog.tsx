@@ -1,5 +1,6 @@
 import { AutomationRunLogView } from "@/components/automation/AutomationRunLogView";
 import { AutomationRunOutcomeBadge } from "@/components/automation/AutomationRunOutcomeBadge";
+import { AutomationRunStepList } from "@/components/automation/AutomationRunStepList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,6 +35,7 @@ export const AutomationRunDetailDialog = ({ automationId, runId, onOpenChange }:
               {run.error && (
                 <p className="rounded-r-md border-l-2 border-destructive bg-destructive/5 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-words">{run.error}</p>
               )}
+              {run.steps && run.steps.length > 0 && <AutomationRunStepList runId={run.id} steps={run.steps} />}
               <AutomationRunLogView logs={run.logs} />
             </div>
           )}

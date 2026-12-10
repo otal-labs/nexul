@@ -41,11 +41,11 @@ func mcpFixture(t *testing.T, repo Repo) ([]mcptool.Tool, string, string) {
 	svc := newTestService(repo, perm)
 	a, token, err := svc.Create(mcpCtx("owner"), "owner", "ws-1", "Close stale tickets", []string{"tickets:read"})
 	require.NoError(t, err)
-	return MCPTools(svc), a.ID, token
+	return MCPTools(svc, nil), a.ID, token
 }
 
 func TestMCPTools_Surface(t *testing.T) {
-	tools := MCPTools(newTestService(newFakeRepo(), allowAll("owner")))
+	tools := MCPTools(newTestService(newFakeRepo(), allowAll("owner")), nil)
 	names := make([]string, 0, len(tools))
 	for _, tool := range tools {
 		names = append(names, tool.Name)
@@ -166,7 +166,7 @@ func TestAutomationUpdate_StopsAtTheFirstFailureAndSaysWhatApplied(t *testing.T)
 
 func TestMCPTools_Lifecycle(t *testing.T) {
 	svc := newTestService(newFakeRepo(), allowAll("owner"))
-	tools := MCPTools(svc)
+	tools := MCPTools(svc, nil)
 	ctx := mcpCtx("owner")
 
 	out, err := callTool(t, tools, ctx, "automation_create", `{"workspace_id":"ws-1","name":"My automation","scopes":["tickets:read"]}`)

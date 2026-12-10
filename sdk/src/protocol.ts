@@ -1,3 +1,5 @@
+import type { StepReport } from "./step.ts";
+
 // Mirrors internal/automations/protocol.go's Frame exactly (ADR 0046): the flat
 // JSON wire message both sides speak. Keep this file in lockstep with that
 // one by hand — it's small and rarely changes, so generating it isn't worth
@@ -10,7 +12,8 @@ export type FrameType =
   | "run_started"
   | "run_log"
   | "run_finished"
-  | "run_crashed";
+  | "run_crashed"
+  | "step_finished";
 
 export type RunOutcome = "success" | "failure";
 
@@ -29,6 +32,10 @@ export interface Frame {
   log?: string;
   outcome?: RunOutcome;
   error?: string;
+  // The done steps' results by name, on an event.
+  steps?: Record<string, unknown>;
+  attempts?: number;
+  started_at?: number;
 }
 
 export function announceFrame(name: string, description: string, subscriptions: string[], configSchema: unknown): Frame {
@@ -49,4 +56,11 @@ export function runFinishedFrame(runId: string, outcome: RunOutcome): Frame {
 
 export function runCrashedFrame(runId: string, error: string): Frame {
   return { type: "run_crashed", run_id: runId, error };
+}
+
+export function stepFinishedFrame(runId: string, r: StepReport): Frame {
+  const frame: Frame = { type: "step_finished", run_id: runId, name: r.name, outcome: r.ok ? "success" : "failure", attempts: r.attempts, started_at: r.startedAt };
+  if (r.ok) frame.payload = r.result;
+  if (r.error !== undefined) frame.error = r.error;
+  return frame;
 }

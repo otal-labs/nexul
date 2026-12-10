@@ -380,6 +380,14 @@ and times, mentioning nobody and fenced as a stranger's text for agents. Thread
 replies name the thread they answer; files stay links. Discord, private
 channels, DMs, reactions and linking authors come later. ADR 0297.
 
+### Durable automation steps
+
+An automation's handler wraps each side effect in `ctx.step.run`, which stores its
+result against the event, so a handler delivered again after its host restarts
+carries on past the steps that finished instead of repeating them. Steps retry
+with backoff, `ctx.step.sleep` waits without counting against the timeout, and
+a run's dialog lists its steps. Waiting for an event and fan-out come later. ADR 0291.
+
 ### What shipped
 
 The workspace home lists what shipped in the sidebar's project over the last

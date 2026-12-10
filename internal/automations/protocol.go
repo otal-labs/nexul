@@ -24,6 +24,8 @@ const (
 	FrameRunLog      FrameType = "run_log"
 	FrameRunFinished FrameType = "run_finished"
 	FrameRunCrashed  FrameType = "run_crashed"
+	// FrameStepFinished reports one durable step's end, done with its result or failed with its error (ADR 0291).
+	FrameStepFinished FrameType = "step_finished"
 )
 
 // Outcomes carried on a run_finished frame; a crash where the worker never reports rides on run_crashed instead.
@@ -48,6 +50,11 @@ type Frame struct {
 	Log           string            `json:"log,omitempty"`
 	Outcome       string            `json:"outcome,omitempty"`
 	Error         string            `json:"error,omitempty"`
+	// Steps rides on an event: the done steps' results by name, for a redelivered event to skip.
+	Steps map[string]json.RawMessage `json:"steps,omitempty"`
+	// Attempts and StartedAt (Unix milliseconds) ride on step_finished.
+	Attempts  int   `json:"attempts,omitempty"`
+	StartedAt int64 `json:"started_at,omitempty"`
 }
 
 // Validate checks the fields required by the frame's type. Unknown types and
@@ -74,6 +81,10 @@ func (f *Frame) Validate() error {
 	case FrameRunFinished:
 		if f.RunID == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
 			return fmt.Errorf("%w: run_finished requires run_id and a valid outcome", apperrs.ErrInvalid)
+		}
+	case FrameStepFinished:
+		if f.RunID == "" || f.Name == "" || !oneOf(f.Outcome, OutcomeSuccess, OutcomeFailure) {
+			return fmt.Errorf("%w: step_finished requires run_id, name and a valid outcome", apperrs.ErrInvalid)
 		}
 	default:
 		return fmt.Errorf("%w: unknown frame type %q", apperrs.ErrInvalid, f.Type)

@@ -9,6 +9,23 @@ import (
 	"context"
 )
 
+const countOtherAutomationSteps = `-- name: CountOtherAutomationSteps :one
+SELECT COUNT(*) FROM automation_steps WHERE automation_id = ? AND event_id = ? AND name <> ?
+`
+
+type CountOtherAutomationStepsParams struct {
+	AutomationID string
+	EventID      string
+	Name         string
+}
+
+func (q *Queries) CountOtherAutomationSteps(ctx context.Context, arg CountOtherAutomationStepsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOtherAutomationSteps, arg.AutomationID, arg.EventID, arg.Name)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAutomationRun = `-- name: CreateAutomationRun :exec
 INSERT INTO automation_runs (id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -51,6 +68,18 @@ DELETE FROM automation_runs WHERE created_at < ?
 
 func (q *Queries) DeleteAutomationRunsOlderThan(ctx context.Context, createdAt int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteAutomationRunsOlderThan, createdAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteAutomationStepsOlderThan = `-- name: DeleteAutomationStepsOlderThan :execrows
+DELETE FROM automation_steps WHERE finished_at < ?
+`
+
+func (q *Queries) DeleteAutomationStepsOlderThan(ctx context.Context, finishedAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAutomationStepsOlderThan, finishedAt)
 	if err != nil {
 		return 0, err
 	}
@@ -124,6 +153,49 @@ func (q *Queries) ListAutomationRunsByAutomation(ctx context.Context, arg ListAu
 	return items, nil
 }
 
+const listAutomationSteps = `-- name: ListAutomationSteps :many
+SELECT automation_id, event_id, name, run_id, status, result, error, attempts, started_at, finished_at FROM automation_steps WHERE automation_id = ? AND event_id = ? ORDER BY started_at, name
+`
+
+type ListAutomationStepsParams struct {
+	AutomationID string
+	EventID      string
+}
+
+func (q *Queries) ListAutomationSteps(ctx context.Context, arg ListAutomationStepsParams) ([]AutomationStep, error) {
+	rows, err := q.db.QueryContext(ctx, listAutomationSteps, arg.AutomationID, arg.EventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AutomationStep
+	for rows.Next() {
+		var i AutomationStep
+		if err := rows.Scan(
+			&i.AutomationID,
+			&i.EventID,
+			&i.Name,
+			&i.RunID,
+			&i.Status,
+			&i.Result,
+			&i.Error,
+			&i.Attempts,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFailedAutomationRunsByAutomation = `-- name: ListFailedAutomationRunsByAutomation :many
 SELECT id, automation_id, event_topic, event_id, outcome, error, started_at, finished_at, duration_ms, logs, created_at FROM automation_runs WHERE automation_id = ? AND outcome <> 'success' ORDER BY started_at DESC, id DESC LIMIT ?
 `
@@ -166,4 +238,43 @@ func (q *Queries) ListFailedAutomationRunsByAutomation(ctx context.Context, arg 
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveAutomationStep = `-- name: SaveAutomationStep :exec
+INSERT INTO automation_steps (automation_id, event_id, name, run_id, status, result, error, attempts, started_at, finished_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (automation_id, event_id, name) DO UPDATE SET
+    run_id = excluded.run_id, status = excluded.status, result = excluded.result, error = excluded.error,
+    attempts = excluded.attempts, started_at = excluded.started_at, finished_at = excluded.finished_at
+WHERE automation_steps.status <> 'done'
+`
+
+type SaveAutomationStepParams struct {
+	AutomationID string
+	EventID      string
+	Name         string
+	RunID        string
+	Status       string
+	Result       string
+	Error        string
+	Attempts     int64
+	StartedAt    int64
+	FinishedAt   int64
+}
+
+// A done step is never overwritten, so a stored result can't be replaced by a later attempt.
+func (q *Queries) SaveAutomationStep(ctx context.Context, arg SaveAutomationStepParams) error {
+	_, err := q.db.ExecContext(ctx, saveAutomationStep,
+		arg.AutomationID,
+		arg.EventID,
+		arg.Name,
+		arg.RunID,
+		arg.Status,
+		arg.Result,
+		arg.Error,
+		arg.Attempts,
+		arg.StartedAt,
+		arg.FinishedAt,
+	)
+	return err
 }
