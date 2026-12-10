@@ -708,3 +708,25 @@ func TestChatRepo_ListConversationsForUser_TitlesADocThreadWithItsDocAndNothingE
 	assert.Equal(t, "Launch plan", titles["doc-thread-1"])
 	assert.Empty(t, titles["chan-1"])
 }
+
+// TestChatRepo_QuestionAsker_ReadsWhomTheCardWasPostedFor: the answer route reads whom a question was asked for from
+// its card, so a request id that only begins like another, or a person's message quoting it, names nobody.
+func TestChatRepo_QuestionAsker_ReadsWhomTheCardWasPostedFor(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Chat.CreateConversation(context.Background(), newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
+	card := func(id, author string, kind chat.AuthorKind, body string) {
+		require.NoError(t, s.Chat.CreateMessage(context.Background(), &chat.Message{ID: id, ConversationID: "conv-1", AuthorID: author, AuthorKind: kind, Body: body, CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	}
+	card("msg-1", "u-alice", chat.AuthorAgent, "```nexul-question\n{\"request_id\":\"req-1\",\"questions\":[]}\n```")
+	card("msg-2", "u-bob", chat.AuthorUser, "```nexul-question\n{\"request_id\":\"req-2\",\"questions\":[]}\n```")
+
+	asker, err := s.Chat.QuestionAsker(context.Background(), "conv-1", "req-1")
+	require.NoError(t, err)
+	assert.Equal(t, "u-alice", asker)
+	for _, id := range []string{"req-", "req-2", "req-9"} {
+		_, err = s.Chat.QuestionAsker(context.Background(), "conv-1", id)
+		assert.ErrorIs(t, err, apperrs.ErrNotFound, id)
+	}
+}

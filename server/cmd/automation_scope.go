@@ -65,7 +65,7 @@ var scopeRules = map[string]scopeRule{
 	"interview_source.added": workspaceScope, "interview_source.changed": workspaceScope,
 	"interview_source.removed": workspaceScope, "interview_draft.saved": workspaceScope, "interview_draft.dismissed": workspaceScope,
 	"memory.proposed": workspaceScope, "memory_proposal.accepted": workspaceScope, "memory_proposal.dismissed": workspaceScope,
-	"play.run_started": workspaceScope, "play.run_waiting": workspaceScope, "play.run_finished": workspaceScope, "play.run_resumed": workspaceScope,
+	"play.run_started": workspaceScope, "play.run_waiting": workspaceScope, "play.run_finished": workspaceScope, "play.run_resumed": workspaceScope, "play.run_steered": workspaceScope,
 	"chat.conversation.updated": workspaceScope, "chat.conversation.deleted": workspaceScope, "chat.conversation.members_changed": workspaceScope,
 	"chat.scheduled_message.changed": workspaceScope,
 	"botwebhook.created":             workspaceScope, "botwebhook.updated": workspaceScope, "botwebhook.deleted": workspaceScope, "botwebhook.restored": workspaceScope,

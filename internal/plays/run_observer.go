@@ -32,6 +32,10 @@ type trailObserver struct {
 	before *Trail
 	// read holds the memories this turn already noted as read, so a step's later updates write nothing.
 	read map[string]bool
+	// lastSteer closes once the newest steer handed to the run is taken in or dropped, under mu.
+	lastSteer <-chan struct{}
+	// waitingSteers counts the steers handed to the run and not yet taken in or dropped, under mu.
+	waitingSteers int
 }
 
 // signalOpen tells a waiting Continue how the turn opened; only the first word counts.

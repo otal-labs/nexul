@@ -331,6 +331,11 @@ func (a playsThreads) PostMessage(ctx context.Context, conversationID, authorID,
 	return m.ID, nil
 }
 
+func (a playsThreads) PostSteerMessage(ctx context.Context, conversationID, authorID, body string) error {
+	_, err := a.svc.PostMessageFor(ctx, conversationID, authorID, body, chat.AgentTurn{None: true})
+	return err
+}
+
 func (a playsThreads) PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error {
 	_, err := a.svc.PostSystemMessage(ctx, conversationID, viaUserID, body)
 	return err

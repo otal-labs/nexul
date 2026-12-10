@@ -70,6 +70,8 @@ type Repo interface {
 	ListNotes(ctx context.Context, conversationID string) ([]*Message, error)
 	// ListMessagesSince returns only messages newer than since, for agent turn context of what's new.
 	ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*Message, error)
+	// QuestionAsker is who the Agent question requestID was asked for, from its card; ErrNotFound for none.
+	QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error)
 	// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
 	SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// UpdateMessage enqueues the given outbox events in the same transaction; the message must exist.

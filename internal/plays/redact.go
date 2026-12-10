@@ -84,6 +84,10 @@ func (r redactedThreads) PostMessage(ctx context.Context, conversationID, author
 	return r.Threads.PostMessage(ctx, conversationID, authorID, redact.Tokens(body))
 }
 
+func (r redactedThreads) PostSteerMessage(ctx context.Context, conversationID, authorID, body string) error {
+	return r.Threads.PostSteerMessage(ctx, conversationID, authorID, redact.Tokens(body))
+}
+
 func (r redactedThreads) PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error {
 	return r.Threads.PostSystemMessage(ctx, conversationID, viaUserID, redact.Tokens(body))
 }

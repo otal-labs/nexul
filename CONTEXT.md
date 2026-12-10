@@ -225,7 +225,9 @@ _Avoid_: Plays page, Computers settings
 Handing a mention whose Agent turn waits in the Harness's queue to the turn
 under way, whose reply then answers it; the steered turn ends with no reply of
 its own (ADR 0169). The default for a mention sent while a Nexul turn is under
-way; one sent to **Queue** waits its place instead (ADR 0172).
+way; one sent to **Queue** waits its place instead (ADR 0172). A play run is
+also steered from its trail, by its starter or, once they turn on **Teammates
+can steer**, by a teammate in their own browser (ADR 0273).
 _Avoid_: interrupt, push
 
 **Harness**:

@@ -29,6 +29,16 @@ func TestComposePrompt_PlayAnswer_CarriesThePlayAndTheAnswer(t *testing.T) {
 		"FOOTER", ComposePrompt(playAnswer()))
 }
 
+// TestComposePrompt_ATeammatesSteer_KeepsTheStarterAsTheRunsStarter: the full prompt, sent to a thread that needs one,
+// still says who started the run; only the request is headed by the teammate who wrote it (ADR 0273).
+func TestComposePrompt_ATeammatesSteer_KeepsTheStarterAsTheRunsStarter(t *testing.T) {
+	in := playAnswer()
+	in.RequestSender = "bob"
+	got := ComposePrompt(in)
+	assert.Contains(t, got, "Right now you are running a play, started by onik97.")
+	assert.Contains(t, got, "New message from bob at 2026-10-03 12:30:\nAnswered: Yes")
+}
+
 func TestComposePrompt_FooterMemories_FollowTheRunInstructions(t *testing.T) {
 	in := playAnswer()
 	in.RequestBody = ""

@@ -584,6 +584,15 @@ failure twice, until a person resets it from the ticket. A run a limit stops
 says which limit and how to lift it, whoever set the cap hears at 80 percent,
 and runs people start are never capped. Both start off. ADR 0242.
 
+### Teammates steer a running play
+
+A run's starter types into a running trail to steer it between its steps,
+and can turn on **Teammates can steer** so anyone who can see the run steers
+it too, from their own browser. The agent reads a teammate's message fenced
+and named as theirs, on the starter's computer and tools, never wider; the
+switch goes off when the run ends and drops a steer not yet delivered. No
+token or MCP call steers someone else's run. ADR 0273.
+
 ### Email to ticket
 
 A project can turn on its own address, and each mail sent to it lands in the

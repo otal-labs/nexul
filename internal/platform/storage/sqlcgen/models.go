@@ -1502,6 +1502,7 @@ type PlayTrail struct {
 	Toolset             string
 	HeldTo              string
 	QuestionRemindedAt  sql.NullInt64
+	TeammatesSteer      int64
 }
 
 type ProcessedEvent struct {

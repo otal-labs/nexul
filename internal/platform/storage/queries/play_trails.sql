@@ -9,7 +9,7 @@ RETURNING instructions_version;
 SELECT * FROM play_trails WHERE id = ?;
 
 -- name: UpdatePlayTrail :execrows
-UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, ended_at = ?, last_error = ?, reply_message_id = ?, activity = ?, question = ?
+UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, ended_at = ?, last_error = ?, reply_message_id = ?, activity = ?, question = ?, teammates_steer = ?
 WHERE id = ?;
 
 -- name: ListPlayTrailsByTarget :many

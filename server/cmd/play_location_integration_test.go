@@ -99,7 +99,7 @@ func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session ha
 	registry := harnesstest.Registry(client)
 	sealed, err := crypto.Encrypt(switchTestKey, []byte(session.BearerToken))
 	require.NoError(t, err)
-	require.NoError(t, f.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: "computer", UserID: uOwner, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: session.ServerURL, BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: "computer", UserID: uOwner, Name: "Laptop", Kind: client.KindValue, ServerURL: session.ServerURL, BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, f.store.Pairing.SetSetupConfirmedAt(ctx, uOwner, "computer", &now, eventbus.OutboxEvent{ID: "setup-overall", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
 	require.NoError(t, f.store.Pairing.SaveProviderSetup(ctx, "computer", pairing.ProviderSetup{Provider: "provider", ConfirmedAt: &now}, now, eventbus.OutboxEvent{ID: "setup-provider", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
 	svc := pairing.NewService(pairing.Config{Repo: f.store.Pairing, Harnesses: registry, EncryptionKey: switchTestKey, Projects: f.svc.accessSvc,

@@ -23,6 +23,7 @@ func (s *Service) drainTurn(ctx context.Context, turn *activeTurn, conversationI
 	for {
 		u, end, ok := window.receive(ctx, updates)
 		if end != nil {
+			s.stopIfQueued(ctx, conversationID, turn)
 			return finalText, handoffs, end
 		}
 		if !ok {

@@ -9293,6 +9293,69 @@
       "harness_session_id"
     ]
   },
+  "play.run_steered": {
+    "type": "object",
+    "properties": {
+      "trail_id": {
+        "type": "string"
+      },
+      "play_id": {
+        "type": "string"
+      },
+      "play_label": {
+        "type": "string"
+      },
+      "target_type": {
+        "type": "string",
+        "enum": [
+          "ticket",
+          "doc",
+          "interview"
+        ]
+      },
+      "target_id": {
+        "type": "string"
+      },
+      "target_title": {
+        "type": "string"
+      },
+      "starter_id": {
+        "type": "string"
+      },
+      "via": {
+        "type": "string",
+        "enum": [
+          "web",
+          "mcp"
+        ]
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "steerer_id": {
+        "type": "string",
+        "description": "Who sent the message."
+      },
+      "teammate": {
+        "type": "boolean",
+        "description": "true when the sender is not the run's starter."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone handed a running run a message between its steps: its starter, or a teammate the starter let steer it (ADR 0273).",
+    "required": [
+      "trail_id",
+      "play_id",
+      "play_label",
+      "target_type",
+      "target_id",
+      "target_title",
+      "starter_id",
+      "via",
+      "steerer_id",
+      "teammate"
+    ]
+  },
   "play.run_waiting": {
     "type": "object",
     "properties": {

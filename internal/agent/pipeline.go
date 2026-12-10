@@ -108,6 +108,8 @@ type Conversations interface {
 	MarkSeen(ctx context.Context, conversationID, marker string) error
 	// ConversationByThread is the conversation whose harness thread is threadID; ErrNotFound for none.
 	ConversationByThread(ctx context.Context, threadID string) (Conversation, error)
+	// QuestionAsker is whom the Agent question requestID was asked for, from its card; ErrNotFound when none names it.
+	QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error)
 }
 
 // Observer receives one turn's lifecycle; callers that keep their own record of a turn (a play's trail) implement it.
@@ -403,6 +405,12 @@ type TurnRequest struct {
 	KeepThread bool
 	// Toolset narrows the MCP tools a play run's turn is served; empty or full serves them all (ADR 0228).
 	Toolset mcptool.Toolset
+	// SteerOnly makes the turn a steer of the turn under way on the conversation: it is asked right before the steer,
+	// and the turn is stopped rather than ever run on its own (ADR 0273).
+	SteerOnly func() bool
+	// From is whose words a steer-only turn carries when they are not ViaUserID's: a teammate's, named as the request's
+	// author, and whose linked images are never read under ViaUserID's access (ADR 0273).
+	From string
 }
 
 // RunTurn runs one Agent turn and blocks until it ends; every failure surfaces as a system message or a log line.
@@ -462,7 +470,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	turn := &activeTurn{client: client, answered: make(chan struct{}, 1), requestMessageID: req.RequestMessageID, queue: req.Queue, ticketID: conv.TicketID, heldTo: eventbus.HeldTo(ctx), target: harness.Target{
+	turn := &activeTurn{client: client, answered: make(chan struct{}, 1), requestMessageID: req.RequestMessageID, queue: req.Queue, ticketID: conv.TicketID, heldTo: eventbus.HeldTo(ctx), steer: req.SteerOnly != nil, viaUserID: viaUserID, target: harness.Target{
 		Session:      target.Computer.Session(),
 		ProjectID:    target.HarnessProjectID,
 		Provider:     target.Provider,
@@ -473,6 +481,10 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		Since:        req.Since,
 		KeepSession:  req.KeepThread,
 	}}
+	if reason := s.steerRefusal(conversationID, viaUserID, target.Computer, turn); reason != "" {
+		failed(reason)
+		return
+	}
 	closeGuest, err := s.openSharedRun(ctx, setupCtx, req, target.Computer, client, &turn.target)
 	if err != nil {
 		failed(err.Error())
@@ -497,9 +509,19 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	if result.PromptSent {
 		s.markSent(ctx, conversationID, sentThrough)
 	}
+	s.readTurn(ctx, conversationID, viaUserID, turn, result.Updates, req, obs)
+}
+
+// readTurn reads an opened turn to its end: a steer-only one into the turn under way, any other to its own reply.
+func (s *Service) readTurn(ctx context.Context, conversationID, viaUserID string, turn *activeTurn, updates <-chan harness.Update, req TurnRequest, obs Observer) {
+	window := newSilenceWindow(req.Silence, turn.answered)
+	if turn.steer {
+		obs.OnFinished(s.drainSteer(ctx, conversationID, turn, updates, window, req.SteerOnly), "")
+		return
+	}
 	obs.OnStarted(turn.target.SessionID)
 
-	finalText, handoffs, term := s.drainTurn(ctx, turn, conversationID, viaUserID, result.Updates, obs, newSilenceWindow(req.Silence, turn.answered))
+	finalText, handoffs, term := s.drainTurn(ctx, turn, conversationID, viaUserID, updates, obs, window)
 
 	s.setQueued(ctx, conversationID, turn, false)
 	s.finishTurn(ctx, conversationID, viaUserID, finalText, handoffs, term, obs, turn)
@@ -543,7 +565,8 @@ func lacksThread(threadID string, req TurnRequest) bool {
 // openSharedRun points a fresh turn on someone else's computer at an instance of its own and says in the thread whose
 // computer it runs on; a turn that follows one already running changes nothing (ADR 0210).
 func (s *Service) openSharedRun(ctx, setupCtx context.Context, req TurnRequest, computer pairing.Computer, client harness.Client, target *harness.Target) (func(context.Context), error) {
-	if req.Watch {
+	// A steer joins a turn that already has its own token and instance, so it opens neither.
+	if req.Watch || req.SteerOnly != nil {
 		return func(context.Context) {}, nil
 	}
 	closeGuest, err := s.targets.OpenGuestRun(setupCtx, req.ViaUserID, computer, client, target, req.Toolset)
@@ -683,11 +706,18 @@ func (s *Service) buildTurnPrompts(ctx context.Context, client harness.Client, c
 		RequestBody:   req.RequestBody,
 		RequestAt:     s.now().UTC(),
 	}
+	if req.From != "" {
+		in.RequestSender = s.authorLabel(ctx, req.From, "user")
+	}
 	in.Memories = s.turnMemories(actorCtx, projectID, req.Play)
 	if req.Play != nil {
 		all, others = nil, nil
 	}
-	targetImgs, contextImgs, requestImgs := s.turnImages(actorCtx, client, target, others, req.RequestBody)
+	imagesIn := req.RequestBody
+	if req.From != "" {
+		imagesIn = ""
+	}
+	targetImgs, contextImgs, requestImgs := s.turnImages(actorCtx, client, target, others, imagesIn)
 	in.Target = targetSection(target, targetImgs)
 	in.RequestBody = nameAttached(req.RequestBody, requestImgs)
 	all, others = nameAttachedIn(all, contextImgs), nameAttachedIn(others, contextImgs)

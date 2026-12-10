@@ -2,12 +2,14 @@ package plays
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
@@ -53,6 +55,8 @@ func (h *RunHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/plays/runs/{trailID}/stop", h.stop)
 	mux.HandleFunc("POST /api/plays/runs/{trailID}/answer", h.answer)
 	mux.HandleFunc("POST /api/plays/runs/{trailID}/continue", h.continueRun)
+	mux.HandleFunc("POST /api/plays/runs/{trailID}/steer", h.steer)
+	mux.HandleFunc("PATCH /api/plays/runs/{trailID}", h.patch)
 	mux.HandleFunc("GET /api/plays/latest-choices", h.latestChoices)
 	mux.HandleFunc("POST /api/plays/decisions-check", h.retryDecisionsCheck)
 	mux.HandleFunc("GET /api/plays/queue", h.queue)
@@ -256,6 +260,44 @@ func (h *RunHandler) continueRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusAccepted, trail)
+}
+
+// steer hands a running run a message between its steps (ADR 0273).
+func (h *RunHandler) steer(w http.ResponseWriter, r *http.Request) {
+	var req continueRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	trail, err := h.runner.Steer(r.Context(), r.PathValue("trailID"), req.Message, ViaWeb)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, trail)
+}
+
+type patchRequest struct {
+	TeammatesSteer *bool `json:"teammates_steer"`
+}
+
+// patch changes what a live run lets others do: today, whether teammates may steer it.
+func (h *RunHandler) patch(w http.ResponseWriter, r *http.Request) {
+	var req patchRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if req.TeammatesSteer == nil {
+		httpx.WriteError(w, fmt.Errorf("%w: teammates_steer is required", apperrs.ErrInvalid))
+		return
+	}
+	trail, err := h.runner.SetTeammatesSteer(r.Context(), r.PathValue("trailID"), *req.TeammatesSteer, ViaWeb)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, trail)
 }
 
 func (h *RunHandler) run(w http.ResponseWriter, r *http.Request) {

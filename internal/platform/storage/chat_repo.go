@@ -561,6 +561,15 @@ func (r *ChatRepo) SetReaction(ctx context.Context, messageID, userID, emoji str
 	})
 }
 
+// QuestionAsker is who the Agent question requestID on the conversation was asked for; ErrNotFound for no such card.
+func (r *ChatRepo) QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error) {
+	id, err := r.q.ChatQuestionAsker(ctx, sqlcgen.ChatQuestionAskerParams{ConversationID: conversationID, RequestID: requestID})
+	if err != nil {
+		return "", fmt.Errorf("find question %s in conversation %s: %w", requestID, conversationID, notFoundIfNoRows(err))
+	}
+	return id, nil
+}
+
 // ListMessagesSince returns a conversation's non-deleted messages created strictly after since, oldest-first.
 func (r *ChatRepo) ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*chat.Message, error) {
 	rows, err := r.q.ListMessagesSince(ctx, sqlcgen.ListMessagesSinceParams{ConversationID: conversationID, CreatedAt: since.Unix()})

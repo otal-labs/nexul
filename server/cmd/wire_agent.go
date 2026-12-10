@@ -75,6 +75,10 @@ func (a agentConversations) MessagesSince(ctx context.Context, conversationID st
 	return out, nil
 }
 
+func (a agentConversations) QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error) {
+	return a.svc.QuestionAsker(ctx, conversationID, requestID)
+}
+
 func (a agentConversations) SetThread(ctx context.Context, conversationID, threadID string) error {
 	return a.svc.SetAgentThread(ctx, conversationID, threadID)
 }

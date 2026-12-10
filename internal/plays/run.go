@@ -229,6 +229,8 @@ type Threads interface {
 	GetOrCreateInterviewThread(ctx context.Context, workspaceID, projectID, userID string) (string, error)
 	GetOrCreateStackThread(ctx context.Context, workspaceID, projectID, stackID, userID string) (string, error)
 	PostMessage(ctx context.Context, conversationID, authorID, body string) (string, error)
+	// PostSteerMessage posts a steer as its author, under their own right to post there, starting no @Agent turn.
+	PostSteerMessage(ctx context.Context, conversationID, authorID, body string) error
 	PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error
 }
 
@@ -421,6 +423,8 @@ func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, r
 	now := r.now().UTC()
 	trail.State = trailStateOf(result.State)
 	trail.EndedAt = &now
+	// A continued run starts with only its starter steering it, as every run does.
+	trail.TeammatesSteer = false
 	trail.LastError = result.LastError
 	trail.ReplyMessageID = replyMessageID
 	if note != "" {

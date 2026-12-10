@@ -118,11 +118,12 @@ type trailListIn struct {
 }
 
 type trailUpdateIn struct {
-	ID           string `json:"id" jsonschema:"The trail's id, from play_run or trail_list."`
-	Stop         bool   `json:"stop,omitempty" jsonschema:"true interrupts the run and ends the trail as interrupted, keeping its steps."`
-	Continue     string `json:"continue,omitempty" jsonschema:"A message for an ended trail's agent, sent to the same harness thread as its next turn, without the play's instructions again."`
-	Cancel       bool   `json:"cancel,omitempty" jsonschema:"true cancels a queued auto run before it starts; id is then the queued run's id from trail_list with queue true, not a trail's."`
-	ResetBreaker bool   `json:"reset_breaker,omitempty" jsonschema:"true resets the loop breaker id names."`
+	ID             string `json:"id" jsonschema:"The trail's id, from play_run or trail_list."`
+	Stop           bool   `json:"stop,omitempty" jsonschema:"true interrupts the run, keeping its steps."`
+	Continue       string `json:"continue,omitempty" jsonschema:"A message for the run's agent: an ended run's next turn (no play instructions again), or between a running run's steps."`
+	TeammatesSteer *bool  `json:"teammates_steer,omitempty" jsonschema:"false stops teammates steering it; only its starter's browser turns it on."`
+	Cancel         bool   `json:"cancel,omitempty" jsonschema:"true drops the queued auto run id names, from trail_list with queue true."`
+	ResetBreaker   bool   `json:"reset_breaker,omitempty" jsonschema:"true resets the loop breaker id names."`
 }
 
 // RunMCPTools returns the tools that run plays and read or steer their trails; every run started here carries Via mcp (ADR 0049).
@@ -158,12 +159,11 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 				return listTrails(ctx, r, in)
 			}),
 		mcptool.New("trail_update", "Stop or continue play run",
-			"Steers a play run: stop true interrupts an active run, and continue sends a message to an ended run's "+
-				"harness thread, or starts the play again as a new run carrying it when that thread was deleted. "+
+			"Steers a play run: stop true interrupts an active run, and continue messages its harness thread, or "+
+				"starts an ended run's play again carrying it when that thread was deleted. "+
 				"A waiting run's question is answered by a person in Nexul's app, never here. "+
-				"Returns the trail. Allowed for the run's starter or someone holding plays:write on its play. "+
-				"With cancel true instead, id names a queued auto run, which is dropped "+
-				"before it starts and returned; allowed for the person it would run on or an autoplays:write holder. "+
+				"Returns the trail. Allowed for the run's starter or a plays:write holder. "+
+				"Cancel drops a queued auto run before it starts, for the person it would run on or an autoplays:write holder. "+
 				"A breaker's id is in trail_list with queue true; reset_breaker lets its play start by itself again, for the ticket's developer or an autoplays:write holder.",
 			mcptool.Hints{},
 			func(ctx context.Context, in trailUpdateIn) (any, error) {
@@ -189,7 +189,7 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 
 // cancelQueued is trail_update on the queue: a queued run's cancel or a breaker's reset, each taking only id.
 func cancelQueued(ctx context.Context, r *Runner, in trailUpdateIn) (any, error) {
-	if in.Stop || in.Continue != "" || (in.Cancel && in.ResetBreaker) {
+	if in.Stop || in.Continue != "" || in.TeammatesSteer != nil || (in.Cancel && in.ResetBreaker) {
 		return nil, fmt.Errorf("%w: cancel and reset_breaker each take only id", apperrs.ErrInvalid)
 	}
 	if in.ResetBreaker {
@@ -231,8 +231,22 @@ func runPlay(ctx context.Context, r *Runner, in playRunIn) (*Trail, error) {
 }
 
 func steerTrail(ctx context.Context, r *Runner, in trailUpdateIn) (*Trail, error) {
-	if in.Stop == (in.Continue != "") {
-		return nil, fmt.Errorf("%w: pass exactly one of stop: true or continue", apperrs.ErrInvalid)
+	picked := 0
+	for _, set := range []bool{in.Stop, in.Continue != "", in.TeammatesSteer != nil} {
+		if set {
+			picked++
+		}
+	}
+	if picked != 1 {
+		return nil, fmt.Errorf("%w: pass exactly one of stop: true, continue, or teammates_steer", apperrs.ErrInvalid)
+	}
+	if in.TeammatesSteer != nil {
+		return r.SetTeammatesSteer(ctx, in.ID, *in.TeammatesSteer, ViaMCP)
+	}
+	if in.Continue != "" {
+		if t, err := r.GetTrail(ctx, in.ID); err == nil && t.State == TrailRunning {
+			return r.Steer(ctx, in.ID, in.Continue, ViaMCP)
+		}
 	}
 	if in.Stop {
 		return r.Stop(ctx, in.ID)

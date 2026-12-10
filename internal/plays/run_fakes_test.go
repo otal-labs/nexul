@@ -601,6 +601,7 @@ type fakeThreads struct {
 	interviewErr error
 	postErr      error
 	posts        []fakePost
+	steerPosts   []fakePost
 	notes        []fakePost
 	next         func()
 }
@@ -647,6 +648,19 @@ func (f *fakeThreads) PostMessage(_ context.Context, conversationID, authorID, b
 	return "msg-1", nil
 }
 
+func (f *fakeThreads) PostSteerMessage(_ context.Context, conversationID, authorID, body string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.steerPosts = append(f.steerPosts, fakePost{conversationID, authorID, body})
+	return nil
+}
+
+func (f *fakeThreads) steers() []fakePost {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakePost{}, f.steerPosts...)
+}
+
 func (f *fakeThreads) PostSystemMessage(_ context.Context, conversationID, viaUserID, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -679,10 +693,12 @@ type fakeTurns struct {
 	answered     []harness.QuestionAnswer
 	answerErr    error
 	done         chan struct{}
-	// hold keeps RunTurn blocked until release, so the run stays live for Answer and Stop as a real turn would.
-	hold    bool
-	release chan struct{}
-	once    sync.Once
+	// hold keeps RunTurn blocked until release, so the run stays live for Answer and Stop as a real turn would; a steer
+	// returns at once, as one is taken in or dropped within moments, unless holdSteers.
+	hold       bool
+	holdSteers bool
+	release    chan struct{}
+	once       sync.Once
 }
 
 func newFakeTurns() *fakeTurns {
@@ -694,7 +710,7 @@ func (f *fakeTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 	f.reqs = append(f.reqs, req)
 	f.mu.Unlock()
 	f.done <- struct{}{}
-	if !f.hold {
+	if !f.hold || (req.SteerOnly != nil && !f.holdSteers) {
 		return
 	}
 	select {
@@ -773,6 +789,10 @@ func (a *agentConvs) MessagesSince(context.Context, string, time.Time) ([]agent.
 }
 
 func (a *agentConvs) SetThread(context.Context, string, string) error { return nil }
+
+func (a *agentConvs) QuestionAsker(context.Context, string, string) (string, error) {
+	return "", apperrs.ErrNotFound
+}
 
 func (a *agentConvs) MarkSynced(context.Context, string, time.Time) error { return nil }
 
