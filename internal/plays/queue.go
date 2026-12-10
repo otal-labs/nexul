@@ -76,6 +76,8 @@ type QueueItem struct {
 	LockKey string `json:"-"`
 	// HeldTo are the ask-first tools of the call whose event queued the run; its run is held to them (ADR 0236).
 	HeldTo []string `json:"-"`
+	// OwnDevice marks a run a person assigned from their own browser session, which may start on a stranger's ticket.
+	OwnDevice bool `json:"-"`
 }
 
 // Queue is a target's auto runs as its page shows them: every item newest first, and what stops them.

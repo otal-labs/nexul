@@ -513,6 +513,10 @@ func stillMatches(a *AutoPlay, it *QueueItem, f Facts) verdict {
 	if f.Merged {
 		return skip("the ticket was merged into another")
 	}
+	// The gate asked this when the run was queued; a stranger's ticket merged in since must not start it unattended.
+	if f.Stranger && !it.OwnDevice {
+		return skip(strangerSkip)
+	}
 	if a == nil {
 		return samePerson(it.RunOn, it.PersonID, f)
 	}

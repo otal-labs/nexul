@@ -52,6 +52,7 @@ func (r *Runner) assign(ctx context.Context, id, playID, ticketID string, via Vi
 		ID: id, WorkspaceID: play.WorkspaceID, ProjectID: tgt.projectID, TargetType: TargetTicket, TargetID: ticketID,
 		PlayID: play.ID, PlayLabel: play.Label, PersonID: actor.ID, RunOn: RunOnCauser, Moment: MomentTicketAssigned,
 		Priority: LevelNormal, Status: QueueQueued, Via: via, QueuedAt: now, NotBefore: now, HeldTo: eventbus.HeldTo(ctx), Wake: wake,
+		OwnDevice: actor.OnOwnDevice(),
 	}
 	queued, err := r.queue.EnqueueAssigned(ctx, it, r.queueEvent(TopicQueued, it))
 	if err != nil {

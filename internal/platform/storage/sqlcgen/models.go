@@ -1634,6 +1634,7 @@ type PlayQueue struct {
 	Wake             string
 	HeldTo           string
 	DeployID         string
+	OwnDevice        int64
 }
 
 type PlayTraceSetting struct {

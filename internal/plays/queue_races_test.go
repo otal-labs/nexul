@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
@@ -172,4 +173,46 @@ func TestLaunch_ContinueDuringAQueuedStart_OneRunOnTheTicket(t *testing.T) {
 		assert.Len(t, r.activeOn(t, "t-1"), 1, "a ticket has one run going")
 		assert.ErrorIs(t, <-continued, apperrs.ErrConflict, "the continue finds the queued run going")
 	})
+}
+
+// Replays the bug path of docs/verification/claims: a stranger's ticket is merged into one whose run is already queued.
+func TestDispatch_ATicketThatBecameAStrangersSinceItsRunWasQueued_StartsOnlyAPersonsOwnAssignment(t *testing.T) {
+	strangers := func(f *plays.Facts) { f.Stranger = true }
+	tests := []struct {
+		name   string
+		queue  func(t *testing.T, r *rig, fix *plays.Play)
+		status plays.QueueStatus
+	}{
+		{"an auto play's run", func(t *testing.T, r *rig, fix *plays.Play) {
+			r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+			r.unblock(t, "t-1")
+		}, plays.QueueSkipped},
+		{"a run a token assigned", func(t *testing.T, r *rig, fix *plays.Play) {
+			_, err := r.Runner.AssignPlay(as(t.Context(), tester), fix.ID, "t-1", plays.ViaMCP)
+			require.NoError(t, err)
+		}, plays.QueueSkipped},
+		{"a run a person assigned in their own browser", func(t *testing.T, r *rig, fix *plays.Play) {
+			ctx := identity.WithActor(t.Context(), identity.Actor{ID: tester, Session: true})
+			_, err := r.Runner.AssignPlay(ctx, fix.ID, "t-1", plays.ViaWeb)
+			require.NoError(t, err)
+		}, plays.QueueStarted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, openStore(t))
+			fix := r.play(t, "Fix it")
+			r.ticket("t-1", inProgress)
+			tt.queue(t, r, fix)
+			require.Equal(t, plays.QueueQueued, r.only(t, "t-1").Status)
+
+			r.ticket("t-1", inProgress, strangers)
+			r.dispatch(t)
+			it := r.only(t, "t-1")
+			assert.Equal(t, tt.status, it.Status)
+			if tt.status == plays.QueueSkipped {
+				assert.Contains(t, it.Reason, "a stranger wrote its text")
+				assert.Empty(t, r.activeOn(t, "t-1"), "nothing starts unattended on a stranger's text")
+			}
+		})
+	}
 }
