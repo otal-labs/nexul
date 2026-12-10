@@ -30,6 +30,15 @@ test("a bare URL inside a masked link's label is not a second link", () => {
   ]);
 });
 
+// A mail into a channel renders here and holds up to 64 KB: a label that could hold "[" searched the rest of the line
+// for its "]" from every "[", so a line of them froze the tab for seconds.
+test("a link's label starts after the last [ before it", () => {
+  expect(inline("[a [b](https://example.com/b)")).toEqual([
+    { kind: "text", text: "[a " },
+    { kind: "link", url: "https://example.com/b", parts: [{ kind: "text", text: "b" }] },
+  ]);
+});
+
 test("a bare URL links without the sentence's punctuation", () => {
   expect(inline("Deployed to https://example.com/app.")).toEqual([
     { kind: "text", text: "Deployed to " },
