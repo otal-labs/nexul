@@ -242,11 +242,8 @@ func (s *Service) GetOrCreateStackThread(ctx context.Context, workspaceID, proje
 // requireNewThread checks a thread about to start: membership of its workspace, then its project.
 func (s *Service) requireNewThread(ctx context.Context, thread *Conversation) error {
 	member := ctx
-	if a, ok := identity.ActorFromCtx(ctx); ok && projectThread(thread.Kind) {
-		// A project-scoped token holds no workspace, so only its person's membership is asked here; the thread's own
-		// project check below holds the token to its projects (ADR 0249).
-		a.Projects = nil
-		member = identity.WithActor(ctx, a)
+	if projectThread(thread.Kind) {
+		member = asPerson(ctx)
 	}
 	if err := s.require(member, thread.WorkspaceID, permissions.Member); err != nil {
 		return err

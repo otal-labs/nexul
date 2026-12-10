@@ -28,10 +28,11 @@ and each takes away on its own.
   `TestProjectScope_ATokenHeldToAProjectReachesNothingOutsideIt` aims every tool a scoped token is listed at another
   project, by its ids and from an in-scope project with its ids as references, and checks no answer carries any of it
   and nothing of it changed or was copied out.
-- **Below the tool, chat refuses a direct message** (no project holds one) and a doc's thread (read through workspace
-  membership), and a scheduled post, which a loop would send later with no scope. A ticket's, interview's or stack's
-  thread is its project's: starting one asks only the person's own membership of the workspace named, and the thread's
-  project check holds the token.
+- **Below the tool, chat refuses a direct message** (no project holds one) and a scheduled post, which a loop would
+  send later with no scope. A ticket's, interview's, stack's or doc's thread is its project's: reading or starting one
+  asks only the person's own membership of the workspace named, and the thread's own check holds the token, its
+  project's for the first three and the doc's `docs:thread` for a doc's. A doc's thread was first refused outright, which
+  left a token that edits a doc unable to read or answer the comments on it.
 - **It works only on MCP**, as a token with ask-first tools does: the HTTP API and the WebSocket would reach routes and
   live frames no table classifies. So it cannot change its own scope, mint a token, pair or set up a computer, or open
   live frames, and the MCP minting tools are refused it in the table.

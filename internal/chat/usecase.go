@@ -108,6 +108,9 @@ func (s *Service) requireGate(ctx context.Context, c *Conversation) error {
 			return s.require(ctx, c.WorkspaceID, permissions.StacksRead)
 		}
 		return s.threads.RequireProject(ctx, c.ProjectID, permissions.StacksRead)
+	case KindDocThread:
+		// The docs:thread check on the doc that follows holds a project-scoped token to its projects (ADR 0249).
+		return s.require(asPerson(ctx), c.WorkspaceID, permissions.Member)
 	case KindDM:
 		// A DM is read by its participants from any workspace they share, not only the one it started in (ADR 0141),
 		// but never through a token held to projects, which no DM is in (ADR 0249).
@@ -117,6 +120,17 @@ func (s *Service) requireGate(ctx context.Context, c *Conversation) error {
 		return nil
 	}
 	return s.require(ctx, c.WorkspaceID, permissions.Member)
+}
+
+// asPerson asks about the token's person alone: a project-scoped token holds no workspace, so a thread's membership
+// check reads its person's, and the thread's own project or doc check holds the token to its projects (ADR 0249).
+func asPerson(ctx context.Context) context.Context {
+	a, ok := identity.ActorFromCtx(ctx)
+	if !ok {
+		return ctx
+	}
+	a.Projects = nil
+	return identity.WithActor(ctx, a)
 }
 
 // heldToProjects reports a request on a project-scoped token (ADR 0249).
