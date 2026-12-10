@@ -726,6 +726,14 @@ narrowed run may leave at most 20 sub-tickets under one ticket. Queuing runs
 on the pieces in blocked-by order and a goal view with each piece's run state
 are not built yet. ADR 0274.
 
+### Start a play from a mention
+
+In a ticket's thread, `@Agent` followed by a ticket play's name queues that
+play on the ticket as the person who wrote it, the same way the board's picker
+assigns one, and the run gets the message. The message box lists the plays
+after `@Agent `. Channels with a ticket link, Slack or Discord, and picking a
+computer in the mention wait. ADR 0298.
+
 ### Assign a ticket to an agent
 
 A board card's face, and the ticket's Developer, list plays under **Agent**

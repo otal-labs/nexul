@@ -68,7 +68,7 @@ To copy a custom role into another workspace, choose **Clone to workspace…** i
 
 ## Integrations and outgoing webhooks
 
-An integration is a service of yours that receives events and calls the API back. Register one with `POST /api/integrations`. It gets a scoped token (`int_`) with only the permissions you grant, from the same values as the catalog:
+An integration is a service of yours that receives events and calls the API back. Register one with `POST /api/integrations`. It gets a scoped token (`int_`) with only the permissions you grant, from the same values as the catalog. A message it posts never starts an agent: its `@Agent` stays plain text, so it neither starts a chat turn nor names a play to run.
 
 ```
 GET /api/integrations/scopes

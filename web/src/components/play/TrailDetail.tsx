@@ -18,7 +18,7 @@ interface TrailHeadlineProps {
   trail: Trail;
 }
 
-const VIA_WORDS: Record<Exclude<Trail["via"], "automation">, string> = { web: "from the web", mcp: "over MCP" };
+const VIA_WORDS: Record<Exclude<Trail["via"], "automation">, string> = { web: "from the web", mcp: "over MCP", mention: "from a mention" };
 
 const stateWords = (state: TrailState, seconds: number) => {
   const took = formatElapsed(seconds);

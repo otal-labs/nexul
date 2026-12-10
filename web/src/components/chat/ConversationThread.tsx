@@ -157,6 +157,7 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
           workspaceId={workspaceId}
           conversationId={conversation.id}
           placeholder={doc || ticket ? "Message the thread…" : `Message ${label}…`}
+          ticketProjectId={ticket?.project_id ?? ""}
           dockRef={setQuestionDock}
           onSend={async (body, queue) => {
             await postMessage.mutateAsync({ body, queue, computerId });

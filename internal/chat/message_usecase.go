@@ -106,8 +106,8 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 		return nil, err
 	}
 	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
-	// automation, whose turns would pass the caps on automatic runs (ADR 0242).
-	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil {
+	// automation, whose turns would pass the caps on automatic runs (ADR 0242), nor a token held to scopes (ADR 0298).
+	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil {
 		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
 	}
 	// A token held to projects starts no agent: the turn would run on a computer holding its own unscoped token (ADR 0249).

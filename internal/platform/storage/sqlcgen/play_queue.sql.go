@@ -58,9 +58,9 @@ func (q *Queries) GetPlayQueueItem(ctx context.Context, id string) (PlayQueue, e
 }
 
 const insertAssignedQueueItem = `-- name: InsertAssignedQueueItem :execrows
-INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, queued_at, not_before, held_to)
+INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, queued_at, not_before, held_to, wake)
 SELECT ?1, ?2, ?3, 'ticket', ?4, ?5, ?6, '',
-       ?7, ?8, ?9, ?10, ?11, 'queued', ?12, ?12, ?13
+       ?7, ?8, ?9, ?10, ?11, 'queued', ?12, ?12, ?13, ?14
 WHERE NOT EXISTS (SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = ?4 AND pq.status IN ('queued', 'dispatching'))
   AND NOT EXISTS (SELECT 1 FROM play_trails tr WHERE tr.target_type = 'ticket' AND tr.target_id = ?4 AND tr.state IN ('starting', 'running', 'waiting'))
   AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id = ?4 AND t.claim_id != '')
@@ -81,6 +81,7 @@ type InsertAssignedQueueItemParams struct {
 	Priority    int64
 	QueuedAt    int64
 	HeldTo      string
+	Wake        string
 }
 
 // Queues an assigned run only while nothing else is on the ticket: no run waiting or going there and no claim held,
@@ -100,6 +101,7 @@ func (q *Queries) InsertAssignedQueueItem(ctx context.Context, arg InsertAssigne
 		arg.Priority,
 		arg.QueuedAt,
 		arg.HeldTo,
+		arg.Wake,
 	)
 	if err != nil {
 		return 0, err

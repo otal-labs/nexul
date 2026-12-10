@@ -79,7 +79,8 @@ export type SaveDMFormData = z.infer<typeof SaveDMFormSchema>;
 export const AgentMentionHandle = "Agent";
 
 export interface MentionCandidate {
-  kind: MentionKind;
+  // play: a ticket play named after @Agent in a ticket's thread, inserted as its label, not an @handle.
+  kind: MentionKind | "play";
   handle: string;
   // What the picker shows; an email login stays out of sight behind the display name.
   label: string;
@@ -112,6 +113,14 @@ export const findMentionTrigger = (textBeforeCaret: string): MentionTriggerState
   const token = textBeforeCaret.slice(at + 1);
   if (/\s/.test(token)) return undefined;
   return { start: at, query: token };
+};
+
+// After "@Agent " in a ticket's thread, the words typed so far, which name a ticket play to start (ADR 0298).
+export const findPlayTrigger = (textBeforeCaret: string): MentionTriggerState | undefined => {
+  const match = /(?:^|\s)@agent[ \t]+([^\n@]*)$/i.exec(textBeforeCaret);
+  if (!match) return undefined;
+  const query = match[1] ?? "";
+  return { start: textBeforeCaret.length - query.length, query };
 };
 
 // The one line an uploaded image occupies in a message body, matching the doc editor's bodyToMarkdown shape.

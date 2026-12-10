@@ -514,10 +514,13 @@ func (r *Runner) Continue(ctx context.Context, trailID, message string, via Via)
 	return r.resume(ctx, trail, message, via)
 }
 
-// ContinueThread implements agent.RunContinuer: an Agent mention on a conversation whose newest run has ended continues
+// ContinueThread implements agent.RunContinuer: a mention naming a ticket play starts it (startNamedPlay); else one on a conversation whose newest run has ended continues
 // that run like Continue, its message already posted, so the target shows the work as a run; false leaves it to a plain
 // turn, as it does when the conversation's thread moved past the run or the poster picked another computer.
 func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
+	if r.startNamedPlay(ctx, m) {
+		return true
+	}
 	message := strings.TrimSpace(m.Message)
 	trail, err := r.trails.LatestTrailInConversation(ctx, m.ConversationID)
 	if errors.Is(err, apperrs.ErrNotFound) || message == "" {

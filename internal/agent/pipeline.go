@@ -352,12 +352,15 @@ func (s *Service) answerMention(ctx context.Context, req TurnRequest) {
 
 // mentionOf is req as the continuer weighs it; a conversation that can't be read names no thread, and its turn reports why.
 func (s *Service) mentionOf(req TurnRequest) Mention {
-	m := Mention{ConversationID: req.ConversationID, UserID: req.ViaUserID, Message: req.RequestBody}
+	m := Mention{ConversationID: req.ConversationID, MessageID: req.RequestMessageID, UserID: req.ViaUserID, Message: req.RequestBody}
 	if req.Target != nil {
 		m.ComputerID = req.Target.ComputerID
 	}
 	if conv, err := s.conversations.GetConversation(context.Background(), req.ConversationID); err == nil {
-		m.ThreadID = conv.ThreadID
+		m.ThreadID, m.WorkspaceID = conv.ThreadID, conv.WorkspaceID
+		if conv.IsTicketThread {
+			m.TicketID = conv.TicketID
+		}
 	}
 	return m
 }

@@ -24,7 +24,7 @@ export interface PlayQueueItem {
   // setup_required, offline, no_computer_ready), or "" until first tried; once decided, why.
   reason: string;
   trail_id: string;
-  via: "web" | "mcp" | "automation";
+  via: "web" | "mcp" | "automation" | "mention";
   queued_at: string;
   decided_at: string | null;
   not_before: string;
