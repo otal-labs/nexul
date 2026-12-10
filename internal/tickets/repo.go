@@ -91,7 +91,7 @@ type Repo interface {
 	// Page reads one window of the tickets f and scope keep, oldest first or by relevance with a query, and how many
 	// they keep in all.
 	Page(ctx context.Context, f TicketFilter, scope TicketScope, w paging.Window) ([]*Ticket, int, error)
-	// LaneCounts counts the tickets f and scope keep for f.WaitingOn's lanes by reason, f.Lane aside (ADR 0237).
+	// LaneCounts counts the tickets f and scope keep for f.WaitingOn's lanes by reason, f.Lane aside (ADR 0239).
 	LaneCounts(ctx context.Context, f TicketFilter, scope TicketScope) (map[LaneReason]int, error)
 	// LaneDetails reads why each of ids is in login's lane, in one statement.
 	LaneDetails(ctx context.Context, login string, ids []string) (map[string]LaneDetail, error)
