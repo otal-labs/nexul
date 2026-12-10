@@ -48,6 +48,10 @@ type Service struct {
 	merges   MergeRepo
 	now      func() time.Time
 
+	boards      BoardRepo
+	boardKey    []byte
+	instanceURL func(context.Context) (string, error)
+
 	feedbackMu sync.Mutex
 	ciState
 }

@@ -1,0 +1,243 @@
+package tickets
+
+import (
+	"errors"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
+)
+
+func (h *Handler) getBoard(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.FeedbackBoard(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) saveBoard(w http.ResponseWriter, r *http.Request) {
+	var in BoardInput
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	out, err := h.svc.SaveFeedbackBoard(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) archiveBoardRequest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Archived bool `json:"archived"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if err := h.svc.ArchiveFeedbackRequest(r.Context(), r.PathValue("id"), r.PathValue("request_id"), in.Archived); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) promoteBoardRequest(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.PromoteFeedbackRequest(r.Context(), r.PathValue("id"), r.PathValue("request_id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, t)
+}
+
+// maxBoardForm bounds a stranger's form before it is parsed: the longest request with room for its encoding.
+const maxBoardForm = 16 << 10
+
+// BoardHandler serves feedback boards to anyone at BoardPath{site}, behind the gate every public route shares, with no
+// script and forms that post back to the same page (ADR 0287).
+type BoardHandler struct {
+	svc  *Service
+	gate *publicweb.Gate
+	log  *slog.Logger
+}
+
+func NewBoardHandler(svc *Service, gate *publicweb.Gate, log *slog.Logger) *BoardHandler {
+	return &BoardHandler{svc: svc, gate: gate, log: log}
+}
+
+// Routes are mounted with no session, cookie or CORS of the signed-in API.
+func (h *BoardHandler) Routes() http.Handler {
+	mux := httpx.NewServeMux()
+	mux.HandleFunc("GET /pub/feedback/{site}", h.gate.Wrap(h.board))
+	mux.HandleFunc("POST /pub/feedback/{site}", h.gate.Wrap(h.post))
+	mux.HandleFunc("GET /pub/feedback/{site}/r/{id}", h.gate.Wrap(h.request))
+	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/vote", h.gate.Wrap(h.vote))
+	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/comments", h.gate.Wrap(h.comment))
+	return mux
+}
+
+func (h *BoardHandler) board(w http.ResponseWriter, r *http.Request) {
+	b, err := h.svc.PublicFeedbackBoard(r.Context(), r.PathValue("site"))
+	h.render(w, r, "board", b, err)
+}
+
+func (h *BoardHandler) request(w http.ResponseWriter, r *http.Request) {
+	p, err := h.svc.PublicFeedbackRequest(r.Context(), r.PathValue("site"), r.PathValue("id"))
+	h.render(w, r, "request", p, err)
+}
+
+func (h *BoardHandler) post(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		id, err := h.svc.PostFeedbackRequest(r.Context(), site, publicweb.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("title"), r.PostFormValue("body"))
+		return BoardPath + site + "/r/" + id, err
+	})
+}
+
+func (h *BoardHandler) vote(w http.ResponseWriter, r *http.Request) {
+	site, id := r.PathValue("site"), r.PathValue("id")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		return BoardPath + site + "/r/" + id, h.svc.VoteFeedbackRequest(r.Context(), site, id, publicweb.LimitKey(httpx.ClientAddr(r)))
+	})
+}
+
+func (h *BoardHandler) comment(w http.ResponseWriter, r *http.Request) {
+	site, id := r.PathValue("site"), r.PathValue("id")
+	h.write(w, r, BoardPath+site+"/r/"+id, func() (string, error) {
+		return BoardPath + site + "/r/" + id, h.svc.CommentFeedbackRequest(r.Context(), site, id, publicweb.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("body"))
+	})
+}
+
+// write parses a bounded form, drops a filled honeypot as if it had worked, and answers a done write with a redirect so
+// a reload never posts twice.
+func (h *BoardHandler) write(w http.ResponseWriter, r *http.Request, back string, do func() (string, error)) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBoardForm)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "That form is too large.", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if r.PostFormValue("website") != "" {
+		http.Redirect(w, r, back, http.StatusSeeOther)
+		return
+	}
+	to, err := do()
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func (h *BoardHandler) render(w http.ResponseWriter, r *http.Request, name string, data any, err error) {
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := boardTemplates.ExecuteTemplate(w, name, data); err != nil {
+		h.log.ErrorContext(r.Context(), "render feedback board", "error", err)
+	}
+}
+
+// fail tells a stranger only what they can act on: a refused input or cap in its own words, else a plain answer.
+func (h *BoardHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, apperrs.ErrNotFound):
+		http.Error(w, "Not found.", http.StatusNotFound)
+	case errors.Is(err, apperrs.ErrInvalid):
+		http.Error(w, strings.TrimPrefix(err.Error(), apperrs.ErrInvalid.Error()+": "), http.StatusBadRequest)
+	case errors.Is(err, apperrs.ErrConflict):
+		http.Error(w, "That is today's limit for this board; try again tomorrow.", http.StatusTooManyRequests)
+	default:
+		h.log.ErrorContext(r.Context(), "public feedback board", "error", err)
+		http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+	}
+}
+
+var boardFuncs = template.FuncMap{
+	"when": func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
+	"state": func(s RequestState) string {
+		return map[RequestState]string{RequestOpen: "Open", RequestPlanned: "Planned", RequestProgress: "In progress", RequestShipped: "Shipped"}[s]
+	},
+}
+
+// The pages use the product's own tokens (web/src/index.css), light and dark by the reader's setting, and no script.
+var boardTemplates = template.Must(template.New("feedback").Funcs(boardFuncs).Parse(`{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.}}</title>
+<style>
+:root{color-scheme:light dark;--background:oklch(0.95 0.004 265);--foreground:oklch(0.2 0.01 265);--card:oklch(1 0 0);--muted-foreground:oklch(0.465 0.01 265);--border:oklch(0.2 0.01 265 / 0.1);--primary:oklch(0.2 0.01 265);--primary-foreground:oklch(0.98 0 0);--success:oklch(0.55 0.13 155);--font-sans:"Inter Variable",ui-sans-serif,system-ui,sans-serif;--font-mono:"JetBrains Mono Variable",ui-monospace,"SF Mono",Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--background:oklch(0.13 0.005 265);--foreground:oklch(0.97 0.003 265);--card:oklch(0.21 0.005 265);--muted-foreground:oklch(0.71 0.01 265);--border:oklch(1 0 0 / 0.08);--primary:oklch(0.97 0.003 265);--primary-foreground:oklch(0.13 0.005 265);--success:oklch(0.72 0.15 155)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans)}
+main{max-width:720px;margin:0 auto;padding:32px 16px 48px}
+h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px;overflow-wrap:anywhere}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);margin:32px 0 8px;font-weight:500}
+a{color:inherit}
+ul{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+li{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
+li:first-child{border-top:0}
+.votes{flex:none;min-width:44px;text-align:center;font-family:var(--font-mono);font-size:13px}
+.votes strong{display:block;font-size:15px}
+.name{flex:1;min-width:0;overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--muted-foreground)}
+.state{font-size:12px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;white-space:nowrap}
+.shipped{color:var(--success)}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px}
+form{display:grid;gap:8px;margin:0}
+input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;width:100%}
+textarea{min-height:96px;resize:vertical}
+button{font:inherit;font-weight:500;justify-self:start;min-height:36px;padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+.trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.empty{margin:0;font-size:13px;color:var(--muted-foreground)}
+</style>
+</head>
+<body>
+<main>{{end}}
+{{define "foot"}}</main>
+</body>
+</html>
+{{end}}
+{{define "trap"}}<label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>{{end}}
+{{define "board"}}{{template "head" .Title}}
+<h1>{{.Title}}</h1>
+<h2>Requests</h2>
+{{if .Requests}}<ul>{{range .Requests}}<li><span class="votes"><strong>{{.Votes}}</strong>votes</span><span class="name"><a href="/pub/feedback/{{$.Site}}/r/{{.ID}}">{{.Title}}</a><br><span class="meta">{{.Comments}} comments · {{when .CreatedAt}}</span></span><span class="state {{.State}}">{{state .State}}</span></li>{{end}}</ul>
+{{else}}<p class="empty">No requests yet. Be the first.</p>
+{{end}}<h2>New request</h2>
+<form method="post" action="/pub/feedback/{{.Site}}">
+<input name="title" maxlength="120" required placeholder="What would you like?" aria-label="Title">
+<textarea name="body" maxlength="2000" placeholder="Details (optional)" aria-label="Details"></textarea>
+{{template "trap"}}<button type="submit">Post request</button>
+</form>
+{{template "foot"}}{{end}}
+{{define "request"}}{{template "head" .Request.Title}}
+<p class="meta"><a href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
+<h1>{{.Request.Title}}</h1>
+<p class="meta"><span class="state {{.Request.State}}">{{state .Request.State}}</span> · {{.Request.Votes}} votes · {{when .Request.CreatedAt}}</p>
+{{if .Request.Body}}<p class="body">{{.Request.Body}}</p>{{end}}
+<form method="post" action="/pub/feedback/{{.Site}}/r/{{.Request.ID}}/vote">{{template "trap"}}<button type="submit">Vote</button></form>
+<h2>Comments</h2>
+{{if .Comments}}<ul>{{range .Comments}}<li><span class="name"><span class="body">{{.Body}}</span><br><span class="meta">{{when .CreatedAt}}</span></span></li>{{end}}</ul>
+{{else}}<p class="empty">No comments yet.</p>
+{{end}}<h2>Add a comment</h2>
+<form method="post" action="/pub/feedback/{{.Site}}/r/{{.Request.ID}}/comments">
+<textarea name="body" maxlength="1000" required aria-label="Comment"></textarea>
+{{template "trap"}}<button type="submit">Comment</button>
+</form>
+{{template "foot"}}{{end}}`))

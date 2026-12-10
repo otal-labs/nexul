@@ -61,6 +61,9 @@ const (
 
 // mailedTicket names a ticket a stranger wrote, its title fenced as the stranger's text it is (ADR 0253, ADR 0262).
 func mailedTicket(t Ticket) string {
+	if t.Requested {
+		return fmt.Sprintf(mailedTicketLine, t.Key) + " " + fence.Requested(t.Key, t.Title)
+	}
 	if t.Posted {
 		return fmt.Sprintf(mailedTicketLine, t.Key) + " " + fence.Posted(t.Key, t.Title)
 	}

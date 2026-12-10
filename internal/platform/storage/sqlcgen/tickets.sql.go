@@ -631,10 +631,10 @@ func (q *Queries) ListReadableLabelNames(ctx context.Context, arg ListReadableLa
 
 const listStrangerWrittenTickets = `-- name: ListStrangerWrittenTickets :many
 SELECT t.id FROM tickets t WHERE t.id IN (/*SLICE:ids*/?)
-  AND (t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))
+  AND (t.reporter_kind IN ('email', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))
 `
 
-// A stranger wrote a ticket's text when it was mailed in, or filed from a chat message no person wrote (ADR 0253, ADR 0262).
+// A stranger wrote a ticket's text when it was mailed in, promoted from a feedback board, or filed from a chat message no person wrote (ADR 0253, ADR 0262, ADR 0287).
 // ticket_list's ready repeats this test as strangerWrote in tickets_repo.go: change both.
 func (q *Queries) ListStrangerWrittenTickets(ctx context.Context, ids []string) ([]string, error) {
 	query := listStrangerWrittenTickets

@@ -34,6 +34,8 @@ const (
 	TopicUnmerged         = "ticket.unmerged"
 	TopicMergeProposed    = "ticket.merge_proposed"
 	TopicMergeDismissed   = "ticket.merge_dismissed"
+	// TopicFeedbackChanged is a feedback board saved, or a request on it posted, voted, commented, promoted, archived or restored.
+	TopicFeedbackChanged = "ticket.feedback_changed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -66,6 +68,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicUnmerged, Payload: MergeEvent{}, Description: "A person undid a merge: what it moved went back to ticket_id, which reopened in the column it left."},
 		{Name: TopicMergeProposed, Payload: MergeEvent{}, Description: "Someone who may not merge on their own, such as an agent, proposed merging ticket_id into into_id; a person confirms or dismisses it."},
 		{Name: TopicMergeDismissed, Payload: MergeEvent{}, Description: "A proposed merge was dismissed without merging."},
+		{Name: TopicFeedbackChanged, Payload: FeedbackChangedEvent{}},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -239,4 +242,11 @@ type EvidenceChangedEvent struct {
 	ProjectID string `json:"project_id"`
 	Cause     string `json:"cause" enum:"test,note,checks,link,review,checklist,report" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, a definition-of-done line was ticked or unticked, or a CI test report landed."`
 	HeadSHA   string `json:"head_sha,omitempty" jsonschema:"For checks, the pull request's head commit now; for report, the report's commit."`
+}
+
+// FeedbackChangedEvent names what changed on a project's feedback board; it carries none of a stranger's text.
+type FeedbackChangedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The project whose board changed."`
+	RequestID string `json:"request_id,omitempty" jsonschema:"The request that changed, empty for the board's own settings."`
+	Change    string `json:"change" enum:"board,posted,voted,commented,promoted,archived,restored"`
 }

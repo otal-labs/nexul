@@ -204,9 +204,9 @@ const (
 )
 
 // Reporter is who filed a ticket: a person (user), Nexul for a person via MCP (user:mcp), an automation, a synced
-// GitHub issue (github), an import (import), or a received mail (email).
+// GitHub issue (github), an import (import), a received mail (email), or a feedback board request (public).
 type Reporter struct {
-	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import,email"`
+	Kind           string `json:"kind" enum:"user,user:mcp,automation,github,import,email,public"`
 	Login          string `json:"login,omitempty"`
 	AutomationID   string `json:"automation_id,omitempty"`
 	AutomationName string `json:"automation_name,omitempty"`

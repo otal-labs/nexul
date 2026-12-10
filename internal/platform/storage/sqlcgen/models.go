@@ -802,6 +802,42 @@ type EventSchema struct {
 	CreatedAt int64
 }
 
+type FeedbackBoard struct {
+	ProjectID string
+	Site      string
+	Title     string
+	UpdatedBy string
+	UpdatedAt int64
+}
+
+type FeedbackComment struct {
+	ID        string
+	RequestID string
+	ProjectID string
+	Body      string
+	Client    string
+	CreatedAt int64
+}
+
+type FeedbackRequest struct {
+	ID         string
+	ProjectID  string
+	Title      string
+	Body       string
+	Client     string
+	Votes      int64
+	TicketID   sql.NullString
+	ArchivedAt sql.NullInt64
+	CreatedAt  int64
+}
+
+type FeedbackVote struct {
+	RequestID string
+	ProjectID string
+	Client    string
+	CreatedAt int64
+}
+
 type GithubCommentLink struct {
 	GithubCommentID int64
 	MessageID       string

@@ -34,10 +34,12 @@ const (
 	TicketsRead      Action = "tickets:read"
 	TicketsWrite     Action = "tickets:write"
 	TicketsDelete    Action = "tickets:delete"
-	StacksRead       Action = "stacks:read"
-	StacksWrite      Action = "stacks:write"
-	StacksDelete     Action = "stacks:delete"
-	StacksLogs       Action = "stacks:logs"
+	// TicketsPublish puts a project's feedback board in front of strangers and moderates it; only an Owner holds it until a role is given it.
+	TicketsPublish Action = "tickets:publish"
+	StacksRead     Action = "stacks:read"
+	StacksWrite    Action = "stacks:write"
+	StacksDelete   Action = "stacks:delete"
+	StacksLogs     Action = "stacks:logs"
 	// StacksPublish puts a project's status page in front of strangers, which only an Owner holds until a role is given it.
 	StacksPublish  Action = "stacks:publish"
 	DeploysRead    Action = "deploys:read"
@@ -183,6 +185,7 @@ var verbLabel = map[Action]string{
 	DocsPublish:      "Publish doc folders as a public site and share docs by link",
 	StacksLogs:       "Read container logs",
 	StacksPublish:    "Publish the project's status page",
+	TicketsPublish:   "Publish the project's feedback board and moderate its requests",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",
 	WorkspacesExport: "Export projects",
@@ -229,7 +232,7 @@ var domainTable = []domainInfo{
 	{"plays", "plays", []string{read, write, delete, run}, AreaWorkspace},
 	{"autoplays", "auto plays", []string{read, write, delete}, AreaWorkspace},
 	{"memories", "memories", []string{read, write, delete, clone, template, publish}, AreaProject},
-	{"tickets", "tickets", []string{read, write, delete}, AreaProject},
+	{"tickets", "tickets", []string{read, write, delete, publish}, AreaProject},
 	{"deploys", "deploys", []string{read, write}, AreaProject},
 	{"stacks", "stacks", []string{read, write, delete, logs, publish}, AreaProject},
 	{"topology", "topology", []string{read, write, delete}, AreaInstance},

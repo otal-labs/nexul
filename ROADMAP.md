@@ -949,6 +949,15 @@ and a one-line summary an Owner can write. Only `stacks:publish` changes it,
 from the web app; switching it off answers 404 on the next request.
 Subscribers and uptime bars come later. ADR 0270.
 
+### Feedback board
+
+A project can publish a feedback board at `/pub/feedback/<address>`: anyone
+posts requests, votes once per request and comments without an account,
+bounded per address and per board each day. An Owner promotes a request to a
+ticket from the web app, and the board shows it planned, in progress or
+shipped from the ticket's stage. Sign-in by email link, mail on ship, a public
+roadmap page and merging duplicates come later. ADR 0287.
+
 ---
 
 ### Notifications that leave Nexul

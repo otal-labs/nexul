@@ -127,6 +127,10 @@ type labelColorsRequest struct {
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/tickets", h.create)
+	mux.HandleFunc("GET /api/projects/{id}/feedback-board", h.getBoard)
+	mux.HandleFunc("PUT /api/projects/{id}/feedback-board", h.saveBoard)
+	mux.HandleFunc("PUT /api/projects/{id}/feedback-board/requests/{request_id}", h.archiveBoardRequest)
+	mux.HandleFunc("POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket", h.promoteBoardRequest)
 	mux.HandleFunc("GET /api/tickets", h.list)
 	mux.HandleFunc("GET /api/tickets/search", h.search)
 	mux.HandleFunc("GET /api/tickets/labels", h.listAllLabels)

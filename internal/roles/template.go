@@ -200,10 +200,10 @@ var deployInfrastructure = []permissions.Action{
 }
 
 // ownerOnly stays with Owner even though its area is not the instance: making or removing a workspace is as strong as
-// Owner, an export carries a whole project out of the instance, publishing puts a folder's docs or a status page on the
+// Owner, an export carries a whole project out of the instance, publishing puts a folder's docs, a status page or a feedback board on the
 // internet, a secret scan reads a repository's code and spends the git host's calls, and its findings name files and
 // lines of code a person may not read on the git host; publishing a memory sets what every agent reads.
-var ownerOnly = []permissions.Action{permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport, permissions.DocsPublish, permissions.StacksPublish, permissions.RepositoriesScan, permissions.RepositoriesFindings, permissions.MemoriesPublish}
+var ownerOnly = []permissions.Action{permissions.WorkspacesCreate, permissions.WorkspacesDelete, permissions.WorkspacesExport, permissions.DocsPublish, permissions.StacksPublish, permissions.RepositoriesScan, permissions.RepositoriesFindings, permissions.MemoriesPublish, permissions.TicketsPublish}
 
 // administrator holds every project and workspace action and the deploy infrastructure, none of the instance's own
 // administration, which stays with Owner.

@@ -307,7 +307,7 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 }
 
 // strangerWrote repeats ListStrangerWrittenTickets' test (queries/tickets.sql) so ready leaves out exactly what prompts fence.
-const strangerWrote = `(t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))`
+const strangerWrote = `(t.reporter_kind IN ('email', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))`
 
 // outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a stranger's
 // (ADR 0253, ADR 0262), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack
