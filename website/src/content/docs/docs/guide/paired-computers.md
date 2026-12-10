@@ -30,6 +30,18 @@ Adding a computer needs no Cloudflare and no domain: one command installs the Ne
 3. Watch the three checks. **Computer connected** passes once the Nexul app on the computer connects, **T3 Code found** once it finds T3 Code answering there (it reads **Installing** while the command installs T3 Code, which it does after the app connects), and **Paired** once Nexul has paired with T3 Code through the app's own connection. There's no pairing link to paste. A check that can't pass says what to do in its line: **Reconnecting**, **Offline**, **Closed** (open the T3 Code desktop app), **Not running**, **Missing** (run the command again without `--no-t3`), or **Failed** with the reason.
 4. Press **Set up**, then [set up the computer](/docs/guide/computer-setup/), and **Done**.
 
+### Ask an agent on the computer to add it
+
+If you already have Claude Code, Codex or another agent running on that computer, copy the line under **Or ask an agent there** instead of the command, and paste it to the agent:
+
+```text
+Add this computer to my Nexul: read https://nexul.example.com/api/runners/computer-steps/<token> and follow its steps. The link works once, until 16:30 UTC.
+```
+
+The link opens a short page of steps written for an agent: the command for Linux and macOS, the one for Windows, and what to do when `sudo` wants a password. An agent can't type your password into `sudo`, so it stops and asks you to run the line in your own terminal; it never asks you for the password. The link carries the same one-time token as the command: it works until the time in the line, and stops working once the computer is added. The dialog's checks turn green as the agent's install runs, as they do for the command.
+
+Only you, signed in to Nexul in your own browser, can make the command or the line. An agent's `computer_create` only proposes: it tells the agent to ask you to press **Add a computer**, and adds nothing.
+
 If you won't run the command after all, the code stays good for an hour. To cancel it, find it under **Unused computer codes** below **Your computers** in Computers and press **Revoke**; only you see it there. **Add this computer again** then makes a fresh command.
 
 The computer is named after its hostname; **Rename** in its **…** menu changes that. If you close the dialog before running the command, the computer reads **New computer** with **Add this computer again**, which makes a fresh command for the same computer.
@@ -42,7 +54,7 @@ The computer is named after its hostname; **Rename** in its **…** menu changes
 - `nexul-computer`, a system service that runs the app as you, never as root: a systemd service on Linux, a LaunchDaemon in `/Library/LaunchDaemons` on a Mac. It starts at boot and keeps running after you log out.
 - T3 Code, when it's missing; see [What the command installs](#what-the-command-installs).
 
-Logged in as root, the command refuses: run it from your own account. On a computer without `sudo`, the shell says `sudo` is not found; as root, install sudo and add your account to the `sudo` group (`usermod -aG sudo <you>` on Debian and Ubuntu, the `wheel` group elsewhere), log in again, and rerun the command. Its logs are in `journalctl -u nexul-computer`, or `~/Library/Logs/nexul/nexul-computer.log` on a Mac. To remove it, remove the computer in Nexul, or run `nexul uninstall computer` from the same account: it tells Nexul, and a small root service the install left (a root LaunchDaemon on a Mac), which can only remove this app, takes the service and its files away; no sudo rule is involved. With sudo it removes them at once (`sudo ~/.local/bin/nexul uninstall computer`, since sudo does not search `~/.local/bin`). An agent can add a computer too, with [`computer_create`](/docs/guide/mcp-server/), which returns the same command.
+Logged in as root, the command refuses: run it from your own account. On a computer without `sudo`, the shell says `sudo` is not found; as root, install sudo and add your account to the `sudo` group (`usermod -aG sudo <you>` on Debian and Ubuntu, the `wheel` group elsewhere), log in again, and rerun the command. Its logs are in `journalctl -u nexul-computer`, or `~/Library/Logs/nexul/nexul-computer.log` on a Mac. To remove it, remove the computer in Nexul, or run `nexul uninstall computer` from the same account: it tells Nexul, and a small root service the install left (a root LaunchDaemon on a Mac), which can only remove this app, takes the service and its files away; no sudo rule is involved. With sudo it removes them at once (`sudo ~/.local/bin/nexul uninstall computer`, since sudo does not search `~/.local/bin`). An agent can't make the command itself: [`computer_create`](/docs/guide/mcp-server/) only asks you to add the computer in Nexul, where you can hand it [the line for an agent](#ask-an-agent-on-the-computer-to-add-it).
 
 On Windows the command needs no administrator, because everything it installs is yours:
 
@@ -134,7 +146,7 @@ A computer paired through a Cloudflare tunnel or by URL before **Add a computer*
 
 The computer keeps its row, name, project links, defaults, setup, MCP token and trails; from then on it reads like any computer added with **Add a computer**. If pairing through the app fails, the computer stays as it was: the row says **Not moved yet** with the reason, and **Show progress** opens the checks with **Pair now** to try again. Nexul also tries again whenever the app reports, when it connects and every 6 hours.
 
-An agent can move a computer too: [`computer_create`](/docs/guide/mcp-server/) with the computer's `id` returns the command.
+An agent can't make the command: [`computer_create`](/docs/guide/mcp-server/) with the computer's `id` asks you to press **Move** in Nexul, and the dialog's line for an agent hands the install to it.
 
 ### The computer's facts
 

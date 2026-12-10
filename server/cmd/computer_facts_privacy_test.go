@@ -19,7 +19,7 @@ import (
 func TestComputerFacts_NeverReachAnotherUser(t *testing.T) {
 	t.Parallel()
 	c, db := newPrivacyCast(t)
-	id, _ := addComputer(t, c, c.alice, "Alice laptop")
+	id, _ := addComputer(t, c, "Alice laptop")
 	report, err := json.Marshal(map[string]any{
 		"runner_id": "r-laptop", "computer_id": id, "user_id": "u-alice", "members_only": true,
 		"facts": map[string]any{"hostname": "alice-laptop", "git_email": "alice@example.com", "t3": map[string]any{"state": "not_running"}},

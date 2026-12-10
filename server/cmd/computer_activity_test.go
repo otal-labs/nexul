@@ -23,7 +23,7 @@ func activityCast(t *testing.T) (privacyCast, string) {
 	c, _ := newPrivacyCast(t)
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
-	id, enrollToken := addComputer(t, c, c.alice, "Alice laptop")
+	id, enrollToken := addComputer(t, c, "Alice laptop")
 	startShellRunner(t, c, srv, id, enrollToken, true)
 	require.Equal(t, http.StatusOK, callAPI(t, c.h, http.MethodPatch, "/api/pairing/computers/"+id, c.alice, `{"name":"Laptop"}`).Code)
 	assert.Contains(t, callToolResult(t, c.h, c.alice, "command_run", `{"computer_id":"`+id+`","command":"echo secret-output"}`), "succeeded")

@@ -281,3 +281,45 @@ func TestService_HandleAccountClosed_RevokesOnlyThatPersonsRunners(t *testing.T)
 		})
 	}
 }
+
+// TestService_ComputerSteps_AnswerOnlyWhileTheCodeIsUnused: the steps page carries the token's own commands while its
+// code is unused, and answers not found for a forged, expired or other computer's token and once the code enrolled.
+func TestService_ComputerSteps_AnswerOnlyWhileTheCodeIsUnused(t *testing.T) {
+	withVersion(t, "dev")
+	repo := newFakeRunnerRepo()
+	svc := newEnrollService(repo, &fakeDispatch{})
+	e, err := svc.CreatePersonalEnrollment(asMember(), "u-alice", "c-laptop")
+	require.NoError(t, err)
+	assert.Equal(t, "https://nexul.example.com"+ComputerStepsPath+e.Token, e.StepsURL)
+	claims := claimsOf(t, e.Token)
+	sign := func(c ComputerClaims, key []byte) string {
+		token, err := hostcred.SignToken(c, key)
+		require.NoError(t, err)
+		return token
+	}
+	otherComputer, expired := claims, claims
+	otherComputer.Computer = "c-bobs"
+	expired.Exp = enrollNow.Unix()
+	for name, token := range map[string]string{
+		"signed by another instance": sign(claims, []byte("another instance's key")),
+		"naming another computer":    sign(otherComputer, testTokenKey),
+		"past its expiry":            sign(expired, testTokenKey),
+		"empty":                      "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := svc.ComputerSteps(context.Background(), token)
+			assertCoded(t, err, apperrs.ErrNotFound, "steps_gone")
+		})
+	}
+
+	steps, err := svc.ComputerSteps(context.Background(), " "+e.Token+" ")
+	require.NoError(t, err)
+	assert.Contains(t, steps, e.Commands.Unix)
+	assert.Contains(t, steps, e.Commands.Windows)
+	assert.Contains(t, steps, enrollNow.Add(time.Hour).UTC().Format("15:04 UTC"))
+
+	_, err = svc.Enroll(context.Background(), EnrollRequest{Token: e.Token, Machine: "alice-laptop"})
+	require.NoError(t, err)
+	_, err = svc.ComputerSteps(context.Background(), e.Token)
+	assertCoded(t, err, apperrs.ErrNotFound, "steps_gone")
+}

@@ -53,7 +53,19 @@ func (h *HTTPHandler) PublicRoutes() http.Handler {
 	mux.HandleFunc("GET /api/runners/download/{target}", h.download)
 	mux.HandleFunc("POST /api/runners/enroll", h.enroll)
 	mux.HandleFunc("POST /api/runners/self/remove", h.removeSelf)
+	mux.HandleFunc("GET "+ComputerStepsPath+"{token}", h.computerSteps)
 	return mux
+}
+
+func (h *HTTPHandler) computerSteps(w http.ResponseWriter, r *http.Request) {
+	steps, err := h.svc.ComputerSteps(r.Context(), r.PathValue("token"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, steps)
 }
 
 func (h *HTTPHandler) list(w http.ResponseWriter, r *http.Request) {

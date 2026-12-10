@@ -72,6 +72,9 @@ var notCredentials = map[string]string{
 	"machine_list items.commands":                   "never set on the list; the machine read alone with id carries them",
 	"machine_list items.commands.command":           "never set on the list; the machine read alone with id carries them",
 	"computer_pair commands.command":                "never set by this tool; computer_list fills it",
+	"computer_create computer.commands":             "never set by this tool; computer_list fills it",
+	"computer_create computer.commands.command":     "never set by this tool; computer_list fills it",
+	"computer_create computer.mcp_token":            "never set by this tool; computer_list fills it",
 }
 
 // A sign-in grant is refused only the tools marked MintsCredential (ADR 0204), so a tool that returns a credential

@@ -42,7 +42,7 @@ func newSharingCast(t *testing.T) sharingCast {
 		require.NoError(t, err)
 	}
 	require.NoError(t, c.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: "u-dave", WorkspaceID: "workspace-default", RoleID: "role-member", CreatedAt: now}))
-	laptop, enroll := addComputer(t, c, c.alice, "Alice laptop")
+	laptop, enroll := addComputer(t, c, "Alice laptop")
 	return sharingCast{privacyCast: c, db: db, dave: tokens["u-dave"], erin: tokens["u-erin"], laptop: laptop, laptopEnroll: enroll}
 }
 

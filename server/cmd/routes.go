@@ -362,6 +362,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	publicGate := publicweb.NewGate()
 	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, publicGate, logger).Routes())
 	httpMux.Handle("GET /pub/status/{site}", deploy.NewStatusPageHandler(svc.deploySvc, publicGate, logger).Routes())
+	// An agent on a computer reads its install steps with only the one-time token in the path (ADR 0295).
+	httpMux.Handle("GET "+runner.ComputerStepsPath+"{token}", publicGate.Wrap(runnerPublic.ServeHTTP))
 	brandingPublic := branding.NewHandler(svc.brandingSvc).PublicRoutes()
 	httpMux.Handle("GET /api/branding", brandingPublic)
 	httpMux.Handle("GET /api/branding/logo", brandingPublic)

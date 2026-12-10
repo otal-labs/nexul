@@ -98,7 +98,7 @@ func TestComputerContainers_OnlyTheOwnerSeesThem(t *testing.T) {
 	c, _ := newPrivacyCast(t)
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
-	id, _ := addComputer(t, c, c.alice, "Alice laptop")
+	id, _ := addComputer(t, c, "Alice laptop")
 	requests := connectComputerRunner(t, c, srv, id)
 	reportDocker(t, c, id, true)
 	containers := "/api/pairing/computers/" + id + "/containers"

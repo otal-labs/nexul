@@ -44,7 +44,7 @@ func TestIntegration_TerminalRunsAShellOnAComputer(t *testing.T) {
 	c, _ := newPrivacyCast(t)
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
-	id, enrollToken := addComputer(t, c, c.alice, "")
+	id, enrollToken := addComputer(t, c, "")
 	startShellRunner(t, c, srv, id, enrollToken, true)
 
 	rec := callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/"+id+"/terminals", c.owner, `{"cols":80,"rows":24}`)

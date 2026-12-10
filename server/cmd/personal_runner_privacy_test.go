@@ -102,12 +102,13 @@ VALUES ('machine', 'm-1', 'person', 'u-carol', '["machines:see"]', '[]', 1, 1)`)
 	}
 }
 
-// addComputer adds a computer for the caller through the HTTP gateway and returns its id and enrollment token.
-func addComputer(t *testing.T, c privacyCast, token, name string) (id, enrollToken string) {
+// addComputer adds a computer for alice through the HTTP gateway, from her own browser session, and returns its id and
+// enrollment token.
+func addComputer(t *testing.T, c privacyCast, name string) (id, enrollToken string) {
 	t.Helper()
 	_, err := c.store.Settings.Set(t.Context(), "https://nexul.example.com")
 	require.NoError(t, err)
-	rec := callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", token, `{"name":"`+name+`"}`)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", aliceSession(t, c), `{"name":"`+name+`"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var got struct {
 		Computer struct {
@@ -121,6 +122,14 @@ func addComputer(t *testing.T, c privacyCast, token, name string) (id, enrollTok
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Equal(t, "curl -fsSL https://nexul.io/computer.sh | sudo sh -s -- "+got.Token, got.Commands.Unix)
 	return got.Computer.ID, got.Token
+}
+
+// aliceSession is a browser session of alice's, the only credential that mints a computer's command.
+func aliceSession(t *testing.T, c privacyCast) string {
+	t.Helper()
+	session, err := c.svc.authSvc.CreateSession(t.Context(), "u-alice")
+	require.NoError(t, err)
+	return session
 }
 
 // callToolResult sends one tools/call and returns the tool's result text, error or not.
@@ -152,7 +161,7 @@ func sendToolCall(h http.Handler, token, tool, args string) *httptest.ResponseRe
 func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 	t.Parallel()
 	c, _ := newPrivacyCast(t)
-	id, _ := addComputer(t, c, c.alice, "Alice laptop")
+	id, _ := addComputer(t, c, "Alice laptop")
 
 	for who, token := range map[string]string{"workspace Owner": c.owner, "every bit": c.everyBits} {
 		rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", token, "")
@@ -183,7 +192,10 @@ func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 	body := callTool(t, c.h, c.alice, "computer_pair", `{"id":"`+id+`","name":"Alice desk"}`)
 	assert.Contains(t, body, "Alice desk", "its owner renames it over MCP")
 	body = callTool(t, c.h, c.alice, "computer_create", `{}`)
-	assert.Contains(t, body, "computer.sh", "a member holding no bit adds a computer over MCP")
+	assert.Contains(t, body, `\"proposed\":true`, "a member's token only proposes a computer over MCP")
+	assert.NotContains(t, body, "computer.sh", "and gets no command")
+	rec = callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", c.alice, `{"id":"`+id+`"}`)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "nor through the HTTP route: %s", rec.Body.String())
 }
 
 // TestAddComputer_ThroughTheRouter_EnrollsItsRunnerOnNoMachine: the command's code enrolls a personal runner for
@@ -192,8 +204,8 @@ func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 func TestAddComputer_ThroughTheRouter_EnrollsItsRunnerOnNoMachine(t *testing.T) {
 	t.Parallel()
 	c, _ := newPrivacyCast(t)
-	id, token := addComputer(t, c, c.alice, "")
-	rec := callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", c.alice, `{"id":"`+id+`"}`)
+	id, token := addComputer(t, c, "")
+	rec := callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", aliceSession(t, c), `{"id":"`+id+`"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var second struct {
 		Token string `json:"token"`

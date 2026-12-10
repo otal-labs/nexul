@@ -57,8 +57,8 @@ type computerContainerLogs struct {
 }
 
 type computerCreateIn struct {
-	Name string `json:"name,omitempty" jsonschema:"The computer's name. Omit to use the hostname its runner reports."`
-	ID   string `json:"id,omitempty" jsonschema:"One of your computers with no runner yet, for a fresh command after the last expired, or to move a computer paired before the Nexul app onto it. Omit to add a new computer."`
+	Name string `json:"name,omitempty" jsonschema:"Unused; the person names it in the web app."`
+	ID   string `json:"id,omitempty" jsonschema:"One of your computers. Omit for a new one."`
 }
 
 type computerPairIn struct {
@@ -362,38 +362,43 @@ func offlineLogs(err error, what string, c Computer) error {
 	return err
 }
 
-// computerCreateResult is a computer waiting for its runner, with the command that installs the runner there.
-type computerCreateResult struct {
-	Computer computerResult `json:"computer"`
-	Enrollment
+// computerProposal is computer_create's answer: what to ask the person to do in the web app, where only they mint the
+// install command (ADR 0295).
+type computerProposal struct {
+	Proposed bool            `json:"proposed"`
+	Computer *computerResult `json:"computer,omitempty"`
+	Next     string          `json:"next"`
 }
 
 func computerCreateTool(s *Service) mcptool.Tool {
-	return mcptool.New("computer_create", "Create computer",
-		"Creates one of your computers, waiting for its runner, and returns the one command that installs "+
-			"the runner there (commands.unix for Linux and macOS, commands.windows for Windows), with a signed token valid "+
-			"for an hour. The computer's owner runs it from their own account in a terminal there: "+
-			"on Linux and macOS it uses sudo and installs a service running as them, never root; on Windows it needs no "+
-			"administrator. Once the runner connects, computer_list shows "+
-			"runner.connected. Pass id instead of name for a fresh command when a computer has no runner yet and its "+
-			"last code expired, or to move a computer paired before the Nexul app onto it, keeping its links, setup, "+
-			"MCP token and trails. A computer that had a tunnel still runs cloudflared; sudo cloudflared service "+
-			"uninstall removes it (in an administrator PowerShell on Windows, without sudo).",
-		mcptool.Hints{Additive: true, Local: true, MintsCredential: true},
+	return mcptool.New("computer_create", "Propose a computer",
+		"Proposes adding one of your computers; it mints and changes nothing. Its install command carries a one-time "+
+			"code only the person mints, in Nexul's web app: next says what to ask them to do there. They can paste you "+
+			"the line it gives for an agent on that computer, whose link lists the steps. Pass id for one of your "+
+			"computers with no runner yet, or one paired before the Nexul app; computer_list shows runner.connected "+
+			"once it connects.",
+		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in computerCreateIn) (any, error) {
-			e, err := createComputer(ctx, s, in)
-			if err != nil {
-				return nil, err
-			}
-			return computerCreateResult{Computer: toComputerResult(e.Computer), Enrollment: e.Enrollment}, nil
+			return proposeComputer(ctx, s, in)
 		})
 }
 
-func createComputer(ctx context.Context, s *Service, in computerCreateIn) (*ComputerEnrollment, error) {
-	if in.ID != "" {
-		return s.EnrollComputer(ctx, mcpActorID(ctx), in.ID)
+func proposeComputer(ctx context.Context, s *Service, in computerCreateIn) (*computerProposal, error) {
+	userID := mcpActorID(ctx)
+	if userID == "" {
+		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
 	}
-	return s.AddComputer(ctx, mcpActorID(ctx), in.Name)
+	if in.ID == "" {
+		return &computerProposal{Proposed: true, Next: "Ask the person to open Computers in Nexul, press Add a computer, " +
+			"and run its command on the computer, or paste you the line under Or ask an agent there."}, nil
+	}
+	c, err := s.ownComputer(ctx, userID, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	r := toComputerResult(*c)
+	return &computerProposal{Proposed: true, Computer: &r, Next: "Ask the person to open " + c.Name + " under Computers in Nexul, " +
+		"press Add this computer again, and run its command there, or paste you the line under Or ask an agent there."}, nil
 }
 
 func computerPairTool(s *Service) mcptool.Tool {

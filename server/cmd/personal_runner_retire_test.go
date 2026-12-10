@@ -22,7 +22,7 @@ import (
 // the runner does; the channel closes once the server tells it to uninstall.
 func installedComputer(t *testing.T, c privacyCast, srv *httptest.Server, name string) (id, credential string, uninstalled <-chan struct{}) {
 	t.Helper()
-	id, token := addComputer(t, c, c.alice, name)
+	id, token := addComputer(t, c, name)
 	rec := callAPI(t, c.h, http.MethodPost, "/api/runners/enroll", "", `{"token":"`+token+`","machine":"alice-laptop","os":"linux","arch":"amd64"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var enrolled struct {
@@ -92,7 +92,7 @@ func TestRemoveComputer_RevokesItsRunner(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	requireRetired(t, c, id, credential, uninstalled)
 
-	pending, token := addComputer(t, c, c.alice, "Alice desk")
+	pending, token := addComputer(t, c, "Alice desk")
 	rec = callAPI(t, c.h, http.MethodDelete, "/api/pairing/computers/"+pending, c.alice, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	requireEnrollsNothing(t, c, token)
@@ -147,7 +147,7 @@ func TestAccountDisabled_RevokesTheirPersonalRunners(t *testing.T) {
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
 	id, credential, uninstalled := installedComputer(t, c, srv, "Alice laptop")
-	pending, token := addComputer(t, c, c.alice, "Alice desk")
+	pending, token := addComputer(t, c, "Alice desk")
 	since := lastOutboxRow(t, db)
 
 	rec := callAPI(t, c.h, http.MethodPatch, "/api/auth/accounts/u-alice", c.owner, `{"status":"disabled"}`)
@@ -164,7 +164,7 @@ func TestAccountDisabled_RevokesTheirPersonalRunners(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"name":"Alice laptop"`, "her computer's row stays")
 	assert.NotContains(t, rec.Body.String(), `"runner":`)
-	rec = callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", c.alice, `{"id":"`+id+`"}`)
+	rec = callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", aliceSession(t, c), `{"id":"`+id+`"}`)
 	assert.Equal(t, http.StatusCreated, rec.Code, "she adds the same computer again: %s", rec.Body.String())
 }
 
@@ -176,7 +176,7 @@ func TestAccountRemoved_RevokesTheirPersonalRunners(t *testing.T) {
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
 	id, credential, uninstalled := installedComputer(t, c, srv, "Alice laptop")
-	pending, token := addComputer(t, c, c.alice, "Alice desk")
+	pending, token := addComputer(t, c, "Alice desk")
 	since := lastOutboxRow(t, db)
 
 	body := callTool(t, c.h, c.owner, "account_delete", `{"id":"u-alice"}`)

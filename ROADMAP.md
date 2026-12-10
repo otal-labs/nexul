@@ -878,6 +878,13 @@ fails when denied, with the reason, or after 30 minutes. A gated token works
 only over MCP and also asks before running code or starting agents elsewhere.
 ADR 0236.
 
+### Add a computer by asking your agent
+
+Add a computer gives a line to paste to an agent already running on that
+computer: it reads a one-time link of steps and runs the install. Only the
+person's own browser makes the command or the line; an agent asking only
+proposes.
+
 ### Tokens held to projects
 
 A personal access token can be held to one or more projects, from Settings →

@@ -104,6 +104,8 @@ type Enrollment struct {
 	Token     string          `json:"token,omitempty"`
 	ExpiresAt time.Time       `json:"expires_at"`
 	Commands  InstallCommands `json:"commands"`
+	// StepsURL is a computer's install written out for an agent there, behind the same one-time token (ADR 0295).
+	StepsURL string `json:"steps_url,omitempty"`
 }
 
 // InstallCommands are the rendered installer one-liners, one per shell.
