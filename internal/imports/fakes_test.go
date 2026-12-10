@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -84,6 +85,10 @@ func (r *fakeRepo) Update(_ context.Context, imp *Import, from State, evts ...ev
 		return false, nil
 	}
 	stored := *imp
+	// Through JSON, as the real repo stores the report, so a later change to the caller's maps never shows here.
+	b, _ := json.Marshal(imp.Report) // test fake: Report always encodes
+	stored.Report = Report{}
+	_ = json.Unmarshal(b, &stored.Report) // test fake: it decodes what it just encoded
 	if stored.State.Final() {
 		stored.Credential = ""
 	}
@@ -239,10 +244,12 @@ type fakeDesk struct {
 	refuseComments bool
 	// blocks is each ticket id and the ids it waits on.
 	blocks map[string][]string
+	// parents maps a child ticket to its parent.
+	parents map[string]string
 }
 
 func newFakeDesk() *fakeDesk {
-	return &fakeDesk{tickets: map[string]NewTicket{}, comments: map[string][]NewComment{}, files: map[string]string{}, filed: map[string]int{}, blocks: map[string][]string{}}
+	return &fakeDesk{tickets: map[string]NewTicket{}, comments: map[string][]NewComment{}, files: map[string]string{}, filed: map[string]int{}, blocks: map[string][]string{}, parents: map[string]string{}}
 }
 
 func (d *fakeDesk) FileTicket(_ context.Context, t NewTicket) error {
@@ -285,10 +292,11 @@ func (d *fakeDesk) Comment(_ context.Context, ticketID string, c NewComment) err
 	return nil
 }
 
-func (d *fakeDesk) Key(_ context.Context, ticketID string) (string, error) {
+func (d *fakeDesk) Nest(_ context.Context, childID, parentID string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return "REF-" + d.tickets[ticketID].Title, nil
+	d.parents[childID] = parentID
+	return nil
 }
 
 func (d *fakeDesk) Attach(_ context.Context, _, name string, _ []byte) (string, error) {

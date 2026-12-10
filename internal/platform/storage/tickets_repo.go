@@ -36,17 +36,16 @@ func (r *TicketsRepo) Create(ctx context.Context, t *tickets.Ticket, evts ...eve
 	})
 }
 
-// CreateWithLink inserts the ticket and a link it holds in one transaction.
-func (r *TicketsRepo) CreateWithLink(ctx context.Context, t *tickets.Ticket, link tickets.TicketLink, evts ...eventbus.OutboxEvent) error {
+// CreateWithLinks inserts the ticket and the links it holds in one transaction.
+func (r *TicketsRepo) CreateWithLinks(ctx context.Context, t *tickets.Ticket, links []tickets.TicketLink, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.insertTicket(ctx, tx, t); err != nil {
 			return err
 		}
-		err := r.q.WithTx(tx).InsertTicketLink(ctx, sqlcgen.InsertTicketLinkParams{
-			TicketID: link.TicketID, Kind: string(link.Kind), TargetID: nullStringOrNil(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("insert %s link on ticket %s: %w", link.Kind, link.TicketID, classifyWriteErr(err))
+		for _, link := range links {
+			if err := insertTicketLink(ctx, r.q.WithTx(tx), link); err != nil {
+				return err
+			}
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
@@ -194,7 +193,7 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
 }
 
-// within narrows the page to the filter's project, source doc and named tickets.
+// within narrows the page to the filter's project, source doc, named tickets and one parent's sub-tickets.
 func (q *pageQuery) within(f tickets.TicketFilter) {
 	if f.ProjectID != "" {
 		q.where("t.project_id = ?", f.ProjectID)
@@ -204,6 +203,9 @@ func (q *pageQuery) within(f tickets.TicketFilter) {
 	}
 	if len(f.IDs) > 0 {
 		q.where("t.id IN (SELECT value FROM json_each(?))", idsJSON(f.IDs))
+	}
+	if f.ParentID != "" {
+		q.where("t.id IN (SELECT ticket_id FROM ticket_links WHERE target_id = ? AND kind = 'parent')", f.ParentID)
 	}
 }
 

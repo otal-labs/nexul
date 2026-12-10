@@ -240,9 +240,9 @@ func (r ticketRepo) Create(_ context.Context, t *tickets.Ticket, _ ...eventbus.O
 	return nil
 }
 
-func (r ticketRepo) CreateWithLink(ctx context.Context, t *tickets.Ticket, link tickets.TicketLink, _ ...eventbus.OutboxEvent) error {
+func (r ticketRepo) CreateWithLinks(ctx context.Context, t *tickets.Ticket, links []tickets.TicketLink, _ ...eventbus.OutboxEvent) error {
 	r.w.addTicket(t)
-	r.w.links = append(r.w.links, link)
+	r.w.links = append(r.w.links, links...)
 	return nil
 }
 

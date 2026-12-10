@@ -12,6 +12,7 @@ import { CardRunMarks } from "@/components/board/CardRunMarks";
 import { TicketCardMenu } from "@/components/board/TicketCardMenu";
 import { animateNearSlot } from "@/components/board/dragPreview";
 import { TicketBlockedLine } from "@/components/board/TicketBlockedLine";
+import { TicketSubProgress } from "@/components/board/TicketSubProgress";
 import { hasColor, hueStyle, labelPillColor, ticketTypeColor } from "@/components/board/ticketTypeColor";
 import { ticketTypeIcon } from "@/components/board/ticketTypeIcon";
 import { NoFillBadge } from "@/components/ui/badge";
@@ -44,7 +45,8 @@ const CARD_LABELS = 2;
 
 // Shared with TicketCardOverlay; memoized because dnd-kit re-renders every sortable on each pointer move.
 export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBodyProps) => {
-  const { prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, people } = useBoardCardData();
+  const { prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, people, subProgress } = useBoardCardData();
+  const progress = subProgress?.[ticket.id];
   const person = cardPerson(ticket, statuses?.find((s) => s.id === ticket.status)?.kind);
   const shown = findTicketPerson(people, person);
   const hasThread = threadIndicators?.[ticket.id] === true;
@@ -114,7 +116,7 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
       {/* Balanced, not pretty: pretty leaves a title like "…with open blockers" on a one-word last line. */}
       <span dir="auto" title={ticket.title} className="line-clamp-3 text-row font-book leading-snug break-words text-balance">{ticket.title}</span>
       <TicketBlockedLine ticketId={ticket.id} />
-      {(type !== "" || labels.length > 0) && (
+      {(type !== "" || labels.length > 0 || progress) && (
         <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-micro leading-4 text-muted-foreground">
           {type !== "" && (
             // The type is its icon in its hue, named by the tooltip: the word beside it was a third kind of label on the row.
@@ -122,6 +124,7 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
               <span className="sr-only">{type}</span>
             </NoFillBadge>
           )}
+          {progress && <TicketSubProgress progress={progress} />}
           {labelRun}
         </span>
       )}

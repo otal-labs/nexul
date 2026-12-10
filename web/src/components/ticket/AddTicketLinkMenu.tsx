@@ -1,4 +1,4 @@
-import { Ban, Bug, FileText, OctagonX, PlusIcon } from "lucide-react";
+import { Ban, Bug, CornerLeftUp, FileText, ListPlus, ListTree, OctagonX, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -7,23 +7,26 @@ import { TicketPickerList } from "@/components/ticket/TicketPickerList";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
-import { useAddBlocker, useSetFoundIn } from "@/hooks/TicketLinkHooks";
+import { useCreateTicketDialog } from "@/hooks/useCreateTicketDialog";
+import { useAddBlocker, useSetFoundIn, useSetParent } from "@/hooks/TicketLinkHooks";
 import type { Ticket } from "@/models/Ticket";
 
-type PickKind = "blocked_by" | "blocks" | "found_in" | "source";
+type PickKind = "blocked_by" | "blocks" | "found_in" | "parent" | "child" | "source";
 
 interface AddTicketLinkMenuProps {
   ticket: Ticket;
 }
 
 // "+" menu: pick the link kind, then the ticket or doc; a new found-in or source replaces the old one.
-// Blocks is the same link held by the other ticket.
+// Blocks and Sub-ticket are the blocked-by and parent links held by the other ticket.
 export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
   const ticketId = ticket.id;
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<PickKind | null>(null);
   const addBlocker = useAddBlocker();
   const setFoundIn = useSetFoundIn();
+  const setParent = useSetParent();
+  const createTicket = useCreateTicketDialog(ticket.project_id);
   const setSource = useSetTicketSource();
 
   const close = (next: boolean) => {
@@ -35,6 +38,8 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
     if (kind === "blocked_by") addBlocker.mutate({ id: ticketId, blockerId: otherId });
     if (kind === "blocks") addBlocker.mutate({ id: otherId, blockerId: ticketId });
     if (kind === "found_in") setFoundIn.mutate({ id: ticketId, originId: otherId });
+    if (kind === "parent") setParent.mutate({ id: ticketId, parentId: otherId });
+    if (kind === "child") setParent.mutate({ id: otherId, parentId: ticketId });
     if (kind === "source") setSource.mutate({ id: ticketId, docId: otherId });
     close(false);
   };
@@ -62,6 +67,24 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
             <button type="button" className={menuItemClass} onClick={() => setKind("blocks")}>
               <OctagonX className="size-3.5" aria-hidden /> Blocks…
             </button>
+            <button type="button" className={menuItemClass} onClick={() => setKind("parent")}>
+              <CornerLeftUp className="size-3.5" aria-hidden /> Parent…
+            </button>
+            <button type="button" className={menuItemClass} onClick={() => setKind("child")}>
+              <ListTree className="size-3.5" aria-hidden /> Sub-ticket…
+            </button>
+            {createTicket && (
+              <button
+                type="button"
+                className={menuItemClass}
+                onClick={() => {
+                  close(false);
+                  void createTicket({ parentId: ticketId });
+                }}
+              >
+                <ListPlus className="size-3.5" aria-hidden /> New sub-ticket…
+              </button>
+            )}
             <button type="button" className={menuItemClass} onClick={() => setKind("found_in")}>
               <Bug className="size-3.5" aria-hidden /> Found in…
             </button>
@@ -70,7 +93,7 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
             </button>
           </div>
         )}
-        {(kind === "blocked_by" || kind === "blocks" || kind === "found_in") && <TicketPickerList projectId={ticket.project_id} excludeId={ticketId} onSelect={pick} />}
+        {kind !== null && kind !== "source" && <TicketPickerList projectId={ticket.project_id} excludeId={ticketId} onSelect={pick} />}
         {kind === "source" && <DocPickerList projectId={ticket.project_id} excludeIds={[ticket.doc_id]} onSelect={pick} />}
       </PopoverContent>
     </Popover>

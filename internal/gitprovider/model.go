@@ -105,6 +105,8 @@ type Issue struct {
 	HTMLURL     string    `json:"html_url"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	Comments    int       `json:"comments" jsonschema:"How many comments the issue has."`
+	// ParentNumber is the issue this one is a sub-issue of, in the same repository; only a listed issue reads it.
+	ParentNumber int `json:"-"`
 }
 
 // IssueComment is a comment on an issue; it is also the git.issue_comment payload's comment.

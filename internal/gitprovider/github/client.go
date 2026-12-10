@@ -227,13 +227,25 @@ func (c *Client) ListIssues(ctx context.Context, owner, name string, opts gitpro
 	if err := githubapp.ValidateRepository(owner, name); err != nil {
 		return nil, 0, err
 	}
-	listOpts := &githubapi.IssueListByRepoOptions{
-		State:       opts.State,
-		Labels:      opts.Labels,
-		Since:       opts.Since,
-		ListOptions: githubapi.ListOptions{Page: opts.Page, PerPage: issuesPerPage},
+	q := url.Values{"per_page": {strconv.Itoa(issuesPerPage)}}
+	if opts.Page > 0 {
+		q.Set("page", strconv.Itoa(opts.Page))
 	}
-	issues, resp, err := c.gh.Issues.ListByRepo(ctx, owner, name, listOpts)
+	if opts.State != "" {
+		q.Set("state", opts.State)
+	}
+	if len(opts.Labels) > 0 {
+		q.Set("labels", strings.Join(opts.Labels, ","))
+	}
+	if !opts.Since.IsZero() {
+		q.Set("since", opts.Since.UTC().Format(time.RFC3339))
+	}
+	req, err := c.gh.NewRequest(http.MethodGet, fmt.Sprintf("repos/%s/%s/issues?%s", owner, name, q.Encode()), nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list issues %s/%s: %w", owner, name, err)
+	}
+	var issues []listedIssue
+	resp, err := c.gh.Do(ctx, req, &issues)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list issues %s/%s: %w", owner, name, mapErr(err))
 	}
@@ -242,10 +254,27 @@ func (c *Client) ListIssues(ctx context.Context, owner, name string, opts gitpro
 		if i.IsPullRequest() {
 			continue
 		}
-		issue := gitprovider.IssueFromGitHub(i)
+		issue := gitprovider.IssueFromGitHub(&i.Issue)
+		issue.ParentNumber = parentNumber(owner, name, i.ParentIssueURL)
 		out = append(out, &issue)
 	}
 	return out, resp.NextPage, nil
+}
+
+// listedIssue is a listed issue with the parent this client library's Issue type does not decode yet.
+type listedIssue struct {
+	githubapi.Issue
+	ParentIssueURL string `json:"parent_issue_url"`
+}
+
+// parentNumber is the number in a parent issue's API URL when it is in owner/name, else 0.
+func parentNumber(owner, name, apiURL string) int {
+	_, path, _ := strings.Cut(apiURL, "/repos/")
+	n, err := strconv.Atoi(strings.TrimPrefix(strings.ToLower(path), strings.ToLower(owner+"/"+name+"/issues/")))
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // RateLimit implements gitprovider.RateReader.

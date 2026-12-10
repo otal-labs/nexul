@@ -43,7 +43,7 @@ A repository whose [issue sync](/docs/guide/projects-and-repositories/#sync-gith
 
 ### From GitHub
 
-- **Tickets.** Each issue becomes a ticket with its title and body, and a line at the end linking back to the issue and naming who opened it.
+- **Tickets.** Each issue becomes a ticket with its title and body, and a line at the end linking back to the issue and naming who opened it. A sub-issue becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket when the parent is in the same repository, in whichever order they come in, even across a pause.
 - **Statuses.** An open issue lands in the project's first backlog column and a closed one in its first done column. A status the project has no column for gets a new column, which the summary marks as new.
 - **People.** The first assignee becomes the ticket's developer when they are someone who can open the project, matched by the GitHub account linked to their sign-in, or by email for tools that give one. Anyone unmatched stays unassigned, and the ticket's body says "Assigned in GitHub to" them. The summary lists everyone and who they match.
 - **Comments.** Each comment lands in the ticket's thread under its author's name on GitHub, with when they wrote it. Nobody can edit it, and it mentions nobody.
@@ -61,7 +61,7 @@ A repository whose [issue sync](/docs/guide/projects-and-repositories/#sync-gith
 
 ### From Asana
 
-- **Tickets.** Each task becomes a ticket with its name, notes, a list of its attachments and a line linking back to it. Each subtask, one level deep, becomes its own ticket with a "Subtask of" line naming its parent's key.
+- **Tickets.** Each task becomes a ticket with its name, notes, a list of its attachments and a line linking back to it. Each subtask, one level deep, becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its task's ticket.
 - **Statuses.** Sections become columns by the same rule as Trello's lists. A completed task goes to the done column.
 - **People.** The assignee becomes the ticket's developer when a member who can open the project signs in with the same email.
 - **Comments, tags and due dates.** Comments land in the ticket's thread under their author's name on Asana. Tags become labels, and the due date carries over.
@@ -69,7 +69,7 @@ A repository whose [issue sync](/docs/guide/projects-and-repositories/#sync-gith
 
 ### From Linear
 
-- **Tickets.** Each issue becomes a ticket with its title and description, and a line at the end linking back to the issue. A sub-issue comes in as its own ticket, with a "Sub-issue of" line naming its parent.
+- **Tickets.** Each issue becomes a ticket with its title and description, and a line at the end linking back to the issue. A sub-issue becomes a [sub-ticket](/docs/guide/docs-tickets-and-board/#tickets) of its parent's ticket. Nesting goes one level deep, so a sub-issue of a sub-issue comes in as a top-level ticket.
 - **Statuses.** Each workflow state lands in the column of the same name. A state the project has no column for gets a new column of the matching kind: triage, backlog and unstarted states are backlog, started is in progress, and completed and canceled are done. A canceled issue also gets the label `canceled`.
 - **Labels and priority.** Each label carries over, and the priority becomes a label: `priority:urgent`, `priority:high`, `priority:medium` or `priority:low`.
 - **Projects.** A Linear project becomes the [category](/docs/guide/docs-tickets-and-board/#the-board) of the same name, added the first time the project lacks it.

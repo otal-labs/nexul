@@ -85,6 +85,7 @@ export const useCreateTicket = () => {
     onSuccess: async (created, vars) => {
       await ticketCreated(client, created);
       if (vars.origin_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.origin_id] });
+      if (vars.parent_id) await client.invalidateQueries({ queryKey: [getTicketLinkSetKey, vars.parent_id] });
       toast.success("Ticket created");
     },
     onError: (error) => toast.error(errorMessage(error)),

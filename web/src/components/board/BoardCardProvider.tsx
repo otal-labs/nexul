@@ -8,7 +8,7 @@ import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
-import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
+import { useFetchBlockers, useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFetchActiveTrails } from "@/hooks/TrailHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -27,14 +27,15 @@ export const BoardCardProvider = ({ projectId, children }: BoardCardProviderProp
   const { data: provenTickets } = useFetchProvenTickets(projectId);
   const { data: statuses } = useFetchProjectStatuses(projectId);
   const { data: blockers } = useFetchBlockers();
+  const { data: subProgress } = useFetchSubProgress();
   const { data: activeTrails } = useFetchActiveTrails(projectId);
   const { data: people } = useFetchWorkspacePeople(useWorkspaceStore((s) => s.selectedWorkspaceId));
   const canMoveTickets = useActionState({ permission: "tickets:write", projectId }).state === "live";
   const prefix = project?.prefix ?? "";
 
   const data = useMemo(
-    () => ({ prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, activeTrails, people }),
-    [prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, activeTrails, people],
+    () => ({ prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, subProgress, activeTrails, people }),
+    [prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, subProgress, activeTrails, people],
   );
 
   return (

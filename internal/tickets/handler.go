@@ -34,6 +34,7 @@ type saveTicketRequest struct {
 	TypeID        string `json:"type_id"`
 	OriginID      string `json:"origin_id"`
 	OriginUnknown bool   `json:"origin_unknown"`
+	ParentID      string `json:"parent_id"`
 }
 
 type updateStatusRequest struct {
@@ -115,6 +116,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/tickets/labels/colors/{label}", h.deleteLabel)
 	mux.HandleFunc("POST /api/tickets/dev-status", h.devStatus)
 	mux.HandleFunc("GET /api/tickets/blockers", h.unclearedBlockers)
+	mux.HandleFunc("GET /api/tickets/sub-progress", h.subProgress)
 	mux.HandleFunc("GET /api/tickets/due", h.due)
 	mux.HandleFunc("GET /api/tickets/evidence", h.provenTickets)
 	mux.HandleFunc("GET /api/tickets/{id}", h.get)
@@ -140,6 +142,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/tickets/{id}/found-in", h.removeFoundIn)
 	mux.HandleFunc("POST /api/tickets/{id}/blocked-by", h.addBlocker)
 	mux.HandleFunc("DELETE /api/tickets/{id}/blocked-by/{blockerId}", h.removeBlocker)
+	mux.HandleFunc("PUT /api/tickets/{id}/parent", h.setParent)
+	mux.HandleFunc("DELETE /api/tickets/{id}/parent", h.removeParent)
 	mux.HandleFunc("GET /api/tickets/{id}/test-target", h.testTarget)
 	mux.HandleFunc("POST /api/tickets/{id}/test/pass", h.testPass)
 	mux.HandleFunc("POST /api/tickets/{id}/test/fail", h.testFail)
@@ -205,6 +209,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := h.svc.Create(r.Context(), req.ProjectID, req.Title, req.Body, req.DocID, req.Developer, CreateOptions{
 		CategoryID: req.CategoryID, TypeID: req.TypeID, Tester: req.Tester, OriginID: req.OriginID, OriginUnknown: req.OriginUnknown,
+		ParentID: req.ParentID,
 	})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -215,7 +220,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" {
 		h.rows(w, r)
 		return
 	}
@@ -248,13 +253,13 @@ type ticketRowsPage struct {
 	Total int         `json:"total"`
 }
 
-// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated) or a saved view_id keep, as
-// rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
+// rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id or parent_id
+// keep, as rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id")}
+	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id")}
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
 	}

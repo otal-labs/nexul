@@ -4,6 +4,17 @@ INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, ?, 
 -- name: DeleteTicketFoundIn :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'found_in';
 
+-- name: InsertTicketParent :execrows
+-- Inside the write, so two saves at one instant can never make a second level or a cycle.
+INSERT INTO ticket_links (ticket_id, kind, target_id, created_at)
+SELECT sqlc.arg(ticket_id), 'parent', sqlc.arg(target_id), sqlc.arg(created_at)
+WHERE NOT EXISTS (
+  SELECT 1 FROM ticket_links WHERE kind = 'parent' AND (ticket_id = sqlc.arg(target_id) OR target_id = sqlc.arg(ticket_id))
+);
+
+-- name: DeleteTicketParent :execrows
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent';
+
 -- name: DeleteTicketBlocker :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id = ?;
 
@@ -66,3 +77,13 @@ WHERE l.kind = 'blocked_by' AND l.target_id = sqlc.arg(blocker_id) AND COALESCE(
       AND COALESCE(s.kind, '') != 'done' AND b.finished_at IS NULL
   )
 ORDER BY l.ticket_id;
+
+-- name: ListTicketSubProgress :many
+-- INDEXED BY, since nothing runs ANALYZE and the planner otherwise scans every link through idx_ticket_links_to.
+SELECT l.target_id AS parent_id, COUNT(*) AS total, SUM(CASE WHEN s.kind = 'done' THEN 1 ELSE 0 END) AS done
+FROM ticket_links l INDEXED BY idx_ticket_links_parent
+JOIN tickets c ON c.id = l.ticket_id
+JOIN tickets p ON p.id = l.target_id AND p.project_id = c.project_id
+LEFT JOIN statuses s ON s.id = c.status
+WHERE l.kind = 'parent' AND (sqlc.arg(all_projects) OR c.project_id IN (SELECT value FROM json_each(sqlc.arg(readable))))
+GROUP BY l.target_id;

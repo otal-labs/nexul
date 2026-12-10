@@ -55,6 +55,10 @@ func (f *fakeRepoIssues) ListIssues(_ context.Context, _, _ string, page int) ([
 	return f.issues[from:to], next, nil
 }
 
+func (f *fakeRepoIssues) IssueID(_ context.Context, _, _ string, number int) (int64, error) {
+	return f.issues[number-1].ID, nil
+}
+
 func (f *fakeRepoIssues) ListComments(_ context.Context, _, _ string, number int) ([]imports.GitHubComment, error) {
 	return f.comments[number], nil
 }

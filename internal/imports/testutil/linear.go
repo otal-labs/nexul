@@ -237,7 +237,7 @@ func (s *LinearStub) issueNode(i LinearIssue, first map[string]int) map[string]a
 		node["project"] = map[string]any{"name": i.Project}
 	}
 	if i.Parent != "" {
-		node["parent"] = map[string]any{"identifier": i.Parent}
+		node["parent"] = map[string]any{"id": i.Parent}
 	}
 	return node
 }

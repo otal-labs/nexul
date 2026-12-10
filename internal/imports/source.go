@@ -138,7 +138,8 @@ type Ticket struct {
 	// ends are in, whichever comes second.
 	BlockedBy []string
 	Blocks    []string
-	// Parent is the source id of the ticket this one is a subtask of, handed before it; the body names its key.
+	// Parent is the source id of the ticket this one is a sub-ticket of; the link is made once both ends are in,
+	// whichever comes second.
 	Parent   string
 	Comments []Comment
 	// Files are the file URLs in Body and the comments to copy into attachments.

@@ -3,11 +3,11 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { byStage, isOnYou } from "@/components/home/homeTickets";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
-import { getBlockersKey, getTicketLinkSetKey, linkedTickets } from "@/hooks/TicketLinkHooks";
+import { getBlockersKey, getSubProgressKey, getTicketLinkSetKey, linkedTickets } from "@/hooks/TicketLinkHooks";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket, TicketRow, TicketRowPage } from "@/models/Ticket";
 import type { MeResponse } from "@/models/User";
-import type { BlockersByTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { BlockersByTicket, SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketKey = "getTicket";
 export const getTicketsByDocKey = "getTicketsByDoc";
@@ -35,7 +35,7 @@ const refetch = (client: QueryClient, queryKey: QueryKey) => client.invalidateQu
 
 const linkedIds = (set: TicketLinkSet): string[] => linkedTickets(set).map((t) => t.id);
 
-// Other tickets' link sets and the board's blockers show a ticket's title, stage and whether it merged, so they follow those.
+// Other tickets' link sets, the board's blockers and sub-ticket counts show a ticket's title, stage and whether it merged, so they follow those.
 const refetchMentions = (client: QueryClient, id: string, stageMayMove: boolean) => {
   const sets = client
     .getQueriesData<TicketLinkSet>({ queryKey: [getTicketLinkSetKey] })
@@ -43,7 +43,13 @@ const refetchMentions = (client: QueryClient, id: string, stageMayMove: boolean)
     .map(([key]) => refetch(client, key));
   const blockers = client.getQueryData<BlockersByTicket>([getBlockersKey]);
   const named = !!blockers && Object.values(blockers).some((list) => list.some((t) => t.id === id));
-  return [...sets, ...(stageMayMove || named ? [refetch(client, [getBlockersKey])] : [])];
+  // The counts name parents, not children, so any stage move refetches them while some parent is on show.
+  const parents = Object.keys(client.getQueryData<SubProgressByTicket>([getSubProgressKey]) ?? {}).length > 0;
+  return [
+    ...sets,
+    ...(stageMayMove || named ? [refetch(client, [getBlockersKey])] : []),
+    ...(stageMayMove && parents ? [refetch(client, [getSubProgressKey])] : []),
+  ];
 };
 
 const settle = async (work: Promise<unknown>[]) => {

@@ -172,6 +172,8 @@ export const SaveTicketFormSchema = z.object({
   // The ticket a bug was found in; origin_unknown records that nobody knows instead of a guessed link.
   origin_id: z.string().optional(),
   origin_unknown: z.boolean().optional(),
+  // The ticket the new one is a sub-ticket of, set by the parent's New sub-ticket action.
+  parent_id: z.string().optional(),
 });
 
 export type SaveTicketFormData = z.infer<typeof SaveTicketFormSchema>;

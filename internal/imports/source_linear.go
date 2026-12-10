@@ -97,7 +97,7 @@ type linearIssue struct {
 		Name string `json:"name"`
 	} `json:"project"`
 	Parent *struct {
-		Identifier string `json:"identifier"`
+		ID string `json:"id"`
 	} `json:"parent"`
 	Labels           linearConn[linearLabel]    `json:"labels"`
 	Relations        linearConn[linearRelation] `json:"relations"`
@@ -163,7 +163,7 @@ var linearIssuesQuery = fmt.Sprintf(`query($team: String!, $after: String) {
         state { name type }
         assignee { name email avatarUrl }
         project { name }
-        parent { identifier }
+        parent { id }
         labels(first: %[1]d) { nodes { %[3]s } }
         relations(first: %[2]d) { nodes { %[4]s } }
         inverseRelations(first: %[2]d) { nodes { %[5]s } }
@@ -535,18 +535,17 @@ func (l *LinearSource) exhausted(h http.Header) time.Duration {
 	return wait
 }
 
-// LinearTicket is the one place a Linear issue becomes a ticket: its title, its body with a line back to the issue
-// and its parent, its state by type, its labels with its priority and a canceled mark, its project as the category,
+// LinearTicket is the one place a Linear issue becomes a ticket: its title, its body with a line back to the issue,
+// its parent, its state by type, its labels with its priority and a canceled mark, its project as the category,
 // its due date and assignee, its blocking relations, its comments and the files they hold.
 func LinearTicket(i linearIssue, comments []linearComment) Ticket {
-	body := i.Description
-	if i.Parent != nil && i.Parent.Identifier != "" {
-		body = withLine(body, "Sub-issue of "+i.Parent.Identifier+".")
-	}
-	body = withLine(body, fmt.Sprintf("Imported from [%s](%s).", i.Identifier, i.URL))
+	body := withLine(i.Description, fmt.Sprintf("Imported from [%s](%s).", i.Identifier, i.URL))
 	t := Ticket{
 		SourceID: i.ID, Title: i.Title, Body: body, Status: linearStatus(i.State.Name, i.State.Type),
 		DueOn: i.DueDate, Files: linearFiles(i.Description),
+	}
+	if i.Parent != nil {
+		t.Parent = i.Parent.ID
 	}
 	for _, label := range i.Labels.Nodes {
 		t.Labels = append(t.Labels, label.Name)

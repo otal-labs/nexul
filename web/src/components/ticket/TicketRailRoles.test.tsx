@@ -50,7 +50,7 @@ const data = (url: string): unknown => {
   if (url === "/api/tickets/t-1/links") return { prs: [], branches: [{ owner: "acme", repo: "app", branch: "ticket/1" }] };
   if (url === "/api/tickets/t-1/ticket-links") {
     const other = { id: "t-2", project_id: "p-1", prefix: "BE", number: 2, title: "Other", status: "open", done: false };
-    return { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [other], blocks: [], blocked: true };
+    return { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [other], blocks: [], blocked: true, parent: null, children: [] };
   }
   if (url === "/api/attachments") return [{ id: "a-1", ticket_id: "t-1", name: "shot.png", content_type: "text/plain", size: 10, uploaded_by: "bob", created_at: "" }];
   if (url === "/api/docs/doc-1") return { id: "doc-1", project_id: "p-1", title: "Spec" };

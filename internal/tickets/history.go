@@ -30,6 +30,7 @@ const (
 	FieldLabels     = "labels"
 	FieldBlockedBy  = "blocked_by"
 	FieldFoundIn    = "found_in"
+	FieldParent     = "parent"
 	FieldDoc        = "doc"
 	FieldFinishedAt = "finished_at"
 )

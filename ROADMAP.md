@@ -241,6 +241,14 @@ shows what is queued, skipped or didn't run. The
 decisions check is now an ordinary play with its own auto play, and
 automations start a play by name with `runPlay`.
 
+### Sub-tickets
+
+A ticket can be a sub-ticket of another in its project, one level deep: the
+parent lists its sub-tickets with how many are done, and its board card shows
+the count. Neither end moves the other, and deleting or moving a parent leaves
+its sub-tickets as top-level tickets. The GitHub, Linear and Asana imports
+bring sub-issues and subtasks in as sub-tickets. ADR 0231.
+
 ### A second reader on every pull request
 
 The built-in Review with AI play reviews a ticket's open pull request at the

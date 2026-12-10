@@ -167,6 +167,8 @@ type CreateOptions struct {
 	ViaMCP        bool
 	OriginID      string
 	OriginUnknown bool
+	// ParentID makes the new ticket a sub-ticket of that one, which must sit in the same project.
+	ParentID string
 	// Status is the column it lands in, the project's first when empty.
 	Status Status
 	// Reporter, when set, is who filed it instead of the caller.
@@ -202,7 +204,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	if len(opts) > 0 {
 		opt = opts[0]
 	}
-	opt.OriginID = strings.TrimSpace(opt.OriginID)
+	opt.OriginID, opt.ParentID = strings.TrimSpace(opt.OriginID), strings.TrimSpace(opt.ParentID)
 	typeID, err := s.typeOrDefault(ctx, projectID, opt.TypeID)
 	if err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
@@ -212,7 +214,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	if err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
-	if err := s.checkOptions(ctx, opt); err != nil {
+	if err := s.checkOptions(ctx, projectID, opt); err != nil {
 		return nil, fmt.Errorf("create ticket: %w", err)
 	}
 	dev, err := s.requirePerson(ctx, projectID, RoleDeveloper, strings.TrimSpace(developer))
@@ -312,9 +314,12 @@ func (s *Service) firstColumn(ctx context.Context, projectID string) (Status, er
 	return Status(first), nil
 }
 
-// checkOptions holds a new bug to its found-in (ADR 0064) and an import's due date to a day.
-func (s *Service) checkOptions(ctx context.Context, opt CreateOptions) error {
+// checkOptions holds a new bug to its found-in (ADR 0064), a parent to the sub-ticket rules, and an import's due date to a day.
+func (s *Service) checkOptions(ctx context.Context, projectID string, opt CreateOptions) error {
 	if err := s.checkFoundIn(ctx, opt); err != nil {
+		return err
+	}
+	if err := s.checkNewChild(ctx, projectID, opt.ParentID); err != nil {
 		return err
 	}
 	return checkImported(opt.Import)
@@ -351,14 +356,23 @@ func normalizeLabels(labels []string) []string {
 	return out
 }
 
-// persist writes the ticket, and its found-in link in the same transaction when it was filed with one.
+// persist writes the ticket, and its found-in and parent links in the same transaction when it was filed with them.
 func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) error {
-	created := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Ticket: *t, MentionedUserIDs: richtext.PersonMentions(t.Body)}}
-	if opt.OriginID == "" && !opt.OriginUnknown {
-		return s.repo.Create(ctx, t, created)
+	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Ticket: *t, MentionedUserIDs: richtext.PersonMentions(t.Body)}}}
+	var links []TicketLink
+	if opt.OriginID != "" || opt.OriginUnknown {
+		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkFoundIn, TargetID: opt.OriginID, CreatedAt: t.CreatedAt})
 	}
-	link := TicketLink{TicketID: t.ID, Kind: LinkFoundIn, TargetID: opt.OriginID, CreatedAt: t.CreatedAt}
-	return s.repo.CreateWithLink(ctx, t, link, created, linkEvent(TopicLinkCreated, link))
+	if opt.ParentID != "" {
+		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkParent, TargetID: opt.ParentID, CreatedAt: t.CreatedAt})
+	}
+	if len(links) == 0 {
+		return s.repo.Create(ctx, t, evts...)
+	}
+	for _, l := range links {
+		evts = append(evts, linkEvent(TopicLinkCreated, l))
+	}
+	return s.repo.CreateWithLinks(ctx, t, links, evts...)
 }
 
 // checkFoundIn holds a new bug to ADR 0064: it names the ticket it was found in, or its reporter marks the origin unknown.

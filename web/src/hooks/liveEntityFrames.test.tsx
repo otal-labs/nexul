@@ -56,7 +56,7 @@ const respond = (url: string) => {
   if (url === "/api/tickets") return [server.ticket];
   if (url === `/api/tickets/${ticket.id}`) return server.ticket;
   if (url === `/api/tickets/${ticket.id}/links`) return { prs: [], branches: [] };
-  if (url === `/api/tickets/${ticket.id}/ticket-links`) return { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false };
+  if (url === `/api/tickets/${ticket.id}/ticket-links`) return { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] };
   if (url === "/api/tickets/blockers") return {};
   if (url === "/api/plays/runs") return [];
   if (url === "/api/chat/conversations") return [{ id: "c-1", workspace_id: "ws-1", kind: "doc_thread", doc_id: doc.id, doc_title: doc.title, created_by: "alice", created_at: "", updated_at: "" }];

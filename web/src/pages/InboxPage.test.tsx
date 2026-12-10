@@ -90,7 +90,7 @@ const renderPage = (path = "/acme/inbox") => {
 const mockApiResponse = (url: string) => {
     if (url === "/api/notifications") return Promise.resolve({ data: [ticketNotification, docNotification] });
     if (url === "/api/tickets/t-1") return Promise.resolve({ data: ticketData });
-    if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false } });
+    if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve({ data: { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] } });
     if (url === "/api/docs/doc-1") return Promise.resolve({ data: docData });
     if (url === "/api/pairing/presence") return Promise.resolve({ data: { computers: {} } });
     if (url === "/api/permissions/explain") return Promise.resolve({ data: { effective: [] } });

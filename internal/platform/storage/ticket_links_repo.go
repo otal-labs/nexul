@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -66,7 +67,7 @@ func (r *TicketsRepo) SameWorkspace(ctx context.Context, projectA, projectB stri
 	return n == 1, nil
 }
 
-// PutLink inserts a link; a found_in link first clears the ticket's earlier found-in in the same transaction.
+// PutLink inserts a link; a found_in or parent link first clears the ticket's earlier one in the same transaction.
 func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -75,17 +76,42 @@ func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, chan
 				return fmt.Errorf("clear found-in on ticket %s: %w", link.TicketID, err)
 			}
 		}
-		err := q.InsertTicketLink(ctx, sqlcgen.InsertTicketLinkParams{
-			TicketID: link.TicketID, Kind: string(link.Kind), TargetID: nullStringOrNil(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("insert %s link on ticket %s: %w", link.Kind, link.TicketID, classifyWriteErr(err))
+		if link.Kind == tickets.LinkParent {
+			if _, err := q.DeleteTicketParent(ctx, link.TicketID); err != nil {
+				return fmt.Errorf("clear parent of ticket %s: %w", link.TicketID, err)
+			}
+		}
+		if err := insertTicketLink(ctx, q, link); err != nil {
+			return err
 		}
 		if err := writeTicketChanges(ctx, q, link.TicketID, changes); err != nil {
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
+}
+
+// insertTicketLink writes one link; a parent link is refused as a conflict when either end would nest a second level.
+func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if link.Kind == tickets.LinkParent {
+		n, err := q.InsertTicketParent(ctx, sqlcgen.InsertTicketParentParams{
+			TicketID: link.TicketID, TargetID: nullString(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert parent link on ticket %s: %w", link.TicketID, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("%w: ticket %s or its parent %s is already nested, and sub-tickets go one level deep", apperrs.ErrConflict, link.TicketID, link.TargetID)
+		}
+		return nil
+	}
+	err := q.InsertTicketLink(ctx, sqlcgen.InsertTicketLinkParams{
+		TicketID: link.TicketID, Kind: string(link.Kind), TargetID: nullStringOrNil(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("insert %s link on ticket %s: %w", link.Kind, link.TicketID, classifyWriteErr(err))
+	}
+	return nil
 }
 
 // DeleteLink enqueues evts only when a row went away, so removing a missing link publishes nothing.
@@ -101,6 +127,9 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 		}
 		if link.Kind == tickets.LinkBlockedBy {
 			n, freed, err = deleteBlocker(ctx, q, link, unblocked)
+		}
+		if link.Kind == tickets.LinkParent {
+			n, err = q.DeleteTicketParent(ctx, link.TicketID)
 		}
 		if err != nil {
 			return fmt.Errorf("delete %s link on ticket %s: %w", link.Kind, link.TicketID, err)
@@ -202,6 +231,20 @@ func (r *TicketsRepo) UnclearedBlockersOf(ctx context.Context, ids []string) (ma
 			ID: row.ID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
 			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status),
 		})
+	}
+	return out, nil
+}
+
+// SubProgress counts each parent's sub-tickets and the done ones in one statement; a child moved out of its parent's
+// project, before its link is detached, counts for nobody.
+func (r *TicketsRepo) SubProgress(ctx context.Context, scope tickets.TicketScope) (map[string]tickets.SubProgress, error) {
+	rows, err := r.q.ListTicketSubProgress(ctx, sqlcgen.ListTicketSubProgressParams{AllProjects: scope.All, Readable: idsJSON(scope.ProjectIDs)})
+	if err != nil {
+		return nil, fmt.Errorf("count sub-tickets: %w", err)
+	}
+	out := make(map[string]tickets.SubProgress, len(rows))
+	for _, row := range rows {
+		out[row.ParentID.String] = tickets.SubProgress{Done: int(row.Done.Float64), Total: int(row.Total)}
 	}
 	return out, nil
 }

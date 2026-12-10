@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // runToEnd scans, confirms and runs one import of src and returns it as stored.
@@ -59,17 +62,55 @@ func TestSink_FilesEachTicketWithItsCommentsFilesAndPeople(t *testing.T) {
 	assert.Equal(t, "Assigned in Fake to Zed Z", second.Body)
 }
 
-func TestSink_NamesTheParentsKeyAndKeepsTheDueDate(t *testing.T) {
-	src := fakeSource{tickets: []Ticket{
-		{SourceID: "p", Title: "Parent", DueOn: "2026-12-01"},
-		{SourceID: "s", Title: "Child", Body: "Notes", Parent: "p"},
-		{SourceID: "o", Title: "Orphan", Parent: "never-came-in"},
-	}}
-	svc, repo, desk := newDeskService(src, newFakeDesk())
-	runToEnd(t, svc, repo)
-	assert.Equal(t, "2026-12-01", desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "p")].DueOn)
-	assert.Equal(t, "Notes\n\nSubtask of REF-Parent", desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "s")].Body)
-	assert.Empty(t, desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "o")].Body, "a parent that never came in is not named")
+// pausingSource hands its first records, pauses the import once with a retryable error, then hands the rest on the
+// next run, from a fresh sink, as a resumed import does.
+type pausingSource struct {
+	fakeSource
+	rest   []Ticket
+	paused *bool
+}
+
+func (s pausingSource) Import(ctx context.Context, job Job, sink Sink) error {
+	if *s.paused {
+		return fakeSource{tickets: s.rest}.Import(ctx, job, sink)
+	}
+	if err := s.fakeSource.Import(ctx, job, sink); err != nil {
+		return err
+	}
+	*s.paused = true
+	return apperrs.Retryable(errors.New("rate limited"))
+}
+
+func TestSink_NestsASubTicketWhicheverEndComesInSecond_EvenAcrossAPause(t *testing.T) {
+	cases := []struct {
+		name         string
+		before, rest []Ticket
+	}{
+		{"the child before the pause", []Ticket{{SourceID: "c", Title: "Child", Body: "Notes", Parent: "p"}}, []Ticket{{SourceID: "p", Title: "Parent"}}},
+		{"the parent before the pause", []Ticket{{SourceID: "p", Title: "Parent"}}, []Ticket{{SourceID: "c", Title: "Child", Body: "Notes", Parent: "p"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			paused := false
+			before := append(c.before, Ticket{SourceID: "o", Title: "Orphan", Parent: "never-came-in"})
+			svc, repo, desk := newDeskService(pausingSource{fakeSource{tickets: before}, c.rest, &paused}, newFakeDesk())
+			imp, err := svc.Start(as(testOwner), Start{Source: "fake", ProjectID: testProject})
+			require.NoError(t, err)
+			svc.Pass(t.Context())
+			_, err = svc.Confirm(as(testOwner), imp.ID)
+			require.NoError(t, err)
+			svc.Pass(t.Context())
+			require.True(t, paused)
+			svc.now = func() time.Time { return time.Now().Add(time.Hour) }
+			svc.Pass(t.Context())
+
+			id := func(sid string) string { return derivedID(testWorkspace, "fake", KindTicket, sid) }
+			assert.Equal(t, map[string]string{id("c"): id("p")}, desk.parents)
+			assert.Equal(t, "Notes", desk.tickets[id("c")].Body, "the body no longer names the parent")
+			assert.Equal(t, map[string][]string{"never-came-in": {id("o")}}, repo.stored(imp.ID).Report.WaitingChildren,
+				"the report names the parent that never came in")
+		})
+	}
 }
 
 // headerFiles records the header each download was signed with.
