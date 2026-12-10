@@ -131,7 +131,7 @@ describe("the projects on the Agent page", () => {
 
   it("writes the defaults as each control changes, with no Save, and says so", async () => {
     serve(oneWorkspace);
-    mocks.put.mockResolvedValue({ data: { provider: "claude", model: "sonnet-5", placement: "spread", clone_automatically: false, start_in: "worktree" } });
+    mocks.put.mockImplementation(async (_url: string, body: object) => ({ data: body }));
     const user = userEvent.setup();
     renderComputers("/acme/agent?computers=defaults");
 

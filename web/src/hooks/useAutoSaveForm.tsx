@@ -25,16 +25,22 @@ export const useAutoSaveForm = <T extends FieldValues>(form: UseFormReturn<T>, s
         form.reset(JSON.parse(last.current) as T);
       }
     };
+    // One write at a time: two whole-form writes out at once can land in either order and leave the older values saved.
+    let queue = Promise.resolve();
+    const enqueue = () => {
+      timer.current = undefined;
+      queue = queue.then(write);
+    };
     const subscription = form.watch(() => {
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => void write(), SETTLE_MS);
+      timer.current = window.setTimeout(enqueue, SETTLE_MS);
     });
     return () => {
       subscription.unsubscribe();
       // Leaving the pane inside the gap still writes what was changed.
       if (timer.current !== undefined) {
         window.clearTimeout(timer.current);
-        void write();
+        enqueue();
       }
     };
   }, [form]);
