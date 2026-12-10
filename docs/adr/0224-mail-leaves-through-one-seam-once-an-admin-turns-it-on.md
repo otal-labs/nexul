@@ -43,6 +43,6 @@ Invitation links. One link can be mailed at most 3 times, counted in one transac
 number of addresses; past that, the link is copied by hand or a new one made.
 
 MCP text: `instance_update` gains an `email` block, `invitation_create` an `email` field, and `notification_update` an `email` field,
-which raises `advertisedBudget` by 1,206 characters after trimming every new description.
+which raises `advertisedBudget` by 1,203 characters after trimming every new description.
 
 Proposed: 2026-12-09. Accepted: 2026-12-09.
