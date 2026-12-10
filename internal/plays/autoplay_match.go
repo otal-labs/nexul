@@ -149,6 +149,8 @@ type moment struct {
 	from string
 	// eventID makes a redelivered event's match the same queue row, so it never queues a second run.
 	eventID string
+	// pr is the pull request a ticket.ci_failed or ticket.changes_requested moment happened on.
+	pr *prMoment
 }
 
 // person is whose computer a's run lands on.
@@ -203,12 +205,16 @@ type momentPayload struct {
 var MomentTopics = []string{
 	"ticket.unblocked", "ticket.created", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed",
 	"ticket.test_failed", "doc.settled", "service.container_stopped", "service.container_recovered", "stack.error_rate_crossed",
+	topicChecksChanged, topicReviewSubmitted,
 }
 
 // HandleAutoPlayMoment queues a run for every switched-on auto play the event's moment matches (ADR 0132).
 func (r *Runner) HandleAutoPlayMoment(ctx context.Context, ev eventbus.Event) error {
 	if r.queue == nil || r.facts == nil {
 		return nil
+	}
+	if ev.Topic == topicChecksChanged || ev.Topic == topicReviewSubmitted {
+		return r.handlePullRequestMoment(ctx, ev)
 	}
 	var p momentPayload
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -450,7 +456,42 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 			return false, err
 		}
 	}
+	if m.pr != nil {
+		return r.offerPullRequest(ctx, a, it, m)
+	}
 	return r.offer(ctx, a, it)
+}
+
+// offerPullRequest queues a pull request moment's one run per auto play on the first ticket linking it; a later
+// ticket gets a skipped line naming the ticket that has the run.
+func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueItem, m moment) (bool, error) {
+	it.Repository, it.PullRequest, it.HeadSHA, it.Wake = m.pr.repo, m.pr.number, m.pr.head, m.pr.wake
+	other, err := r.takenBy(ctx, it, m.pr.key)
+	if err != nil {
+		return false, err
+	}
+	if other != "" {
+		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("it runs on %s, which links the same pull request", other))
+	}
+	id := it.ID
+	it.ID = pullRequestRunID(it, m.pr.key)
+	waiting, err := r.supersede(ctx, it)
+	if err != nil {
+		return false, err
+	}
+	if waiting != "" {
+		it.ID = id
+		return false, r.skipPullRequest(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
+	}
+	return r.offer(ctx, a, it)
+}
+
+// skipPullRequest records it skipped with reason, so the ticket's thread says why the pull request woke nothing.
+func (r *Runner) skipPullRequest(ctx context.Context, it *QueueItem, reason string) error {
+	now := it.QueuedAt
+	it.Status, it.Reason, it.DecidedAt = QueueSkipped, reason, &now
+	_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
+	return err
 }
 
 // offer queues it for a, or records it skipped inside a's once-within window or not run when nobody may run it; true
@@ -458,6 +499,10 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 func (r *Runner) offer(ctx context.Context, a *AutoPlay, it *QueueItem) (bool, error) {
 	now := it.QueuedAt
 	it.LockKey = a.LockKey()
+	// The branch is the shared thing a pull request run writes to, so its lock wins over the auto play's own.
+	if it.PullRequest > 0 {
+		it.LockKey = pullRequestLock(it)
+	}
 	if a.OnceWithinMinutes > 0 {
 		since := now.Add(-time.Duration(a.OnceWithinMinutes) * time.Minute)
 		ran, err := r.queue.QueuedSince(ctx, a.ID, it.TargetType, it.TargetID, since)

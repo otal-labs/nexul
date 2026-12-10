@@ -8,6 +8,8 @@ export type AutoPlayMoment =
   | "ticket.developer_set"
   | "ticket.tester_set"
   | "ticket.test_failed"
+  | "ticket.ci_failed"
+  | "ticket.changes_requested"
   | "doc.created"
   | "doc.changed"
   | "stack.service_crashed"
@@ -67,6 +69,8 @@ export const MOMENT_PHRASES: Record<AutoPlayMoment, string> = {
   "ticket.developer_set": "gets a developer",
   "ticket.tester_set": "gets a tester",
   "ticket.test_failed": "fails a test",
+  "ticket.ci_failed": "has a pull request whose checks fail",
+  "ticket.changes_requested": "has a pull request a reviewer asks to change",
   "doc.created": "is created",
   "doc.changed": "changes",
   "stack.service_crashed": "service crashes",

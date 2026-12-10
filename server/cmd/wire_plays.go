@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/harness"
@@ -503,4 +505,33 @@ func (a playsLinkReader) BugsFoundSince(ctx context.Context, id string, since ti
 		}
 	}
 	return out, nil
+}
+
+// playsPullRequests reads a pull request's linking tickets and its review record straight from storage for pull request
+// moments, which match in the background as nobody.
+type playsPullRequests struct {
+	store *storage.Store
+}
+
+func (a playsPullRequests) TicketsOnPR(ctx context.Context, repo string, number int) ([]string, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return nil, nil
+	}
+	return a.store.Tickets.ListIDsByPR(ctx, owner, name, number)
+}
+
+// PullRequest reads the review record; a merged or closed one is not open, and none at all reads as open with no checks.
+func (a playsPullRequests) PullRequest(ctx context.Context, repo string, number int) (plays.PullRequest, error) {
+	reviews, err := a.store.CodeReviews.ListByPR(ctx, repo, number)
+	if err != nil || len(reviews) == 0 {
+		return plays.PullRequest{Open: true}, err
+	}
+	r := reviews[0]
+	pr := plays.PullRequest{Open: r.Status != codereview.StatusMerged && r.Status != codereview.StatusClosed}
+	for _, c := range r.CheckRuns {
+		pr.HeadSHA = c.HeadSHA
+		pr.Checks = append(pr.Checks, plays.PullRequestCheck{Name: c.Name, Conclusion: c.Conclusion, URL: c.URL})
+	}
+	return pr, nil
 }

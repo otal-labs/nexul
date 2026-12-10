@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { newDraft, subjectOf, toDraft, toRequest, toSaveRequest, type AutoPlay } from "@/models/AutoPlay";
+import { newDraft, runOnChoices, subjectOf, toDraft, toRequest, toSaveRequest, type AutoPlay } from "@/models/AutoPlay";
 
 describe("subjectOf", () => {
   it("reads a doc play and a stack play as themselves and every other play as a ticket play", () => {
@@ -15,6 +15,14 @@ describe("a new auto play's run-on", () => {
     expect(newDraft("doc").run_on).toBe("causer");
     expect(newDraft("stack").run_on).toBe("person");
     expect(newDraft("stack").moment).toBe("stack.service_crashed");
+  });
+});
+
+describe("who a pull request moment can run as", () => {
+  it("offers no causer, since nobody in Nexul causes it", () => {
+    expect(runOnChoices("ticket", "ticket.ci_failed")).toEqual(["developer", "tester", "person"]);
+    expect(runOnChoices("ticket", "ticket.changes_requested")).not.toContain("causer");
+    expect(runOnChoices("ticket", "ticket.created")).toContain("causer");
   });
 });
 

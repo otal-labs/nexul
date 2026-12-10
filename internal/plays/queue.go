@@ -49,7 +49,7 @@ type QueueItem struct {
 	AutomationID  string       `json:"automation_id" jsonschema:"The automation whose runPlay queued the run; empty for an auto play's."`
 	PersonID      string       `json:"person_id" jsonschema:"Whose computer the run lands on; empty when there was nobody to run it on."`
 	RunOn         RunOn        `json:"run_on" enum:"developer,tester,causer,computer"`
-	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule,automation"`
+	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule,automation"`
 	Priority      Level        `json:"priority" enum:"high,normal,low"`
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
 	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`
@@ -67,6 +67,10 @@ type QueueItem struct {
 	SweepPosition int          `json:"sweep_position" jsonschema:"Its place in its sweep, which orders the sweep's runs within one priority."`
 	StartBy       *time.Time   `json:"start_by" jsonschema:"A sweep's run starts by this time or is skipped; null for no limit."`
 	Repository    string       `json:"repository" jsonschema:"The repository the run works on, as owner/name: the pull request's for a run an automation queued from a git event; empty for the play's own."`
+	PullRequest   int          `json:"pull_request" jsonschema:"For a pull request moment, the number of the pull request in repository; 0 otherwise."`
+	HeadSHA       string       `json:"head_sha" jsonschema:"For a pull request moment, the head commit it happened on; the run is skipped once the head moves."`
+	// Wake is what a pull request moment hands the run: the failing checks or the review's text; never in an event.
+	Wake string `json:"-"`
 	// LockKey is what the run holds while it goes, from its auto play's one-at-a-time setting; empty when runs may overlap.
 	LockKey string `json:"-"`
 }

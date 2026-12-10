@@ -135,6 +135,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	}
 	links = append(links, r.interviewBlocks(ctx, play, trail, tgt)...)
 	links = append(links, stackBlocks(trail, tgt)...)
+	links = append(links, wakeBlocks(tgt)...)
 	drafting := trail.TargetType == TargetInterview && play.BuiltinKey == DraftInterviewKey
 	conversationID, err := r.openThread(ctx, play.WorkspaceID, trail.ProjectID, trail.TargetType, trail.TargetID, trail.StarterID)
 	if err != nil {

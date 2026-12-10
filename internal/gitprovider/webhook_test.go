@@ -182,13 +182,19 @@ func checkRunPayload(action string) []byte {
 		"repository": map[string]any{"name": "app", "owner": map[string]any{"login": "acme"}},
 		"check_run": map[string]any{
 			"id": 91, "name": "build", "head_sha": "abc123", "status": "completed", "conclusion": "failure",
-			"html_url":      "https://github.com/acme/app/runs/91",
-			"pull_requests": []map[string]any{{"number": 7}, {"number": 8}},
+			"html_url": "https://github.com/acme/app/runs/91",
+			"pull_requests": []map[string]any{
+				{"number": 7, "head": map[string]any{"repo": map[string]any{"id": 1}}, "base": map[string]any{"repo": map[string]any{"id": 1}}},
+				{"number": 8, "head": map[string]any{"repo": map[string]any{"id": 2}}, "base": map[string]any{"repo": map[string]any{"id": 1}}},
+				{"number": 9},
+			},
 		},
 	})
 	return payload
 }
 
+// TestWebhookHandler_CheckRun_PublishesGitCheckRun leaves out #8, whose head is in another repository: a fork's checks
+// never reach a review record or a play.
 func TestWebhookHandler_CheckRun_PublishesGitCheckRun(t *testing.T) {
 	for _, action := range []string{"created", "completed"} {
 		t.Run(action, func(t *testing.T) {
@@ -201,7 +207,7 @@ func TestWebhookHandler_CheckRun_PublishesGitCheckRun(t *testing.T) {
 			var got CheckRunEvent
 			require.NoError(t, json.Unmarshal(bus.published[1].Payload, &got))
 			assert.Equal(t, CheckRunEvent{
-				Owner: "acme", Repo: "app", PRNumbers: []int{7, 8},
+				Owner: "acme", Repo: "app", PRNumbers: []int{7, 9},
 				Run: CheckRun{ID: 91, Name: "build", HeadSHA: "abc123", Status: "completed", Conclusion: "failure", URL: "https://github.com/acme/app/runs/91"},
 			}, got)
 		})
@@ -288,12 +294,14 @@ func reviewEventPayload(action, state, reviewer string) []byte {
 	payload, _ := json.Marshal(map[string]any{
 		"action": action,
 		"review": map[string]any{
-			"state": state,
-			"user":  map[string]any{"login": reviewer},
+			"id": 31, "state": state, "body": "Rename it", "commit_id": "abc123",
+			"user": map[string]any{"login": reviewer, "type": "Bot"}, "author_association": "COLLABORATOR",
 		},
 		"pull_request": map[string]any{
 			"number": 7,
 			"title":  "Fix login",
+			"head":   map[string]any{"repo": map[string]any{"id": 2, "fork": true}},
+			"base":   map[string]any{"repo": map[string]any{"id": 1}},
 		},
 		"repository": map[string]any{
 			"owner": map[string]any{"login": "acme"},
@@ -318,6 +326,8 @@ func TestWebhookHandler_ReviewSubmitted(t *testing.T) {
 	assert.Equal(t, 7, got.PR.Number)
 	assert.Equal(t, "approved", got.PR.State)
 	assert.Equal(t, "alice", got.PR.Reviewer)
+	assert.Equal(t, []any{int64(31), "Rename it", "abc123", true, "COLLABORATOR", true},
+		[]any{got.PR.ReviewID, got.PR.Body, got.PR.CommitID, got.PR.Bot, got.PR.AuthorAssociation, got.PR.Fork})
 }
 
 func issueCommentPayload(isPR bool, body, author string) []byte {

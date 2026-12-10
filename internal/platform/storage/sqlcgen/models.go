@@ -1211,6 +1211,9 @@ type PlayQueue struct {
 	StartBy          sql.NullInt64
 	LockKey          string
 	Repository       string
+	PullRequest      int64
+	HeadSha          string
+	Wake             string
 }
 
 type PlayTrail struct {

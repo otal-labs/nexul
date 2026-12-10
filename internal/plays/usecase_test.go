@@ -200,7 +200,7 @@ func TestDelete_WithoutPlaysDelete_ReturnsForbidden(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 }
 
-func TestSeedDefaults_CreatesTheElevenDefaultPlays(t *testing.T) {
+func TestSeedDefaults_CreatesTheDefaultPlays(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil)) // no permission gate needed; SeedDefaults bypasses it
 
@@ -209,7 +209,7 @@ func TestSeedDefaults_CreatesTheElevenDefaultPlays(t *testing.T) {
 
 	list, err := repo.List(context.Background(), workspaceID)
 	require.NoError(t, err)
-	require.Len(t, list, 11)
+	require.Len(t, list, len(Builtins()))
 	byLabel := map[string]*Play{}
 	for _, p := range list {
 		byLabel[p.Label] = p
@@ -232,6 +232,7 @@ func TestSeedDefaults_CreatesTheElevenDefaultPlays(t *testing.T) {
 		{"Decisions check", TypeTicket, &done, []string{"`decisions_log`", "memory_update", "superseded by"}},
 		{"Review with AI", TypeTicket, &review, []string{"ticket_review_report", "`head_sha`", "never commit, push, merge"}},
 		{"Investigate a crash", TypeStack, nil, []string{"stack_get", "`logs`", "Never deploy, restart, stop or edit", "nexul-triage"}},
+		{"Fix PR with AI", TypeTicket, &review, []string{"never open a second pull request", "never skip, disable or loosen", "`gh run view --log-failed`"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.label, func(t *testing.T) {
@@ -435,8 +436,8 @@ func TestSeedDefaults_AlreadySeeded_IsANoOp(t *testing.T) {
 
 	list, err := repo.List(context.Background(), workspaceID)
 	require.NoError(t, err)
-	assert.Len(t, list, 11)
-	assert.Len(t, repo.autoPlays, 6, "the seeded auto plays are seeded once")
+	assert.Len(t, list, len(Builtins()))
+	assert.Len(t, repo.autoPlays, 8, "the seeded auto plays are seeded once")
 }
 
 func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {

@@ -180,6 +180,8 @@
               "ticket.developer_set",
               "ticket.tester_set",
               "ticket.test_failed",
+              "ticket.ci_failed",
+              "ticket.changes_requested",
               "doc.created",
               "doc.changed",
               "stack.service_crashed",
@@ -819,6 +821,8 @@
               "ticket.developer_set",
               "ticket.tester_set",
               "ticket.test_failed",
+              "ticket.ci_failed",
+              "ticket.changes_requested",
               "doc.created",
               "doc.changed",
               "stack.service_crashed",
@@ -4804,6 +4808,24 @@
           },
           "reviewer": {
             "type": "string"
+          },
+          "review_id": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "string"
+          },
+          "commit_id": {
+            "type": "string"
+          },
+          "bot": {
+            "type": "boolean"
+          },
+          "author_association": {
+            "type": "string"
+          },
+          "fork": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7097,6 +7119,8 @@
           "ticket.developer_set",
           "ticket.tester_set",
           "ticket.test_failed",
+          "ticket.ci_failed",
+          "ticket.changes_requested",
           "doc.created",
           "doc.changed",
           "stack.service_crashed",
@@ -7236,6 +7260,14 @@
       "repository": {
         "type": "string",
         "description": "The repository the run works on, as owner/name: the pull request's for a run an automation queued from a git event; empty for the play's own."
+      },
+      "pull_request": {
+        "type": "integer",
+        "description": "For a pull request moment, the number of the pull request in repository; 0 otherwise."
+      },
+      "head_sha": {
+        "type": "string",
+        "description": "For a pull request moment, the head commit it happened on; the run is skipped once the head moves."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7268,7 +7300,9 @@
       "sweep_id",
       "sweep_position",
       "start_by",
-      "repository"
+      "repository",
+      "pull_request",
+      "head_sha"
     ]
   },
   "play.queued": {
@@ -7330,6 +7364,8 @@
           "ticket.developer_set",
           "ticket.tester_set",
           "ticket.test_failed",
+          "ticket.ci_failed",
+          "ticket.changes_requested",
           "doc.created",
           "doc.changed",
           "stack.service_crashed",
@@ -7469,6 +7505,14 @@
       "repository": {
         "type": "string",
         "description": "The repository the run works on, as owner/name: the pull request's for a run an automation queued from a git event; empty for the play's own."
+      },
+      "pull_request": {
+        "type": "integer",
+        "description": "For a pull request moment, the number of the pull request in repository; 0 otherwise."
+      },
+      "head_sha": {
+        "type": "string",
+        "description": "For a pull request moment, the head commit it happened on; the run is skipped once the head moves."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7501,7 +7545,9 @@
       "sweep_id",
       "sweep_position",
       "start_by",
-      "repository"
+      "repository",
+      "pull_request",
+      "head_sha"
     ]
   },
   "play.run_finished": {

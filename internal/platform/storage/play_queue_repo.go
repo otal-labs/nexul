@@ -37,6 +37,7 @@ func (r *PlayQueueRepo) EnqueueRun(ctx context.Context, it *plays.QueueItem, evt
 			NotBefore: it.NotBefore.Unix(),
 			Service:   it.Service, OutageID: it.OutageID,
 			SweepID: it.SweepID, SweepPosition: int64(it.SweepPosition), StartBy: nullUnixPtr(it.StartBy), LockKey: it.LockKey, Repository: it.Repository,
+			PullRequest: int64(it.PullRequest), HeadSha: it.HeadSHA, Wake: it.Wake,
 		})
 		if err != nil {
 			return fmt.Errorf("insert queue item %s: %w", it.ID, classifyWriteErr(err))
@@ -193,5 +194,6 @@ func toQueueItem(row sqlcgen.PlayQueue) *plays.QueueItem {
 		DecidedAt: unixPtrFromNull(row.DecidedAt), NotBefore: time.Unix(row.NotBefore, 0).UTC(),
 		ComputerIDs: []string{}, Service: row.Service, OutageID: row.OutageID, WaitingOn: decodePassedOver(row.WaitingOn),
 		SweepID: row.SweepID, SweepPosition: int(row.SweepPosition), StartBy: unixPtrFromNull(row.StartBy), LockKey: row.LockKey, Repository: row.Repository,
+		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake,
 	}
 }
