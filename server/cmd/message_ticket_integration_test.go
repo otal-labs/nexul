@@ -118,7 +118,7 @@ func TestMessageTicket_ABotsMessageIsAStrangersTicket(t *testing.T) {
 		assert.Equal(t, want, one.Stranger, "what an automation and a stage move read")
 		read, err := agentTicketReader{svc: f.svc.ticketsSvc, projects: f.store.Projects, statuses: f.store.Statuses}.Get(as(uOwner), id)
 		require.NoError(t, err)
-		assert.Equal(t, want, read.Mailed, "a person-started run's prompt fences its title")
+		assert.Equal(t, []bool{want, want}, []bool{read.Mailed, read.Posted}, "a person-started run's prompt fences its title as a post's")
 	}
 	swept, err := facts.WorkspaceTickets(ctx, "workspace-default")
 	require.NoError(t, err)

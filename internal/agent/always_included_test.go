@@ -116,6 +116,13 @@ func TestRunTurn_MailedTicket_FencesItsTitleAndSaysAStrangerWroteIt(t *testing.T
 	assert.Empty(t, got.Attachments, "no image is fetched from a link the stranger typed")
 }
 
+// TestMailedTicket_ABotsPostSaysSoNotAnEmail: a ticket filed from a chat message no person wrote is fenced the same way,
+// but its note names where the text came from.
+func TestMailedTicket_ABotsPostSaysSoNotAnEmail(t *testing.T) {
+	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Disk filling", Mailed: true, Posted: true}),
+		"SRC-9 was filed from a chat message no person wrote")
+}
+
 // promptTemplates is the Templates seam: a body per key, or one error for every read.
 type promptTemplates struct {
 	bodies map[string]string
