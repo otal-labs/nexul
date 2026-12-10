@@ -15,7 +15,7 @@ vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => a
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/viewerActions")).mockedActionState);
 
 beforeEach(() => {
-  access.areas = ["stacks"];
+  access.areas = ["stacks", "dns"];
   resetViewer();
   viewer.instance = ["topology:write", "topology:delete"];
 });
@@ -77,6 +77,13 @@ describe("TopologyCanvas", () => {
     mocks.put.mockImplementation((_url: string, body: Canvas) => Promise.resolve({ data: body }));
     useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
     useFlowStore.getState().setCanvas({ schema_version: 2, nodes: [], edges: [] }, "ws-1");
+  });
+
+  it("asks for no gateway or hostname for a viewer who may not read DNS, and still draws the services", async () => {
+    access.areas = ["stacks"];
+    render(wrap(<TopologyCanvas />));
+    expect(await serviceCard("api-gateway")).toBeInTheDocument();
+    expect(mocks.get.mock.calls.map(([url]) => url).filter((url) => String(url).startsWith("/api/dns"))).toEqual([]);
   });
 
   it("renders the service nodes from the fetched canvas", async () => {
