@@ -23,7 +23,7 @@ It also says how the change came in, as `via`:
 | --- | --- |
 | `session` | someone signed in, in the browser or the phone app |
 | `token` | a personal access token, from a script or an agent |
-| `computer` | the agent on a [paired computer](/docs/guide/paired-computers/), with `via_computer_id` |
+| `computer` | whatever holds a [paired computer](/docs/guide/paired-computers/)'s token, with `via_computer_id`: your own agent there, or a play run with every tool on it. The row does not say which |
 | `run` | an agent run with a token of its own, with `via_computer_id` and, for a [play](/docs/guide/plays/) run, `via_trail_id` |
 | `grant` | an MCP client someone signed in to Nexul |
 | `automation`, `integration` | an automation or an integration's token |

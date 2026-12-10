@@ -205,8 +205,8 @@ func TestMCP_ThroughTheRouter_AChangingToolCallIsAuditedAndAReadIsNot(t *testing
 }
 
 // TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn makes the same change with each credential a person has:
-// the row names the device session, the token, the paired computer, or the play run and the computer it ran on, and
-// never the credential itself.
+// the row names the device session, the token, the paired computer, the play run and the computer it ran on, or an MCP
+// client's sign-in grant, and never the credential itself.
 func TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
@@ -220,8 +220,9 @@ func TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn(t *testing.T) {
 	require.NoError(t, err)
 	chat, _, err := svc.authSvc.MintRunPAT(ctx, userID, "Run on Build box", "comp-build", time.Now().Add(time.Hour), "")
 	require.NoError(t, err)
+	_, grant, _ := signIn(t, h, svc, userID)
 
-	credentials := []string{session, plain, computer, run, chat}
+	credentials := []string{session, plain, computer, run, chat, grant}
 	for _, token := range credentials {
 		callTool(t, h, token, "ticket_create", `{"project_id":"project-general","title":"Login times out"}`)
 	}
@@ -232,18 +233,26 @@ func TestAuditLog_ThroughTheRouter_EachRowSaysHowTheChangeCameIn(t *testing.T) {
 		assert.NotContains(t, rec.Body.String(), token, "no credential enters a row")
 	}
 	type row struct {
+		Action        string `json:"action"`
 		Via           string `json:"via"`
 		ViaComputerID string `json:"via_computer_id"`
 		ViaTrailID    string `json:"via_trail_id"`
 	}
-	got := decodeBody[struct {
+	var got []row
+	for _, r := range decodeBody[struct {
 		Audit []row `json:"audit"`
-	}](t, rec).Audit
+	}](t, rec).Audit {
+		if r.Action == "mcp ticket_create" {
+			r.Action = ""
+			got = append(got, r)
+		}
+	}
 	assert.Equal(t, []row{
+		{Via: "grant"},
 		{Via: "run", ViaComputerID: "comp-build"},
 		{Via: "run", ViaComputerID: "comp-build", ViaTrailID: "trail-42"},
 		{Via: "computer", ViaComputerID: "comp-build"},
 		{Via: "token"},
 		{Via: "session"},
-	}, got, "newest first: a chat turn's own token, a play run's, the computer's, a plain token, the browser")
+	}, got, "newest first: a sign-in grant, a chat turn's own token, a play run's, the computer's, a plain token, the browser")
 }
