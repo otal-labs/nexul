@@ -30,6 +30,17 @@ type ViewFilter struct {
 	Search string `json:"search"`
 }
 
+// WithLists is f with every list it leaves out as an empty one, so a client reading a view never meets null where it
+// reads a list; a view saved through the API may name only some of them.
+func (f ViewFilter) WithLists() ViewFilter {
+	for _, list := range []*[]string{&f.StatusIDs, &f.Labels, &f.Developers} {
+		if *list == nil {
+			*list = []string{}
+		}
+	}
+	return f
+}
+
 // View is a named ViewFilter in one project, its owner's alone until Shared with everyone who can read the project.
 type View struct {
 	ID         string     `json:"id"`
@@ -274,6 +285,7 @@ func viewName(name string) (string, error) {
 
 // cleanViewFilter trims the filter and holds it to sizes a board can show, since it is stored as the caller sent it.
 func cleanViewFilter(f ViewFilter) (ViewFilter, error) {
+	f = f.WithLists()
 	f.Search = strings.TrimSpace(f.Search)
 	f.TypeID = strings.TrimSpace(f.TypeID)
 	if utf8.RuneCountInString(f.Search) > maxViewSearch {

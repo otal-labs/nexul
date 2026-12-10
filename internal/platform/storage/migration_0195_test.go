@@ -33,7 +33,7 @@ INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, upda
 
 	got, err := s.Tickets.GetView(ctx, "v-1")
 	require.NoError(t, err)
-	saved.OwnerLogin = "alice"
+	saved.OwnerLogin, saved.Filter = "alice", saved.Filter.WithLists()
 	assert.Equal(t, saved, got)
 
 	list, err := s.Tickets.ListViews(ctx, "p-web", "u-alice")

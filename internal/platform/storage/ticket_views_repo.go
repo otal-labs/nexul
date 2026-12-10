@@ -103,6 +103,7 @@ func toView(row sqlcgen.ListTicketViewsRow) (*tickets.View, error) {
 	if err := json.Unmarshal([]byte(row.Filter), &v.Filter); err != nil {
 		return nil, fmt.Errorf("decode view %s filter: %w", row.ID, err)
 	}
+	v.Filter = v.Filter.WithLists()
 	return v, nil
 }
 

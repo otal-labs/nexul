@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -65,6 +66,13 @@ func TestTicketViews_PrivateStaysTheOwnersAndSharingFollowsTheProject(t *testing
 	require.NoError(t, err)
 
 	assert.NotContains(t, viewNames(t, f, uReader), "Mine")
+	// Viewing as the owner answers as them, yet their private views stay theirs (ADR 0160).
+	viewingAs := withTestMemo(identity.WithActor(context.Background(), identity.Actor{ID: uWriter, Viewer: &identity.ViewerRef{ID: uOwner, WorkspaceID: wsDefault}}))
+	seenAs, err := s.ListViews(viewingAs, pGeneral)
+	require.NoError(t, err)
+	assert.Empty(t, seenAs, "someone viewing as the owner lists none of their private views")
+	_, _, err = s.PageTickets(viewingAs, tickets.TicketFilter{ViewID: private.ID}, paging.Window{})
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nor runs one")
 	_, err = viewTickets(t, f, uReader, private.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "someone else's private view is not found, even by id")
 	_, err = s.UpdateView(as(uOwner), private.ID, tickets.ViewPatch{Shared: new(true)})
@@ -148,4 +156,29 @@ func TestTicketViews_RunKeepsWhatTheBoardFilterKeeps(t *testing.T) {
 	raw, err := json.Marshal(out)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `{"id":"`+v.ID+`","name":"payments again","shared":false,"owner":"`+uOwner+`"}`)
+}
+
+// TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList: the API takes a filter naming only some lists, and a
+// list left out is stored and returned empty, never null, which the board would fail to read for everyone who sees it;
+// a row stored with null lists reads back the same.
+func TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+
+	v, err := s.CreateView(as(uWriter), pGeneral, "Bugs", true, tickets.ViewFilter{Labels: []string{"bug"}})
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{}, {"bug"}, {}}, [][]string{v.Filter.StatusIDs, v.Filter.Labels, v.Filter.Developers})
+	var stored string
+	require.NoError(t, f.db.QueryRow(`SELECT filter FROM ticket_views WHERE id = ?`, v.ID).Scan(&stored))
+	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":""}`, stored)
+
+	_, err = f.db.Exec(`UPDATE ticket_views SET filter = '{"labels":["bug"],"status_ids":null}' WHERE id = ?`, v.ID)
+	require.NoError(t, err)
+	listed, err := s.ListViews(as(uReader), pGeneral)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	raw, err := json.Marshal(listed[0].Filter)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":""}`, string(raw))
 }
