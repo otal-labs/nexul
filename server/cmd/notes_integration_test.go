@@ -36,6 +36,13 @@ func TestIntegration_Note(t *testing.T) {
 		assert.Equal(t, invalid, outcome(err), "a channel takes no note")
 	})
 
+	t.Run("a note sent with only its file is posted under the file's name", func(t *testing.T) {
+		// Plays tell agents to post "a note, message_post with file": the first real Triage run did, and was refused for a missing body.
+		got := callChatTool(as(uWriter), t, s.chatSvc, "message_post", map[string]any{"ticket_id": f.ticket.ID, "file": map[string]string{"name": "triage.md", "markdown": "# Triage"}})
+		assert.Equal(t, "triage.md", got["body"])
+		assert.Equal(t, "# Triage", got["file"].(map[string]any)["markdown"])
+	})
+
 	t.Run("the HTTP post route leaves a note as the Agent", func(t *testing.T) {
 		body, err := json.Marshal(map[string]any{"body": "Left a handoff", "file": handoff})
 		require.NoError(t, err)
