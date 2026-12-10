@@ -10,7 +10,8 @@ import type { Trail } from "@/models/Trail";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn() }, errorMessage: vi.fn(() => "Refused") }));
-vi.mock("@/hooks/useCanActOnTrail", () => ({ useCanActOnTrail: () => true }));
+const viewer = vi.hoisted(() => ({ id: "u-alice" }));
+vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: viewer.id } } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 const ended: Trail = {
@@ -121,5 +122,14 @@ describe("TrailContinueForm", () => {
     expect(await screen.findByRole("heading", { name: "Where to run" })).toBeInTheDocument();
     expect(screen.getByLabelText("Instructions for this run")).toHaveValue("Be brief.\n\nMore.");
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("TrailContinueForm for someone who did not start the run", () => {
+  it("shows no form, whatever they may do with plays", () => {
+    viewer.id = "u-bob";
+    renderForm();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    viewer.id = "u-alice";
   });
 });

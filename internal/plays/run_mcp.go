@@ -166,7 +166,7 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 			"Steers a play run: stop true interrupts an active run, and continue messages its harness thread, or "+
 				"starts an ended run's play again carrying it when that thread was deleted. "+
 				"A waiting run's question is answered by a person in Nexul's app, never here. "+
-				"Returns the trail. Allowed for the run's starter or a plays:write holder. "+
+				"Returns the trail. Its starter or a plays:write holder stops it; only its starter continues it. "+
 				"Cancel drops a queued auto run before it starts, for the person it would run on or an autoplays:write holder. "+
 				"A breaker's id is in trail_list with queue true; reset_breaker lets its play start by itself again, for the ticket's developer or an autoplays:write holder.",
 			mcptool.Hints{},

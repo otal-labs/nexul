@@ -97,7 +97,10 @@ func TestContinue_Refusals(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a run of a play the caller can't see")
 	f.perm.grants["reader"] = []permissions.Action{permissions.PlaysRead}
 	_, err = f.runner.Continue(ctxAs("reader"), trail.ID, "more", ViaWeb)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "seeing the play is not plays:write on it")
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "seeing the play does not continue a run")
+	f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+	_, err = f.runner.Continue(ctxAs("manager"), trail.ID, "more", ViaWeb)
+	assert.ErrorIs(t, err, apperrs.ErrForbidden, "managing plays does not put words in the starter's mouth on the starter's computer")
 	_, err = f.runner.Continue(ctxAs(starter), trail.ID, "  ", ViaWeb)
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 	_, err = f.runner.Continue(ctxAs(starter), " ", "more", ViaWeb)
@@ -191,6 +194,11 @@ func TestContinueThread_NotARunToContinue_LeavesItToAPlainTurn(t *testing.T) {
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
 		}, "reader", "carry on", "th-1", ""},
+		{"a mention by someone who manages plays but did not start the run", func(f *runnerFixture) string {
+			f.perm.grants["manager"] = []permissions.Action{permissions.PlaysRead, permissions.PlaysWrite}
+			seedTrail(f, "tr-1", TrailDone, "th-1")
+			return "conv-tr-1"
+		}, "manager", "carry on", "th-1", ""},
 		{"an empty mention", func(f *runnerFixture) string {
 			seedTrail(f, "tr-1", TrailDone, "th-1")
 			return "conv-tr-1"
