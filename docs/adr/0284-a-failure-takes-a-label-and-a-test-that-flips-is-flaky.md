@@ -63,6 +63,6 @@ Left for later: matching a failure to an earlier ticket by error text, quarantin
 the repository owns the skip), per-project thresholds, searching failure text, and the phone view.
 
 The MCP budget grows by exactly 263 characters: measured against master (220,184 without this change, 220,447 with it),
-and the budget rises by that much, from master's 221,872 to 222,135, for `ticket_test_report`'s
+and the budget rises by that much, from master's 222,390 to 222,653, for `ticket_test_report`'s
 `classification`, `result_id` and `label` outcome, and `flakiness`, `classification` and `classified_by` in
 `ticket_get`'s evidence.

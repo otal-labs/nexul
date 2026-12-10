@@ -46,7 +46,7 @@ This installs that exact release, newer or older than what runs now. `vX.Y.Z` is
 
 ## What happens to the database
 
-Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/) copies it off the machine every night.
+Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/), once you switch them on, copies it off the machine every night.
 
 If a migration fails, the server stops without serving, and its error names the snapshot it took. `nexul upgrade` waits up to three minutes for the upgraded server to answer; when it doesn't, the upgrade fails with the snapshot folder and the `nexul upgrade --version` command that goes back, and the other services stay on their release.
 
