@@ -499,7 +499,7 @@ _Avoid_: Changelog, history, release notes
 A lesson drawn from a failure's ticket, waiting for a person: its title, when-to-use line and text, beside the quoted
 evidence (log lines, errors) it rests on. No agent turn names it until someone who may write memories accepts it, which
 saves an ordinary memory, never always included, and never with the evidence. An agent proposes but never accepts. One per
-ticket ever, five open per project, and it expires after 14 days. The Investigate a crash play proposes one (ADR 0233).
+ticket ever, five open per project, and it expires after 14 days. The Investigate a crash play proposes one (ADR 0235).
 _Avoid_: Draft memory, suggested memory, auto-memory, lesson (as a stored thing)
 
 **Decisions check**:

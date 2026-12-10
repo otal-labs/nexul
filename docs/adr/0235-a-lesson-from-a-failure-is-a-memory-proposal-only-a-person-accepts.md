@@ -37,7 +37,7 @@ only when a person accepts it.
   run would need and no memory says it yet, propose one with `memory_create`'s `proposed_from_ticket` and `evidence`
   (one tool, extended, no new one). The step rides on the run someone already switched on: it starts no run, spends no
   turns of its own, and the seeded auto play still ships off. The play keeps the full toolset, since no narrowed
-  toolset serves `stack_get` and the logs it needs; the guard is the accept, not the toolset. Migration 0206 gives the
+  toolset serves `stack_get` and the logs it needs; the guard is the accept, not the toolset. Migration 0208 gives the
   step to every workspace whose copy still holds the previous default; an edited copy keeps its own text.
 - **Told, not shown everywhere.** `memory.proposed` fans out an inbox item to the workspace's members who may write
   memories in the project; it opens the project's open proposals with Accept and Dismiss. The Memories list says how
