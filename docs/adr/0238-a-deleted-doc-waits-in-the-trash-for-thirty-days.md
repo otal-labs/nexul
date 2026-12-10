@@ -30,8 +30,9 @@ Decision: delete becomes recoverable for a period, rather than a third state bes
   trash still holds its project, which refuses deletion until the trash is emptied.
 - Events: `doc.trashed` (id, project, actor, `purge_at`, no title) and `doc.restored` (the doc, `folder_gone`).
 - MCP: `doc_delete` takes `permanent`, `doc_list` takes `trash`, `doc_update` takes `restore`, applied before its other
-  fields. The text fits the existing `advertisedBudget` by cutting `doc_list` lines that said twice that archived docs are
-  hidden, and the old refusal paragraph of `doc_delete`. HTTP: `GET /api/docs/trash`, `POST /api/docs/trash/{id}/restore`,
+  fields. The text fits the existing `advertisedBudget` by cutting what said twice that archived docs are hidden
+  (`doc_list`'s description and query field, `doc_update`'s description beside its archived field) and the old refusal
+  paragraph of `doc_delete`. HTTP: `GET /api/docs/trash`, `POST /api/docs/trash/{id}/restore`,
   `DELETE /api/docs/trash/{id}`; `DELETE /api/docs/{id}` now trashes.
 
 Rejected: a third state with its own table (a copy would have to carry every row that points at a doc); a configurable

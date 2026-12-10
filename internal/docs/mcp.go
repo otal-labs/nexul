@@ -207,7 +207,7 @@ func docUpdateTool(s *Service) mcptool.Tool {
 		"Changes a doc's title, body, folder, archived or locked state, or whether you watch it. "+
 			"A new title or body saves a new version; read the doc with doc_get first, because body replaces the whole body. "+
 			"revert_to_version restores a version, listed by doc_get. "+
-			"Archived true hides the doc from search until archived false restores it; doc_delete moves it to the trash, which restore true undoes. "+
+			"doc_delete moves a doc to the trash, which restore true undoes. "+
 			"A locked doc refuses title and body changes until locked false, which you may send with the edit to unlock first; "+
 			"a doc play locks its doc when its run starts and leaves it locked, "+
 			"except a Clarify via AI or Update doc via AI run, which unlocks it when it ends if that run took the lock. "+

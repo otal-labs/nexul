@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 // trashIDs reads a page of docs as their ids, failing t on an error.
@@ -61,6 +62,8 @@ func TestDocTrash_HidesTheDocEverywhereUntilRestoredWhole(t *testing.T) {
 	assert.NotContains(t, runbookIDs(t)(d.Runbooks(as(uOwner), f.stack, false)), "doc-failover", "no runbook while trashed")
 	_, err = f.svc.ticketsSvc.Create(as(uOwner), "project-general", "Test failover", "", "doc-failover", "")
 	assert.Equal(t, notFound, outcome(err), "no ticket can be filed from it")
+	_, err = f.svc.ticketsSvc.ReportDoc(as(uOwner), tickets.DocReport{DocID: "doc-failover", Text: "Step 2 is wrong"})
+	assert.Equal(t, notFound, outcome(err), "nor feedback reported on it")
 
 	assert.Equal(t, []string{"doc-failover"}, trashIDs(t)(s.PageDocs(as(uOwner), docs.DocFilter{Trash: true}, paging.Window{})))
 	assert.Equal(t, []string{"doc-failover"}, trashIDs(t)(s.PageDocs(as(uEditor), docs.DocFilter{Trash: true}, paging.Window{})), "a rule granting delete shows it")
