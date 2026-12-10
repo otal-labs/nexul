@@ -28,6 +28,7 @@ export const NotificationKind = {
   BackupFailed: "instance.backup_failed",
   RestoreChanged: "instance.restore_changed",
   ApprovalRequested: "approval.requested",
+  MemoryProposed: "memory.proposed",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -56,6 +57,8 @@ export const SubjectType = {
   Backups: "backups",
   // Opens the calls one of the viewer's tokens asked before; the id is the token's.
   Approval: "approval",
+  // Opens the project's open memory proposals with Accept and Dismiss; the id is the project's.
+  MemoryProposals: "memory_proposals",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

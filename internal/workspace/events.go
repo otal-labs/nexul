@@ -267,6 +267,15 @@ type memoryRef struct {
 	Version     int    `json:"version"`
 }
 
+// memoryProposedEvent mirrors the memories domain's memory.proposed payload.
+type memoryProposedEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	Title       string `json:"title"`
+	AuthorID    string `json:"author_id"`
+	AuthorVia   string `json:"author_via"`
+}
+
 // playRunFinishedEvent mirrors the plays domain's run payloads; Was is play.run_resumed's alone.
 type playRunFinishedEvent struct {
 	TrailID     string `json:"trail_id"`
@@ -498,6 +507,18 @@ func HandleMemoryUpdated(ctx context.Context, svc *NotificationService, ev event
 		return apperrs.Fatal(fmt.Errorf("memory.updated missing memory id"))
 	}
 	return svc.onMemoryUpdated(CtxWithEventKey(ctx, ev.ID), e.Memory, e.AuthorID, e.AuthorVia)
+}
+
+// HandleMemoryProposed tells every member who may write memories in the project that a lesson waits for a decision.
+func HandleMemoryProposed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e memoryProposedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse memory.proposed: %w", err))
+	}
+	if e.ProjectID == "" {
+		return apperrs.Fatal(fmt.Errorf("memory.proposed missing project id"))
+	}
+	return svc.onMemoryProposed(CtxWithEventKey(ctx, ev.ID), e)
 }
 
 // mentionRe matches @-mention tokens (GitHub-style usernames) anywhere in a ticket's title or body.

@@ -24,31 +24,35 @@ type MemoriesRepo struct {
 
 func (r *MemoriesRepo) Create(ctx context.Context, m *memories.Memory, authorVia string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		err := q.CreateMemory(ctx, sqlcgen.CreateMemoryParams{
-			ID:             m.ID,
-			WorkspaceID:    m.WorkspaceID,
-			ProjectID:      sql.NullString{String: m.ProjectID, Valid: m.ProjectID != ""},
-			Kind:           m.Kind,
-			Title:          m.Title,
-			WhenToUse:      m.WhenToUse,
-			Body:           m.Body,
-			AlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
-			Footer:         int64(boolInt(m.Footer)),
-			Version:        int64(m.Version),
-			CreatedBy:      m.CreatedBy,
-			CreatedAt:      m.CreatedAt.Unix(),
-			UpdatedBy:      m.UpdatedBy,
-			UpdatedAt:      m.UpdatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("insert memory %s: %w", m.ID, classifyWriteErr(err))
-		}
-		if err := insertMemoryVersion(ctx, q, m, authorVia); err != nil {
+		if err := insertMemory(ctx, r.q.WithTx(tx), m, authorVia); err != nil {
 			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})
+}
+
+// insertMemory writes a new memory and its first version inside the caller's transaction.
+func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, authorVia string) error {
+	err := q.CreateMemory(ctx, sqlcgen.CreateMemoryParams{
+		ID:             m.ID,
+		WorkspaceID:    m.WorkspaceID,
+		ProjectID:      sql.NullString{String: m.ProjectID, Valid: m.ProjectID != ""},
+		Kind:           m.Kind,
+		Title:          m.Title,
+		WhenToUse:      m.WhenToUse,
+		Body:           m.Body,
+		AlwaysIncluded: int64(boolInt(m.AlwaysIncluded)),
+		Footer:         int64(boolInt(m.Footer)),
+		Version:        int64(m.Version),
+		CreatedBy:      m.CreatedBy,
+		CreatedAt:      m.CreatedAt.Unix(),
+		UpdatedBy:      m.UpdatedBy,
+		UpdatedAt:      m.UpdatedAt.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("insert memory %s: %w", m.ID, classifyWriteErr(err))
+	}
+	return insertMemoryVersion(ctx, q, m, authorVia)
 }
 
 func (r *MemoriesRepo) GetByID(ctx context.Context, id string) (*memories.Memory, error) {

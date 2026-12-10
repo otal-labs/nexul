@@ -64,6 +64,7 @@ type Service struct {
 	attachments AttachmentsCopier
 	instance    InstanceTemplates
 	docs        DocLookup
+	tickets     TicketLookup
 	now         func() time.Time
 }
 

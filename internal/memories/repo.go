@@ -15,6 +15,7 @@ type Repo interface {
 	AnswerRepo
 	SourceRepo
 	DraftRepo
+	ProposalRepo
 	Create(ctx context.Context, m *Memory, authorVia string, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Memory, error)
 	// GetByProjectKind returns a project's memory of a special kind, or ErrNotFound.

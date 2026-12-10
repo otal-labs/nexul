@@ -32,6 +32,8 @@ type memoryCreateIn struct {
 	AlwaysIncluded bool   `json:"always_included,omitzero" jsonschema:"true names the memory, to read first, in every agent turn in its project."`
 	Kind           string `json:"kind,omitempty" jsonschema:"Omit for an ordinary memory. decisions_log creates the project's decisions log; interview, sent with project_id alone, returns the project's interview memory, creating it empty the first time."`
 	CloneFromID    string `json:"clone_from_id,omitempty" jsonschema:"A memory to copy, from memory_list, with its attachments, into project_id instead of writing a new one."`
+	FromTicket     string `json:"proposed_from_ticket,omitempty" jsonschema:"The failure's ticket: saves a proposal a person accepts or dismisses, not a memory. One per ticket, five open per project, 14 days."`
+	Evidence       string `json:"evidence,omitempty" jsonschema:"Quoted log lines or errors the proposal rests on, shown beside it, never saved in the memory."`
 }
 
 type memoryUpdateIn struct {
@@ -237,9 +239,12 @@ func memoryCreateTool(s *Service) mcptool.Tool {
 		"Saves a note for agents in a project, or copies one into it with clone_from_id. "+
 			"A memory holds reusable technical guidance (research, architecture, coding standards, library choices); requirements, scope, and business processes people read go in doc_create. "+
 			"If a memory already covers the ground, change it with memory_update instead. "+
-			"kind decisions_log creates the project's decisions log (one per project, never sent every turn); kind interview also returns the Interview template's questions.",
+			"kind interview also returns the Interview template's questions.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in memoryCreateIn) (any, error) {
+			if in.FromTicket != "" {
+				return propose(ctx, s, in)
+			}
 			m, err := createMemory(ctx, s, in)
 			if err != nil {
 				return nil, err
@@ -262,6 +267,16 @@ func createMemory(ctx context.Context, s *Service, in memoryCreateIn) (*Memory, 
 		return s.CreateInterview(ctx, in.ProjectID, viaMCP)
 	}
 	return s.CreateWithKind(ctx, in.Kind, in.ProjectID, in.Title, in.WhenToUse, in.Body, in.AlwaysIncluded, viaMCP)
+}
+
+// propose saves a lesson as a proposal; it is never always included and never a special kind or a copy.
+func propose(ctx context.Context, s *Service, in memoryCreateIn) (*Proposal, error) {
+	if in.Kind != "" || in.CloneFromID != "" || in.AlwaysIncluded {
+		return nil, fmt.Errorf("%w: a proposal is an ordinary memory a person accepts; omit kind, clone_from_id and always_included", apperrs.ErrInvalid)
+	}
+	return s.Propose(ctx, ProposalInput{
+		ProjectID: in.ProjectID, TicketID: in.FromTicket, Title: in.Title, WhenToUse: in.WhenToUse, Body: in.Body, Evidence: in.Evidence,
+	}, viaMCP)
 }
 
 func (in memoryCreateIn) hasContent() bool {

@@ -15,7 +15,8 @@ const investigateCrashInstructions = "A service in a stack crashed. Find out why
 	"State the cause, or your best-supported guess when you cannot be sure, the evidence for it (log lines, the deploy, the commit), and what you would change. Say plainly when you could not find the cause. " +
 	"Never deploy, restart, stop or edit the stack or any of its services: this play only reads and reports. Open a fix pull request only if the instructions for this run say so. " +
 	"If the evidence points at Nexul itself, such as the runner, the deploy engine or how the stack was built, rather than at the application, say so in your findings and tell the person to triage it with the `nexul-triage` skill. " +
-	"Reply with the cause in one sentence and where you wrote it."
+	"Last, when the cause is a fact a later run would need (a missing env var, a command that fails, a restart order) and no memory of the project says it yet, propose one lesson: `memory_create` with the stack's project, `proposed_from_ticket` the ticket you wrote to, a title, a when-to-use line, a body of one to three lines in your own words on what to do or check next time, and `evidence` quoting the log lines or the commit it rests on. A person accepts or dismisses it; never write or change a memory yourself. " +
+	"Reply with the cause in one sentence, where you wrote it, and the lesson you proposed, if any."
 
 // investigateCrashAutoPlay is the seeded auto play: a crashed service starts the play on the computer a person picks,
 // off until one is picked and it is switched on.
