@@ -1,6 +1,6 @@
 -- name: CreateTicket :exec
-INSERT INTO tickets (id, title, body, status, position, number, doc_id, project_id, category_id, type_id, developer, tester, reporter_kind, reporter_login, reporter_automation_id, reporter_automation_name, reporter_source, due_on, created_at, updated_at, finished_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tickets (id, title, body, status, position, number, doc_id, project_id, category_id, type_id, developer, tester, reporter_kind, reporter_login, reporter_automation_id, reporter_automation_name, reporter_source, due_on, created_at, updated_at, finished_at, priority)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetTicket :one
 -- A developer or tester is a user id, read back with its login, or a login nobody has signed in with, read back as is.
@@ -63,7 +63,7 @@ WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
        tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
        tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
-       CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
+       tickets.priority, CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
@@ -200,6 +200,9 @@ DELETE FROM label_colors WHERE label_colors.project_id = sqlc.arg(project_id) AN
 
 -- name: UpdateTicketDueOn :execrows
 UPDATE tickets SET due_on = ?, updated_at = ? WHERE id = ?;
+
+-- name: UpdateTicketPriority :execrows
+UPDATE tickets SET priority = ?, updated_at = ? WHERE id = ?;
 
 -- name: ListTicketsDueBetween :many
 -- Due tickets in one workspace's projects, limited to the readable set unless the caller reads them all; the explicit non-empty test is what lets idx_tickets_due_on serve the range.

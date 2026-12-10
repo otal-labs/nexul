@@ -119,6 +119,7 @@ func TestIntake_DoneTicketAndTheBuildHoldsEveryFix_FilesAHighPriorityRegression(
 	bug := desk.filed[0]
 	assert.Equal(t, "fixed", bug.FoundIn)
 	assert.Equal(t, "urgent", bug.Label, "a returned crash carries the high-priority label")
+	assert.True(t, bug.High, "and is filed at high priority")
 	assert.Equal(t, "Defect", bug.TypeName)
 	assert.Contains(t, bug.Body, "came back in a build that contains every merged fix")
 	assert.Zero(t, notes.posts)

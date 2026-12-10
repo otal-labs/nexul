@@ -34,6 +34,7 @@ import {
   type Ticket,
   type TicketLinks,
 } from "@/models/Ticket";
+import type { TicketPriority } from "@/models/TicketPriority";
 import { type RunFrame } from "@/models/Trail";
 import { followEach, type LiveFollower } from "@/lib/live";
 
@@ -185,6 +186,13 @@ export const useSetTicketDueOn = () =>
     requires("tickets:write", async ({ id, dueOn }: { id: string; dueOn: string }) =>
       (await api.patch<Ticket>(`/api/tickets/${id}/due-date`, { due_on: dueOn })).data),
     ({ dueOn }) => ({ due_on: dueOn }),
+  );
+
+export const useSetTicketPriority = () =>
+  useTicketEdit(
+    requires("tickets:write", async ({ id, priority }: { id: string; priority: TicketPriority }) =>
+      (await api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority })).data),
+    ({ priority }) => ({ priority }),
   );
 
 export const useSetTicketSource = () =>

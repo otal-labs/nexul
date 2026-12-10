@@ -13,6 +13,7 @@ import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/Trai
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@/models/TicketLane";
+import { PRIORITIES, ticketPriority, type TicketPriority } from "@/models/TicketPriority";
 import type { TicketView, TicketViewFilter } from "@/models/TicketView";
 
 const EMPTY_FILTERS: BoardFilters = {
@@ -28,6 +29,7 @@ const EMPTY_FILTERS: BoardFilters = {
   lane: null,
   unblocked: false,
   search: "",
+  priorities: [],
 };
 
 // A saved view keeps the filters that are ticket fields; the run toggles follow live runs and stay out (ADR 0222).
@@ -39,6 +41,7 @@ export const toViewFilter = (filters: BoardFilters): TicketViewFilter => ({
   developers: [...filters.developers].sort(),
   unblocked: filters.unblocked,
   search: filters.search.trim(),
+  priorities: PRIORITIES.filter((priority) => filters.priorities.includes(priority)),
 });
 
 export const fromViewFilter = (filter: TicketViewFilter): BoardFilters => ({
@@ -50,6 +53,7 @@ export const fromViewFilter = (filter: TicketViewFilter): BoardFilters => ({
   developers: filter.developers,
   unblocked: filter.unblocked,
   search: filter.search,
+  priorities: filter.priorities ?? [],
 });
 
 const sameViewFilter = (a: TicketViewFilter, b: TicketViewFilter) =>
@@ -82,6 +86,7 @@ const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: Filte
   (!filters.needsAnswer || sets.waitingIds.has(ticket.id)) &&
   (!filters.lane || sets.laneIds.has(ticket.id)) &&
   (!filters.unblocked || !sets.blockedIds.has(ticket.id)) &&
+  (filters.priorities.length === 0 || filters.priorities.includes(ticketPriority(ticket))) &&
   matchesSearch(ticket, filters.search);
 
 interface FilterSets {
@@ -239,6 +244,14 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
 
   const toggleUnblocked = () => setFilters((current) => ({ ...current, unblocked: !current.unblocked }));
 
+  const togglePriority = (priority: TicketPriority) =>
+    setFilters((current) => ({
+      ...current,
+      priorities: current.priorities.includes(priority)
+        ? current.priorities.filter((p) => p !== priority)
+        : [...current.priorities, priority],
+    }));
+
   const setSearch = (search: string) => setFilters((current) => ({ ...current, search }));
 
   const clearAll = () => openView(null);
@@ -260,6 +273,7 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     toggleNeedsAnswer,
     selectLane,
     toggleUnblocked,
+    togglePriority,
     setSearch,
     clearAll,
     views: {

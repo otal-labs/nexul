@@ -133,6 +133,7 @@ func (q *pageQuery) saved(v tickets.ViewFilter, scope tickets.TicketScope, reada
 	if v.Unblocked {
 		q.where("t.id NOT IN ("+blockedTickets+")", scope.All, readable)
 	}
+	q.prioritized(v.Priorities, false)
 	if search := strings.ToLower(strings.TrimSpace(v.Search)); search != "" {
 		// shortcut: SQLite's lower() folds ASCII only, so a non-ASCII title matches case-sensitively; an ICU build would fold it.
 		q.where("(instr(lower(t.title), ?) > 0 OR CAST(t.number AS TEXT) = ?)", search, keyPrefix.ReplaceAllString(search, ""))

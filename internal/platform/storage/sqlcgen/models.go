@@ -1808,6 +1808,7 @@ type Ticket struct {
 	ReporterAutomationName string
 	DueOn                  string
 	ReporterSource         string
+	Priority               int64
 }
 
 type TicketBranchLink struct {

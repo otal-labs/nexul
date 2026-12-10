@@ -103,6 +103,8 @@ type Repo interface {
 	UpdatePerson(ctx context.Context, id string, role Role, p Person, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdateDueOn sets the ticket's due date, enqueueing evts in the same transaction; empty clears it.
 	UpdateDueOn(ctx context.Context, id, dueOn string, changes []Change, evts ...eventbus.OutboxEvent) error
+	// UpdatePriority sets the ticket's priority, enqueueing evts in the same transaction; PriorityNone clears it.
+	UpdatePriority(ctx context.Context, id string, p Priority, changes []Change, evts ...eventbus.OutboxEvent) error
 	// ListDue reads the tickets of workspaceID that scope keeps and that are due from..to inclusive, by due date then id.
 	ListDue(ctx context.Context, workspaceID, from, to string, scope TicketScope) ([]*Ticket, error)
 	// UpdateTicket edits a ticket's title and body in place, keeping its identity; the ticket must exist. A non-nil credit

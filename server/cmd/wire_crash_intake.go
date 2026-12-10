@@ -59,8 +59,8 @@ type crashIntakeDesk struct {
 	comments crashTicketDesk
 }
 
-// Reopen moves a done ticket to its project's first column, where new tickets land, and comments as crash
-// tickets do; an open one only gets the comment.
+// Reopen raises the regressed ticket to high, moves it out of a done column to its project's first column, where new
+// tickets land, and comments as crash tickets do; an open one only gets the raise and the comment.
 func (d crashIntakeDesk) Reopen(ctx context.Context, ticketID, by, comment string) error {
 	t, err := d.tickets.Get(ctx, ticketID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -73,12 +73,17 @@ func (d crashIntakeDesk) Reopen(ctx context.Context, ticketID, by, comment strin
 	if err != nil {
 		return err
 	}
+	actor := tickets.Actor{Kind: tickets.ActorKindAutomation, AutomationName: by}
+	// Before the move, whose status event then carries the new priority.
+	if err := d.tickets.RaisePriority(ctx, ticketID, tickets.PriorityHigh, actor); err != nil {
+		return err
+	}
 	if done {
 		first, err := d.statuses.FirstStatus(ctx, t.ProjectID)
 		if err != nil {
 			return err
 		}
-		if _, err := d.tickets.SetStatusAs(ctx, ticketID, tickets.Status(first), tickets.Actor{Kind: tickets.ActorKindAutomation, AutomationName: by}, ""); err != nil {
+		if _, err := d.tickets.SetStatusAs(ctx, ticketID, tickets.Status(first), actor, ""); err != nil {
 			return err
 		}
 	}
@@ -144,6 +149,9 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 		return "", err
 	}
 	opt := tickets.CreateOptions{TypeID: typeID, OriginID: bug.FoundIn, OriginUnknown: bug.FoundIn == ""}
+	if bug.High {
+		opt.Priority = tickets.PriorityHigh
+	}
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}

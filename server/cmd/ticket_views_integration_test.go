@@ -143,6 +143,10 @@ func TestTicketViews_RunKeepsWhatTheBoardFilterKeeps(t *testing.T) {
 	uncategorized := ""
 	assert.Len(t, run("uncategorized", tickets.ViewFilter{CategoryID: &uncategorized}), 5, "the four and the fixture's ticket")
 	assert.Empty(t, run("deleted column", tickets.ViewFilter{StatusIDs: []string{"status-deleted"}}))
+	_, err = s.SetPriority(ctx, checkout.ID, "urgent")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Checkout fails"}, run("urgent", tickets.ViewFilter{Priorities: []tickets.Priority{tickets.PriorityUrgent}}))
+	assert.Len(t, run("no priority", tickets.ViewFilter{Priorities: []tickets.Priority{tickets.PriorityNone}}), 4, "the other three and the fixture's ticket")
 
 	v, err := s.CreateView(ctx, pGeneral, "payments again", false, tickets.ViewFilter{Labels: []string{"payments"}})
 	require.NoError(t, err)
@@ -160,7 +164,7 @@ func TestTicketViews_RunKeepsWhatTheBoardFilterKeeps(t *testing.T) {
 
 // TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList: the API takes a filter naming only some lists, and a
 // list left out is stored and returned empty, never null, which the board would fail to read for everyone who sees it;
-// a row stored with null lists reads back the same.
+// a row stored with null lists, or saved before priority existed, reads back the same.
 func TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
@@ -171,7 +175,7 @@ func TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList(t *testing.
 	assert.Equal(t, [][]string{{}, {"bug"}, {}}, [][]string{v.Filter.StatusIDs, v.Filter.Labels, v.Filter.Developers})
 	var stored string
 	require.NoError(t, f.db.QueryRow(`SELECT filter FROM ticket_views WHERE id = ?`, v.ID).Scan(&stored))
-	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":""}`, stored)
+	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":"","priorities":[]}`, stored)
 
 	_, err = f.db.Exec(`UPDATE ticket_views SET filter = '{"labels":["bug"],"status_ids":null}' WHERE id = ?`, v.ID)
 	require.NoError(t, err)
@@ -180,5 +184,5 @@ func TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList(t *testing.
 	require.Len(t, listed, 1)
 	raw, err := json.Marshal(listed[0].Filter)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":""}`, string(raw))
+	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":"","priorities":[]}`, string(raw))
 }

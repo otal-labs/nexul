@@ -335,7 +335,7 @@ func (q *Queries) ExportTicketLinks(ctx context.Context, ticketIds interface{}) 
 
 const exportTicketsPage = `-- name: ExportTicketsPage :many
 SELECT t.id, t.number, p.prefix, t.title, t.body,
-    CAST(COALESCE(d.login, t.developer) AS TEXT) AS developer, CAST(COALESCE(te.login, t.tester) AS TEXT) AS tester, t.reporter_login, t.due_on, t.created_at, t.updated_at,
+    CAST(COALESCE(d.login, t.developer) AS TEXT) AS developer, CAST(COALESCE(te.login, t.tester) AS TEXT) AS tester, t.reporter_login, t.due_on, t.priority, t.created_at, t.updated_at,
     CAST(COALESCE(s.name, '') AS TEXT) AS status_name, CAST(COALESCE(s.kind, '') AS TEXT) AS status_kind,
     CAST(COALESCE(c.name, '') AS TEXT) AS category, CAST(COALESCE(tt.name, '') AS TEXT) AS type_name,
     CAST(COALESCE(cv.id, '') AS TEXT) AS conversation_id
@@ -370,6 +370,7 @@ type ExportTicketsPageRow struct {
 	Tester         string
 	ReporterLogin  string
 	DueOn          string
+	Priority       int64
 	CreatedAt      int64
 	UpdatedAt      int64
 	StatusName     string
@@ -405,6 +406,7 @@ func (q *Queries) ExportTicketsPage(ctx context.Context, arg ExportTicketsPagePa
 			&i.Tester,
 			&i.ReporterLogin,
 			&i.DueOn,
+			&i.Priority,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.StatusName,

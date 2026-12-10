@@ -65,8 +65,8 @@ type People interface {
 
 // NewTicket is one ticket the import files; ID is derived, so filing it again is ErrConflict.
 type NewTicket struct {
-	ID, ProjectID, Title, Body, Status, Developer, Source, CategoryID, DueOn string
-	Labels                                                                   []string
+	ID, ProjectID, Title, Body, Status, Developer, Source, CategoryID, DueOn, Priority string
+	Labels                                                                             []string
 }
 
 // NewComment is one comment copied into a ticket's thread; ID is derived, so posting it again is ErrConflict.

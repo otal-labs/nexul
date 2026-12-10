@@ -74,7 +74,7 @@ func (d importDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
 		return err
 	}
 	opt := tickets.CreateOptions{
-		Status: tickets.Status(t.Status), CategoryID: t.CategoryID,
+		Status: tickets.Status(t.Status), CategoryID: t.CategoryID, Priority: tickets.Priority(t.Priority),
 		Import: &tickets.ImportedTicket{ID: t.ID, Source: t.Source, Labels: t.Labels, DueOn: t.DueOn},
 	}
 	for _, ty := range types {

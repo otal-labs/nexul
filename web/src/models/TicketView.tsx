@@ -1,3 +1,5 @@
+import type { TicketPriority } from "@/models/TicketPriority";
+
 // A saved view's filter as the server stores it (internal/tickets/views.go); category_id "" is uncategorized, null any.
 export interface TicketViewFilter {
   category_id: string | null;
@@ -7,6 +9,8 @@ export interface TicketViewFilter {
   developers: string[];
   unblocked: boolean;
   search: string;
+  // "" keeps the tickets with no priority; a view saved before priority existed reads back with none.
+  priorities: TicketPriority[];
 }
 
 export interface TicketView {

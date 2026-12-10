@@ -73,6 +73,7 @@ const filters = (overrides: Partial<BoardFilters> = {}): BoardFilters => ({
   lane: null,
   unblocked: false,
   search: "",
+  priorities: [],
   ...overrides,
 });
 
@@ -93,6 +94,7 @@ const baseProps = {
   onToggleNeedsAnswer: () => {},
   onSelectLane: () => {},
   onToggleUnblocked: () => {},
+  onTogglePriority: () => {},
   onSearch: () => {},
   onClear: () => {},
   onNewTicket: () => {},

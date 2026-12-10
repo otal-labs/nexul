@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +81,7 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 		ReporterAutomationName: t.Reporter.AutomationName,
 		ReporterSource:         t.Reporter.Source,
 		DueOn:                  t.DueOn,
+		Priority:               int64(t.Priority.Rank()),
 		CreatedAt:              t.CreatedAt.Unix(),
 		UpdatedAt:              t.UpdatedAt.Unix(),
 	})
@@ -162,9 +164,12 @@ func (r *TicketsRepo) Page(ctx context.Context, f tickets.TicketFilter, scope ti
 	return inOrder(ids, ts, func(t *tickets.Ticket) string { return t.ID }), total, nil
 }
 
+// oldestFirst is a ticket list's order when no filter sets its own.
+const oldestFirst = "t.created_at, t.id"
+
 // ticketsQuery is the page query of the tickets f and scope keep.
 func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
-	q := pageQuery{from: "tickets t", id: "t.id", order: "t.created_at, t.id"}
+	q := pageQuery{from: "tickets t", id: "t.id", order: oldestFirst}
 	if f.Query != "" {
 		match := ftsQuery(f.Query)
 		q.from, q.fromArgs, q.order = ticketHits, []any{match, match}, "h.tier, h.rank, t.id"
@@ -190,6 +195,8 @@ func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	if f.Lane == "" {
 		q.waitingOn(f.WaitingOn, f.Query == "")
 	}
+	// Last of the orders: a query's relevance, a lane's or next_move's and a due range's each come before priority's.
+	q.prioritized(f.Priorities, q.order == oldestFirst)
 	readable := idsJSON(scope.ProjectIDs)
 	if !scope.All {
 		q.where("t.project_id IN (SELECT value FROM json_each(?))", readable)
@@ -219,6 +226,27 @@ func (q *pageQuery) within(f tickets.TicketFilter) {
 	if f.WorkspaceID != "" {
 		q.where("t.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)", f.WorkspaceID)
 	}
+}
+
+// prioritized narrows the page to tickets at any of priorities and, when ordered, reads them highest priority first,
+// then oldest; inside one project idx_tickets_project_priority serves both.
+func (q *pageQuery) prioritized(priorities []tickets.Priority, ordered bool) {
+	if len(priorities) == 0 {
+		return
+	}
+	q.where("t.priority IN (SELECT value FROM json_each(?))", priorityRanks(priorities))
+	if ordered {
+		q.order = "t.priority DESC, t.created_at, t.id"
+	}
+}
+
+// priorityRanks is priorities as the JSON array of the ranks they are stored as.
+func priorityRanks(priorities []tickets.Priority) string {
+	ranks := make([]string, len(priorities))
+	for i, p := range priorities {
+		ranks[i] = strconv.Itoa(p.Rank())
+	}
+	return "[" + strings.Join(ranks, ",") + "]"
 }
 
 // developedBy narrows the page to one developer's tickets, matched by login as ticket people are named (ADR 0170).
@@ -324,7 +352,7 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ProjectID: row.ProjectID, CategoryID: row.CategoryID, TypeID: row.TypeID,
 				FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
 				ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
-				ReporterSource: row.ReporterSource, DueOn: row.DueOn,
+				ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
 			},
 			DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
 		}))
@@ -692,6 +720,24 @@ func (r *TicketsRepo) UpdateDueOn(ctx context.Context, id, dueOn string, changes
 	})
 }
 
+// UpdatePriority sets a ticket's priority, enqueueing evts in the same transaction; PriorityNone clears it.
+func (r *TicketsRepo) UpdatePriority(ctx context.Context, id string, p tickets.Priority, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		n, err := q.UpdateTicketPriority(ctx, sqlcgen.UpdateTicketPriorityParams{Priority: int64(p.Rank()), UpdatedAt: time.Now().Unix(), ID: id})
+		if err != nil {
+			return fmt.Errorf("update ticket %s priority: %w", id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("update ticket %s priority: %w", id, apperrs.ErrNotFound)
+		}
+		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
+			return err
+		}
+		return enqueueTicketsOutbox(ctx, tx, evts)
+	})
+}
+
 // ListDue reads the tickets of workspaceID that scope keeps and that are due from..to inclusive, by due date then id.
 func (r *TicketsRepo) ListDue(ctx context.Context, workspaceID, from, to string, scope tickets.TicketScope) ([]*tickets.Ticket, error) {
 	rows, err := r.q.ListTicketsDueBetween(ctx, sqlcgen.ListTicketsDueBetweenParams{
@@ -976,6 +1022,7 @@ func toTicket(people sqlcgen.GetTicketRow) *tickets.Ticket {
 		Tester:      people.TesterLogin,
 		TesterID:    people.TesterID,
 		DueOn:       row.DueOn,
+		Priority:    tickets.PriorityOfRank(row.Priority),
 		Reporter: tickets.Reporter{
 			Kind:           row.ReporterKind,
 			Login:          row.ReporterLogin,

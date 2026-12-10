@@ -27,6 +27,7 @@ const (
 	FieldDeveloper  = "developer"
 	FieldTester     = "tester"
 	FieldDueOn      = "due_on"
+	FieldPriority   = "priority"
 	FieldLabels     = "labels"
 	FieldBlockedBy  = "blocked_by"
 	FieldFoundIn    = "found_in"

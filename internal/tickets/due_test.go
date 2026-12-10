@@ -31,6 +31,18 @@ func (f *fakeRepo) UpdateDueOn(_ context.Context, id, dueOn string, _ []Change, 
 	return nil
 }
 
+func (f *fakeRepo) UpdatePriority(_ context.Context, id string, p Priority, _ []Change, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.tickets[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	t.Priority = p
+	f.events = append(f.events, evts...)
+	return nil
+}
+
 // ListDue mirrors the real read: the workspace's tickets the scope keeps, due in the range, by due date then id.
 func (f *fakeRepo) ListDue(_ context.Context, workspaceID, from, to string, scope TicketScope) ([]*Ticket, error) {
 	f.mu.Lock()

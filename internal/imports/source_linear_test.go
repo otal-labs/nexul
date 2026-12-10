@@ -117,7 +117,7 @@ func TestLinearTicket_MapsEachField(t *testing.T) {
 	assert.Equal(t, Ticket{
 		SourceID: "a", Title: "Crash on save",
 		Body:   "See ![shot](https://uploads.linear.app/x/y/shot.png)\n\nImported from [ENG-1](https://linear.app/acme/issue/ENG-1).",
-		Status: StatusRef{Name: "In Progress", Kind: StatusProgress}, Labels: []string{"bug", "priority:urgent"},
+		Status: StatusRef{Name: "In Progress", Kind: StatusProgress}, Labels: []string{"bug"}, Priority: "urgent",
 		Assignee: Person{Email: "alice@example.com", Name: "Alice"}, Category: "Mobile", DueOn: "2026-12-01", Blocks: []string{"b"},
 		Comments: []Comment{
 			{SourceID: "c1", Body: "log https://uploads.linear.app/x/z/log.txt", Author: Person{Email: "bob@example.com", Name: "Bob"}, At: at},
@@ -128,7 +128,8 @@ func TestLinearTicket_MapsEachField(t *testing.T) {
 
 	b := sink.tickets[1]
 	assert.Equal(t, StatusRef{Name: "Won't do", Kind: StatusDone}, b.Status)
-	assert.Equal(t, []string{"priority:low", "canceled"}, b.Labels)
+	assert.Equal(t, []string{"canceled"}, b.Labels)
+	assert.Equal(t, "low", b.Priority)
 	assert.Equal(t, []string{"a"}, b.BlockedBy)
 	assert.Equal(t, "Imported from [ENG-2](https://linear.app/acme/issue/ENG-2).", b.Body)
 	assert.Equal(t, "a", b.Parent)
@@ -138,9 +139,9 @@ func TestLinearTicket_MapsEachField(t *testing.T) {
 	assert.Equal(t, StatusRef{Name: "Triage", Kind: StatusBacklog}, sink.tickets[2].Status)
 	assert.Empty(t, sink.tickets[2].BlockedBy, "a related relation is no link")
 	assert.Equal(t, StatusRef{Name: "Done", Kind: StatusDone}, sink.tickets[3].Status)
-	assert.Equal(t, []string{"priority:high"}, sink.tickets[3].Labels)
+	assert.Equal(t, "high", sink.tickets[3].Priority)
 	assert.Equal(t, StatusRef{Name: "Backlog", Kind: StatusBacklog}, sink.tickets[4].Status)
-	assert.Equal(t, []string{"priority:medium"}, sink.tickets[4].Labels)
+	assert.Equal(t, "normal", sink.tickets[4].Priority)
 
 	found, err := src.Scan(context.Background(), linearJob())
 	require.NoError(t, err)

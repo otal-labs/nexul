@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var (
@@ -142,6 +143,7 @@ func (r *ProjectExportsRepo) Tickets(ctx context.Context, projectID string, afte
 			SourceID: row.ID, Key: key, Title: row.Title, Body: row.Body,
 			Status: exports.StatusRef{Name: row.StatusName, Kind: row.StatusKind}, Type: row.TypeName, Category: row.Category,
 			Assignee: person(row.Developer), Tester: person(row.Tester), Reporter: person(row.ReporterLogin), DueOn: row.DueOn,
+			Priority:  string(tickets.PriorityOfRank(row.Priority)),
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(), Conversation: row.ConversationID,
 		})
 	}

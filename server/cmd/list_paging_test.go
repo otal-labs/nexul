@@ -700,7 +700,7 @@ func ticketIDs(ts []*tickets.Ticket) []string {
 // These are the overlaps that do filter on their field; a new one means picking a name the rows don't use, or adding
 // it here once it filters on that field (ticket_list's next_move was nearly waiting_on, the rows' blocker keys).
 var inputsThatFilterOnTheirField = map[string][]string{
-	"ticket_list":       {"project_id", "status_id"},
+	"ticket_list":       {"priority", "project_id", "status_id"},
 	"doc_list":          {"folder_id", "project_id"},
 	"deploy_list":       {"id", "stack_id", "status"},
 	"stack_list":        {"project_id"},

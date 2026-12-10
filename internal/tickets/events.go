@@ -58,7 +58,7 @@ type CreatedEvent struct {
 	MentionedUserIDs []string `json:"mentioned_user_ids,omitempty" jsonschema:"People the body @-mentions, by user id."`
 }
 
-// UpdatedEvent is the payload for ticket.updated: a title, body, or source doc edit; Ticket reflects the post-edit state.
+// UpdatedEvent is the payload for ticket.updated: a title, body, source doc or priority edit; Ticket reflects the post-edit state.
 type UpdatedEvent struct {
 	Ticket Ticket `json:"ticket"`
 	// ActorID is the user who made the edit; empty for an automation.

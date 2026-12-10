@@ -57,20 +57,22 @@ type Cursor struct {
 
 // Ticket is one ticket as tickets.ndjson writes it; Conversation is its thread, read for comments and files.
 type Ticket struct {
-	SourceID  string    `json:"source_id"`
-	Key       string    `json:"key"`
-	Title     string    `json:"title"`
-	Body      string    `json:"body"`
-	Status    StatusRef `json:"status"`
-	Labels    []string  `json:"labels"`
-	Type      string    `json:"type,omitempty"`
-	Category  string    `json:"category,omitempty"`
-	Assignee  Person    `json:"assignee"`
-	Tester    Person    `json:"tester"`
-	Reporter  Person    `json:"reporter"`
-	DueOn     string    `json:"due_on,omitempty"`
-	BlockedBy []string  `json:"blocked_by"`
-	FoundIn   string    `json:"found_in,omitempty"`
+	SourceID string    `json:"source_id"`
+	Key      string    `json:"key"`
+	Title    string    `json:"title"`
+	Body     string    `json:"body"`
+	Status   StatusRef `json:"status"`
+	Labels   []string  `json:"labels"`
+	Type     string    `json:"type,omitempty"`
+	Category string    `json:"category,omitempty"`
+	Assignee Person    `json:"assignee"`
+	Tester   Person    `json:"tester"`
+	Reporter Person    `json:"reporter"`
+	DueOn    string    `json:"due_on,omitempty"`
+	// Priority is urgent, high, normal or low, left out for none.
+	Priority  string   `json:"priority,omitempty"`
+	BlockedBy []string `json:"blocked_by"`
+	FoundIn   string   `json:"found_in,omitempty"`
 	// Parent is the source id of the ticket this one is a sub-ticket of.
 	Parent       string    `json:"parent,omitempty"`
 	Files        []File    `json:"files"`
