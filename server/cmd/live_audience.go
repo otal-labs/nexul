@@ -203,8 +203,8 @@ var liveRules = map[string]liveRule{
 	chat.TopicConversationUpdated:        conversationFrame,
 	chat.TopicConversationDeleted:        conversationDeletedFrame,
 	chat.TopicConversationMembersChanged: membersChangedFrame,
-	chat.TopicMessageCreated:             conversationFrame,
-	chat.TopicMessageUpdated:             conversationFrame,
+	chat.TopicMessageCreated:             messageFrame,
+	chat.TopicMessageUpdated:             messageFrame,
 	chat.TopicMessageDeleted:             conversationFrame,
 	chat.TopicMessageReactionsChanged:    conversationFrame,
 	chat.TopicScheduledMessageChanged:    ownFrame,
@@ -655,6 +655,19 @@ var conversationFrame = prepared(func(a liveAudience, p struct {
 	} `json:"message"`
 }) liveCheck {
 	return readsRow(a.chat.ReadCheck, p.ConversationID+p.Conversation.ID+p.Message.ConversationID)
+})
+
+// messageFrame is conversationFrame, plus docs:read on the doc for a doc comment, whose anchor quotes the doc.
+var messageFrame = prepared(func(a liveAudience, p struct {
+	Message struct {
+		ConversationID string `json:"conversation_id"`
+		Anchor         string `json:"anchor"`
+	} `json:"message"`
+}) liveCheck {
+	if p.Message.Anchor != "" {
+		return readsRow(a.chat.CommentReadCheck, p.Message.ConversationID)
+	}
+	return readsRow(a.chat.ReadCheck, p.Message.ConversationID)
 })
 
 // conversationDeletedFrame reaches whoever could read the channel before it went: a private one's members and the Owner.

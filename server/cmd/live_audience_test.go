@@ -67,6 +67,11 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	require.NoError(t, f.store.Access.SetRole(t.Context(), "doc", "doc-shut", "role-reader", nil, grant("docs:read")))
 	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-shut", uWriter, grant("docs:read"), nil))
 	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), "doc-shut"))
+	// A doc whose thread the reader sees but whose text they don't: a comment's anchor quotes that text.
+	paragraphDoc(t, f, "doc-quoted", "project-general", "Plan", "Quoted.")
+	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-quoted", uReader, grant("docs:thread"), grant("docs:read")))
+	quoted, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", "doc-quoted", uOwner)
+	require.NoError(t, err)
 	cases := []struct {
 		topic   string
 		payload any
@@ -74,6 +79,9 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	}{
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
+		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uReader: true, uOwner: true}},
+		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}}, map[string]bool{uReader: false, uOwner: true}},
+		{chat.TopicMessageUpdated, chat.MessageUpdatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}}, map[string]bool{uReader: false, uOwner: true}},
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone", f.stack}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},
