@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // ReviewKey is the built-in key of the ticket play that reviews a ticket's linked pull request, read-only (ADR 0220).
@@ -50,16 +52,24 @@ func (r *Runner) ticketBlocks(ctx context.Context, play *Play, trail *Trail) ([]
 		return nil, err
 	}
 	review, err := r.reviewBlock(ctx, play, trail)
-	if err != nil || review == "" {
-		return links, err
+	if err != nil {
+		return nil, err
 	}
-	return append(links, review), nil
+	if review != "" {
+		links = append(links, review)
+	}
+	failing, err := r.healBlock(ctx, play, trail)
+	if err != nil {
+		return nil, err
+	}
+	return append(links, failing...), nil
 }
 
 // headsHeader introduces, per built-in play that reads its ticket's diff, the pull requests pinned to their heads.
 var headsHeader = map[string]string{
 	ReviewKey:   "Review these open pull requests, each pinned to its head commit; pass that head as `head_sha`:",
 	TestPlanKey: "Plan tests for these open pull requests, each read at its head commit against its base branch:",
+	HealKey:     "Heal the failing tests of these open pull requests, each read at its head commit against its base branch:",
 }
 
 // reviewBlock names a review or test plan run's pull requests and the head each is pinned to; "" for any other play or
@@ -75,6 +85,9 @@ func (r *Runner) reviewBlock(ctx context.Context, play *Play, trail *Trail) (str
 	}
 	if err != nil {
 		return "", fmt.Errorf("read the pull requests of ticket %s: %w", trail.TargetID, err)
+	}
+	if len(heads) == 0 && play.BuiltinKey == HealKey {
+		return "", fmt.Errorf("%w: ticket %s has no open linked pull request whose tests to heal", apperrs.ErrInvalid, trail.TargetID)
 	}
 	if len(heads) == 0 {
 		return "This ticket has no open linked pull request.", nil

@@ -738,6 +738,16 @@ never the value. Only an Owner, or a role they give the right, sees and
 dismisses them; a held value also files one quiet ticket. Nothing is posted to
 the pull request. ADR 0283.
 
+### Healing a failing test
+
+A built-in **Heal tests with AI** play, pressed on a ticket in Review, reads
+the failed tests of its CI reports and its pull request's diff and judges each
+failure. A change the ticket asked for gets its tests updated, test files only,
+in a new pull request a person merges; anything else is filed as a bug and
+nothing is edited. Its decision is on the run's trail. It is narrowed to
+tickets and docs, gets the failures and the ticket's text fenced, and has no
+auto play yet. ADR 0296.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

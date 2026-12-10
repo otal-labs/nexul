@@ -540,10 +540,10 @@ func (r rewrittenTemplates) Effective(_ context.Context, _, key string) (string,
 func TestSeedDefaults_RewrittenInstructions_WidenEveryBuiltinButTheNarrowedOnes(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil))
-	s.SetInstanceTemplates(rewrittenTemplates{TriageKey: true, TestPlanKey: true, SplitKey: true, InvestigateCrashKey: true})
+	s.SetInstanceTemplates(rewrittenTemplates{TriageKey: true, TestPlanKey: true, SplitKey: true, HealKey: true, InvestigateCrashKey: true})
 	require.NoError(t, s.SeedDefaults(context.Background(), workspaceID))
 
-	for _, key := range []string{TriageKey, TestPlanKey, SplitKey} {
+	for _, key := range []string{TriageKey, TestPlanKey, SplitKey, HealKey} {
 		p, err := s.builtin(context.Background(), workspaceID, key)
 		require.NoError(t, err)
 		assert.Equal(t, []any{"Our own words.", mcptool.ToolsetTicketsDocs}, []any{p.Instructions, p.Toolset},
