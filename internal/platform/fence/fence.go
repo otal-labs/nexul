@@ -36,6 +36,12 @@ func Mailed(key, title string) string {
 		"TICKET TITLE", "Its title", title)
 }
 
+// Posted says of a ticket filed from a chat message no person wrote what Mailed says of a mailed one (ADR 0262).
+func Posted(key, title string) string {
+	return stranger(key+" was filed from a chat message no person wrote, such as a bot's post or a mail into a channel", "its title, body and files are",
+		"TICKET TITLE", "Its title", title)
+}
+
 // MailedReply is a comment that arrived as a reply by email, said the way Mailed says a mailed ticket: the relay checks
 // no sender, so whoever holds the mail it answers may have written it.
 func MailedReply(text string) string {

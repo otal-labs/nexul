@@ -119,8 +119,8 @@ func TestIntegration_TicketClaim_ReadyShowsEachViewerWhatTheRowByRowCheckShowed(
 	require.NoError(t, err)
 	_, err = s.SetPriority(as(uOwner), all[len(all)-1].ID, "high")
 	require.NoError(t, err)
-	// A run already building it, a stranger's mail, and a ticket Nexul filed from outside input are no agent's next work;
-	// a ticket a person filed beside them is.
+	// A run already building it, a stranger's mail or bot post, and a ticket Nexul filed from outside input are no agent's
+	// next work; a ticket a person filed beside them is.
 	newTicket := func(title string) *tickets.Ticket {
 		tk, err := s.Create(as(uOwner), pGeneral, title, "", "", "")
 		require.NoError(t, err)
@@ -144,7 +144,19 @@ func TestIntegration_TicketClaim_ReadyShowsEachViewerWhatTheRowByRowCheckShowed(
 	// A ticket a person filed before reporters were recorded reads as migration 0006 left it, and is ready like any other.
 	_, err = f.db.Exec(`UPDATE tickets SET reporter_kind = 'user', reporter_login = '', reporter_automation_id = '', reporter_automation_name = '' WHERE id = ?`, legacy.ID)
 	require.NoError(t, err)
-	skipped := map[string]bool{building.ID: true, mailed.ID: true, filed.ID: true, crashed.ID: true, grouped.ID: true}
+	_, err = f.db.Exec(`INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, body, created_at, updated_at)
+		VALUES ('m-bot', ?, 'bot-1', 'bot', 'Alerts', 'Disk 91% on db-1', 1, 1)`, f.channel.ID)
+	require.NoError(t, err)
+	posted, err := s.CreateFromMessage(as(uOwner), tickets.MessageTicket{MessageID: "m-bot", ProjectID: pGeneral, Title: "Disk filling"})
+	require.NoError(t, err)
+	skipped := map[string]bool{building.ID: true, filed.ID: true, crashed.ID: true, grouped.ID: true}
+	// The prompts' own stranger test names what ready leaves out, so the two cannot drift apart.
+	strangerWrote := func(id string) bool {
+		stranger, err := s.StrangerWrote(t.Context(), id)
+		require.NoError(t, err)
+		return stranger
+	}
+	require.True(t, strangerWrote(mailed.ID) && strangerWrote(posted.Ticket.ID), "the mail and the bot's post are a stranger's")
 	list := tool(t, composite.TicketTools(s, f.svc.workspaceSvc, f.svc.reviewSvc), "ticket_list")
 
 	sawAny := false
@@ -156,7 +168,7 @@ func TestIntegration_TicketClaim_ReadyShowsEachViewerWhatTheRowByRowCheckShowed(
 			blockers, err := s.UnclearedBlockersOf(ctx, readable)
 			require.NoError(t, err)
 			want := slices.DeleteFunc(readable, func(tk *tickets.Ticket) bool {
-				return skipped[tk.ID] || len(blockers[tk.ID]) > 0 || tk.Claim.Live(time.Now()) || isDone(ctx, t, f, tk)
+				return skipped[tk.ID] || strangerWrote(tk.ID) || len(blockers[tk.ID]) > 0 || tk.Claim.Live(time.Now()) || isDone(ctx, t, f, tk)
 			})
 			slices.SortFunc(want, func(a, b *tickets.Ticket) int {
 				return cmp.Or(b.Priority.Rank()-a.Priority.Rank(), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))

@@ -305,11 +305,14 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 	}
 }
 
-// outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a mail (ADR
-// 0243), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack crash's or an
-// error group's ticket by their link rows. A person's ticket from before reporters were recorded carries none of these,
-// so it stays ready; a person may still claim a left-out one by key.
-const outsideInput = `t.reporter_kind != 'email' AND NOT (t.reporter_kind = 'automation' AND t.reporter_automation_id = '')
+// strangerWrote repeats ListStrangerWrittenTickets' test (queries/tickets.sql) so ready leaves out exactly what prompts fence.
+const strangerWrote = `(t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))`
+
+// outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a stranger's
+// (ADR 0253, ADR 0262), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack
+// crash's or an error group's ticket by their link rows. A person's ticket from before reporters were recorded carries
+// none of these, so it stays ready; a person may still claim a left-out one by key.
+const outsideInput = `NOT ` + strangerWrote + ` AND NOT (t.reporter_kind = 'automation' AND t.reporter_automation_id = '')
 	AND t.id NOT IN (SELECT ticket_id FROM stack_crash_tickets)
 	AND t.id NOT IN (SELECT ticket_id FROM error_groups WHERE ticket_id IS NOT NULL)`
 

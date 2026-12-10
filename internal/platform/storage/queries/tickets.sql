@@ -253,5 +253,6 @@ SELECT ticket_labels.label AS name, COUNT(*) AS n FROM ticket_labels JOIN ticket
 
 -- name: ListStrangerWrittenTickets :many
 -- A stranger wrote a ticket's text when it was mailed in, or filed from a chat message no person wrote (ADR 0253, ADR 0262).
+-- ticket_list's ready repeats this test as strangerWrote in tickets_repo.go: change both.
 SELECT t.id FROM tickets t WHERE t.id IN (sqlc.slice('ids'))
   AND (t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'));
