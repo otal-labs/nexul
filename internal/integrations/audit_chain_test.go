@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/integrations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -64,15 +67,33 @@ func TestChainHash_Version1IsPinned(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 
-func TestAuditChain_WithoutReadAuditLog_NeitherVerifiesNorExports(t *testing.T) {
+// TestAuditChainRoutes_WithoutReadAuditLogRefuseBeforeAnyZipByte: a refused export is an error answer, not a broken
+// download, and with the permission the proof comes down as a zip.
+func TestAuditChainRoutes_WithoutReadAuditLogRefuseBeforeAnyZipByte(t *testing.T) {
 	db := migrated.DB(t)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	svc := integrations.NewService(integrations.Config{Audit: s.Audit, Perms: gate(false), Now: time.Now})
+	get := func(allowed bool, path string) *httptest.ResponseRecorder {
+		svc := integrations.NewService(integrations.Config{Audit: s.Audit, Perms: gate(allowed), Now: time.Now})
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req = req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: "u-bob"}))
+		rec := httptest.NewRecorder()
+		integrations.NewHandler(svc).Routes().ServeHTTP(rec, req)
+		return rec
+	}
 
-	_, err := svc.VerifyAuditChain(t.Context(), "u-bob", 0)
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	_, err = svc.ExportAuditProof(t.Context(), "u-bob")
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	for _, path := range []string{"/api/audit/proof", "/api/audit/verify"} {
+		rec := get(false, path)
+		assert.Equal(t, http.StatusForbidden, rec.Code, path)
+		assert.NotEqual(t, "application/zip", rec.Header().Get("Content-Type"), path)
+	}
+
+	rec := get(true, "/api/audit/proof")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, `attachment; filename="audit-proof.zip"`, rec.Header().Get("Content-Disposition"))
+	unzip(t, rec.Body.Bytes())
+	rec = get(true, "/api/audit/verify?after=-3")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"intact":true,"checked":0,"unchained":0}`, rec.Body.String(), "a negative after starts from the beginning")
 }
 
 // TestVerifyAuditChain_NamesTheFirstRowThatDoesNotFollow: an edited row and a removed row are each named by the
