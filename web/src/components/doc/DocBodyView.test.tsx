@@ -45,6 +45,12 @@ beforeEach(() => {
 });
 
 describe("DocBodyView", () => {
+  it("reads as a document, never as an empty text box a screen reader would offer to fill", async () => {
+    renderBody("# Rollout\n\nShip behind the flag first.");
+    expect(await screen.findByText("Ship behind the flag first.")).toBeInTheDocument();
+    expect([screen.queryByRole("textbox"), screen.getByRole("document")]).toEqual([null, expect.anything()]);
+  });
+
   it("renders prose from structured JSON", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { chips } });
     renderBody(structuredWithMention);

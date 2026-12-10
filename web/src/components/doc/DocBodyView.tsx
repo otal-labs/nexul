@@ -27,6 +27,8 @@ export const DocBodyView = ({ body, className }: DocBodyViewProps) => {
     contentType: isStructuredBody(body) ? "json" : "markdown",
     editable: false,
     immediatelyRender: false,
+    // Tiptap makes every editor a textbox; a body that only reads is a document, not an empty field to fill.
+    editorProps: { attributes: { role: "document" } },
   });
 
   const refs = useMemo(() => extractMentionRefs(parseBodyToJSON(body)), [body]);
