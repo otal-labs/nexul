@@ -477,6 +477,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		mustSubscribe(ctx, bus, "plays.auto_match", topic, " for auto plays", svc.playsRunner.HandleAutoPlayMoment, opts...)
 	}
 	mustSubscribe(ctx, bus, "plays.queue", plays.TopicRunFinished, " for the run queue", svc.playsRunner.HandleSlotsFreed)
+	mustSubscribe(ctx, bus, "plays.traces", plays.TopicRunFinished, " for play traces", svc.traceSvc.HandleRunFinished)
 	// A run stopping on a question lets go of its one-at-a-time lock and may close its sweep.
 	mustSubscribe(ctx, bus, "plays.queue_waiting", plays.TopicRunWaiting, " for the run queue", svc.playsRunner.HandleSlotsFreed)
 	// A paired computer or a finished setup may close the gap a person's queued runs wait on.

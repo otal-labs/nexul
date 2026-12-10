@@ -38,6 +38,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -72,6 +73,7 @@ type RegistryOptions struct {
 	AuditLog      *auditlog.Service
 	Email         *email.Service
 	Backups       *backups.Service
+	PlayTraces    *traces.Service
 	// Hosts adapts each host kind (runner, automations host, machine) to the shared host_create and host_delete tools.
 	Hosts       map[string]composite.HostKind
 	DNS         *dns.Service
@@ -162,7 +164,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		topology.MCPTools(opts.Topology),
 		deploy.MCPTools(opts.Deploy),
 		runner.MCPTools(opts.Runner),
-		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups),
+		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces),
 		composite.HostTools(opts.Hosts),
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),

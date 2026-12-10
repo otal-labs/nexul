@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 )
 
 // LicenseKeeper is the slice of the license use-cases instance_update calls.
@@ -72,11 +73,17 @@ type BackupSettings interface {
 	RunNow(ctx context.Context) (backups.Backup, error)
 }
 
+// PlayTraceSettings is the slice of the play traces use-cases instance_update calls.
+type PlayTraceSettings interface {
+	View(ctx context.Context) (traces.Settings, error)
+	SetEnabled(ctx context.Context, on bool) (traces.Settings, error)
+}
+
 // InstanceTools is instance_update, the one tool that changes the instance's own settings (ADR 0185): the enterprise
 // license key, the single sign-on provider, OIDC or SAML, branding and audit log settings that key unlocks, the mail
-// server and the nightly backups.
-func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings, k BackupSettings) []mcptool.Tool {
-	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e, k: k})}
+// server, the nightly backups and play traces.
+func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings, k BackupSettings, p PlayTraceSettings) []mcptool.Tool {
+	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e, k: k, p: p})}
 }
 
 // instanceSettingsOf is every settings use-case instance_update reaches.
@@ -88,6 +95,7 @@ type instanceSettingsOf struct {
 	a AuditSettings
 	e EmailSettings
 	k BackupSettings
+	p PlayTraceSettings
 }
 
 type instanceUpdateIn struct {
@@ -99,6 +107,7 @@ type instanceUpdateIn struct {
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server, inbound mail, and whether each is on."`
 	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"Nightly database backups to an S3-compatible bucket."`
+	PlayTraces         *bool       `json:"play_traces,omitempty" jsonschema:"True sends each ended play run to the log store as a trace, without its text."`
 }
 
 type backupsIn struct {
@@ -174,13 +183,14 @@ type samlIn struct {
 
 // instanceSettings is instance_update's answer, keyed so later instance settings sit beside these.
 type instanceSettings struct {
-	License  license.Status    `json:"license"`
-	SSO      sso.View          `json:"sso"`
-	SAML     sso.SAMLView      `json:"saml"`
-	Branding branding.Settings `json:"branding"`
-	Audit    auditlog.View     `json:"audit"`
-	Email    email.Settings    `json:"email"`
-	Backups  backups.Summary   `json:"backups"`
+	License    license.Status    `json:"license"`
+	SSO        sso.View          `json:"sso"`
+	SAML       sso.SAMLView      `json:"saml"`
+	Branding   branding.Settings `json:"branding"`
+	Audit      auditlog.View     `json:"audit"`
+	Email      email.Settings    `json:"email"`
+	Backups    backups.Summary   `json:"backups"`
+	PlayTraces traces.Settings   `json:"play_traces"`
 }
 
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
@@ -258,6 +268,12 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 					return changeBackups(ctx, d.k, in.Backups)
 				}})
 			}
+			if in.PlayTraces != nil {
+				steps = append(steps, step{field: "play_traces", run: func(ctx context.Context) (err error) {
+					out.PlayTraces, err = d.p.SetEnabled(ctx, *in.PlayTraces)
+					return err
+				}})
+			}
 			if _, err := runSteps(ctx, steps); err != nil {
 				return nil, err
 			}
@@ -265,41 +281,29 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 		})
 }
 
-// readBack fills what the call did not change, so every answer carries both settings.
+// readBack fills what the call did not change, so every answer carries every setting.
 func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, out instanceSettings) (any, error) {
-	var err error
-	if in.LicenseKey == nil && in.LicenseAutoRefresh == nil {
-		if out.License, err = d.l.Status(ctx); err != nil {
-			return nil, fmt.Errorf("read the license: %w", err)
-		}
+	reads := []struct {
+		changed bool
+		what    string
+		read    func() error
+	}{
+		{in.LicenseKey != nil || in.LicenseAutoRefresh != nil, "the license", func() (err error) { out.License, err = d.l.Status(ctx); return err }},
+		{in.SSO != nil, "single sign-on", func() (err error) { out.SSO, err = d.s.View(ctx); return err }},
+		{in.SAML != nil, "saml", func() (err error) { out.SAML, err = d.m.SAMLView(ctx); return err }},
+		{in.Branding != nil, "branding", func() (err error) { out.Branding, err = d.b.Get(ctx); return err }},
+		{in.Audit != nil, "the audit log settings", func() (err error) { out.Audit, err = d.a.View(ctx); return err }},
+		{in.Email != nil, "the email settings", func() (err error) { out.Email, err = d.e.Settings(ctx); return err }},
+		{in.PlayTraces != nil, "the play traces setting", func() (err error) { out.PlayTraces, err = d.p.View(ctx); return err }},
+		{false, "the backups", func() (err error) { out.Backups, err = d.k.Summary(ctx); return err }},
 	}
-	if in.SSO == nil {
-		if out.SSO, err = d.s.View(ctx); err != nil {
-			return nil, fmt.Errorf("read single sign-on: %w", err)
+	for _, r := range reads {
+		if r.changed {
+			continue
 		}
-	}
-	if in.SAML == nil {
-		if out.SAML, err = d.m.SAMLView(ctx); err != nil {
-			return nil, fmt.Errorf("read saml: %w", err)
+		if err := r.read(); err != nil {
+			return nil, fmt.Errorf("read %s: %w", r.what, err)
 		}
-	}
-	if in.Branding == nil {
-		if out.Branding, err = d.b.Get(ctx); err != nil {
-			return nil, fmt.Errorf("read branding: %w", err)
-		}
-	}
-	if in.Audit == nil {
-		if out.Audit, err = d.a.View(ctx); err != nil {
-			return nil, fmt.Errorf("read the audit log settings: %w", err)
-		}
-	}
-	if in.Email == nil {
-		if out.Email, err = d.e.Settings(ctx); err != nil {
-			return nil, fmt.Errorf("read the email settings: %w", err)
-		}
-	}
-	if out.Backups, err = d.k.Summary(ctx); err != nil {
-		return nil, fmt.Errorf("read the backups: %w", err)
 	}
 	return out, nil
 }

@@ -42,6 +42,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/presence"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -204,6 +205,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("PUT /api/instance/license", licenseRoutes)
 	apiMux.Handle("DELETE /api/instance/license", licenseRoutes)
 	apiMux.Handle("PUT /api/instance/license/auto-refresh", licenseRoutes)
+	traceRoutes := traces.NewHandler(svc.traceSvc).Routes()
+	apiMux.Handle("GET /api/instance/play-traces", traceRoutes)
+	apiMux.Handle("PUT /api/instance/play-traces", traceRoutes)
 	ssoRoutes := svc.ssoHandler.Routes()
 	apiMux.Handle("GET /api/instance/sso", ssoRoutes)
 	apiMux.Handle("PUT /api/instance/sso", ssoRoutes)
@@ -268,6 +272,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		AuditLog:      svc.auditlogSvc,
 		Email:         svc.emailSvc,
 		Backups:       svc.backupsSvc,
+		PlayTraces:    svc.traceSvc,
 		Hosts: map[string]composite.HostKind{
 			"runner":      runnerHostKind{svc: runnerSvc},
 			"automations": automationsHostKind{svc: svc.automationHostsSvc},
@@ -490,6 +495,8 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/instance/saml/rotate", "Needs instance:write: make Nexul a new SAML certificate, sign requests with it, and publish the old one beside it until retired; refused while an old one is still published", "sso")
 	spec.Register("POST", "/api/instance/saml/retire", "Needs instance:write: stop publishing the SAML certificate a rotation replaced; with none to retire, changes nothing", "sso")
 	spec.Register("PUT", "/api/instance/license/auto-refresh", "Needs instance:write: turn on or off fetching the next license key from cloud.nexul.io about 7 days before this one expires; the request sends the key and nothing else, and the setting is off until turned on", "license")
+	spec.Register("GET", "/api/instance/play-traces", "Needs instance:read: whether ended play runs go to the instance's log store as traces, and how many were sent or dropped since the server started", "plays")
+	spec.Register("PUT", "/api/instance/play-traces", "Needs instance:write: turn on or off sending each ended play run to the instance's log store as one trace of its turns and tool calls, without any of their text; off until turned on", "plays")
 	spec.Register("DELETE", "/api/instance/license", "Needs instance:write: remove the license key; the enterprise features stop and their data stays", "license")
 	spec.Register("POST", "/api/auth/tokens", "Mint a personal access token", "auth")
 	spec.Register("GET", "/api/auth/tokens", "List personal access tokens", "auth")

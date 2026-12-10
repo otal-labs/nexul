@@ -125,6 +125,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.notifSvc.RunCleanupLoop(ctx, logger)
 	go svc.ssoSvc.RunRecheckLoop(ctx, time.Hour, logger)
 	go svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger)
+	go svc.traceSvc.Run(ctx)
 	go svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger)
 	go svc.deploySvc.RunRequestCounts(ctx, logger)
 	go svc.deploySvc.RunChecks(ctx, logger)

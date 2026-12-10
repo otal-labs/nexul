@@ -1,0 +1,24 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import { requires } from "@nexul/client-core/requires";
+
+import { api, errorMessage } from "@/api/client";
+import type { PlayTraces } from "@/models/PlayTraces";
+
+export const getPlayTracesKey = "playTraces";
+
+export const usePlayTraces = () =>
+  useQuery({
+    queryKey: [getPlayTracesKey],
+    queryFn: async () => (await api.get<PlayTraces>("/api/instance/play-traces")).data,
+  });
+
+export const useSetPlayTraces = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("instance:write", async (enabled: boolean) => (await api.put<PlayTraces>("/api/instance/play-traces", { enabled })).data),
+    onSuccess: (data) => client.setQueryData([getPlayTracesKey], data),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};

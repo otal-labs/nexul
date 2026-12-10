@@ -60,13 +60,7 @@ Installing, upgrading and removing it is the nexul command's job.
 
 func serve() {
 	cfg := mustLoadConfig()
-	logger, logRelay, flushLogs, err := logging.NewWithOTLP(context.Background(), cfg.LogLevel, logging.OTLP{
-		Endpoint: cfg.OTLPEndpoint,
-		User:     cfg.OTLPUser,
-		Token:    cfg.OTLPToken,
-		Stream:   "nexul",
-		Service:  "nexul-server",
-	})
+	logger, logRelay, flushLogs, err := logging.NewWithOTLP(context.Background(), cfg.LogLevel, logStore(cfg))
 	if err != nil {
 		fail(err)
 	}

@@ -74,6 +74,18 @@ echo "Authorization: Basic $(printf '%s' "$NEXUL_LOGS_EMAIL:$NEXUL_LOGS_PASSWORD
 
 That road knows nothing of Nexul's people or its redaction, so keep it for yourself and give agents `instance_get`.
 
+## Play runs as traces
+
+The Owner can have every [play run](/docs/guide/plays/) that ends sent to OpenObserve as one trace, to see where a run spent its time in OpenObserve's **Traces** view. It is off until turned on: in **Settings**, open **Instance** and switch on **Send play runs as traces** on the **Play traces** card, or call `instance_update` with `play_traces: true`. Turning it on takes `instance:write`; reading it, `instance:read`. An instance with no log store can't turn it on.
+
+Each trace is one run: an `invoke_agent` span from start to end, a `turn` span for each turn (a message you send to the run opens the next one), and an `execute_tool` span for each tool call under its turn, named after the tool, such as `execute_tool Bash`. A question the run asked is an event on its turn. The trail keeps only when each step last changed, so a tool's span starts where the step before it ended.
+
+What a span carries: the run's id (the trace id is the run's id without its dashes), the play's id and name, the ticket, doc or stack it ran on and its project and workspace as ids, the model, the outcome, whether it stalled, an error code for a failed run, counts of turns, tool calls and questions, and each tool's name and call id. The names follow OpenTelemetry's GenAI conventions (`gen_ai.agent.name`, `gen_ai.tool.name`, `gen_ai.request.model`); Nexul's own are under `nexul.`, such as `nexul.run.outcome`.
+
+What never leaves: prompts, what the agent wrote, tool arguments and results, file contents, messages, the run's error text, and anyone's name or email. A tool whose name is not a plain identifier, or a tool or play name that looks like a secret the trail would mask, is sent as `other`. Token counts and model calls are not in the trace yet, because the trail doesn't record them.
+
+Traces go to the same log store the server's logs go to, with the same login: the bundled OpenObserve, or on a [server run by hand](#a-server-run-by-hand) whatever OTLP backend `NEXUL_OTLP_ENDPOINT` names. OpenObserve keeps them in a traces stream of its own, so their retention is set apart from the logs'. Sending never slows or fails a run: at most 64 runs wait to be sent, a batch the log store refuses or doesn't answer within 10 seconds is dropped and not sent again, and turning the switch off drops what still waits. The card counts what was sent and dropped since the server started, and a restart loses what was waiting. To stop, switch it off; traces already sent stay in OpenObserve until its retention removes them.
+
 ## The logs credentials
 
 `nexul install` generates these into the install directory's `.env` and keeps them on every re-run:
