@@ -15,6 +15,9 @@ const MessageCode = ({ code }: { code: string }) => (
   </View>
 );
 
+// A file's name is the sender's, so it is escaped back into the link the line was.
+const markdownText = (text: string) => text.replace(/[\\`*_[\]()<>!#]/g, "\\$&");
+
 interface MessageSegmentProps {
   segment: MessageBodySegment;
 }
@@ -24,6 +27,7 @@ const MessageSegment = ({ segment }: MessageSegmentProps) => (
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
     {segment.kind === "code" && <MessageCode code={segment.code} />}
     {segment.kind === "text" && <MessageMarkdown markdown={segment.text} />}
+    {segment.kind === "file" && <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} />}
   </>
 );
 

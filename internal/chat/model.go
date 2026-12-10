@@ -103,7 +103,7 @@ const (
 	AuthorExternal AuthorKind = "external"
 )
 
-// ViaEmail is the via of a comment that arrived as a reply by email.
+// ViaEmail is the via of a comment that arrived as a reply by email, or of a bot's post of mail sent to its address.
 const ViaEmail = "email"
 
 // Message is one chat message: markdown body, own edit/delete, a nullable attachment door.

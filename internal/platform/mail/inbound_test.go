@@ -83,3 +83,27 @@ func TestParseInbound_DecodesTheDeclaredCharsetAndMarksOneItCannotRead(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, "x-nobody-knows", in.UnknownCharset)
 }
+
+// TestParseInbound_SaysWhenAMachineMailIsOnlyAFeed: a list's, a bulk sender's or auto-generated mail is a feed a channel
+// takes; any auto-reply, loop or bounce marker beside it makes it one nothing takes.
+func TestParseInbound_SaysWhenAMachineMailIsOnlyAFeed(t *testing.T) {
+	for headers, feed := range map[string]bool{
+		"List-Id: <weekly.example.com>\r\n":                      true,
+		"Precedence: junk\r\n":                                   true,
+		"Auto-Submitted: auto-generated (alerts)\r\n":            true,
+		"X-Auto-Response-Suppress: All\r\nPrecedence: bulk\r\n":  true,
+		"Auto-Submitted: auto-notified\r\n":                      false,
+		"List-Id: <weekly.example.com>\r\nX-Autorespond: on\r\n": false,
+		"Precedence: auto-reply\r\n":                             false,
+		"Return-Path: <>\r\nList-Id: <weekly.example.com>\r\n":   false,
+	} {
+		m, err := ParseInbound([]byte("From: news@example.com\r\n" + headers + "Subject: hi\r\n\r\nhello\r\n"))
+		require.NoError(t, err)
+		assert.NotEmpty(t, m.Automatic, headers)
+		assert.Equal(t, feed, m.Feed, headers)
+	}
+	person, err := ParseInbound([]byte("From: alice@example.com\r\nAuto-Submitted: no\r\nSubject: hi\r\n\r\nhello\r\n"))
+	require.NoError(t, err)
+	assert.Empty(t, person.Automatic)
+	assert.False(t, person.Feed)
+}

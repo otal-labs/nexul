@@ -35,6 +35,8 @@ type MemoryAccessChecker interface {
 // files that are notes', which go only with their message (ADR 0108).
 type ConversationReader interface {
 	RequireRead(ctx context.Context, conversationID string) error
+	// RequireFileManager lets whoever manages the conversation's bots remove a file the server stored there for no person.
+	RequireFileManager(ctx context.Context, conversationID string) error
 	IsNoteFile(ctx context.Context, conversationID, attachmentID string) (bool, error)
 }
 
@@ -79,6 +81,34 @@ func (s *Service) Attach(ctx context.Context, ticketID, name string, data []byte
 		return nil, err
 	}
 	return s.store(ctx, Owner{TicketID: ticketID}, "", name, data)
+}
+
+// requireRemover lets a conversation's file go by its uploader's hand, or a mailed file, which no person uploaded, by
+// whoever manages the conversation's bots.
+func (s *Service) requireRemover(ctx context.Context, a *Attachment, actorID string) error {
+	if a.ConversationID == "" || a.UploadedBy == actorID {
+		return nil
+	}
+	if a.UploadedBy == "" && s.conversations != nil {
+		return s.conversations.RequireFileManager(ctx, a.ConversationID)
+	}
+	return fmt.Errorf("%w: only the uploader may delete this file", apperrs.ErrForbidden)
+}
+
+// MailedFilesSince is how many bytes the server stored in a conversation for no person since then, for mail's daily cap.
+func (s *Service) MailedFilesSince(ctx context.Context, conversationID string, since time.Time) (int64, error) {
+	if err := permissions.Ungated(ctx); err != nil {
+		return 0, err
+	}
+	return s.repo.ServerFilesSince(ctx, conversationID, since)
+}
+
+// AttachToConversation stores a file in a conversation for the server's own intake, such as mail to a channel's address.
+func (s *Service) AttachToConversation(ctx context.Context, conversationID, name string, data []byte) (*Attachment, error) {
+	if err := permissions.Ungated(ctx); err != nil {
+		return nil, err
+	}
+	return s.store(ctx, Owner{ConversationID: conversationID}, "", name, data)
 }
 
 func (s *Service) store(ctx context.Context, owner Owner, uploadedBy, name string, data []byte) (*Attachment, error) {
@@ -155,8 +185,8 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.refuseNoteFile(ctx, a); err != nil {
 		return err
 	}
-	if a.ConversationID != "" && a.UploadedBy != actor.ID {
-		return fmt.Errorf("%w: only the uploader may delete this file", apperrs.ErrForbidden)
+	if err := s.requireRemover(ctx, a, actor.ID); err != nil {
+		return err
 	}
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("delete attachment %s: %w", id, err)

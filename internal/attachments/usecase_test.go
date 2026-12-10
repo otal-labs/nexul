@@ -64,6 +64,16 @@ func (f *fakeRepo) ListByOwner(_ context.Context, owner Owner) ([]*Attachment, e
 	return out, nil
 }
 
+func (f *fakeRepo) ServerFilesSince(_ context.Context, conversationID string, since time.Time) (int64, error) {
+	var n int64
+	for _, a := range f.items {
+		if a.ConversationID == conversationID && a.UploadedBy == "" && !a.CreatedAt.Before(since) {
+			n += a.Size
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRepo) Delete(_ context.Context, id string) error {
 	if f.deleteErr != nil {
 		return f.deleteErr
@@ -133,6 +143,15 @@ func (f fakeConversations) RequireRead(_ context.Context, conversationID string)
 	err, ok := f[conversationID]
 	if !ok {
 		return apperrs.ErrNotFound
+	}
+	return err
+}
+
+// RequireFileManager answers a "manage:<conversation id>" key, so a test names who manages a conversation's bots.
+func (f fakeConversations) RequireFileManager(_ context.Context, conversationID string) error {
+	err, ok := f["manage:"+conversationID]
+	if !ok {
+		return apperrs.ErrForbidden
 	}
 	return err
 }
@@ -507,4 +526,46 @@ func TestCleanName(t *testing.T) {
 	long := strings.Repeat("a", 300) + ".png"
 	assert.Len(t, cleanName(long), maxNameLen)
 	assert.True(t, strings.HasSuffix(cleanName(long), ".png"))
+}
+
+// TestAttachToConversation_IsTheServersAlone: a mailed file lands in its conversation with no uploader, and a person
+// can never reach the path, which skips the read check.
+func TestAttachToConversation_IsTheServersAlone(t *testing.T) {
+	s := newTestService(newFakeRepo(), &fakeAccess{})
+	_, err := s.AttachToConversation(testCtx(), "conv-1", "df.txt", []byte("91%"))
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = s.AttachToConversation(context.Background(), "conv-1", "df.txt", nil)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	a, err := s.AttachToConversation(context.Background(), "conv-1", "df.txt", []byte("91%"))
+	require.NoError(t, err)
+	assert.Equal(t, "conv-1", a.ConversationID)
+	assert.Empty(t, a.UploadedBy, "no person uploaded it")
+}
+
+// TestDelete_AMailedFileGoesByTheConversationsBotManagers: a file no person uploaded can still be removed, by whoever
+// manages the conversation's bots, and by nobody else.
+func TestDelete_AMailedFileGoesByTheConversationsBotManagers(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo, &fakeAccess{})
+	a, err := s.AttachToConversation(context.Background(), "conv-1", "df.txt", []byte("91%"))
+	require.NoError(t, err)
+	require.ErrorIs(t, s.Delete(testCtx(), a.ID), apperrs.ErrForbidden)
+
+	s.SetConversations(fakeConversations{"conv-1": nil, "manage:conv-1": nil})
+	require.NoError(t, s.Delete(testCtx(), a.ID))
+	_, err = s.Get(testCtx(), a.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// TestMailedFilesSince_IsTheServersAlone: a person never reads how much mail stored in a conversation.
+func TestMailedFilesSince_IsTheServersAlone(t *testing.T) {
+	s := newTestService(newFakeRepo(), &fakeAccess{})
+	_, err := s.AttachToConversation(context.Background(), "conv-1", "df.txt", []byte("91%"))
+	require.NoError(t, err)
+	_, err = s.MailedFilesSince(testCtx(), "conv-1", fixedNow.Add(-time.Hour))
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	n, err := s.MailedFilesSince(context.Background(), "conv-1", fixedNow.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), n)
 }

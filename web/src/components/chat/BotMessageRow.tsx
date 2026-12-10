@@ -2,6 +2,7 @@ import { dropEchoedAuthor } from "@nexul/client-core/embed";
 
 import { BotAvatar } from "@/components/chat/BotAvatar";
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
+import { MessageBody } from "@/components/chat/MessageBody";
 import { EmbedStack } from "@/components/chat/EmbedStack";
 import { MessageActions } from "@/components/chat/MessageActions";
 import { MessageReactions } from "@/components/chat/MessageReactions";
@@ -40,7 +41,9 @@ const BotMessageBubble = ({ message }: { message: ChatMessage }) => {
       )}
     >
       <MessageActions message={message} corner="row" />
-      {message.body !== "" && (
+      {/* A mailed post reads as a mailed comment does: its fenced text stays a code block and no link of the sender's forms. */}
+      {message.via === "email" && <MessageBody body={message.body} mentionHandles={[]} />}
+      {message.body !== "" && message.via !== "email" && (
         <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} className="space-y-0.5" />
       )}
       {embeds.length > 0 && <EmbedStack embeds={embeds} />}

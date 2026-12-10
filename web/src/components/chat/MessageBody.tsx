@@ -4,6 +4,7 @@ import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/ch
 import { splitDiscordTimes, type TimedTextPart } from "@nexul/client-core/discordTime";
 
 import { DiscordTimeChip } from "@/components/chat/DiscordTimeChip";
+import { MessageFile } from "@/components/chat/MessageFile";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageLink } from "@/components/chat/MessageLink";
 import { tokenizeMessageText, type MessageTextPart } from "@nexul/client-core/messageText";
@@ -52,6 +53,7 @@ interface MessageSegmentProps {
 const MessageSegment = ({ segment, mentionHandles }: MessageSegmentProps) => (
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
+    {segment.kind === "file" && <MessageFile src={segment.src} name={segment.name} />}
     {segment.kind === "code" && (
       <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs leading-relaxed">
         <code>{segment.code}</code>

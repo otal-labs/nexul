@@ -388,12 +388,13 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	chatSvc.SetMembership(membershipGate{members: store.WorkspaceMembers})
 	chatSvc.SetThreadGate(chatThreadGate{projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
 	chatSvc.SetStanding(accessSvc)
-	attachmentsSvc.SetConversations(chatAttachmentConversations{svc: chatSvc})
+	attachmentsSvc.SetConversations(chatAttachmentConversations{svc: chatSvc, gate: accessSvc})
 	botwebhookSvc := botwebhook.NewService(botwebhook.Config{
 		Repo: store.Botwebhooks, Gate: accessSvc, Conversations: botwebhookConversations{svc: chatSvc}, Instance: dnsSettingsAdapter{store.Settings},
 		Poster: botwebhookPoster{svc: chatSvc, users: store.Users}, People: botwebhookPeople{conversations: store.Chat, members: store.WorkspaceMembers, users: authSvc},
-		Messages: botwebhookMessages{chat: store.Chat},
+		Messages: botwebhookMessages{chat: store.Chat}, Mailbox: botwebhookMailbox{svc: emailSvc}, Files: botwebhookFiles{svc: attachmentsSvc},
 	})
+	emailSvc.SetChannels(mailChannels{bots: botwebhookSvc})
 	calendarSvc := calendar.NewService(calendar.Config{
 		Repo: store.Meetings, Gate: accessSvc, Channels: calendarChannels{svc: chatSvc}, Members: workspaceMembersStore{members: store.WorkspaceMembers},
 		People: bookingPeople{users: store.Users}, Mailer: bookingMailer{svc: emailSvc},

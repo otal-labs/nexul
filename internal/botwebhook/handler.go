@@ -32,6 +32,9 @@ func NewHandler(svc *Service) *Handler {
 type createRequest struct {
 	Name   string `json:"name"`
 	Avatar string `json:"avatar"`
+	// Kind email makes a bot whose mail address posts into the conversation, taking mail from Senders alone when given.
+	Kind    string   `json:"kind"`
+	Senders []string `json:"senders"`
 }
 
 // Routes returns the bot management endpoints, mounted under /api/conversations and /api/botwebhooks.
@@ -61,7 +64,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	b, err := h.svc.Create(r.Context(), r.PathValue("id"), req.Name, req.Avatar)
+	b, err := h.svc.create(r.Context(), r.PathValue("id"), req.Name, req.Avatar, req.Kind, req.Senders)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

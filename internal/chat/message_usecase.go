@@ -90,7 +90,7 @@ func (s *Service) PostMessage(ctx context.Context, conversationID, authorID, bod
 type AgentTurn struct {
 	Queue      bool
 	ComputerID string
-	// None starts no @Agent turn: the message is already on its way to the run it steers (ADR 0273).
+	// None starts no @Agent turn: the message is already on its way to the run it steers (ADR 0278).
 	None bool
 }
 
@@ -162,6 +162,8 @@ type BotPost struct {
 	Via string
 	// Audit is the action the post's audit row records under the bot.
 	Audit string
+	// Mailed marks an email bot's post of a mail, which alone reads as mail (via email); never decided by a name.
+	Mailed bool
 }
 
 // PostBotMessage posts a bot's message, counts it on its bot, and audits it, in one transaction; it takes the posting
@@ -182,7 +184,7 @@ func (s *Service) PostBotMessage(ctx context.Context, p BotPost) (*Message, erro
 	m := &Message{
 		ID: cmp.Or(strings.TrimSpace(p.ID), ids.New()), ConversationID: conversationID, AuthorID: botID, AuthorKind: AuthorBot,
 		AuthorName: name, AuthorAvatarURL: strings.TrimSpace(p.AvatarURL), Body: body, Mentions: allowedMentions(body, p.Mentions),
-		Embeds: p.Embeds, Via: strings.TrimSpace(p.Via), CreatedAt: now, UpdatedAt: now,
+		Embeds: p.Embeds, Via: botVia(p), CreatedAt: now, UpdatedAt: now,
 	}
 	c, err := s.repo.GetConversation(ctx, conversationID)
 	if err != nil {
@@ -196,10 +198,27 @@ func (s *Service) PostBotMessage(ctx context.Context, p BotPost) (*Message, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.CreateBotMessage(ctx, m, p.Audit, messageCreated(m, c, AgentTurn{}), botMessagePosted(m, c)); err != nil {
+	evts := []eventbus.OutboxEvent{messageCreated(m, c, AgentTurn{})}
+	// A mailed post is a stranger's text, so no automation follows it, as none follows a reply by email (ADR 0278).
+	if !p.Mailed {
+		evts = append(evts, botMessagePosted(m, c))
+	}
+	if err := s.repo.CreateBotMessage(ctx, m, p.Audit, evts...); err != nil {
 		return nil, fmt.Errorf("post bot message to conversation %s: %w", conversationID, err)
 	}
 	return m, nil
+}
+
+// botVia is email for a mailed post alone; a webhook bot named email that its sender renamed says it was a webhook.
+func botVia(p BotPost) string {
+	if p.Mailed {
+		return ViaEmail
+	}
+	via := strings.TrimSpace(p.Via)
+	if via == ViaEmail {
+		return via + " webhook"
+	}
+	return via
 }
 
 // ErrBotStopped refuses a bot's post because its creator may not post where it posts, whether they left, were denied,

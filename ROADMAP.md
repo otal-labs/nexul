@@ -635,6 +635,18 @@ words. Auto-replies and anything that doesn't hold are dropped without a word
 back, and turning replies or a person's mail off deletes their addresses.
 ADR 0263.
 
+### Email into a channel
+
+A channel, private channel or direct message can have an email bot: its
+address posts each mail into the conversation as one message under the
+sender's address, marked via email, with the subject and text shown as plain
+text and the attachments kept as files. An optional allow-list of addresses
+and domains decides who may post. A mailed post notifies nobody, starts no
+@Agent turn or automation, and reads to agents as a stranger's text, as does a
+ticket filed from it. It shares the relay, the drops and the Message-ID rule
+with ticket mail under caps of its own, and regenerating or deleting the bot
+ends the address. ADR 0278.
+
 ### Triage new tickets
 
 A built-in **Triage with AI** play sorts a ticket as it is filed: it suggests

@@ -1,6 +1,9 @@
 package attachments
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Repo is the consumer-side persistence contract for attachments.
 type Repo interface {
@@ -10,4 +13,6 @@ type Repo interface {
 	// ListByOwner returns an owner's attachments oldest first, without bytes.
 	ListByOwner(ctx context.Context, owner Owner) ([]*Attachment, error)
 	Delete(ctx context.Context, id string) error
+	// ServerFilesSince sums the bytes of a conversation's files no person uploaded, stored since then.
+	ServerFilesSince(ctx context.Context, conversationID string, since time.Time) (int64, error)
 }

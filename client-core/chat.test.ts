@@ -88,6 +88,15 @@ describe("splitMessageBody", () => {
     ]);
   });
 
+  it("makes a whole line linking one attachment a file, unescaping its name, and leaves any other link as text", () => {
+    const body = "Files:\n[df\\]\\(x\\).txt](/api/attachments/a-1)\n[evil](https://example.com/x)";
+    expect(splitMessageBody(body)).toEqual([
+      { kind: "text", text: "Files:" },
+      { kind: "file", src: "/api/attachments/a-1", name: "df](x).txt" },
+      { kind: "text", text: "[evil](https://example.com/x)" },
+    ]);
+  });
+
   it("keeps markdown image syntax that isn't an attachment path as plain text", () => {
     const body = "![a diagram](https://example.com/diagram.png)";
     expect(splitMessageBody(body)).toEqual([{ kind: "text", text: body }]);

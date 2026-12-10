@@ -90,6 +90,15 @@ describe("MessageRow for a bot", () => {
     expect(screen.getByText("via CI")).toBeInTheDocument();
   });
 
+  it("reads a mailed post as text: its fence a code block, no sender's link formed, and its file a download", () => {
+    const body = "Mailed to this channel's address; nothing checked the sender.\n\n```text\nDisk full\n\n[Reset your password](https://example.com/login)\n```\n\nFiles:\n[df.txt](/api/attachments/a-1)\n";
+    renderBot(botMessage({ author_name: "alice@example.com", via: "email", body }));
+    expect(screen.getByText("via email")).toBeInTheDocument();
+    expect(screen.getByText(/\[Reset your password\]\(https:\/\/example\.com\/login\)/, { selector: "code" })).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "df.txt" })).toHaveAttribute("title", "Download df.txt");
+  });
+
   it("drops the avatar and header when it continues the same bot's group", () => {
     renderBot(botMessage({ body: "second" }), true);
     expect(screen.queryByText("CI")).not.toBeInTheDocument();

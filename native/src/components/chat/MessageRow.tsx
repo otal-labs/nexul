@@ -65,8 +65,9 @@ const OtherMessage = ({ message, continuation }: { message: Message; continuatio
       <View className="w-8">{!continuation && <MessageAvatar message={message} />}</View>
       <View className="min-w-0 flex-1 gap-1">
         {!continuation && <MessageAuthorLine message={message} />}
-        {!isBot && <MessageBody body={message.body} />}
-        {isBot && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
+        {/* A mailed post reads as a mailed comment does: its fence stays a code block and no link of the sender's forms. */}
+        {(!isBot || message.via === "email") && <MessageBody body={message.body} />}
+        {isBot && message.via !== "email" && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
         {embeds.length > 0 && <EmbedStack embeds={embeds} />}
         {isNote(message) && <NoteFilePill conversationId={message.conversation_id} attachmentId={message.attachment_id ?? ""} />}
         {message.handoffs && message.handoffs.length > 0 && <HandoffGroup message={message} handoffs={message.handoffs} />}

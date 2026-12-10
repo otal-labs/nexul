@@ -5,7 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { Botwebhook } from "@/models/Botwebhook";
+import type { BotKind, Botwebhook } from "@/models/Botwebhook";
 import { followEach, type LiveFollower } from "@/lib/live";
 
 export const getBotwebhooksKey = "getBotwebhooks";
@@ -32,7 +32,7 @@ const useInvalidateBots = () => {
 export const useCreateBotwebhook = (conversationId: string) => {
   const invalidate = useInvalidateBots();
   return useMutation({
-    mutationFn: requires("botwebhook:write", async (input: { name: string; avatar: string }) =>
+    mutationFn: requires("botwebhook:write", async (input: { name: string; avatar: string; kind: BotKind; senders: string[] }) =>
       (await api.post<Botwebhook>(`/api/conversations/${conversationId}/botwebhooks`, input)).data),
     onSuccess: async () => {
       await invalidate(conversationId);
@@ -42,12 +42,13 @@ export const useCreateBotwebhook = (conversationId: string) => {
   });
 };
 
-export type BotwebhookChange = { name: string } | { avatar: string } | { regenerate: true } | { deleted: false };
+export type BotwebhookChange = { name?: string; senders?: string[] } | { avatar: string } | { regenerate: true } | { deleted: false };
 
 const changeToast = (change: BotwebhookChange): string => {
-  if ("name" in change) return "Bot renamed";
+  if ("name" in change && change.name !== undefined) return "Bot renamed";
+  if ("senders" in change) return "Senders saved";
   if ("avatar" in change) return "Avatar changed";
-  if ("regenerate" in change) return "URL regenerated";
+  if ("regenerate" in change) return "Regenerated";
   return "Bot restored";
 };
 

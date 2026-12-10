@@ -185,6 +185,24 @@ describe("ChatThreadScreen", () => {
     expect(screen.queryByText(/bw_7f3a/)).toBeNull();
   });
 
+  test("a mailed post reads as text: its fence is a code block and no link the sender wrote forms", async () => {
+    const body = "Mailed to this channel's address; nothing checked the sender.\n\n```text\nDisk full\n[Reset your password](https://example.com/login)\n```";
+    thread = [botPost("b1", { author_name: "alice@example.com", via: "email", body })];
+    await renderThread();
+
+    expect(await screen.findByText("via email")).toBeTruthy();
+    expect(screen.getByText(/\[Reset your password\]\(https:\/\/example\.com\/login\)/)).toBeTruthy();
+    expect(screen.queryByText("Reset your password")).toBeNull();
+  });
+
+  test("a line linking one attachment still shows, as the link it was", async () => {
+    thread = [message("m1", "see this\n[report.pdf](/api/attachments/a-9)", 1)];
+    await renderThread();
+
+    expect(await screen.findByText("see this")).toBeTruthy();
+    expect(screen.getByText(/report\.pdf/)).toBeTruthy();
+  });
+
   test("a bot's served avatar loads as a still at its pixel size with the bearer token", async () => {
     thread = [botPost("b1", { body: "hi", author_avatar_url: "/api/botwebhooks/bw_7f3a/avatar?v=2" })];
     await renderThread();

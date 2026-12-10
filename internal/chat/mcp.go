@@ -410,7 +410,7 @@ func toMessageResult(m *Message, file *NoteFile) messageResult {
 	}
 	// A reply by email reaches an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
 	if m.Via == ViaEmail {
-		out.Body = fence.MailedReply(m.Body)
+		out.Body = fence.MailedText(m.AuthorKind == AuthorBot, m.Body)
 	}
 	if file != nil {
 		out.File = &noteFileResult{ID: file.ID, Name: file.Name, Markdown: file.Markdown}

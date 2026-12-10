@@ -523,9 +523,19 @@ func (g chatThreadGate) RequireProject(ctx context.Context, projectID string, ac
 	return g.access.RequireProject(ctx, projectID, action)
 }
 
-// chatAttachmentConversations lets attachments read a conversation-owned file through reading the conversation.
+// chatAttachmentConversations lets attachments read a conversation-owned file through reading the conversation, and its
+// bot managers remove a file mail left there.
 type chatAttachmentConversations struct {
-	svc *chat.Service
+	svc  *chat.Service
+	gate *access.Service
+}
+
+func (g chatAttachmentConversations) RequireFileManager(ctx context.Context, conversationID string) error {
+	c, err := g.svc.GetConversation(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	return g.gate.Require(ctx, c.WorkspaceID, permissions.BotwebhookWrite)
 }
 
 func (g chatAttachmentConversations) RequireRead(ctx context.Context, conversationID string) error {

@@ -10,6 +10,24 @@ import (
 	"database/sql"
 )
 
+const addBotwebhookFilesLeftOut = `-- name: AddBotwebhookFilesLeftOut :exec
+UPDATE botwebhooks SET
+  mail_files_left = CASE WHEN ?1 - mail_files_window >= 3600 THEN ?2 ELSE mail_files_left + ?2 END,
+  mail_files_window = CASE WHEN ?1 - mail_files_window >= 3600 THEN ?1 ELSE mail_files_window END
+WHERE id = ?3
+`
+
+type AddBotwebhookFilesLeftOutParams struct {
+	At int64
+	N  int64
+	ID string
+}
+
+func (q *Queries) AddBotwebhookFilesLeftOut(ctx context.Context, arg AddBotwebhookFilesLeftOutParams) error {
+	_, err := q.db.ExecContext(ctx, addBotwebhookFilesLeftOut, arg.At, arg.N, arg.ID)
+	return err
+}
+
 const countBotwebhookPost = `-- name: CountBotwebhookPost :execrows
 UPDATE botwebhooks SET post_count = post_count + 1, last_post_at = ? WHERE id = ? AND deleted_at IS NULL
 `
@@ -28,7 +46,8 @@ func (q *Queries) CountBotwebhookPost(ctx context.Context, arg CountBotwebhookPo
 }
 
 const createBotwebhook = `-- name: CreateBotwebhook :exec
-INSERT INTO botwebhooks (id, conversation_id, name, avatar, token, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO botwebhooks (id, conversation_id, name, avatar, token, created_by, created_at, updated_at, kind, mail_token, mail_senders)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateBotwebhookParams struct {
@@ -40,6 +59,9 @@ type CreateBotwebhookParams struct {
 	CreatedBy      string
 	CreatedAt      int64
 	UpdatedAt      int64
+	Kind           string
+	MailToken      string
+	MailSenders    string
 }
 
 func (q *Queries) CreateBotwebhook(ctx context.Context, arg CreateBotwebhookParams) error {
@@ -52,12 +74,15 @@ func (q *Queries) CreateBotwebhook(ctx context.Context, arg CreateBotwebhookPara
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Kind,
+		arg.MailToken,
+		arg.MailSenders,
 	)
 	return err
 }
 
 const getBotwebhook = `-- name: GetBotwebhook :one
-SELECT id, conversation_id, name, avatar, token, created_by, created_at, updated_at, last_post_at, post_count, deleted_at, deleted_by FROM botwebhooks WHERE id = ?
+SELECT id, conversation_id, name, avatar, token, created_by, created_at, updated_at, last_post_at, post_count, deleted_at, deleted_by, kind, mail_token, mail_senders, mail_drop_window, mail_dropped, mail_files_window, mail_files_left FROM botwebhooks WHERE id = ?
 `
 
 func (q *Queries) GetBotwebhook(ctx context.Context, id string) (Botwebhook, error) {
@@ -76,12 +101,50 @@ func (q *Queries) GetBotwebhook(ctx context.Context, id string) (Botwebhook, err
 		&i.PostCount,
 		&i.DeletedAt,
 		&i.DeletedBy,
+		&i.Kind,
+		&i.MailToken,
+		&i.MailSenders,
+		&i.MailDropWindow,
+		&i.MailDropped,
+		&i.MailFilesWindow,
+		&i.MailFilesLeft,
+	)
+	return i, err
+}
+
+const getBotwebhookByMailToken = `-- name: GetBotwebhookByMailToken :one
+SELECT id, conversation_id, name, avatar, token, created_by, created_at, updated_at, last_post_at, post_count, deleted_at, deleted_by, kind, mail_token, mail_senders, mail_drop_window, mail_dropped, mail_files_window, mail_files_left FROM botwebhooks WHERE mail_token = ?1 AND mail_token <> '' AND kind = 'email' AND deleted_at IS NULL
+`
+
+func (q *Queries) GetBotwebhookByMailToken(ctx context.Context, token string) (Botwebhook, error) {
+	row := q.db.QueryRowContext(ctx, getBotwebhookByMailToken, token)
+	var i Botwebhook
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.Name,
+		&i.Avatar,
+		&i.Token,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastPostAt,
+		&i.PostCount,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.Kind,
+		&i.MailToken,
+		&i.MailSenders,
+		&i.MailDropWindow,
+		&i.MailDropped,
+		&i.MailFilesWindow,
+		&i.MailFilesLeft,
 	)
 	return i, err
 }
 
 const listBotwebhooks = `-- name: ListBotwebhooks :many
-SELECT id, conversation_id, name, avatar, token, created_by, created_at, updated_at, last_post_at, post_count, deleted_at, deleted_by FROM botwebhooks WHERE conversation_id = ? AND (deleted_at IS NOT NULL) = ?2 ORDER BY created_at, id
+SELECT id, conversation_id, name, avatar, token, created_by, created_at, updated_at, last_post_at, post_count, deleted_at, deleted_by, kind, mail_token, mail_senders, mail_drop_window, mail_dropped, mail_files_window, mail_files_left FROM botwebhooks WHERE conversation_id = ? AND (deleted_at IS NOT NULL) = ?2 ORDER BY created_at, id
 `
 
 type ListBotwebhooksParams struct {
@@ -111,6 +174,13 @@ func (q *Queries) ListBotwebhooks(ctx context.Context, arg ListBotwebhooksParams
 			&i.PostCount,
 			&i.DeletedAt,
 			&i.DeletedBy,
+			&i.Kind,
+			&i.MailToken,
+			&i.MailSenders,
+			&i.MailDropWindow,
+			&i.MailDropped,
+			&i.MailFilesWindow,
+			&i.MailFilesLeft,
 		); err != nil {
 			return nil, err
 		}
@@ -126,17 +196,19 @@ func (q *Queries) ListBotwebhooks(ctx context.Context, arg ListBotwebhooksParams
 }
 
 const updateBotwebhook = `-- name: UpdateBotwebhook :execrows
-UPDATE botwebhooks SET name = ?, avatar = ?, token = ?, updated_at = ?, deleted_at = ?, deleted_by = ? WHERE id = ?
+UPDATE botwebhooks SET name = ?, avatar = ?, token = ?, updated_at = ?, deleted_at = ?, deleted_by = ?, mail_token = ?, mail_senders = ? WHERE id = ?
 `
 
 type UpdateBotwebhookParams struct {
-	Name      string
-	Avatar    string
-	Token     string
-	UpdatedAt int64
-	DeletedAt sql.NullInt64
-	DeletedBy string
-	ID        string
+	Name        string
+	Avatar      string
+	Token       string
+	UpdatedAt   int64
+	DeletedAt   sql.NullInt64
+	DeletedBy   string
+	MailToken   string
+	MailSenders string
+	ID          string
 }
 
 func (q *Queries) UpdateBotwebhook(ctx context.Context, arg UpdateBotwebhookParams) (int64, error) {
@@ -147,6 +219,8 @@ func (q *Queries) UpdateBotwebhook(ctx context.Context, arg UpdateBotwebhookPara
 		arg.UpdatedAt,
 		arg.DeletedAt,
 		arg.DeletedBy,
+		arg.MailToken,
+		arg.MailSenders,
 		arg.ID,
 	)
 	if err != nil {

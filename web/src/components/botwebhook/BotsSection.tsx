@@ -12,7 +12,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchBotwebhooks } from "@/hooks/BotwebhookHooks";
-import { BOT_CAP, capNote } from "@/models/Botwebhook";
+import { BOT_CAP, botCredential, capNote } from "@/models/Botwebhook";
 import { cn } from "@/lib/utils";
 
 interface BotsSectionProps {
@@ -47,7 +47,7 @@ export const BotsSection = ({ conversation, className }: BotsSectionProps) => {
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            Outside tools post here through a webhook URL. Anything that already posts to a Discord webhook works.
+            Outside tools post here through a webhook URL, and mail through an email bot's address. Anything that already posts to a Discord webhook works.
           </p>
           {isPending && <LoadingDisplay label="Loading bots…" className="p-4" />}
           {error && <ErrorDisplay error={error} title="Couldn't load bots." className="p-4" />}
@@ -75,7 +75,7 @@ export const BotsSection = ({ conversation, className }: BotsSectionProps) => {
             <DeletedBotsFold
               conversationId={conversation.id}
               full={full}
-              onRestored={(bot) => setView({ id: bot.id, note: "Restored with a new URL." })}
+              onRestored={(bot) => setView({ id: bot.id, note: `Restored with a new ${botCredential(bot)}.` })}
             />
           )}
         </section>

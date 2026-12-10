@@ -69,6 +69,16 @@ func (r *AttachmentsRepo) ListByOwner(ctx context.Context, owner attachments.Own
 	return out, nil
 }
 
+func (r *AttachmentsRepo) ServerFilesSince(ctx context.Context, conversationID string, since time.Time) (int64, error) {
+	n, err := r.q.SumServerConversationFilesSince(ctx, sqlcgen.SumServerConversationFilesSinceParams{
+		ConversationID: sql.NullString{String: conversationID, Valid: true}, Since: since.Unix(),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("sum mailed files of conversation %s: %w", conversationID, err)
+	}
+	return n, nil
+}
+
 func (r *AttachmentsRepo) Delete(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAttachment(ctx, id)

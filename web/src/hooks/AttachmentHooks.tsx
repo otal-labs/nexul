@@ -78,11 +78,14 @@ export const useAttachmentCsv = (attachment: Attachment) =>
     select: (text) => parseCsv(text, csvDelimiter(attachment.name), csvPreviewRows + 1, csvPreviewColumns),
   });
 
-export const downloadAttachment = async (attachment: Attachment): Promise<void> => {
-  const url = await fetchBlobUrl(attachmentPath(attachment.id));
+export const downloadAttachment = (attachment: Attachment): Promise<void> => downloadFile(attachmentPath(attachment.id), attachment.name);
+
+// Bytes come through the authenticated client, as useAttachmentBlob's do; a bare link would 401.
+export const downloadFile = async (src: string, name: string): Promise<void> => {
+  const url = await fetchBlobUrl(src);
   const a = document.createElement("a");
   a.href = url;
-  a.download = attachment.name;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
 };

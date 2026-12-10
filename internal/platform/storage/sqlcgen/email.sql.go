@@ -24,6 +24,32 @@ func (q *Queries) AddEmailUnsubscribed(ctx context.Context, arg AddEmailUnsubscr
 	return err
 }
 
+const countEmailChannelRecent = `-- name: CountEmailChannelRecent :one
+SELECT CAST(COALESCE(SUM(sender = ?1), 0) AS INTEGER) AS from_sender,
+       CAST(COALESCE(SUM(bot_id = ?2), 0) AS INTEGER) AS to_channel,
+       COUNT(*) AS total
+FROM email_channel_inbound WHERE received_at >= ?3
+`
+
+type CountEmailChannelRecentParams struct {
+	Sender string
+	BotID  string
+	Since  int64
+}
+
+type CountEmailChannelRecentRow struct {
+	FromSender int64
+	ToChannel  int64
+	Total      int64
+}
+
+func (q *Queries) CountEmailChannelRecent(ctx context.Context, arg CountEmailChannelRecentParams) (CountEmailChannelRecentRow, error) {
+	row := q.db.QueryRowContext(ctx, countEmailChannelRecent, arg.Sender, arg.BotID, arg.Since)
+	var i CountEmailChannelRecentRow
+	err := row.Scan(&i.FromSender, &i.ToChannel, &i.Total)
+	return i, err
+}
+
 const countEmailInboundRecent = `-- name: CountEmailInboundRecent :one
 SELECT CAST(COALESCE(SUM(sender = ?1), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(project_id = ?2), 0) AS INTEGER) AS to_project,
@@ -48,6 +74,20 @@ func (q *Queries) CountEmailInboundRecent(ctx context.Context, arg CountEmailInb
 	var i CountEmailInboundRecentRow
 	err := row.Scan(&i.FromSender, &i.ToProject, &i.Total)
 	return i, err
+}
+
+const deleteEmailChannelClaim = `-- name: DeleteEmailChannelClaim :exec
+DELETE FROM email_channel_inbound WHERE message_id = ? AND bot_id = ? AND posted_id = ''
+`
+
+type DeleteEmailChannelClaimParams struct {
+	MessageID string
+	BotID     string
+}
+
+func (q *Queries) DeleteEmailChannelClaim(ctx context.Context, arg DeleteEmailChannelClaimParams) error {
+	_, err := q.db.ExecContext(ctx, deleteEmailChannelClaim, arg.MessageID, arg.BotID)
+	return err
 }
 
 const deleteEmailInboundClaim = `-- name: DeleteEmailInboundClaim :exec
@@ -75,6 +115,43 @@ DELETE FROM email_reply_tokens WHERE expires_at <= ?1
 func (q *Queries) DeleteExpiredEmailReplyTokens(ctx context.Context, now int64) error {
 	_, err := q.db.ExecContext(ctx, deleteExpiredEmailReplyTokens, now)
 	return err
+}
+
+const getEmailChannelClaim = `-- name: GetEmailChannelClaim :one
+SELECT posted_id, received_at FROM email_channel_inbound WHERE message_id = ? AND bot_id = ?
+`
+
+type GetEmailChannelClaimParams struct {
+	MessageID string
+	BotID     string
+}
+
+type GetEmailChannelClaimRow struct {
+	PostedID   string
+	ReceivedAt int64
+}
+
+func (q *Queries) GetEmailChannelClaim(ctx context.Context, arg GetEmailChannelClaimParams) (GetEmailChannelClaimRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailChannelClaim, arg.MessageID, arg.BotID)
+	var i GetEmailChannelClaimRow
+	err := row.Scan(&i.PostedID, &i.ReceivedAt)
+	return i, err
+}
+
+const getEmailChannelDrops = `-- name: GetEmailChannelDrops :one
+SELECT mail_drop_window, mail_dropped FROM botwebhooks WHERE id = ?
+`
+
+type GetEmailChannelDropsRow struct {
+	MailDropWindow int64
+	MailDropped    int64
+}
+
+func (q *Queries) GetEmailChannelDrops(ctx context.Context, id string) (GetEmailChannelDropsRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailChannelDrops, id)
+	var i GetEmailChannelDropsRow
+	err := row.Scan(&i.MailDropWindow, &i.MailDropped)
+	return i, err
 }
 
 const getEmailEnabled = `-- name: GetEmailEnabled :one
@@ -252,6 +329,27 @@ func (q *Queries) GetEmailReplyToken(ctx context.Context, arg GetEmailReplyToken
 		&i.ProjectID,
 	)
 	return i, err
+}
+
+const insertEmailChannelInbound = `-- name: InsertEmailChannelInbound :exec
+INSERT INTO email_channel_inbound (message_id, bot_id, sender, received_at) VALUES (?, ?, ?, ?)
+`
+
+type InsertEmailChannelInboundParams struct {
+	MessageID  string
+	BotID      string
+	Sender     string
+	ReceivedAt int64
+}
+
+func (q *Queries) InsertEmailChannelInbound(ctx context.Context, arg InsertEmailChannelInboundParams) error {
+	_, err := q.db.ExecContext(ctx, insertEmailChannelInbound,
+		arg.MessageID,
+		arg.BotID,
+		arg.Sender,
+		arg.ReceivedAt,
+	)
+	return err
 }
 
 const insertEmailInbound = `-- name: InsertEmailInbound :exec
@@ -435,6 +533,36 @@ func (q *Queries) ListMissedMailOptedIn(ctx context.Context) ([]EmailPreference,
 		return nil, err
 	}
 	return items, nil
+}
+
+const setEmailChannelDrops = `-- name: SetEmailChannelDrops :exec
+UPDATE botwebhooks SET mail_drop_window = ?, mail_dropped = ? WHERE id = ?
+`
+
+type SetEmailChannelDropsParams struct {
+	MailDropWindow int64
+	MailDropped    int64
+	ID             string
+}
+
+func (q *Queries) SetEmailChannelDrops(ctx context.Context, arg SetEmailChannelDropsParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailChannelDrops, arg.MailDropWindow, arg.MailDropped, arg.ID)
+	return err
+}
+
+const setEmailChannelPosted = `-- name: SetEmailChannelPosted :exec
+UPDATE email_channel_inbound SET posted_id = ? WHERE message_id = ? AND bot_id = ?
+`
+
+type SetEmailChannelPostedParams struct {
+	PostedID  string
+	MessageID string
+	BotID     string
+}
+
+func (q *Queries) SetEmailChannelPosted(ctx context.Context, arg SetEmailChannelPostedParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailChannelPosted, arg.PostedID, arg.MessageID, arg.BotID)
+	return err
 }
 
 const setEmailEnabled = `-- name: SetEmailEnabled :exec

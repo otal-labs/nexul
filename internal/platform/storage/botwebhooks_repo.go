@@ -1,15 +1,18 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -32,6 +35,7 @@ func (r *BotwebhooksRepo) Create(ctx context.Context, b *botwebhook.Bot, evts ..
 		err := r.q.WithTx(tx).CreateBotwebhook(ctx, sqlcgen.CreateBotwebhookParams{
 			ID: b.ID, ConversationID: b.ConversationID, Name: b.Name, Avatar: b.Avatar, Token: token,
 			CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt.Unix(), UpdatedAt: b.UpdatedAt.Unix(),
+			Kind: cmp.Or(b.Kind, botwebhook.KindWebhook), MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"),
 		})
 		if err != nil {
 			return fmt.Errorf("insert bot %s: %w", b.ID, classifyWriteErr(err))
@@ -75,7 +79,8 @@ func (r *BotwebhooksRepo) Update(ctx context.Context, b *botwebhook.Bot, evts ..
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateBotwebhook(ctx, sqlcgen.UpdateBotwebhookParams{
-			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy, ID: b.ID,
+			Name: b.Name, Avatar: b.Avatar, Token: token, UpdatedAt: b.UpdatedAt.Unix(), DeletedAt: deletedAt, DeletedBy: b.DeletedBy,
+			MailToken: b.MailToken, MailSenders: strings.Join(b.Senders, "\n"), ID: b.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update bot %s: %w", b.ID, classifyWriteErr(err))
@@ -92,10 +97,33 @@ func (r *BotwebhooksRepo) toBot(row sqlcgen.Botwebhook) (*botwebhook.Bot, error)
 	if err != nil {
 		return nil, fmt.Errorf("open token of bot %s: %w", row.ID, err)
 	}
+	// Learned on every read, so an address an agent lists after a restart is masked in its trail as it was when minted.
+	redact.Learn(row.MailToken)
 	return &botwebhook.Bot{
 		ID: row.ID, ConversationID: row.ConversationID, Name: row.Name, Avatar: row.Avatar, CreatedBy: row.CreatedBy,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 		LastPostAt: unixPtrFromNull(row.LastPostAt), PostCount: int(row.PostCount),
 		DeletedAt: unixPtrFromNull(row.DeletedAt), DeletedBy: row.DeletedBy, Token: string(token),
+		Kind: row.Kind, MailToken: row.MailToken, Senders: strings.Fields(row.MailSenders),
+		MailDropWindow: time.Unix(row.MailDropWindow, 0).UTC(), MailDropped: int(row.MailDropped),
+		MailFilesWindow: time.Unix(row.MailFilesWindow, 0).UTC(), MailFilesLeft: int(row.MailFilesLeft),
 	}, nil
+}
+
+// FilesLeftOut counts n mailed files left out on the bot, in the hour from the first.
+func (r *BotwebhooksRepo) FilesLeftOut(ctx context.Context, id string, n int, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).AddBotwebhookFilesLeftOut(ctx, sqlcgen.AddBotwebhookFilesLeftOutParams{At: at.Unix(), N: int64(n), ID: id}); err != nil {
+			return fmt.Errorf("count files left out of bot %s: %w", id, err)
+		}
+		return nil
+	})
+}
+
+func (r *BotwebhooksRepo) GetByMailToken(ctx context.Context, token string) (*botwebhook.Bot, error) {
+	row, err := r.q.GetBotwebhookByMailToken(ctx, token)
+	if err != nil {
+		return nil, fmt.Errorf("get bot by mail address: %w", notFoundIfNoRows(err))
+	}
+	return r.toBot(row)
 }

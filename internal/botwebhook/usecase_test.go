@@ -107,6 +107,29 @@ func (f *fakeRepo) Update(_ context.Context, b *Bot, evts ...eventbus.OutboxEven
 	return nil
 }
 
+func (f *fakeRepo) GetByMailToken(_ context.Context, token string) (*Bot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, b := range f.bots {
+		if token != "" && b.MailToken == token && b.Kind == KindEmail && b.DeletedAt == nil {
+			cp := *b
+			return &cp, nil
+		}
+	}
+	return nil, apperrs.ErrNotFound
+}
+
+func (f *fakeRepo) FilesLeftOut(_ context.Context, id string, n int, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := f.bots[id]
+	if at.Sub(b.MailFilesWindow) >= time.Hour {
+		b.MailFilesWindow, b.MailFilesLeft = at, 0
+	}
+	b.MailFilesLeft += n
+	return nil
+}
+
 // fakeGate grants each user the actions listed for them, in every workspace.
 type fakeGate struct {
 	held map[string][]permissions.Action
