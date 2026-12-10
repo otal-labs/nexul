@@ -66,6 +66,8 @@ type Delivery struct {
 	NextAttemptAt time.Time      `json:"next_attempt_at"`
 	CreatedAt     time.Time      `json:"created_at"`
 	DeliveredAt   *time.Time     `json:"delivered_at,omitempty"`
+	// LastError is why the last attempt failed, or why the address was refused, which is never retried.
+	LastError string `json:"last_error,omitempty"`
 }
 
 // AuditEntry is one audit-log row: who did what with which token, so a misbehaving integration is diagnosable.

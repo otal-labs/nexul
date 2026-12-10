@@ -44,6 +44,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -146,6 +147,8 @@ type coreServices struct {
 	repositorySvc     *repository.Service
 
 	integrationsSvc *integrations.Service
+	// privateTargets is the Owner's switch every outbound post a person aims dials by (ADR 0306).
+	privateTargets *integrations.PrivateTargets
 
 	notifSvc   *workspace.NotificationService
 	pushSender *push.Sender
@@ -468,6 +471,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Store:         store.GitHubInstallations,
 	})
 	githubScope.repos = repositorySvc
+	privateTargets := integrations.NewPrivateTargets(store.PrivateNetwork, accessSvc, logger)
 	integrationsSvc := integrations.NewService(integrations.Config{
 		Installs:   store.IntegrationInstalls,
 		Tokens:     store.IntegrationTokens,
@@ -496,7 +500,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		WithStackUnwatchers(store.StackWatchers).
 		WithTokenAudience(accessSvc).
 		WithMailPreferences(mailPreferences{svc: emailSvc}).
-		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient())
+		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient(netguard.Outbound(privateTargets.Allowed)))
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	notifSvc.WithShippedDigest(store.Shipped, accessSvc)
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)
@@ -605,6 +609,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		repositorySvc:     repositorySvc,
 
 		integrationsSvc: integrationsSvc,
+		privateTargets:  privateTargets,
 
 		notifSvc:   notifSvc,
 		pushSender: pushSender,

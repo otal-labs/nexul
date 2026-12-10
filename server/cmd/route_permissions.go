@@ -232,6 +232,7 @@ var routePermissions = map[string][]string{
 	"PUT /api/instance/license":                           {"instance:write"},
 	"PUT /api/instance/license/auto-refresh":              {"instance:write"},
 	"PUT /api/instance/play-traces":                       {"instance:write"},
+	"PUT /api/instance/private-network-targets":           {"instance:write"},
 	"DELETE /api/instance/sso":                            {"instance:write"},
 	"PUT /api/instance/sso":                               {"instance:write"},
 	"POST /api/instance/sso/verify":                       {"instance:write"},

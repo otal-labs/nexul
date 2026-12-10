@@ -188,7 +188,7 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 	})
 
 	t.Run("future next_attempt not due", func(t *testing.T) {
-		require.NoError(t, deliveryRepo.MarkFailed(ctx, "d1", 1, now.Add(time.Hour).Unix()))
+		require.NoError(t, deliveryRepo.MarkFailed(ctx, "d1", 1, now.Add(time.Hour).Unix(), "webhook returned 500"))
 		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix())
 		require.NoError(t, err)
 		assert.Empty(t, due)
@@ -202,13 +202,14 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 		require.NotNil(t, got[0].DeliveredAt)
 	})
 
-	t.Run("mark dead bumps attempts", func(t *testing.T) {
-		require.NoError(t, deliveryRepo.MarkFailed(ctx, "d1", 1, now.Unix()))
-		require.NoError(t, deliveryRepo.MarkDead(ctx, "d1"))
+	t.Run("mark dead bumps attempts and keeps why", func(t *testing.T) {
+		require.NoError(t, deliveryRepo.MarkFailed(ctx, "d1", 1, now.Unix(), "webhook returned 500"))
+		require.NoError(t, deliveryRepo.MarkDead(ctx, "d1", "refused: 10.0.0.1 is on a private network or this host"))
 		got, err := deliveryRepo.ListByInstall(ctx, "i1")
 		require.NoError(t, err)
 		assert.Equal(t, integrations.DeliveryDead, got[0].Status)
 		assert.Equal(t, 2, got[0].Attempts)
+		assert.Equal(t, "refused: 10.0.0.1 is on a private network or this host", got[0].LastError)
 	})
 }
 

@@ -221,27 +221,27 @@ func (f *fakeDeliveryStore) MarkDelivered(ctx context.Context, id string, at int
 	return nil
 }
 
-func (f *fakeDeliveryStore) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64) error {
+func (f *fakeDeliveryStore) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	d, ok := f.d.deliveries[id]
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	d.Status = DeliveryFailed
+	d.Status, d.LastError = DeliveryFailed, why
 	d.Attempts = attempts
 	d.NextAttemptAt = time.Unix(nextAttemptAt, 0).UTC()
 	return nil
 }
 
-func (f *fakeDeliveryStore) MarkDead(ctx context.Context, id string) error {
+func (f *fakeDeliveryStore) MarkDead(ctx context.Context, id string, why string) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	d, ok := f.d.deliveries[id]
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	d.Status = DeliveryDead
+	d.Status, d.LastError = DeliveryDead, why
 	d.Attempts++
 	return nil
 }

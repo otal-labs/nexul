@@ -24,10 +24,10 @@ ORDER BY next_attempt_at LIMIT ?;
 UPDATE integration_deliveries SET status = 'delivered', delivered_at = ? WHERE id = ?;
 
 -- name: MarkIntegrationDeliveryFailed :execrows
-UPDATE integration_deliveries SET status = 'failed', attempts = ?, next_attempt_at = ? WHERE id = ?;
+UPDATE integration_deliveries SET status = 'failed', attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?;
 
 -- name: MarkIntegrationDeliveryDead :execrows
-UPDATE integration_deliveries SET status = 'dead', attempts = attempts + 1 WHERE id = ?;
+UPDATE integration_deliveries SET status = 'dead', attempts = attempts + 1, last_error = ? WHERE id = ?;
 
 -- name: ListIntegrationDeliveriesByInstall :many
 SELECT * FROM integration_deliveries WHERE install_id = ? ORDER BY created_at DESC;

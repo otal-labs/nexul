@@ -57,3 +57,62 @@ func Dialer(timeout time.Duration, allow func(netip.AddrPort) bool) *net.Dialer 
 		return nil
 	}}
 }
+
+// cgnat is carrier-grade NAT space, which overlay networks such as Tailscale number a private network's hosts in.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// Outbound is the rule an outbound post a person aims dials by (ADR 0306): a public address always; a private
+// network's or this host's only while allowPrivate says so; link-local, where the cloud metadata service answers, and
+// anything else that is not a routable public address never. It names the rule that refuses an address, "" for none.
+func Outbound(allowPrivate func() bool) func(netip.AddrPort) string {
+	return func(ap netip.AddrPort) string {
+		ip := ap.Addr().Unmap()
+		switch {
+		case PublicAddr(ap):
+			return ""
+		case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast():
+			return "link-local, where the cloud metadata service answers, which is never reachable"
+		case ip.IsLoopback() || ip.IsPrivate() || cgnat.Contains(ip):
+			if allowPrivate() {
+				return ""
+			}
+			return "on a private network or this host, which is reachable only while the Owner allows private-network targets"
+		}
+		return "not a routable public address"
+	}
+}
+
+// Refusal is a dial OutboundDialer refused: the address and the rule that refused it. It is ErrRefused.
+type Refusal struct {
+	Addr netip.Addr
+	Rule string
+}
+
+func (r *Refusal) Error() string        { return fmt.Sprintf("%s: %s is %s", ErrRefused, r.Addr, r.Rule) }
+func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+
+// RuleOf is the rule that refused err's dial, without the address, which only the server's own network knows; "" when
+// no rule refused it.
+func RuleOf(err error) string {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Rule
+	}
+	return ""
+}
+
+// OutboundDialer refuses to connect to an address refuse names a rule for. It checks the address the dial connects to,
+// after DNS and on every hop, so a name that answers with a public address first and a private one at the dial is
+// refused too. A client using it sets no proxy, whose address would be the only one checked.
+func OutboundDialer(timeout time.Duration, refuse func(netip.AddrPort) string) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil {
+			return fmt.Errorf("%w: %s is not an address", ErrRefused, address)
+		}
+		if why := refuse(ap); why != "" {
+			return &Refusal{Addr: ap.Addr().Unmap(), Rule: why}
+		}
+		return nil
+	}}
+}

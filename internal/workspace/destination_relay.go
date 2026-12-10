@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -110,6 +111,9 @@ func (s *NotificationService) attempt(ctx context.Context, row *Delivery, now ti
 	switch {
 	case sendErr == nil:
 		row.Status, row.Error, failures = DeliverySent, "", 0
+	case errors.As(sendErr, new(*refusedTarget)):
+		row.Status, row.Error = DeliveryFailed, sendErr.Error()
+		failures++
 	case row.Attempts < SendAttempts:
 		row.Error, row.NextAttemptAt = sendErr.Error(), now.Add(sendBackoff(row.Attempts))
 	default:

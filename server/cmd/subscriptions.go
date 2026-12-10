@@ -28,6 +28,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -394,7 +395,10 @@ func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *stora
 		// Delivery rows are unique per (install, event, topic) and a redelivery's insert is a no-op, so no dedupe record.
 		mustSubscribe(ctx, bus, "integrations.fanout", topic, "", fanout.HandleEvent, inprocess.WithoutDedupe())
 	}
-	deliveryRelay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{Wake: store.CommitsTo(storage.WebhookRelayWrites...).Next, Logger: logger})
+	deliveryRelay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{
+		Wake: store.CommitsTo(storage.WebhookRelayWrites...).Next, Logger: logger,
+		Client: integrations.NewDeliveryClient(netguard.Outbound(svc.privateTargets.Allowed)),
+	})
 	go func() {
 		if err := deliveryRelay.Run(ctx); err != nil {
 			logger.Error("integration delivery relay stopped", "error", err)
