@@ -42,7 +42,8 @@ newest results so a ticket shows how often it flips.
 - **Flake record per test and branch.** Table `ci_test_runs`, keyed by project, repository, branch, suite and test
   name, holds a test's newest 30 results on that branch as letters (P, F; lower case when it ran on the same commit as
   the result before it). Keying by branch keeps a real failure on a feature branch from reading as flaky because main,
-  which never ran that test, passed in between. A test is tracked on a branch from its first failure there; a report on
+  which never ran that test, passed in between. A report that names no branch keeps no record, since its results
+  can't be told from another branch's. A test is tracked on a branch from its first failure there; a report on
   the branch then adds F to a tracked test it lists as failed and P to one it lists as passed, and nothing to one it
   does not list, skips or left out past its 50 kept failures. The parse notes a pass only for the branch's tracked
   names, read in one statement before it, so a report of millions of passes keeps none of them. A rerun on the same commit replaces the report but adds a result, which is what

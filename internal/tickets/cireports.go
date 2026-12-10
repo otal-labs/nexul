@@ -220,8 +220,11 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	if err != nil {
 		return nil, err
 	}
-	if target.watch, err = s.ci.CITestNames(ctx, projectID, at.Repository, at.Branch); err != nil {
-		return nil, fmt.Errorf("tracked tests on %s: %w", at.Repository, err)
+	// Without a branch a report's runs can't be told from another branch's, so it keeps no flake record (ADR 0284).
+	if at.Branch != "" {
+		if target.watch, err = s.ci.CITestNames(ctx, projectID, at.Repository, at.Branch); err != nil {
+			return nil, fmt.Errorf("tracked tests on %s: %w", at.Repository, err)
+		}
 	}
 	r, err := s.parseGated(ctx, body, target)
 	if err != nil {
@@ -237,7 +240,11 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	for _, id := range matched {
 		evts = append(evts, evidenceChanged(id, projectID, ciCauseReport, r.Commit))
 	}
-	if err := s.ci.SaveCIReport(ctx, r, ciKeptPerProject, stepRuns(r, r.CreatedAt), evts...); err != nil {
+	var step RunsStep
+	if r.Branch != "" {
+		step = stepRuns(r, r.CreatedAt)
+	}
+	if err := s.ci.SaveCIReport(ctx, r, ciKeptPerProject, step, evts...); err != nil {
 		return nil, fmt.Errorf("save ci report: %w", err)
 	}
 	return &CIReported{ID: r.ID, Tickets: len(matched)}, nil

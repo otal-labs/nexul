@@ -85,6 +85,24 @@ func TestFlakyTests_ARealFailureOnABranchIsNeverFlakyForMainsRuns(t *testing.T) 
 	assert.Equal(t, 0, f.flakyEvents(t))
 }
 
+// TestFlakyTests_AReportWithoutABranchTracksNothing: runs are told apart by branch, so a report that names none would
+// pool every branch's results, and a test a feature broke would read flaky for main passing it in between.
+func TestFlakyTests_AReportWithoutABranchTracksNothing(t *testing.T) {
+	f := newCIFixture(t)
+	// The feature's commits fail the test it broke; main's, between them, pass it.
+	for _, commit := range []string{"a", "c"} {
+		f.send(t, "", commit, []string{"pays by card"}, nil)
+		f.send(t, "", string(commit[0]+1), nil, []string{"pays by card"})
+	}
+
+	_, err := f.svc.CITestHistory(person(), "project-general", url.Values{"repository": {"acme/shop"}, "branch": {""}, "suite": {"unit"}, "name": {"pays by card"}})
+	assert.ErrorIs(t, err, apperrs.ErrInvalid)
+	var tracked int
+	require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT count(*) FROM ci_test_runs`).Scan(&tracked))
+	assert.Zero(t, tracked)
+	assert.Equal(t, 0, f.flakyEvents(t))
+}
+
 // TestFlakyTests_ARerunThatFlipsMarksTheTestOnceAndTheTicketShowsItsRate holds the flake record (ADR 0284): a test that
 // fails then passes on the same commit is flaky at once and announced once; a report says
 // nothing about a test it does not say ran, and the ticket's failed test carries the rate.
