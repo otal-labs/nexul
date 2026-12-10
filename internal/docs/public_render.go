@@ -144,7 +144,7 @@ func (l publicLinks) nodes(in []richtext.Node) []richtext.Node {
 			if !ok {
 				continue
 			}
-			n.Attrs = map[string]any{"src": href, "alt": n.Attrs["alt"], "title": n.Attrs["title"]}
+			n.Attrs = map[string]any{"src": href, "alt": n.Attrs["alt"], "title": l.imageTitle(n.Attrs["title"])}
 		case n.Type == "codeBlock" && n.Attrs["language"] == htmlPageLanguage:
 			out = append(out, richtext.Node{Type: "paragraph", Content: []richtext.Node{{Type: "text", Text: htmlPageNotice, Marks: []richtext.Mark{{Type: "italic"}}}}})
 			continue
@@ -172,6 +172,15 @@ func (l publicLinks) droppedLink(marks []richtext.Mark) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// imageTitle is an image's title as the page shows it: a drawing's names its scene file, which only the editor opens.
+func (l publicLinks) imageTitle(v any) string {
+	title, _ := v.(string)
+	if strings.HasPrefix(title, "drawing:") {
+		return ""
+	}
+	return l.scrubDocAddresses(title)
 }
 
 // docAddress is a doc's address written in text, an instance's or any other: a path through /docs/ that ends in an id.
