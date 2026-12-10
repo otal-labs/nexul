@@ -111,22 +111,7 @@ func TestOwnDevice_IsMadeOnlyByAnHTTPAdapter(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, spec := range file.Imports {
-			if strings.HasSuffix(strings.Trim(spec.Path.Value, `"`), "/identity/identitytest") {
-				found = append(found, rel+" imports identitytest outside a test")
-			}
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok || !mcp {
-				return true
-			}
-			pkg, _ := sel.X.(*ast.Ident)
-			if sel.Sel.Name == "OwnDeviceFrom" || (pkg != nil && pkg.Name == "httpx" && sel.Sel.Name == "OwnDevice") {
-				found = append(found, rel+" makes an identity.OwnDevice in an MCP adapter")
-			}
-			return true
-		})
+		found = append(found, ownDeviceMisuse(file, rel, mcp)...)
 		return nil
 	})
 	if err != nil {
@@ -135,4 +120,25 @@ func TestOwnDevice_IsMadeOnlyByAnHTTPAdapter(t *testing.T) {
 	if len(found) > 0 {
 		t.Fatalf("a person's decision is proved by the HTTP adapter alone; an MCP tool answers the act's refusal instead:\n%s", strings.Join(found, "\n"))
 	}
+}
+
+func ownDeviceMisuse(file *ast.File, rel string, mcp bool) []string {
+	var found []string
+	for _, spec := range file.Imports {
+		if strings.HasSuffix(strings.Trim(spec.Path.Value, `"`), "/identity/identitytest") {
+			found = append(found, rel+" imports identitytest outside a test")
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || !mcp {
+			return true
+		}
+		pkg, _ := sel.X.(*ast.Ident)
+		if sel.Sel.Name == "OwnDeviceFrom" || (pkg != nil && pkg.Name == "httpx" && sel.Sel.Name == "OwnDevice") {
+			found = append(found, rel+" makes an identity.OwnDevice in an MCP adapter")
+		}
+		return true
+	})
+	return found
 }
