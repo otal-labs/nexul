@@ -310,3 +310,25 @@ func BenchmarkSecrets_MegabyteToolResult(b *testing.B) {
 		Secrets(big)
 	}
 }
+
+// Text a pusher or a tool writes reaches the scan whole, so it must stay linear on input built to defeat it. A line of
+// literals a shape spares once ran the pattern again from each literal, reading the rest of the line every time: 64 KiB
+// of sk- took 17 seconds. Each shape now runs its pattern a bounded number of times however many literals there are.
+func TestSecrets_HostileTextRunsEachPatternAFewTimes(t *testing.T) {
+	for _, unit := range []string{"sk-", "xsk-", "BYPASS=", "PASS=\"", "Bearer ", "://a:", `"token": "`, "eyJ", "?token="} {
+		text := strings.Repeat(unit, 64<<10/len(unit))
+		regexpRuns.Store(0)
+		plain(text)
+		assert.LessOrEqual(t, regexpRuns.Load(), int64(2*len(shapes)), "%q", unit)
+	}
+}
+
+// A key block's search for its END line stops at the next header: crossing it, each of a run of headers read to the
+// END at the bottom, and a block swallowed every header above it.
+func TestSecrets_AKeyBlockEndsBeforeTheNextHeader(t *testing.T) {
+	header := "-----BEGIN RSA " + "PRIVATE KEY-----"
+	text := header + "\nQUFBQUFBQUFB\n" + header + "\nQkJCQkJCQkJC\n-----END RSA " + "PRIVATE KEY-----"
+	out, n := plain(text)
+	assert.Equal(t, 2, n, out)
+	assert.Equal(t, Masked+"\n"+Masked, out)
+}
