@@ -492,7 +492,7 @@ func trimmedIDs(ids []string) []string {
 func (s *Service) CancelInvite(ctx context.Context, actorID, workspaceID, login string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	login = strings.ToLower(strings.TrimSpace(login))
-	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
+	if err := s.requireWorkspacePermission(ctx, actorID, workspaceID, permissions.MembersDelete); err != nil {
 		return err
 	}
 	if err := s.invites.Delete(ctx, workspaceID, login); err != nil {
@@ -534,7 +534,7 @@ func (s *Service) ListWorkspaceMembers(ctx context.Context, actorID, workspaceID
 func (s *Service) RemoveMember(ctx context.Context, actorID, workspaceID, userID string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	userID = strings.TrimSpace(userID)
-	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
+	if err := s.requireWorkspacePermission(ctx, actorID, workspaceID, permissions.MembersDelete); err != nil {
 		return err
 	}
 	isOwner, err := s.holdsOwnerRole(ctx, workspaceID, userID)

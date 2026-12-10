@@ -96,3 +96,29 @@ func TestRoutePermissionsFile_MatchesTheRoutes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(want), string(got), "stale; regenerate with make permission-catalog")
 }
+
+// TestRoutePermissions_AMemberHoldingNoGrantIsRefusedEveryGatedRoute calls every route the table gates on a catalog
+// action, with the fixture's real objects, as a member whose role grants nothing: each is refused, or answers naming
+// none of those objects (a write answers with what it wrote, so a served write names one), so a route that names a
+// permission its use-case never checks fails here.
+func TestRoutePermissions_AMemberHoldingNoGrantIsRefusedEveryGatedRoute(t *testing.T) {
+	t.Parallel()
+	c := newConsentCast(t)
+	session, err := c.f.svc.authSvc.CreateSession(t.Context(), uPlain)
+	require.NoError(t, err)
+	objects := []string{pGeneral, c.f.ticket.ID, c.f.doc, c.f.stack, c.f.channel.ID, c.other}
+	for _, route := range allRoutes(t, c.h) {
+		gate, ok := routePermissions[route]
+		if !ok || slices.Contains(gate, "none") {
+			continue
+		}
+		method, path, body := c.request(route)
+		rec := c.doWith(t, session, method, path, body)
+		if rec.Code >= http.StatusMultipleChoices {
+			continue
+		}
+		for _, id := range objects {
+			assert.NotContains(t, rec.Body.String(), id, "%s, gated on %v, served a member holding no grant", route, gate)
+		}
+	}
+}

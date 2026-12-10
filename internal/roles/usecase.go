@@ -232,7 +232,7 @@ func (s *Service) Delete(ctx context.Context, workspaceID, roleID, actorUserID s
 	if r.IsOwnerRole {
 		return fmt.Errorf("%w: the Owner role can't be deleted", apperrs.ErrInvalid)
 	}
-	if err := s.requireManageRoles(ctx, workspaceID, actorUserID); err != nil {
+	if err := s.requireAction(ctx, workspaceID, actorUserID, permissions.RolesDelete); err != nil {
 		return err
 	}
 	holders, err := s.members.HolderEvents(ctx, workspaceID, roleID, actorUserID)
