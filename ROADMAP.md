@@ -567,6 +567,15 @@ messages and people never leave. Off until turned on, from the Instance
 settings or `instance_update`; a down log store drops traces, never a run.
 Token counts, a chosen collector and prompts in spans come later. ADR 0272.
 
+### Access review (first part)
+
+Settings → Team → Review lists every account with the roles it holds, its last
+sign-in and each live token's kind, projects and last use, stale ones first
+(no sign-in or a token unused for 30, 60 or 90 days), with Disable and Remove
+on each row. No token value is shown and nothing is removed on its own. A
+scheduled review, a recorded sign-off, reminders, export and the other
+credential kinds come later. ADR 0282.
+
 ### Plays that answer their pull request
 
 A ticket play can wait for its linked pull request: a check failing on the

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -257,6 +258,7 @@ func (h *Handler) ProtectedRoutes() http.Handler {
 	mux.HandleFunc("POST /api/auth/members", h.addMember)
 	mux.HandleFunc("DELETE /api/auth/members/{login}", h.removeMember)
 	mux.HandleFunc("GET /api/auth/accounts", h.listAccounts)
+	mux.HandleFunc("GET /api/auth/access-review", h.accessReview)
 	mux.HandleFunc("POST /api/auth/accounts/{id}/disable", h.disableAccount)
 	mux.HandleFunc("POST /api/auth/accounts/{id}/reactivate", h.reactivateAccount)
 	mux.HandleFunc("PATCH /api/auth/accounts/{id}", h.updateAccountStatus)
@@ -1148,6 +1150,32 @@ func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"accounts": out})
+}
+
+type accessReviewPage struct {
+	Items      []AccessReviewPerson `json:"items"`
+	Total      int                  `json:"total"`
+	StaleDays  int                  `json:"stale_days"`
+	HasMore    bool                 `json:"has_more"`
+	NextOffset int                  `json:"next_offset"`
+}
+
+// accessReview pages every account, stale first; stale_days sets how long unused counts as stale.
+func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	staleDays, _ := strconv.Atoi(q.Get("stale_days")) // not a number reads as the default
+	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	items, total, err := h.svc.AccessReview(r.Context(), currentUserID(r), staleDays, window)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	next := window.Offset + len(items)
+	httpx.WriteJSON(w, http.StatusOK, accessReviewPage{
+		Items: items, Total: total, StaleDays: cmp.Or(staleDays, DefaultStaleDays), HasMore: next < total, NextOffset: next,
+	})
 }
 
 type accountResponse struct {
