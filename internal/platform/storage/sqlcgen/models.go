@@ -554,6 +554,29 @@ type EmailUnsubscribed struct {
 	At      int64
 }
 
+type ErrorDsn struct {
+	ID        int64
+	StackID   string
+	PublicKey string
+	CreatedAt int64
+}
+
+type ErrorGroup struct {
+	ID          string
+	StackID     string
+	Fingerprint string
+	Title       string
+	Culprit     string
+	Level       string
+	Status      string
+	EventCount  int64
+	FirstSeen   int64
+	LastSeen    int64
+	TicketID    sql.NullString
+	Latest      string
+	NotedAt     int64
+}
+
 type ErrorRateEpisode struct {
 	ID            string
 	StackID       string

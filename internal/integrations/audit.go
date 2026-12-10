@@ -125,23 +125,31 @@ func (s *Service) PurgeAudit(ctx context.Context, keep KeepDays) (int64, error) 
 	return purgeInBatches(ctx, "audit rows", s.cfg.Now().Add(-retention), s.cfg.Audit.DeleteBefore)
 }
 
-// PurgeEvents deletes the dedupe records, published outbox rows and deploy log lines older than AuditRetention, in
-// the same bounded batches; the outbox keeps what an enabled automation has not read.
+// PurgeEvents deletes the dedupe records, published outbox rows and deploy log lines older than AuditRetention, and
+// error groups unseen for ErrorRetention, in the same bounded batches; the outbox keeps what an enabled automation has
+// not read.
 func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 	if s.cfg.Retention == nil {
 		return 0, nil
 	}
-	before := s.cfg.Now().Add(-AuditRetention)
+	now := s.cfg.Now()
+	before := now.Add(-AuditRetention)
+	type step struct {
+		what   string
+		before time.Time
+		del    func(context.Context, time.Time, int) (int64, error)
+	}
+	steps := []step{
+		{"processed events", before, s.cfg.Retention.DeleteProcessedBefore},
+		{"outbox rows", before, s.cfg.Retention.DeleteOutboxBefore},
+		{"deploy log lines", before, s.cfg.Retention.DeleteDeployLogBefore},
+	}
+	if s.cfg.ErrorRetention > 0 {
+		steps = append(steps, step{"error groups", now.Add(-s.cfg.ErrorRetention), s.cfg.Retention.DeleteErrorGroupsBefore})
+	}
 	var total int64
-	for _, step := range []struct {
-		what string
-		del  func(context.Context, time.Time, int) (int64, error)
-	}{
-		{"processed events", s.cfg.Retention.DeleteProcessedBefore},
-		{"outbox rows", s.cfg.Retention.DeleteOutboxBefore},
-		{"deploy log lines", s.cfg.Retention.DeleteDeployLogBefore},
-	} {
-		n, err := purgeInBatches(ctx, step.what, before, step.del)
+	for _, st := range steps {
+		n, err := purgeInBatches(ctx, st.what, st.before, st.del)
 		total += n
 		if err != nil {
 			return total, err

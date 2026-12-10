@@ -151,16 +151,20 @@ func (f *fakeRetention) DeleteDeployLogBefore(_ context.Context, before time.Tim
 	return f.record("deploylog", before)
 }
 
+func (f *fakeRetention) DeleteErrorGroupsBefore(_ context.Context, before time.Time, _ int) (int64, error) {
+	return f.record("errorgroups", before)
+}
+
 func TestPurgeEvents_PurgesEveryEventTableAtTheAuditCutoff(t *testing.T) {
 	retention := &fakeRetention{cutoffs: map[string]time.Time{}}
 	svc := newTestServiceWithOwner(newFakeData(), true)
-	svc.cfg.Retention = retention
+	svc.cfg.Retention, svc.cfg.ErrorRetention = retention, 30*24*time.Hour
 
 	_, err := svc.PurgeEvents(t.Context())
 	require.NoError(t, err)
 
 	want := svc.cfg.Now().Add(-AuditRetention)
-	assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deploylog": want}, retention.cutoffs)
+	assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deploylog": want, "errorgroups": svc.cfg.Now().Add(-30 * 24 * time.Hour)}, retention.cutoffs)
 }
 
 func TestRunAuditRetention_ALongerSetting_LeavesTheEventsPurgeAt45Days(t *testing.T) {

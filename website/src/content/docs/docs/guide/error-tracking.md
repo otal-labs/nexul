@@ -1,0 +1,59 @@
+---
+title: Error tracking
+description: Point an app's stock Sentry SDK at a stack, and each new exception becomes one error group with its own ticket.
+sidebar:
+  order: 9
+---
+
+A stack can take the exceptions its apps raise. Every mainstream language has an official Sentry SDK, and Nexul speaks the protocol those SDKs send, so the app keeps its SDK and only its DSN changes.
+
+## Turning it on
+
+Open the stack, then **Errors**, and press **Turn on** under Error tracking. It takes **Create and update stacks** on the stack. Nexul shows the stack's DSN:
+
+```text
+https://3f2a9c1e77aa4b1e9d2a1c2b3d4e5f60@nexul.example.com/7
+```
+
+Give it to the SDK as you would a Sentry DSN, for example in Python:
+
+```python
+import sentry_sdk
+
+sentry_sdk.init(dsn="https://3f2a9c1e77aa4b1e9d2a1c2b3d4e5f60@nexul.example.com/7", release="shop@1.4.0", environment="production")
+```
+
+A DSN is not a secret: a browser app's DSN ships in its JavaScript, so anyone can send events to it, up to the limits below. Until an auto play can tell these tickets apart, an auto play on **Ticket created** set to run as a named person also starts on each ticket error tracking opens.
+
+**Turn off** stops the DSN at once: the SDK's events are refused from then on. Turning it on again issues a new DSN, never the old one.
+
+## Groups and tickets
+
+Each event joins a group:
+
+- **An exception** groups by its type and its top frame, the newest frame in the app's own code (the newest frame when none is marked as the app's). The line number is left out, so editing the file keeps the group.
+- **A message** groups by its text with numbers and ids masked, so `order 41 not found` and `order 42 not found` are one group.
+
+The first event of a new group opens a ticket in the stack's project, of its **bug** type, filed by Nexul as **Error tracking**, with the stack trace newest frame first, the release, environment, server and tags. A stack with no project keeps its groups without tickets. Each repeat raises the group's count and last seen; at most once a minute a note on the ticket, **Seen N times**, catches up with the count, and the Errors tab updates live.
+
+The Errors tab lists the groups seen in the last 30 days, newest first, with their count, when they were last seen and their ticket. **Resolve** and the archive button file a group away and **Reopen** brings it back; a resolved or archived group still counts new events. **Archived** lists the archived ones. Reading the tab takes **Read container logs** on the stack, since an event carries what the app printed; changing a group takes **Create and update stacks**.
+
+## What Nexul keeps
+
+Nexul keeps each group's newest event, and only these fields of it: level, platform, release, environment, server name, message, up to 3 exceptions with up to 30 frames each (file, module, function, line, and whether it is the app's own code), up to 20 tags, and the request's method and URL without its query string. Request bodies, headers, cookies, query strings, user details, breadcrumbs and local variables are never stored, whatever the SDK sends. In what it keeps, the password and query string of any URL are masked: `postgres://app:s3cret@db/shop` is kept as `postgres://[redacted]@db/shop`.
+
+The Errors tab takes **Read container logs**, but a new group's ticket copies the newest event's trace, message, tags and request line into the project, where everyone who reads its tickets can see them. If your app puts secrets in exception messages, keep that in mind before turning tracking on for a stack whose project more people can see than its logs. Nothing in an event can mention a person: an `@` in the ticket's text is shown as `＠`.
+
+Transactions, sessions, client reports and attachments are accepted and dropped.
+
+## Limits
+
+Each DSN takes at most 120 events a minute and opens at most 20 new groups an hour, and a stack keeps at most 500 groups seen in the last 30 days. Every envelope counts toward the 120, whatever it carries. Past any of these, Nexul answers `429` with `Retry-After` and `X-Sentry-Rate-Limits`, and the SDK holds back its events until then. An envelope can be up to 1 MB, plain, gzip or deflate.
+
+A group not seen for 30 days drops off the tab and is deleted within a day; its ticket stays.
+
+## From an agent
+
+`error_group_list` with a `stack_id` returns the stack's DSN, as `dsn_url`, and its groups. `error_group_update` resolves, archives or reopens a group with `id` and `status`, or switches the stack's tracking with `stack_id` and `tracking`.
+
+Each new group publishes `error.group_created`, and a status change or a count catching up publishes `error.group_updated`, which [automations](/docs/guide/automations/) can follow.

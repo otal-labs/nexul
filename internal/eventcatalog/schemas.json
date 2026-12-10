@@ -4278,6 +4278,98 @@
       "user_ids"
     ]
   },
+  "error.group_created": {
+    "type": "object",
+    "properties": {
+      "group_id": {
+        "type": "string"
+      },
+      "stack_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "title": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "archived"
+        ]
+      },
+      "count": {
+        "type": "integer",
+        "description": "Events the group has taken so far."
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket the group opened, when its stack has a project."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed the status; empty when an event raised the count."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "group_id",
+      "stack_id",
+      "title",
+      "status",
+      "count"
+    ]
+  },
+  "error.group_updated": {
+    "type": "object",
+    "properties": {
+      "group_id": {
+        "type": "string"
+      },
+      "stack_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "title": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "archived"
+        ]
+      },
+      "count": {
+        "type": "integer",
+        "description": "Events the group has taken so far."
+      },
+      "ticket_id": {
+        "type": "string",
+        "description": "The ticket the group opened, when its stack has a project."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed the status; empty when an event raised the count."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "group_id",
+      "stack_id",
+      "title",
+      "status",
+      "count"
+    ]
+  },
   "git.branch_deleted": {
     "type": "object",
     "properties": {

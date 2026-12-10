@@ -89,11 +89,16 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/tickets", ticketsHandler.Routes())
 	mountGateway(apiMux, "/api/ticket-views", ticketsHandler.ViewRoutes())
 	mountGateway(apiMux, "/api/crash-reports", crashintake.NewHandler(svc.crashIntakeSvc).Routes())
+	errorRoutes := crashintake.NewTrackingHandler(svc.crashIntakeSvc).Routes()
+	mountGateway(apiMux, "/api/error-groups", errorRoutes)
 	mountGateway(apiMux, "/api/imports", imports.NewHandler(svc.importsSvc).Routes())
 	mountGateway(apiMux, "/api/topology", topology.NewHandler(svc.topoSvc).Routes())
 	deployHandler := deploy.NewHandler(svc.deploySvc).Routes()
 	mountGateway(apiMux, "/api/deploys", deployHandler)
 	mountGateway(apiMux, "/api/stacks", deployHandler)
+	// Exact patterns, more specific than the "/api/stacks/" subtree the deploy domain claimed above.
+	apiMux.Handle("GET /api/stacks/{id}/errors", errorRoutes)
+	apiMux.Handle("PUT /api/stacks/{id}/errors", errorRoutes)
 	mountGateway(apiMux, "/api/reviews", codereview.NewHandler(svc.reviewSvc).Routes())
 	repoGate := projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}
 	changeContext := changeContextReader{tickets: svc.ticketsSvc, docs: svc.docsSvc, workspace: svc.workspaceSvc, memories: svc.memoriesSvc}
@@ -253,6 +258,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Mentions:    svc.mentionsSvc,
 		Chat:        svc.chatSvc,
 		Botwebhooks: svc.botwebhookSvc,
+		Errors:      svc.crashIntakeSvc,
 		Imports:     svc.importsSvc,
 		Calendar:    svc.calendarSvc,
 		Plays:       svc.playsSvc,
@@ -349,6 +355,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/hooks/livekit", svc.voiceWebhookHandler)
 	// The token in the path is the credential, so the route stays outside the audit middleware, which records raw paths.
 	httpMux.Handle("POST /api/botwebhooks/{id}/{token}", botwebhook.NewExecuteHandler(svc.botwebhookSvc, logger).Routes())
+	// Sentry SDKs post here with the DSN's key, which is the credential, so it sits outside the signed-in gateway.
+	httpMux.Handle("POST /api/{number}/envelope/{$}", crashintake.NewEnvelopeHandler(svc.crashIntakeSvc).Routes())
 	mountLogsProxy(httpMux, cfg.LogsURL, logger)
 	routes := append(httpx.RoutesOf(apiMux), httpx.RoutesOf(httpMux)...)
 	registerOpenAPIRoutes(spec, routes)

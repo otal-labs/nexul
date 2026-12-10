@@ -4,6 +4,7 @@ import { Container } from "@/components/Container";
 import { DetailErrorDisplay } from "@/components/DetailErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ServiceHostnameSection } from "@/components/dns/ServiceHostnameSection";
+import { StackErrorsSection } from "@/components/errors/StackErrorsSection";
 import { DeployFilterToggle } from "@/components/service/DeployFilterToggle";
 import { DeployHistorySection } from "@/components/service/DeployHistorySection";
 import { RequestsSection } from "@/components/stack/RequestsSection";
@@ -83,6 +84,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "overview" && <RequestsSection stack={stack} />}
           {tab === "deploys" && <DeployHistorySection deploys={deploys} lastHealthy={lastHealthy} isLoading={deploysPending} error={deploysError} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
+          {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (
             <SettingsShell section={section} nav={<StackNav stackId={stack.id} active={section} showBranches={showBranches} showExposures={showExposures} />}>
               {section === "environment" && <StackEnvironmentSection stack={stack} image={image} />}

@@ -400,7 +400,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	crashIntakeSvc := crashintake.NewService(
 		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes},
 		crashIntakeNotes{tickets: ticketsSvc, chat: chatSvc, projects: store.Projects, users: store.Users},
-		gitRouter, logger)
+		gitRouter, logger).WithErrors(store.ErrorGroups, errorStacks{deploy: deploySvc}, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	importsSvc := imports.NewService(imports.Deps{
 		Repo:     store.Imports,
 		Owners:   accessSvc,
@@ -428,7 +428,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Schemas:    store.EventSchemas,
 		Audit:      store.Audit,
 		Retention:  store.EventRetention,
-		Perms:      accessSvc,
+		// The daily sweep deletes error groups too, so a quiet stack's stale ones go without a loop of their own.
+		ErrorRetention: crashintake.Retention,
+		Perms:          accessSvc,
 	})
 	// ScopeAllows is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).
 	automationsSvc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)

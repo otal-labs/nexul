@@ -88,6 +88,8 @@ type Bug struct {
 	FoundIn string
 	// Label, when set, is added and the bug moves to the top of its column.
 	Label string
+	// Reporter, when set, names the instance's own automation that files it instead of the caller.
+	Reporter string
 }
 
 // Desk is the tickets side of the intake (ADR 0017).
@@ -124,6 +126,12 @@ type Service struct {
 	fixes Fixes
 	log   *slog.Logger
 	now   func() time.Time
+	// Error tracking, set by WithErrors.
+	groups     GroupRepo
+	stacks     Stacks
+	siteURL    func(context.Context) (string, error)
+	eventLimit *fixedWindow
+	groupLimit *fixedWindow
 	// ponytail: one lock for every report, so two posts of a new crash file one ticket; per-fingerprint locks if volume grows.
 	mu sync.Mutex
 }

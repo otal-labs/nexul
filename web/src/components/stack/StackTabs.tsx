@@ -6,16 +6,16 @@ import { TabUnderline } from "@/components/ActiveIndicator";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 
-const STACK_TABS = ["overview", "deploys", "logs", "settings"] as const;
+const STACK_TABS = ["overview", "deploys", "logs", "errors", "settings"] as const;
 
 export type StackTab = (typeof STACK_TABS)[number];
 
-const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", logs: "Logs", settings: "Settings" };
+const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", logs: "Logs", errors: "Errors", settings: "Settings" };
 
 interface StackTabsProps {
   stackId: string;
   active: StackTab;
-  // Container logs carry secrets, so they are read with stacks:logs rather than the stack's own bit.
+  // Container logs and app errors carry secrets, so they are read with stacks:logs rather than the stack's own bit.
   showLogs: boolean;
   deployCount: number | undefined;
   // The open tab's one control (the deploy list's filter), right-aligned on the tab row so the tab needs no title of its own.
@@ -26,7 +26,7 @@ interface StackTabsProps {
 export const StackTabs = ({ stackId, active, showLogs, deployCount, trailing }: StackTabsProps) => {
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
-  const tabs = STACK_TABS.filter((tab) => tab !== "logs" || showLogs);
+  const tabs = STACK_TABS.filter((tab) => (tab !== "logs" && tab !== "errors") || showLogs);
   return (
     <Tabs value={active} onValueChange={(tab) => navigate(wsPath(`/stacks/${stackId}${tab === "overview" ? "" : `/${tab}`}`))}>
       <div className="relative">

@@ -62,4 +62,5 @@ type EventRetentionStore interface {
 	// DeleteOutboxBefore leaves unpublished rows and rows an enabled automation has not yet read.
 	DeleteOutboxBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteDeployLogBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	DeleteErrorGroupsBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
@@ -207,6 +208,8 @@ var liveRules = map[string]liveRule{
 	deploy.TopicContainerRecovered:     outageFrame,
 	deploy.TopicErrorRateCrossed:       outageFrame,
 	deploy.TopicErrorRateRecovered:     outageFrame,
+	crashintake.TopicGroupCreated:      errorGroupFrame,
+	crashintake.TopicGroupUpdated:      errorGroupFrame,
 	deploy.TopicDeployUpdated:          deployFrame,
 	runner.TopicDeployBuildStarted:     deployFrame,
 	runner.TopicDeployBuildProgress:    deployFrame,
@@ -669,6 +672,14 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	StackID string `json:"stack_id"`
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
+	return err == nil
+})
+
+// errorGroupFrame reaches whoever reads the stack's errors, which takes stacks:logs as its container logs do.
+var errorGroupFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	StackID string `json:"stack_id"`
+}) bool {
+	_, err := a.deploy.StackFor(ctx, p.StackID, permissions.StacksLogs)
 	return err == nil
 })
 
