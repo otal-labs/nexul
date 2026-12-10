@@ -270,7 +270,7 @@ until someone who may delete it restores it, links and all, or deletes it for
 good from the web app; the daily retention sweep deletes it after that.
 Agents trash, list and restore through `doc_delete`, `doc_list` and
 `doc_update`, but never delete for good. Emptying a whole trash at once is
-still to come. ADR 0245.
+still to come. ADR 0248.
 
 ### A second reader on every pull request
 

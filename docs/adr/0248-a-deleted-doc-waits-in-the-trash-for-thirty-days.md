@@ -6,7 +6,7 @@ doc stays readable, linked, mentioned and listed under Show archived, and only l
 
 Decision: delete becomes recoverable for a period, rather than a third state beside archive and delete.
 
-- `docs.deleted_at` and `deleted_by` (migration 0216) mark a doc in the trash. Every read that used to find the doc
+- `docs.deleted_at` and `deleted_by` (migration 0218) mark a doc in the trash. Every read that used to find the doc
   treats a trashed one as gone: `GetDoc` and the lists filter it out in SQL, as do search, the mention picker and chips,
   stack runbooks, project exports, doc settles, play runs and a doc thread's title. Access answers every action on a
   trashed doc as denied except `docs:delete` (`access.DocScope.Trashed`), through both of its doc checks, `CanDocs` and
