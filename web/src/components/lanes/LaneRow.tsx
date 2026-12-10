@@ -45,10 +45,17 @@ export const LaneRow = ({ item, prefix }: LaneRowProps) => {
             <span className="font-mono">{key}</span>
             {" · "}
             {laneWhy(item)}
-            {pr && <span className="font-mono"> #{pr.number}</span>}
+            {pr && (
+              <>
+                {" "}
+                <span className="font-mono">#{pr.number}</span>
+              </>
+            )}
           </span>
         </span>
       </Link>
+      {/* Every row keeps the slot, so the times line up whether or not a row names a pull request. */}
+      {!pr && <span className="w-8 shrink-0 pointer-coarse:w-10" aria-hidden />}
       {pr && (
         <a
           href={pullRequestURL(pr)}

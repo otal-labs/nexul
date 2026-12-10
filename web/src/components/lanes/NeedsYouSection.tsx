@@ -55,12 +55,13 @@ export const NeedsYouSection = () => {
       {nothing && <EmptyRow className="px-3 pt-3 pb-1">Nothing needs you.</EmptyRow>}
       {data && !nothing && (
         <>
-          <div className="overflow-x-auto px-3 pt-3 pb-1.5">
+          <div className="overflow-x-auto px-2 pt-3 pb-1.5">
             <ToggleGroup type="single" variant="segmented" size="xs" value={lane} onValueChange={pick} aria-label="Lane">
               {LANES.map((l) => (
-                <ToggleGroupItem key={l} value={l} aria-label={`${laneLabel[l]}, ${data.counts[l]}`} title={laneLabel[l]} className="gap-1.5 px-2">
+                <ToggleGroupItem key={l} value={l} aria-label={`${laneLabel[l]}, ${data.counts[l]}`} title={laneLabel[l]} className="gap-0.5 px-1.5">
                   {short[l]}
-                  <span className="font-mono text-micro tabular-nums text-muted-foreground">{data.counts[l]}</span>
+                  {/* An empty lane's zero is left out, so the four fit a list pane's width. */}
+                  {data.counts[l] > 0 && <span className="font-mono text-micro tabular-nums text-muted-foreground">{data.counts[l]}</span>}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
