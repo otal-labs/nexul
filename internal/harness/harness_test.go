@@ -1,12 +1,16 @@
 package harness
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func TestCapDetail_CutsOnARuneBoundary(t *testing.T) {
@@ -50,4 +54,25 @@ func TestCleanOptions(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// A detail over the cap is cut mid-escape, so it must be masked whole before the cut, where it is still valid JSON.
+func TestCapDetail_MasksBeforeItCuts(t *testing.T) {
+	learned := "acme-learned-value-9f2k"
+	redact.Learn(learned)
+	env := "API_SECRET=\"hunter2hunter2\"\n\t" + learned + "\nDB=postgres://app:p&ssw0rd&more@db/app\n" + `{"password":"hunter2hunter2"}` + "\n"
+	raw, err := json.Marshal(map[string]any{"input": map[string]string{"cmd": "cat .env"}, "result": env + strings.Repeat("x", MaxActivityDetail)})
+	require.NoError(t, err)
+
+	got := CapDetail(string(raw))
+
+	assert.LessOrEqual(t, len(got), MaxActivityDetail)
+	for _, leaked := range []string{"hunter2hunter2", learned, "p&ssw0rd", `p&ssw0rd`} {
+		assert.NotContains(t, got, leaked)
+	}
+}
+
+func TestPreview_MasksBeforeItCuts(t *testing.T) {
+	token := "dep_" + strings.Repeat("A1b2-", 9)
+	assert.Equal(t, "curl -H "+redact.Placeholder, Preview("curl -H "+token, 40))
 }

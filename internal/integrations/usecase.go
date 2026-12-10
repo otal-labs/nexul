@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // tokenPrefix marks a scoped token so the gateway tells it from a session token or PAT without verifying all three.
@@ -324,7 +325,9 @@ func newWebhookSecret() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate webhook secret: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	secret := base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(secret)
+	return secret, nil
 }
 
 // hashToken derives the stored hash of a raw token (SHA-256, hex). Token

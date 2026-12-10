@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // patPrefix marks a personal access token so the gateway can tell it from a session token without verifying both.
@@ -260,7 +261,9 @@ func newToken(prefix string) (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate token: %w", err)
 	}
-	return prefix + base64.RawURLEncoding.EncodeToString(b), nil
+	raw := prefix + base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(raw)
+	return raw, nil
 }
 
 // hashToken derives the stored hash of a raw token; tokens are high-entropy, so a non-keyed hash is safe.

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Gate is the workspace permission check every use-case passes for its own botwebhook action.
@@ -336,7 +337,9 @@ func newToken() string {
 	b := make([]byte, 32)
 	// crypto/rand.Read never returns an error; it crashes the program instead.
 	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+	token := base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(token)
+	return token
 }
 
 func actorID(ctx context.Context) string {

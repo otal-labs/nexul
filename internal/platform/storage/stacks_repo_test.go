@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func newTestStack(id string) *deploy.Stack {
@@ -46,6 +47,18 @@ func TestStacksRepo_Create_RoundTrip(t *testing.T) {
 	assert.Equal(t, map[string]string{"PORT": "8080"}, got.Env)
 	assert.Equal(t, "/srv/api/docker-compose.yml", got.ComposePath)
 	assert.True(t, got.Managed)
+}
+
+func TestStacksRepo_Get_LearnsTheValuesItsEnvMarksSecret(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	stack := newTestStack("svc-1")
+	stack.Env = map[string]string{"STRIPE_SECRET": "acme-stack-secret-01", "PUBLIC_HOST": "acme-public-host-01"}
+	require.NoError(t, s.Stacks.Create(context.Background(), stack))
+
+	_, err := s.Stacks.GetByID(context.Background(), "svc-1")
+	require.NoError(t, err)
+	assert.Equal(t, redact.Masked+" acme-public-host-01", redact.Tokens("acme-stack-secret-01 acme-public-host-01"))
 }
 
 // The changed-secret notice is its own write: a stack edit never clears or restores it, and its event lands with it.

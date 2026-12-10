@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Tunnel operations are account-scoped; account id comes from WithAccountID, else the first readable account, cached.
@@ -341,5 +342,7 @@ func (c *Client) TunnelToken(ctx context.Context, tunnelID string) (string, erro
 func newTunnelSecret() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
-	return base64.StdEncoding.EncodeToString(b)
+	secret := base64.StdEncoding.EncodeToString(b)
+	redact.Learn(secret)
+	return secret
 }

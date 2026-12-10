@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Mailer sends one mail through the instance's SMTP server without tenancy importing email (ADR 0017).
@@ -208,6 +209,7 @@ func (s *InvitationService) Create(ctx context.Context, actorID string, input Cr
 		return nil, fmt.Errorf("generate invitation token: %w", err)
 	}
 	token := rawToken.String()
+	redact.Learn(token)
 	tokenHash, err := HashInvitationToken(token)
 	if err != nil {
 		return nil, err

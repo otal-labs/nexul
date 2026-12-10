@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -37,6 +38,7 @@ func MintCredential(prefix string) (raw, hash string, err error) {
 		return "", "", fmt.Errorf("generate %s credential: %w", prefix, err)
 	}
 	raw = prefix + base64.RawURLEncoding.EncodeToString(buf)
+	redact.Learn(raw)
 	return raw, Hash(raw), nil
 }
 

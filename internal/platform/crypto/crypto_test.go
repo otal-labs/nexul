@@ -1,11 +1,16 @@
 package crypto
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
 	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func TestEncryptDecrypt_RoundTrip(t *testing.T) {
@@ -17,6 +22,27 @@ func TestEncryptDecrypt_RoundTrip(t *testing.T) {
 	dec, err := Decrypt(key, got)
 	require.NoError(t, err)
 	assert.Equal(t, "cf-access-token", string(dec))
+}
+
+func TestEncrypt_LearnsTheSecretItSeals(t *testing.T) {
+	_, err := Encrypt(DeriveKey("dev-secret"), []byte("acme-fresh-secret-7f3a"))
+	require.NoError(t, err)
+	assert.Equal(t, "printed "+redact.Masked, redact.Tokens("printed acme-fresh-secret-7f3a"), "a secret is masked from the moment it is sealed")
+}
+
+func TestDecrypt_LearnsTheSecretItOpens(t *testing.T) {
+	key := DeriveKey("dev-secret")
+	block, err := aes.NewCipher(key)
+	require.NoError(t, err)
+	gcm, err := cipher.NewGCM(block)
+	require.NoError(t, err)
+	nonce := make([]byte, gcm.NonceSize())
+	// Sealed by hand so only Decrypt can have learned it, as after a restart.
+	sealed := base64.RawStdEncoding.EncodeToString(gcm.Seal(nonce, nonce, []byte("acme-opened-secret-9b2c"), nil))
+
+	_, err = Decrypt(key, sealed)
+	require.NoError(t, err)
+	assert.Equal(t, "printed "+redact.Masked, redact.Tokens("printed acme-opened-secret-9b2c"))
 }
 
 func TestEncrypt_ProducesFreshCiphertext(t *testing.T) {

@@ -166,7 +166,7 @@ Some tools worth knowing:
 
 The server also offers resources (`docs://{id}`, `tickets://{id}`, and `topology://{id}` for a workspace's canvas) and four prompts: `create_ticket_from_doc`, `deploy_and_watch_stack`, `investigate_failure`, and `ship_repository`, which runs the project wizard's steps end to end.
 
-Work an agent starts is recorded as yours, marked as started over MCP. Nexul hides any `dep_` token as `[redacted token]` before it saves a play's trail or an agent's reply.
+Work an agent starts is recorded as yours, marked as started over MCP. Nexul hides any token it made, such as a `dep_` token, as `[redacted token]` before it saves a play's trail or an agent's reply, and other secrets as `[masked secret]` ([Secrets in a trail](/docs/guide/plays/#secrets-in-a-trail)).
 
 ### Working through a queue
 

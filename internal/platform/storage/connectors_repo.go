@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -61,6 +62,7 @@ func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string)
 		if err := json.Unmarshal(manual, &c.ManualFields); err != nil {
 			return connectors.Credentials{}, fmt.Errorf("decode manual fields %s: %w", connectorID, err)
 		}
+		learnSecretFields(connectorID, c.ManualFields)
 	}
 
 	c.ExpiresAt = time.Unix(row.ExpiresAt, 0).UTC()
@@ -118,4 +120,18 @@ func (r *ConnectorsRepo) DeleteCredentials(ctx context.Context, connectorID stri
 		}
 		return nil
 	})
+}
+
+// learnSecretFields learns the manual fields the connector marks secret; a host or user name stays readable.
+func learnSecretFields(connectorID string, fields map[string]string) {
+	for _, c := range connectors.Registry() {
+		if c.ID != connectorID {
+			continue
+		}
+		for _, f := range c.Manual {
+			if f.Secret {
+				redact.Learn(fields[f.Key])
+			}
+		}
+	}
 }

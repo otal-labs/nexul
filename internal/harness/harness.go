@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Kind names a harness implementation; it is stored on every paired computer and picks the Client from a Registry.
@@ -274,9 +275,10 @@ type Activity struct {
 	At     time.Time
 }
 
-// CapDetail cuts s at MaxActivityDetail bytes on a rune boundary.
+// CapDetail masks secrets in s and cuts it at MaxActivityDetail bytes on a rune boundary; masking comes first because
+// a cut JSON detail is no longer JSON, and a cut token no longer has its shape.
 func CapDetail(s string) string {
-	return CapBytes(s, MaxActivityDetail)
+	return CapBytes(redact.Tokens(s), MaxActivityDetail)
 }
 
 // CapBytes cuts s at n bytes on a rune boundary.
@@ -290,9 +292,9 @@ func CapBytes(s string, n int) string {
 	return s[:n]
 }
 
-// Preview flattens s to one line for a row label, cut to n runes and an ellipsis when it is longer.
+// Preview masks secrets in s and flattens it to one line for a row label, cut to n runes and an ellipsis when longer.
 func Preview(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Join(strings.Fields(redact.Tokens(s)), " ")
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}

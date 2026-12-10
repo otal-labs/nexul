@@ -16,6 +16,9 @@ import (
 
 const mcpToken = "dep_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_"
 
+// learnedSecret stands for a value the instance opened, such as a connector's key; awsKey is a made-up key shape.
+var learnedSecret, awsKey = "acme-learned-7f3a9c2b", "AK" + "IA" + "ACMEACMEACME0000"
+
 // savedText is everything a run persisted: trails, their events, thread posts, and the agent's own chat messages.
 func savedText(t *testing.T, f *runnerFixture, convs *agentConvs) string {
 	t.Helper()
@@ -29,6 +32,7 @@ func savedText(t *testing.T, f *runnerFixture, convs *agentConvs) string {
 }
 
 func TestRun_SavedTranscriptNeverContainsAToken(t *testing.T) {
+	redact.Learn(learnedSecret)
 	tests := []struct {
 		name     string
 		terminal harness.TurnResult
@@ -40,10 +44,13 @@ func TestRun_SavedTranscriptNeverContainsAToken(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRunnerFixture()
 			client := &harnesstest.Client{StartTurnFn: func(context.Context, harness.Target, string, harness.TurnPrompts) (harness.StartResult, error) {
-				ch := make(chan harness.Update, 3)
+				ch := make(chan harness.Update, 4)
 				write := step("Bash", "codex mcp add nexul --bearer "+mcpToken)
 				write.Detail = `[mcp_servers.nexul]` + "\n" + `bearer_token = "` + mcpToken + `"`
+				read := step("Bash", "cat .env")
+				read.Detail = "CF_API=" + learnedSecret + "\nAWS_ACCESS_KEY_ID=" + awsKey
 				ch <- harness.Update{Activity: &write}
+				ch <- harness.Update{Activity: &read}
 				ch <- harness.Update{Snapshot: &harness.Snapshot{MessageID: "m-1", Text: "Connected with " + mcpToken, Streaming: false}}
 				terminal := tt.terminal
 				ch <- harness.Update{Terminal: &terminal}
@@ -59,13 +66,17 @@ func TestRun_SavedTranscriptNeverContainsAToken(t *testing.T) {
 			final := <-f.trails.terminal
 
 			saved := savedText(t, f, convs)
-			assert.NotContains(t, saved, mcpToken)
+			for _, secret := range []string{mcpToken, learnedSecret, awsKey} {
+				assert.NotContains(t, saved, secret)
+			}
 			assert.Contains(t, saved, redact.Placeholder)
 			assert.Contains(t, final.Activity[0].Detail, "bearer_token = \""+redact.Placeholder)
+			assert.Equal(t, "CF_API="+redact.Masked+"\nAWS_ACCESS_KEY_ID="+redact.Masked, final.Activity[1].Detail)
 
 			live, err := json.Marshal(f.live.snapshot())
 			require.NoError(t, err)
 			assert.NotContains(t, string(live), mcpToken, "a live frame reaches everyone who can see the thread")
+			assert.NotContains(t, string(live), learnedSecret)
 			assert.Contains(t, string(live), redact.Placeholder)
 		})
 	}

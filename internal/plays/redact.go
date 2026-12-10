@@ -57,6 +57,24 @@ func redactTrail(t *Trail, evts []eventbus.OutboxEvent) (*Trail, []eventbus.Outb
 	return &saved, out, nil
 }
 
+// redactedAnswers masks an interview round before it is saved, since it is copied from the run's question and answer.
+type redactedAnswers struct {
+	InterviewAnswers
+}
+
+func (r redactedAnswers) RecordRound(ctx context.Context, projectID, answeredBy string, followUps []FollowUp) error {
+	raw, found, err := redact.JSON(followUps)
+	if err != nil {
+		return err
+	}
+	if found {
+		if err := json.Unmarshal(raw, &followUps); err != nil {
+			return fmt.Errorf("unmarshal redacted round: %w", err)
+		}
+	}
+	return r.InterviewAnswers.RecordRound(ctx, projectID, answeredBy, followUps)
+}
+
 // redactedThreads hides personal access tokens in the run's thread messages before chat saves them.
 type redactedThreads struct {
 	Threads

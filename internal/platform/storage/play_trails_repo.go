@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/plays"
 
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -303,7 +304,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		HarnessSessionID: row.HarnessSessionID, State: plays.TrailState(row.State),
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
-		InstructionsVersion: optionalIntPtr(row.InstructionsVersion),
+		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity),
 	}, nil
 }
 

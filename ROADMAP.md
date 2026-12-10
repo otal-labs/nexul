@@ -628,6 +628,15 @@ touches. It never edits the ticket, so a rerun adds a new plan beside the old
 one. It is narrowed to tickets and
 docs and gets the ticket's text fenced. It has no auto play yet. ADR 0266.
 
+### Secrets masked in trails
+
+Before a play's trail is saved or pushed live, Nexul masks the secrets it
+holds (connector credentials, webhook and pairing tokens, values read from a
+secret manager, stack variables named as secrets) and well-known key shapes
+such as private key blocks, bearer headers and cloud provider keys. A run shows
+how many it hid. It is always on and nothing can be revealed; older trails are
+left as they are. ADR 0267.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

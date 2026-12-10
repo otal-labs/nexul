@@ -57,6 +57,7 @@ type trailDetail struct {
 	Question           *TrailQuestion          `json:"question,omitempty"`
 	Steps              []trailStep             `json:"steps"`
 	StepsTotal         int                     `json:"steps_total"`
+	Masked             int                     `json:"masked,omitempty"`
 }
 
 type trailStep struct {
@@ -83,6 +84,7 @@ func toTrailDetail(t *Trail, steps int) trailDetail {
 		trailSummary: toTrailSummary(t), SelectedMemoryIDs: t.SelectedMemoryIDs, CustomInstructions: t.CustomInstructions,
 		ComputerID: t.ComputerID, PassedOver: t.PassedOver, Provider: t.Provider, Model: t.Model, ModelOptions: t.ModelOptions,
 		ReplyMessageID: t.ReplyMessageID, FoundMemories: t.FoundMemories, Question: t.Question, Steps: make([]trailStep, 0, len(tail)), StepsTotal: len(t.Activity),
+		Masked: t.Masked,
 	}
 	for _, e := range tail {
 		out.Steps = append(out.Steps, trailStep{Kind: e.Kind, Tool: e.Tool, Summary: e.Summary, At: e.At})

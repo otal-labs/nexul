@@ -75,6 +75,8 @@ export interface Trail {
   found_memories?: FoundMemory[];
   // The play's Nexul tools when it started; absent from an older server, whose runs got every tool.
   toolset?: PlayToolset;
+  // How many secrets its saved steps hide, counted from their placeholders; absent when none.
+  masked?: number;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on (a ticket's key and title, or a doc's,

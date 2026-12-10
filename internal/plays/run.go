@@ -354,6 +354,9 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	if cfg.Live != nil {
 		cfg.Live = redact.Live{Publisher: cfg.Live}
 	}
+	if cfg.Answers != nil {
+		cfg.Answers = redactedAnswers{cfg.Answers}
+	}
 	return &Runner{
 		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,

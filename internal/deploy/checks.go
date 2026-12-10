@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // CheckKind is what a check watches (ADR 0240): one of the stack's hostnames over HTTPS, or a ping from an outside job.
@@ -446,6 +447,7 @@ func newCheckToken(c *Check) (string, error) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(b)
 	c.TokenHash = hashCheckToken(token)
+	redact.Learn(token)
 	return token, nil
 }
 
