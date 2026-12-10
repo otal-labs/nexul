@@ -26,6 +26,8 @@ var mints = map[string]string{
 	"internal/auth/pats.go:newToken":                                   learnedAtMint,
 	"internal/botwebhook/usecase.go:newToken":                          learnedAtMint,
 	"internal/docs/share_links.go:Service.CreateShareLink":             learnedAtMint,
+	"internal/calendar/feed.go:Service.MakeFeed":                       learnedAtMint,
+	"internal/email/reply.go:Service.replyAddress":                     learnedAtMint,
 	"internal/deploy/checks.go:newCheckToken":                          learnedAtMint,
 	"internal/dns/cloudflare/tunnel.go:newTunnelSecret":                learnedAtMint,
 	"internal/email/usecase.go:newToken":                               learnedAtMint,

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 const (
@@ -41,6 +42,7 @@ func (s *Service) replyAddress(ctx context.Context, p StoredPreference, it Item)
 		return "", fmt.Errorf("make reply address: %w", err)
 	}
 	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	redact.Learn(token)
 	now := s.cfg.Now().UTC()
 	t := ReplyToken{Hash: tokenHash(token), UserID: p.UserID, TicketID: it.SubjectID, Address: p.Address, ExpiresAt: now.Add(ReplyTTL)}
 	if err := s.cfg.Repo.MintReplyToken(ctx, t, now); err != nil {

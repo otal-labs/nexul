@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // FeedPath is where a calendar app fetches a feed, its secret and ".ics" following (ADR 0264).
@@ -105,6 +106,7 @@ func (s *Service) MakeFeed(ctx context.Context) (*FeedStatus, error) {
 		return nil, fmt.Errorf("make a calendar feed secret: %w", err)
 	}
 	secret := base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(secret)
 	at := s.now().UTC().Truncate(time.Second)
 	if err := s.feeds.SaveFeed(ctx, userID, hashFeedSecret(secret), at); err != nil {
 		return nil, fmt.Errorf("save calendar feed: %w", err)

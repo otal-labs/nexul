@@ -25,7 +25,7 @@ masks two more kinds of secret, with `[masked secret]`. A token Nexul minted kee
   each manual connector field the connector marks secret (a host or user name stays readable); each value the secret reference cache resolves; each stack environment value whose
   name ends in `SECRET`, `SECRET_KEY`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASS`, `API_KEY`, `APIKEY`, `PRIVATE_KEY` or
   `ACCESS_KEY`; and every unprefixed secret at the moment it is minted (an invitation's credential, a check's ping
-  token, an integration's webhook secret, a stream or signing secret, an OAuth code, an invitation or doc share link, the instance's own secret). A
+  token, an integration's webhook secret, a stream or signing secret, an OAuth code, an invitation or doc share link, a calendar feed address, a reply-by-email address, the instance's own secret). A
   test lists every function that draws randomness (`crypto/rand`'s `Read`, `Text` and `Reader`, a random UUID),
   package-level function values included, and fails on one that neither learns what it makes nor
   carries a prefix a shape masks, unless it says why it is no secret.

@@ -283,7 +283,7 @@ type Trail struct {
 	FoundMemories []FoundMemory `json:"found_memories,omitempty"`
 	// Notice is what the person starting a run is told as it starts, such as a tripped loop breaker; never stored.
 	Notice string `json:"notice,omitempty"`
-	// Masked is how many secrets its saved steps had hidden, counted from their placeholders on read (ADR 0263).
+	// Masked is how many secrets its saved steps had hidden, counted from their placeholders on read (ADR 0267).
 	Masked int `json:"masked,omitempty"`
 }
 
