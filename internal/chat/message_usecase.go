@@ -94,8 +94,9 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 	if err != nil {
 		return nil, err
 	}
-	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228).
-	if actor, _ := identity.ActorFromCtx(ctx); mcptool.Toolset(actor.Toolset).Narrowed() {
+	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
+	// automation, whose turns would pass the caps on automatic runs (ADR 0242).
+	if actor, _ := identity.ActorFromCtx(ctx); mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil {
 		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
 	}
 	return s.post(ctx, m, authorID, turn)

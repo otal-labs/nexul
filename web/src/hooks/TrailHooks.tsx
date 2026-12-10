@@ -124,6 +124,7 @@ export const useRunPlay = () => {
       await client.invalidateQueries({ queryKey: [getActiveTrailsKey] });
       await client.invalidateQueries({ queryKey: [getLatestChoicesKey, trail.play_id, trail.project_id] });
       toast.success(`${trail.play_label} started`);
+      if (trail.notice) toast.warning(trail.notice);
     },
   });
 };

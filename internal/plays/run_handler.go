@@ -59,6 +59,9 @@ func (h *RunHandler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/plays/queued", h.queued)
 	mux.HandleFunc("POST /api/plays/queue", h.queuePlay)
 	mux.HandleFunc("POST /api/plays/queue/{itemID}/cancel", h.cancelQueued)
+	mux.HandleFunc("POST /api/plays/breakers/{breakerID}/reset", h.resetBreaker)
+	mux.HandleFunc("GET /api/plays/caps", h.caps)
+	mux.HandleFunc("PATCH /api/plays/caps", h.setCaps)
 	mux.HandleFunc("GET /api/plays/sweeps", h.lastSweeps)
 	mux.HandleFunc("GET /api/plays/sweeps/{sweepID}", h.sweep)
 	return mux
@@ -123,6 +126,44 @@ func (h *RunHandler) cancelQueued(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, item)
+}
+
+func (h *RunHandler) resetBreaker(w http.ResponseWriter, r *http.Request) {
+	b, err := h.runner.ResetBreaker(r.Context(), r.PathValue("breakerID"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, b)
+}
+
+// caps answers a workspace's caps on automatic runs with this month's count.
+func (h *RunHandler) caps(w http.ResponseWriter, r *http.Request) {
+	caps, err := h.runner.GetRunCaps(r.Context(), r.URL.Query().Get("workspace_id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, caps)
+}
+
+type capsRequest struct {
+	WorkspaceID string `json:"workspace_id"`
+	RunCapsPatch
+}
+
+func (h *RunHandler) setCaps(w http.ResponseWriter, r *http.Request) {
+	var req capsRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	caps, err := h.runner.SetRunCaps(r.Context(), req.WorkspaceID, req.RunCapsPatch)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, caps)
 }
 
 type decisionsCheckRequest struct {

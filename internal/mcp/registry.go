@@ -171,7 +171,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),
 		composite.AccountTools(opts.Auth, opts.Workspaces, opts.SSO),
-		composite.WorkspaceTools(opts.Workspaces, opts.Roles, opts.Repository, opts.Access, opts.Notifications, opts.Exports),
+		composite.WorkspaceTools(opts.Workspaces, opts.Roles, opts.Repository, opts.Access, opts.Notifications, opts.Exports, opts.PlayRuns),
 		roles.MCPTools(opts.Roles),
 		tenancy.MCPTools(opts.Invitations),
 		mentions.MCPTools(opts.Mentions),

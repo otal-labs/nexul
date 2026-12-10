@@ -9,7 +9,7 @@ import { api, errorMessage } from "@/api/client";
 import { getActiveTrailsKey } from "@/hooks/TrailHooks";
 import { conversationPlayTarget } from "@/models/Chat";
 import type { PlayType } from "@/models/Play";
-import type { PlayQueue, PlayQueueItem } from "@/models/PlayQueue";
+import type { PlayBreaker, PlayQueue, PlayQueueItem } from "@/models/PlayQueue";
 import { hasPlayQueue, threadQueueEvents, type ThreadQueueEvent } from "@/utils/PlayQueueUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 
@@ -60,6 +60,19 @@ export const useCancelQueuedRun = () => {
   });
 };
 
+// The ticket's developer may reset too, so the server holds the check.
+export const useResetBreaker = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("autoplays:write", async (breakerId: string) => (await api.post<PlayBreaker>(`/api/plays/breakers/${breakerId}/reset`)).data),
+    onSuccess: async (b) => {
+      await client.invalidateQueries({ queryKey: [getPlayQueueKey, b.target_type, b.target_id], exact: true });
+      toast.success(`${b.play_label} may start by itself here again`);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 // play.queued and play.queue_updated carry the item.
 // The board's batch answer names the queued targets, so a queue frame refreshes it too.
 export const playQueueFollower: LiveFollower = {
@@ -68,4 +81,8 @@ export const playQueueFollower: LiveFollower = {
       refreshQueues(client, item),
       client.invalidateQueries({ queryKey: [getActiveTrailsKey, item.target_type, item.project_id], exact: true }),
     ])),
+  ...followEach(["auto_play.breaker_tripped", "auto_play.breaker_reset"], (b: PlayBreaker, { client }) =>
+    client.invalidateQueries({ queryKey: [getPlayQueueKey, b.target_type, b.target_id], exact: true })),
+  // Switching the breaker off un-trips every breaker in the workspace at once.
+  ...followEach(["auto_play.caps_updated"], (_caps: unknown, { client }) => client.invalidateQueries({ queryKey: [getPlayQueueKey] })),
 };

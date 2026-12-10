@@ -11,6 +11,7 @@ import {
   CircleHelpIcon,
   CircleXIcon,
   FilePenLineIcon,
+  GaugeIcon,
   FilePlusIcon,
   KeyRoundIcon,
   LightbulbIcon,
@@ -62,4 +63,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.BackupFailed]: DatabaseBackupIcon,
   [NotificationKind.RestoreChanged]: DatabaseBackupIcon,
   [NotificationKind.MemoryProposed]: LightbulbIcon,
+  [NotificationKind.AutoRunCapCrossed]: GaugeIcon,
 };

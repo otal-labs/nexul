@@ -3,6 +3,9 @@
 Supersedes ADR 0197's "auto plays name no computers" (its "No play and no auto play carries a computer list").
 Amends ADR 0166.
 
+Amended by ADR 0242: a workspace may set a monthly cap on automatic runs and a loop breaker per play and target, both
+off until set; runs at once stays the only limit while they are.
+
 ADR 0197 took the computer list off the auto play so that every run followed one order. That left an auto play unable to
 say "only on a machine with a GPU" or "never on the laptop", a need that belongs to the auto play and not the play: the
 same Fix with AI play may run anywhere when pressed and only on the build machine when it starts by itself. Separately,

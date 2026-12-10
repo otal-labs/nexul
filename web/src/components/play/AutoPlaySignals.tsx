@@ -1,4 +1,4 @@
-import { Clock } from "lucide-react";
+import { Clock, OctagonPause } from "lucide-react";
 import { useState } from "react";
 
 import { personLabel } from "@nexul/client-core/person";
@@ -8,15 +8,15 @@ import { Button } from "@/components/ui/button";
 import { EnterList } from "@/components/EnterList";
 import { ReadinessFixLink } from "@/components/pairing/ReadinessFixLink";
 import { WaitingCheckoutFix } from "@/components/play/WaitingCheckoutFix";
-import { useFetchPlayQueue, useCancelQueuedRun } from "@/hooks/PlayQueueHooks";
+import { useFetchPlayQueue, useCancelQueuedRun, useResetBreaker } from "@/hooks/PlayQueueHooks";
 import { useRowGlide, leavingRowClass } from "@/hooks/useRowGlide";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { usePerson } from "@/hooks/PeopleHooks";
 import { useActionState } from "@/hooks/useActionState";
 import type { PlayType } from "@/models/Play";
 import { checkoutPasses } from "@/models/Pairing";
-import type { PlayQueueItem } from "@/models/PlayQueue";
-import { hasAutoPlaySignals, waitingRuns, waitingLink } from "@/utils/PlayQueueUtility";
+import type { PlayBreaker, PlayQueueItem } from "@/models/PlayQueue";
+import { hasAutoPlaySignals, trippedBreakers, waitingRuns, waitingLink } from "@/utils/PlayQueueUtility";
 import { cn } from "@/lib/utils";
 
 // A rail signal: the status hue on the icon, plain text over a muted line, the one action trailing as a quiet ghost.
@@ -78,13 +78,50 @@ export const QueuedRunRow = ({ item, onLeave }: QueuedRunRowProps) => {
   );
 };
 
+interface BreakerRowProps {
+  breaker: PlayBreaker;
+  // The ticket's developer, who may reset as an autoplays:write holder may.
+  developerId: string | undefined;
+}
+
+// A tripped loop breaker: the play's automatic runs here wait for a person, who resets it.
+const BreakerRow = ({ breaker, developerId }: BreakerRowProps) => {
+  const { data: me } = useFetchMe();
+  const canWrite = useActionState({ permission: "autoplays:write" }).state === "live";
+  const reset = useResetBreaker();
+  const canReset = canWrite || (!!developerId && me?.user.id === developerId);
+
+  return (
+    <li className={signalRowClass}>
+      <OctagonPause className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="[overflow-wrap:anywhere]">{breaker.play_label} stopped by its loop breaker</p>
+        <p className="text-muted-foreground [overflow-wrap:anywhere]">{breaker.reason} · runs you start still go</p>
+      </div>
+      {canReset && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={signalActionClass}
+          aria-label={`Reset ${breaker.play_label}'s loop breaker`}
+          disabled={reset.isPending}
+          onClick={() => reset.mutate(breaker.id)}
+        >
+          Reset
+        </Button>
+      )}
+    </li>
+  );
+};
+
 interface AutoPlaySignalsProps {
   targetType: PlayType;
   targetId: string;
+  developerId?: string;
 }
 
 // What auto plays have waiting here now; what already happened is in the thread.
-export const AutoPlaySignals = ({ targetType, targetId }: AutoPlaySignalsProps) => {
+export const AutoPlaySignals = ({ targetType, targetId, developerId }: AutoPlaySignalsProps) => {
   const { data: queue } = useFetchPlayQueue(targetType, targetId);
   const { ref: glideRef, prepare } = useRowGlide();
 
@@ -93,6 +130,9 @@ export const AutoPlaySignals = ({ targetType, targetId }: AutoPlaySignalsProps) 
     hasAutoPlaySignals(queue) && (
       <div ref={glideRef}>
         <EnterList className="flex flex-col">
+          {trippedBreakers(queue).map((b) => (
+            <BreakerRow key={b.id} breaker={b} developerId={developerId} />
+          ))}
           {waitingRuns(queue).map((item) => (
             <QueuedRunRow key={item.id} item={item} onLeave={prepare} />
           ))}

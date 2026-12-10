@@ -248,6 +248,8 @@ type Trail struct {
 	InstructionsVersion *int `json:"instructions_version,omitempty"`
 	// FoundMemories are the memories the run read that it was not told to read, filled on one trail for a reader of its project's memories.
 	FoundMemories []FoundMemory `json:"found_memories,omitempty"`
+	// Notice is what the person starting a run is told as it starts, such as a tripped loop breaker; never stored.
+	Notice string `json:"notice,omitempty"`
 }
 
 // AppendActivity replaces the step sharing e's call id, else appends, keeping the newest MaxTrailActivityLines.

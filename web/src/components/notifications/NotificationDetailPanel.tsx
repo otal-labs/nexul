@@ -11,6 +11,7 @@ import { MemoryProposalsNoticeDetail } from "@/components/notifications/MemoryPr
 import { MachineNoticeDetail } from "@/components/notifications/MachineNoticeDetail";
 import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDetail";
 import { BackupsNoticeDetail } from "@/components/notifications/BackupsNoticeDetail";
+import { RunCapsNoticeDetail } from "@/components/notifications/RunCapsNoticeDetail";
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
 import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
 import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail";
@@ -70,5 +71,6 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.Backups && <BackupsNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Approval && <ApprovalNoticeDetail tokenId={selected.subject_id} />}
     {selected && selected.subject_type === SubjectType.MemoryProposals && <MemoryProposalsNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.RunCaps && <RunCapsNoticeDetail notification={selected} />}
   </div>
 );

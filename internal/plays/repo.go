@@ -63,6 +63,7 @@ type QueueRepo interface {
 	ListQueuedByPlay(ctx context.Context, playID string, scope ProjectScope) ([]*QueueItem, error)
 	QueueDispatchRepo
 	SweepRepo
+	CapsRepo
 }
 
 // QueueDispatchRepo is what the queue's dispatcher reads.

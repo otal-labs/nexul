@@ -146,10 +146,11 @@ var toolRules = map[string]ToolRule{
 		StandsFor:   func(a CallArgs) []string { return when(a.given("status", "remove_workspace_ids"), "account_delete") }},
 	"workspace_update": {Class: Mapped,
 		Why: "archiving a workspace hides every project in it; a destination's URL, events or scope decide what alerts go to an outside " +
-			"address; rotating its secret returns a credential; an export packs a project's tickets, docs and files to leave.",
+			"address; rotating its secret returns a credential; an export packs a project's tickets, docs and files to leave; caps on " +
+			"automatic runs bound how much agents run unwatched (ADR 0242).",
 		RefusedWith: []string{"update_destination.rotate_secret"},
 		AskedWith: []string{"add_destination", "update_destination.url", "update_destination.events", "update_destination.project_id",
-			"update_destination.enabled", "export_project_id"},
+			"update_destination.enabled", "export_project_id", "auto_run_caps"},
 		StandsFor: func(a CallArgs) []string { return when(a.is("archived", "true"), "project_delete") }},
 	"role_update": {Class: Mapped, Why: "permissions, set or cloned, grant access to the role's holders.",
 		AskedWith: []string{"permissions", "clone_from_id"}},
@@ -188,7 +189,9 @@ var toolRules = map[string]ToolRule{
 		}},
 	"play_delete": {Class: Plain},
 	"play_run":    {Class: Always, Why: "starts an agent with the instructions the caller writes."},
-	"trail_update": {Class: Mapped, Why: "continuing or answering a run steers an agent.",
+	"trail_update": {Class: Mapped, Why: "continuing or answering a run steers an agent; resetting a loop breaker lets a play run " +
+		"by itself again, which a run acting as its person could do for itself (ADR 0242).",
+		AskedWith: []string{"reset_breaker"},
 		StandsFor: func(a CallArgs) []string { return when(a.given("continue", "answer"), "play_run") }},
 	"dead_letter_replay": {Class: Always, Why: "replays a failed event, whose consumers may deploy, send, or run again."},
 }

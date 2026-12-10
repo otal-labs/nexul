@@ -472,6 +472,15 @@ and docs. A narrowed run connects on a token of its own that lists and allows
 only those tools and ends with the run, so its agent carries about a quarter
 of the tool definitions. The trail shows what it got. ADR 0228.
 
+### Limits on automatic runs
+
+A workspace can cap the runs its auto plays, sweeps and automations start in a
+month, counted in runs, never in money, and turn on a loop breaker that stops
+one play on one ticket after too many automatic runs in a day or the same
+failure twice, until a person resets it from the ticket. A run a limit stops
+says which limit and how to lift it, whoever set the cap hears at 80 percent,
+and runs people start are never capped. Both start off. ADR 0242.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

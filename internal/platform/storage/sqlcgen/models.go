@@ -95,6 +95,16 @@ type AutoPlaySweep struct {
 	FinishedAt  sql.NullInt64
 }
 
+type AutoRunCap struct {
+	WorkspaceID    string
+	MonthlyRuns    int64
+	BreakerRuns    int64
+	UpdatedBy      string
+	UpdatedAt      int64
+	NoticedPercent int64
+	NoticedAt      int64
+}
+
 type Automation struct {
 	ID             string
 	Name           string
@@ -1305,6 +1315,21 @@ type Play struct {
 	Repository         string
 	Needs              string
 	Toolset            string
+}
+
+type PlayBreaker struct {
+	ID          string
+	WorkspaceID string
+	ProjectID   string
+	PlayID      string
+	PlayLabel   string
+	TargetType  string
+	TargetID    string
+	Tripped     int64
+	Reason      string
+	TrippedAt   int64
+	ResetBy     string
+	ResetAt     int64
 }
 
 type PlayChange struct {

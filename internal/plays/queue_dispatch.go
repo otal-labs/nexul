@@ -293,7 +293,18 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.logDecide(ctx, it, QueueQueued, v.status, v.reason)
 		return
 	}
-	r.startQueued(ctx, it, play, tgt, pass.now)
+	caps, err := r.checkCaps(ctx, it, pass.now)
+	if err != nil {
+		r.log.Error("plays: check a queued run against the caps", "item", it.ID, "error", err)
+		return
+	}
+	if caps.refused != "" {
+		r.noticeCap(ctx, it.WorkspaceID, caps.caps, caps.used, pass.now)
+		r.failedTrail(ctx, it, caps.refused)
+		r.logDecide(ctx, it, QueueQueued, QueueDidntRun, caps.refused)
+		return
+	}
+	r.startQueued(ctx, it, play, tgt, pass.now, caps)
 }
 
 // moveTo puts it on its auto play's new person, as HandleAutoPlayPersonChanged would, and passes again for them.
@@ -321,7 +332,7 @@ func (r *Runner) logDecide(ctx context.Context, it *QueueItem, from, to QueueSta
 
 // startQueued launches it on its person's first ready computer under a trail id written onto the row first, so a crash
 // mid-start leaves no second run behind.
-func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time) {
+func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time, caps capCheck) {
 	held := *it
 	it.TrailID = ids.New()
 	if err := r.move(ctx, it, QueueQueued, QueueDispatching, "", false); err != nil {
@@ -342,6 +353,7 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 	_, err := r.launch(runCtx, play, trail, tgt, HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != ""}, launchQueued)
 	if err == nil {
 		r.logDecide(ctx, it, QueueDispatching, QueueStarted, "")
+		r.noticeCap(ctx, it.WorkspaceID, caps.caps, caps.used+1, now)
 		return
 	}
 	var refusal *HarnessRefusal

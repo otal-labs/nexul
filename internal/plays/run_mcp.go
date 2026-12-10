@@ -30,6 +30,7 @@ type trailSummary struct {
 	EndedAt        *time.Time `json:"ended_at,omitempty"`
 	LastError      string     `json:"last_error,omitempty"`
 	FailureReason  string     `json:"failure_reason,omitempty"`
+	Notice         string     `json:"notice,omitempty"`
 }
 
 // playRunSummary is a run on a play's list of runs, with the ticket's key and title or the doc's, stack's or
@@ -69,7 +70,7 @@ func toTrailSummary(t *Trail) trailSummary {
 	return trailSummary{
 		ID: t.ID, PlayID: t.PlayID, PlayLabel: t.PlayLabel, TargetType: t.TargetType, TargetID: t.TargetID,
 		ProjectID: t.ProjectID, ConversationID: t.ConversationID, State: t.State, StarterID: t.StarterID, Via: t.Via,
-		StartedAt: t.StartedAt, EndedAt: t.EndedAt, LastError: t.LastError, FailureReason: t.FailureReason,
+		StartedAt: t.StartedAt, EndedAt: t.EndedAt, LastError: t.LastError, FailureReason: t.FailureReason, Notice: t.Notice,
 	}
 }
 
@@ -121,11 +122,12 @@ type answerIn struct {
 }
 
 type trailUpdateIn struct {
-	ID       string              `json:"id" jsonschema:"The trail's id, from play_run or trail_list."`
-	Answer   map[string]answerIn `json:"answer,omitempty" jsonschema:"Answers to the question a waiting trail stopped on, keyed by each question's id from trail_list, for example {\"q1\": {\"selected\": [\"Yes\"]}}."`
-	Stop     bool                `json:"stop,omitempty" jsonschema:"true interrupts the run and ends the trail as interrupted, keeping its steps."`
-	Continue string              `json:"continue,omitempty" jsonschema:"A message for an ended trail's agent, sent to the same harness thread as its next turn, without the play's instructions again."`
-	Cancel   bool                `json:"cancel,omitempty" jsonschema:"true cancels a queued auto run before it starts; id is then the queued run's id from trail_list with queue true, not a trail's."`
+	ID           string              `json:"id" jsonschema:"The trail's id, from play_run or trail_list."`
+	Answer       map[string]answerIn `json:"answer,omitempty" jsonschema:"Answers to the question a waiting trail stopped on, keyed by each question's id from trail_list, for example {\"q1\": {\"selected\": [\"Yes\"]}}."`
+	Stop         bool                `json:"stop,omitempty" jsonschema:"true interrupts the run and ends the trail as interrupted, keeping its steps."`
+	Continue     string              `json:"continue,omitempty" jsonschema:"A message for an ended trail's agent, sent to the same harness thread as its next turn, without the play's instructions again."`
+	Cancel       bool                `json:"cancel,omitempty" jsonschema:"true cancels a queued auto run before it starts; id is then the queued run's id from trail_list with queue true, not a trail's."`
+	ResetBreaker bool                `json:"reset_breaker,omitempty" jsonschema:"true resets the loop breaker id names."`
 }
 
 // RunMCPTools returns the tools that run plays and read or steer their trails; every run started here carries Via mcp (ADR 0049).
@@ -154,7 +156,7 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 			"Lists the trails of play runs on one target, newest first, optionally of one play, or with play_id alone "+
 				"the runs of that play on every target. With id it returns that one trail instead, with its run "+
 				"choices, the memories it found itself, the question a waiting run stopped on, and its newest steps. "+
-				"With queue true it lists the auto runs of the target instead. A trail is visible to its starter and to "+
+				"With queue true it lists the auto runs of the target instead, and its tripped loop breakers. A trail is visible to its starter and to "+
 				"whoever can see its play (a doc trail also needs the doc thread permission).",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in trailListIn) (any, error) {
@@ -167,10 +169,11 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 				"trail_list with the trail's id shows the question and its ids. "+
 				"Returns the trail. Allowed for the run's starter or someone holding plays:write on its play. "+
 				"With cancel true instead, id names a queued auto run, which is dropped "+
-				"before it starts and returned; allowed for the person it would run on or an autoplays:write holder.",
+				"before it starts and returned; allowed for the person it would run on or an autoplays:write holder. "+
+				"A breaker's id is in trail_list with queue true; reset_breaker lets its play start by itself again, for the ticket's developer or an autoplays:write holder.",
 			mcptool.Hints{},
 			func(ctx context.Context, in trailUpdateIn) (any, error) {
-				if in.Cancel {
+				if in.Cancel || in.ResetBreaker {
 					return cancelQueued(ctx, r, in)
 				}
 				t, err := steerTrail(ctx, r, in)
@@ -190,15 +193,25 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 	return toQueuePage(q, in.PageArgs), nil
 }
 
+// cancelQueued is trail_update on the queue: a queued run's cancel or a breaker's reset, each taking only id.
 func cancelQueued(ctx context.Context, r *Runner, in trailUpdateIn) (any, error) {
-	if len(in.Answer) > 0 || in.Stop || in.Continue != "" {
-		return nil, fmt.Errorf("%w: cancel takes only id, a queued run's id", apperrs.ErrInvalid)
+	if len(in.Answer) > 0 || in.Stop || in.Continue != "" || (in.Cancel && in.ResetBreaker) {
+		return nil, fmt.Errorf("%w: cancel and reset_breaker each take only id", apperrs.ErrInvalid)
+	}
+	if in.ResetBreaker {
+		return r.ResetBreaker(ctx, in.ID)
 	}
 	return r.CancelQueued(ctx, in.ID)
 }
 
-func toQueuePage(q *Queue, page mcptool.PageArgs) mcptool.Page[*QueueItem] {
-	return mcptool.Paginate(q.Items, page)
+// queuePage is a target's auto runs, a page at a time, beside every breaker tripped there.
+type queuePage struct {
+	mcptool.Page[*QueueItem]
+	Breakers []*Breaker `json:"breakers"`
+}
+
+func toQueuePage(q *Queue, page mcptool.PageArgs) queuePage {
+	return queuePage{Page: mcptool.Paginate(q.Items, page), Breakers: q.Breakers}
 }
 
 // runPlay starts the named play, or with decisions_check the workspace's seeded decisions check.

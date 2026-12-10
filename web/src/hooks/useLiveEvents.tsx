@@ -58,6 +58,7 @@ import { ticketLinkFollower } from "@/hooks/TicketLinkHooks";
 import { ticketTypeFollower } from "@/hooks/TicketTypeHooks";
 import { topologyFollower } from "@/hooks/TopologyHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
+import { runCapsFollower } from "@/hooks/RunCapsHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
 import { notifyIfServerUpdated } from "@/hooks/VersionHooks";
 import { voiceFollower } from "@/hooks/VoiceHooks";
@@ -150,6 +151,7 @@ const followers: LiveFollower[] = [
   topologyFollower,
   trailFollower,
   playQueueFollower,
+  runCapsFollower,
   voiceFollower,
   welcomeFollower,
   workspaceFollower,

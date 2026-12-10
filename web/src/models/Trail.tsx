@@ -62,6 +62,8 @@ export interface Trail {
   last_error: string;
   // Mirrors plays.Trail.FailureReason: the harness refusal's reason (pairing's NotConfiguredReason), "" otherwise.
   failure_reason: string;
+  // What a start tells the person who pressed it, such as a tripped loop breaker; only on the trail a start returns.
+  notice?: string;
   // The computers it could not land on, before the one it ran on or when it ran on none (ADR 0165); its starter alone gets them.
   passed_over?: PassOver[];
   reply_message_id: string;
