@@ -49,10 +49,20 @@ export const buildProjectChips = (projects: Project[] | undefined, filters: Boar
     onToggle: () => onToggle(project.id),
   }));
 
+// A saved view can name a column, category or type deleted since: it stays a removable chip, so nothing filters unseen.
+const deletedChips = (known: { id: string }[] | undefined, active: string[], label: string, onToggle: (id: string) => void): ChipOption[] => {
+  if (!known) return [];
+  const ids = new Set(known.map((item) => item.id));
+  return active.filter((id) => !ids.has(id)).map((id) => ({ key: id, label, active: true, onToggle: () => onToggle(id) }));
+};
+
 export const buildCategoryChips = (categories: Category[] | undefined, filters: BoardFilters, onToggle: (id: string | null) => void): ChipOption[] => {
   const list = categories ?? [];
-  if (list.length === 0) return [];
+  const named = filters.categoryId && filters.categoryId !== "uncategorized" ? [filters.categoryId] : [];
+  const deleted = deletedChips(categories, named, "Deleted category", () => onToggle(null));
+  if (list.length === 0) return deleted;
   return [
+    ...deleted,
     {
       key: "__uncategorized__",
       label: "Uncategorized",
@@ -74,7 +84,8 @@ export const buildLabelChips = (
   filters: BoardFilters,
   onToggle: (label: string) => void,
 ): ChipOption[] =>
-  (labels ?? []).map((label) => ({
+  // A label is text, not a record, so one a view names that no ticket carries any more still shows by its name.
+  [...new Set([...(labels ?? []), ...filters.labels])].map((label) => ({
     key: label,
     label,
     dotClass: labelDotColor(label, colors?.[label]),
@@ -83,21 +94,25 @@ export const buildLabelChips = (
     onToggle: () => onToggle(label),
   }));
 
-export const buildTypeChips = (ticketTypes: TicketType[] | undefined, filters: BoardFilters, onSelectType: (id: string | null) => void): ChipOption[] =>
-  (ticketTypes ?? []).map((type) => ({
+export const buildTypeChips = (ticketTypes: TicketType[] | undefined, filters: BoardFilters, onSelectType: (id: string | null) => void): ChipOption[] => [
+  ...deletedChips(ticketTypes, filters.typeId ? [filters.typeId] : [], "Deleted type", () => onSelectType(null)),
+  ...(ticketTypes ?? []).map((type) => ({
     key: type.id,
     label: type.name,
     active: filters.typeId === type.id,
     onToggle: () => onSelectType(filters.typeId === type.id ? null : type.id),
-  }));
+  })),
+];
 
-export const buildStatusChips = (statuses: BoardStatus[] | undefined, filters: BoardFilters, onToggle: (id: string) => void): ChipOption[] =>
-  (statuses ?? []).map((status) => ({
+export const buildStatusChips = (statuses: BoardStatus[] | undefined, filters: BoardFilters, onToggle: (id: string) => void): ChipOption[] => [
+  ...deletedChips(statuses, filters.statusIds, "Deleted column", onToggle),
+  ...(statuses ?? []).map((status) => ({
     key: status.id,
     label: status.name,
     active: filters.statusIds.includes(status.id),
     onToggle: () => onToggle(status.id),
-  }));
+  })),
+];
 
 export const buildBlockerChips = (filters: BoardFilters, onToggle: () => void): ChipOption[] => [
   { key: "__unblocked__", label: "Not blocked", active: filters.unblocked, onToggle },

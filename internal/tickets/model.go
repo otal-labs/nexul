@@ -215,6 +215,10 @@ type TicketFilter struct {
 	WaitingOn string
 	// IDs keeps the tickets with these ids.
 	IDs []string
+	// ViewID runs a saved view: its project and its filter, beside the fields above.
+	ViewID string
+	// View is the saved filter ViewID names, filled in by PageTickets.
+	View ViewFilter
 }
 
 // TicketScope is what access lets a ticket list show: everything with All, otherwise the tickets of ProjectIDs.

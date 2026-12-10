@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProjectMark } from "@/components/project/ProjectMark";
 import { Button } from "@/components/ui/button";
 import type { Project } from "@/models/Project";
+import type { BoardViews } from "@/hooks/useBoardFilters";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { useBoardStore } from "@/stores/boardStore";
@@ -27,6 +28,7 @@ interface ProjectBoardSectionProps {
   swimlanes: Swimlane[];
   columns: BoardStatus[];
   filters: BoardFilters;
+  views: BoardViews;
   developers: TicketPersonRef[];
   showWaitingForMeToTest: boolean;
   showPlaying: boolean;
@@ -59,6 +61,7 @@ export const ProjectBoardSection = ({
   swimlanes,
   columns,
   filters,
+  views,
   developers,
   showWaitingForMeToTest,
   showPlaying,
@@ -118,6 +121,7 @@ export const ProjectBoardSection = ({
               showWaitingForMeToTest={showWaitingForMeToTest}
               showPlaying={showPlaying}
               filters={filters}
+              views={views}
               onToggleProject={onToggleProject}
               onToggleCategory={onToggleCategory}
               onToggleLabel={onToggleLabel}

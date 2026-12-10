@@ -53,7 +53,16 @@ type projectDetail struct {
 	Labels       []labelResult          `json:"labels"`
 	DocFolders   []docFolderResult      `json:"doc_folders"`
 	IssueSyncs   []issueSyncResult      `json:"github_issue_sync"`
+	Views        []viewResult           `json:"views"`
 	DeleteImpact workspace.DeleteImpact `json:"delete_impact"`
+}
+
+// viewResult is a saved view ticket_list runs by id; its filter stays out, since running it is how an agent reads it.
+type viewResult struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Shared bool   `json:"shared"`
+	Owner  string `json:"owner"`
 }
 
 type issueSyncResult struct {
@@ -108,13 +117,14 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 			"order (each with its stage: backlog, progress, review, testing, or done), categories, ticket types "+
 			"(each with the body_template a new ticket fills), labels with colors, repositories "+
 			"(each with its role, app or tests), where its tests live, and its doc folders (the default Main first, "+
-			"where a new doc goes unless doc_create names another), and its GitHub issue syncs. It also returns delete_impact, "+
+			"where a new doc goes unless doc_create names another), its GitHub issue syncs, and the views you see, "+
+			"which ticket_list runs. It also returns delete_impact, "+
 			"the tickets, repositories, services, and docs that block deleting it, and its setup: whether the project "+
 			"wizard was finished and which steps were done or skipped. "+
 			"Who is in the project is set by its rules, which permission_overwrite_list "+
 			"reads and permission_overwrite_update changes. Call it before ticket_create or ticket_update to get valid "+
 			"status, type, and category ids, and before doc_create or doc_update to get folder ids; change any of "+
-			"these with project_update. Use project_list to find a project's id.",
+			"these with project_update.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in projectGetIn) (any, error) {
 			return projectView(ctx, w, t, r, in.ID)
@@ -140,6 +150,9 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		return d, err
 	}
 	if d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); err != nil {
+		return d, err
+	}
+	if d.Views, err = projectViews(ctx, t, p.ID); err != nil {
 		return d, err
 	}
 	d.DeleteImpact, err = w.DeleteImpact(ctx, id)
@@ -765,4 +778,16 @@ func pairLabel(first string, firstSent bool, second string, secondSent bool) str
 		return first
 	}
 	return second
+}
+
+func projectViews(ctx context.Context, t *tickets.Service, projectID string) ([]viewResult, error) {
+	vs, err := t.ListViews(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]viewResult, 0, len(vs))
+	for _, v := range vs {
+		out = append(out, viewResult{ID: v.ID, Name: v.Name, Shared: v.Shared, Owner: v.OwnerLogin})
+	}
+	return out, nil
 }

@@ -178,6 +178,7 @@ type ticketListIn struct {
 	StatusID    string  `json:"status_id,omitempty" jsonschema:"Only this status column's tickets, from project_get."`
 	Developer   *string `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
 	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's; work in motion first."`
+	ViewID      string  `json:"view_id,omitempty" jsonschema:"A saved view from project_get; its filters combine with these."`
 	mcptool.PageArgs
 }
 
@@ -185,7 +186,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_list", "List tickets",
 		"Lists tickets without their bodies: each with its id, key, title, status column, type, "+
 			"category, people, due_on, labels, and, when blocked, the keys of the blockers it still waits on (waiting_on). "+
-			"Filters combine: project, category, column, developer, next move, source doc, full-text query, due date range (inclusive), or blocked tickets only. "+
+			"Its filters, a view's included, combine. "+
 			"Use ticket_get for one ticket's body, links, pull requests, and reviews. Tickets come oldest first, "+
 			"by due date when a due date filter is given, and by relevance with a query.",
 		mcptool.Hints{ReadOnly: true, Local: true},
@@ -201,7 +202,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			}
 			f := tickets.TicketFilter{
 				ProjectID: in.ProjectID, DocID: in.DocID, Query: in.Query, BlockedOnly: in.BlockedOnly, DueFrom: in.DueFrom, DueTo: in.DueTo,
-				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove,
+				CategoryID: in.CategoryID, StatusID: in.StatusID, Developer: in.Developer, WaitingOn: in.NextMove, ViewID: in.ViewID,
 			}
 			found, total, err := t.PageTickets(ctx, f, in.Window())
 			if err != nil {
