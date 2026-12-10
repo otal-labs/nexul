@@ -9,6 +9,7 @@ import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { AcceptProposalSchema, type AcceptProposalFormData, type MemoryProposal } from "@/models/MemoryProposal";
+import { showInvisible } from "@/utils/InvisibleUtility";
 import { formatDateParts } from "@/utils/TimeUtility";
 
 interface MemoryProposalCardProps {
@@ -39,10 +40,13 @@ export const MemoryProposalCard = ({ proposal }: MemoryProposalCardProps) => {
           · {formatUpdatedAgo(proposal.proposed_at)} · expires {formatDateParts(new Date(proposal.expires_at), { month: "short", day: "numeric" })}
         </span>
       </p>
+      <p className="text-xs text-muted-foreground">
+        The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket.
+      </p>
       {proposal.evidence !== "" && (
         <div>
           <p className="text-xs text-muted-foreground">Evidence, quoted from the failure; it stays here</p>
-          <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap">{proposal.evidence}</pre>
+          <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap">{showInvisible(proposal.evidence)}</pre>
         </div>
       )}
       <form

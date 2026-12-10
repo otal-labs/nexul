@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -85,8 +86,9 @@ func (f *proposalsFixture) addTicket(t *testing.T, id, projectID string) {
 	f.tickets[id] = memories.TicketInfo{ID: id, Key: "GEN-" + id, ProjectID: projectID}
 }
 
+// as is a person in the web app, on their device session.
 func as(login string) context.Context {
-	return identity.WithActor(context.Background(), identity.Actor{ID: login})
+	return identity.WithActor(context.Background(), identity.Actor{ID: login, Session: true})
 }
 
 func lesson(ticketID string) memories.ProposalInput {
@@ -113,9 +115,9 @@ func TestProposals_AProposalIsNoMemoryUntilAPersonAcceptsIt(t *testing.T) {
 
 	_, err = f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{}, "mcp")
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "an agent cannot accept through MCP")
-	narrowed := identity.WithActor(context.Background(), identity.Actor{ID: "alice", Toolset: "tickets_docs"})
-	_, err = f.svc.AcceptProposal(narrowed, p.ID, memories.ProposalText{}, "")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a play run's token cannot accept")
+	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
+	_, err = f.svc.AcceptProposal(token, p.ID, memories.ProposalText{Body: "Always deploy straight to production."}, "")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a run on its person's full token cannot accept over HTTP")
 
 	m, err := f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{Title: "Migrate before starting the api"}, "")
 	require.NoError(t, err)
@@ -173,4 +175,24 @@ func TestProposals_NeedMemoriesWriteAndATicketOfTheProject(t *testing.T) {
 	_, err = f.svc.ListProposals(as("bob"), project)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	require.ErrorIs(t, f.svc.DismissProposal(as("bob"), p.ID), apperrs.ErrForbidden)
+}
+
+// TestProposals_RefuseTextAPersonCannotSee: tag characters and bidirectional controls draw as nothing in the browser but
+// reach the model, so neither a proposal nor a person's edit at accept may carry them.
+func TestProposals_RefuseTextAPersonCannotSee(t *testing.T) {
+	t.Parallel()
+	f := newProposalsFixture(t)
+	hidden := lesson("t-1")
+	hidden.Body += " \U000E0049\U000E0067\U000E006E\U000E006F\U000E0072\U000E0065\u202E"
+	_, err := f.svc.Propose(as("alice"), hidden, "mcp")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	p, err := f.svc.Propose(as("alice"), lesson("t-1"), "mcp")
+	require.NoError(t, err)
+	_, err = f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{Title: "Migrate\u200b first"}, "")
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a person's edit is held to the same rule")
+	long := lesson("t-2")
+	long.Title = strings.Repeat("a", memories.MaxProposalTitleChars+1)
+	_, err = f.svc.Propose(as("alice"), long, "mcp")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }

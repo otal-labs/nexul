@@ -65,7 +65,11 @@ Everyone who can write memories in the project gets an inbox item, and the top o
 - the **evidence**, the log lines or errors it rests on, quoted as they were. Evidence stays on the proposal and is never copied into the memory, so text from a log can't become guidance by itself;
 - the **Title**, **When to use** and **Lesson** the memory would get, which you can edit first.
 
-**Accept** saves it as an ordinary memory in **Main**, never always included; switch that on afterwards if every turn should read it. **Dismiss** drops it. Either needs `memories:write`, and only a person can accept: an agent can propose but never accept, even its own.
+**Accept** saves it as an ordinary memory in **Main**, never always included; switch that on afterwards if every turn should read it. **Dismiss** drops it. Either needs `memories:write`, and accepting needs the web app, signed in as yourself: an agent can propose, but no token, agent sign-in or view-as can accept.
+
+The title, **When to use** and lesson can't hold invisible characters (zero-width characters, text-direction controls and the like), which a browser draws as nothing but an agent reads, and a title is at most 120 characters. In the evidence such characters show as `\u{…}`. The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket, so read both before you accept.
+
+Proposals steer an agent that follows its instructions toward your accept. They don't stop an agent whose person may write memories from writing one directly, with `memory_create` or `memory_update`, as it always could.
 
 To keep proposals from piling up, a ticket gets at most one, ever, so a failure that keeps happening or a dismissed lesson isn't proposed again; a project holds at most five open proposals at a time; and a proposal nobody decides expires after 14 days. Agents propose with `memory_create` and its `proposed_from_ticket` and `evidence` fields.
 

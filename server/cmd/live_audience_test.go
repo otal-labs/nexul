@@ -147,6 +147,22 @@ func TestLiveAudience_MemoryDeletedStaysInItsProject(t *testing.T) {
 	assert.False(t, a.allows(as(uOwner), memories.TopicDeleted, json.RawMessage(raw)))
 }
 
+// TestLiveAudience_ProposalFramesReachOnlyMemoryWriters: a proposal's frame names its title, and only people who may
+// write memories in its project see proposals, so a member who may only read memories gets none.
+func TestLiveAudience_ProposalFramesReachOnlyMemoryWriters(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	a := liveAudience{access: f.svc.accessSvc}
+	frame := memories.ProposalEvent{ProposalID: "mp-1", WorkspaceID: "workspace-default", ProjectID: "project-general", Title: "Migrate first", AuthorID: uOwner}
+	raw, err := json.Marshal(frame)
+	require.NoError(t, err)
+	for _, topic := range []string{memories.TopicProposed, memories.TopicProposalAccepted, memories.TopicProposalDismissed} {
+		for user, want := range map[string]bool{uOwner: true, uReader: false, uPlain: false} {
+			assert.Equal(t, want, a.allows(as(user), topic, json.RawMessage(raw)), "%s as %s", topic, user)
+		}
+	}
+}
+
 // TestLiveAudience_PlayFramesReachWhoSeesThePlay: a play reaches whoever can see it, through a role's plays:read or a
 // rule on that play, never a member who can't.
 func TestLiveAudience_PlayFramesReachWhoSeesThePlay(t *testing.T) {

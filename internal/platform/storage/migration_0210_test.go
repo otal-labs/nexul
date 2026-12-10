@@ -29,6 +29,6 @@ INSERT INTO plays (id, workspace_id, label, type, description, instructions, ena
 	require.NoError(t, db.QueryRow(`SELECT instructions FROM plays WHERE workspace_id = 'workspace-default' AND builtin_key = 'investigate-crash'`).Scan(&seeded))
 	require.NoError(t, db.QueryRow(`SELECT instructions FROM plays WHERE id = 'play-own'`).Scan(&own))
 	assert.Equal(t, want, seeded)
-	assert.Contains(t, seeded, "`proposed_from_ticket`")
+	assert.Contains(t, want, "`proposed_from_ticket`", "the live constant keeps the lesson step")
 	assert.Equal(t, "Read the logs.", own)
 }

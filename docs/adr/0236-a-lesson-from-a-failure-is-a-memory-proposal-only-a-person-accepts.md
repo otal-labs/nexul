@@ -6,9 +6,11 @@ failure is the obvious fix and the dangerous one: a memory steers every later ag
 written by the server from a failure would let one confused run, one hostile log line, or one outsider's ticket text
 instruct every agent that comes after.
 
-There is no incident or episode record to hang lessons on. The failures Nexul records all end in a ticket: a crash
-ticket for an outage, an error-rate episode's ticket, an error group's ticket, a failed test or check reported on a
-ticket. So the ticket is the failure a lesson comes from.
+Nexul records failures in several places: an outage in `service_outages`, an error-rate episode in
+`error_rate_episodes`, an error group, a failed test or check on a ticket. What they share is a ticket: a crash ticket,
+an error-rate or error group ticket, the ticket a result was reported on. The Investigate a crash play always writes
+what it found to a ticket, so the ticket is the failure a lesson comes from, and one rule (one proposal per ticket)
+covers every kind.
 
 Decision: a lesson is a **memory proposal**, a row in `memory_proposals` apart from `memories`, which becomes a memory
 only when a person accepts it.
@@ -16,11 +18,17 @@ only when a person accepts it.
 - **Inert until accepted.** A proposal lives in its own table, so nothing that reads memories (the turn's named
   memories, `memory_list`, search, the version history) can see one by accident. Accept creates an ordinary memory and
   marks the proposal accepted in one transaction; a second accept, or one after expiry, changes no row and is refused.
-- **Only a person accepts.** Accept is refused through MCP, on a play run's narrowed token, and on an automation token,
-  so no agent run accepts its own lesson. This is the one memory action an agent does not get, on purpose: the
-  person in the loop is the feature. Dismiss is the browser's too; an agent has no reason to clear a person's queue.
+- **Accept needs the web app, signed in as yourself.** Accept is refused through MCP and on anything but a person's own
+  device session: a personal access token (which a run on its person's computer holds, with the full toolset), a
+  narrowed run token, an automation token, an agent's sign-in grant and viewing as someone, the rule exports use for
+  downloads. This is the one memory action an agent does not get, on purpose: the person in the loop is the feature. Dismiss is the browser's too; an agent has no reason to clear a person's queue.
   Proposing, listing, accepting and dismissing need `memories:write` in the project, the same bit that writes a memory,
   so proposing never lets anyone do more than they already could.
+- **What a person sees is all there is.** A proposal's title (at most 120 characters), when-to-use line and lesson, and a
+  person's edits at accept, refuse any Unicode format character (category Cf: tag characters, bidirectional controls,
+  zero-width characters, the byte-order mark), which a browser draws as nothing while a model reads it. Evidence is
+  shown, not saved, so it keeps them, and the card writes each one out as a visible `\u{…}` escape. The card says the
+  lesson and the evidence may come from text someone outside the team wrote.
 - **Evidence is quoted, never pasted.** A proposal carries the lesson's title, when-to-use line and text (at most 2,000
   characters, in the proposer's own words) and, apart from them, `evidence`: the log lines, errors or review text it
   rests on (at most 4,000). The page shows the evidence read-only beside the editable lesson; accepting copies only the
@@ -43,6 +51,11 @@ only when a person accepts it.
   memories in the project; it opens the project's open proposals with Accept and Dismiss. The Memories list says how
   many wait to the same people. `memory.proposed`, `memory_proposal.accepted` and `memory_proposal.dismissed` carry the
   ids, project and title, never the lesson or the evidence, and push live only to the project's memory writers.
+
+What this does not stop: a run with the full toolset and `memories:write` can still call plain `memory_create` or
+`memory_update`, always included too, as it could before. The proposal flow steers an honest run toward a person's
+accept; it is not a control against a hostile log line read by such a run. Refusing plain memory writes to narrowed runs
+whose play has not opted in is NEXUL-270, which amends ADR 0228.
 
 The MCP text budget rises by 231 characters for the two `memory_create` fields, after cutting a sentence the `kind`
 field already said.

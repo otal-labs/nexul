@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -30,6 +32,8 @@ const (
 	ProposalLifetime = 14 * 24 * time.Hour
 	// MaxProposalBodyChars keeps a lesson a short note, measured as the markdown proposed.
 	MaxProposalBodyChars = 2_000
+	// MaxProposalTitleChars keeps a proposed title a title.
+	MaxProposalTitleChars = 120
 	// MaxEvidenceChars caps the quoted log lines, errors or review text shown beside a proposal.
 	MaxEvidenceChars = 4_000
 )
@@ -162,12 +166,26 @@ func checkProposal(in ProposalInput) error {
 		return fmt.Errorf("%w: a proposal names the ticket of the failure it comes from", apperrs.ErrInvalid)
 	case in.Title == "":
 		return fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
+	case utf8.RuneCountInString(in.Title) > MaxProposalTitleChars:
+		return fmt.Errorf("%w: a proposal's title is at most %d characters", apperrs.ErrInvalid, MaxProposalTitleChars)
 	case in.Body == "":
 		return fmt.Errorf("%w: body is required: the lesson in a few lines", apperrs.ErrInvalid)
 	case len(in.Body) > MaxProposalBodyChars:
 		return fmt.Errorf("%w: a proposal's body is at most %d characters; keep the lesson to a few lines", apperrs.ErrInvalid, MaxProposalBodyChars)
 	case len(in.Evidence) > MaxEvidenceChars:
 		return fmt.Errorf("%w: evidence is at most %d characters; quote only the lines the lesson rests on", apperrs.ErrInvalid, MaxEvidenceChars)
+	}
+	return checkVisible(in.Title, in.WhenToUse, in.Body)
+}
+
+// checkVisible refuses format characters (tags, bidirectional controls, zero-width): a browser draws them as nothing
+// while a model reads them, so a person accepting the text would not see all of what agents would be told.
+func checkVisible(texts ...string) error {
+	for _, t := range texts {
+		if i := strings.IndexFunc(t, func(r rune) bool { return unicode.Is(unicode.Cf, r) }); i >= 0 {
+			r, _ := utf8.DecodeRuneInString(t[i:])
+			return fmt.Errorf("%w: the text holds an invisible character (U+%04X); a memory's title, when-to-use line and lesson must show everything agents will read", apperrs.ErrInvalid, r)
+		}
 	}
 	return nil
 }
@@ -204,29 +222,37 @@ func (s *Service) GetProposal(ctx context.Context, id string) (*Proposal, error)
 }
 
 // AcceptProposal turns an open proposal into an ordinary memory, never always included, with a person's edits applied.
-// Only a person accepts: a call through MCP, on a play run's narrowed token or on an automation token is refused, so no
-// agent run accepts its own lesson.
+// Only a person in the web app accepts: MCP, any token, an agent's sign-in and viewing as someone are refused.
 func (s *Service) AcceptProposal(ctx context.Context, id string, edit ProposalText, via string) (*Memory, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
-	if via == viaMCP || actor.Toolset != "" || actor.Automation != nil {
-		return nil, fmt.Errorf("%w: a person accepts a memory proposal on the Memories page; an agent only proposes", apperrs.ErrForbidden)
+	// A token, an agent's sign-in or a view-as would let whoever holds it, a run included, write a live memory.
+	if via == viaMCP || !actor.Session || actor.Grant != "" || actor.Viewer != nil {
+		return nil, fmt.Errorf("%w: accept a memory proposal in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	p, err := s.openProposal(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	title := cmp.Or(strings.TrimSpace(edit.Title), p.Title)
-	body, err := richtext.Normalize(cmp.Or(strings.TrimSpace(edit.Body), p.Body))
+	whenToUse := cmp.Or(edit.WhenToUse, p.WhenToUse)
+	lesson := cmp.Or(strings.TrimSpace(edit.Body), p.Body)
+	if utf8.RuneCountInString(title) > MaxProposalTitleChars {
+		return nil, fmt.Errorf("%w: a memory proposal's title is at most %d characters", apperrs.ErrInvalid, MaxProposalTitleChars)
+	}
+	if err := checkVisible(title, whenToUse, lesson); err != nil {
+		return nil, err
+	}
+	body, err := richtext.Normalize(lesson)
 	if err != nil {
 		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
 	}
 	now := s.now().UTC()
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: p.WorkspaceID, ProjectID: p.ProjectID, Title: title,
-		WhenToUse: capWhenToUse(cmp.Or(edit.WhenToUse, p.WhenToUse)), Body: body, Version: 1,
+		WhenToUse: capWhenToUse(whenToUse), Body: body, Version: 1,
 		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
 	}
 	p.MemoryID = m.ID
