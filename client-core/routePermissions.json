@@ -219,6 +219,8 @@
   "POST /api/docs/{id}/lock": ["docs:lock"],
   "POST /api/docs/{id}/move": ["docs:write"],
   "POST /api/docs/{id}/restore": ["docs:write"],
+  "POST /api/docs/{id}/share-links": ["docs:publish"],
+  "POST /api/docs/{id}/share-links/{linkId}/revoke": ["docs:publish"],
   "POST /api/docs/{id}/unlock": ["docs:lock"],
   "POST /api/docs/{id}/versions": ["docs:write"],
   "POST /api/docs/{id}/versions/{version}/restore": ["docs:write"],

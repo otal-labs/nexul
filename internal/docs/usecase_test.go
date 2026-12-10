@@ -416,6 +416,8 @@ type fakeAccess struct {
 	projectAllow []permissions.Action
 	// readable, when set, are the only docs Can allows, whatever else is set.
 	readable []string
+	// deniedFolders are folders whose own rules refuse every action to the caller, as DocsWith reports them.
+	deniedFolders []string
 }
 
 func (f fakeAccess) Can(_ context.Context, _, docID string, action permissions.Action) (bool, error) {
@@ -437,6 +439,11 @@ func (f fakeAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []stri
 	return out
 }
 
+func (f fakeAccess) CanBeforeTrash(ctx context.Context, userID, docID string, action permissions.Action) bool {
+	ok, err := f.Can(ctx, userID, docID, action)
+	return ok && err == nil
+}
+
 func (f fakeAccess) RefuseDoc(context.Context, string, string, permissions.Action) error {
 	return apperrs.ErrForbidden
 }
@@ -452,8 +459,9 @@ func (f fakeAccess) DocsWith(ctx context.Context, userID, _ string, action permi
 	if f.readable != nil {
 		return permissions.DocReach{ProjectIDs: []string{}, Allowed: f.readable}, nil
 	}
-	if ok, err := f.Can(ctx, userID, "", action); ok && err == nil {
-		return permissions.DocReach{ProjectIDs: fakeProjects}, nil
+	inProject := f.projectAllow == nil || slices.Contains(f.projectAllow, action)
+	if ok, err := f.Can(ctx, userID, "", action); ok && err == nil && inProject {
+		return permissions.DocReach{ProjectIDs: fakeProjects, DeniedFolders: f.deniedFolders}, nil
 	}
 	return permissions.DocReach{ProjectIDs: []string{}}, nil
 }

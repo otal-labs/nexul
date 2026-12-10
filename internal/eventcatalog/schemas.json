@@ -4589,6 +4589,90 @@
       "actor_id"
     ]
   },
+  "doc.share_link.created": {
+    "type": "object",
+    "properties": {
+      "link": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_on": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_id",
+          "created_by",
+          "created_at",
+          "expires_at",
+          "last_used_on"
+        ]
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone gave a doc a read-only link anyone holding it can open until expires_at; the link itself never travels.",
+    "required": [
+      "link",
+      "project_id"
+    ]
+  },
+  "doc.share_link.revoked": {
+    "type": "object",
+    "properties": {
+      "link": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "doc_id"
+        ]
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who revoked the link."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone revoked a doc's share link; it answers as a missing page from now on.",
+    "required": [
+      "link",
+      "project_id",
+      "actor_id"
+    ]
+  },
   "doc.trashed": {
     "type": "object",
     "properties": {

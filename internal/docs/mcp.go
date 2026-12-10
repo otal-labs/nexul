@@ -2,8 +2,11 @@ package docs
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
@@ -34,6 +37,8 @@ type docResult struct {
 	CurrentVersion int `json:"current_version,omitempty"`
 	// Versions is doc_get's newest versions, without bodies.
 	Versions []VersionSummary `json:"versions,omitempty"`
+	// ShareLinks is doc_get's live links anyone holding one can open, without the links themselves.
+	ShareLinks []*ShareLink `json:"share_links,omitempty"`
 }
 
 type watcherResult struct {
@@ -72,8 +77,10 @@ type docUpdateIn struct {
 	Locked   *bool   `json:"locked,omitempty" jsonschema:"true locks the doc read-only so its title and body refuse edits, false unlocks it."`
 	FolderID *string `json:"folder_id,omitempty" jsonschema:"Moves the doc to this folder of its own project, from project_get's doc_folders; a locked doc moves too."`
 	Watch    *bool   `json:"watch,omitempty" jsonschema:"true makes you a watcher, so its edits reach your notifications; false stops that, and your own later edits do not start it again."`
+	// A link is minted only in the web app (ADR 0261), so there is nothing here to create one.
+	RevokeShareLink string `json:"revoke_share_link,omitempty" jsonschema:"Revokes this share link, by id from doc_get."`
 
-	RevertToVersion *int `json:"revert_to_version,omitempty" jsonschema:"Restore this version as a new one. Send it alone."`
+	RevertToVersion *int `json:"revert_to_version,omitempty" jsonschema:"Restore this version, listed by doc_get, as a new one. Send it alone."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 
@@ -152,6 +159,9 @@ func docGetTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			out.Versions = h.Versions[:min(len(h.Versions), KeptUnnamedVersions)]
+			if out.ShareLinks, err = s.ShareLinks(ctx, d.ID); err != nil {
+				return nil, err
+			}
 			if in.Version == 0 {
 				return out, nil
 			}
@@ -205,8 +215,6 @@ func docUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("doc_update", "Update doc",
 		"Changes a doc's title, body, folder, archived or locked state, or whether you watch it. "+
 			"A new title or body saves a new version; read the doc with doc_get first, because body replaces the whole body. "+
-			"revert_to_version restores a version, listed by doc_get. "+
-			"doc_delete moves a doc to the trash, which restore true undoes. "+
 			"A locked doc refuses title and body changes until locked false, which you may send with the edit to unlock first; "+
 			"a doc play locks its doc when its run starts and leaves it locked, "+
 			"except a Clarify via AI or Update doc via AI run, which unlocks it when it ends if that run took the lock. "+
@@ -230,6 +238,11 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			d, err := apply(s.withViaMCPOn(ctx, in.ID), s, in)
 			if err != nil {
 				return nil, stepErr(restoredStep(in), "update", err)
+			}
+			if in.RevokeShareLink != "" {
+				if err := s.RevokeShareLink(ctx, in.ID, in.RevokeShareLink); err != nil {
+					return nil, stepErr(append(restoredStep(in), updatedFields(in)...), "revoke_share_link", err)
+				}
 			}
 			out, err := toDocResult(ctx, s, d)
 			out.FolderGone = gone
@@ -416,6 +429,16 @@ func placeDoc(ctx context.Context, s *Service, in docUpdateIn, d *Doc, applied [
 		applied = append(applied, "archived")
 	}
 	return d, applied, nil
+}
+
+// updatedFields are the fields a successful update applied: every one the call sent, edits counted as body.
+func updatedFields(in docUpdateIn) []string {
+	in.Restore, in.RevokeShareLink, in.Edits = false, "", nil
+	b, _ := json.Marshal(in)
+	var sent map[string]json.RawMessage
+	_ = json.Unmarshal(b, &sent) // a struct always marshals to an object
+	delete(sent, "id")
+	return slices.Sorted(maps.Keys(sent))
 }
 
 func editedFields(in docUpdateIn) []string {

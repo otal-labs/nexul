@@ -119,7 +119,7 @@ export const PERMISSION_LABELS: Record<PermissionAction, string> = {
   "docs:thread": "See doc threads",
   "docs:clone": "Clone docs into another project",
   "docs:lock": "Lock and unlock docs",
-  "docs:publish": "Publish doc folders as a public site",
+  "docs:publish": "Publish doc folders as a public site and share docs by link",
   "attachments:read": "Read attachments",
   "attachments:write": "Create and update attachments",
   "attachments:delete": "Delete attachments",

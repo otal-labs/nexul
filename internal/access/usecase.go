@@ -460,7 +460,12 @@ func (s *Service) CanDocs(ctx context.Context, userID, projectID string, docIDs 
 
 // ReadBeforeTrash answers whether userID could read docID were it not in the trash: who a trashed doc's frame reaches.
 func (s *Service) ReadBeforeTrash(ctx context.Context, userID, docID string) bool {
-	return s.canDocs(ctx, userID, "", []string{docID}, permissions.DocsRead, true)[docID]
+	return s.CanBeforeTrash(ctx, userID, docID, permissions.DocsRead)
+}
+
+// CanBeforeTrash answers Can as if docID were not in the trash, for a check made before taking it out.
+func (s *Service) CanBeforeTrash(ctx context.Context, userID, docID string, action permissions.Action) bool {
+	return s.canDocs(ctx, userID, "", []string{docID}, action, true)[docID]
 }
 
 func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action, beforeTrash bool) map[string]bool {

@@ -94,6 +94,8 @@ var scopeRules = map[string]scopeRule{
 	"doc.folder.created": nestedProjectScope("folder"), "doc.folder.updated": nestedProjectScope("folder"),
 	"doc.folder.deleted":                    nestedProjectScope("folder"),
 	"doc.watchers.changed":                  nestedProjectScope("doc"),
+	"doc.share_link.created":                projectScope,
+	"doc.share_link.revoked":                projectScope,
 	"doc.clarification.round_started":       nestedProjectScope("doc"),
 	"doc.clarification.round_posted":        nestedProjectScope("doc"),
 	"doc.clarification.round_ended":         nestedProjectScope("doc"),

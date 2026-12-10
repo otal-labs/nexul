@@ -103,6 +103,8 @@ var verbRouteScope = map[string]Scope{
 	"POST /api/docs/{id}/unlock":                                 Scope(permissions.DocsLock),
 	"PUT /api/docs/folders/{id}/publication":                     Scope(permissions.DocsPublish),
 	"DELETE /api/docs/folders/{id}/publication":                  Scope(permissions.DocsPublish),
+	"POST /api/docs/{id}/share-links":                            Scope(permissions.DocsPublish),
+	"POST /api/docs/{id}/share-links/{linkId}/revoke":            Scope(permissions.DocsPublish),
 	"DELETE /api/memories/interview-sources/{id}":                Scope(permissions.MemoriesWrite),
 	"DELETE /api/memories/interview-drafts/{id}":                 Scope(permissions.MemoriesWrite),
 	"POST /api/plays/{id}/run":                                   Scope(permissions.PlaysRun),

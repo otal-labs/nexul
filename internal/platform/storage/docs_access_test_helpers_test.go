@@ -32,6 +32,8 @@ func (allowAll) RefuseDoc(context.Context, string, string, permissions.Action) e
 	return apperrs.ErrForbidden
 }
 
+func (allowAll) CanBeforeTrash(context.Context, string, string, permissions.Action) bool { return true }
+
 // actorCtx returns a context carrying a fixed actor for use-case calls.
 func actorCtx() context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: "tester"})

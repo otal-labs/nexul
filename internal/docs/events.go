@@ -20,6 +20,9 @@ const (
 	TopicFolderDeleted = "doc.folder.deleted"
 	// TopicWatchersChanged is someone starting or stopping watching a doc; an edit adding its editor rides doc.updated.
 	TopicWatchersChanged = "doc.watchers.changed"
+	// Share link topics never carry a link's secret.
+	TopicShareLinkCreated = "doc.share_link.created"
+	TopicShareLinkRevoked = "doc.share_link.revoked"
 
 	// Clarification topics carry the question and the author, never an answer or the "Anything else?" text.
 	TopicClarificationRoundStarted      = "doc.clarification.round_started"
@@ -46,6 +49,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicFolderUpdated, Payload: FolderUpdatedEvent{}, Description: "A doc folder was renamed, or moved into another folder or to the top level."},
 		{Name: TopicFolderDeleted, Payload: FolderDeletedEvent{}, Description: "A doc folder was deleted, one event for it and one for each folder inside it, which went with it; their docs moved to moved_to_folder_id (the deleted folder's parent, or the project's default folder for a top-level one), never deleted."},
 		{Name: TopicWatchersChanged, Payload: WatchersChangedEvent{}, Description: "Someone started or stopped watching a doc, choosing to; a watcher gets the doc's change notifications. Being added for creating or editing the doc rides doc.created and doc.updated instead."},
+		{Name: TopicShareLinkCreated, Payload: ShareLinkEvent{}, Description: "Someone gave a doc a read-only link anyone holding it can open until expires_at; the link itself never travels."},
+		{Name: TopicShareLinkRevoked, Payload: ShareLinkRevokedEvent{}, Description: "Someone revoked a doc's share link; it answers as a missing page from now on."},
 		{Name: TopicClarificationRoundStarted, Payload: ClarificationRoundEvent{}, Description: "A Clarify via AI run opened a doc's next round of questions; it is being written until the round ends."},
 		{Name: TopicClarificationRoundPosted, Payload: ClarificationPostedEvent{}, Description: "A running round posted its questions, or found no gaps left and wrote the doc instead."},
 		{Name: TopicClarificationRoundEnded, Payload: ClarificationRoundEvent{}, Description: "A round's run ended, whatever its outcome; a round that asked nothing and found no gaps is removed."},
@@ -64,6 +69,26 @@ type CreatedEvent struct {
 	ActorID string `json:"actor_id,omitempty"`
 	// MentionedUserIDs are the people the body @-mentions, each told once in their inbox.
 	MentionedUserIDs []string `json:"mentioned_user_ids,omitempty" jsonschema:"People this save newly @-mentions, by user id."`
+}
+
+// ShareLinkEvent is the payload for doc.share_link.created.
+type ShareLinkEvent struct {
+	Link      ShareLink `json:"link"`
+	ProjectID string    `json:"project_id"`
+	ActorID   string    `json:"actor_id,omitempty"`
+}
+
+// ShareLinkRevokedEvent is the payload for doc.share_link.revoked: the link that stopped working and who stopped it.
+type ShareLinkRevokedEvent struct {
+	Link      ShareLinkRef `json:"link"`
+	ProjectID string       `json:"project_id"`
+	ActorID   string       `json:"actor_id" jsonschema:"Who revoked the link."`
+}
+
+// ShareLinkRef names a share link and its doc.
+type ShareLinkRef struct {
+	ID    string `json:"id"`
+	DocID string `json:"doc_id"`
 }
 
 // UpdatedEvent is the payload for doc.updated.

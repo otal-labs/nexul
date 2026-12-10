@@ -61,15 +61,26 @@ func NewPublicHandler(svc *Service, log *slog.Logger) *PublicHandler {
 func (h *PublicHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /pub/{site}/{$}", h.site(h.index))
-	mux.HandleFunc("GET /pub/{site}/llms.txt", h.site(h.llms))
-	mux.HandleFunc("GET /pub/{site}/search", h.site(h.search))
+	mux.HandleFunc("GET /pub/{site}/llms.txt", h.site(folderOnly(h.llms)))
+	mux.HandleFunc("GET /pub/{site}/search", h.site(folderOnly(h.search)))
 	mux.HandleFunc("GET /pub/{site}/{doc}", h.site(h.page))
-	mux.HandleFunc("GET /pub/{site}/{doc}/files/{file}", h.site(h.file))
-	mux.HandleFunc("POST /pub/{site}/mcp", h.site(h.serveMCP))
+	mux.HandleFunc("GET /pub/{site}/{doc}/files/{file}", h.site(folderOnly(h.file)))
+	mux.HandleFunc("POST /pub/{site}/mcp", h.site(folderOnly(h.serveMCP)))
 	return mux
 }
 
 type siteHandler func(w http.ResponseWriter, r *http.Request, st *Site)
+
+// folderOnly answers a share link as a missing page: a link shows its one doc and nothing a site lists or searches.
+func folderOnly(next siteHandler) siteHandler {
+	return func(w http.ResponseWriter, r *http.Request, st *Site) {
+		if st.Link {
+			http.Error(w, "Not found.", http.StatusNotFound)
+			return
+		}
+		next(w, r, st)
+	}
+}
 
 // site limits the address and the requests reading at once (one more waits up to publicWait for a place), reads the
 // site fresh, so an unpublished one answers 404 on the next request, and marks every answer uncached, unindexed unless
@@ -180,11 +191,16 @@ func (h *PublicHandler) fail(w http.ResponseWriter, r *http.Request, err error) 
 		http.Error(w, "Search is busy; try again in a moment.", http.StatusTooManyRequests)
 		return
 	}
-	h.log.ErrorContext(r.Context(), "public site", "path", r.URL.Path, "error", err)
+	// The pattern, not the path: a share link's path is its secret.
+	h.log.ErrorContext(r.Context(), "public site", "route", r.Pattern, "error", err)
 	http.Error(w, "Something went wrong.", http.StatusInternalServerError)
 }
 
 func (h *PublicHandler) index(w http.ResponseWriter, r *http.Request, st *Site) {
+	if st.Link {
+		h.show(w, r, st, st.Pages[0].ID, false)
+		return
+	}
 	h.render(w, r, pageView{Site: st, Title: st.Name, Listing: st.Pages})
 }
 
@@ -200,6 +216,10 @@ func (h *PublicHandler) search(w http.ResponseWriter, r *http.Request, st *Site)
 
 func (h *PublicHandler) page(w http.ResponseWriter, r *http.Request, st *Site) {
 	id, asMarkdown := strings.CutSuffix(r.PathValue("doc"), ".md")
+	h.show(w, r, st, id, asMarkdown)
+}
+
+func (h *PublicHandler) show(w http.ResponseWriter, r *http.Request, st *Site, id string, asMarkdown bool) {
 	p, err := h.svc.PublicPage(r.Context(), st, id)
 	if err != nil {
 		h.fail(w, r, err)
@@ -332,15 +352,17 @@ th,td{border:1px solid var(--border);padding:6px 10px;text-align:left}
 .md{display:inline-block;margin-top:32px;font-size:13px;color:var(--muted-foreground)}
 @media (max-width:767px){.layout{grid-template-columns:minmax(0,1fr)}nav{order:2;border-top:1px solid var(--border);padding-top:16px}}
 @media (min-width:1200px){.layout{grid-template-columns:220px minmax(0,1fr) 200px}aside{display:block;position:sticky;top:24px;align-self:start}}
+.layout.single{grid-template-columns:minmax(0,72ch);justify-content:center}
+@media (min-width:1200px){.layout.single{grid-template-columns:minmax(0,72ch) 200px}}
 </style>
 </head>
 <body>
 <header>
 <a class="name" href="{{.Site.Path}}">{{.Site.Name}}</a>
-<form action="{{.Site.Path}}search" method="get" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search" aria-label="Search these docs"></form>
-</header>
-<div class="layout">
-<nav aria-label="Pages"><ul>{{range .Site.Pages}}<li><a href="{{$.Site.Path}}{{.ID}}"{{if and $.Doc (eq .ID $.Doc.ID)}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ul></nav>
+{{if not .Site.Link}}<form action="{{.Site.Path}}search" method="get" role="search"><input type="search" name="q" value="{{.Query}}" placeholder="Search" aria-label="Search these docs"></form>
+{{end}}</header>
+<div class="layout{{if .Site.Link}} single{{end}}">
+{{if not .Site.Link}}<nav aria-label="Pages"><ul>{{range .Site.Pages}}<li><a href="{{$.Site.Path}}{{.ID}}"{{if and $.Doc (eq .ID $.Doc.ID)}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ul></nav>{{end}}
 <main>
 {{if .Doc}}<article><h1>{{.Doc.Title}}</h1>
 {{.Body}}

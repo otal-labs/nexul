@@ -556,6 +556,16 @@ type DocSettle struct {
 	First   int64
 }
 
+type DocShareLink struct {
+	ID         string
+	DocID      string
+	TokenHash  []byte
+	CreatedBy  string
+	CreatedAt  int64
+	ExpiresAt  int64
+	LastUsedOn string
+}
+
 type DocVersion struct {
 	DocID        string
 	Version      int64
