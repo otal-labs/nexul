@@ -40,13 +40,15 @@ export const YourSettingsPage = () => {
         className="mb-8"
         crumbs={crumbs}
         title={title}
-        meta={!resolving && <SettingsHeaderMeta section={instanceSection ?? section} moving={moving} />}
+        meta={resolving ? <span /> : <SettingsHeaderMeta section={instanceSection ?? section} moving={moving} />}
       />
-      <SettingsShell section={instanceSection ?? section} nav={!resolving && <YourSettingsNav active={instanceSection ?? section} />}>
-        {resolving && <LoadingDisplay />}
-        {!resolving && instanceSection && <InstanceSettingsContent section={instanceSection} moving={moving} />}
-        {!resolving && !instanceSection && <YourSettingsContent section={section} />}
-      </SettingsShell>
+      {resolving && <LoadingDisplay />}
+      {!resolving && (
+        <SettingsShell section={instanceSection ?? section} nav={<YourSettingsNav active={instanceSection ?? section} />}>
+          {instanceSection && <InstanceSettingsContent section={instanceSection} moving={moving} />}
+          {!instanceSection && <YourSettingsContent section={section} />}
+        </SettingsShell>
+      )}
     </Container>
   );
 };
