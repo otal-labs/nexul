@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -135,6 +136,9 @@ INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_
 
 	_, err = svc.ClassifyTest(agent(), tk.ID, fail.ID, "flaky", true)
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "an agent never overwrites a person's label")
+	overMCP := identity.WithActor(t.Context(), identity.Actor{ID: "alice", Session: true, MCP: true})
+	_, err = svc.ClassifyTest(overMCP, tk.ID, fail.ID, "flaky", true)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "nor does a session's bearer sent over MCP")
 	_, err = svc.ClassifyTest(person(), tk.ID, fail.ID, "infra", false)
 	require.NoError(t, err, "a person may change a person's label")
 }

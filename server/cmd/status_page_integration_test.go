@@ -102,3 +102,23 @@ func TestStatusPage_SharesTheDocSitesBudget(t *testing.T) {
 	}
 	assert.Less(t, answered, 5, "the status page spends the budget the doc sites spent")
 }
+
+// TestMCP_ASessionsBearerIsAnAgentsCall goes through the real router: /mcp serves a browser session's bearer like any
+// token, and a call there is still an agent's, so it is refused the heartbeat ping URL only a person in the web app is
+// handed, while the same session gets it over the API.
+func TestMCP_ASessionsBearerIsAnAgentsCall(t *testing.T) {
+	t.Parallel()
+	h, store, svc := newRouter(t)
+	owner, _ := signedInOwner(t, store, svc)
+	statusStacks(t, store)
+	session, err := svc.authSvc.CreateSession(t.Context(), owner)
+	require.NoError(t, err)
+
+	text, failed := toolText(t, h, session, "stack_update", `{"id":"stack-site","add_check":{"kind":"heartbeat"}}`)
+	assert.True(t, failed, text)
+	assert.Contains(t, text, "handed only to a person signed in to the web app")
+
+	rec := callAPI(t, h, http.MethodPost, "/api/stacks/stack-site/checks", session, `{"kind":"heartbeat"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.NotEmpty(t, mustJSON[deploy.CheckSaved](t, rec).PingURL)
+}

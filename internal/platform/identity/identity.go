@@ -19,6 +19,9 @@ type Actor struct {
 	Projects []string
 	// Session is set when the request came in on a person's device session, never a personal access token or a grant.
 	Session bool
+	// MCP is set when the request came in over the MCP endpoint: an agent's call whatever credential carries it, a
+	// session's bearer included, so never a person deciding on their own device.
+	MCP bool
 	// Scopes are the actions an integration or automation token was given, which narrow what its person may do; nil for
 	// any other credential. A use-case that guards more than one route's scope checks them itself.
 	Scopes []string
@@ -51,9 +54,10 @@ func ActorFromCtx(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
-// OnOwnDevice reports a person signed in to a device as themselves: never a token, a grant, an automation or a view-as.
+// OnOwnDevice reports a person signed in to a device as themselves: never a token, a grant, an automation, a view-as
+// or a call over MCP.
 func (a Actor) OnOwnDevice() bool {
-	return a.Session && a.Grant == "" && a.Viewer == nil && a.Automation == nil
+	return a.Session && !a.MCP && a.Grant == "" && a.Viewer == nil && a.Automation == nil
 }
 
 // Internal reports a call the server makes on its own behalf (event consumers, workers): every adapter attaches

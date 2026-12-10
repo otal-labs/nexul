@@ -127,7 +127,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, erro
 // workspaces:export and it has not expired; anyone else, and an expired export, is ErrNotFound.
 func (s *Service) Download(ctx context.Context, id string) (*os.File, *Export, error) {
 	// One call would otherwise carry a whole project out for any token or agent grant the creator ever issued.
-	if actor, _ := identity.ActorFromCtx(ctx); !actor.Session || actor.Grant != "" || actor.Viewer != nil {
+	if actor, _ := identity.ActorFromCtx(ctx); !actor.OnOwnDevice() {
 		return nil, nil, fmt.Errorf("%w: download an export from the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	e, err := s.Get(ctx, id)

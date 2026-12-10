@@ -227,7 +227,7 @@ func (s *Service) nudgeChecks() {
 // session: a signed-in app's or a token's access ends when it is revoked, while the URL would not.
 func refuseTokenToApp(ctx context.Context) error {
 	a, ok := identity.ActorFromCtx(ctx)
-	if !ok || (a.Session && a.Grant == "" && a.Viewer == nil) {
+	if !ok || a.OnOwnDevice() {
 		return nil
 	}
 	return fmt.Errorf("%w: a heartbeat's ping URL is handed only to a person signed in to the web app; create or rotate it there", apperrs.ErrForbidden)

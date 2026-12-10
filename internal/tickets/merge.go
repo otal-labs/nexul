@@ -93,7 +93,7 @@ type MergeResult struct {
 // personDecides holds for a person on their own signed-in device: never a token, an agent's sign-in, MCP or viewing as someone.
 func personDecides(ctx context.Context) bool {
 	a, _ := identity.ActorFromCtx(ctx)
-	return ctx.Value(viaMCPKey{}) == nil && a.Session && a.Grant == "" && a.Viewer == nil && a.Automation == nil
+	return ctx.Value(viaMCPKey{}) == nil && a.OnOwnDevice()
 }
 
 // Merge folds id into intoID when a person asks from their own session; any other caller, an agent included, leaves a
