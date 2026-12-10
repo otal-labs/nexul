@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -56,9 +57,9 @@ ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.ti
 // requestColumns reads a request with its comment count and its ticket's stage, as ticketStage does for a ticket.
 const requestColumns = `fr.id, fr.title, fr.body, fr.votes, fr.ticket_id, fr.archived_at, fr.created_at,
 (SELECT COUNT(*) FROM feedback_comments c WHERE c.request_id = fr.id),
-COALESCE((SELECT `+ticketStage+` FROM tickets t WHERE t.id = fr.ticket_id), '')`
+COALESCE((SELECT ` + ticketStage + ` FROM tickets t WHERE t.id = fr.ticket_id), '')`
 
-func (r *FeedbackBoardsRepo) BoardRequests(ctx context.Context, projectID string, withArchived bool, limit int) ([]tickets.BoardRequest, error) {
+func (r *FeedbackBoardsRepo) BoardRequests(ctx context.Context, projectID string, withArchived bool, limit int) (out []tickets.BoardRequest, err error) {
 	query := `SELECT ` + requestColumns + ` FROM feedback_requests fr WHERE fr.project_id = ? AND fr.archived_at IS NULL
 ORDER BY fr.votes DESC, fr.created_at DESC LIMIT ?`
 	if withArchived {
@@ -69,8 +70,8 @@ ORDER BY fr.archived_at IS NOT NULL, fr.votes DESC, fr.created_at DESC LIMIT ?`
 	if err != nil {
 		return nil, fmt.Errorf("list feedback requests of project %s: %w", projectID, err)
 	}
-	defer rows.Close()
-	out := []tickets.BoardRequest{}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	out = []tickets.BoardRequest{}
 	for rows.Next() {
 		req, err := scanRequest(rows)
 		if err != nil {
@@ -103,13 +104,13 @@ func scanRequest(s interface{ Scan(...any) error }) (*tickets.BoardRequest, erro
 	return &req, nil
 }
 
-func (r *FeedbackBoardsRepo) RequestComments(ctx context.Context, requestID string, limit int) ([]tickets.BoardComment, error) {
+func (r *FeedbackBoardsRepo) RequestComments(ctx context.Context, requestID string, limit int) (out []tickets.BoardComment, err error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT body, created_at FROM feedback_comments WHERE request_id = ? ORDER BY created_at, id LIMIT ?`, requestID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list comments of feedback request %s: %w", requestID, err)
 	}
-	defer rows.Close()
-	out := []tickets.BoardComment{}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	out = []tickets.BoardComment{}
 	for rows.Next() {
 		var c tickets.BoardComment
 		var at int64
