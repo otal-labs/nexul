@@ -242,6 +242,32 @@ func TestHandleMessageCreated_OffersTheMentionToTheRunFirst(t *testing.T) {
 	}
 }
 
+// Agreeing to another member's agent's question is "let MY Agent answer": the turn runs as the member who agreed, on
+// their own computer. It is never handed to the thread's ended run, which belongs to whoever started it: on a real
+// instance the asker's own agent answered on the asker's computer, and it could as well have been a third person's.
+func TestHandleMessageCreated_AnAgreedAskIsNeverHandedToTheThreadsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
+		conv := Conversation{ID: "conv-1", WorkspaceID: "ws-1", TicketID: "t-1", IsTicketThread: true}
+		convs := newFakeConversations(conv)
+		convs.liveAsks = map[string]bool{"ask-1": true}
+		svc := NewService(Config{Conversations: convs, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+		c := &fakeContinuer{take: true}
+		svc.SetContinuer(c)
+		payload, err := json.Marshal(map[string]any{"ask_id": "ask-1", "message": map[string]any{
+			"id": "msg-1", "conversation_id": "conv-1", "author_id": "u-bob", "author_kind": "user", "body": "@Agent answer the agent's question above.",
+			"mentions": []map[string]string{{"kind": "agent"}},
+		}})
+		require.NoError(t, err)
+
+		require.NoError(t, svc.HandleMessageCreated(t.Context(), eventbus.Event{Topic: "chat.message.created", Payload: payload}))
+		synctest.Wait()
+
+		assert.Empty(t, c.calls, "the run of whoever started it is not offered the question")
+		assert.NotEmpty(t, client.lastPrompt, "the member's own Agent answers in a turn of its own")
+	})
+}
+
 func TestHandleMessageCreated_PickedComputer_ReachesTheRunAndTheTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
