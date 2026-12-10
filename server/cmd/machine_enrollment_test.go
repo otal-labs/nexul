@@ -215,7 +215,7 @@ VALUES ('machine', 'm-edge', 'person', 'u-alice', '["machines:see"]', '[]', 1, 1
 func TestEnrollmentCodes_AComputersCodeIsItsOwnersAloneEvenFromTheInstanceOwner(t *testing.T) {
 	t.Parallel()
 	c := enrollmentCast(t)
-	computerID, _ := addComputer(t, c, c.alice, "Alice Laptop")
+	computerID, _ := addComputer(t, c, "Alice Laptop")
 
 	listed := openCodes(t, c, c.alice)
 	require.Len(t, listed, 1)

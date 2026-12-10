@@ -56,7 +56,7 @@ func shellCast(t *testing.T, shellEnabled bool) (privacyCast, string) {
 	c, _ := newPrivacyCast(t)
 	srv := httptest.NewServer(c.h)
 	t.Cleanup(srv.Close)
-	id, enrollToken := addComputer(t, c, c.alice, "")
+	id, enrollToken := addComputer(t, c, "")
 	startShellRunner(t, c, srv, id, enrollToken, shellEnabled)
 	return c, id
 }

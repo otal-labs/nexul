@@ -124,7 +124,9 @@ git-excluded folder such as `.verify/`.
 2. Add a computer as yourself: press **Add a computer** in Your settings →
    Computers and keep the dialog open to watch its checks (the token is the
    command's last word), or `POST /api/pairing/computers/enrollments` with
-   `{}`, which returns the computer and its `token`.
+   `{}` and the dev login's session token (`ses_…`) as the bearer, which
+   returns the computer and its `token`. A personal access token is refused
+   there: only a browser session makes a computer's command.
 3. Trade the token for the runner's credential and save it to a file:
 
    ```sh

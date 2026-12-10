@@ -1,3 +1,4 @@
+import { CommandRow } from "@/components/pairing/CommandRow";
 import { CommandSnippet } from "@/components/pairing/CommandSnippet";
 import { ComputerChecks } from "@/components/pairing/ComputerChecks";
 import { ConnectionPanel } from "@/components/pairing/ConnectionPanel";
@@ -27,6 +28,15 @@ export const AddComputerStep = ({ enrollment, computer }: AddComputerStepProps) 
           It works once, until <span className="font-mono tabular-nums">{formatClockTime(enrollment.expires_at)}</span>. T3 Code is installed
           too when the computer has none.
         </p>
+        {enrollment.agent_prompt && (
+          <div className="min-w-0 space-y-2 pt-1">
+            <p className="text-xs">
+              <span className="font-medium text-foreground">Or ask an agent there</span>
+              <span className="text-muted-foreground"> · paste this to Claude Code, Codex or another agent on that computer</span>
+            </p>
+            <CommandRow lines={[enrollment.agent_prompt]} ariaLabel="Line for an agent on the computer" copyLabel="line for your agent" quiet />
+          </div>
+        )}
       </div>
       <div className="min-w-0 space-y-3">
         <ConnectionPanel connected={computer.runner?.connected === true} hostname={computer.facts?.hostname ?? ""} />

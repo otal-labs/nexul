@@ -85,6 +85,8 @@ export interface ComputerEnrollment {
   token: string;
   expires_at: string;
   commands: { unix: string; windows: string };
+  // The sentence that hands the install to an agent on the computer; only a browser session gets one.
+  agent_prompt?: string;
 }
 
 // A computer's own personal access token, "Nexul MCP on <computer>"; never carries the secret.

@@ -183,7 +183,6 @@ var toolRules = map[string]ToolRule{
 	"booking_page_update": {Class: Mapped, Why: "enabling publishes the person's free times to anyone; email sends bookings to an address.",
 		AskedWith: []string{"enabled", "email"}},
 	"command_run":               {Class: Always, Why: "runs a shell as root on a machine or on a computer holding other tokens."},
-	"computer_create":           {Class: Refused, Why: "returns the computer's install command, a credential."},
 	"computer_pair":             {Class: Always, Why: "changes where and how agents run on a computer, under its own credential."},
 	"computer_delete":           {Class: Plain},
 	"computer_project_create":   {Class: Always, Why: "clones a repository onto a computer that agents then work in."},

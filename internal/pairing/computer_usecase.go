@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -47,6 +48,10 @@ type Enrollment struct {
 	Token     string          `json:"token"`
 	ExpiresAt time.Time       `json:"expires_at"`
 	Commands  InstallCommands `json:"commands"`
+	// StepsURL is the install written out for an agent on the computer, behind the same one-time token.
+	StepsURL string `json:"steps_url,omitempty"`
+	// AgentPrompt is the sentence a person pastes to an agent on the computer to have it follow StepsURL.
+	AgentPrompt string `json:"agent_prompt,omitempty"`
 }
 
 // InstallCommands are the installer one-liners per shell.
@@ -76,6 +81,9 @@ func (s *Service) AddComputer(ctx context.Context, userID, name string) (*Comput
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
 	}
+	if err := requireOwnDevice(ctx); err != nil {
+		return nil, err
+	}
 	runners, err := s.runnerSeam()
 	if err != nil {
 		return nil, err
@@ -94,7 +102,28 @@ func (s *Service) AddComputer(ctx context.Context, userID, name string) (*Comput
 		return nil, errors.Join(err, s.repo.DeleteComputer(ctx, userID, computer.ID))
 	}
 	s.notifyComputersChanged(userID)
-	return &ComputerEnrollment{Computer: computer, Enrollment: enrollment}, nil
+	return &ComputerEnrollment{Computer: computer, Enrollment: withAgentPrompt(enrollment)}, nil
+}
+
+// errNotOnOwnDevice refuses minting a computer's install command to anything but its person's own browser: the command
+// adds a computer that agents then run on, so a token or an agent may only ask for it (ADR 0295).
+var errNotOnOwnDevice = fmt.Errorf("%w: only you can add a computer, from Nexul's web app signed in as yourself: open Computers and press Add a computer, "+
+	"which also gives a line to paste to an agent on that computer", apperrs.ErrForbidden)
+
+func requireOwnDevice(ctx context.Context) error {
+	if a, ok := identity.ActorFromCtx(ctx); ok && a.OnOwnDevice() {
+		return nil
+	}
+	return errNotOnOwnDevice
+}
+
+// withAgentPrompt adds the sentence that hands the install to an agent on the computer, when the runner gave its steps.
+func withAgentPrompt(e Enrollment) Enrollment {
+	if e.StepsURL != "" {
+		e.AgentPrompt = "Add this computer to my Nexul: read " + e.StepsURL + " and follow its steps. The link works once, until " +
+			e.ExpiresAt.UTC().Format("15:04 UTC") + "."
+	}
+	return e
 }
 
 // EnrollComputer mints a fresh command for one of the caller's computers that has no runner yet, for one whose
@@ -102,6 +131,9 @@ func (s *Service) AddComputer(ctx context.Context, userID, name string) (*Comput
 func (s *Service) EnrollComputer(ctx context.Context, userID, computerID string) (*ComputerEnrollment, error) {
 	computer, err := s.ownComputer(ctx, userID, computerID)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireOwnDevice(ctx); err != nil {
 		return nil, err
 	}
 	runners, err := s.runnerSeam()
@@ -116,7 +148,7 @@ func (s *Service) EnrollComputer(ctx context.Context, userID, computerID string)
 		return nil, err
 	}
 	computer.BearerToken = ""
-	return &ComputerEnrollment{Computer: *computer, Enrollment: enrollment}, nil
+	return &ComputerEnrollment{Computer: *computer, Enrollment: withAgentPrompt(enrollment)}, nil
 }
 
 // forgetRunnerSession drops the session of a computer reached through a runner that is gone: its runner ended every

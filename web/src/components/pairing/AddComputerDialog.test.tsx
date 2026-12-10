@@ -112,6 +112,18 @@ describe("AddComputerDialog", () => {
     expect(screen.getByRole("button", { name: /copy install command/i })).toBeInTheDocument();
   });
 
+  it("offers the line for an agent on the computer, with its own copy button", async () => {
+    const prompt = "Add this computer to my Nexul: read https://nexul.example.com/api/runners/computer-steps/eyJ.token.sig and follow its steps.";
+    mocks.post.mockResolvedValue({ data: { ...enrollment, agent_prompt: prompt } });
+    const user = userEvent.setup();
+    renderDialog();
+
+    await openDialog(user);
+    expect(await screen.findByText(prompt)).toBeInTheDocument();
+    expect(screen.getByText("Or ask an agent there")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy line for your agent" })).toBeInTheDocument();
+  });
+
   it("turns each check green as the computer's frames arrive, then opens Set up once paired", async () => {
     const user = userEvent.setup();
     const client = renderDialog();

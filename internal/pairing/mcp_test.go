@@ -136,6 +136,39 @@ func TestMCPTools_OnlyTheOwnerReachesAComputer(t *testing.T) {
 	})
 }
 
+// TestComputerCreate_OnlyProposes: an agent asking for a computer, even on its person's own browser session, gets what
+// to ask the person and no command; it adds no computer and mints no code, and another person's computer is not found.
+func TestComputerCreate_OnlyProposes(t *testing.T) {
+	t.Parallel()
+	svc, repo, runners := newComputerService()
+	waiting, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
+	require.NoError(t, err)
+	runners.minted = nil
+
+	_, err = callTool(t, actorCtx(t, "u-bob"), svc, "computer_create", `{"id": "`+waiting.Computer.ID+`"}`)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	for _, args := range []string{`{"name": "Laptop"}`, `{"id": "` + waiting.Computer.ID + `"}`} {
+		out, err := callTool(t, onDevice(t), svc, "computer_create", args)
+		require.NoError(t, err)
+		raw, err := json.Marshal(out)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), `"proposed":true`, args)
+		assert.NotContains(t, string(raw), "eyJ.", "no token in %s", args)
+	}
+	assert.Len(t, repo.computers, 1, "nothing added")
+	assert.Empty(t, runners.minted, "nothing minted")
+
+	next := func(id string) string {
+		out, err := callTool(t, onDevice(t), svc, "computer_create", `{"id": "`+id+`"}`)
+		require.NoError(t, err)
+		return out.(*computerProposal).Next
+	}
+	assert.Contains(t, next(waiting.Computer.ID), "press Add this computer again")
+	require.NoError(t, repo.SaveComputer(t.Context(), Computer{ID: "c-tunnel", UserID: "u-alice", Kind: harness.KindT3Code, Name: "Old desk",
+		ServerURL: "https://t3.example.com", CreatedAt: testNow, UpdatedAt: testNow}))
+	assert.Contains(t, next("c-tunnel"), "press Move", "a computer paired before the app moves")
+}
+
 func TestComputerSetupUpdate_ChangesOnlyTheNamedConfirmation(t *testing.T) {
 	t.Parallel()
 	svc, _, tokens := newTokenService(t)

@@ -115,7 +115,7 @@ func TestIntegration_PersonalRunnerPairsT3CodeWithNoHumanInput(t *testing.T) {
 			c, db := newPrivacyCast(t)
 			srv := httptest.NewServer(c.h)
 			t.Cleanup(srv.Close)
-			id, enrollToken := addComputer(t, c, c.alice, "")
+			id, enrollToken := addComputer(t, c, "")
 			_, err := db.Exec(`UPDATE pairing_computers SET kind = ? WHERE id = ?`, string(tt.stored), id)
 			require.NoError(t, err)
 

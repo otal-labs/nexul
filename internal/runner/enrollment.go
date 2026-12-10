@@ -131,8 +131,66 @@ func (s *Service) CreatePersonalEnrollment(ctx context.Context, userID, computer
 	}
 	site := cmp.Or(strings.TrimRight(s.install.SiteURL, "/"), hostcred.DefaultSite)
 	unix, windows := hostcred.ComputerCommands(site, strings.TrimRight(s.install.ReleaseURL, "/"), token)
-	return Enrollment{ID: code.ID, Token: token, ExpiresAt: code.ExpiresAt, Commands: InstallCommands{Unix: unix, Windows: windows}}, nil
+	return Enrollment{
+		ID: code.ID, Token: token, ExpiresAt: code.ExpiresAt, Commands: InstallCommands{Unix: unix, Windows: windows},
+		StepsURL: claims.Server + ComputerStepsPath + token,
+	}, nil
 }
+
+// ComputerStepsPath is where an agent on a computer reads how to install its runner; the token follows it.
+const ComputerStepsPath = "/api/runners/computer-steps/"
+
+var errStepsGone = apperrs.WithCode("steps_gone", fmt.Errorf("%w: this link was used or has expired; ask for a new one from Add a computer in Nexul", apperrs.ErrNotFound))
+
+// ComputerSteps writes out a computer's install for an agent there, while its token's code is unused and unexpired. It
+// is public: the token is the credential, and the page shows only the commands the token already makes (ADR 0295).
+func (s *Service) ComputerSteps(ctx context.Context, token string) (string, error) {
+	token = strings.TrimSpace(token)
+	now := s.now().UTC()
+	req := EnrollRequest{Token: token}
+	computerID, err := s.tokenCode(&req, now)
+	if err != nil || computerID == "" {
+		return "", errStepsGone
+	}
+	code, err := s.repo.GetEnrollment(ctx, hostcred.Hash(req.Code), now)
+	if errors.Is(err, apperrs.ErrNotFound) || err == nil && code.ComputerID != computerID {
+		return "", errStepsGone
+	}
+	if err != nil {
+		return "", err
+	}
+	site := cmp.Or(strings.TrimRight(s.install.SiteURL, "/"), hostcred.DefaultSite)
+	unix, windows := hostcred.ComputerCommands(site, strings.TrimRight(s.install.ReleaseURL, "/"), token)
+	return fmt.Sprintf(computerSteps, code.ExpiresAt.UTC().Format("15:04 UTC"), unix, windows), nil
+}
+
+const computerSteps = `# Add this computer to Nexul
+
+The person you work for asked you to install the Nexul app on this computer, so their Nexul can run agent work here
+through T3 Code. This page works until %s, and stops working once the computer is added.
+
+1. Find this computer's operating system.
+2. On Linux or macOS, run this from the person's own account, never as root:
+
+   ` + "```sh" + `
+   %s
+   ` + "```" + `
+
+   It uses sudo once, to install a background service that runs as that person. If sudo asks for a password you
+   can't type into a prompt, stop and ask the person to run the line in their own terminal. Never ask them for the
+   password, and never store it or pass it on.
+3. On Windows, run this in PowerShell as the person, with no administrator:
+
+   ` + "```powershell" + `
+   %s
+   ` + "```" + `
+
+4. The command ends once the computer is connected. Tell the person it is done: Add a computer in Nexul turns green
+   on its own as the computer connects and pairs.
+
+If the command fails, show the person its output and stop. Don't share this page or the command: either one adds a
+computer to the person's account.
+`
 
 func (s *Service) mintEnrollment(ctx context.Context, name, machine, enrolledBy string, ttl time.Duration) (string, *EnrollmentCode, error) {
 	name = strings.TrimSpace(name)
