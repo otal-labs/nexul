@@ -236,10 +236,25 @@ func (sh shape) find(s string, spans []span) []span {
 				g++
 			}
 		}
+		if masked(s, at+m[2*g], at+m[2*g+1]) {
+			at = max(end, start+1)
+			continue
+		}
 		spans = append(spans, span{at + m[2*g], at + m[2*g+1], sh.placeholder, sh.kind})
 		at = max(end, start+1)
 	}
 	return spans
+}
+
+// masked reports whether s[start:end] lies inside a placeholder that starts there, so masking saved text again changes
+// nothing: ?token=[redacted token] would otherwise mask its own "[redacted".
+func masked(s string, start, end int) bool {
+	for _, p := range []string{Placeholder, Masked} {
+		if strings.HasPrefix(s[start:], p) && end-start <= len(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // next is the first place at or after from where the literal stands and at holds, -1 when there is none.
@@ -284,7 +299,14 @@ func Secrets(s string) (string, int) {
 			return string(out), n
 		}
 	}
-	return plain(s)
+	out, n := plain(s)
+	// Masking can turn text into JSON, which the next pass would read value by value, unescaped, and re-encode: a field
+	// such as api_key\":\"… shows only then. Do it now, once.
+	if _, ok := decodeJSON(out); ok && n > 0 {
+		again, m := Secrets(out)
+		return again, n + m
+	}
+	return out, n
 }
 
 // plain masks s as text.
