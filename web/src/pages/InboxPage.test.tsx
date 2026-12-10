@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { InboxPage } from "@/pages/InboxPage";
+import { TicketPage } from "@/pageChunks";
 import { useInboxFilterStore } from "@/stores/inboxFilterStore";
 import { useInboxFolderStore } from "@/stores/inboxFolderStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -20,6 +21,9 @@ vi.mock("@/api/client", () => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+// The detail pane loads these lazily; compiling them cold inside a test's wait outlasts it on a busy machine.
+await Promise.all([TicketPage.preload(), import("@/pages/DocPage"), import("@/pages/MemoryPage")]);
 
 const ticketNotification = {
   id: "n1",

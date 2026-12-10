@@ -9,6 +9,7 @@ import { api } from "@/api/client";
 import { usePermissionsDialog } from "@/hooks/usePermissionsDialog";
 import type { PermissionAnswer, PermissionSource } from "@/models/Permission";
 import type { PanelEntity } from "@/models/PermissionPanel";
+import { loadPermissionsPanel } from "@/utils/loadAccessDialogs";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -16,6 +17,9 @@ vi.mock("@/api/client", () => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+// The panel loads on first open; compiling it cold inside the first test's wait outlasts it on a busy machine.
+await loadPermissionsPanel();
 
 const actions = ["docs:read", "docs:write", "docs:delete", "permissions:write"];
 const catalog = [
