@@ -316,8 +316,7 @@ func newT3Fixture(t *testing.T) *t3Fixture {
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo)
-	srv := httptest.NewServer(streamMux(h))
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, streamMux(h))
 	return &t3Fixture{h: h, bus: bus, repo: repo, srv: srv, deploy: repo.enrolled("r-edge", "edge", "m1"),
 		alice: repo.personal("r-alice", "u-alice", "c-laptop"), bob: repo.personal("r-bob", "u-bob", "c-desktop")}
 }

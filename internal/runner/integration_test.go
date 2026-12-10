@@ -25,8 +25,7 @@ func newIntegrationHandler(t *testing.T, bus Bus, repo *fakeRunnerRepo) (*Handle
 		MissedHeartbeats:  3,
 		WriteTimeout:      time.Second,
 	})
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, h)
 	return h, srv
 }
 
@@ -148,8 +147,7 @@ func TestIntegration_EnvValuesReachRunnerWithoutTouchingBus(t *testing.T) {
 		HeartbeatInterval: time.Second, MissedHeartbeats: 3, WriteTimeout: time.Second,
 		Envs: envs,
 	})
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
