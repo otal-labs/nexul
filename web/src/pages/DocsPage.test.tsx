@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ContextAwareConfirmation } from "react-confirm";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { toast, type Action } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocsPage } from "@/pages/DocsPage";
 import { useDocArchiveStore } from "@/stores/docArchiveStore";
+import { useDocTrashStore } from "@/stores/docTrashStore";
 import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -104,6 +106,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedProjectId: "" });
   usePinnedDocStore.setState({ pinned: {} });
   useDocArchiveStore.setState({ showArchived: false });
+  useDocTrashStore.setState({ projectId: null });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
 });
@@ -224,6 +227,38 @@ describe("DocsPage", () => {
     await user.pointer({ keys: "[MouseRight]", target: await inList("Storage Spine") });
     await user.click(await screen.findByRole("menuitem", { name: "Unlock" }));
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/docs/doc-1/unlock"));
+  });
+
+  it("deletes a doc to the trash without asking, then restores or deletes it for good from the Trash", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.delete).mockResolvedValue({ data: {} });
+    vi.mocked(api.post).mockResolvedValue({ data: { folder_gone: false } });
+    const trashed = { ...doc("doc-9", "Old runbook", "2026-11-01T12:00:00Z"), deleted_at: "2026-12-01T12:00:00Z", deleted_by: "u-1", purge_at: "2026-12-31T12:00:00Z" };
+    renderPage("/acme/docs", ["docs:read", "docs:delete"], { "/api/docs/trash": { items: [trashed], total: 1 } });
+
+    await user.pointer({ keys: "[MouseRight]", target: await inList("Rollback plan") });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/docs/doc-2"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    // The toast stays long enough to act on, with the way back and the way into the trash.
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Doc moved to the trash", expect.objectContaining({ duration: 10_000 })));
+    const options = vi.mocked(toast.success).mock.calls.find(([message]) => message === "Doc moved to the trash")?.[1] as { action: Action; cancel: Action };
+    expect([options.action.label, options.cancel.label]).toEqual(["Undo", "Open trash"]);
+    act(() => options.cancel.onClick({} as Parameters<Action["onClick"]>[0]));
+    expect(await screen.findByRole("dialog", { name: "Trash" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(await screen.findByRole("button", { name: /^Trash\s*1$/ }));
+    const trash = await screen.findByRole("dialog", { name: "Trash" });
+    expect(await within(trash).findByText("Old runbook")).toBeInTheDocument();
+    expect(within(trash).getByText(/31.*2026|2026.*31/)).toHaveAttribute("datetime", "2026-12-31T12:00:00Z");
+    await user.click(within(trash).getByRole("button", { name: "Restore" }));
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/docs/trash/doc-9/restore"));
+
+    await user.click(within(trash).getByRole("button", { name: 'Delete "Old runbook" for good' }));
+    const confirm = await screen.findByRole("dialog", { name: "Delete for good?" });
+    await user.click(within(confirm).getByRole("button", { name: "Delete for good" }));
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/docs/trash/doc-9"));
   });
 
   it("opens the row menu at the pointer on a right-click, with Permissions… for whoever may manage the doc's access", async () => {

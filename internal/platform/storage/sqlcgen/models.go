@@ -491,6 +491,8 @@ type Doc struct {
 	Locked    int64
 	FolderID  string
 	Snippet   string
+	DeletedAt sql.NullInt64
+	DeletedBy string
 }
 
 type DocClarificationQuestion struct {

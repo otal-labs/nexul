@@ -18,6 +18,7 @@ import { deployFollower } from "@/hooks/DeployHooks";
 import { dnsFollower } from "@/hooks/DnsHooks";
 import { docFolderFollower } from "@/hooks/DocFolderHooks";
 import { docFollower } from "@/hooks/DocHooks";
+import { docTrashFollower } from "@/hooks/DocTrashHooks";
 import { exportFollower } from "@/hooks/ExportHooks";
 import { importFollower } from "@/hooks/ImportHooks";
 import { instanceUpgradeFollower } from "@/hooks/InstanceUpgradeHooks";
@@ -110,6 +111,7 @@ const followers: LiveFollower[] = [
   dnsFollower,
   docFolderFollower,
   docFollower,
+  docTrashFollower,
   errorFollower,
   instanceUpgradeFollower,
   licenseFollower,

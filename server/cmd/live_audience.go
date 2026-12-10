@@ -149,6 +149,8 @@ var liveRules = map[string]liveRule{
 	docs.TopicUpdated:                        docFrame,
 	docs.TopicMoved:                          docFrame,
 	docs.TopicDeleted:                        docDeletedFrame,
+	docs.TopicTrashed:                        docTrashedFrame,
+	docs.TopicRestored:                       docFrame,
 	docs.TopicFolderCreated:                  docFolderFrame,
 	docs.TopicFolderUpdated:                  docFolderFrame,
 	docs.TopicFolderDeleted:                  docFolderFrame,
@@ -555,6 +557,15 @@ func readsDoc(ctx context.Context, a liveAudience, id string) bool {
 	ok, err := a.access.Can(ctx, actorID(ctx), id, permissions.DocsRead)
 	return err == nil && ok
 }
+
+// docTrashedFrame reaches whoever could read the doc before it was trashed, to drop it, and whoever may delete it, whose
+// trash it joins; anyone else learns nothing, not even its id.
+var docTrashedFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	ID string `json:"id"`
+}) bool {
+	ok, err := a.access.Can(ctx, actorID(ctx), p.ID, permissions.DocsDelete)
+	return (err == nil && ok) || a.access.ReadBeforeTrash(ctx, actorID(ctx), p.ID)
+})
 
 var memoryFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	Memory projectPayload `json:"memory"`

@@ -26,6 +26,7 @@ var fixedNow = time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 type fakeRepo struct {
 	mu        sync.Mutex
 	docs      map[string]*Doc
+	trashed   map[string]*Doc
 	versions  map[string][]*DocVersion
 	folders   []*Folder
 	events    []eventbus.OutboxEvent
@@ -44,7 +45,7 @@ type fakeRepo struct {
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{docs: map[string]*Doc{}, versions: map[string][]*DocVersion{}}
+	return &fakeRepo{docs: map[string]*Doc{}, trashed: map[string]*Doc{}, versions: map[string][]*DocVersion{}}
 }
 
 func (f *fakeRepo) Create(_ context.Context, d *Doc, evts ...eventbus.OutboxEvent) error {
@@ -174,10 +175,51 @@ func (f *fakeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxE
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
-	if _, ok := f.docs[id]; !ok {
+	if _, ok := f.trashed[id]; !ok {
 		return apperrs.ErrNotFound
 	}
+	delete(f.trashed, id)
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) GetTrashed(_ context.Context, id string) (*Doc, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d, ok := f.trashed[id]
+	if !ok {
+		return nil, apperrs.ErrNotFound
+	}
+	return d, nil
+}
+
+func (f *fakeRepo) Trash(_ context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	d, ok := f.docs[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	d.DeletedAt, d.DeletedBy = &at, by
+	f.trashed[id] = d
 	delete(f.docs, id)
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) RestoreFromTrash(_ context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d, ok := f.trashed[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	d.FolderID, d.DeletedAt, d.DeletedBy = folderID, nil, ""
+	f.docs[id] = d
+	delete(f.trashed, id)
 	f.events = append(f.events, evts...)
 	return nil
 }
@@ -352,6 +394,11 @@ func newScriptedService(repo *fakeRepo, can bool, grantErr error) *Service {
 	return s
 }
 
+// sessionCtx is testCtx on a person's own browser session, which deleting for good takes.
+func sessionCtx() context.Context {
+	return identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true})
+}
+
 // testCtx returns a context carrying a fixed actor for permission checks.
 func testCtx() context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: "user-1"})
@@ -364,7 +411,6 @@ type fakeAccess struct {
 	allow      []permissions.Action
 	canErr     error
 	grant      error
-	deleteErr  error
 	projectErr error
 	// projectAllow, when set, makes RequireProject pass only for membership and these actions.
 	projectAllow []permissions.Action
@@ -397,10 +443,6 @@ func (f fakeAccess) RefuseDoc(context.Context, string, string, permissions.Actio
 
 func (f fakeAccess) GrantCreator(_ context.Context, _, _ string) error {
 	return f.grant
-}
-
-func (f fakeAccess) DeleteByDoc(_ context.Context, _ string) error {
-	return f.deleteErr
 }
 
 // fakeProjects are the projects the docs tests file docs in.
@@ -505,38 +547,72 @@ func (f *fakeLive) Reset(ctx context.Context, docID string, write func(context.C
 	return f.err
 }
 
-func TestDelete(t *testing.T) {
-	t.Run("removes doc", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(testCtx(), "project-1", "title", "body")
-		require.NoError(t, err)
-		require.NoError(t, s.Delete(testCtx(), created.ID))
-		_, err = s.Get(testCtx(), created.ID)
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-	t.Run("publishes doc.deleted", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		created, err := s.Create(testCtx(), "project-1", "title", "body")
-		require.NoError(t, err)
-		require.NoError(t, s.Delete(testCtx(), created.ID))
-		evts := repo.eventsFor(TopicDeleted)
-		require.Len(t, evts, 1)
-		payload, ok := evts[0].Payload.(DeletedEvent)
-		require.True(t, ok)
-		assert.Equal(t, created.ID, payload.ID)
-		assert.Equal(t, "title", payload.Title)
-	})
-	t.Run("access cleanup error propagates", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := NewService(repo, fakeAccess{can: true, deleteErr: errors.New("db down")}, nil)
-		s.now = func() time.Time { return fixedNow }
-		created, err := s.Create(testCtx(), "project-1", "title", "body")
-		require.NoError(t, err)
-		err = s.Delete(testCtx(), created.ID)
-		require.Error(t, err)
-	})
+func TestDelete_MovesTheDocToTheTrash_UntilPurgedOrRestored(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	created, err := s.Create(testCtx(), "project-1", "title", "body")
+	require.NoError(t, err)
+
+	require.NoError(t, s.Delete(testCtx(), created.ID))
+	_, err = s.Get(testCtx(), created.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a trashed doc reads as gone")
+	trashed := repo.eventsFor(TopicTrashed)
+	require.Len(t, trashed, 1)
+	assert.Equal(t, fixedNow.Add(TrashRetention), trashed[0].Payload.(TrashedEvent).PurgeAt)
+	require.ErrorIs(t, s.Delete(testCtx(), created.ID), apperrs.ErrNotFound, "a trashed doc is not deleted twice")
+
+	restored, err := s.RestoreFromTrash(testCtx(), created.ID)
+	require.NoError(t, err)
+	assert.False(t, restored.FolderGone)
+	_, err = s.Get(testCtx(), created.ID)
+	require.NoError(t, err)
+	require.ErrorIs(t, s.Purge(sessionCtx(), created.ID), apperrs.ErrNotFound, "a live doc is never deleted for good in one step")
+
+	require.NoError(t, s.Delete(testCtx(), created.ID))
+	require.NoError(t, s.Purge(sessionCtx(), created.ID))
+	deleted := repo.eventsFor(TopicDeleted)
+	require.Len(t, deleted, 1)
+	assert.Equal(t, DeletedEvent{ID: created.ID, Title: "title", ProjectID: "project-1"}, deleted[0].Payload)
+}
+
+func TestTrash_WithoutTheDeleteBit_IsNotFound(t *testing.T) {
+	repo := newFakeRepo()
+	d, err := newTestService(repo).Create(testCtx(), "project-1", "t", "b")
+	require.NoError(t, err)
+	id := d.ID
+	require.NoError(t, newTestService(repo).Delete(testCtx(), id))
+	s := newReadOnlyService(repo)
+
+	_, err = s.RestoreFromTrash(testCtx(), id)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	require.ErrorIs(t, s.Purge(sessionCtx(), id), apperrs.ErrNotFound)
+}
+
+// Deleting for good is a person's own act in the web app; nothing acting for them, or as them, may do it.
+func TestPurge_WithoutAPersonsOwnSession_IsForbidden(t *testing.T) {
+	session := identity.Actor{ID: "user-1", Session: true}
+	tests := []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"a personal access or run token", testCtx()},
+		{"an agent's sign-in grant", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"})},
+		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
+		{"an MCP call on a session", withViaMCP(identity.WithActor(context.Background(), session))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			s := newTestService(repo)
+			d, err := s.Create(testCtx(), "project-1", "t", "b")
+			require.NoError(t, err)
+			require.NoError(t, s.Delete(testCtx(), d.ID))
+
+			require.ErrorIs(t, s.Purge(tt.ctx, d.ID), apperrs.ErrForbidden)
+			_, err = repo.GetTrashed(context.Background(), d.ID)
+			require.NoError(t, err, "the doc stays in the trash")
+		})
+	}
 }
 
 func TestSearch(t *testing.T) {

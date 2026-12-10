@@ -37,7 +37,8 @@ UPDATE doc_folders SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?;
 DELETE FROM doc_folders WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 
 -- name: MoveDocsToFolder :exec
-UPDATE docs SET folder_id = sqlc.arg(to_folder_id) WHERE folder_id IN (SELECT value FROM json_each(sqlc.arg(from_folder_ids)));
+-- A trashed doc keeps the folder it was deleted from, so its restore can say that folder is gone.
+UPDATE docs SET folder_id = sqlc.arg(to_folder_id) WHERE folder_id IN (SELECT value FROM json_each(sqlc.arg(from_folder_ids))) AND deleted_at IS NULL;
 
 -- name: SetDocFolder :execrows
 UPDATE docs SET folder_id = ? WHERE id = ?;

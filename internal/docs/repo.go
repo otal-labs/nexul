@@ -73,10 +73,17 @@ type Repo interface {
 	Update(ctx context.Context, d *Doc, editorID, via string, evts ...eventbus.OutboxEvent) error
 	SetArchived(ctx context.Context, id string, archived bool, evts ...eventbus.OutboxEvent) error
 	SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error
+	// GetTrashed reads a doc in the trash, which GetByID reads as gone.
+	GetTrashed(ctx context.Context, id string) (*Doc, error)
+	// Trash moves a live doc to the trash, keeping everything it holds; ErrNotFound when none is live under id.
+	Trash(ctx context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error
+	// RestoreFromTrash makes a trashed doc live again in folderID; ErrNotFound when none is in the trash under id.
+	RestoreFromTrash(ctx context.Context, id, folderID string, evts ...eventbus.OutboxEvent) error
+	// Delete removes a doc for good with what it holds, clearing the tickets filed from it and the rules on it.
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	Search(ctx context.Context, query string, limit int) ([]SearchResult, error)
 	// Page reads one window of the docs f and scope keep, and how many they keep in all: oldest first, or by relevance
-	// when f.Query searches them, which an archived doc never matches.
+	// when f.Query searches them, which an archived doc never matches; the trash's or the live ones, as f.Trash says.
 	Page(ctx context.Context, f DocFilter, scope DocScope, w paging.Window) ([]*Doc, int, error)
 	ListVersions(ctx context.Context, docID string) ([]*DocVersion, error)
 	GetVersion(ctx context.Context, docID string, version int) (*DocVersion, error)

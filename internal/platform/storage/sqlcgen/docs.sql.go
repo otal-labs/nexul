@@ -28,8 +28,18 @@ func (q *Queries) BumpDocVersion(ctx context.Context, arg BumpDocVersionParams) 
 	return result.RowsAffected()
 }
 
+const clearTicketsSourceDoc = `-- name: ClearTicketsSourceDoc :exec
+UPDATE tickets SET doc_id = NULL WHERE doc_id = ?
+`
+
+// A purged doc leaves the tickets filed from it with no source, so the purge never meets their reference.
+func (q *Queries) ClearTicketsSourceDoc(ctx context.Context, docID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, clearTicketsSourceDoc, docID)
+	return err
+}
+
 const commitDocBody = `-- name: CommitDocBody :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ?
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
 `
 
 type CommitDocBodyParams struct {
@@ -42,6 +52,7 @@ type CommitDocBodyParams struct {
 	ID        string
 }
 
+// An editing session still open on a doc moved to the trash writes nothing into it.
 func (q *Queries) CommitDocBody(ctx context.Context, arg CommitDocBodyParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, commitDocBody,
 		arg.Title,
@@ -129,9 +140,10 @@ func (q *Queries) DocMatchesLatestVersion(ctx context.Context, arg DocMatchesLat
 }
 
 const getDoc = `-- name: GetDoc :one
-SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet FROM docs WHERE id = ?
+SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE id = ? AND deleted_at IS NULL
 `
 
+// A doc in the trash reads as gone; GetTrashedDoc reads it there.
 func (q *Queries) GetDoc(ctx context.Context, id string) (Doc, error) {
 	row := q.db.QueryRowContext(ctx, getDoc, id)
 	var i Doc
@@ -149,6 +161,8 @@ func (q *Queries) GetDoc(ctx context.Context, id string) (Doc, error) {
 		&i.Locked,
 		&i.FolderID,
 		&i.Snippet,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -187,6 +201,33 @@ func (q *Queries) GetDocVersion(ctx context.Context, arg GetDocVersionParams) (G
 		&i.EditorIds,
 		&i.Via,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getTrashedDoc = `-- name: GetTrashedDoc :one
+SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE id = ? AND deleted_at IS NOT NULL
+`
+
+func (q *Queries) GetTrashedDoc(ctx context.Context, id string) (Doc, error) {
+	row := q.db.QueryRowContext(ctx, getTrashedDoc, id)
+	var i Doc
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Body,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Archived,
+		&i.BodyMd,
+		&i.ProjectID,
+		&i.CreatedBy,
+		&i.Locked,
+		&i.FolderID,
+		&i.Snippet,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -262,7 +303,7 @@ func (q *Queries) InsertNamedDocVersion(ctx context.Context, arg InsertNamedDocV
 }
 
 const listDocScopes = `-- name: ListDocScopes :many
-SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id
+SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id, d.deleted_at IS NOT NULL AS trashed
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id
 WHERE d.id IN (SELECT value FROM json_each(?1))
 `
@@ -272,6 +313,7 @@ type ListDocScopesRow struct {
 	ProjectID   string
 	WorkspaceID string
 	FolderID    string
+	Trashed     bool
 }
 
 func (q *Queries) ListDocScopes(ctx context.Context, ids interface{}) ([]ListDocScopesRow, error) {
@@ -288,6 +330,7 @@ func (q *Queries) ListDocScopes(ctx context.Context, ids interface{}) ([]ListDoc
 			&i.ProjectID,
 			&i.WorkspaceID,
 			&i.FolderID,
+			&i.Trashed,
 		); err != nil {
 			return nil, err
 		}
@@ -426,7 +469,7 @@ func (q *Queries) ListDocVersions(ctx context.Context, docID string) ([]ListDocV
 }
 
 const listDocs = `-- name: ListDocs :many
-SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet FROM docs ORDER BY created_at
+SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE deleted_at IS NULL ORDER BY created_at
 `
 
 func (q *Queries) ListDocs(ctx context.Context) ([]Doc, error) {
@@ -452,6 +495,8 @@ func (q *Queries) ListDocs(ctx context.Context) ([]Doc, error) {
 			&i.Locked,
 			&i.FolderID,
 			&i.Snippet,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -467,7 +512,7 @@ func (q *Queries) ListDocs(ctx context.Context) ([]Doc, error) {
 }
 
 const listDocsByIDs = `-- name: ListDocsByIDs :many
-SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet FROM docs WHERE id IN (/*SLICE:ids*/?)
+SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error) {
@@ -503,6 +548,8 @@ func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error
 			&i.Locked,
 			&i.FolderID,
 			&i.Snippet,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -519,7 +566,7 @@ func (q *Queries) ListDocsByIDs(ctx context.Context, ids []string) ([]Doc, error
 
 const listDocsByProject = `-- name: ListDocsByProject :many
 SELECT id, project_id, folder_id, title, snippet, version, archived, locked, created_by, created_at, updated_at
-FROM docs WHERE project_id = ? ORDER BY created_at
+FROM docs WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at
 `
 
 type ListDocsByProjectRow struct {
@@ -572,6 +619,44 @@ func (q *Queries) ListDocsByProject(ctx context.Context, projectID sql.NullStrin
 	return items, nil
 }
 
+const listTrashedDocsBefore = `-- name: ListTrashedDocsBefore :many
+SELECT id, title, COALESCE(project_id, '') AS project_id FROM docs WHERE deleted_at < ?1 ORDER BY deleted_at, id LIMIT ?2
+`
+
+type ListTrashedDocsBeforeParams struct {
+	Before  sql.NullInt64
+	MaxRows int64
+}
+
+type ListTrashedDocsBeforeRow struct {
+	ID        string
+	Title     string
+	ProjectID string
+}
+
+func (q *Queries) ListTrashedDocsBefore(ctx context.Context, arg ListTrashedDocsBeforeParams) ([]ListTrashedDocsBeforeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTrashedDocsBefore, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTrashedDocsBeforeRow
+	for rows.Next() {
+		var i ListTrashedDocsBeforeRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.ProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneDocVersions = `-- name: PruneDocVersions :exec
 DELETE FROM doc_versions
 WHERE doc_versions.doc_id = ?1 AND doc_versions.name = ''
@@ -589,6 +674,23 @@ type PruneDocVersionsParams struct {
 func (q *Queries) PruneDocVersions(ctx context.Context, arg PruneDocVersionsParams) error {
 	_, err := q.db.ExecContext(ctx, pruneDocVersions, arg.ForDoc, arg.Keep)
 	return err
+}
+
+const restoreTrashedDoc = `-- name: RestoreTrashedDoc :execrows
+UPDATE docs SET deleted_at = NULL, deleted_by = '', folder_id = ?1 WHERE id = ?2 AND deleted_at IS NOT NULL
+`
+
+type RestoreTrashedDocParams struct {
+	FolderID string
+	ID       string
+}
+
+func (q *Queries) RestoreTrashedDoc(ctx context.Context, arg RestoreTrashedDocParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreTrashedDoc, arg.FolderID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setDocArchived = `-- name: SetDocArchived :execrows
@@ -647,8 +749,26 @@ func (q *Queries) SetDocVersionSize(ctx context.Context, arg SetDocVersionSizePa
 	return err
 }
 
+const trashDoc = `-- name: TrashDoc :execrows
+UPDATE docs SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3 AND deleted_at IS NULL
+`
+
+type TrashDocParams struct {
+	DeletedAt sql.NullInt64
+	DeletedBy string
+	ID        string
+}
+
+func (q *Queries) TrashDoc(ctx context.Context, arg TrashDocParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trashDoc, arg.DeletedAt, arg.DeletedBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateDoc = `-- name: UpdateDoc :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ?
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
 `
 
 type UpdateDocParams struct {

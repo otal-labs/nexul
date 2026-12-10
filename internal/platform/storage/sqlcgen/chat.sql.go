@@ -509,7 +509,7 @@ WITH listed AS (
             SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?2))
 )
 SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c JOIN listed l ON l.id = c.id
-LEFT JOIN docs d ON d.id = c.doc_id
+LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
 ORDER BY c.created_at
 `
 

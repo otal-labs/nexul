@@ -101,11 +101,11 @@ func inWorkspace(alias, workspaceID string) (string, []any) {
 	return ` AND ` + alias + `.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)`, []any{workspaceID}
 }
 
-// excludeArchived adds `AND j.archived = 0` so archived docs never appear in search; tickets have no archived flag.
+// excludeArchived keeps archived and trashed docs out of search; tickets have neither.
 func queryFTS(ctx context.Context, db *sql.DB, ftsTable, joinTable, idCol, workspaceID, query string, limit int, excludeArchived bool) ([]ftsHit, error) {
 	archived := " AND " + inLiveWorkspace("j")
 	if excludeArchived {
-		archived += " AND j.archived = 0"
+		archived += " AND j.archived = 0 AND j.deleted_at IS NULL"
 	}
 	scope, scopeArgs := inWorkspace("j", workspaceID)
 	// hand-written: sqlc cannot express table and column names chosen at runtime

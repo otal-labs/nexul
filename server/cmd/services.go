@@ -446,8 +446,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Audit:      store.Audit,
 		Retention:  store.EventRetention,
 		// The daily sweep deletes error groups too, so a quiet stack's stale ones go without a loop of their own.
-		ErrorRetention: crashintake.Retention,
-		Perms:          accessSvc,
+		ErrorRetention:    crashintake.Retention,
+		DocTrashRetention: docs.TrashRetention,
+		Perms:             accessSvc,
 	})
 	// ScopeAllows is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).
 	automationsSvc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)

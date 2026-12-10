@@ -85,7 +85,9 @@ export interface EventPayloads {
   "doc.folder.deleted": { "folder": { "id": string; "project_id": string; "parent_id": string; "name": string; "is_default": boolean; "created_at": string; "updated_at": string; }; "moved_to_folder_id": string; "actor_id"?: string; };
   "doc.folder.updated": { "folder": { "id": string; "project_id": string; "parent_id": string; "name": string; "is_default": boolean; "created_at": string; "updated_at": string; }; "previous_name": string; "previous_parent_id": string; "actor_id"?: string; };
   "doc.moved": { "doc": { "id": string; "title": string; "body": string; "project_id": string; "folder_id": string; "version": number; "archived": boolean; "locked": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "from_folder_id": string; "actor_id"?: string; };
+  "doc.restored": { "doc": { "id": string; "title": string; "body": string; "project_id": string; "folder_id": string; "version": number; "archived": boolean; "locked": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "folder_gone": boolean; "actor_id"?: string; };
   "doc.settled": { "doc": { "id": string; "project_id": string; "title": string; }; "first": boolean; "actor_id": string; };
+  "doc.trashed": { "id": string; "project_id": string; "actor_id"?: string; "purge_at": string; };
   "doc.updated": { "doc": { "id": string; "title": string; "body": string; "project_id": string; "folder_id": string; "version": number; "archived": boolean; "locked": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "actor_id"?: string; "mentioned_user_ids"?: string[]; "lock_changed"?: boolean; };
   "doc.watchers.changed": { "doc": { "id": string; "project_id": string; "title": string; }; "user_id": string; "watching": boolean; };
   "due_date.reminder_due": { "ticket_id": string; "project_id": string; "workspace_id": string; "key": string; "title": string; "due_on": string; "user_ids": string[]; };
@@ -324,7 +326,9 @@ export const TOPICS: Topic[] = [
   "doc.folder.deleted",
   "doc.folder.updated",
   "doc.moved",
+  "doc.restored",
   "doc.settled",
+  "doc.trashed",
   "doc.updated",
   "doc.watchers.changed",
   "due_date.reminder_due",
@@ -561,7 +565,9 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "doc.folder.deleted": {"folder":{"id":"fixture-id","project_id":"fixture-project_id","parent_id":"fixture-parent_id","name":"fixture-name","is_default":false,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"moved_to_folder_id":"fixture-moved_to_folder_id","actor_id":"fixture-actor_id"},
   "doc.folder.updated": {"folder":{"id":"fixture-id","project_id":"fixture-project_id","parent_id":"fixture-parent_id","name":"fixture-name","is_default":false,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_name":"fixture-previous_name","previous_parent_id":"fixture-previous_parent_id","actor_id":"fixture-actor_id"},
   "doc.moved": {"doc":{"id":"fixture-id","title":"fixture-title","body":"fixture-body","project_id":"fixture-project_id","folder_id":"fixture-folder_id","version":1,"archived":false,"locked":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"from_folder_id":"fixture-from_folder_id","actor_id":"fixture-actor_id"},
+  "doc.restored": {"doc":{"id":"fixture-id","title":"fixture-title","body":"fixture-body","project_id":"fixture-project_id","folder_id":"fixture-folder_id","version":1,"archived":false,"locked":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"folder_gone":false,"actor_id":"fixture-actor_id"},
   "doc.settled": {"doc":{"id":"fixture-id","project_id":"fixture-project_id","title":"fixture-title"},"first":false,"actor_id":"fixture-actor_id"},
+  "doc.trashed": {"id":"fixture-id","project_id":"fixture-project_id","actor_id":"fixture-actor_id","purge_at":"2026-01-01T00:00:00Z"},
   "doc.updated": {"doc":{"id":"fixture-id","title":"fixture-title","body":"fixture-body","project_id":"fixture-project_id","folder_id":"fixture-folder_id","version":1,"archived":false,"locked":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"actor_id":"fixture-actor_id","mentioned_user_ids":["fixture-mentioned_user_ids"],"lock_changed":false},
   "doc.watchers.changed": {"doc":{"id":"fixture-id","project_id":"fixture-project_id","title":"fixture-title"},"user_id":"fixture-user_id","watching":false},
   "due_date.reminder_due": {"ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","key":"fixture-key","title":"fixture-title","due_on":"fixture-due_on","user_ids":["fixture-user_ids"]},

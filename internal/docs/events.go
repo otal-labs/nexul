@@ -11,6 +11,8 @@ const (
 	TopicCreated       = "doc.created"
 	TopicUpdated       = "doc.updated"
 	TopicDeleted       = "doc.deleted"
+	TopicTrashed       = "doc.trashed"
+	TopicRestored      = "doc.restored"
 	TopicMoved         = "doc.moved"
 	TopicSettled       = "doc.settled"
 	TopicFolderCreated = "doc.folder.created"
@@ -35,7 +37,9 @@ func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
 		{Name: TopicCreated, Payload: CreatedEvent{}},
 		{Name: TopicUpdated, Payload: UpdatedEvent{}},
-		{Name: TopicDeleted, Payload: DeletedEvent{}},
+		{Name: TopicDeleted, Payload: DeletedEvent{}, Description: "A doc was deleted for good: from the trash, by someone or by the retention sweep once its time there ran out."},
+		{Name: TopicTrashed, Payload: TrashedEvent{}, Description: "A doc was deleted and waits in the trash, hidden everywhere, until restored or deleted for good at purge_at."},
+		{Name: TopicRestored, Payload: RestoredEvent{}, Description: "A doc came back out of the trash, whole; folder_gone is true when its folder was deleted meanwhile and it went to the project's default folder."},
 		{Name: TopicMoved, Payload: MovedEvent{}, Description: "A doc moved to another folder of its project; doc carries its new folder_id."},
 		{Name: TopicSettled, Payload: SettledEvent{}, Description: "A signed-in person's edits to a doc stopped for ten minutes; an agent's edits over MCP and an automation's never open the window. first is true when the doc was created inside it, so a doc created and then edited settles once, as created. An archived doc never settles."},
 		{Name: TopicFolderCreated, Payload: FolderEvent{}},
@@ -78,6 +82,21 @@ type DeletedEvent struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	ProjectID string `json:"project_id"`
+}
+
+// TrashedEvent is the doc.trashed payload; it carries no title, since a trashed doc shows nowhere.
+type TrashedEvent struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	ActorID   string    `json:"actor_id,omitempty"`
+	PurgeAt   time.Time `json:"purge_at" jsonschema:"When the retention sweep deletes it for good unless someone restores it first."`
+}
+
+// RestoredEvent is the doc.restored payload: the doc as it now stands, live again.
+type RestoredEvent struct {
+	Doc        Doc    `json:"doc"`
+	FolderGone bool   `json:"folder_gone" jsonschema:"true when the folder it was deleted from is gone, so it went to the project's default folder."`
+	ActorID    string `json:"actor_id,omitempty"`
 }
 
 // MovedEvent is the doc.moved payload: the doc as it now stands, in its new folder.

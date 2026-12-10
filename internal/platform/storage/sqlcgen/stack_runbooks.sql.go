@@ -13,7 +13,7 @@ const addStackRunbook = `-- name: AddStackRunbook :execrows
 INSERT INTO stack_runbooks (stack_id, doc_id, created_at)
 SELECT s.id, d.id, ?1
 FROM stacks s JOIN docs d ON d.project_id = s.project_id
-WHERE s.id = ?2 AND d.id = ?3 AND d.archived = 0
+WHERE s.id = ?2 AND d.id = ?3 AND d.archived = 0 AND d.deleted_at IS NULL
 ON CONFLICT(stack_id, doc_id) DO NOTHING
 `
 
@@ -32,7 +32,7 @@ func (q *Queries) AddStackRunbook(ctx context.Context, arg AddStackRunbookParams
 }
 
 const listStackRunbookBodies = `-- name: ListStackRunbookBodies :many
-SELECT id, body FROM docs WHERE id IN (SELECT value FROM json_each(?1))
+SELECT id, body FROM docs WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
 `
 
 type ListStackRunbookBodiesRow struct {
@@ -68,7 +68,7 @@ SELECT d.id, d.title, d.snippet
 FROM stack_runbooks r
 JOIN stacks s ON s.id = r.stack_id
 JOIN docs d ON d.id = r.doc_id
-WHERE r.stack_id = ? AND d.project_id = s.project_id AND d.archived = 0
+WHERE r.stack_id = ? AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL
 ORDER BY r.created_at, r.doc_id
 `
 

@@ -172,6 +172,8 @@ var routePermissions = map[string][]string{
 	"POST /api/docs/folders/{id}/move":                              {"docs:write"},
 	"POST /api/docs/import":                                         {"docs:write"},
 	"DELETE /api/docs/{id}":                                         {"docs:delete"},
+	"POST /api/docs/trash/{id}/restore":                             {"docs:delete"},
+	"DELETE /api/docs/trash/{id}":                                   {"docs:delete"},
 	"PUT /api/docs/{id}":                                            {"docs:write"},
 	"POST /api/docs/{id}/archive":                                   {"docs:write"},
 	"POST /api/docs/{id}/clarification/close":                       {"docs:write"},

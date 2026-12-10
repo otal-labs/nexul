@@ -39,6 +39,18 @@ export interface DocListItem {
   clarification_closed?: boolean;
 }
 
+/** A doc in the trash: who deleted it and when, and when the retention sweep deletes it for good. */
+export interface TrashedDoc extends DocListItem {
+  deleted_at: string;
+  deleted_by: string;
+  purge_at: string;
+}
+
+export interface DocTrashPage {
+  items: TrashedDoc[];
+  total: number;
+}
+
 /** How someone came to watch a doc: added for creating or editing it, or by choosing to. */
 export type DocWatcherSource = "auto" | "manual";
 

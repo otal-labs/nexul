@@ -145,9 +145,12 @@ func TestIntegration_AccessEndToEnd(t *testing.T) {
 	_, err = docsSvc.Get(actor("bob"), doc.ID)
 	require.Error(t, err)
 
-	// permission_overwrites has no FK to docs, so cleanup is explicit in docs.Service.Delete, not an automatic DB cascade.
+	// The trash keeps a doc's rules for its restore; permission_overwrites has no FK to docs, so the purge removes them.
 	require.NoError(t, accessSvc.SetGrants(ctx, "owner", []string{doc.ID}, []string{"bob"}, []permissions.Action{permissions.DocsRead}, access.StateAllow))
 	require.NoError(t, docsSvc.Delete(actor("owner"), doc.ID))
+	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
+	require.NoError(t, err, "a trashed doc keeps its rules")
+	require.NoError(t, docsSvc.Purge(identity.WithActor(ctx, identity.Actor{ID: "owner", Session: true}), doc.ID))
 	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound), "overwrites must be removed with the doc")
 }

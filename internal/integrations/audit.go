@@ -126,9 +126,9 @@ func (s *Service) PurgeAudit(ctx context.Context, keep KeepDays) (int64, error) 
 	return purgeInBatches(ctx, "audit rows", s.cfg.Now().Add(-retention), s.cfg.Audit.DeleteBefore)
 }
 
-// PurgeEvents deletes the dedupe records, published outbox rows and deploy log lines older than AuditRetention, and
-// error groups unseen for ErrorRetention, in the same bounded batches; the outbox keeps what an enabled automation has
-// not read.
+// PurgeEvents deletes the dedupe records, published outbox rows and deploy log lines older than AuditRetention, error
+// groups unseen for ErrorRetention, and docs in the trash past DocTrashRetention, in the same bounded batches; the
+// outbox keeps what an enabled automation has not read.
 func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 	if s.cfg.Retention == nil {
 		return 0, nil
@@ -147,6 +147,9 @@ func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 	}
 	if s.cfg.ErrorRetention > 0 {
 		steps = append(steps, step{"error groups", now.Add(-s.cfg.ErrorRetention), s.cfg.Retention.DeleteErrorGroupsBefore})
+	}
+	if s.cfg.DocTrashRetention > 0 {
+		steps = append(steps, step{"trashed docs", now.Add(-s.cfg.DocTrashRetention), s.cfg.Retention.DeleteTrashedDocsBefore})
 	}
 	var total int64
 	for _, st := range steps {

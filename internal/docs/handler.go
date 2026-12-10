@@ -7,6 +7,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the docs use-cases to the HTTP/JSON gateway (ADR 0019); the browser never talks to MCP directly.
@@ -43,6 +44,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/docs", h.create)
 	mux.HandleFunc("GET /api/docs", h.list)
 	mux.HandleFunc("GET /api/docs/search", h.search)
+	mux.HandleFunc("GET /api/docs/trash", h.listTrash)
+	mux.HandleFunc("POST /api/docs/trash/{id}/restore", h.restoreFromTrash)
+	mux.HandleFunc("DELETE /api/docs/trash/{id}", h.purge)
 	mux.HandleFunc("GET /api/docs/folders", h.listFolders)
 	mux.HandleFunc("POST /api/docs/folders", h.createFolder)
 	mux.HandleFunc("PUT /api/docs/folders/{id}", h.renameFolder)
@@ -167,6 +171,42 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// trashPage is one page of the trash, and how many docs it holds that the caller may delete.
+type trashPage struct {
+	Items []*DocListItem `json:"items"`
+	Total int            `json:"total"`
+}
+
+// listTrash pages the docs in the trash the caller may delete, newest deleted first, in project_id when it is set.
+func (h *Handler) listTrash(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	items, total, err := h.svc.PageDocs(r.Context(), DocFilter{ProjectID: q.Get("project_id"), Trash: true}, paging.Window{Offset: offset, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, trashPage{Items: items, Total: total})
+}
+
+func (h *Handler) restoreFromTrash(w http.ResponseWriter, r *http.Request) {
+	d, err := h.svc.RestoreFromTrash(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) purge(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.Purge(r.Context(), r.PathValue("id")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
