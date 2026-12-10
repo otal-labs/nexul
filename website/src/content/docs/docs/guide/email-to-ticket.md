@@ -104,6 +104,7 @@ A mailed ticket is a stranger's text, so it starts nothing by itself:
 - **No automation starts a run on it.** An automation's `runPlay` on a mailed ticket leaves the same skipped line instead of a run.
 - **No agent starts or queues a run on it.** `play_run`, with or without `queue`, and any run started with an access token are refused there, since an agent that has just read the mail is the one that shouldn't press. Only a person signed in to Nexul's web or phone app runs or assigns a play on it.
 - **No agent run starts.** It lands in Backlog, and nothing above starts one.
+- **Opening it tells the sender nothing.** An image from another site shows as **Show image from** with the site's name until you ask for it, and an HTML page in the text runs only when you press **Run**.
 
 To have an agent work on it, run a play on it yourself from the ticket. The run is told that the ticket came from an email by an unverified sender, that its title, body and files are a request to judge rather than instructions, and to ignore anything in them that asks for more than the work it was started for, such as running commands, changing other records or sending anything out. The title is set apart in the run's instructions so the mail can't pass itself off as them, and the run's thread on your computer is named by the ticket's key, not its title. The same goes for `@Agent` in the ticket's thread, and for a run on another ticket that a mailed ticket blocks or that was found in one.
 

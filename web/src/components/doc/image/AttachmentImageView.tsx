@@ -1,5 +1,5 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { PenToolIcon } from "lucide-react";
+import { ImageIcon, PenToolIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import { isAttachmentPath } from "@nexul/client-core/chat";
@@ -19,8 +19,22 @@ const resolvedSrcOf = (attachmentSrc: string | null, blobUrl: string | undefined
 
 const DrawingDialog = lazy(() => import("@/components/doc/drawing/DrawingDialog").then((m) => ({ default: m.DrawingDialog })));
 
-// Attachment sources load through the authenticated client (useAttachmentBlob); other URLs render as-is.
-export const AttachmentImageView = ({ node, selected, editor, updateAttributes }: NodeViewProps) => {
+/** holdOutside keeps an image from another site unloaded until the reader asks for it. */
+export interface OutsideImageOptions {
+  holdOutside: boolean;
+}
+
+const hostOf = (src: string) => {
+  try {
+    return new URL(src, window.location.href).host;
+  } catch {
+    return "another site";
+  }
+};
+
+// Attachment sources load through the authenticated client (useAttachmentBlob); other URLs render as-is, or wait for
+// the reader where the text may be a stranger's.
+export const AttachmentImageView = ({ node, selected, editor, updateAttributes, extension }: NodeViewProps) => {
   const rawSrc = (node.attrs.src as string | null) ?? "";
   const attachmentSrc = attachmentSrcOf(rawSrc);
   const { data: blobUrl, error } = useAttachmentBlob(attachmentSrc);
@@ -32,6 +46,8 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes }
   const { data: ownDrawing } = useOwnsMemberFiles(owner, [imageId ?? "", sceneId ?? ""]);
   const drawingOwner = ownDrawing ? owner : null;
   const [editing, setEditing] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const held = (extension.options as OutsideImageOptions).holdOutside && !attachmentSrc && rawSrc !== "" && !asked;
   // Focus goes back to the editor, not the image button, so Backspace still deletes the selected image.
   const refocusEditor = (event: Event) => {
     if (!editor.isEditable) return;
@@ -45,7 +61,13 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes }
           Image unavailable
         </span>
       )}
-      {!error && resolved && <ImageDialog src={resolved} alt={alt} link={rawSrc} onCloseAutoFocus={refocusEditor} />}
+      {held && (
+        <Button type="button" variant="outline" size="sm" contentEditable={false} onClick={() => setAsked(true)}>
+          <ImageIcon />
+          Show image from {hostOf(rawSrc)}
+        </Button>
+      )}
+      {!held && !error && resolved && <ImageDialog src={resolved} alt={alt} link={rawSrc} onCloseAutoFocus={refocusEditor} />}
       {!error && !resolved && <span className="doc-image-loading" role="status" aria-label="Loading image" />}
       {drawingOwner && (
         <Button type="button" variant="outline" size="sm" className="mt-2" contentEditable={false} onClick={() => setEditing(true)}>

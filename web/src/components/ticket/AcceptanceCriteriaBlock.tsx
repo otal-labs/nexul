@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import { DocBodyView } from "@/components/doc/DocBodyView";
-import type { Ticket } from "@/models/Ticket";
+import { TICKET_PAGE_AUTHOR, type Ticket } from "@/models/Ticket";
 import { acceptanceCriteria } from "@/utils/AcceptanceCriteriaUtility";
 
 interface AcceptanceCriteriaBlockProps {
@@ -20,7 +20,7 @@ export const AcceptanceCriteriaBlock = ({ ticket }: AcceptanceCriteriaBlockProps
       )}
       {criteria !== "" && (
         <div className="px-2 [&_li_p]:text-balance!">
-          <DocBodyView key={criteria} body={criteria} className="text-xs" />
+          <DocBodyView key={criteria} body={criteria} className="text-xs" pageAuthor={TICKET_PAGE_AUTHOR} />
         </div>
       )}
     </div>

@@ -6,14 +6,14 @@ import { DocBodyView } from "@/components/doc/DocBodyView";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 
 interface CollabRichTextEditorProps
-  extends Pick<ComponentProps<typeof RichTextEditor>, "value" | "onChange" | "onHeadingsChange" | "aria-label" | "attachTo"> {
+  extends Pick<ComponentProps<typeof RichTextEditor>, "value" | "onChange" | "onHeadingsChange" | "aria-label" | "attachTo" | "pageAuthor" | "holdOutsideImages"> {
   session: CollabSession;
 }
 
 // A body joined to its live room, read-only until its replay lands so typing into the empty doc never merges over it.
 export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEditorProps) => (
   <>
-    {!session.synced && <DocBodyView body={editor.value} />}
+    {!session.synced && <DocBodyView body={editor.value} pageAuthor={editor.pageAuthor} holdOutsideImages={editor.holdOutsideImages} />}
     {session.synced && (
       <RichTextEditor
         key={session.key}

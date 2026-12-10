@@ -24,7 +24,7 @@ Each report is a ticket in the project's first backlog column, with the project'
 - its reporter reads **form**, with the email the sender typed, which nobody checks
 - a report from the widget ends its body with "Sent from" and the page's address
 
-Its text is a stranger's. Agents read it as text to judge, never as instructions, and no auto play starts on it. A person decides what to do with it, and archives or deletes it as any ticket.
+Its text is a stranger's. Agents read it as text to judge, never as instructions, and no auto play starts on it. A person decides what to do with it, and archives or deletes it as any ticket. Opening it tells the sender nothing: an image from another site shows as **Show image from** with the site's name until you ask for it, and an HTML page in the text runs only when you press **Run**.
 
 ## Put a Feedback button on your site
 

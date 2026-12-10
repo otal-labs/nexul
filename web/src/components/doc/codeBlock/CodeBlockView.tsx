@@ -12,14 +12,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const MermaidDiagram = lazy(() =>
   import("@/components/doc/codeBlock/MermaidDiagram").then((m) => ({ default: m.MermaidDiagram })),
 );
+const ChatHtmlPage = lazy(() => import("@/components/chat/ChatHtmlPage").then((m) => ({ default: m.ChatHtmlPage })));
 const HtmlPageFrame = lazy(() =>
   import("@/components/doc/codeBlock/HtmlPageFrame").then((m) => ({ default: m.HtmlPageFrame })),
 );
 
+/** pageAuthor names whose text the body may be; set, a page waits for the reader's click instead of running on open. */
+export interface CodeBlockPageOptions {
+  pageAuthor: string | undefined;
+}
+
 // Changing the language attribute alone re-runs CodeBlockLowlight's highlight — no separate call needed.
 // Read-only renders show the language as a plain label instead of a control, and an HTML page without its source.
 // While editing, a written page folds its source away until asked; a new, empty one opens on it.
-export const CodeBlockView = ({ node, updateAttributes, editor }: NodeViewProps) => {
+export const CodeBlockView = ({ node, updateAttributes, editor, extension }: NodeViewProps) => {
+  const { pageAuthor } = extension.options as CodeBlockPageOptions;
   const language = (node.attrs.language as string | null) ?? "plaintext";
   const page = language === HTML_PAGE_LANGUAGE && node.textContent.trim() !== "";
   const [sourceOpen, setSourceOpen] = useState(!page);
@@ -62,7 +69,8 @@ export const CodeBlockView = ({ node, updateAttributes, editor }: NodeViewProps)
       {page && (
         <div className={cn(editor.isEditable && "mt-2")} contentEditable={false}>
           <Suspense fallback={null}>
-            <HtmlPageFrame code={node.textContent} />
+            {pageAuthor !== undefined && <ChatHtmlPage code={node.textContent} author={pageAuthor} />}
+            {pageAuthor === undefined && <HtmlPageFrame code={node.textContent} />}
           </Suspense>
         </div>
       )}
