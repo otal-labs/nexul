@@ -31,6 +31,16 @@ const (
 	TopicErrorRateCrossed = "stack.error_rate_crossed"
 	// TopicErrorRateRecovered closes it once every minute of a window has stayed under the limit.
 	TopicErrorRateRecovered = "stack.error_rate_recovered"
+	// TopicCheckFailed opens a check's episode: its probes failed FailuresToOpen times in a row, or a heartbeat was missed.
+	TopicCheckFailed = "stack.check_failed"
+	// TopicCheckRecovered closes it once probes passed SuccessesToClose times in a row, or a heartbeat pinged again.
+	TopicCheckRecovered = "stack.check_recovered"
+	// TopicCertificateExpiring is a check's certificate coming within 21 days of expiry, and again within 7.
+	TopicCertificateExpiring = "stack.check_certificate_expiring"
+	// TopicCheckSwitchedOff is an uptime check switching itself off because its hostname no longer routes to its stack.
+	TopicCheckSwitchedOff = "stack.check_switched_off"
+	// TopicChecksChanged is a stack's checks added, changed or removed, or one's status flipping; only open pages follow it.
+	TopicChecksChanged = "stack.checks_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
 	TopicRunbooksChanged = "stack.runbooks_changed"
 	// TopicDeployLog is consumed, not published: the runner domain streams output batches on it.
@@ -53,6 +63,11 @@ func Topics() []eventbus.Topic {
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
+		{Name: TopicCheckFailed, Payload: CheckEvent{}},
+		{Name: TopicCheckRecovered, Payload: CheckEvent{}},
+		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
+		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
+		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
 	}
 }
 

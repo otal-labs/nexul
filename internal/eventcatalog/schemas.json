@@ -10386,6 +10386,283 @@
       "label"
     ]
   },
+  "stack.check_certificate_expiring": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the check watches."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "check_id": {
+        "type": "string",
+        "description": "The check that read the certificate."
+      },
+      "hostname": {
+        "type": "string",
+        "description": "The hostname the certificate was served for."
+      },
+      "expires_at": {
+        "type": "string",
+        "description": "When the certificate expires.",
+        "format": "date-time"
+      },
+      "days_left": {
+        "type": "integer",
+        "description": "Whole days until then."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "check_id",
+      "hostname",
+      "expires_at",
+      "days_left"
+    ]
+  },
+  "stack.check_failed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the check watches."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "check_id": {
+        "type": "string",
+        "description": "The check."
+      },
+      "check_name": {
+        "type": "string",
+        "description": "The check's label."
+      },
+      "kind": {
+        "type": "string",
+        "description": "What the check watches.",
+        "enum": [
+          "http",
+          "heartbeat"
+        ]
+      },
+      "hostname": {
+        "type": "string",
+        "description": "The hostname an http check probes."
+      },
+      "episode_id": {
+        "type": "string",
+        "description": "The episode this event opens or closes."
+      },
+      "status": {
+        "type": "string",
+        "description": "The newest result: up, down with status_code, or unreachable when no answer came.",
+        "enum": [
+          "up",
+          "down",
+          "unreachable"
+        ]
+      },
+      "status_code": {
+        "type": "integer",
+        "description": "The HTTP status of the newest answer; absent when none came."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the episode opened.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When it closed; sent only with stack.check_recovered.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "check_id",
+      "check_name",
+      "kind",
+      "episode_id",
+      "status",
+      "started_at"
+    ]
+  },
+  "stack.check_recovered": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the check watches."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "check_id": {
+        "type": "string",
+        "description": "The check."
+      },
+      "check_name": {
+        "type": "string",
+        "description": "The check's label."
+      },
+      "kind": {
+        "type": "string",
+        "description": "What the check watches.",
+        "enum": [
+          "http",
+          "heartbeat"
+        ]
+      },
+      "hostname": {
+        "type": "string",
+        "description": "The hostname an http check probes."
+      },
+      "episode_id": {
+        "type": "string",
+        "description": "The episode this event opens or closes."
+      },
+      "status": {
+        "type": "string",
+        "description": "The newest result: up, down with status_code, or unreachable when no answer came.",
+        "enum": [
+          "up",
+          "down",
+          "unreachable"
+        ]
+      },
+      "status_code": {
+        "type": "integer",
+        "description": "The HTTP status of the newest answer; absent when none came."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the episode opened.",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "description": "When it closed; sent only with stack.check_recovered.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "check_id",
+      "check_name",
+      "kind",
+      "episode_id",
+      "status",
+      "started_at"
+    ]
+  },
+  "stack.check_switched_off": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the check watched."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "check_id": {
+        "type": "string",
+        "description": "The check."
+      },
+      "check_name": {
+        "type": "string",
+        "description": "The check's label."
+      },
+      "hostname": {
+        "type": "string",
+        "description": "The hostname that no longer routes to the stack."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "check_id",
+      "check_name",
+      "hostname"
+    ]
+  },
+  "stack.checks_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose checks changed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id"
+    ]
+  },
   "stack.error_rate_crossed": {
     "type": "object",
     "properties": {

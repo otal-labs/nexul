@@ -211,6 +211,46 @@ func (e errorRateEvent) stack() stackNotice {
 	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
 }
 
+// checkEvent mirrors the deploy domain's stack.check_failed and stack.check_recovered payloads.
+type checkEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	StackID     string `json:"stack_id"`
+	StackName   string `json:"stack_name"`
+	CheckName   string `json:"check_name"`
+	Hostname    string `json:"hostname"`
+	Kind        string `json:"kind"`
+	Status      string `json:"status"`
+	StatusCode  int    `json:"status_code"`
+}
+
+func (e checkEvent) stack() stackNotice {
+	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+}
+
+// outcome words the check's newest result as the deploy domain does: up, down with its code, or not reached.
+func (e checkEvent) outcome() string {
+	switch {
+	case e.Kind == "heartbeat" && e.Status == "down":
+		return "no ping came in time"
+	case e.Status == "down":
+		return fmt.Sprintf("down (%d)", e.StatusCode)
+	case e.Status == "unreachable":
+		return "could not be reached"
+	}
+	return "up"
+}
+
+// certificateEvent mirrors the deploy domain's stack.check_certificate_expiring payload.
+type certificateEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	StackID     string `json:"stack_id"`
+	StackName   string `json:"stack_name"`
+	Hostname    string `json:"hostname"`
+	DaysLeft    int    `json:"days_left"`
+}
+
 // machineThresholdEvent mirrors the runner domain's machine.threshold_crossed and machine.threshold_recovered payloads.
 type machineThresholdEvent struct {
 	MachineID     string  `json:"machine_id"`
@@ -423,6 +463,47 @@ func HandleErrorRateRecovered(ctx context.Context, svc *NotificationService, ev 
 
 func parseErrorRate(ev eventbus.Event) (errorRateEvent, error) {
 	var e errorRateEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if e.StackID == "" {
+		return e, apperrs.Fatal(fmt.Errorf("%s missing stack id", ev.Topic))
+	}
+	return e, nil
+}
+
+// HandleCheckAlert tells a stack's watchers a check failed, passes again or switched itself off, or its certificate is
+// about to expire.
+func HandleCheckAlert(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	ctx = CtxWithEventKey(ctx, ev.ID)
+	if ev.Topic == string(KindCertificateExpiring) {
+		var e certificateEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil || e.StackID == "" {
+			return apperrs.Fatal(fmt.Errorf("parse %s: %v", ev.Topic, err))
+		}
+		message := fmt.Sprintf("The certificate of %s on %s expires in %d days", e.Hostname, e.StackName, e.DaysLeft)
+		return svc.notifyStackWatchers(ctx, stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}, KindCertificateExpiring, message)
+	}
+	e, err := parseCheck(ev)
+	if err != nil {
+		return err
+	}
+	if ev.Topic == string(KindCheckSwitchedOff) {
+		message := fmt.Sprintf("%s on %s was switched off: %s no longer routes to the stack", e.CheckName, e.StackName, e.Hostname)
+		return svc.notifyStackWatchers(ctx, e.stack(), KindCheckSwitchedOff, message)
+	}
+	if ev.Topic == string(KindCheckRecovered) {
+		return svc.notifyStackWatchers(ctx, e.stack(), KindCheckRecovered, fmt.Sprintf("%s on %s passes again", e.CheckName, e.StackName))
+	}
+	return svc.notifyStackWatchers(ctx, e.stack(), KindCheckFailed, checkFailedText(e))
+}
+
+func checkFailedText(e checkEvent) string {
+	return fmt.Sprintf("%s on %s failed: %s", e.CheckName, e.StackName, e.outcome())
+}
+
+func parseCheck(ev eventbus.Event) (checkEvent, error) {
+	var e checkEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return e, apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
@@ -739,6 +820,12 @@ func HandleDestinationAlert(ctx context.Context, svc *NotificationService, ev ev
 			return err
 		}
 		return svc.alertErrorRate(ctx, e)
+	case "stack.check_failed":
+		e, err := parseCheck(ev)
+		if err != nil {
+			return err
+		}
+		return svc.alertCheckFailed(ctx, e)
 	case "play.run_waiting":
 		var e playRunFinishedEvent
 		if err := json.Unmarshal(ev.Payload, &e); err != nil || e.TrailID == "" {

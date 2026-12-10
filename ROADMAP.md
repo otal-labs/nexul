@@ -521,6 +521,15 @@ someone who manages the machine turns it on, tells them when the disk stays
 over 85% for ten minutes and again once it is back. Topology marks the
 machine while it is over. Readings are kept a week, one a minute. ADR 0221.
 
+### Uptime, certificate and heartbeat checks
+
+A stack can probe its own hostnames over HTTPS from the server, once a minute
+at most, and warn 21 and 7 days before a certificate expires; a heartbeat gives
+a job a URL to ping and fails when a ping is late. Three failures open one
+episode, two passes close it, and its alert reaches the stack's watchers, crash
+ticket, channel and notification destinations. Every check starts off. TCP, DNS
+and keyword checks and a status page come later. ADR 0240.
+
 ### Proof of work on the ticket
 
 A ticket's Evidence list gathers why its change deserves a merge: each linked

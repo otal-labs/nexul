@@ -1185,6 +1185,14 @@ A machine's root disk and memory, read by its runners once a minute and kept one
 days, pruned as readings arrive (ADR 0221). A person's computer sends none.
 _Avoid_: Host metrics, telemetry
 
+**Check**:
+A stack's watch from outside it (ADR 0240): an uptime check probes one of the stack's own hostnames over HTTPS from the
+server and reads its certificate's expiry, and a heartbeat waits on a ping from an outside job at its secret URL. Its
+row keeps its state and newest 30 results. Three failures in a row open an episode and two passes close it (one missed
+ping opens a heartbeat's, the next ping closes it); opening and closing publish `stack.check_failed` and
+`stack.check_recovered`. Off until someone turns it on.
+_Avoid_: Monitor, probe (the act, not the thing), uptime monitor
+
 **Disk episode**:
 One stretch of a machine's disk staying over its disk alert: ten minutes in a row over 85% open it, ten at or under end
 it, and a window with a minute missing does neither. Off on every machine until someone with Manage turns it on. Opening

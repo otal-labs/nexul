@@ -1,0 +1,184 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+)
+
+var _ deploy.CheckRepo = (*StackChecksRepo)(nil)
+
+// StackChecksRepo backs deploy.CheckRepo: the stack_checks table, one row per check with its newest results.
+type StackChecksRepo struct {
+	db *sql.DB
+	w  *Serializer
+	q  *sqlcgen.Queries
+}
+
+func (r *StackChecksRepo) CreateCheck(ctx context.Context, c *deploy.Check, evts ...eventbus.OutboxEvent) error {
+	history, err := json.Marshal(c.History)
+	if err != nil {
+		return fmt.Errorf("encode history of check %s: %w", c.ID, err)
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).CreateStackCheck(ctx, sqlcgen.CreateStackCheckParams{
+			ID: c.ID, StackID: c.StackID, Kind: string(c.Kind), Name: c.Name, Hostname: c.Hostname, Path: c.Path,
+			TokenHash: c.TokenHash, IntervalSeconds: int64(c.IntervalSeconds), GraceSeconds: int64(c.GraceSeconds),
+			Enabled: boolToInt(c.Enabled), Status: string(c.Status), NextRunAt: nullUnixPtr(c.NextRunAt), History: string(history),
+			CreatedAt: c.CreatedAt.Unix(), UpdatedAt: c.UpdatedAt.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("insert check %s: %w", c.ID, classifyWriteErr(err))
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *StackChecksRepo) GetCheck(ctx context.Context, id string) (*deploy.Check, error) {
+	row, err := r.q.GetStackCheck(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get check %s: %w", id, notFoundIfNoRows(err))
+	}
+	return toCheck(row)
+}
+
+func (r *StackChecksRepo) CheckByToken(ctx context.Context, hash string) (*deploy.Check, error) {
+	row, err := r.q.GetStackCheckByToken(ctx, hash)
+	if err != nil {
+		return nil, fmt.Errorf("get check by token: %w", notFoundIfNoRows(err))
+	}
+	return toCheck(row)
+}
+
+func (r *StackChecksRepo) ListChecks(ctx context.Context, stackID string) ([]*deploy.Check, error) {
+	rows, err := r.q.ListStackChecks(ctx, stackID)
+	if err != nil {
+		return nil, fmt.Errorf("list checks of stack %s: %w", stackID, err)
+	}
+	return toChecks(rows)
+}
+
+func (r *StackChecksRepo) CountChecksInWorkspace(ctx context.Context, workspaceID string) (int, error) {
+	n, err := r.q.CountStackChecksInWorkspace(ctx, workspaceID)
+	if err != nil {
+		return 0, fmt.Errorf("count checks of workspace %s: %w", workspaceID, err)
+	}
+	return int(n), nil
+}
+
+func (r *StackChecksRepo) UpdateCheck(ctx context.Context, id string, change func(*deploy.Check) ([]eventbus.OutboxEvent, error)) (*deploy.Check, error) {
+	var out *deploy.Check
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetStackCheck(ctx, id)
+		if err != nil {
+			return fmt.Errorf("get check %s: %w", id, notFoundIfNoRows(err))
+		}
+		c, err := toCheck(row)
+		if err != nil {
+			return err
+		}
+		evts, err := change(c)
+		if err != nil {
+			return err
+		}
+		history, err := json.Marshal(c.History)
+		if err != nil {
+			return fmt.Errorf("encode history of check %s: %w", id, err)
+		}
+		if _, err := q.UpdateStackCheck(ctx, sqlcgen.UpdateStackCheckParams{
+			Name: c.Name, Path: c.Path, TokenHash: c.TokenHash, IntervalSeconds: int64(c.IntervalSeconds),
+			GraceSeconds: int64(c.GraceSeconds), Enabled: boolToInt(c.Enabled), Status: string(c.Status), StatusCode: int64(c.StatusCode),
+			CheckedAt: nullUnixPtr(c.CheckedAt), NextRunAt: nullUnixPtr(c.NextRunAt), FailStreak: int64(c.FailStreak),
+			OkStreak: int64(c.OkStreak), FailingSince: nullUnixPtr(c.FailingSince), EpisodeID: c.EpisodeID,
+			CertExpiresAt: nullUnixPtr(c.CertExpiresAt), CertWarned: int64(c.CertWarned), History: string(history),
+			UpdatedAt: c.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return fmt.Errorf("update check %s: %w", id, classifyWriteErr(err))
+		}
+		out = c
+		return insertOutboxRows(ctx, tx, evts)
+	})
+	if errors.Is(err, deploy.ErrCheckUnchanged) {
+		return out, nil
+	}
+	return out, err
+}
+
+func (r *StackChecksRepo) DeleteCheck(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).DeleteStackCheck(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete check %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("delete check %s: %w", id, apperrs.ErrNotFound)
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *StackChecksRepo) DueChecks(ctx context.Context, now time.Time, limit int) ([]*deploy.Check, error) {
+	rows, err := r.q.DueStackChecks(ctx, sqlcgen.DueStackChecksParams{NextRunAt: sql.NullInt64{Int64: now.Unix(), Valid: true}, Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("list due checks: %w", err)
+	}
+	return toChecks(rows)
+}
+
+func (r *StackChecksRepo) NextCheckDue(ctx context.Context) (time.Time, bool, error) {
+	v, err := r.q.NextStackCheckDue(ctx)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("next due check: %w", err)
+	}
+	n, ok, err := optionalInt(v)
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	return time.Unix(n, 0).UTC(), true, nil
+}
+
+func (r *StackChecksRepo) ResumeChecks(ctx context.Context, now time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).ResumeStackChecks(ctx, now.Unix()); err != nil {
+			return fmt.Errorf("resume checks: %w", err)
+		}
+		return nil
+	})
+}
+
+func toChecks(rows []sqlcgen.StackCheck) ([]*deploy.Check, error) {
+	out := make([]*deploy.Check, 0, len(rows))
+	for _, row := range rows {
+		c, err := toCheck(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func toCheck(row sqlcgen.StackCheck) (*deploy.Check, error) {
+	c := &deploy.Check{
+		ID: row.ID, StackID: row.StackID, Kind: deploy.CheckKind(row.Kind), Name: row.Name, Hostname: row.Hostname, Path: row.Path,
+		TokenHash: row.TokenHash, IntervalSeconds: int(row.IntervalSeconds), GraceSeconds: int(row.GraceSeconds),
+		Enabled: row.Enabled != 0, Status: deploy.CheckStatus(row.Status), StatusCode: int(row.StatusCode),
+		CheckedAt: unixPtrFromNull(row.CheckedAt), NextRunAt: unixPtrFromNull(row.NextRunAt), FailStreak: int(row.FailStreak),
+		OkStreak: int(row.OkStreak), FailingSince: unixPtrFromNull(row.FailingSince), EpisodeID: row.EpisodeID,
+		CertExpiresAt: unixPtrFromNull(row.CertExpiresAt), CertWarned: int(row.CertWarned),
+		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+	}
+	if err := json.Unmarshal([]byte(row.History), &c.History); err != nil {
+		return nil, fmt.Errorf("decode history of check %s: %w", row.ID, err)
+	}
+	return c, nil
+}

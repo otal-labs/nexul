@@ -211,6 +211,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicContainerRecovered, "", svc.deploySvc.HandleContainerRecovered)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicErrorRateCrossed, "", svc.deploySvc.HandleErrorRateCrossed)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicErrorRateRecovered, "", svc.deploySvc.HandleErrorRateRecovered)
+	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckFailed, "", svc.deploySvc.HandleCheckFailed)
+	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckRecovered, "", svc.deploySvc.HandleCheckRecovered)
+	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCertificateExpiring, "", svc.deploySvc.HandleCertificateExpiring)
 	// A healthy deploy settles its containers' exposures: an exposure made mid-deploy would otherwise wait for the next one.
 	mustSubscribe(ctx, bus, "dns.exposure_reconcile", deploy.TopicDeployStatusChanged, "", exposureReconcileHandler(svc.deploySvc, svc.dnsSvc))
 
@@ -306,6 +309,12 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		return workspace.HandleErrorRateRecovered(ctx, svc.notifSvc, ev)
 	})
 
+	for _, topic := range []string{deploy.TopicCheckFailed, deploy.TopicCheckRecovered, deploy.TopicCertificateExpiring, deploy.TopicCheckSwitchedOff} {
+		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
+			return workspace.HandleCheckAlert(ctx, svc.notifSvc, ev)
+		})
+	}
+
 	for _, topic := range []string{runner.TopicThresholdCrossed, runner.TopicThresholdRecovered} {
 		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
 			return workspace.HandleMachineThreshold(ctx, svc.notifSvc, ev)
@@ -314,7 +323,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 	// These only queue the sends, which their own relay makes; the queue's unique (destination, event) row is the receipt,
 	// so a processed-events row per event, one per log batch for deploy.updated, buys nothing.
-	for _, topic := range []string{deploy.TopicDeployUpdated, deploy.TopicContainerStopped, deploy.TopicErrorRateCrossed, plays.TopicRunWaiting} {
+	for _, topic := range []string{deploy.TopicDeployUpdated, deploy.TopicContainerStopped, deploy.TopicErrorRateCrossed, deploy.TopicCheckFailed, plays.TopicRunWaiting} {
 		mustSubscribe(ctx, bus, "notifications.destinations", topic, "", func(ctx context.Context, ev eventbus.Event) error {
 			return workspace.HandleDestinationAlert(ctx, svc.notifSvc, ev)
 		}, inprocess.WithoutDedupe())

@@ -91,7 +91,9 @@ var toolRules = map[string]ToolRule{
 		StandsFor: func(a CallArgs) []string { return when(a.given("deploy", "branch_deploy_rules"), "stack_deploy") }},
 	"stack_update": {Class: Mapped,
 		Why: "what a deploy runs and exposes takes effect on the next deploy, which a push to a branch rule starts unasked; moving it to " +
-			"another project changes who may deploy it and read its env and logs.",
+			"another project changes who may deploy it and read its env and logs; a check added or changed makes the server send " +
+			"requests on a schedule.",
+		AskedWith: []string{"add_check", "update_check"},
 		StandsFor: func(a CallArgs) []string {
 			return when(a.given("command", "mounts", "env", "build_source", "branch_deploy_rules", "ports", "machine", "docker_network",
 				"compose_path", "strategy", "project_id"), "stack_deploy")
