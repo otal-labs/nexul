@@ -25,8 +25,9 @@ import (
 
 // voiceConversations adapts chat.Service to voice's ConversationChecker seam: voice never imports chat's internals.
 type voiceConversations struct {
-	svc  *chat.Service
-	repo *storage.ChatRepo
+	svc   *chat.Service
+	repo  *storage.ChatRepo
+	users *storage.UsersRepo
 }
 
 // WorkspaceOf reads the conversation's workspace as the server, with no caller's access.
@@ -48,7 +49,18 @@ func (v voiceConversations) IsVoiceChannel(ctx context.Context, conversationID s
 
 // Reads asks chat's own read rule as userID, the same answer their next join token would get.
 func (v voiceConversations) Reads(ctx context.Context, conversationID, userID string) (bool, error) {
-	_, err := v.svc.GetConversation(identity.WithActor(ctx, identity.Actor{ID: userID}), conversationID)
+	// A disabled or removed account keeps its roles, so chat's rule alone would leave it in a call it joined before.
+	u, err := v.users.GetUserByID(ctx, userID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if u.AccountStatus == auth.AccountDisabled || u.AccountStatus == auth.AccountRemoved {
+		return false, nil
+	}
+	_, err = v.svc.GetConversation(identity.WithActor(ctx, identity.Actor{ID: userID}), conversationID)
 	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
 		return false, nil
 	}

@@ -347,7 +347,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	chatSvc := chat.NewService(store.Chat)
 	// voice never imports chat or connectors directly (ADR 0017); ephemeral occupancy publishes onto bus, not the outbox.
 	voiceSvc := voice.NewService(voice.Config{
-		Conversations: voiceConversations{svc: chatSvc, repo: store.Chat},
+		Conversations: voiceConversations{svc: chatSvc, repo: store.Chat, users: store.Users},
 		Credentials:   voiceCredentials{svc: connectorsSvc, reresolve: secretCache.Refresh},
 		Users:         voiceUserNames{users: store.Users},
 		Bus:           bus,

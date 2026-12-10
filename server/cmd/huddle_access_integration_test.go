@@ -42,6 +42,16 @@ func TestIntegration_LosingAThreadsReadEndsTheirPartInItsHuddle(t *testing.T) {
 		"they leave the workspace": {lose: func(t *testing.T, f *permFixture) {
 			require.NoError(t, f.svc.tenancySvc.RemoveMember(as(uOwner), uOwner, "workspace-default", uReader))
 		}},
+		"their account is disabled": {lose: func(t *testing.T, f *permFixture) {
+			require.NoError(t, f.svc.authSvc.DisableAccount(as(uOwner), uOwner, uReader))
+		}},
+		"their role stops reading tickets": {lose: func(t *testing.T, f *permFixture) {
+			_, err := f.svc.rolesSvc.Update(as(uOwner), "workspace-default", "role-reader", uOwner, "Reader", nil, grant("docs:read"), nil, nil)
+			require.NoError(t, err)
+		}},
+		"they are given another role in its place": {lose: func(t *testing.T, f *permFixture) {
+			require.NoError(t, f.svc.tenancySvc.SetMemberRoles(as(uOwner), uOwner, "workspace-default", uReader, "role-plain"))
+		}},
 		"the ticket moves to a project they are not in": {lose: func(t *testing.T, f *permFixture) {
 			now := time.Now()
 			require.NoError(t, f.store.Projects.Create(t.Context(), &workspace.Project{ID: "project-new", Name: "Vault", Prefix: "VLT", WorkspaceID: "workspace-default", CreatedAt: now, UpdatedAt: now}))
