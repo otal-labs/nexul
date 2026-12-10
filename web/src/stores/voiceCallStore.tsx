@@ -106,6 +106,11 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
         if (get().status !== "connected") return;
         stopAloneTimer();
         set({ activeConversationId: null, status: "idle", connectedAt: null, room: null });
+        // The server takes out of a call whoever can no longer open its conversation.
+        if (reason === livekit.DisconnectReason.PARTICIPANT_REMOVED) {
+          toast.error("You were taken out of the call: you can no longer open this conversation");
+          return;
+        }
         if (reason !== livekit.DisconnectReason.CLIENT_INITIATED) {
           toast.error("Disconnected from the voice call");
         }

@@ -41,7 +41,7 @@ func TestReconcileOnce_PublishesOnlyChangedRooms(t *testing.T) {
 
 	cred := &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}
 	bus := &fakePublisher{}
-	s := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
+	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
 
 	s.reconcileOnce(context.Background(), nil)
 	evts := bus.all()
@@ -70,7 +70,7 @@ func TestReconcileOnce_KeepsATrackedRoomTheListingLeftOut(t *testing.T) {
 
 	cred := &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}
 	bus := &fakePublisher{}
-	s := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
+	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
 	s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
 
 	s.reconcileOnce(context.Background(), nil)
@@ -85,10 +85,38 @@ func TestReconcileOnce_KeepsATrackedRoomTheListingLeftOut(t *testing.T) {
 func TestReconcileOnce_NoConnectorConfigured_NoOp(t *testing.T) {
 	cred := &fakeCredentials{err: errNotConfigured}
 	bus := &fakePublisher{}
-	s := NewService(Config{Conversations: &fakeConversations{}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
+	s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
 
 	s.reconcileOnce(context.Background(), nil)
 	if evts := bus.all(); len(evts) != 0 {
 		t.Errorf("published events with no connector configured = %+v, want none", evts)
+	}
+}
+
+// TestReconcileOnce_TakesOutWhoeverNoLongerReads: the poll finds a person whose read went while no webhook reached the
+// instance; they are taken out and never published as in the call.
+func TestReconcileOnce_TakesOutWhoeverNoLongerReads(t *testing.T) {
+	var removed []string
+	srv := twirpStub(t, map[string]func() any{
+		"ListRooms": func() any {
+			return map[string]any{"rooms": []map[string]any{{"name": "conv-1", "numParticipants": 2}}}
+		},
+		"ListParticipants": func() any {
+			return map[string]any{"participants": []map[string]any{{"identity": "u-1", "name": "Ada"}, {"identity": "u-gone", "name": "Bo"}}}
+		},
+		"RemoveParticipant": func() any { removed = append(removed, "u-gone"); return map[string]any{} },
+	})
+	defer srv.Close()
+	cred := &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}
+	bus := &fakePublisher{}
+	s := NewService(Config{Conversations: &fakeConversations{readers: map[string]bool{"u-1": true}}, Credentials: cred, Users: &fakeUserNames{}, Bus: bus})
+
+	s.reconcileOnce(context.Background(), nil)
+	if len(removed) != 1 {
+		t.Fatalf("RemoveParticipant calls = %v, want one for u-gone", removed)
+	}
+	evts := bus.all()
+	if len(evts) != 1 || len(evts[0].Occupants) != 1 || evts[0].Occupants[0].Identity != "u-1" {
+		t.Fatalf("published = %+v, want conv-1 with u-1 alone", evts)
 	}
 }

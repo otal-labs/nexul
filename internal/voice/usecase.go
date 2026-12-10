@@ -234,6 +234,9 @@ func (s *Service) Occupancy(ctx context.Context) map[string][]Occupant {
 func (s *Service) HandleWebhook(ctx context.Context, ev livekit.Event) error {
 	switch ev.Type {
 	case "participant_joined":
+		if removed, err := s.refuseLostRead(ctx, ev.Room, ev.ParticipantIdentity); err != nil || removed {
+			return err
+		}
 		occupants, changed := s.occupancy.join(ev.Room, Occupant{Identity: ev.ParticipantIdentity, Name: ev.ParticipantName})
 		return s.publishIfChanged(ctx, ev.Room, occupants, changed)
 	case "participant_left":
@@ -245,6 +248,23 @@ func (s *Service) HandleWebhook(ctx context.Context, ev livekit.Event) error {
 		}
 	}
 	return nil
+}
+
+// refuseLostRead takes a participant who can no longer read the room's conversation straight back out, before they count
+// as in the call: a client that kept its media token can reconnect after being taken out, asking for no new token.
+func (s *Service) refuseLostRead(ctx context.Context, room, participant string) (bool, error) {
+	reads, err := s.conversations.Reads(ctx, room, strings.TrimPrefix(participant, livekit.ListenerIdentity("")))
+	if err != nil || reads {
+		return false, err
+	}
+	client, err := s.credentials.LiveKit(ctx)
+	if err != nil {
+		return false, fmt.Errorf("livekit credentials: %w", err)
+	}
+	if err := client.RemoveParticipant(ctx, room, participant); err != nil {
+		return false, fmt.Errorf("remove %s from livekit room %s: %w", participant, room, err)
+	}
+	return true, nil
 }
 
 func (s *Service) publishIfChanged(ctx context.Context, room string, occupants []Occupant, changed bool) error {

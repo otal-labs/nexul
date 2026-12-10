@@ -42,7 +42,7 @@ vi.mock("livekit-client", () => ({
     };
   }),
   RoomEvent: { Disconnected: "disconnected", ParticipantConnected: "participantConnected", ParticipantDisconnected: "participantDisconnected" },
-  DisconnectReason: { CLIENT_INITIATED: 0 },
+  DisconnectReason: { CLIENT_INITIATED: 0, PARTICIPANT_REMOVED: 4 },
   setLogLevel: vi.fn(),
 }));
 
@@ -154,6 +154,18 @@ describe("voiceCallStore", () => {
 
     expect(useVoiceCallStore.getState().status).toBe("idle");
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Disconnected from the voice call");
+  });
+
+  it("a removal by the server says why", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { ws_url: "wss://lk", token: "tok" } });
+    await useVoiceCallStore.getState().join("c1", "huddle");
+    const { toast } = await import("sonner");
+    const onDisconnected = on.mock.calls.find(([event]) => event === "disconnected")?.[1] as (reason?: number) => void;
+
+    onDisconnected(4);
+
+    expect(useVoiceCallStore.getState().status).toBe("idle");
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith("You were taken out of the call: you can no longer open this conversation");
   });
 
   it("joining the channel already connected is a no-op", async () => {

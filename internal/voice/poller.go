@@ -60,6 +60,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 	}
 	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms), s.now())
 	for _, room := range changed {
+		s.dropLostReads(ctx, room, logger)
 		if err := s.publish(ctx, room, s.occupancy.room(room)); err != nil {
 			logger.Warn("voice occupancy change publish failed", "conversation_id", room, "error", err)
 		}
@@ -80,4 +81,19 @@ func fromLiveKitRooms(rooms []livekit.Room) map[string][]Occupant {
 		out[r.Name] = occupants
 	}
 	return out
+}
+
+// dropLostReads takes out of room whoever the poll found in it who can no longer read its conversation, as a joined
+// webhook would have.
+func (s *Service) dropLostReads(ctx context.Context, room string, logger *slog.Logger) {
+	for _, o := range s.occupancy.room(room) {
+		removed, err := s.refuseLostRead(ctx, room, o.Identity)
+		if err != nil {
+			logger.Warn("voice: check a participant still reads the call's conversation", "conversation_id", room, "error", err)
+			continue
+		}
+		if removed {
+			s.occupancy.leave(room, o.Identity)
+		}
+	}
 }
