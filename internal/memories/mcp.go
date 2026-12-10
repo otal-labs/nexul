@@ -2,6 +2,7 @@ package memories
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -323,17 +324,27 @@ func memoryUpdateTool(s *Service) mcptool.Tool {
 			"the sources fields change what it is pointed at, and drafts write or delete draft answers, which never count as answers.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in memoryUpdateIn) (any, error) {
-			in, err := overlayEdits(ctx, s, in)
-			if err != nil {
-				return nil, err
+			// Edits sent without expected_version expect the version they were applied to; a save landing in between
+			// refuses that as a conflict, and the edits are applied again to its text instead of overwriting it.
+			for attempt := 1; ; attempt++ {
+				edited, err := overlayEdits(ctx, s, in)
+				if err != nil {
+					return nil, err
+				}
+				m, err := updateMemory(ctx, s, edited)
+				if err != nil && len(in.Edits) > 0 && in.ExpectedVersion == 0 && errors.Is(err, apperrs.ErrConflict) && attempt < editAttempts {
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				return memoryOut(ctx, s, m)
 			}
-			m, err := updateMemory(ctx, s, in)
-			if err != nil {
-				return nil, err
-			}
-			return memoryOut(ctx, s, m)
 		})
 }
+
+// editAttempts bounds how often edits are applied again after another save landed between their read and their save.
+const editAttempts = 5
 
 func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, error) {
 	if in.RevertToVersion != nil {
@@ -373,8 +384,11 @@ func overlayEdits(ctx context.Context, s *Service, in memoryUpdateIn) (memoryUpd
 	if in.Body != nil {
 		return in, fmt.Errorf("%w: edits change the current body; send edits or body, not both", apperrs.ErrInvalid)
 	}
-	body, err := s.ApplyEdits(ctx, in.ID, in.Edits)
+	body, version, err := s.ApplyEdits(ctx, in.ID, in.Edits)
 	in.Body = &body
+	if in.ExpectedVersion == 0 {
+		in.ExpectedVersion = version
+	}
 	return in, err
 }
 

@@ -237,29 +237,29 @@ func PublishedOnly(ms []*Memory) []*Memory {
 	return out
 }
 
-// ApplyEdits is the body memory_get shows with edits applied, ready for Update; it needs memories:write.
-// ponytail: the read and the save are two steps, so a body saved between them is overwritten; a repo-level apply closes it
-func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (string, error) {
+// ApplyEdits is the body memory_get shows with edits applied and the version they were applied to, ready for an update
+// that expects that version; it needs memories:write.
+func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (string, int, error) {
 	if strings.TrimSpace(id) == "" {
-		return "", fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+		return "", 0, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
 	current, err := s.getChecked(ctx, id, permissions.MemoriesWrite)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	// memory_get shows the published copy, so find/replace pairs would land on a draft the caller never saw.
 	if current.UnpublishedChanges {
-		return "", fmt.Errorf("%w: this memory has unpublished changes the copy you read doesn't show; read the newest version and send the whole body with expected_version instead of edits", apperrs.ErrConflict)
+		return "", 0, fmt.Errorf("%w: this memory has unpublished changes the copy you read doesn't show; read the newest version and send the whole body with expected_version instead of edits", apperrs.ErrConflict)
 	}
 	md, err := richtext.ToMarkdown(current.Body)
 	if err != nil {
-		return "", fmt.Errorf("render memory %s: %w", id, err)
+		return "", 0, fmt.Errorf("render memory %s: %w", id, err)
 	}
 	body, err := textedit.Apply(md, edits)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
+		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
-	return body, nil
+	return body, current.Version, nil
 }
 
 // Update replaces title/when-to-use/body/always-included and appends a version unless nothing changed, keeping the

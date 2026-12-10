@@ -462,33 +462,40 @@ func (s *Service) Update(ctx context.Context, id, title, body string) (*Doc, err
 	return s.update(ctx, id, title, body, saveOpts{})
 }
 
-// ApplyEdits is the body doc_get shows with edits applied, ready for Update; it needs the edit bit, like the save.
-// ponytail: the read and the save are two steps, so a body saved between them is overwritten; a repo-level apply closes it
-func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (string, error) {
+// ApplyEdits is the body doc_get shows with edits applied, ready for UpdateEdited with the version it was applied to;
+// it needs the edit bit, like the save.
+func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (string, int, error) {
 	if strings.TrimSpace(id) == "" {
-		return "", fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
+		return "", 0, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
 	current, err := s.repo.GetByID(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("edit doc %s: %w", id, err)
+		return "", 0, fmt.Errorf("edit doc %s: %w", id, err)
 	}
 	if err := s.require(ctx, current.ID, permissions.DocsWrite); err != nil {
-		return "", err
+		return "", 0, err
 	}
 	md, err := richtext.ToMarkdown(current.Body)
 	if err != nil {
-		return "", fmt.Errorf("render doc %s: %w", id, err)
+		return "", 0, fmt.Errorf("render doc %s: %w", id, err)
 	}
 	body, err := textedit.Apply(md, edits)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
+		return "", 0, fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
-	return body, nil
+	return body, current.Version, nil
+}
+
+// UpdateEdited is Update for a body ApplyEdits built on version basedOn: a save landing in between refuses it as a
+// conflict, so the edits are applied again to the newer text instead of overwriting it.
+func (s *Service) UpdateEdited(ctx context.Context, id, title, body string, basedOn int) (*Doc, error) {
+	return s.update(ctx, id, title, body, saveOpts{basedOn: basedOn})
 }
 
 // saveOpts is what a save records beyond its text: the version a restore copied, or the change request it applies.
 type saveOpts struct {
 	restoredFrom int
+	basedOn      int
 	accepting    *ChangeAcceptance
 	events       []eventbus.OutboxEvent
 }
@@ -528,6 +535,7 @@ func (s *Service) update(ctx context.Context, id, title, body string, opts saveO
 	current.Version++
 	current.RestoredFrom = opts.restoredFrom
 	current.Accepting = opts.accepting
+	current.BasedOn = opts.basedOn
 	current.UpdatedAt = s.now().UTC()
 	if err := s.persistUpdate(ctx, current, bodyChanged, mentioned, opts.events...); err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
