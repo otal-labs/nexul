@@ -18,6 +18,8 @@ type ConversationChecker interface {
 	IsVoiceChannel(ctx context.Context, conversationID string) (bool, error)
 	// Reads applies chat's read rule to userID, so the Owner reads every private channel without being a member.
 	Reads(ctx context.Context, conversationID, userID string) (bool, error)
+	// WorkspaceOf is the workspace a conversation belongs to, read without any caller's access.
+	WorkspaceOf(ctx context.Context, conversationID string) (string, error)
 	MembersOnly(ctx context.Context, conversationID string) (bool, error)
 	// Posts applies chat's posting rule to userID, the rule a huddle's join takes (ADR 0289).
 	Posts(ctx context.Context, conversationID, userID string) (bool, error)

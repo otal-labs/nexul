@@ -361,7 +361,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "voice.close_doc_rooms", docs.TopicDeleted, "", voiceGoneRoomsHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.remove_from_call", chat.TopicConversationMembersChanged, "", voiceCallRemoveHandler(svc.voiceSvc))
 	for _, topic := range voiceAccessTopics {
-		mustSubscribe(ctx, bus, "voice.sweep_calls."+topic, topic, "", voiceAccessSweepHandler(svc.voiceSvc))
+		mustSubscribe(ctx, bus, "voice.sweep_calls."+topic, topic, "", voiceAccessSweepHandler(svc.voiceSvc, svc.voiceSweeps))
 	}
 
 	subscribeWelcome(ctx, bus, svc.welcomeSvc)

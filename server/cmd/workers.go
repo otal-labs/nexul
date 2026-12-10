@@ -27,6 +27,7 @@ import (
 func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *storage.Store, bus *inprocess.Bus, svc *coreServices, logger *slog.Logger, logRelay *logging.Relay) (wsHandler *runner.Handler, runnerSvc *runner.Service, runnerHTTP *runner.HTTPHandler, automationsDialin *automations.DialinHandler) {
 	// The sole occupancy feed on localhost/dev, where LiveKit's webhook can't reach back to this instance.
 	go svc.voiceSvc.RunReconciliation(ctx, logger)
+	go svc.voiceSvc.RunSweeps(ctx, logger)
 	go svc.repoHooks.ensureAll(ctx, store.Projects.ListAllRepos, logger)
 	// Pairing through a tunnel is retired: whatever tunnels are left go from Cloudflare, retried on every boot until none is.
 	go func() {
