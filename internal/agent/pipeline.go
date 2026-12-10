@@ -458,6 +458,12 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
+	// An agreed ask is answered in a session of its own: the conversation's may carry the asker's run (ADR 0302).
+	ownSession := req.AskID != ""
+	if ownSession {
+		conv.ThreadID = ""
+	}
+
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
 	defer takeBack()
 
@@ -528,8 +534,8 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 	opened()
-	s.announceTurnStarted(ctx, conversationID, conv.ThreadID, turn, result)
-	if result.PromptSent {
+	s.announceTurnStarted(ctx, conversationID, conv.ThreadID, turn, result, !ownSession)
+	if result.PromptSent && !ownSession {
 		s.markSent(ctx, conversationID, sentThrough)
 	}
 	s.readTurn(ctx, conversationID, viaUserID, turn, result.Updates, req, obs)
@@ -961,15 +967,18 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 }
 
 // announceTurnStarted names the turn for Stop and persists a new session id, if any.
-func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult) {
+func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, keep bool) {
 	s.mu.Lock()
 	turn.target.TurnID = result.TurnID
 	s.mu.Unlock()
 	if result.SessionID == "" || result.SessionID == priorThreadID {
 		return
 	}
-	if err := s.conversations.SetThread(ctx, conversationID, result.SessionID); err != nil {
-		s.log.Error("agent: persist thread id failed", "conversation", conversationID, "error", err)
+	// keep is false for a turn in a session of its own, which the conversation's later turns never carry on in.
+	if keep {
+		if err := s.conversations.SetThread(ctx, conversationID, result.SessionID); err != nil {
+			s.log.Error("agent: persist thread id failed", "conversation", conversationID, "error", err)
+		}
 	}
 	s.mu.Lock()
 	turn.target.SessionID = result.SessionID

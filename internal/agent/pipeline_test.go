@@ -788,6 +788,24 @@ func TestRunTurn_AnAgreedAsk_IsClosedByItsOwnFinalReplyOnly(t *testing.T) {
 	assert.Equal(t, []string{"ask-1"}, conv.closedAsks, "one close, by the answer, naming its ask")
 }
 
+// TestRunTurn_AnAgreedAsk_AnswersInASessionOfItsOwn: the conversation's harness session may carry the asker's run, and on
+// a computer shared with the asker it is right there. The answer starts a session of its own, with the full prompt, and
+// leaves the conversation's session as it was.
+func TestRunTurn_AnAgreedAsk_AnswersInASessionOfItsOwn(t *testing.T) {
+	client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-answer", PromptSent: true, Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}}
+	conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "th-askers-run", TicketID: "t-1", IsTicketThread: true})
+	conv.liveAsks = map[string]bool{"ask-1": true}
+	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+
+	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-bob", RequestBody: "@Agent answer the agent's question above.", AskID: "ask-1"})
+
+	assert.Empty(t, client.lastTarget.SessionID, "the harness is asked for a new session")
+	assert.NotEmpty(t, client.lastPrompt, "which gets the full prompt")
+	conv.mu.Lock()
+	defer conv.mu.Unlock()
+	assert.NotContains(t, conv.threads, "conv-1", "the conversation keeps its own session")
+}
+
 // TestRunTurn_AWithdrawnAsk_StartsNothingAndSaysSo: the asker deleted the question after the member agreed, so the
 // answering turn never opens and the thread says why, rather than answering whatever else is above (ADR 0302).
 func TestRunTurn_AWithdrawnAsk_StartsNothingAndSaysSo(t *testing.T) {
