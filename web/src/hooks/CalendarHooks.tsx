@@ -176,7 +176,7 @@ export const useFetchCalendarFeed = () =>
 export const useMakeCalendarFeed = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => (await api.put<CalendarFeed>("/api/calendar-feed")).data,
+    mutationFn: requires("none", async () => (await api.put<CalendarFeed>("/api/calendar-feed")).data),
     onSuccess: (feed) => client.setQueryData([getCalendarFeedKey], { on: feed.on, created_at: feed.created_at }),
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -185,9 +185,9 @@ export const useMakeCalendarFeed = () => {
 export const useDeleteCalendarFeed = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: requires("none", async () => {
       await api.delete("/api/calendar-feed");
-    },
+    }),
     onSuccess: () => client.setQueryData([getCalendarFeedKey], { on: false }),
     onError: (error) => toast.error(errorMessage(error)),
   });
