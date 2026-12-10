@@ -131,3 +131,27 @@ JOIN email_preferences e ON e.user_id = r.user_id
 WHERE r.token_hash = sqlc.arg(token_hash) AND r.expires_at > sqlc.arg(now) AND u.account_status = 'active'
   AND e.address = r.address AND e.level <> 'off'
   AND r.address NOT IN (SELECT address FROM email_unsubscribed);
+
+-- name: GetEmailChannelClaim :one
+SELECT posted_id, received_at FROM email_channel_inbound WHERE message_id = ? AND bot_id = ?;
+
+-- name: CountEmailChannelRecent :one
+SELECT CAST(COALESCE(SUM(sender = sqlc.arg(sender)), 0) AS INTEGER) AS from_sender,
+       CAST(COALESCE(SUM(bot_id = sqlc.arg(bot_id)), 0) AS INTEGER) AS to_channel,
+       COUNT(*) AS total
+FROM email_channel_inbound WHERE received_at >= sqlc.arg(since);
+
+-- name: InsertEmailChannelInbound :exec
+INSERT INTO email_channel_inbound (message_id, bot_id, sender, received_at) VALUES (?, ?, ?, ?);
+
+-- name: SetEmailChannelPosted :exec
+UPDATE email_channel_inbound SET posted_id = ? WHERE message_id = ? AND bot_id = ?;
+
+-- name: DeleteEmailChannelClaim :exec
+DELETE FROM email_channel_inbound WHERE message_id = ? AND bot_id = ? AND posted_id = '';
+
+-- name: GetEmailChannelDrops :one
+SELECT mail_drop_window, mail_dropped FROM botwebhooks WHERE id = ?;
+
+-- name: SetEmailChannelDrops :exec
+UPDATE botwebhooks SET mail_drop_window = ?, mail_dropped = ? WHERE id = ?;

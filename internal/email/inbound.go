@@ -200,8 +200,12 @@ func (s *Service) Receive(ctx context.Context, d Delivery) (Receipt, error) {
 	if !hmac.Equal(sig, mac(in.Secret, d, raw)) {
 		return Receipt{}, fmt.Errorf("%w: the signature does not match", apperrs.ErrUnauthorized)
 	}
-	if token, ok := addressToken(in.Address, d.Recipient); ok && strings.HasPrefix(token, replyPrefix) {
-		return s.reply(ctx, in, strings.TrimPrefix(token, replyPrefix), raw)
+	token, _ := addressToken(in.Address, d.Recipient)
+	if rest, ok := strings.CutPrefix(token, replyPrefix); ok {
+		return s.reply(ctx, in, rest, raw)
+	}
+	if rest, ok := strings.CutPrefix(token, channelPrefix); ok {
+		return s.post(ctx, in, rest, raw)
 	}
 	return s.file(ctx, in, d.Recipient, raw)
 }

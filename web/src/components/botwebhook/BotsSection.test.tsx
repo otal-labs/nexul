@@ -63,7 +63,9 @@ let deleted: Botwebhook[] = [];
 // A conversation's bots as the gateway keeps them, so a mutation's refetch reads its own result.
 const serveBots = () => {
   vi.mocked(api.post).mockImplementation(async (_url: string, body: unknown) => {
-    const created = bot(`b${live.length + deleted.length + 1}`, (body as { name: string }).name);
+    const { name, kind, senders } = body as { name: string; kind: Botwebhook["kind"]; senders: string[] };
+    const id = `b${live.length + deleted.length + 1}`;
+    const created = bot(id, name, kind === "email" ? { kind, address: `tickets+c-${id}@example.com`, senders } : {});
     live = [...live, created];
     return { data: created };
   });
@@ -164,10 +166,34 @@ describe("the Bots section", () => {
     await u.type(within(dialog).getByRole("textbox", { name: "Name" }), "Uptime");
     await u.click(within(dialog).getByRole("button", { name: "Create bot" }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/conversations/c5/botwebhooks", { name: "Uptime", avatar: "" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/conversations/c5/botwebhooks", { name: "Uptime", avatar: "", kind: "webhook", senders: [] }),
+    );
     expect(await within(dialog).findByRole("textbox", { name: "Uptime's webhook URL" })).toHaveValue(
       "https://nexul.example.com/api/botwebhooks/b3/token-b3",
     );
+  });
+
+  it("creates an email bot with an allow-list and lands on its mail address", async () => {
+    const u = userEvent.setup();
+    renderSidebar();
+    const dialog = await openSettings(u);
+    await u.click(await within(dialog).findByRole("button", { name: "New bot" }));
+    await u.click(within(dialog).getByRole("radio", { name: "Email address" }));
+    await u.type(within(dialog).getByRole("textbox", { name: "Name" }), "Vendor mail");
+    await u.type(within(dialog).getByRole("textbox", { name: "Takes mail from" }), "alice@example.com, @example.org");
+    await u.click(within(dialog).getByRole("button", { name: "Create bot" }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/conversations/c5/botwebhooks", {
+        name: "Vendor mail",
+        avatar: "",
+        kind: "email",
+        senders: ["alice@example.com", "@example.org"],
+      }),
+    );
+    expect(await within(dialog).findByRole("textbox", { name: "Vendor mail's mail address" })).toHaveValue("tickets+c-b3@example.com");
+    expect(within(dialog).getByRole("button", { name: "Regenerate address" })).toBeInTheDocument();
   });
 
   it("refuses a name another bot here has as it is typed, and shows the server's refusal inline", async () => {

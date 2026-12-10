@@ -85,13 +85,17 @@ const (
 	OutcomeDropped   Outcome = "dropped"
 	// OutcomeReplied is a reply posted as a comment on TicketID's thread.
 	OutcomeReplied Outcome = "replied"
+	// OutcomePosted is a mail to a channel's address posted there as MessageID.
+	OutcomePosted Outcome = "posted"
 )
 
 // Receipt answers the relay: the ticket a mail filed, or why it filed none.
 type Receipt struct {
 	Outcome  Outcome `json:"outcome"`
 	TicketID string  `json:"ticket_id,omitempty"`
-	Reason   string  `json:"reason,omitempty"`
+	// MessageID is the channel message a mail to a channel's address posted.
+	MessageID string `json:"message_id,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // Claim is a received mail held for its project while its ticket is filed.
@@ -119,6 +123,8 @@ const (
 	CapSender   Cap = "sender"
 	CapProject  Cap = "project"
 	CapInstance Cap = "instance"
+	// CapChannel is one channel's address; channel mail's total is CapInstance over channel mail alone.
+	CapChannel Cap = "channel"
 )
 
 // CapError is a mail dropped at a cap; its text, which names no sender, is the reason the relay and the managers see.
@@ -133,6 +139,8 @@ func (e CapError) Error() string {
 		return fmt.Sprintf("its sender already filed %d mails in the last hour", e.Limit)
 	case CapProject:
 		return fmt.Sprintf("this project already received %d mails in the last hour", e.Limit)
+	case CapChannel:
+		return fmt.Sprintf("this channel's address already received %d mails in the last hour", e.Limit)
 	}
 	return fmt.Sprintf("this instance already received %d mails in the last hour", e.Limit)
 }
@@ -143,6 +151,30 @@ type Filing struct {
 	Title       string
 	Body        string
 	Sender      string
+	Attachments []mail.Attachment
+}
+
+// ChannelClaim is a received mail held for a channel's email bot while it posts.
+type ChannelClaim struct {
+	MessageID string
+	BotID     string
+	Sender    string
+	At        time.Time
+}
+
+// Channel is a channel's email bot as mail to its address needs it.
+type Channel struct {
+	BotID string
+	// Senders are the addresses and @domains it takes mail from; empty takes anyone who has the address.
+	Senders []string
+}
+
+// ChannelPost is a mail as its channel's email bot posts it; Key, the mail's Message-ID, posts it once.
+type ChannelPost struct {
+	BotID       string
+	Sender      string
+	Body        string
+	Key         string
 	Attachments []mail.Attachment
 }
 

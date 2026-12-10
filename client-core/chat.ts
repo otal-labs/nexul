@@ -167,9 +167,12 @@ export const isAttachmentPath = (src: string): boolean => src.startsWith("/api/a
 export type MessageBodySegment =
   | { kind: "text"; text: string }
   | { kind: "image"; src: string; alt: string }
-  | { kind: "code"; code: string };
+  | { kind: "code"; code: string }
+  | { kind: "file"; src: string; name: string };
 
 const imageLinePattern = /^!\[([^\]]*)\]\((.+)\)$/;
+// A whole line linking one attachment is a file to download, its name escaped with backslashes as a mailed post writes it.
+const fileLinePattern = /^\[(.*)\]\((\/api\/attachments\/[\w-]+)\)$/;
 const fence = "```";
 const languageHintPattern = /^[\w+#.-]*$/;
 const leadingRun = (s: string): number => s.length - s.replace(/^`+/, "").length;
@@ -233,6 +236,12 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
     if (match?.[2] && isAttachmentPath(match[2])) {
       flush();
       segments.push({ kind: "image", src: match[2], alt: match[1] ?? "" });
+      continue;
+    }
+    const file = line.match(fileLinePattern);
+    if (file?.[2]) {
+      flush();
+      segments.push({ kind: "file", src: file[2], name: (file[1] ?? "").replace(/\\(.)/g, "$1") });
       continue;
     }
     buffer.push(line);

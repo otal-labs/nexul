@@ -258,18 +258,25 @@ type BookingPage struct {
 }
 
 type Botwebhook struct {
-	ID             string
-	ConversationID string
-	Name           string
-	Avatar         string
-	Token          string
-	CreatedBy      string
-	CreatedAt      int64
-	UpdatedAt      int64
-	LastPostAt     sql.NullInt64
-	PostCount      int64
-	DeletedAt      sql.NullInt64
-	DeletedBy      string
+	ID              string
+	ConversationID  string
+	Name            string
+	Avatar          string
+	Token           string
+	CreatedBy       string
+	CreatedAt       int64
+	UpdatedAt       int64
+	LastPostAt      sql.NullInt64
+	PostCount       int64
+	DeletedAt       sql.NullInt64
+	DeletedBy       string
+	Kind            string
+	MailToken       string
+	MailSenders     string
+	MailDropWindow  int64
+	MailDropped     int64
+	MailFilesWindow int64
+	MailFilesLeft   int64
 }
 
 type CalendarFeed struct {
@@ -627,6 +634,14 @@ type DocWatcher struct {
 type DocsFt struct {
 	Title  string
 	BodyMd string
+}
+
+type EmailChannelInbound struct {
+	MessageID  string
+	BotID      string
+	Sender     string
+	PostedID   string
+	ReceivedAt int64
 }
 
 type EmailInbound struct {

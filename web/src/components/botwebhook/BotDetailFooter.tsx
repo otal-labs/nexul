@@ -4,7 +4,7 @@ import type { BotView } from "@/components/botwebhook/BotForm";
 import { ActionButton } from "@/components/action/ActionButton";
 import { Button } from "@/components/ui/button";
 import { useBotActions } from "@/hooks/useBotActions";
-import type { Botwebhook } from "@/models/Botwebhook";
+import { botCredential, type Botwebhook } from "@/models/Botwebhook";
 
 interface BotDetailFooterProps {
   /** Undefined in the create view, which has only its submit. */
@@ -19,7 +19,7 @@ export const BotDetailFooter = ({ bot, submitLabel, showSubmit, submitting, onNa
   const actions = useBotActions();
 
   const regenerate = async (target: Botwebhook) => {
-    if (await actions.regenerate(target)) onNavigate({ id: target.id, note: "New URL. The old one no longer works." });
+    if (await actions.regenerate(target)) onNavigate({ id: target.id, note: `New ${botCredential(target)}. The old one no longer works.` });
   };
   const remove = async (target: Botwebhook) => {
     if (await actions.remove(target)) onNavigate(null);
@@ -31,7 +31,7 @@ export const BotDetailFooter = ({ bot, submitLabel, showSubmit, submitting, onNa
         {bot && (
           <Button type="button" variant="outline" size="sm" onClick={() => void regenerate(bot)}>
             <RotateCcw className="size-4" aria-hidden />
-            Regenerate URL
+            Regenerate {botCredential(bot)}
           </Button>
         )}
         {bot && (

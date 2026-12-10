@@ -283,6 +283,7 @@ func TestDialinHandler_DeliversOnlyItsOwnWorkspacesEvents(t *testing.T) {
 	setup.seedEvent(t, "ev-instance", "ticket.created", `{"ws":"*"}`, now.Add(time.Second))
 	setup.seedEvent(t, "ev-own-members-only", "ticket.created", `{"ws":"ws-1","members_only":true}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-mailed", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"user","via":"email"}}`, now.Add(2*time.Second))
+	setup.seedEvent(t, "ev-own-mailed-post", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"bot","via":"email"}}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own", "ticket.created", `{"ws":"ws-1"}`, now.Add(3*time.Second))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -294,7 +295,7 @@ func TestDialinHandler_DeliversOnlyItsOwnWorkspacesEvents(t *testing.T) {
 		got = append(got, ev.EventID)
 		require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
 	}
-	assert.Equal(t, []string{"ev-instance", "ev-own"}, got, "another workspace's event, a members-only one and a reply by email are skipped; an instance-level one reaches every workspace")
+	assert.Equal(t, []string{"ev-instance", "ev-own"}, got, "another workspace's event, a members-only one, a reply by email and a bot's mailed post are skipped; an instance-level one reaches every workspace")
 }
 
 func TestDialinHandler_Reenabled_SkipsEventsFromWhileDisabled(t *testing.T) {

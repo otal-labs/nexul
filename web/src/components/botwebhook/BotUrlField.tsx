@@ -2,12 +2,12 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
 interface BotUrlFieldProps {
-  name: string;
+  label: string;
   url: string;
 }
 
 // The URL in a read-only field with the Copy button joined; a path alone (no instance URL set yet) is made absolute.
-export const BotUrlField = ({ name, url: sent }: BotUrlFieldProps) => {
+export const BotUrlField = ({ label, url: sent }: BotUrlFieldProps) => {
   const [copied, setCopied] = useState(false);
   const url = sent.startsWith("/") ? `${window.location.origin}${sent}` : sent;
   const copy = async () => {
@@ -21,7 +21,7 @@ export const BotUrlField = ({ name, url: sent }: BotUrlFieldProps) => {
       <input
         readOnly
         value={url}
-        aria-label={`${name}'s webhook URL`}
+        aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
         className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-mono text-xs text-muted-foreground outline-none"
       />

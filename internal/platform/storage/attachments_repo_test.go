@@ -135,3 +135,28 @@ func TestAttachmentsRepo_ConversationOwner_DeleteCascades(t *testing.T) {
 	_, err = s.Attachments.GetByID(ctx, "a-1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "conversation delete cascades to its attachments")
 }
+
+// TestAttachmentsRepo_ServerFilesSince_CountsOnlyWhatMailLeftThere: the daily cap on mailed files reads the files no
+// person uploaded in that conversation, from that time on.
+func TestAttachmentsRepo_ServerFilesSince_CountsOnlyWhatMailLeftThere(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Chat.CreateConversation(ctx, newTestConversation("conv-1", chat.KindChannel, "eng", "", "u-1"), []string{"u-1"}))
+	require.NoError(t, s.Chat.CreateConversation(ctx, newTestConversation("conv-2", chat.KindChannel, "ops", "", "u-1"), []string{"u-1"}))
+	at := time.Date(2026, 8, 28, 12, 0, 0, 0, time.UTC)
+	for id, a := range map[string]struct {
+		conversation, by string
+		at               time.Time
+	}{
+		"mailed": {"conv-1", "", at}, "older": {"conv-1", "", at.Add(-25 * time.Hour)}, "a person's": {"conv-1", "u-1", at}, "elsewhere": {"conv-2", "", at},
+	} {
+		f := newTestAttachment(id, attachments.Owner{ConversationID: a.conversation})
+		f.UploadedBy, f.CreatedAt = a.by, a.at
+		require.NoError(t, s.Attachments.Create(ctx, f))
+	}
+	n, err := s.Attachments.ServerFilesSince(ctx, "conv-1", at.Add(-24*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), n, "only the mailed file of the last day here")
+}

@@ -37,8 +37,9 @@ type Config struct {
 
 // Service is the one place mail leaves the instance.
 type Service struct {
-	cfg  Config
-	desk Desk
+	cfg      Config
+	desk     Desk
+	channels Channels
 }
 
 // NewService wires the email use-cases.

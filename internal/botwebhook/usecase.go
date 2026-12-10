@@ -3,6 +3,7 @@ package botwebhook
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -58,11 +59,26 @@ type Post struct {
 	Audit string
 	// ID is the message's id when the poster derives one, so posting it again is ErrConflict; empty mints one.
 	ID string
+	// Mailed marks an email bot's post of a mail, which alone reads as mail.
+	Mailed bool
 }
 
 // People lists who a bot's post may mention: the members of its conversation's workspace.
 type People interface {
 	Members(ctx context.Context, conversationID string) ([]Person, error)
+}
+
+// Mailbox is where an email bot's address comes from, without bots importing email (ADR 0017).
+type Mailbox interface {
+	// ChannelAddress is the address a bot holding token receives at, or "" while inbound mail is off.
+	ChannelAddress(ctx context.Context, token string) (string, error)
+}
+
+// Files stores a mailed file in the conversation the mail posts into, returning its attachment id.
+type Files interface {
+	AttachToConversation(ctx context.Context, conversationID, name string, data []byte) (string, error)
+	// StoredSince is how many bytes of mailed files the conversation took since then.
+	StoredSince(ctx context.Context, conversationID string, since time.Time) (int64, error)
 }
 
 // Config wires Service's seams; the adapters live in the composition root.
@@ -74,6 +90,9 @@ type Config struct {
 	Poster        Poster
 	People        People
 	Messages      Messages
+	// Mailbox and Files serve email bots; without a Mailbox no email bot can be made.
+	Mailbox Mailbox
+	Files   Files
 }
 
 // Service is the botwebhook use-case layer; every mutation enqueues its event through the transactional outbox.
@@ -85,13 +104,15 @@ type Service struct {
 	poster        Poster
 	people        People
 	messages      Messages
+	mailbox       Mailbox
+	files         Files
 	now           func() time.Time
 }
 
 // NewService wires the bot use-cases over the given seams.
 func NewService(cfg Config) *Service {
 	return &Service{repo: cfg.Repo, gate: cfg.Gate, conversations: cfg.Conversations, instance: cfg.Instance,
-		poster: cfg.Poster, people: cfg.People, messages: cfg.Messages, now: time.Now}
+		poster: cfg.Poster, people: cfg.People, messages: cfg.Messages, mailbox: cfg.Mailbox, files: cfg.Files, now: time.Now}
 }
 
 // List returns a conversation's live bots, URLs only for botwebhook:write; the deleted list is for editors alone.
@@ -132,6 +153,34 @@ func (s *Service) List(ctx context.Context, conversationID string, deleted bool)
 
 // Create adds a bot to a conversation with a fresh token, under botwebhook:write and the conversation's own gate.
 func (s *Service) Create(ctx context.Context, conversationID, name, avatar string) (*Bot, error) {
+	return s.createKind(ctx, conversationID, name, avatar, Bot{Kind: KindWebhook})
+}
+
+// CreateEmail adds an email bot, whose address posts the mail sent to it into the conversation, under the same gates
+// as Create; it needs inbound mail on, since until then there is no address to show.
+func (s *Service) CreateEmail(ctx context.Context, conversationID, name, avatar string, senders []string) (*Bot, error) {
+	senders, err := checkSenders(senders)
+	if err != nil {
+		return nil, err
+	}
+	return s.createKind(ctx, conversationID, name, avatar, Bot{Kind: KindEmail, Senders: senders, MailToken: newMailToken()})
+}
+
+// create is Create or CreateEmail by kind, for the adapters, which take both.
+func (s *Service) create(ctx context.Context, conversationID, name, avatar, kind string, senders []string) (*Bot, error) {
+	switch kind {
+	case "", KindWebhook:
+		if len(senders) > 0 {
+			return nil, fmt.Errorf("%w: only an email bot takes senders", apperrs.ErrInvalid)
+		}
+		return s.Create(ctx, conversationID, name, avatar)
+	case KindEmail:
+		return s.CreateEmail(ctx, conversationID, name, avatar, senders)
+	}
+	return nil, fmt.Errorf("%w: a bot's kind is webhook or email", apperrs.ErrInvalid)
+}
+
+func (s *Service) createKind(ctx context.Context, conversationID, name, avatar string, b Bot) (*Bot, error) {
 	name, err := botName(name)
 	if err != nil {
 		return nil, err
@@ -143,15 +192,36 @@ func (s *Service) Create(ctx context.Context, conversationID, name, avatar strin
 	if err != nil {
 		return nil, err
 	}
+	if err := s.mailOn(ctx, b.Kind); err != nil {
+		return nil, err
+	}
 	if err := s.roomFor(ctx, c.ID, "", name, true); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()
-	b := &Bot{ID: ids.New(), ConversationID: c.ID, Name: name, Avatar: avatar, CreatedBy: actorID(ctx), CreatedAt: now, UpdatedAt: now, Token: newToken()}
-	if err := s.repo.Create(ctx, b, event(ctx, TopicCreated, b, c, nil)); err != nil {
+	b.ID, b.ConversationID, b.Name, b.Avatar, b.CreatedBy, b.CreatedAt, b.UpdatedAt, b.Token = ids.New(), c.ID, name, avatar, actorID(ctx), now, now, newToken()
+	if err := s.repo.Create(ctx, &b, event(ctx, TopicCreated, &b, c, nil)); err != nil {
 		return nil, fmt.Errorf("create bot in conversation %s: %w", c.ID, err)
 	}
-	return b, s.withURL(ctx, b)
+	return &b, s.withURL(ctx, &b)
+}
+
+// mailOn refuses an email bot while inbound mail is off, since it would have no address.
+func (s *Service) mailOn(ctx context.Context, kind string) error {
+	if kind != KindEmail {
+		return nil
+	}
+	addr := ""
+	if s.mailbox != nil {
+		var err error
+		if addr, err = s.mailbox.ChannelAddress(ctx, "probe"); err != nil {
+			return fmt.Errorf("read the inbound mail address: %w", err)
+		}
+	}
+	if addr == "" {
+		return fmt.Errorf("%w: inbound mail is off; an admin sets it up under Settings, Email first", apperrs.ErrInvalid)
+	}
+	return nil
 }
 
 // Update renames, re-avatars, regenerates, restores, or deletes a bot; a restore issues a fresh token like a create.
@@ -178,7 +248,8 @@ func (s *Service) Update(ctx context.Context, id string, ch Changes) (*Bot, erro
 	}
 	var evts []eventbus.OutboxEvent
 	if restoring {
-		next.DeletedAt, next.DeletedBy, next.Token = nil, "", newToken()
+		next.DeletedAt, next.DeletedBy = nil, ""
+		renew(next)
 		evts = append(evts, event(ctx, TopicRestored, next, c, nil))
 	}
 	if len(changes) > 0 {
@@ -196,7 +267,7 @@ func (s *Service) Update(ctx context.Context, id string, ch Changes) (*Bot, erro
 
 // deleteOnly is an Update that deletes, which takes no other change in the same call.
 func (s *Service) deleteOnly(ctx context.Context, id string, ch Changes) (*Bot, error) {
-	if ch.Name != nil || ch.Avatar != nil || ch.Regenerate {
+	if ch.Name != nil || ch.Avatar != nil || ch.Regenerate || ch.Senders != nil {
 		return nil, fmt.Errorf("%w: deleting a bot takes no other change", apperrs.ErrInvalid)
 	}
 	return s.Delete(ctx, id)
@@ -224,7 +295,21 @@ func changed(b *Bot, ch Changes) (*Bot, []Change, error) {
 		}
 	}
 	if ch.Regenerate {
-		next.Token, changes = newToken(), append(changes, ChangeRegenerated)
+		renew(&next)
+		changes = append(changes, ChangeRegenerated)
+	}
+	if ch.Senders == nil {
+		return &next, changes, nil
+	}
+	if b.Kind != KindEmail {
+		return nil, nil, fmt.Errorf("%w: only an email bot takes senders", apperrs.ErrInvalid)
+	}
+	senders, err := checkSenders(*ch.Senders)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.Equal(senders, b.Senders) {
+		next.Senders, changes = senders, append(changes, ChangeSenders)
 	}
 	return &next, changes, nil
 }
@@ -241,7 +326,7 @@ func (s *Service) Delete(ctx context.Context, id string) (*Bot, error) {
 	now := s.now().UTC()
 	next := *b
 	// The new token is never shown, so the old URL stops working even on a path that forgets to check deleted_at.
-	next.DeletedAt, next.DeletedBy, next.UpdatedAt, next.Token = &now, actorID(ctx), now, newToken()
+	next.DeletedAt, next.DeletedBy, next.UpdatedAt, next.Token, next.MailToken = &now, actorID(ctx), now, newToken(), ""
 	if err := s.repo.Update(ctx, &next, event(ctx, TopicDeleted, &next, c, nil)); err != nil {
 		return nil, fmt.Errorf("delete bot %s: %w", b.ID, err)
 	}
@@ -316,7 +401,11 @@ func (s *Service) withStopped(ctx context.Context, bots []*Bot) error {
 }
 
 // withURL fills b's URL, the instance address plus Discord's path shape; before an instance URL is set it is the path alone.
+// An email bot gets its address and its drops instead, since its URL takes no posts.
 func (s *Service) withURL(ctx context.Context, b *Bot) error {
+	if b.Kind == KindEmail {
+		return s.withAddress(ctx, b)
+	}
 	base, err := s.instance.GetInstanceURL(ctx)
 	if err != nil {
 		return fmt.Errorf("read the instance URL: %w", err)
@@ -330,6 +419,42 @@ func event(ctx context.Context, topic string, b *Bot, c *Conversation, changes [
 		BotwebhookID: b.ID, ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Name: b.Name, ActorID: actorID(ctx),
 		Changes: changes, MembersOnly: c.MembersOnly,
 	}}
+}
+
+func (s *Service) withAddress(ctx context.Context, b *Bot) error {
+	if s.now().Sub(b.MailDropWindow) < time.Hour {
+		b.DroppedLastHour = b.MailDropped
+	}
+	if s.now().Sub(b.MailFilesWindow) < time.Hour {
+		b.FilesLeftOutLastHour = b.MailFilesLeft
+	}
+	if b.MailToken == "" || s.mailbox == nil {
+		return nil
+	}
+	addr, err := s.mailbox.ChannelAddress(ctx, b.MailToken)
+	if err != nil {
+		return fmt.Errorf("read the inbound mail address: %w", err)
+	}
+	b.Address = addr
+	return nil
+}
+
+// renew gives b a new URL and, for an email bot, a new address, so the old ones take nothing from now on.
+func renew(b *Bot) {
+	b.Token = newToken()
+	if b.Kind == KindEmail {
+		b.MailToken = newMailToken()
+	}
+}
+
+// newMailToken is a project address's token shape (ADR 0243): 80 random bits as 16 lowercase base32 characters.
+func newMailToken() string {
+	b := make([]byte, 10)
+	// crypto/rand.Read never returns an error; it crashes the program instead.
+	_, _ = rand.Read(b)
+	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	redact.Learn(token)
+	return token
 }
 
 // newToken is the scoped-token shape: 32 random bytes as 43 URL-safe characters.

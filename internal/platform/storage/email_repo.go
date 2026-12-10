@@ -278,7 +278,7 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 		if err != nil {
 			return fmt.Errorf("count recent mail: %w", err)
 		}
-		if err := overCap(n, caps); err != nil {
+		if err := overCap(n.FromSender, n.ToProject, n.Total, caps, email.CapProject); err != nil {
 			return err
 		}
 		err = q.InsertEmailInbound(ctx, sqlcgen.InsertEmailInboundParams{MessageID: c.MessageID, ProjectID: c.ProjectID, Sender: c.Sender, ReceivedAt: c.At.Unix()})
@@ -290,15 +290,15 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 	return filed, err
 }
 
-// overCap names the first cap the last hour's mail reached.
-func overCap(n sqlcgen.CountEmailInboundRecentRow, caps email.Caps) error {
-	if n.FromSender >= int64(caps.PerSender) {
+// overCap names the first cap the last hour's mail reached; target is the project's or the channel's cap.
+func overCap(fromSender, toTarget, total int64, caps email.Caps, target email.Cap) error {
+	if fromSender >= int64(caps.PerSender) {
 		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapSender, Limit: caps.PerSender})
 	}
-	if n.ToProject >= int64(caps.PerProject) {
-		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapProject, Limit: caps.PerProject})
+	if toTarget >= int64(caps.PerProject) {
+		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: target, Limit: caps.PerProject})
 	}
-	if n.Total >= int64(caps.PerInstance) {
+	if total >= int64(caps.PerInstance) {
 		return fmt.Errorf("%w: %w", apperrs.ErrRateLimited, email.CapError{Cap: email.CapInstance, Limit: caps.PerInstance})
 	}
 	return nil

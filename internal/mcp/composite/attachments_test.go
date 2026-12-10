@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,10 @@ func (r *attachmentRepo) ListByOwner(context.Context, attachments.Owner) ([]*att
 }
 
 func (r *attachmentRepo) Delete(context.Context, string) error { return nil }
+
+func (r *attachmentRepo) ServerFilesSince(context.Context, string, time.Time) (int64, error) {
+	return 0, nil
+}
 
 // ticketFiles lets the caller read every ticket's files and change only those of the tickets not in readOnly.
 type ticketFiles struct {

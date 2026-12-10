@@ -48,6 +48,14 @@ func MailedReply(text string) string {
 	return stranger("This comment arrived as a reply by email from an unverified sender", "its text is", "MAILED COMMENT", "Its text", text)
 }
 
+// MailedText is a message with via email: a bot's post of mail sent to its channel's address when posted, else a reply.
+func MailedText(posted bool, text string) string {
+	if !posted {
+		return MailedReply(text)
+	}
+	return stranger("This message is a mail sent to its channel's address by an unverified sender", "its text is", "MAILED MESSAGE", "Its text", text)
+}
+
 // stranger is the one note every prompt gives a stranger's text, with that text between fresh markers.
 func stranger(origin, whose, kind, label, text string) string {
 	begin, end := Markers(kind)

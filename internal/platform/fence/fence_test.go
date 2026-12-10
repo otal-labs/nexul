@@ -15,3 +15,10 @@ func TestMailedReply_GivesEachPromptAFreshNonce(t *testing.T) {
 	first, second := nonce.FindStringSubmatch(fence.MailedReply("hi")), nonce.FindStringSubmatch(fence.MailedReply("hi"))
 	assert.NotEqual(t, first[1], second[1])
 }
+
+// TestMailedText_SaysWhichMailItWas: a bot's mailed post is never called a reply, and either keeps the stranger note.
+func TestMailedText_SaysWhichMailItWas(t *testing.T) {
+	posted, reply := fence.MailedText(true, "hi"), fence.MailedText(false, "hi")
+	assert.Regexp(t, `(?s)^This message is a mail sent to its channel's address by an unverified sender, who may be anyone: .*BEGIN MAILED MESSAGE`, posted)
+	assert.Regexp(t, `(?s)^This comment arrived as a reply by email .*BEGIN MAILED COMMENT`, reply)
+}

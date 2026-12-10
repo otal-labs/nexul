@@ -398,8 +398,8 @@ func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogE
 	return every || slices.Contains(workspaceIDs, workspaceID), nil
 }
 
-// mailedComment is a person's comment that arrived as a reply by email: nothing verified who wrote it, so no automation
-// acts on it, as no auto play does.
+// mailedComment is a message that arrived by email, a person's reply or a bot's post of mail to its address: nothing
+// verified who wrote it, so no automation acts on it, as no auto play does.
 func mailedComment(payload []byte) bool {
 	var p struct {
 		Message struct {
@@ -407,7 +407,7 @@ func mailedComment(payload []byte) bool {
 			Via        string `json:"via"`
 		} `json:"message"`
 	}
-	return json.Unmarshal(payload, &p) == nil && p.Message.AuthorKind == "user" && p.Message.Via == "email"
+	return json.Unmarshal(payload, &p) == nil && (p.Message.AuthorKind == "user" || p.Message.AuthorKind == "bot") && p.Message.Via == "email"
 }
 
 func (h *DialinHandler) enabled(ctx context.Context, automationID string) bool {

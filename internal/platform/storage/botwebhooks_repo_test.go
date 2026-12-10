@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func newBotStore(t *testing.T) *Store {
@@ -110,4 +112,20 @@ func TestChatRepo_BotMessage_KeepsItsSnapshotAndLosesItsEmbedsOnDelete(t *testin
 	require.NoError(t, err)
 	assert.Nil(t, got.Embeds)
 	assert.Equal(t, "Grafana", got.AuthorName, "a deleted message still says who wrote it")
+}
+
+// TestBotwebhooksRepo_AnAddressReadBackIsMaskedInTrails: an email bot made before a restart was never minted in this
+// process, so reading its row is what teaches the masker its address.
+func TestBotwebhooksRepo_AnAddressReadBackIsMaskedInTrails(t *testing.T) {
+	t.Parallel()
+	s := newBotStore(t)
+	token := "q7vk2m4xzt6wa3py"
+	bot := newTestBot("bot-mail", "Vendor mail")
+	bot.Kind, bot.MailToken = botwebhook.KindEmail, token
+	require.NoError(t, s.Botwebhooks.Create(t.Context(), bot))
+	b, err := s.Botwebhooks.GetByMailToken(t.Context(), token)
+	require.NoError(t, err)
+	out, n := redact.Secrets(`{"address":"tickets+c-` + b.MailToken + `@example.com"}`)
+	assert.Positive(t, n)
+	assert.False(t, strings.Contains(out, token), out)
 }

@@ -2,6 +2,7 @@ package botwebhook
 
 import (
 	"context"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -15,4 +16,8 @@ type Repo interface {
 	List(ctx context.Context, conversationID string, deleted bool) ([]*Bot, error)
 	// Update writes b's name, avatar, token, and deletion; ErrNotFound for a bot that is gone.
 	Update(ctx context.Context, b *Bot, evts ...eventbus.OutboxEvent) error
+	// GetByMailToken returns the live email bot whose address carries token; ErrNotFound for none.
+	GetByMailToken(ctx context.Context, token string) (*Bot, error)
+	// FilesLeftOut counts n mailed files left out on the bot, in the hour from the first.
+	FilesLeftOut(ctx context.Context, id string, n int, at time.Time) error
 }

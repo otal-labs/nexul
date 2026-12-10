@@ -44,6 +44,13 @@ type Repo interface {
 	// Dropped counts a dropped mail for the project and writes ev with the first one in an hour.
 	Dropped(ctx context.Context, projectID string, at time.Time, ev eventbus.OutboxEvent) error
 	DroppedSince(ctx context.Context, projectID string, since time.Time) (int, error)
+	// ClaimChannel is Claim for a channel's email bot, apart from ticket mail: apperrs.ErrConflict with the message
+	// posted for a Message-ID this bot received before, and a CapError past a cap.
+	ClaimChannel(ctx context.Context, c ChannelClaim, caps Caps) (string, error)
+	PostedChannel(ctx context.Context, messageID, botID, postedID string) error
+	ReleaseChannel(ctx context.Context, messageID, botID string) error
+	// ChannelDropped counts a dropped mail on the bot's address, in the hour from the first drop.
+	ChannelDropped(ctx context.Context, botID string, at time.Time) error
 	// MintReplyToken stores t and clears every token expired by its time.
 	MintReplyToken(ctx context.Context, t ReplyToken, now time.Time) error
 	// ReplyTarget is apperrs.ErrNotFound for a hash that names no token holding at now.
@@ -56,6 +63,15 @@ type Desk interface {
 	FileMail(ctx context.Context, f Filing) (string, error)
 	// PostReply posts r on its ticket's thread as its person, with what they may do; a refusal is a permissions error.
 	PostReply(ctx context.Context, r Reply) error
+}
+
+// Channels posts mail into a channel as its email bot, without email importing bots or chat (ADR 0017).
+type Channels interface {
+	// ChannelByToken is the live email bot whose address carries token; apperrs.ErrNotFound for none.
+	ChannelByToken(ctx context.Context, token string) (Channel, error)
+	// PostMail posts p with its files and returns the message's id, also when a file failed after it posted; a post the
+	// bot's maker may no longer make is a permissions error.
+	PostMail(ctx context.Context, p ChannelPost) (string, error)
 }
 
 // Access is what a person's inbox may show, without email importing access (ADR 0017).

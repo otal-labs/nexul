@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
@@ -55,7 +57,7 @@ func (b botwebhookPoster) PostBotMessage(ctx context.Context, p botwebhook.Post)
 	}
 	m, err := b.svc.PostBotMessage(ctx, chat.BotPost{
 		ID: p.ID, ConversationID: p.ConversationID, BotID: p.BotID, CreatorID: p.CreatorID, Name: p.Name, AvatarURL: p.AvatarURL, Body: p.Body,
-		Embeds: p.Embeds, Mentions: p.Mentionable, Via: p.Via, Audit: p.Audit,
+		Embeds: p.Embeds, Mentions: p.Mentionable, Via: p.Via, Audit: p.Audit, Mailed: p.Mailed,
 	})
 	if errors.Is(err, chat.ErrBotStopped) {
 		line, stopErr := b.Stopped(ctx, p.ConversationID, p.CreatorID)
@@ -124,4 +126,47 @@ func (b botwebhookPeople) Members(ctx context.Context, conversationID string) ([
 		}
 	}
 	return out, nil
+}
+
+// botwebhookMailbox reads an email bot's address from the inbound mail settings, so bots never import email.
+type botwebhookMailbox struct {
+	svc *email.Service
+}
+
+func (b botwebhookMailbox) ChannelAddress(ctx context.Context, token string) (string, error) {
+	return b.svc.ChannelAddress(ctx, token)
+}
+
+// botwebhookFiles stores a mailed file in its conversation through the attachments use-case.
+type botwebhookFiles struct {
+	svc *attachments.Service
+}
+
+func (b botwebhookFiles) StoredSince(ctx context.Context, conversationID string, since time.Time) (int64, error) {
+	return b.svc.MailedFilesSince(ctx, conversationID, since)
+}
+
+func (b botwebhookFiles) AttachToConversation(ctx context.Context, conversationID, name string, data []byte) (string, error) {
+	a, err := b.svc.AttachToConversation(ctx, conversationID, name, data)
+	if err != nil {
+		return "", err
+	}
+	return a.ID, nil
+}
+
+// mailChannels posts mail to a channel's address through its email bot, so email never imports bots.
+type mailChannels struct {
+	bots *botwebhook.Service
+}
+
+func (m mailChannels) ChannelByToken(ctx context.Context, token string) (email.Channel, error) {
+	b, err := m.bots.MailTarget(ctx, token)
+	if err != nil {
+		return email.Channel{}, err
+	}
+	return email.Channel{BotID: b.ID, Senders: b.Senders}, nil
+}
+
+func (m mailChannels) PostMail(ctx context.Context, p email.ChannelPost) (string, error) {
+	return m.bots.PostMail(ctx, p.BotID, botwebhook.MailPost{Sender: p.Sender, Body: p.Body, Key: p.Key, Files: p.Attachments})
 }

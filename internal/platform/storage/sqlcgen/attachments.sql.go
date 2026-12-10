@@ -144,3 +144,20 @@ func (q *Queries) ListAttachmentsByOwner(ctx context.Context, arg ListAttachment
 	}
 	return items, nil
 }
+
+const sumServerConversationFilesSince = `-- name: SumServerConversationFilesSince :one
+SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) FROM attachments WHERE conversation_id = ?1 AND uploaded_by = '' AND created_at >= ?2
+`
+
+type SumServerConversationFilesSinceParams struct {
+	ConversationID sql.NullString
+	Since          int64
+}
+
+// What the server stored in a conversation for no person since a time: the files mail to an email bot kept.
+func (q *Queries) SumServerConversationFilesSince(ctx context.Context, arg SumServerConversationFilesSinceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sumServerConversationFilesSince, arg.ConversationID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}

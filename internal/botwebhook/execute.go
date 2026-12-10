@@ -26,7 +26,7 @@ func (s *Service) Authenticate(ctx context.Context, id, token string) (*Bot, err
 	if err != nil {
 		return nil, fmt.Errorf("get bot %s: %w", id, err)
 	}
-	if b.DeletedAt != nil || subtle.ConstantTimeCompare([]byte(b.Token), []byte(token)) != 1 {
+	if b.DeletedAt != nil || b.Kind == KindEmail || subtle.ConstantTimeCompare([]byte(b.Token), []byte(token)) != 1 {
 		return nil, ErrUnknownWebhook
 	}
 	return b, nil

@@ -28,6 +28,6 @@ type Event struct {
 	Name           string `json:"name" jsonschema:"The bot's name after the change."`
 	ActorID        string `json:"actor_id,omitempty"`
 	// Changes is set on botwebhook.updated only.
-	Changes     []Change `json:"changes,omitempty" enum:"renamed,avatar,regenerated" jsonschema:"What changed; regenerated means the old URL stopped working."`
+	Changes     []Change `json:"changes,omitempty" enum:"renamed,avatar,regenerated,senders" jsonschema:"What changed; regenerated means the old URL or mail address stopped working, senders an email bot's allow-list."`
 	MembersOnly bool     `json:"members_only,omitempty" jsonschema:"Set on a bot of a DM or private channel, whose events are never delivered to integrations or automations."`
 }

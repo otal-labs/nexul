@@ -1631,6 +1631,25 @@ func TestPostBotMessage_StoresTheBotAndWhatItShowed(t *testing.T) {
 	assert.JSONEq(t, `[{"title":"build passed"}]`, string(repo.messages[m.ID].Embeds))
 }
 
+// TestPostBotMessage_OnlyAMailedPostReadsAsMail: mail is decided by the post's kind, so a webhook bot named email that a
+// sender renamed is still a webhook post, which automations follow, and a mailed post is one they never hear.
+func TestPostBotMessage_OnlyAMailedPostReadsAsMail(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	c, err := s.CreateChannel(t.Context(), "w-1", "u-1", "eng")
+	require.NoError(t, err)
+
+	named, err := s.PostBotMessage(t.Context(), BotPost{ConversationID: c.ID, BotID: "b-1", CreatorID: "u-1", Name: "GitHub", Body: "hi", Via: ViaEmail})
+	require.NoError(t, err)
+	assert.NotEqual(t, ViaEmail, repo.messages[named.ID].Via)
+	assert.IsType(t, BotMessagePostedEvent{}, repo.events[len(repo.events)-1].Payload, "automations follow a webhook post")
+
+	mailed, err := s.PostBotMessage(t.Context(), BotPost{ConversationID: c.ID, BotID: "b-2", CreatorID: "u-1", Name: "alice@example.com", Body: "hi", Mailed: true})
+	require.NoError(t, err)
+	assert.Equal(t, ViaEmail, repo.messages[mailed.ID].Via)
+	assert.IsType(t, MessageCreatedEvent{}, repo.events[len(repo.events)-1].Payload, "no automation hears a mailed post")
+}
+
 func TestPostBotMessage_MissingParts_IsInvalid(t *testing.T) {
 	s := newTestService(newFakeRepo())
 	for name, p := range map[string]BotPost{
