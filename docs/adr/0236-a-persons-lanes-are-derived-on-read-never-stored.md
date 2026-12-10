@@ -31,7 +31,7 @@ column, no event of its own.
   browser's inbox section and board filter each make one request.
 - **Two adapters.** `GET /api/tickets/lanes` (a project's or a workspace's) and `ticket_list`'s `lane` (with
   `next_move`, default the caller) call it; each MCP row gains `why`. The tool's description dropped the result fields
-  it repeated, so `advertisedBudget` stays where it was.
+  it repeated and `next_move` the order its results show, so `advertisedBudget` stays where it was.
 - **Live without a new event.** A lane moves when a run's state, a ticket's column or people, a linked pull request's
   checks, link or review move. The first three already reached the browser; a review moving now announces each linked
   ticket as `ticket.evidence_changed` with cause `review`, the frame checks already used. The browser refetches only the

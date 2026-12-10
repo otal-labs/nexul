@@ -178,10 +178,10 @@ type ticketListIn struct {
 	CategoryID  *string `json:"category_id,omitempty" jsonschema:"Only this category's tickets, from project_get; an empty string for uncategorized ones."`
 	StatusID    string  `json:"status_id,omitempty" jsonschema:"Only this status column's tickets, from project_get."`
 	Developer   *string `json:"developer,omitempty" jsonschema:"Only this developer's tickets, by login or me; empty for unassigned."`
-	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's; work in motion first."`
+	NextMove    string  `json:"next_move,omitempty" jsonschema:"Only open tickets whose next move is this login's (or me): the tester's while testing, else the developer's."`
 	ViewID      string  `json:"view_id,omitempty" jsonschema:"A saved view from project_get; its filters combine with these."`
 	ParentID    string  `json:"parent_id,omitempty" jsonschema:"Only the sub-tickets of this id or key."`
-	Lane        string  `json:"lane,omitempty" enum:"needs_you,working,in_review,ready_to_merge" jsonschema:"Only next_move's (default me) tickets in this lane, each with why."`
+	Lane        string  `json:"lane,omitempty" enum:"needs_you,working,in_review,ready_to_merge" jsonschema:"Only next_move's (default me) tickets in this lane."`
 	mcptool.PageArgs
 }
 
