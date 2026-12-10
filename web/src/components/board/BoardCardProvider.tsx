@@ -7,6 +7,7 @@ import { useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchLabelColors } from "@/hooks/LabelHooks";
+import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
 import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useFetchActiveTrails } from "@/hooks/TrailHooks";
@@ -23,6 +24,7 @@ export const BoardCardProvider = ({ projectId, children }: BoardCardProviderProp
   const { data: ticketTypes } = useFetchProjectTicketTypes(projectId);
   const { data: labelColors } = useFetchLabelColors(projectId);
   const { data: threadIndicators } = useFetchChatThreadIndicators(projectId);
+  const { data: provenTickets } = useFetchProvenTickets(projectId);
   const { data: statuses } = useFetchProjectStatuses(projectId);
   const { data: blockers } = useFetchBlockers();
   const { data: activeTrails } = useFetchActiveTrails(projectId);
@@ -31,8 +33,8 @@ export const BoardCardProvider = ({ projectId, children }: BoardCardProviderProp
   const prefix = project?.prefix ?? "";
 
   const data = useMemo(
-    () => ({ prefix, ticketTypes, labelColors, threadIndicators, statuses, blockers, activeTrails, people }),
-    [prefix, ticketTypes, labelColors, threadIndicators, statuses, blockers, activeTrails, people],
+    () => ({ prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, activeTrails, people }),
+    [prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, blockers, activeTrails, people],
   );
 
   return (

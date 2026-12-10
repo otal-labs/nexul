@@ -12,7 +12,11 @@ import { EmbeddedCrumbsContext } from "@/hooks/useEmbeddedCrumbs";
 import { TicketPage } from "@/pages/TicketPage";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { withOwner } from "@/test/viewer";
+import { withOwner as asOwner } from "@/test/viewer";
+
+// Every read here falls back to [], which no evidence read answers; null is what a server without the block returns.
+const withOwner = (get: (url: string) => unknown) =>
+  asOwner((url: string) => (url.endsWith("/evidence") ? Promise.resolve({ data: null }) : get(url)));
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },

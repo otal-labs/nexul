@@ -151,7 +151,11 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 			return nil, err
 		}
 	}
-	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, testActor(ctx, viaMCP)))
+	heads, err := s.headsNow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	moved, err := s.transition(ctx, id, done, testActor(ctx, viaMCP), "", testedEvent(TopicTestPassed, tester, body, report.Screenshots, heads, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -197,8 +201,12 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
+	heads, err := s.headsNow(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, testActor(ctx, viaMCP)))
+	moved, err := s.transition(ctx, id, progress, testActor(ctx, viaMCP), "", testedEvent(TopicTestFailed, tester, body, report.Screenshots, heads, testActor(ctx, viaMCP)))
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +267,8 @@ func testActor(ctx context.Context, viaMCP bool) Actor {
 	return actor
 }
 
-func testedEvent(topic, tester, report string, actor Actor) func(Ticket) eventbus.OutboxEvent {
+func testedEvent(topic, tester, report string, screenshots, heads []string, actor Actor) func(Ticket) eventbus.OutboxEvent {
 	return func(t Ticket) eventbus.OutboxEvent {
-		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{Ticket: t, Tester: tester, Report: report, Actor: actor}}
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TestedEvent{Ticket: t, Tester: tester, Report: report, Actor: actor, Screenshots: screenshots, Heads: heads}}
 	}
 }

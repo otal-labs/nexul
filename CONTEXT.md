@@ -696,6 +696,15 @@ file. A ticket's notes also list on its own Notes tab, newest first. The body
 stays the ticket's spec and changes only when a person asks.
 _Avoid_: Comment, addendum, memory (a memory is written for agents)
 
+**Evidence**:
+What a ticket shows a reviewer about its change: each linked pull request's
+checks on its newest commit, the newest test result and the newest note, each
+naming the commits it was recorded on. A test result or note recorded before a
+pull request moved on is stale. A ticket is proven when every pull request's
+checks pass and its newest test passed and note were recorded on the current
+commits.
+_Avoid_: Proof, verification (that is a test result's Verified by AI mark)
+
 **Scheduled message**:
 A message its author wrote to post in a conversation later, once or daily,
 weekly or monthly, as them. Only its author sees, edits, posts early or

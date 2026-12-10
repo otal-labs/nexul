@@ -147,6 +147,18 @@ func (f *fakeRepo) ListByTicket(_ context.Context, ticketID string) ([]*CodeRevi
 	return out, nil
 }
 
+func (f *fakeRepo) ListByTickets(ctx context.Context, ticketIDs []string) (map[string][]*CodeReview, error) {
+	out := map[string][]*CodeReview{}
+	for _, id := range ticketIDs {
+		rs, err := f.ListByTicket(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = rs
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) ListByPR(_ context.Context, repo string, number int) ([]*CodeReview, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

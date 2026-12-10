@@ -1,0 +1,37 @@
+import type { CheckState } from "@/models/CodeReview";
+
+// A linked pull request's CI state on its newest commit (ADR 0218).
+export interface EvidenceCheck {
+  owner: string;
+  repo: string;
+  number: number;
+  state: CheckState;
+  head_sha?: string;
+  failed_url?: string;
+}
+
+// One recorded test result or agent note; heads are the pull request heads it was recorded on.
+export interface EvidenceItem {
+  id: string;
+  kind: "test" | "note";
+  passed: boolean;
+  by_agent: boolean;
+  author: string;
+  summary: string;
+  heads: string[];
+  stale: boolean;
+  message_id?: string;
+  attachments: string[];
+  created_at: string;
+}
+
+// A ticket's proof of work (ADR 0225): proven once every check passes and the test passed and note sit on the heads.
+export interface TicketEvidence {
+  heads: string[];
+  checks: EvidenceCheck[];
+  test?: EvidenceItem;
+  note?: EvidenceItem;
+  proven: boolean;
+}
+
+export const shortSha = (sha: string) => sha.slice(0, 7);

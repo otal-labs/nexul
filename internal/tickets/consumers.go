@@ -52,6 +52,14 @@ func (s *Service) handlePRState(ctx context.Context, ev eventbus.Event, state PR
 		if err := s.evaluateCompletion(ctx, id); err != nil {
 			return apperrs.Retryable(err)
 		}
+		// A closed pull request leaves the ticket's evidence, so its open pages read it again.
+		t, err := s.repo.GetByID(ctx, id)
+		if err != nil {
+			return apperrs.Retryable(err)
+		}
+		if err := s.announceEvidence(ctx, t); err != nil {
+			return apperrs.Retryable(err)
+		}
 	}
 	return nil
 }

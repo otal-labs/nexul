@@ -77,6 +77,34 @@ func (r *CodeReviewsRepo) ListByTicket(ctx context.Context, ticketID string) ([]
 	return r.withRuns(ctx, toCodeReviews(rows))
 }
 
+// ListByTickets costs the same two statements as ListByTicket however many tickets it is given.
+func (r *CodeReviewsRepo) ListByTickets(ctx context.Context, ticketIDs []string) (map[string][]*codereview.CodeReview, error) {
+	out := map[string][]*codereview.CodeReview{}
+	if len(ticketIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.q.ListCodeReviewsByTickets(ctx, ticketIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list reviews for %d tickets: %w", len(ticketIDs), err)
+	}
+	// A pull request linked to several tickets is one record, shared, so withRuns fills it once.
+	byID := map[string]*codereview.CodeReview{}
+	all := make([]*codereview.CodeReview, 0, len(rows))
+	for _, row := range rows {
+		rv, ok := byID[row.ID]
+		if !ok {
+			rv = toCodeReview(sqlcgen.CodeReview{ID: row.ID, PrNumber: row.PrNumber, Repo: row.Repo, Status: row.Status, Reviewer: row.Reviewer, CreatedAt: row.CreatedAt})
+			byID[row.ID] = rv
+			all = append(all, rv)
+		}
+		out[row.TicketID] = append(out[row.TicketID], rv)
+	}
+	if _, err := r.withRuns(ctx, all); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (r *CodeReviewsRepo) ListByPR(ctx context.Context, repo string, number int) ([]*codereview.CodeReview, error) {
 	rows, err := r.q.ListCodeReviewsByPR(ctx, sqlcgen.ListCodeReviewsByPRParams{Repo: repo, PrNumber: int64(number)})
 	if err != nil {

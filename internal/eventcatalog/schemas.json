@@ -10400,6 +10400,38 @@
       "previous_due_on"
     ]
   },
+  "ticket.evidence_changed": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "cause": {
+        "type": "string",
+        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, or a pull request was linked, unlinked or closed.",
+        "enum": [
+          "test",
+          "note",
+          "checks",
+          "link"
+        ]
+      },
+      "head_sha": {
+        "type": "string",
+        "description": "For checks, the pull request's head commit now."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, or a pull request was linked, unlinked or closed.",
+    "required": [
+      "ticket_id",
+      "project_id",
+      "cause"
+    ]
+  },
   "ticket.finished": {
     "type": "object",
     "properties": {
@@ -11227,6 +11259,20 @@
         "required": [
           "kind"
         ]
+      },
+      "screenshots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The result's screenshots, as ids of the ticket's attachments."
+      },
+      "heads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11234,7 +11280,8 @@
     "required": [
       "ticket",
       "tester",
-      "actor"
+      "actor",
+      "heads"
     ]
   },
   "ticket.test_passed": {
@@ -11406,6 +11453,20 @@
         "required": [
           "kind"
         ]
+      },
+      "screenshots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The result's screenshots, as ids of the ticket's attachments."
+      },
+      "heads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The head commits of the ticket's linked pull requests when the result was recorded, sorted; empty with none."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11413,7 +11474,8 @@
     "required": [
       "ticket",
       "tester",
-      "actor"
+      "actor",
+      "heads"
     ]
   },
   "ticket.tester_changed": {

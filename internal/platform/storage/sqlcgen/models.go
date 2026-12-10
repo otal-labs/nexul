@@ -1613,6 +1613,20 @@ type TicketDueReminder struct {
 	SentAt   int64
 }
 
+type TicketEvidence struct {
+	ID          string
+	TicketID    string
+	Kind        string
+	Passed      int64
+	ByAgent     int64
+	Author      string
+	Summary     string
+	Heads       string
+	MessageID   string
+	Attachments string
+	CreatedAt   int64
+}
+
 type TicketLabel struct {
 	TicketID string
 	Label    string

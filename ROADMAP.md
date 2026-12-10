@@ -487,6 +487,15 @@ someone who manages the machine turns it on, tells them when the disk stays
 over 85% for ten minutes and again once it is back. Topology marks the
 machine while it is over. Readings are kept a week, one a minute. ADR 0221.
 
+### Proof of work on the ticket
+
+A ticket's Evidence list gathers why its change deserves a merge: each linked
+pull request's CI checks on its newest commit, the newest test result with its
+screenshots, and the newest note an agent left. Each names the commit it was
+recorded on and greys out once the pull request moves on, and a board card
+shows a shield when all three are green on the current commit. Agents read the
+same on `ticket_get`. ADR 0225.
+
 ---
 
 ## Now — improving what's built

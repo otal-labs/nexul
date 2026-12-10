@@ -1,6 +1,6 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, ShieldCheck } from "lucide-react";
 import { memo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -44,7 +44,7 @@ const CARD_LABELS = 2;
 
 // Shared with TicketCardOverlay; memoized because dnd-kit re-renders every sortable on each pointer move.
 export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBodyProps) => {
-  const { prefix, ticketTypes, labelColors, threadIndicators, statuses, people } = useBoardCardData();
+  const { prefix, ticketTypes, labelColors, threadIndicators, provenTickets, statuses, people } = useBoardCardData();
   const person = cardPerson(ticket, statuses?.find((s) => s.id === ticket.status)?.kind);
   const shown = findTicketPerson(people, person);
   const hasThread = threadIndicators?.[ticket.id] === true;
@@ -86,6 +86,12 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
       )}
     </>
   );
+  // Checks green, the newest test passed and the newest note, all on the current head (ADR 0225).
+  const proven = provenTickets?.[ticket.id] === true && (
+    <ShieldCheck className="size-3.5 shrink-0 text-success" role="img" aria-label="Proven: checks pass, tested and noted on the head">
+      <title>Proven: checks pass, tested and noted on the head</title>
+    </ShieldCheck>
+  );
   const thread = hasThread && (
     <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" role="img" aria-label="Has a thread">
       <title>Has a thread</title>
@@ -100,6 +106,7 @@ export const TicketCardBody = memo(({ ticket, assignable = false }: TicketCardBo
         {/* Marks wrap out of the clipped line from the end, the thread first, then the timer; the empty before keeps a lone icon on the key's line. */}
         <span className="flex h-4 min-w-0 flex-1 flex-wrap content-start items-center justify-end gap-x-1.5 overflow-hidden before:h-4 before:content-['']">
           <CardRunMarks ticketId={ticket.id} />
+          {proven}
           {thread}
         </span>
         <CardPerson ticket={ticket} person={person} shown={shown} assignable={assignable} />
