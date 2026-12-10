@@ -8,6 +8,7 @@ import {
   useActiveTrail,
   useFetchActiveTrails,
   useFetchLatestChoices,
+  useFetchPlayRunStats,
   useFetchTrails,
   useRunPlay,
   useStopTrail,
@@ -246,5 +247,18 @@ describe("the trail follower", () => {
     const read = { kind: "tool_result", call_id: "c-2", tool: "mcp__nexul__memory_get", summary: '{"id":"m-1"}', at: "2026-09-18T10:00:01Z" };
     await followFrame(trailFollower, "play.run", { ...run, state: "running", activity: read }, settled);
     expect(isStale(settled, ["getTrail", "tr-1"])).toBe(true);
+  });
+
+  it("refetches the stats of the play whose run changed state, and no other play's", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => [useFetchPlayRunStats("ws-1", "pl-1"), useFetchPlayRunStats("ws-1", "pl-2")], { wrapper });
+    await waitFor(() => expect(result.current.every((q) => q.isSuccess)).toBe(true));
+    const run = { trail_id: "tr-9", play_id: "pl-1", target_type: "ticket", target_id: "t-1", ended_at: null, last_error: "", project_id: "p-1", workspace_id: "ws-1" };
+
+    await followFrame(trailFollower, "play.run", { ...run, state: "done", activity: null }, client);
+
+    const calls = (url: string) => vi.mocked(api.get).mock.calls.filter(([called]) => called === url).length;
+    await waitFor(() => expect(calls("/api/workspaces/ws-1/plays/pl-1/stats")).toBe(2));
+    expect(calls("/api/workspaces/ws-1/plays/pl-2/stats")).toBe(1);
   });
 });

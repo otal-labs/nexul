@@ -346,6 +346,13 @@ func (f *fakeRepo) RunHealth(_ context.Context, playIDs []string, scope RunScope
 	return out, f.healthErr
 }
 
+func (f *fakeRepo) RunStats(_ context.Context, _ string, scope RunScope, _ time.Time) (RunStats, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.healthScope = scope
+	return RunStats{}, f.healthErr
+}
+
 // hideProject makes projectID one userID may not open, as a Restricted member holding no access there.
 func (f *fakePerm) hideProject(userID, projectID string) {
 	f.denyResource(userID, resourceTypeProject, projectID)

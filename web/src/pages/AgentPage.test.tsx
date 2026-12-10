@@ -90,6 +90,8 @@ interface World {
   renameImpact?: { count: number; automations: string[] };
 }
 
+const noRuns = (days: number) => ({ days, runs: 0, succeeded: 0, redone: 0, failed: 0, stopped: 0, median_seconds: null });
+
 const rest = ({ plays, autoPlays = {}, computers = [], renameImpact = { count: 0, automations: [] } }: World) => (url: string) => {
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: {} };
@@ -97,6 +99,7 @@ const rest = ({ plays, autoPlays = {}, computers = [], renameImpact = { count: 0
   if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme", slug: "acme" }];
   if (url === "/api/projects") return [{ id: "p-1", name: "Website" }];
   if (url.endsWith("/rename-impact")) return renameImpact;
+  if (url.endsWith("/stats")) return { week: noRuns(7), month: noRuns(30) };
   const auto = /\/plays\/([^/]+)\/auto-plays$/.exec(url);
   if (auto) return autoPlays[auto[1] ?? ""] ?? [];
   return [];

@@ -47,6 +47,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/workspaces/{workspaceID}/plays/{playID}", h.update)
 	mux.HandleFunc("DELETE /api/workspaces/{workspaceID}/plays/{playID}", h.delete)
 	mux.HandleFunc("GET /api/workspaces/{workspaceID}/plays/{playID}/rename-impact", h.renameImpact)
+	mux.HandleFunc("GET /api/workspaces/{workspaceID}/plays/{playID}/stats", h.runStats)
 	mux.HandleFunc("GET /api/workspaces/{workspaceID}/plays/{playID}/auto-plays", h.listAutoPlays)
 	mux.HandleFunc("POST /api/workspaces/{workspaceID}/plays/{playID}/auto-plays", h.createAutoPlay)
 	mux.HandleFunc("PATCH /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID}", h.updateAutoPlay)
@@ -159,6 +160,15 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, p)
+}
+
+func (h *Handler) runStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.svc.RunStats(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, stats)
 }
 
 // renameImpact answers the play dialog before a rename: which automations would still call the old label.

@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ActionButton } from "@/components/action/ActionButton";
 import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
+import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { menuItemClass } from "@/components/MenuItem";
 import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
@@ -105,6 +106,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
 
   return (
     <UnfoldedEditor label={`Edit ${play.label}`}>
+      <PlayRunStatsSection play={play} />
       <ComposerSection title="Name">
         <Input aria-label="Name" aria-invalid={!!formState.errors.label || undefined} className="max-w-md" {...register("label")} />
         {formState.errors.label && <p className="text-xs text-destructive">{formState.errors.label.message}</p>}

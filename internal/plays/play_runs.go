@@ -59,6 +59,23 @@ func (r *Runner) ListPlayRuns(ctx context.Context, playID string, waiting bool, 
 	return runs, total, nil
 }
 
+// RunStats says how the runs of a play the caller sees went over a week and a month, counting only runs they may open.
+func (s *Service) RunStats(ctx context.Context, workspaceID, playID string) (RunStats, error) {
+	play, err := s.seen(ctx, workspaceID, playID)
+	if err != nil {
+		return RunStats{}, err
+	}
+	scope, err := runScope(ctx, s.perm)
+	if err != nil {
+		return RunStats{}, err
+	}
+	stats, err := s.repo.RunStats(ctx, play.ID, scope, s.now())
+	if err != nil {
+		return RunStats{}, fmt.Errorf("read the run stats of play %s: %w", play.ID, err)
+	}
+	return stats, nil
+}
+
 // withHealth fills each listed play's RunHealth from the runs the caller may see, in one read for the whole list.
 func (s *Service) withHealth(ctx context.Context, list []Listed) error {
 	if len(list) == 0 {
