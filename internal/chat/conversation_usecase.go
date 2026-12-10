@@ -392,14 +392,14 @@ func (s *Service) canThread(ctx context.Context, userID, docID string) bool {
 	return err == nil && ok
 }
 
-// requireConversation gates a conversation's messages behind reading it; one that doesn't exist yet is left to
-// the caller's own error path.
-func (s *Service) requireConversation(ctx context.Context, conversationID, callerID string) error {
+// requireConversation gates a conversation's messages behind reading it and returns it; one that doesn't exist yet is
+// left to the caller's own error path, with a nil conversation.
+func (s *Service) requireConversation(ctx context.Context, conversationID, callerID string) (*Conversation, error) {
 	conv, err := s.repo.GetConversation(ctx, conversationID)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return s.requireRead(ctx, conv, callerID)
+	return conv, s.requireRead(ctx, conv, callerID)
 }
 
 // createConversation is the shared create-and-enqueue path for CreateChannel/CreateDM/GetOrCreateTicketThread.
@@ -490,6 +490,15 @@ func (s *Service) GetConversation(ctx context.Context, id string) (*Conversation
 // ReadCheck loads a conversation once and returns the check that each person's read takes, which answers what
 // GetConversation answers them, so one load can serve everyone a frame about the conversation reaches.
 func (s *Service) ReadCheck(ctx context.Context, id string) (func(context.Context) error, error) {
+	return s.readCheck(ctx, id, false)
+}
+
+// CommentReadCheck is ReadCheck for a frame carrying a doc comment's anchor, the doc's own text, so docs:read too.
+func (s *Service) CommentReadCheck(ctx context.Context, id string) (func(context.Context) error, error) {
+	return s.readCheck(ctx, id, true)
+}
+
+func (s *Service) readCheck(ctx context.Context, id string, anchored bool) (func(context.Context) error, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
@@ -501,6 +510,9 @@ func (s *Service) ReadCheck(ctx context.Context, id string) (func(context.Contex
 	return func(ctx context.Context) error {
 		if err := s.requireRead(ctx, c, ""); err != nil {
 			return fmt.Errorf("get conversation %s: %w", id, err)
+		}
+		if actor, _ := identity.ActorFromCtx(ctx); anchored && c.Kind == KindDocThread {
+			return s.requireDocRead(ctx, actor.ID, c.DocID)
 		}
 		return nil
 	}, nil

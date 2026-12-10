@@ -203,8 +203,8 @@ var liveRules = map[string]liveRule{
 	chat.TopicConversationUpdated:        conversationFrame,
 	chat.TopicConversationDeleted:        conversationDeletedFrame,
 	chat.TopicConversationMembersChanged: membersChangedFrame,
-	chat.TopicMessageCreated:             conversationFrame,
-	chat.TopicMessageUpdated:             conversationFrame,
+	chat.TopicMessageCreated:             messageFrame,
+	chat.TopicMessageUpdated:             messageFrame,
 	chat.TopicMessageDeleted:             conversationFrame,
 	chat.TopicMessageReactionsChanged:    conversationFrame,
 	chat.TopicScheduledMessageChanged:    ownFrame,
@@ -299,6 +299,9 @@ var liveRules = map[string]liveRule{
 
 // frame prepares a frame once and returns the check each person's socket runs on it.
 func (a liveAudience) frame(topic string, payload any) liveCheck {
+	if p, ok := payload.(anchorHidden); ok {
+		return anchorHiddenFrame(a, json.RawMessage(p))
+	}
 	rule, ok := liveRules[topic]
 	if !ok {
 		return never
@@ -656,6 +659,67 @@ var conversationFrame = prepared(func(a liveAudience, p struct {
 }) liveCheck {
 	return readsRow(a.chat.ReadCheck, p.ConversationID+p.Conversation.ID+p.Message.ConversationID)
 })
+
+// messageFrame is conversationFrame, plus docs:read on the doc for a doc comment, whose anchor quotes the doc.
+var messageFrame = prepared(func(a liveAudience, p struct {
+	Message struct {
+		ConversationID string `json:"conversation_id"`
+		Anchor         string `json:"anchor"`
+	} `json:"message"`
+}) liveCheck {
+	if p.Message.Anchor != "" {
+		return readsRow(a.chat.CommentReadCheck, p.Message.ConversationID)
+	}
+	return readsRow(a.chat.ReadCheck, p.Message.ConversationID)
+})
+
+// anchorHidden is a doc comment's frame without its anchor, sent beside the full frame to readers of the thread who
+// don't read the doc, the view HTTP gives them; its Go type, not its wire shape, routes it.
+type anchorHidden json.RawMessage
+
+func (p anchorHidden) MarshalJSON() ([]byte, error) { return p, nil }
+
+// liveFrames is what one bus event pushes: the event, and for a doc comment also its anchor-hidden copy.
+func liveFrames(topic string, raw json.RawMessage) []any {
+	frames := []any{raw}
+	var p struct {
+		Message struct {
+			Anchor string `json:"anchor"`
+		} `json:"message"`
+	}
+	if topic != chat.TopicMessageCreated && topic != chat.TopicMessageUpdated || !decode(raw, &p) || p.Message.Anchor == "" {
+		return frames
+	}
+	var event, message map[string]json.RawMessage
+	if !decode(raw, &event) || !decode(event["message"], &message) {
+		return frames
+	}
+	delete(message, "anchor")
+	m, err := json.Marshal(message)
+	if err != nil {
+		return frames
+	}
+	event["message"] = m
+	hidden, err := json.Marshal(event)
+	if err != nil {
+		return frames
+	}
+	return append(frames, anchorHidden(hidden))
+}
+
+// anchorHiddenFrame reaches exactly the thread's readers whom messageFrame's anchored check leaves out.
+func anchorHiddenFrame(a liveAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		Message struct {
+			ConversationID string `json:"conversation_id"`
+		} `json:"message"`
+	}
+	if !decode(raw, &p) {
+		return never
+	}
+	reads, readsDoc := readsRow(a.chat.ReadCheck, p.Message.ConversationID), readsRow(a.chat.CommentReadCheck, p.Message.ConversationID)
+	return func(ctx context.Context) bool { return reads(ctx) && !readsDoc(ctx) }
+}
 
 // conversationDeletedFrame reaches whoever could read the channel before it went: a private one's members and the Owner.
 var conversationDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p chat.ConversationDeletedEvent) bool {

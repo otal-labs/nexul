@@ -91,6 +91,20 @@ func TestDocComments_ThreadWithoutDocReadShowsNoAnchor(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a reply")
 	_, err = s.ResolveComment(ctx, root.ID, "reader", true)
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a resolve, which answers with the anchor")
+
+	listed, err := s.ListMessages(ctx, thread.ID, "reader", 0)
+	require.NoError(t, err, "docs:thread still reads the thread")
+	paged, _, err := s.PageMessages(ctx, thread.ID, "reader", paging.Window{})
+	require.NoError(t, err)
+	reacted, err := s.React(ctx, root.ID, "reader", "👍", true)
+	require.NoError(t, err)
+	for name, ms := range map[string][]*Message{"the plain list": listed, "a page": paged, "a reaction's answer": {reacted}} {
+		require.NotEmpty(t, ms, name)
+		assert.Empty(t, ms[0].Anchor, name)
+	}
+	owners, err := s.ListMessages(ctx, thread.ID, "owner", 0)
+	require.NoError(t, err)
+	assert.Equal(t, "secret plan", owners[0].Anchor, "hiding it from one reader leaves it for the next")
 }
 
 type fakeReviewFolders struct{ required bool }
