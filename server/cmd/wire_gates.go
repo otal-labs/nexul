@@ -455,6 +455,19 @@ func (g docsAttachmentsGate) CopyOwnerWithIDs(ctx context.Context, fromDocID, to
 	return g.svc.CopyAttachmentsWithIDs(ctx, attachments.Owner{DocID: fromDocID}, attachments.Owner{DocID: toDocID}, idMap)
 }
 
+// publicDocFiles reads an attachment for a published doc's site, which checks the doc references it and owns it.
+type publicDocFiles struct {
+	repo *storage.AttachmentsRepo
+}
+
+func (f publicDocFiles) PublicFile(ctx context.Context, id string) (*docs.PublicFile, error) {
+	a, err := f.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &docs.PublicFile{DocID: a.DocID, Name: a.Name, ContentType: a.ContentType, Data: a.Data}, nil
+}
+
 // ticketSourceDocs adapts docs to tickets' source doc check: the doc must exist and the caller must be able to read it.
 type ticketSourceDocs struct {
 	svc *docs.Service

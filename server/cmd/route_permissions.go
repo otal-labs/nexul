@@ -170,6 +170,8 @@ var routePermissions = map[string][]string{
 	"DELETE /api/docs/folders/{id}":                                 {"docs:write"},
 	"PUT /api/docs/folders/{id}":                                    {"docs:write"},
 	"POST /api/docs/folders/{id}/move":                              {"docs:write"},
+	"PUT /api/docs/folders/{id}/publication":                        {"docs:publish"},
+	"DELETE /api/docs/folders/{id}/publication":                     {"docs:publish"},
 	"POST /api/docs/import":                                         {"docs:write"},
 	"DELETE /api/docs/{id}":                                         {"docs:delete"},
 	"POST /api/docs/trash/{id}/restore":                             {"docs:delete"},

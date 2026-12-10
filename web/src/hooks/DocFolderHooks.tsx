@@ -6,7 +6,8 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { getDocKey, getDocsKey } from "@/hooks/DocHooks";
 import type { Doc } from "@/models/Doc";
-import type { DocFolder } from "@/models/DocFolder";
+import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { sitePath, type DocFolder } from "@/models/DocFolder";
 import { dropRow, type LiveFollower } from "@/lib/live";
 import { folderPath } from "@/utils/DocFolderTreeUtility";
 
@@ -21,6 +22,13 @@ export const docFoldersQuery = (projectId: string) =>
   });
 
 export const useFetchDocFolders = (projectId: string) => useQuery(docFoldersQuery(projectId));
+
+// Whether strangers reach this instance through a proxy whose forwarded addresses it doesn't trust, read when publishing.
+export const useFetchPublishing = () =>
+  useQuery({
+    queryKey: ["getDocPublishing"],
+    queryFn: async () => (await api.get<{ proxy_untrusted: boolean }>("/api/docs/publishing")).data,
+  });
 
 // A folder's path by id ("Clients / Acme"); a doc whose folder is not listed yet reads as the default folder's, as the list groups it.
 export const useDocFolderNames = (projectId: string) => {
@@ -85,6 +93,22 @@ export const useDeleteDocFolder = () => {
   });
 };
 
+// Publishing replaces the site's address only when it wasn't public; unpublishing answers 404 at once.
+export const usePublishDocFolder = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("docs:publish", async (input: { id: string; public: boolean; indexable: boolean }) =>
+      input.public
+        ? (await api.put<DocFolder>(`/api/docs/folders/${input.id}/publication`, { indexable: input.indexable })).data
+        : (await api.delete<DocFolder>(`/api/docs/folders/${input.id}/publication`)).data),
+    onSuccess: (folder) => {
+      client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? folder : f)));
+      toast.success(folder.public ? "Folder published" : "Folder unpublished");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 export const useMoveDoc = () => {
   const client = useQueryClient();
   return useMutation({
@@ -98,6 +122,22 @@ export const useMoveDoc = () => {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+// Moving a doc into a published folder publishes it, so the move asks first and names the doc's public address.
+export const useMoveDocAsking = () => {
+  const client = useQueryClient();
+  const move = useMoveDoc();
+  const { open: confirm } = useConfirmationDialog();
+  return async (input: { id: string; folderId: string }) => {
+    const target = client
+      .getQueriesData<DocFolder[]>({ queryKey: [getDocFoldersKey] })
+      .flatMap(([, list]) => list ?? [])
+      .find((f) => f.id === input.folderId);
+    const site = target?.public;
+    if (site && !(await confirm({ title: "Make this doc public?", message: `${target.name} is published, so this makes the doc public at ${sitePath(site)}${input.id}.`, confirmLabel: "Move and publish" }))) return;
+    move.mutate(input);
+  };
 };
 
 interface FolderPayload {

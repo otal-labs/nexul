@@ -1,0 +1,91 @@
+package docs
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	listedDoc   = "0199c0de-0000-7000-8000-000000000001"
+	privateDoc  = "0199c0de-0000-7000-8000-000000000002"
+	pageFile    = "0199c0de-0000-7000-8000-0000000000f1"
+	sitePrefix  = "/pub/AAAAAAAAAAAAAAAAAAAAAA/"
+	instanceURL = "https://nexul.example.com"
+)
+
+func testLinks() publicLinks {
+	return publicLinks{prefix: sitePrefix, docID: listedDoc, listed: map[string]bool{listedDoc: true}, host: "nexul.example.com"}
+}
+
+// Each way a published page could point a stranger at something outside the site: only a listed doc, the page's own
+// files and addresses off the instance survive; everything else on the instance, and every script scheme, is dropped.
+func TestPublicLinks_PointOnlyAtTheSiteOrOffTheInstance(t *testing.T) {
+	cases := []struct {
+		name, raw, want string
+		ok              bool
+	}{
+		{"a private doc by its web address", instanceURL + "/acme/docs/WEB/" + privateDoc, "", false},
+		{"a private doc by its mention path", "/docs/" + privateDoc, "", false},
+		{"a ticket on the instance", instanceURL + "/acme/tickets/WEB-12", "", false},
+		{"a relative path", "settings/people", "", false},
+		{"a script", "javascript:alert(1)", "", false},
+		{"another host with no scheme", "//evil.example.org/x", "", false},
+		{"out of the site by dot segments", sitePrefix + "../../settings", "", false},
+		{"a site path that stays in it", sitePrefix + "x/../" + listedDoc, sitePrefix + listedDoc, true},
+		{"a listed doc by its web address", instanceURL + "/acme/docs/WEB/" + listedDoc, sitePrefix + listedDoc, true},
+		{"a listed doc by its mention path", "/docs/" + listedDoc, sitePrefix + listedDoc, true},
+		{"a file of the instance", "/api/attachments/" + pageFile, sitePrefix + listedDoc + "/files/" + pageFile, true},
+		{"an anchor on the page", "#setup", "#setup", true},
+		{"an address off the instance", "https://example.org/guide", "https://example.org/guide", true},
+		{"mail", "mailto:help@example.org", "mailto:help@example.org", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := testLinks().href(c.raw)
+			assert.Equal(t, c.ok, ok)
+			assert.Equal(t, c.want, got)
+		})
+	}
+}
+
+// A body with each thing a stranger must not get: its markdown and HTML keep the prose, drop the link, the private
+// doc's title and every person's login, and never run the html-page block.
+func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
+	body := `{"type":"doc","content":[
+{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Setup"}]},
+{"type":"paragraph","content":[
+ {"type":"text","text":"See the plan","marks":[{"type":"link","attrs":{"href":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `"}}]},
+ {"type":"text","text":" and "},
+ {"type":"mention","attrs":{"type":"doc","id":"` + privateDoc + `","label":"Secret roadmap"}},
+ {"type":"mention","attrs":{"type":"doc","id":"` + listedDoc + `","label":"Install guide"}},
+ {"type":"text","text":", ask "},
+ {"type":"mention","attrs":{"type":"person","id":"u-1","label":"alice"}},
+ {"type":"mention","attrs":{"type":"person","id":"u-2","label":"bob@example.org"}},
+ {"type":"text","text":" or read "},
+ {"type":"text","text":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `","marks":[{"type":"link","attrs":{"href":"` + instanceURL + `/acme/docs/WEB/` + privateDoc + `"}}]},
+ {"type":"text","text":" or see https://other.example.net/acme/docs/WEB/` + privateDoc + ` now","marks":[{"type":"link","attrs":{"href":"/docs/` + privateDoc + `"}}]},
+ {"type":"text","text":" or typed /acme/docs/WEB/` + privateDoc + `, then"},
+ {"type":"text","text":" <script>alert(1)</script>"}]},
+{"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]}]}`
+
+	md, err := testLinks().markdown(body)
+	require.NoError(t, err)
+	assert.Contains(t, md, "See the plan")
+	assert.NotContains(t, md, "Secret roadmap")
+	assert.NotContains(t, md, "]("+instanceURL)
+	assert.Contains(t, md, "[Install guide]("+sitePrefix+listedDoc+")")
+	assert.NotContains(t, md, "alice", "a member's login stays off the internet")
+	assert.NotContains(t, md, "bob@example.org")
+	assert.Contains(t, md, htmlPageNotice)
+	assert.NotContains(t, md, privateDoc, "a private doc's address, as a link's text, inside it, or typed, names its workspace, project key and id")
+	assert.Contains(t, md, privateLinkText)
+
+	html, toc, err := testLinks().html(md)
+	require.NoError(t, err)
+	assert.NotContains(t, html, "<script>")
+	assert.NotContains(t, html, `href="`+instanceURL, "an address typed as text never becomes a link")
+	assert.Contains(t, html, `href="`+sitePrefix+listedDoc+`"`)
+	assert.Equal(t, []Heading{{ID: "setup", Text: "Setup", Level: 2}}, toc)
+}

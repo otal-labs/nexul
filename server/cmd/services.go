@@ -154,6 +154,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	attachmentsSvc := attachments.NewService(store.Attachments, accessSvc, memoryAttachmentsAccessGate{memories: store.Memories, access: accessSvc})
 	attachmentsSvc.SetTicketAccess(projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets})
 	docsSvc := docs.NewService(store.Docs, accessSvc, docsAttachmentsGate{svc: attachmentsSvc})
+	docsSvc.SetPublishing(docs.Publishing{Repo: store.Docs, Files: publicDocFiles{repo: store.Attachments}, InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL})
 
 	// The hub relays/persists Y.js updates and commits via the docs use-case layer (ADR 0017 seam, collab never imports docs).
 	collabHub := collab.NewHub(logger, store.Collab, accessSvc, collabDocWriter{docsSvc}, permissions.DocsWrite, permissions.DocsRead)

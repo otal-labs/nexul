@@ -975,6 +975,24 @@ func (d *docFolders) DeleteFolder(_ context.Context, id string) error {
 	return nil
 }
 
+func (d *docFolders) PublishFolder(_ context.Context, id string, indexable bool) (*docs.Folder, error) {
+	return d.setPublic(id, &docs.Publication{Site: "site-" + id, Indexable: indexable})
+}
+
+func (d *docFolders) UnpublishFolder(_ context.Context, id string) (*docs.Folder, error) {
+	return d.setPublic(id, nil)
+}
+
+func (d *docFolders) setPublic(id string, p *docs.Publication) (*docs.Folder, error) {
+	for _, f := range d.items {
+		if f.ID == id {
+			f.Public = p
+			return f, nil
+		}
+	}
+	return nil, apperrs.ErrNotFound
+}
+
 func (allowGate) Require(context.Context, string, permissions.Action) error { return nil }
 
 func (allowGate) CallerProjectsIn(context.Context, string, permissions.Action) ([]string, bool, error) {

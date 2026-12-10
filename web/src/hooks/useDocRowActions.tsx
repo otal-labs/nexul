@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 
 import { CloneDocForm } from "@/components/doc/CloneDocForm";
 import type { RowMenu } from "@/components/listpane/rowMenu";
-import { useFetchDocFolders, useMoveDoc } from "@/hooks/DocFolderHooks";
+import { useFetchDocFolders, useMoveDocAsking } from "@/hooks/DocFolderHooks";
 import { useArchiveDoc, useRestoreDoc, useSetDocLocked } from "@/hooks/DocHooks";
 import { useDeleteDoc } from "@/hooks/DocTrashHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
@@ -36,7 +36,7 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
   const restoreDoc = useRestoreDoc();
   const { data: projects } = useFetchProjects();
   const { data: folders } = useFetchDocFolders(doc.project_id);
-  const moveDoc = useMoveDoc();
+  const moveDoc = useMoveDocAsking();
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const openPermissions = usePermissionsDialog();
   const entity = { type: "doc" as const, id: doc.id, name: doc.title, workspaceId, projectId: doc.project_id, folderId: doc.folder_id };
@@ -71,7 +71,7 @@ export const useDocRowActions = (doc: DocListItem, selected: boolean): RowMenu =
     archive: offered("archive") ? { archived: doc.archived, onToggle: () => (doc.archived ? restoreDoc : archiveDoc).mutate(doc.id) } : undefined,
     moveTo:
       offered("moveTo") && folders && folders.length > 1
-        ? { label: "Move to folder", options: folderOptions(folders), currentId: doc.folder_id, onMove: (folderId: string) => moveDoc.mutate({ id: doc.id, folderId }) }
+        ? { label: "Move to folder", options: folderOptions(folders), currentId: doc.folder_id, onMove: (folderId: string) => void moveDoc({ id: doc.id, folderId }) }
         : undefined,
     onClone: offered("onClone") ? () => void clone() : undefined,
     permissions: { entity, onOpen: () => void openPermissions(entity) },

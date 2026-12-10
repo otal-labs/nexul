@@ -139,6 +139,22 @@ type Folder struct {
 	IsDefault bool      `json:"is_default" jsonschema:"The project's default folder, where new docs land; it is never deleted."`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Public is set while the folder is published as a public site.
+	Public *Publication `json:"public,omitempty"`
+}
+
+// Publication is a folder published as a public site: its docs, not those of the folders inside it, at an address
+// carrying Site, a random id a new publish replaces (ADR 0255).
+type Publication struct {
+	FolderID   string `json:"-"`
+	FolderName string `json:"-"`
+	Site       string `json:"site"`
+	// URL is the site's address on the instance, empty while the instance has no address.
+	URL string `json:"url"`
+	// Indexable lets search engines index the site; off, every page asks them not to.
+	Indexable   bool      `json:"indexable"`
+	PublishedBy string    `json:"published_by"`
+	PublishedAt time.Time `json:"published_at"`
 }
 
 // WatcherSource says how someone came to watch a doc: added for creating or editing it, or by choosing to.

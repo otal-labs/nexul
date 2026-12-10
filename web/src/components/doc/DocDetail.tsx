@@ -8,6 +8,7 @@ import { DocAutoPlaysSection } from "@/components/doc/DocAutoPlaysSection";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBodySection } from "@/components/doc/DocBodySection";
 import { DocLockedSignal } from "@/components/doc/DocLockedSignal";
+import { DocPublicSignal } from "@/components/doc/DocPublicSignal";
 import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
 import { DocTicketsRunLine } from "@/components/doc/DocTicketsRunLine";
 import { DocTicketsView } from "@/components/doc/DocTicketsView";
@@ -96,6 +97,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
         }
         actions={
           <>
+            <DocPublicSignal doc={doc} />
             {doc.locked && <DocLockedSignal />}
             {/* Kept in place off the doc view, so the actions never shift as the view changes. */}
             <DocTocButton headings={headings} className={cn("size-7 @min-[50rem]:hidden", view !== "doc" && "invisible")} />

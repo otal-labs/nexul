@@ -17,7 +17,7 @@ import { useState, type ReactNode } from "react";
 
 import { docDrop, docReorder, type DocDragItem } from "@/components/doc/docDrag";
 import { HoldThenMoveTouchSensor, swallowNextClick } from "@/components/doc/holdThenMoveTouchSensor";
-import { useFetchDocFolders, useMoveDoc, useMoveDocFolder } from "@/hooks/DocFolderHooks";
+import { useFetchDocFolders, useMoveDocAsking, useMoveDocFolder } from "@/hooks/DocFolderHooks";
 import { useDocSortStore } from "@/stores/docSortStore";
 import type { DocFolder } from "@/models/DocFolder";
 
@@ -52,7 +52,7 @@ interface DocDragContextProps {
 export const DocDragContext = ({ projectId, children }: DocDragContextProps) => {
   const sensors = useSensors(useSensor(MouseSensor, MOUSE), useSensor(HoldThenMoveTouchSensor, TOUCH));
   const { data: folders } = useFetchDocFolders(projectId);
-  const moveDoc = useMoveDoc();
+  const moveDoc = useMoveDocAsking();
   const moveFolder = useMoveDocFolder();
   const setOrder = useDocSortStore((s) => s.setOrder);
   const [held, setHeld] = useState<DocDragItem | null>(null);
@@ -66,7 +66,7 @@ export const DocDragContext = ({ projectId, children }: DocDragContextProps) => 
     // A doc row is a drop target too, but only a folder's row moves anything.
     if (!over || over.data.current?.kind) return;
     const drop = docDrop(active.data.current as DocDragItem | undefined, over.data.current as DocFolder, folders ?? []);
-    if (drop?.kind === "doc") moveDoc.mutate({ id: drop.id, folderId: drop.folderId });
+    if (drop?.kind === "doc") void moveDoc({ id: drop.id, folderId: drop.folderId });
     if (drop?.kind === "folder") moveFolder.mutate({ id: drop.id, parentId: drop.parentId });
   };
 

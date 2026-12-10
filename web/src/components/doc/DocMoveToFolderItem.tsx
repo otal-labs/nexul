@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { menuItemClass } from "@/components/MenuItem";
-import { useFetchDocFolders, useMoveDoc } from "@/hooks/DocFolderHooks";
+import { useFetchDocFolders, useMoveDocAsking } from "@/hooks/DocFolderHooks";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import type { Doc } from "@/models/Doc";
 import { folderOptions } from "@/utils/DocFolderTreeUtility";
@@ -12,7 +12,7 @@ import { folderOptions } from "@/utils/DocFolderTreeUtility";
 export const DocMoveToFolderItem = ({ doc }: { doc: Doc }) => {
   const answer = useEntityActions("doc", doc.id);
   const { data: folders } = useFetchDocFolders(doc.project_id);
-  const moveDoc = useMoveDoc();
+  const moveDoc = useMoveDocAsking();
   const [open, setOpen] = useState(false);
   if (!folders || folders.length < 2) return null;
 
@@ -37,7 +37,7 @@ export const DocMoveToFolderItem = ({ doc }: { doc: Doc }) => {
               className={menuItemClass}
               onClick={() => {
                 setOpen(false);
-                if (folder.id !== doc.folder_id) moveDoc.mutate({ id: doc.id, folderId: folder.id });
+                if (folder.id !== doc.folder_id) void moveDoc({ id: doc.id, folderId: folder.id });
               }}
             >
               <span className="flex-1 truncate">{folder.name}</span>

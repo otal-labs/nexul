@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router";
 
 import { DocFolderNameForm } from "@/components/doc/DocFolderNameForm";
+import { PublishFolderForm } from "@/components/doc/PublishFolderForm";
 import { useDeleteDocFolder, useFetchDocFolders, useMoveDocFolder } from "@/hooks/DocFolderHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useOpenCreateDoc } from "@/hooks/useCreateDocDialog";
@@ -8,9 +9,10 @@ import { useFormDialog } from "@/hooks/useFormDialog";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { usePermissionsDialog } from "@/hooks/usePermissionsDialog";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { useActionState } from "@/hooks/useActionState";
 import { useRowGates } from "@/hooks/useRowGates";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { DocFolderFormSchema, type DocFolder, type DocFolderFormData } from "@/models/DocFolder";
+import { DocFolderFormSchema, PublishFolderFormSchema, type DocFolder, type DocFolderFormData, type PublishFolderFormData } from "@/models/DocFolder";
 import { docPath, projectTokenById } from "@/models/Project";
 import { folderOptions, subtreeIds } from "@/utils/DocFolderTreeUtility";
 
@@ -37,6 +39,7 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
     onRename: { permission: "docs:write", projectId, verb: "rename folders" },
     onDelete: { permission: "docs:write", projectId, verb: "delete folders" },
   });
+  const canPublish = useActionState({ permission: "docs:publish", projectId, verb: "publish folders" }).state === "live";
   const createDoc = useOpenCreateDoc(folder.project_id, folder.id);
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
@@ -47,7 +50,8 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
   const moveFolder = useMoveDocFolder();
   const { data: folders } = useFetchDocFolders(folder.project_id);
   const defaultName = folders?.find((f) => f.is_default)?.name ?? "the default folder";
-  const parentName = folders?.find((f) => f.id === folder.parent_id)?.name;
+  // A published parent never takes a deleted folder's docs: they go to the default folder, as the server moves them.
+  const parent = folders?.find((f) => f.id === folder.parent_id && !f.public);
   const inside = subtreeIds(folders ?? [], folder.id);
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const openPermissions = usePermissionsDialog();
@@ -67,6 +71,14 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
       formOptions: { defaultValues: { name: folder.name } },
     });
 
+  const publish = () =>
+    void openForm<PublishFolderFormData>({
+      title: `Publish ${folder.name}`,
+      schema: PublishFolderFormSchema,
+      form: <PublishFolderForm folder={folder} />,
+      formOptions: { defaultValues: { public: !!folder.public, indexable: folder.public?.indexable ?? false } },
+    });
+
   const newFolder = () =>
     void openForm<DocFolderFormData>({
       title: `New folder in ${folder.name}`,
@@ -77,7 +89,7 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
     });
 
   const remove = async () => {
-    const message = deleteMessage(total, inside.size - 1, parentName ?? defaultName);
+    const message = deleteMessage(total, inside.size - 1, parent?.name ?? defaultName);
     const ok = await confirm({ title: `Delete ${folder.name}?`, message, confirmLabel: "Delete folder" });
     if (ok) deleteFolder.mutate(folder.id);
   };
@@ -95,6 +107,9 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
     deleteGate,
     onNewDoc: !folder.is_default && offered("onNewDoc") ? () => void onNewDoc() : undefined,
     onNewFolder: offered("onNewFolder") ? newFolder : undefined,
+    // The default folder takes every new doc, so it is never published.
+    onSettings: !folder.is_default && canPublish ? publish : undefined,
+    settingsLabel: "Publish…",
     moveTo: !folder.is_default && offered("moveTo") ? moveTo : undefined,
     onRename: offered("onRename") ? rename : undefined,
     onDelete: !folder.is_default && offered("onDelete") ? () => void remove() : undefined,

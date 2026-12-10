@@ -333,6 +333,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/bookings/{id}/view", bookingPublic)
 	httpMux.Handle("POST /api/bookings/{id}/cancel", bookingPublic)
 	httpMux.Handle("POST /api/bookings/{id}/reschedule", bookingPublic)
+	// A published folder's site is for anyone: no session, cookie or audit of the signed-in API reaches it (ADR 0255).
+	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, logger).Routes())
 	brandingPublic := branding.NewHandler(svc.brandingSvc).PublicRoutes()
 	httpMux.Handle("GET /api/branding", brandingPublic)
 	httpMux.Handle("GET /api/branding/logo", brandingPublic)

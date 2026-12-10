@@ -48,10 +48,18 @@ func (s *Service) RequireIntegration(userAuth func(http.Handler) http.Handler, n
 			return
 		}
 		ctx := context.WithValue(r.Context(), integrationCtxKey, &IntegrationAuth{Install: install, Token: integrationToken})
-		ctx = identity.WithActor(ctx, identity.Actor{ID: install.CreatedBy})
+		ctx = identity.WithActor(ctx, identity.Actor{ID: install.CreatedBy, Scopes: scopeNames(install.Scopes)})
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)
 	})
+}
+
+func scopeNames(scopes []Scope) []string {
+	out := make([]string, len(scopes))
+	for i, sc := range scopes {
+		out[i] = string(sc)
+	}
+	return out
 }
 
 // pathAliases routes a mounted path prefix to the scope domain that actually governs it:
@@ -93,6 +101,8 @@ var verbRouteScope = map[string]Scope{
 	"POST /api/docs/{id}/lock":                                   Scope(permissions.DocsLock),
 	"DELETE /api/docs/{id}/clarification/questions/{questionId}": Scope(permissions.DocsWrite),
 	"POST /api/docs/{id}/unlock":                                 Scope(permissions.DocsLock),
+	"PUT /api/docs/folders/{id}/publication":                     Scope(permissions.DocsPublish),
+	"DELETE /api/docs/folders/{id}/publication":                  Scope(permissions.DocsPublish),
 	"DELETE /api/memories/interview-sources/{id}":                Scope(permissions.MemoriesWrite),
 	"DELETE /api/memories/interview-drafts/{id}":                 Scope(permissions.MemoriesWrite),
 	"POST /api/plays/{id}/run":                                   Scope(permissions.PlaysRun),

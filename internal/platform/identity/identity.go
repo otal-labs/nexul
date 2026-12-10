@@ -19,6 +19,9 @@ type Actor struct {
 	Projects []string
 	// Session is set when the request came in on a person's device session, never a personal access token or a grant.
 	Session bool
+	// Scopes are the actions an integration or automation token was given, which narrow what its person may do; nil for
+	// any other credential. A use-case that guards more than one route's scope checks them itself.
+	Scopes []string
 }
 
 // ViewerRef names the person behind a view-as request and the one workspace the view is held to.

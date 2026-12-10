@@ -137,6 +137,13 @@ is a meeting the member organises in the page's workspace; the visitor cancels
 or moves it from the link in their confirmation (ADR 0217).
 _Avoid_: Scheduling link, calendar link, appointment page
 
+**Public site**:
+A doc folder published at `/pub/<site>/` on the instance, readable by anyone with the address: the folder's own
+unarchived docs, never the folders inside it, as pages, markdown (`.md`), an `llms.txt` index and a read-only MCP
+endpoint. Publishing takes `docs:publish`; the site id is random and a new publish replaces it; unpublishing answers
+404 from the next request. A page links only to the site's own docs and shows no author (ADR 0255).
+_Avoid_: Shared doc, public link, docs portal
+
 **Instance**:
 One self-hosted install of Nexul, owned by one person or group.
 Single-tenant by design.

@@ -25,6 +25,8 @@ type DocFolders interface {
 	RenameFolder(ctx context.Context, id, name string) (*docs.Folder, error)
 	MoveFolder(ctx context.Context, id, parentID string) (*docs.Folder, error)
 	DeleteFolder(ctx context.Context, id string) error
+	PublishFolder(ctx context.Context, id string, indexable bool) (*docs.Folder, error)
+	UnpublishFolder(ctx context.Context, id string) (*docs.Folder, error)
 }
 
 // IssueSyncs is the slice of the issue sync use-cases project_get and project_update read and change it through.
@@ -86,10 +88,11 @@ type issueSyncResult struct {
 }
 
 type docFolderResult struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	ParentID  string `json:"parent_id"`
-	IsDefault bool   `json:"is_default"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	ParentID  string            `json:"parent_id"`
+	IsDefault bool              `json:"is_default"`
+	Public    *docs.Publication `json:"public,omitempty"`
 }
 
 type statusResult struct {
@@ -270,7 +273,7 @@ func projectDocFolders(ctx context.Context, d DocFolders, projectID string) ([]d
 	}
 	out := make([]docFolderResult, 0, len(folders))
 	for _, f := range folders {
-		out = append(out, docFolderResult{ID: f.ID, Name: f.Name, ParentID: f.ParentID, IsDefault: f.IsDefault})
+		out = append(out, docFolderResult{ID: f.ID, Name: f.Name, ParentID: f.ParentID, IsDefault: f.IsDefault, Public: f.Public})
 	}
 	return out, nil
 }
@@ -339,7 +342,7 @@ type setupIn struct {
 type docFolderChanges struct {
 	Create []docFolderCreateIn `json:"create,omitempty" jsonschema:"New folders, listed after the existing ones."`
 	Update []docFolderUpdateIn `json:"update,omitempty" jsonschema:"Folders to rename or move."`
-	Delete []string            `json:"delete,omitempty" jsonschema:"Ids of folders to delete, with those inside; their docs move to the parent folder."`
+	Delete []string            `json:"delete,omitempty" jsonschema:"Ids of folders to delete, with those inside; their docs move to the parent folder, or Main when it is published."`
 }
 
 type docFolderCreateIn struct {
@@ -351,6 +354,9 @@ type docFolderUpdateIn struct {
 	ID       string  `json:"id" jsonschema:"The folder's id, from project_get's doc_folders."`
 	Name     string  `json:"name,omitempty" jsonschema:"The new name; omitted keeps it."`
 	ParentID *string `json:"parent_id,omitempty" jsonschema:"The folder to move it into; empty for top level."`
+	Public   *bool   `json:"public,omitempty" jsonschema:"true publishes it as a public site (docs:publish); false unpublishes it."`
+	// Indexable rides on a publish, so a site's indexing is never turned on by itself.
+	Indexable bool `json:"indexable,omitempty" jsonschema:"With public, lets search engines index it."`
 }
 
 type repoAddIn struct {
@@ -437,7 +443,7 @@ func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReader
 	return mcptool.New("project_update", "Update project",
 		"Changes a project's name, icon, prefix (only when it has none), place in the workspace, and tests "+
 			"location; attaches and detaches repositories and syncs their GitHub issues; creates, changes, reorders (position), and deletes its "+
-			"status columns, categories, and ticket types; colors and deletes labels; creates, renames, nests, and deletes doc "+
+			"status columns, categories, and ticket types; colors and deletes labels; creates, renames, nests, publishes, and deletes doc "+
 			"folders (doc_update moves a doc between them); and sets its setup and wizard steps. The changes apply in the order the fields are listed here, creates "+
 			"before updates before deletes, and stop at the first failure. Colors are cyan, emerald, orange, fuchsia, lime, or a #rrggbb hex. "+
 			"Owners only, except label colors and doc folders, which take docs:write. Returns the updated project as project_get "+
@@ -548,10 +554,18 @@ func (u projectUpdate) docFolderSteps(c *docFolderChanges) []step {
 					return err
 				}
 			}
-			if f.ParentID == nil {
+			if f.ParentID != nil {
+				if _, err := u.folders.MoveFolder(ctx, f.ID, *f.ParentID); err != nil {
+					return err
+				}
+			}
+			if f.Public == nil {
 				return nil
 			}
-			return discard(u.folders.MoveFolder(ctx, f.ID, *f.ParentID))
+			if *f.Public {
+				return discard(u.folders.PublishFolder(ctx, f.ID, f.Indexable))
+			}
+			return discard(u.folders.UnpublishFolder(ctx, f.ID))
 		}})
 	}
 	for i, id := range c.Delete {

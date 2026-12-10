@@ -44,9 +44,13 @@ type ToolRule struct {
 // toolRules classifies every MCP tool that changes something; a tool missing here is always asked, and a test in
 // internal/mcp fails until it is classified.
 var toolRules = map[string]ToolRule{
-	"doc_create":         {Class: Plain},
+	// The table can't tell which folders are published, and a doc put in one is public, so any folder choice asks.
+	"doc_create": {Class: Mapped, Why: "a doc created in, or cloned beside a doc of, a published folder is public on the internet.",
+		AskedWith: []string{"folder_id", "clone_from_id"}},
 	"error_group_update": {Class: Refused, Why: "switching tracking on issues a DSN, a credential, so the minting hint refuses it whole."},
-	"doc_update": {Class: Mapped, Why: "archiving a doc hides it as a delete would.",
+	"doc_update": {Class: Mapped, Why: "archiving a doc hides it as a delete would; moving it into a published folder, or restoring it from the archive or the trash, makes it public.",
+		AskedWith: []string{"folder_id"},
+		Asks:      func(a CallArgs) bool { return a.is("archived", "false") || a.is("restore", "true") },
 		StandsFor: func(a CallArgs) []string { return when(a.is("archived", "true"), "doc_delete") }},
 	"doc_delete":        {Class: Plain},
 	"attachment_create": {Class: Plain},
@@ -78,8 +82,10 @@ var toolRules = map[string]ToolRule{
 		}},
 	// The agent can comment on a pull request from its own shell unasked, so asking here would guard nothing.
 	"ticket_review_report": {Class: Plain},
-	"project_update": {Class: Mapped, Why: "issue sync copies tickets to GitHub; an added repository is checked out and worked in by plays.",
-		AskedWith: []string{"github_issue_sync", "add_repos"}},
+	"project_update": {Class: Mapped, Why: "issue sync copies tickets to GitHub; an added repository is checked out and worked in by plays; " +
+		"publishing a doc folder puts its docs on the internet.",
+		AskedWith: []string{"github_issue_sync", "add_repos"},
+		Asks:      publishesFolder},
 	"project_create": {Class: Plain},
 	"project_delete": {Class: Plain},
 	"notification_update": {Class: Mapped, Why: "an email address sends the owner's missed items to any mailbox.",
@@ -293,6 +299,21 @@ func (a CallArgs) mentionsAgent() bool {
 		}
 	}
 	return false
+}
+
+// publishesFolder reports a project_update that sets public true on any doc folder.
+func publishesFolder(a CallArgs) bool {
+	var folders struct {
+		Update []struct {
+			Public *bool `json:"public"`
+		} `json:"update"`
+	}
+	_ = json.Unmarshal(a.field("doc_folders"), &folders) // a malformed block publishes nothing the tool would accept
+	return slices.ContainsFunc(folders.Update, func(u struct {
+		Public *bool `json:"public"`
+	}) bool {
+		return u.Public != nil && *u.Public
+	})
 }
 
 func when(cond bool, tool string) []string {
