@@ -102,6 +102,7 @@ const workspaceRoutes: RouteObject[] = [
   { path: "stacks/:stackId", handle: gate("stacks"), element: <StackPage tab="overview" /> },
   { path: "stacks/:stackId/deploys", handle: gate("stacks"), element: <StackPage tab="deploys" /> },
   { path: "stacks/:stackId/logs/:service?", handle: gate("stacks"), element: <StackPage tab="logs" /> },
+  { path: "stacks/:stackId/errors", handle: gate("stacks"), element: <StackPage tab="errors" /> },
   { path: "stacks/:stackId/settings/:section?", handle: gate("stacks"), element: <StackPage tab="settings" /> },
   { path: "stacks/:stackId/deploys/:deployId", handle: gate("deploys"), element: <DeployPage /> },
   { path: "configuration/:section?/:tab?", handle: gate("configuration"), element: <ConfigurationPage /> },

@@ -69,6 +69,8 @@
   "doc.moved",
   "doc.updated",
   "doc.watchers.changed",
+  "error.group_created",
+  "error.group_updated",
   "identity.linked",
   "import.progress",
   "instance.audit_settings_changed",

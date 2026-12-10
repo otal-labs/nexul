@@ -1005,6 +1005,18 @@ gets a new high-priority bug found in it at the top of its column. A build missi
 updates a note and files nothing (ADR 0168).
 _Avoid_: Crash ticket (a stack's own), crash reporter (the app that sends the report)
 
+**Error group**:
+The events of one fingerprint on one stack, sent by an app's Sentry SDK to the stack's DSN: an exception's type and top
+in-app frame, or a message with its numbers and ids masked. It keeps a count, first and last seen and its newest event's
+kept fields, opens one ticket when it starts, and is open, resolved or archived; none of the three stops it counting.
+Unseen for 30 days it is deleted (ADR 0226).
+_Avoid_: Issue (a Sentry issue is our group; an issue here is a GitHub issue), error ticket
+
+**DSN**:
+A stack's error-tracking address, `<scheme>://<key>@<instance>/<number>`, which a stock Sentry SDK takes. Turning
+tracking off ends it, and turning it on again issues a new number and key (ADR 0226).
+_Avoid_: Error token, Sentry key
+
 **Import**:
 One run that brings another tool's records into a project: it scans first, counting what would come in and how people
 and statuses map, waits up to 24 hours for the workspace's Owner to confirm, then writes, with live progress, and ends

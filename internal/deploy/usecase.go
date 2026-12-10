@@ -510,6 +510,11 @@ func (s *Service) GetStack(ctx context.Context, id string) (*Stack, error) {
 	return s.readableBy(ctx, stack)
 }
 
+// StackFor returns the stack once the caller holds action on it, for a domain that hangs off a stack (ADR 0017).
+func (s *Service) StackFor(ctx context.Context, id string, action permissions.Action) (*Stack, error) {
+	return s.loadStack(ctx, id, action)
+}
+
 // GetServiceByName returns a stack by name, since dns exposures reference stacks by name, not id.
 func (s *Service) GetServiceByName(ctx context.Context, name string) (*Stack, error) {
 	if strings.TrimSpace(name) == "" {

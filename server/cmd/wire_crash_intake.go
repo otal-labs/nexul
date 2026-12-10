@@ -1,23 +1,40 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
+	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var (
-	_ crashintake.Desk  = crashIntakeDesk{}
-	_ crashintake.Notes = crashIntakeNotes{}
+	_ crashintake.Desk   = crashIntakeDesk{}
+	_ crashintake.Notes  = crashIntakeNotes{}
+	_ crashintake.Stacks = errorStacks{}
 )
+
+// errorStacks adapts deploy's stacks to error tracking's Stacks seam, through deploy's own permission check.
+type errorStacks struct {
+	deploy *deploy.Service
+}
+
+func (e errorStacks) Stack(ctx context.Context, id string, action permissions.Action) (crashintake.StackRef, error) {
+	st, err := e.deploy.StackFor(ctx, id, action)
+	if err != nil {
+		return crashintake.StackRef{}, err
+	}
+	return crashintake.StackRef{ID: st.ID, Name: st.Name, ProjectID: st.ProjectID}, nil
+}
 
 // crashIntakeDesk adapts tickets to the crash intake's Desk seam (ADR 0017).
 type crashIntakeDesk struct {
@@ -85,6 +102,9 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 		return "", err
 	}
 	opt := tickets.CreateOptions{TypeID: typeID, OriginID: bug.FoundIn, OriginUnknown: bug.FoundIn == ""}
+	if bug.Reporter != "" {
+		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
+	}
 	t, err := d.tickets.Create(ctx, bug.ProjectID, bug.Title, bug.Body, "", "", opt)
 	if err != nil {
 		return "", err
@@ -101,15 +121,19 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	return t.ID, nil
 }
 
+// typeNamed is the project's type called name; no name means its bug type, or its first type when it has none.
 func (d crashIntakeDesk) typeNamed(ctx context.Context, projectID, name string) (string, error) {
 	types, err := d.types.ListByProject(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
 	for _, t := range types {
-		if strings.EqualFold(strings.TrimSpace(t.Name), name) {
+		if strings.EqualFold(strings.TrimSpace(t.Name), cmp.Or(name, crashintake.DefaultBugType)) {
 			return t.ID, nil
 		}
+	}
+	if name == "" {
+		return "", nil
 	}
 	return "", fmt.Errorf("%w: project %s has no ticket type named %q", apperrs.ErrInvalid, projectID, name)
 }

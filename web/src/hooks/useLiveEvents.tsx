@@ -41,6 +41,7 @@ import { roleFollower } from "@/hooks/RoleHooks";
 import { runnerFollower } from "@/hooks/RunnerHooks";
 import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackFollower } from "@/hooks/StackHooks";
+import { errorFollower } from "@/hooks/ErrorHooks";
 import { statusFollower } from "@/hooks/StatusHooks";
 import { sweepFollower } from "@/hooks/SweepHooks";
 import { teamFollower } from "@/hooks/TeamHooks";
@@ -99,6 +100,7 @@ const followers: LiveFollower[] = [
   dnsFollower,
   docFolderFollower,
   docFollower,
+  errorFollower,
   instanceUpgradeFollower,
   licenseFollower,
   ssoFollower,

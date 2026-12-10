@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
+	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
@@ -62,6 +63,7 @@ func declared() []eventbus.Topic {
 		memories.Topics(),
 		tickets.Topics(),
 		deploy.Topics(),
+		crashintake.Topics(),
 		runner.Topics(),
 		license.Topics(),
 		sso.Topics(),

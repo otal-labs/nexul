@@ -342,7 +342,10 @@ opens an outage: everyone watching the stack is told, the stack can open a
 ticket, and stack plays such as "Investigate a crash" start on a computer
 someone picked. Each stack counts its requests per minute, from its proxy
 gateway or Cloudflare's analytics, and a rule on its 5xx share does what a
-crash does when it trips. A bug in Nexul itself becomes a diagnosed issue
+crash does when it trips. An app's own exceptions reach its stack through the
+stock Sentry SDK pointed at the stack's DSN: each new error group opens one
+ticket with its stack trace, repeats count on it, and a hard rate limit and 30
+days of retention keep a crash loop from filling the database. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 
