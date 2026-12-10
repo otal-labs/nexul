@@ -26,6 +26,8 @@ export const ReporterKind = {
   Import: "import",
   // A received mail filed it; source is the sender the mail claims, which nothing checked.
   Email: "email",
+  // A public intake form filed it; source is the email the sender typed, which nothing checked.
+  Form: "form",
 } as const;
 
 export type ReporterKind = (typeof ReporterKind)[keyof typeof ReporterKind];
@@ -102,6 +104,7 @@ const asLogin: NameOf = (login) => login;
 export const reporterName = (reporter: TicketReporter, nameOf: NameOf = asLogin): string => {
   if (reporter.kind === ReporterKind.User) return reporter.login ? nameOf(reporter.login) : "";
   if (reporter.kind === ReporterKind.GitHub) return reporter.login ? `${reporter.login} on GitHub` : "GitHub";
+  if (reporter.kind === ReporterKind.Form) return "Form";
   return "Nexul";
 };
 
@@ -111,6 +114,7 @@ export const reporterOnBehalfOf = (reporter: TicketReporter, nameOf: NameOf = as
   if (reporter.kind === ReporterKind.Automation) return reporter.automation_name ?? "";
   if (reporter.kind === ReporterKind.Import) return reporter.source ? `imported from ${reporter.source}` : "imported";
   if (reporter.kind === ReporterKind.Email) return `email from ${reporter.source ?? "an unknown sender"}, unverified`;
+  if (reporter.kind === ReporterKind.Form) return reporter.source ? `${reporter.source}, unverified` : "no email given";
   return "";
 };
 

@@ -61,6 +61,7 @@ var mints = map[string]string{
 	"internal/docs/publish.go:newSiteID":                              "no secret: a public site's id",
 	"internal/deploy/status_page.go:newStatusSite":                    "no secret: a public status page's address, meant to be linked",
 	"internal/tickets/board.go:newBoardSite":                          "no secret: a public feedback board's address, meant to be linked",
+	"internal/tickets/intake.go:newIntakeSite":                        "no secret: a public intake form's address, meant to be linked",
 	"internal/email/inbound.go:Service.SetProjectAddress":             "no secret: a mail address given to senders",
 	"internal/exports/usecase.go:Service.Start":                       "no secret: an export's id",
 	"internal/install/detach.go:Host.detach":                          "no secret: a service unit's name",

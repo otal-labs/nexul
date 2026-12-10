@@ -196,7 +196,7 @@ func dryWhyOut(play *Play, a *AutoPlay, f Facts) string {
 		return sweepWhyOut(play, a, f)
 	}
 	if a.Moment == MomentTicketCreated && quietlyFiled(f.Reporter) {
-		return "a ticket filed by an import or from a mail starts no ticket.created play"
+		return "a ticket filed by an import, from a mail or from a public form starts no ticket.created play"
 	}
 	if why := whyOut(play, a, f); why != "" {
 		return why

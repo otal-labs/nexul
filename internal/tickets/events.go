@@ -36,6 +36,8 @@ const (
 	TopicMergeDismissed   = "ticket.merge_dismissed"
 	// TopicFeedbackChanged is a feedback board saved, or a request on it posted, voted, commented, promoted, archived or restored.
 	TopicFeedbackChanged = "ticket.feedback_changed"
+	// TopicIntakeFormChanged is a project's intake form saved or switched on or off (ADR 0300).
+	TopicIntakeFormChanged = "ticket.intake_form_changed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -69,6 +71,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMergeProposed, Payload: MergeEvent{}, Description: "Someone who may not merge on their own, such as an agent, proposed merging ticket_id into into_id; a person confirms or dismisses it."},
 		{Name: TopicMergeDismissed, Payload: MergeEvent{}, Description: "A proposed merge was dismissed without merging."},
 		{Name: TopicFeedbackChanged, Payload: FeedbackChangedEvent{}},
+		{Name: TopicIntakeFormChanged, Payload: IntakeFormChangedEvent{}, Description: "A project's intake form was saved, or switched on or off. A submission files a ticket, which publishes ticket.created with reporter kind form."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }

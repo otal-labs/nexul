@@ -54,6 +54,7 @@ type Service struct {
 
 	feedbackMu sync.Mutex
 	ciState
+	intake *intakeState
 }
 
 // LiveSessions fences a body write against the ticket's open editing room and resets the room after it, so the

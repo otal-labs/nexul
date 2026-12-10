@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/attachments"
@@ -62,6 +63,34 @@ func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
 		return err
 	}
 	return d.chat.PostHarnessMessage(ctx, thread.ID, r.UserID, r.Body, chat.ViaEmail, "mail\x00"+r.Key, time.Now())
+}
+
+// intakeDesk files a stranger's intake form submission as a ticket in the project's backlog, with its images, for no
+// person, the way a received mail is filed (ADR 0300).
+type intakeDesk struct {
+	desk  issueDesk
+	files *attachments.Service
+}
+
+func (d intakeDesk) FileIntake(ctx context.Context, projectID string, sub tickets.IntakeSubmission) (string, error) {
+	t, err := d.desk.fileInBacklog(ctx, projectID, sub.Title, sub.Description, "", tickets.Reporter{Kind: tickets.ReporterKindForm, Source: sub.Email}, false)
+	if err != nil {
+		return "", err
+	}
+	var errs []error
+	if _, err := d.desk.tickets.AddLabel(ctx, t.ID, tickets.IntakeLabel); err != nil {
+		errs = append(errs, fmt.Errorf("label ticket %s: %w", t.ID, err))
+	}
+	for _, f := range sub.Files {
+		if _, err := d.files.Attach(ctx, t.ID, f.Name, f.Data); err != nil {
+			errs = append(errs, fmt.Errorf("attach %s: %w", f.Name, err))
+		}
+	}
+	// The report is filed: the sender is answered so, or a retry would file it twice; what went missing is logged.
+	if err := errors.Join(errs...); err != nil {
+		slog.ErrorContext(ctx, "intake report filed without all of its label and files", "ticket_id", t.ID, "error", err)
+	}
+	return t.ID, nil
 }
 
 // emailConnectorFields reads and writes the email connector's fields for the email use-cases.

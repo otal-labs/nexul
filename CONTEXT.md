@@ -151,6 +151,12 @@ stored as a hash, and dead on expiry (30 days unless chosen, a year at most), re
 (ADR 0261). Not a guest: nobody signs in.
 _Avoid_: Public link, guest link, magic link
 
+**Intake form**:
+A project's public form at `/pub/intake/<address>`, and the Feedback button its `widget.js` puts on a team's own site:
+each report is a ticket labelled `intake-form` whose reporter kind is `form`, a stranger's text fenced in prompts and
+started on by no auto play. Switching it on takes `tickets:publish` from a person's web session (ADR 0300).
+_Avoid_: Feedback board, portal
+
 **Status page**:
 A project's public page at `/pub/status/<address>`: the stacks an Owner listed, under display names they typed, each
 operational, degraded or down from its checks, outages and error-rate episodes, with its incidents and their one-line

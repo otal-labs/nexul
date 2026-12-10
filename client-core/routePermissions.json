@@ -426,6 +426,7 @@
   "PUT /api/projects/{id}/ci-reports": ["projects:write"],
   "PUT /api/projects/{id}/feedback-board": ["tickets:publish"],
   "PUT /api/projects/{id}/feedback-board/requests/{request_id}": ["tickets:publish"],
+  "PUT /api/projects/{id}/intake-form": ["tickets:publish"],
   "PUT /api/projects/{id}/issue-sync": ["projects:write"],
   "PUT /api/projects/{id}/mail-address": ["projects:write"],
   "PUT /api/projects/{id}/secret-scans": ["repositories:scan"],

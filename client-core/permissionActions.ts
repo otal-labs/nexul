@@ -144,7 +144,7 @@ export const PERMISSION_LABELS: Record<PermissionAction, string> = {
   "tickets:read": "Read tickets",
   "tickets:write": "Create and update tickets",
   "tickets:delete": "Delete tickets",
-  "tickets:publish": "Publish the project's feedback board and moderate its requests",
+  "tickets:publish": "Publish the project's intake form and feedback board",
   "deploys:read": "Read deploys",
   "deploys:write": "Create and update deploys",
   "stacks:read": "Read stacks",

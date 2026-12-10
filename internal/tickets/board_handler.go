@@ -80,10 +80,10 @@ func NewBoardHandler(svc *Service, gate *publicweb.Gate, log *slog.Logger) *Boar
 func (h *BoardHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /pub/feedback/{site}", h.gate.Wrap(h.board))
-	mux.HandleFunc("POST /pub/feedback/{site}", h.gate.Wrap(h.post))
+	mux.HandleFunc("POST /pub/feedback/{site}", h.gate.WrapUpload(maxBoardForm, h.post))
 	mux.HandleFunc("GET /pub/feedback/{site}/r/{id}", h.gate.Wrap(h.request))
-	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/vote", h.gate.Wrap(h.vote))
-	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/comments", h.gate.Wrap(h.comment))
+	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/vote", h.gate.WrapUpload(maxBoardForm, h.vote))
+	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/comments", h.gate.WrapUpload(maxBoardForm, h.comment))
 	// Any other path under the board answers inside the gate too, with its headers and its budget.
 	mux.HandleFunc("/pub/feedback/", h.gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Not found.", http.StatusNotFound) }))
 	return mux

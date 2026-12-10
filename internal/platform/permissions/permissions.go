@@ -34,7 +34,7 @@ const (
 	TicketsRead      Action = "tickets:read"
 	TicketsWrite     Action = "tickets:write"
 	TicketsDelete    Action = "tickets:delete"
-	// TicketsPublish puts a project's feedback board in front of strangers and moderates it; only an Owner holds it until a role is given it.
+	// TicketsPublish puts a project's intake form and feedback board in front of strangers and moderates the board; only an Owner holds it until a role is given it.
 	TicketsPublish Action = "tickets:publish"
 	StacksRead     Action = "stacks:read"
 	StacksWrite    Action = "stacks:write"
@@ -185,7 +185,7 @@ var verbLabel = map[Action]string{
 	DocsPublish:      "Publish doc folders as a public site and share docs by link",
 	StacksLogs:       "Read container logs",
 	StacksPublish:    "Publish the project's status page",
-	TicketsPublish:   "Publish the project's feedback board and moderate its requests",
+	TicketsPublish:   "Publish the project's intake form and feedback board",
 	// The creator owns what they create, and an Owner holds every permission, so this one is as strong as Owner.
 	WorkspacesCreate: "Create workspaces",
 	WorkspacesExport: "Export projects",

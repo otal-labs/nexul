@@ -24,6 +24,7 @@ export const guideGroups = [
 			guide('calendar'),
 			guide('email'),
 			guide('email-to-ticket'),
+			guide('intake-form'),
 			guide('automations'),
 		],
 	},

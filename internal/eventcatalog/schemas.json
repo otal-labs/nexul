@@ -12540,7 +12540,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -12747,7 +12748,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -12969,7 +12971,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -13191,7 +13194,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -13413,7 +13417,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -13612,7 +13617,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -13832,7 +13838,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -14105,7 +14112,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -14211,6 +14219,35 @@
       "ticket"
     ]
   },
+  "ticket.intake_form_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the form's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The project whose intake form changed."
+      },
+      "public": {
+        "type": "boolean",
+        "description": "Whether strangers may send the form now."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's intake form was saved, or switched on or off. A submission files a ticket, which publishes ticket.created with reporter kind form.",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "public",
+      "actor_id"
+    ]
+  },
   "ticket.labels_changed": {
     "type": "object",
     "properties": {
@@ -14273,7 +14310,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -14817,7 +14855,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -15029,7 +15068,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -15266,7 +15306,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -15503,7 +15544,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -15816,7 +15858,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {
@@ -16160,7 +16203,8 @@
                   "github",
                   "import",
                   "email",
-                  "public"
+                  "public",
+                  "form"
                 ]
               },
               "login": {

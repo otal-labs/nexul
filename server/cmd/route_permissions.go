@@ -373,6 +373,7 @@ var routePermissions = map[string][]string{
 	"POST /api/projects/{id}/secret-findings/{finding}/dismiss":   {"repositories:findings"},
 	"DELETE /api/projects/{id}/secret-findings/{finding}/dismiss": {"repositories:findings"},
 	"PUT /api/projects/{id}/ci-reports":                           {"projects:write"},
+	"PUT /api/projects/{id}/intake-form":                          {"tickets:publish"},
 	"POST /api/projects/{id}/repos":                               {"projects:write"},
 	"PUT /api/projects/{id}/setup":                                {"projects:write"},
 	"PUT /api/projects/{id}/tests-location":                       {"projects:write"},
