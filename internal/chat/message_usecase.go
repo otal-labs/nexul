@@ -27,7 +27,8 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	if err := s.requireConversation(ctx, conversationID, callerID); err != nil {
+	c, err := s.requireConversation(ctx, conversationID, callerID)
+	if err != nil {
 		return nil, err
 	}
 	if limit < 1 {
@@ -37,7 +38,7 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if err != nil {
 		return nil, fmt.Errorf("list messages for conversation %s: %w", conversationID, err)
 	}
-	return s.hideAnchors(ctx, callerID, s.settleAsks(ms)), nil
+	return s.hideAnchors(ctx, c, callerID, s.settleAsks(ms)), nil
 }
 
 // PageMessages returns one window of a conversation's messages that are not deleted, newest first, and how many there
@@ -47,14 +48,15 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, 0, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	if err := s.requireConversation(ctx, conversationID, callerID); err != nil {
+	c, err := s.requireConversation(ctx, conversationID, callerID)
+	if err != nil {
 		return nil, 0, err
 	}
 	ms, total, err := s.repo.PageLiveMessages(ctx, conversationID, w.Clamped())
 	if err != nil {
 		return nil, 0, fmt.Errorf("page messages for conversation %s: %w", conversationID, err)
 	}
-	return s.hideAnchors(ctx, callerID, s.settleAsks(ms)), total, nil
+	return s.hideAnchors(ctx, c, callerID, s.settleAsks(ms)), total, nil
 }
 
 // QuestionAsker is who the Agent question requestID on the conversation was asked for; ErrNotFound when no card names it.
@@ -576,7 +578,8 @@ func (s *Service) React(ctx context.Context, messageID, callerID, emoji string, 
 	if current.DeletedAt != nil {
 		return nil, fmt.Errorf("%w: cannot react to a deleted message", apperrs.ErrInvalid)
 	}
-	if err := s.requireConversation(ctx, current.ConversationID, callerID); err != nil {
+	c, err := s.requireConversation(ctx, current.ConversationID, callerID)
+	if err != nil {
 		return nil, err
 	}
 	membersOnly, err := s.MembersOnly(ctx, current.ConversationID)
@@ -593,7 +596,7 @@ func (s *Service) React(ctx context.Context, messageID, callerID, emoji string, 
 	if err != nil {
 		return nil, fmt.Errorf("react to message %s: %w", messageID, err)
 	}
-	return s.hideAnchors(ctx, callerID, []*Message{m})[0], nil
+	return s.hideAnchors(ctx, c, callerID, []*Message{m})[0], nil
 }
 
 // DeleteMessage soft-deletes a message (author-only, a note under tickets:write); deleting an already-deleted one is a no-op.
@@ -640,7 +643,7 @@ func (s *Service) MarkRead(ctx context.Context, conversationID, userID string) e
 	if userID == "" {
 		return fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
 	}
-	if err := s.requireConversation(ctx, conversationID, userID); err != nil {
+	if _, err := s.requireConversation(ctx, conversationID, userID); err != nil {
 		return err
 	}
 	if err := s.repo.MarkRead(ctx, conversationID, userID, s.now().UTC()); err != nil {
@@ -783,24 +786,22 @@ func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, ope
 // maxDocComments bounds the web's one read of a doc's comments; a doc with more is a conversation, not a review.
 const maxDocComments = 500
 
-// hideAnchors blanks doc comments' anchors for a caller who reads the doc's thread but not the doc: the anchor is the
-// doc's own text. ms all belong to one conversation.
-func (s *Service) hideAnchors(ctx context.Context, callerID string, ms []*Message) []*Message {
-	i := slices.IndexFunc(ms, func(m *Message) bool { return m.Anchor != "" })
-	if i < 0 {
+// hideAnchors blanks doc comments' anchors for a caller who reads c, the doc's thread, but not the doc: the anchor is
+// the doc's own text.
+func (s *Service) hideAnchors(ctx context.Context, c *Conversation, callerID string, ms []*Message) []*Message {
+	if c == nil || c.Kind != KindDocThread || !slices.ContainsFunc(ms, func(m *Message) bool { return m.Anchor != "" }) {
 		return ms
 	}
-	c, err := s.repo.GetConversation(ctx, ms[i].ConversationID)
-	if err == nil && s.requireDocRead(ctx, callerID, c.DocID) == nil {
+	if s.requireDocRead(ctx, callerID, c.DocID) == nil {
 		return ms
 	}
 	out := make([]*Message, len(ms))
-	for j, m := range ms {
-		out[j] = m
+	for i, m := range ms {
+		out[i] = m
 		if m.Anchor != "" {
 			hidden := *m
 			hidden.Anchor = ""
-			out[j] = &hidden
+			out[i] = &hidden
 		}
 	}
 	return out

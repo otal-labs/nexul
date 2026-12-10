@@ -392,14 +392,14 @@ func (s *Service) canThread(ctx context.Context, userID, docID string) bool {
 	return err == nil && ok
 }
 
-// requireConversation gates a conversation's messages behind reading it; one that doesn't exist yet is left to
-// the caller's own error path.
-func (s *Service) requireConversation(ctx context.Context, conversationID, callerID string) error {
+// requireConversation gates a conversation's messages behind reading it and returns it; one that doesn't exist yet is
+// left to the caller's own error path, with a nil conversation.
+func (s *Service) requireConversation(ctx context.Context, conversationID, callerID string) (*Conversation, error) {
 	conv, err := s.repo.GetConversation(ctx, conversationID)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return s.requireRead(ctx, conv, callerID)
+	return conv, s.requireRead(ctx, conv, callerID)
 }
 
 // createConversation is the shared create-and-enqueue path for CreateChannel/CreateDM/GetOrCreateTicketThread.

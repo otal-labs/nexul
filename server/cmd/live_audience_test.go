@@ -80,8 +80,6 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "hi"}}, map[string]bool{uReader: true, uOwner: true}},
-		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}}, map[string]bool{uReader: false, uOwner: true}},
-		{chat.TopicMessageUpdated, chat.MessageUpdatedEvent{Message: chat.Message{ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}}, map[string]bool{uReader: false, uOwner: true}},
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone", f.stack}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},
@@ -108,6 +106,26 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		require.NoError(t, err)
 		for user, want := range tc.want {
 			assert.Equal(t, want, a.allows(as(user), tc.topic, json.RawMessage(raw)), "%s as %s", tc.topic, user)
+		}
+	}
+	// A doc comment reaches a reader of the thread who doesn't read the doc once, as HTTP shows it: without its anchor.
+	for _, topic := range []string{chat.TopicMessageCreated, chat.TopicMessageUpdated} {
+		raw, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}})
+		require.NoError(t, err)
+		for user, anchor := range map[string]string{uReader: "", uOwner: "Quoted."} {
+			var got []chat.MessageCreatedEvent
+			for _, frame := range liveFrames(topic, raw) {
+				if a.allows(as(user), topic, frame) {
+					b, err := json.Marshal(frame)
+					require.NoError(t, err)
+					var e chat.MessageCreatedEvent
+					require.NoError(t, json.Unmarshal(b, &e))
+					got = append(got, e)
+				}
+			}
+			require.Len(t, got, 1, "%s as %s", topic, user)
+			assert.Equal(t, "m-1", got[0].Message.ID, "%s as %s", topic, user)
+			assert.Equal(t, anchor, got[0].Message.Anchor, "%s as %s", topic, user)
 		}
 	}
 }
