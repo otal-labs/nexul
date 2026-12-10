@@ -962,7 +962,7 @@ before it, so an edited or removed row shows. Settings checks the chain and
 exports it with a small verifier that checks it offline; copying the head out
 of Nexul, or streaming rows with their hashes, is what catches someone who can
 rewrite the whole database. Retention prunes from a checkpoint without breaking
-it. Signed checkpoints and chained trails come later. ADR 0273.
+it. Signed checkpoints and chained trails come later. ADR 0274.
 
 ---
 

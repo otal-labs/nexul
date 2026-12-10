@@ -17,7 +17,7 @@ and the chain can be checked in Nexul or offline from an export.
   transaction, under the single writer: it reads the chain's head (one indexed statement over a partial unique index on
   `chain_seq`) and inserts after it. The unique index makes a second writer that read the same head fail instead of
   forking the chain. A statement-count guard pins the cost at one read per write.
-- **Old rows are not rewritten.** Migration 0238 adds nullable `chain_seq`, `chain_hash` and `chain_version`. The chain
+- **Old rows are not rewritten.** Migration 0239 adds nullable `chain_seq`, `chain_hash` and `chain_version`. The chain
   starts at the first row written after the upgrade, from a genesis hash of zeros; earlier rows stay unchained and the
   check counts them.
 - **Computer activity stays out.** Rows about actions on people's computers are a separate record read with Read
