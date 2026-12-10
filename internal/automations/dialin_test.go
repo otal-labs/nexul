@@ -724,7 +724,7 @@ func (h *heldSteps) ListSteps(ctx context.Context, automationID, eventID string)
 	return steps, err
 }
 
-// Replays docs/formal/steps without "handoff": a step frame the server is still storing when a second host dials in.
+// Replays a bug path of docs/verification/durable-steps: a step frame the server is still storing when a second host dials in.
 func TestDialinHandler_AStepStillBeingStoredIsHandedToTheConnectionThatReplacesIt(t *testing.T) {
 	db, store := newTestStore(t)
 	held := &heldSteps{RunsRepo: store.AutomationRuns, entered: make(chan struct{}), release: make(chan struct{}), listed: make(chan struct{})}
