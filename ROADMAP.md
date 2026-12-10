@@ -285,7 +285,7 @@ ADR 0222.
 A ticket can be Urgent, High, Normal or Low, or have none, the default. The
 board marks Urgent and High cards beside their key, filters and saves views by
 priority, and can list each column highest priority first; `ticket_list` filters
-and orders by it in SQL. Linear imports and returning crashes set it. ADR 0245.
+and orders by it in SQL. Linear imports and returning crashes set it. ADR 0246.
 
 ### Doc feedback
 
