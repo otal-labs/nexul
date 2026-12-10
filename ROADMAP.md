@@ -368,7 +368,7 @@ An agent proposes an edit to a doc as a change request, the same find and replac
 pairs `doc_update` takes, and the doc stays as it was until a person in the web
 app accepts it as a new version or declines it. A folder can require review, so
 every agent edit to its docs waits; a request the doc moved past shows as stale
-and can't be accepted. ADR 0274.
+and can't be accepted. ADR 0279.
 
 ### What shipped
 

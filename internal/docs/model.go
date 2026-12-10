@@ -139,7 +139,7 @@ type Folder struct {
 	ParentID  string `json:"parent_id" jsonschema:"The folder this one sits inside; empty for a top-level folder."`
 	Name      string `json:"name"`
 	IsDefault bool   `json:"is_default" jsonschema:"The project's default folder, where new docs land; it is never deleted."`
-	// ReviewRequired turns an agent's edit to one of the folder's own docs into a change request (ADR 0274).
+	// ReviewRequired turns an agent's edit to one of the folder's own docs into a change request (ADR 0279).
 	ReviewRequired bool      `json:"review_required"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
