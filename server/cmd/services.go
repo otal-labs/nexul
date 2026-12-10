@@ -420,6 +420,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Threads: ticketThreads{chat: chatSvc, projects: store.Projects},
 		Targets: ticketTestTargets{deploy: deploySvc},
 		Traces:  attachmentsSvc,
+		// A result's screenshots are read as its tester, so one on a ticket they cannot read is no screenshot.
+		Screenshots: attachmentsSvc,
 	})
 	ticketsSvc.SetEvidence(tickets.EvidenceSources{Store: store.Tickets, Checks: ticketChecks{reviews: reviewSvc}})
 	ticketsSvc.SetCIReports(store.Tickets)

@@ -45,12 +45,20 @@ type TraceFiles interface {
 	TraceName(ctx context.Context, ticketID, attachmentID string) (string, error)
 }
 
+// ScreenshotFiles checks the images a test result shows, without importing attachments (ADR 0017).
+type ScreenshotFiles interface {
+	// RequireImage refuses an attachment that is not an image attached to the ticket.
+	RequireImage(ctx context.Context, ticketID, attachmentID string) error
+}
+
 // Testing is what the testing step needs from other domains, wired in the composition root.
 type Testing struct {
 	Stages  Stages
 	Threads TicketThreads
 	Targets TestTargets
 	Traces  TraceFiles
+	// Screenshots checks the images a result names; the server always wires it.
+	Screenshots ScreenshotFiles
 }
 
 // SetTesting wires the testing step's lookups; a report that names traces also needs Traces.
@@ -305,8 +313,29 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 // maxTraces caps the traces one result names, since each is read whole to check it.
 const maxTraces = 5
 
-// linkTraces checks each named trace, once, is a Playwright trace on this ticket and keeps its download link for the message.
+// checkScreenshots refuses a result that shows an id which is no image on the ticket: an agent's pass needs a
+// screenshot, and a made-up id would stand in for one.
+func (s *Service) checkScreenshots(ctx context.Context, ticketID string, r TestReport) error {
+	for _, id := range r.Screenshots {
+		if !attachmentID.MatchString(id) {
+			return fmt.Errorf("%w: screenshot %q is not an attachment id", apperrs.ErrInvalid, id)
+		}
+		if s.testing.Screenshots == nil {
+			continue
+		}
+		if err := s.testing.Screenshots.RequireImage(ctx, ticketID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkTraces checks the result's files: each screenshot is an image on this ticket, and each named trace, once, is a
+// Playwright trace on it, whose download link is kept for the message.
 func (s *Service) linkTraces(ctx context.Context, ticketID string, r *TestReport) error {
+	if err := s.checkScreenshots(ctx, ticketID, *r); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	r.Traces = slices.DeleteFunc(slices.Clone(r.Traces), func(id string) bool { dup := seen[id]; seen[id] = true; return dup })
 	if len(r.Traces) > maxTraces {

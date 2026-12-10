@@ -88,6 +88,34 @@ func (f fakeTraces) TraceName(_ context.Context, ticketID, id string) (string, e
 	return name, nil
 }
 
+// fakeShots are the images attached to ticket t1, by attachment id.
+type fakeShots []string
+
+func (f fakeShots) RequireImage(_ context.Context, ticketID, id string) error {
+	if ticketID != "t1" || !slices.Contains(f, id) {
+		return apperrs.ErrInvalid
+	}
+	return nil
+}
+
+// TestTestResult_AScreenshotMustBeAnImageOnTheTicket: a result names its screenshots by attachment id, and an id that
+// is no image attached to that ticket is refused before anything moves or is posted, so a made-up id proves nothing.
+func TestTestResult_AScreenshotMustBeAnImageOnTheTicket(t *testing.T) {
+	f := newTestingFixture("qa")
+	f.svc.testing.Screenshots = fakeShots{"att-1"}
+	ctx := asUser(t.Context())
+	_, err := f.svc.TestPass(ctx, "t1", TestReport{Screenshots: []string{"made-up"}}, true)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = f.svc.TestFail(ctx, "t1", TestReport{Actual: "broken", Screenshots: []string{"att-1", "made-up"}}, true)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Equal(t, Status("qa"), f.repo.tickets["t1"].Status)
+	assert.Empty(t, f.threads.posts)
+
+	_, err = f.svc.TestPass(ctx, "t1", TestReport{Screenshots: []string{"att-1"}}, true)
+	require.NoError(t, err)
+	assert.Equal(t, Status("shipped"), f.repo.tickets["t1"].Status)
+}
+
 type testingFixture struct {
 	svc     *Service
 	repo    *fakeRepo
