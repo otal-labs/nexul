@@ -5,11 +5,18 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
 // The whiteboard's fonts ship inside the app, so a drawing never fetches from a CDN; dev serves them from node_modules.
+// Their licences sit beside them from public/excalidraw/fonts. Liberation Sans 1.x (GPLv2 with Red Hat's terms) stays
+// out: the whiteboard loads it only for server-side export, never in a browser.
+const droppedDrawingFonts = ["Liberation"];
 const drawingFonts = (): Plugin => ({
   name: "drawing-fonts",
   apply: "build",
   writeBundle: ({ dir }) => {
-    cpSync(path.resolve(__dirname, "node_modules/@excalidraw/excalidraw/dist/prod/fonts"), path.join(dir ?? "dist", "excalidraw/fonts"), { recursive: true });
+    const fonts = path.resolve(__dirname, "node_modules/@excalidraw/excalidraw/dist/prod/fonts");
+    cpSync(fonts, path.join(dir ?? "dist", "excalidraw/fonts"), {
+      recursive: true,
+      filter: (src) => !droppedDrawingFonts.includes(path.relative(fonts, src).split(path.sep)[0]),
+    });
   },
 });
 
