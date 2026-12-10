@@ -91,19 +91,19 @@ type instanceSettingsOf struct {
 }
 
 type instanceUpdateIn struct {
-	LicenseKey         *string     `json:"license_key,omitempty" jsonschema:"A license key's text; an empty string removes the key."`
+	LicenseKey         *string     `json:"license_key,omitempty" jsonschema:"A license key's text; empty removes it."`
 	LicenseAutoRefresh *bool       `json:"license_auto_refresh,omitempty" jsonschema:"True fetches the next key from cloud.nexul.io before expiry, sending the key only."`
 	SSO                *ssoIn      `json:"sso,omitempty" jsonschema:"The single sign-on provider; needs a key unlocking sso."`
 	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server, inbound mail, and whether each is on."`
-	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"The nightly backup of the database to an S3-compatible bucket."`
+	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"Nightly database backups to an S3-compatible bucket."`
 }
 
 type backupsIn struct {
 	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"True backs up nightly at 02:00 UTC."`
-	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"The storage's https address, such as https://s3.example.com."`
+	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"Such as https://s3.example.com."`
 	Region          *string `json:"region,omitempty" jsonschema:"The bucket's region; empty asks the storage."`
 	Bucket          *string `json:"bucket,omitempty" jsonschema:"The bucket."`
 	Prefix          *string `json:"prefix,omitempty" jsonschema:"A folder in the bucket."`
@@ -127,12 +127,13 @@ type emailIn struct {
 	InboundAddress *string `json:"inbound_address,omitempty" jsonschema:"Such as tickets@example.com."`
 	InboundSecret  *string `json:"inbound_secret,omitempty" jsonschema:"Signing secret; never returned."`
 	InboundEnabled *bool   `json:"inbound_enabled,omitempty" jsonschema:"True files mail as tickets."`
+	RepliesEnabled *bool   `json:"replies_enabled,omitempty" jsonschema:"True takes replies as comments."`
 }
 
 type auditIn struct {
 	RetentionDays *int    `json:"retention_days,omitempty" jsonschema:"Days audit rows are kept, 45 to 1095."`
 	StreamURL     *string `json:"stream_url,omitempty" jsonschema:"The https URL each audit row is posted to, signed; empty removes it."`
-	StreamSecret  *string `json:"stream_secret,omitempty" jsonschema:"The signing secret or a secret reference, never returned; left out, one is made that Settings shows on rotating."`
+	StreamSecret  *string `json:"stream_secret,omitempty" jsonschema:"Signing secret or a secret reference, never returned; left out, one is made, shown on rotating."`
 	StreamEnabled *bool   `json:"stream_enabled,omitempty" jsonschema:"True queues each new audit row for the destination."`
 	RetryFailed   bool    `json:"retry_failed,omitempty" jsonschema:"True sends the dead deliveries, those that failed 8 times, again."`
 	Remove        *bool   `json:"remove,omitempty" jsonschema:"True deletes the settings: rows are kept 45 days and nothing streams."`
@@ -149,7 +150,7 @@ type brandingIn struct {
 }
 
 type ssoIn struct {
-	IssuerURL    *string `json:"issuer_url,omitempty" jsonschema:"The OIDC issuer URL, such as https://login.example.com."`
+	IssuerURL    *string `json:"issuer_url,omitempty" jsonschema:"Such as https://login.example.com."`
 	ClientID     *string `json:"client_id,omitempty" jsonschema:"The client id registered for this instance."`
 	ClientSecret *string `json:"client_secret,omitempty" jsonschema:"The client secret or a secret reference; never returned."`
 	DisplayName  *string `json:"display_name,omitempty" jsonschema:"The name on the button, Sign in with <name>, up to 40 characters."`
@@ -329,7 +330,7 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (email.Settings, error) {
 	patch := email.Patch{
 		Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove,
-		InboundEnabled: in.InboundEnabled, InboundAddress: in.InboundAddress, InboundSecret: in.InboundSecret,
+		InboundEnabled: in.InboundEnabled, InboundAddress: in.InboundAddress, InboundSecret: in.InboundSecret, RepliesEnabled: in.RepliesEnabled,
 	}
 	out, err := e.Update(ctx, patch)
 	if err != nil || in.TestTo == "" {

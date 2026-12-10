@@ -382,9 +382,10 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, wor
 	return true, true
 }
 
-// inScope reports whether ev happened in workspaceID or is instance-level; a members-only event reaches no automation.
+// inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a comment that
+// arrived as a reply by email, reach no automation.
 func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogEvent) (bool, error) {
-	if eventbus.MembersOnly(ev.Payload) {
+	if eventbus.MembersOnly(ev.Payload) || mailedComment(ev.Payload) {
 		return false, nil
 	}
 	if h.cfg.Scope == nil {
@@ -395,6 +396,18 @@ func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogE
 		return false, err
 	}
 	return every || slices.Contains(workspaceIDs, workspaceID), nil
+}
+
+// mailedComment is a person's comment that arrived as a reply by email: nothing verified who wrote it, so no automation
+// acts on it, as no auto play does.
+func mailedComment(payload []byte) bool {
+	var p struct {
+		Message struct {
+			AuthorKind string `json:"author_kind"`
+			Via        string `json:"via"`
+		} `json:"message"`
+	}
+	return json.Unmarshal(payload, &p) == nil && p.Message.AuthorKind == "user" && p.Message.Via == "email"
 }
 
 func (h *DialinHandler) enabled(ctx context.Context, automationID string) bool {

@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -15,10 +19,13 @@ import (
 // mailLabel marks every ticket a received mail filed.
 const mailLabel = "email"
 
-// mailDesk files a received mail as a ticket in the project's backlog, with its files; it runs for no person.
+// mailDesk files a received mail as a ticket in the project's backlog, with its files, for no person; a reply posts as
+// the person its address was mailed to.
 type mailDesk struct {
-	desk  issueDesk
-	files *attachments.Service
+	desk     issueDesk
+	files    *attachments.Service
+	chat     *chat.Service
+	projects *storage.ProjectsRepo
 }
 
 func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
@@ -36,6 +43,25 @@ func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) 
 		}
 	}
 	return t.ID, errors.Join(errs...)
+}
+
+// PostReply posts r on its ticket's thread as its person, checked as if they posted it, with no mention parsed, so it
+// notifies nobody and starts no @Agent turn.
+func (d mailDesk) PostReply(ctx context.Context, r email.Reply) error {
+	ctx = identity.WithActor(ctx, identity.Actor{ID: r.UserID})
+	t, err := d.desk.tickets.Get(ctx, r.TicketID)
+	if err != nil {
+		return err
+	}
+	project, err := d.projects.Get(ctx, t.ProjectID)
+	if err != nil {
+		return err
+	}
+	thread, err := d.chat.GetOrCreateTicketThread(ctx, project.WorkspaceID, t.ID, r.UserID)
+	if err != nil {
+		return err
+	}
+	return d.chat.PostHarnessMessage(ctx, thread.ID, r.UserID, r.Body, chat.ViaEmail, "mail\x00"+r.Key, time.Now())
 }
 
 // emailConnectorFields reads and writes the email connector's fields for the email use-cases.

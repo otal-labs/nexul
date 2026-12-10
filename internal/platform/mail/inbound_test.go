@@ -69,3 +69,17 @@ func TestParseInbound_PrefersThePlainPartAndCutsLongText(t *testing.T) {
 	assert.True(t, in.TextCut)
 	assert.LessOrEqual(t, len(in.Text), MaxText)
 }
+
+// TestParseInbound_DecodesTheDeclaredCharsetAndMarksOneItCannotRead: a koi8-r body reads as written, never as "�", and
+// a charset nothing knows is marked, so a reply in it is dropped rather than posted as noise.
+func TestParseInbound_DecodesTheDeclaredCharsetAndMarksOneItCannotRead(t *testing.T) {
+	koi8 := string([]byte{0xf0, 0xd2, 0xc9, 0xd7, 0xc5, 0xd4})
+	in, err := ParseInbound([]byte("From: alice@example.com\r\nContent-Type: text/plain; charset=koi8-r\r\n\r\n" + koi8 + "\r\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "Привет", in.Text)
+	assert.Empty(t, in.UnknownCharset)
+
+	in, err = ParseInbound([]byte("From: alice@example.com\r\nContent-Type: text/plain; charset=x-nobody-knows\r\n\r\nhi\r\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "x-nobody-knows", in.UnknownCharset)
+}

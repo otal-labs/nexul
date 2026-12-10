@@ -32,6 +32,7 @@ export interface InboundPatch {
   inbound_enabled?: boolean;
   inbound_address?: string;
   inbound_secret?: string;
+  replies_enabled?: boolean;
 }
 
 export const useSetInbound = () => {

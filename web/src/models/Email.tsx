@@ -16,6 +16,8 @@ export interface EmailSettings {
   inbound_enabled: boolean;
   inbound_address?: string;
   inbound_secret_set: boolean;
+  // A reply to a mail about one ticket posts as a comment from its person's own address; off whenever inbound mail is.
+  replies_enabled: boolean;
 }
 
 // A project's address, empty while it is off; inbound_on says an admin set up inbound mail at all.

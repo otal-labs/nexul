@@ -31,7 +31,7 @@ WHERE e.level <> 'off' AND e.address COLLATE NOCASE NOT IN (SELECT address FROM 
 -- ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
 -- acknowledged_at is when a person acknowledged the open episode a stack notice announced (ADR 0259), 0 for none: an
 -- outage's by its service, which the notice's title leads with, an error-rate episode by its stack, which holds one.
-SELECT n.id, n.kind, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
+SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
        CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name,
        CAST(COALESCE(CASE n.kind
          WHEN 'service.container_stopped' THEN (SELECT MAX(o.acknowledged_at) FROM service_outages o
@@ -69,12 +69,12 @@ SELECT COUNT(*) FROM email_unsubscribed WHERE address = ?;
 INSERT INTO email_unsubscribed (address, at) VALUES (?, ?) ON CONFLICT (address) DO NOTHING;
 
 -- name: GetEmailInbound :one
-SELECT inbound_enabled, inbound_address, inbound_secret FROM email_settings WHERE id = 1;
+SELECT inbound_enabled, inbound_address, inbound_secret, replies_enabled FROM email_settings WHERE id = 1;
 
 -- name: SetEmailInbound :exec
-INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?)
+INSERT INTO email_settings (id, inbound_enabled, inbound_address, inbound_secret, replies_enabled, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET inbound_enabled = excluded.inbound_enabled, inbound_address = excluded.inbound_address,
-  inbound_secret = excluded.inbound_secret, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+  inbound_secret = excluded.inbound_secret, replies_enabled = excluded.replies_enabled, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 
 -- name: GetEmailProjectAddress :one
 SELECT token FROM email_project_addresses WHERE project_id = ?;
@@ -113,3 +113,21 @@ SELECT window_start, dropped FROM email_inbound_drops WHERE project_id = ?;
 -- name: SetEmailInboundDrops :exec
 INSERT INTO email_inbound_drops (project_id, window_start, dropped) VALUES (?, ?, ?)
 ON CONFLICT (project_id) DO UPDATE SET window_start = excluded.window_start, dropped = excluded.dropped;
+
+-- name: DeleteExpiredEmailReplyTokens :exec
+DELETE FROM email_reply_tokens WHERE expires_at <= sqlc.arg(now);
+
+-- name: InsertEmailReplyToken :exec
+INSERT INTO email_reply_tokens (token_hash, user_id, ticket_id, address, expires_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: GetEmailReplyToken :one
+-- A reply address holds while it has not expired, its person is active, and their missed-item mail still goes to the
+-- address it was mailed to, which nobody unsubscribed: changing or stopping that mail revokes every address mailed before.
+SELECT r.user_id, r.ticket_id, r.address, t.project_id
+FROM email_reply_tokens r
+JOIN tickets t ON t.id = r.ticket_id
+JOIN users u ON u.id = r.user_id
+JOIN email_preferences e ON e.user_id = r.user_id
+WHERE r.token_hash = sqlc.arg(token_hash) AND r.expires_at > sqlc.arg(now) AND u.account_status = 'active'
+  AND e.address = r.address AND e.level <> 'off'
+  AND r.address NOT IN (SELECT address FROM email_unsubscribed);

@@ -625,6 +625,14 @@ type EmailProjectAddress struct {
 	CreatedAt int64
 }
 
+type EmailReplyToken struct {
+	TokenHash string
+	UserID    string
+	TicketID  string
+	Address   string
+	ExpiresAt int64
+}
+
 type EmailSetting struct {
 	ID             int64
 	Enabled        int64
@@ -635,6 +643,7 @@ type EmailSetting struct {
 	InboundEnabled int64
 	InboundAddress string
 	InboundSecret  string
+	RepliesEnabled int64
 }
 
 type EmailUnsubscribed struct {

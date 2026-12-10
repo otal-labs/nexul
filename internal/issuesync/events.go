@@ -85,6 +85,7 @@ type messageEvent struct {
 		ID             string `json:"id"`
 		ConversationID string `json:"conversation_id"`
 		AuthorKind     string `json:"author_kind"`
+		Via            string `json:"via"`
 	} `json:"message"`
 }
 
@@ -109,7 +110,8 @@ func (s *Service) HandleMessageEvent(ctx context.Context, ev eventbus.Event) err
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	if e.Message.AuthorKind != authorPerson {
+	// A reply by email stays on the instance: nothing verified its sender, so it is not posted to GitHub in a person's name.
+	if e.Message.AuthorKind != authorPerson || e.Message.Via == "email" {
 		return nil
 	}
 	return s.MessageChanged(ctx, e.Message.ConversationID, e.Message.ID)
