@@ -398,16 +398,17 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Targets: ticketTestTargets{deploy: deploySvc},
 	})
 	ticketsSvc.SetEvidence(tickets.EvidenceSources{Store: store.Tickets, Checks: ticketChecks{reviews: reviewSvc}})
-	deploySvc.SetCrashTickets(crashTicketDesk{tickets: ticketsSvc, chat: chatSvc, statuses: store.Statuses, types: store.TicketTypes, projects: store.Projects, users: store.Users}, store.CrashTickets)
+	crashDesk := crashTicketDesk{tickets: ticketsSvc, chat: chatSvc, statuses: store.Statuses, types: store.TicketTypes, projects: store.Projects, users: store.Users}
+	deploySvc.SetCrashTickets(crashDesk, store.CrashTickets)
 	deploySvc.SetCrashNotices(crashNoticeDesk{chat: chatSvc, bots: botwebhookSvc, tickets: ticketsSvc, projects: store.Projects, workspaces: store.Workspaces, users: store.Users, instance: dnsSettingsAdapter{store.Settings}})
 	// gitRouter resolves per-repo since different projects' repos can live on different git hosts.
 	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope}
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)
 	crashIntakeSvc := crashintake.NewService(
-		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes},
+		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes, comments: crashDesk},
 		crashIntakeNotes{tickets: ticketsSvc, chat: chatSvc, projects: store.Projects, users: store.Users},
-		gitRouter, logger).WithErrors(store.ErrorGroups, errorStacks{deploy: deploySvc}, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
+		gitRouter, logger).WithErrors(store.ErrorGroups, errorStacks{deploy: deploySvc, deploys: store.Deploys}, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	importsSvc := imports.NewService(imports.Deps{
 		Repo:     store.Imports,
 		Owners:   accessSvc,

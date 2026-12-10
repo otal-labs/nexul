@@ -115,6 +115,42 @@ func (q *Queries) GetDeploy(ctx context.Context, id string) (Deploy, error) {
 	return i, err
 }
 
+const healthyDeployAt = `-- name: HealthyDeployAt :one
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND status = 'healthy' AND updated_at <= ? ORDER BY updated_at DESC, id DESC LIMIT 1
+`
+
+type HealthyDeployAtParams struct {
+	StackID   sql.NullString
+	UpdatedAt int64
+}
+
+func (q *Queries) HealthyDeployAt(ctx context.Context, arg HealthyDeployAtParams) (Deploy, error) {
+	row := q.db.QueryRowContext(ctx, healthyDeployAt, arg.StackID, arg.UpdatedAt)
+	var i Deploy
+	err := row.Scan(
+		&i.ID,
+		&i.Service,
+		&i.Target,
+		&i.Image,
+		&i.Status,
+		&i.Strategy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StackID,
+		&i.ServiceID,
+		&i.TriggeredBy,
+		&i.RuleID,
+		&i.RuleName,
+		&i.TicketID,
+		&i.PrNumber,
+		&i.Kind,
+		&i.Address,
+		&i.Ref,
+		&i.CommitSha,
+	)
+	return i, err
+}
+
 const lastHealthyDeploy = `-- name: LastHealthyDeploy :one
 SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1
 `

@@ -73,6 +73,7 @@
   "doc.watchers.changed",
   "error.group_created",
   "error.group_updated",
+  "error.regressed",
   "export.completed",
   "export.failed",
   "identity.linked",

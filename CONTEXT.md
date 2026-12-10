@@ -1047,7 +1047,8 @@ _Avoid_: Crash ticket (a stack's own), crash reporter (the app that sends the re
 The events of one fingerprint on one stack, sent by an app's Sentry SDK to the stack's DSN: an exception's type and top
 in-app frame, or a message with its numbers and ids masked. It keeps a count, first and last seen and its newest event's
 kept fields, opens one ticket when it starts, and is open, resolved or archived; none of the three stops it counting.
-Unseen for 30 days it is deleted (ADR 0226).
+A resolved one seen again under a deploy that went live after the resolve regresses: it reopens with its ticket, naming
+that deploy's commit as the suspect, once per deploy (ADR 0237). Unseen for 30 days it is deleted (ADR 0226).
 _Avoid_: Issue (a Sentry issue is our group; an issue here is a GitHub issue), error ticket
 
 **DSN**:

@@ -98,6 +98,9 @@ type Desk interface {
 	Find(ctx context.Context, projectID, fingerprint string) ([]Match, error)
 	// File creates the bug and returns its id.
 	File(ctx context.Context, bug Bug) (string, error)
+	// Reopen moves a done ticket back to its project's first column as the automation named by, and comments on it;
+	// a deleted ticket is skipped.
+	Reopen(ctx context.Context, ticketID, by, comment string) error
 }
 
 // Note is one note on a ticket's thread.

@@ -49,6 +49,8 @@ func (d *fakeDesk) File(_ context.Context, bug Bug) (string, error) {
 	return id, nil
 }
 
+func (d *fakeDesk) Reopen(context.Context, string, string, string) error { return nil }
+
 func (d *fakeDesk) add(m Match, fingerprint string) {
 	d.tickets = append(d.tickets, fakeTicket{Match: m, body: FingerprintLine + fingerprint})
 }

@@ -69,6 +69,19 @@ type Group struct {
 	TicketID    string    `json:"ticket_id,omitempty"`
 	Latest      Sample    `json:"latest"`
 	NotedAt     time.Time `json:"-"`
+	ResolvedAt  time.Time `json:"-"`
+	// FirstDeploy is the stack's deploy that was live when the group first appeared; nil when none was.
+	FirstDeploy *DeployRef `json:"first_deploy,omitempty"`
+	// RegressedIn is the deploy the group last came back under after being resolved, its suspect.
+	RegressedIn *DeployRef `json:"regressed_in,omitempty"`
+}
+
+// DeployRef is a deploy the server made of a stack, as error tracking names it; never one an SDK claims (ADR 0237).
+type DeployRef struct {
+	ID     string `json:"id"`
+	Commit string `json:"commit,omitempty"`
+	// LiveAt is when the deploy went healthy.
+	LiveAt time.Time `json:"-"`
 }
 
 // Tracking is a stack's error tracking: its DSN while it is on, and one page of its groups seen in the retention window.
@@ -90,6 +103,8 @@ type StackRef struct {
 type Stacks interface {
 	// Stack checks action on the stack for the caller, the server's own call passing, and returns it.
 	Stack(ctx context.Context, id string, action permissions.Action) (StackRef, error)
+	// LiveDeploy is the stack's newest deploy that was healthy at at, false when none was.
+	LiveDeploy(ctx context.Context, stackID string, at time.Time) (DeployRef, bool, error)
 }
 
 // GroupRepo stores DSNs and error groups.
@@ -105,7 +120,10 @@ type GroupRepo interface {
 	Record(ctx context.Context, g *Group, allowNew bool, since time.Time, maxGroups int) (bool, error)
 	Groups(ctx context.Context, stackID string, archived bool, since time.Time, w paging.Window) ([]Group, int, error)
 	Group(ctx context.Context, id string) (Group, error)
-	SetStatus(ctx context.Context, id, status string, evts ...eventbus.OutboxEvent) error
+	// SetStatus records resolvedAt with a resolved status.
+	SetStatus(ctx context.Context, id, status string, resolvedAt time.Time, evts ...eventbus.OutboxEvent) error
+	// Regress reopens a resolved group under d, false when it is no longer resolved or already regressed under d.
+	Regress(ctx context.Context, id string, d DeployRef, evts ...eventbus.OutboxEvent) (bool, error)
 	SetTicket(ctx context.Context, id, ticketID string, evts ...eventbus.OutboxEvent) error
 	// ClaimNote moves the group's noted_at to at while it is at or before due, false when another event claimed it.
 	ClaimNote(ctx context.Context, id string, at, due time.Time, evts ...eventbus.OutboxEvent) (bool, error)
@@ -192,7 +210,10 @@ func (s *Service) record(ctx context.Context, dsn DSN, stack StackRef, sample Sa
 		if !ok {
 			return &RateLimitError{RetryAfter: wait, What: fmt.Sprintf("%d new error groups an hour", NewGroupsPerHour)}
 		}
-		created, err = s.groups.Record(ctx, g, true, now.Add(-Retention), MaxStackGroups)
+		g.FirstDeploy, err = s.liveDeploy(ctx, stack.ID, now)
+		if err == nil {
+			created, err = s.groups.Record(ctx, g, true, now.Add(-Retention), MaxStackGroups)
+		}
 		if !created {
 			s.groupLimit.give(dsn.Number, start)
 		}
@@ -203,10 +224,48 @@ func (s *Service) record(ctx context.Context, dsn DSN, stack StackRef, sample Sa
 	if err != nil {
 		return fmt.Errorf("record an event on stack %s: %w", stack.ID, err)
 	}
-	if !created {
-		return s.noteCount(ctx, stack, g, now)
+	if created {
+		return s.openGroup(ctx, stack, g)
 	}
-	return s.openGroup(ctx, stack, g)
+	if g.Status == StatusResolved {
+		if err := s.regress(ctx, stack, g, now); err != nil {
+			return err
+		}
+	}
+	return s.noteCount(ctx, stack, g, now)
+}
+
+// liveDeploy is the stack's deploy live at at, nil when it had none.
+func (s *Service) liveDeploy(ctx context.Context, stackID string, at time.Time) (*DeployRef, error) {
+	d, ok, err := s.stacks.LiveDeploy(ctx, stackID, at)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// regress reopens a resolved group whose event came under a deploy that went live after it was resolved, the fix
+// deploy that didn't fix it, and puts its ticket back on the board; under the deploy it was resolved in, an event only
+// counts. The conditional write makes it once per deploy per group, however many events race.
+func (s *Service) regress(ctx context.Context, stack StackRef, g *Group, now time.Time) error {
+	d, err := s.liveDeploy(ctx, stack.ID, now)
+	if err != nil || d == nil || !d.LiveAt.After(g.ResolvedAt) {
+		return err
+	}
+	back := *g
+	back.Status, back.RegressedIn = StatusOpen, d
+	claimed, err := s.groups.Regress(ctx, g.ID, *d, groupEvent(TopicGroupRegressed, &back, stack.ProjectID, ""))
+	if err != nil || !claimed {
+		return err
+	}
+	*g = back
+	if g.TicketID == "" {
+		return nil
+	}
+	if err := s.desk.Reopen(ctx, g.TicketID, Reporter, noMentions(regressionComment(g, d))); err != nil {
+		s.log.WarnContext(ctx, "error tracking: couldn't reopen a regressed group's ticket", "group", g.ID, "ticket", g.TicketID, "error", err)
+	}
+	return nil
 }
 
 // openGroup files the new group's ticket when its stack has a project, then announces the group; a ticket that fails
@@ -307,7 +366,7 @@ func (s *Service) SetGroupStatus(ctx context.Context, id, status string) (Group,
 		return g, nil
 	}
 	g.Status = status
-	if err := s.groups.SetStatus(ctx, id, status, groupEvent(TopicGroupUpdated, &g, stack.ProjectID, identity.UserID(ctx))); err != nil {
+	if err := s.groups.SetStatus(ctx, id, status, s.now().UTC(), groupEvent(TopicGroupUpdated, &g, stack.ProjectID, identity.UserID(ctx))); err != nil {
 		return Group{}, err
 	}
 	return g, nil
@@ -371,9 +430,31 @@ func errorBody(stack StackRef, g *Group) string {
 	}
 	text := strings.Join(lines, "\n")
 	fence := codeFence(text)
-	return fmt.Sprintf("Error group `%s` on stack %s (`%s`), first seen %s. Newest frame first; frames marked [app] are the app's own.\n\n%stext\n%s\n%s\n\n"+
+	return fmt.Sprintf("Error group `%s` on stack %s (`%s`), first seen %s%s. Newest frame first; frames marked [app] are the app's own.\n\n%stext\n%s\n%s\n\n"+
 		"Its count and last event are on the stack's Errors tab, and in error_group_list on stack `%s`.\n",
-		g.ID, stack.Name, stack.ID, g.FirstSeen.Format(time.RFC3339), fence, text, fence, stack.ID)
+		g.ID, stack.Name, stack.ID, g.FirstSeen.Format(time.RFC3339), deployClause(g.FirstDeploy), fence, text, fence, stack.ID)
+}
+
+// deployClause names the deploy live at a moment, from the server's own records.
+func deployClause(d *DeployRef) string {
+	if d == nil {
+		return ", with no healthy deploy of the stack live"
+	}
+	return ", while deploy `" + d.ID + "` was live" + commitClause(d)
+}
+
+func commitClause(d *DeployRef) string {
+	if d.Commit == "" {
+		return " (an image, no commit)"
+	}
+	return " (commit `" + short(d.Commit) + "`)"
+}
+
+// regressionComment is what the reopened ticket says: the suspect is the commit the deploy built, not a range.
+func regressionComment(g *Group, d *DeployRef) string {
+	return fmt.Sprintf("Error group `%s` came back after it was resolved: deploy `%s` went live at %s%s, and the group was seen again under it. "+
+		"That deploy's commit is the suspect. Nexul records the commit a deploy built, not the commits since the deploy before it, so compare the two on the stack's deploy list.",
+		g.ID, d.ID, d.LiveAt.Format(time.RFC3339), commitClause(d))
 }
 
 // noMentions swaps @ for a look-alike, since a ticket's title and body are read for @-mentions and nothing an app

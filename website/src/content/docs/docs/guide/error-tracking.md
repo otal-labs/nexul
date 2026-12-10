@@ -38,6 +38,14 @@ The first event of a new group opens a ticket in the stack's project, of its **b
 
 The Errors tab lists the groups seen in the last 30 days, newest first, with their count, when they were last seen and their ticket. **Resolve** and the archive button file a group away and **Reopen** brings it back; a resolved or archived group still counts new events. **Archived** lists the archived ones. Reading the tab takes **Read container logs** on the stack, since an event carries what the app printed; changing a group takes **Create and update stacks**.
 
+## After a deploy
+
+The ticket of a new group names the deploy that was live when the group first appeared, and its commit; the Errors tab shows it as **since** and the commit's first seven characters.
+
+A resolved group that is seen again after a later deploy **regresses**. The deploy has to have gone live after you pressed **Resolve**, as that is the deploy that should have carried the fix. The group reopens and shows **regressed in** with that deploy's commit. Its ticket moves from a done stage back to the project's first stage, with a comment naming the deploy and its commit as the suspect. No new ticket is opened. While the deploy you resolved it under is still live, new events only count: the fix hasn't shipped yet. A group regresses at most once per deploy; resolve it again and only the next deploy can bring it back.
+
+Nexul picks the deploy from its own deploy records and clock: the stack's newest deploy that had gone healthy when the event arrived. The `release` an SDK sends is never used for it. Nexul records the commit each deploy built, not every commit since the deploy before it or who wrote them, so the suspect is that one commit. Compare it with the previous deploy's on the stack's deploy list to see everything that shipped.
+
 ## What Nexul keeps
 
 Nexul keeps each group's newest event, and only these fields of it: level, platform, release, environment, server name, message, up to 3 exceptions with up to 30 frames each (file, module, function, line, and whether it is the app's own code), up to 20 tags, and the request's method and URL without its query string. Request bodies, headers, cookies, query strings, user details, breadcrumbs and local variables are never stored, whatever the SDK sends. In what it keeps, the password and query string of any URL are masked: `postgres://app:s3cret@db/shop` is kept as `postgres://[redacted]@db/shop`.
@@ -56,4 +64,4 @@ A group not seen for 30 days drops off the tab and is deleted within a day; its 
 
 `error_group_list` with a `stack_id` returns the stack's DSN, as `dsn_url`, and its groups. `error_group_update` resolves, archives or reopens a group with `id` and `status`, or switches the stack's tracking with `stack_id` and `tracking`.
 
-Each new group publishes `error.group_created`, and a status change or a count catching up publishes `error.group_updated`, which [automations](/docs/guide/automations/) can follow.
+Each new group publishes `error.group_created`, a status change or a count catching up publishes `error.group_updated`, and a regression publishes `error.regressed` with the deploy and its commit, which [automations](/docs/guide/automations/) can follow. In `error_group_list`, `first_deploy` and `regressed_in` name those deploys.

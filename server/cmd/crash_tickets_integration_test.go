@@ -77,12 +77,21 @@ func TestCrashTickets_ASwitchedOnStackFilesOneTicketAndCommentsOnTheRest(t *test
 	assert.Len(t, projectTickets(t, f), before, "the switch is off by default")
 
 	switchCrashTickets(t, f, f.stack, true)
+	// The crash started at 10:42; the deploy that went healthy after it is not its suspect.
+	for id, at := range map[string]string{"d-before": "2026-10-16T10:00:00Z", "d-after": "2026-10-16T10:50:00Z"} {
+		live, err := time.Parse(time.RFC3339, at)
+		require.NoError(t, err)
+		_, err = f.db.Exec(`INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, created_at, updated_at, ref, commit_sha)
+			VALUES (?, ?, 'web', 'm1', '', 'healthy', 'recreate', ?, ?, 'main', ?)`, id, f.stack, live.Unix(), live.Unix(), id+"-sha")
+		require.NoError(t, err)
+	}
 	require.NoError(t, d.HandleContainerStopped(ctx, crashEvent(t, deploy.TopicContainerStopped, f.stack, "o1")))
 	ts := projectTickets(t, f)
 	require.Len(t, ts, before+1)
 	filed := ts[len(ts)-1]
 	assert.Equal(t, "web crashed: exit 137, out of memory", filed.Title)
 	assert.Contains(t, filed.Body, "stack_get")
+	assert.Contains(t, filed.Body, "Last deploy before it: `d-before`, live since 2026-10-16T10:00:00Z, built commit `d-before-sha` from `main`.")
 	assert.Empty(t, filed.Developer)
 	assert.Empty(t, filed.Tester)
 	assert.Empty(t, filed.Reporter.Login, "created by the instance, no person behind it")

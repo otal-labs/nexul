@@ -169,6 +169,15 @@ func (r *DeploysRepo) LastHealthy(ctx context.Context, stackID string) (*deploy.
 	return toDeploy(row), nil
 }
 
+// HealthyAt returns the stack's newest deploy that had gone healthy by at, the one live then.
+func (r *DeploysRepo) HealthyAt(ctx context.Context, stackID string, at time.Time) (*deploy.Deploy, error) {
+	row, err := r.q.HealthyDeployAt(ctx, sqlcgen.HealthyDeployAtParams{StackID: nullString(stackID), UpdatedAt: at.Unix()})
+	if err != nil {
+		return nil, fmt.Errorf("deploy of stack %s live at %s: %w", stackID, at.Format(time.RFC3339), notFoundIfNoRows(err))
+	}
+	return toDeploy(row), nil
+}
+
 func (r *DeploysRepo) UpdateStatus(ctx context.Context, id string, status deploy.Status, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateDeployStatus(ctx, sqlcgen.UpdateDeployStatusParams{

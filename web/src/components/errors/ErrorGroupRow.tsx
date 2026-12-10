@@ -1,4 +1,4 @@
-import { CheckCircle2, ArchiveIcon, RotateCcw, TicketIcon } from "lucide-react";
+import { CheckCircle2, ArchiveIcon, History, RotateCcw, TicketIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import type { EntityAnswer } from "@nexul/client-core/actionState";
@@ -8,7 +8,7 @@ import { NoFillBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSetErrorGroupStatus } from "@/hooks/ErrorHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { ErrorGroupStatus, type ErrorGroup } from "@/models/ErrorGroup";
+import { ErrorGroupStatus, type ErrorDeploy, type ErrorGroup } from "@/models/ErrorGroup";
 import { formatAge, formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ErrorGroupRowProps {
@@ -41,6 +41,8 @@ const StatusActions = ({ group, projectId, answer }: ErrorGroupRowProps) => {
   );
 };
 
+const commitOf = (d: ErrorDeploy) => d.commit?.slice(0, 7) ?? d.id.slice(-7);
+
 // One group per line: what was raised and where, how often and how lately, its ticket, and what to do with it.
 export const ErrorGroupRow = ({ group, projectId, answer }: ErrorGroupRowProps) => {
   const wsPath = useWorkspacePath();
@@ -55,10 +57,16 @@ export const ErrorGroupRow = ({ group, projectId, answer }: ErrorGroupRowProps) 
             </span>
             {group.status === ErrorGroupStatus.Resolved && <NoFillBadge icon={CheckCircle2} color="text-success" className="shrink-0">resolved</NoFillBadge>}
             {group.status === ErrorGroupStatus.Archived && <NoFillBadge icon={ArchiveIcon} color="text-muted-foreground" className="shrink-0">archived</NoFillBadge>}
+            {group.status === ErrorGroupStatus.Open && group.regressed_in && (
+              <NoFillBadge icon={History} color="text-warning" className="shrink-0" title={`Came back after it was resolved, under deploy ${group.regressed_in.id}: its commit is the suspect`}>
+                {`regressed in ${commitOf(group.regressed_in)}`}
+              </NoFillBadge>
+            )}
           </p>
           <p className="flex min-w-0 gap-2 font-mono text-xs text-muted-foreground">
             {group.culprit && <span className="min-w-0 truncate">{group.culprit}</span>}
             {release && <span className="hidden shrink-0 @xl:inline">{release}</span>}
+            {group.first_deploy && <span className="shrink-0" title={`First seen under deploy ${group.first_deploy.id}`}>{`since ${commitOf(group.first_deploy)}`}</span>}
             {/* Narrow, the count and age columns fold into this line. */}
             <span className="shrink-0 tabular-nums @3xl:hidden">{`${group.count.toLocaleString()}× · ${formatAge(group.last_seen)}`}</span>
           </p>

@@ -3,8 +3,10 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
@@ -25,7 +27,20 @@ var (
 
 // errorStacks adapts deploy's stacks to error tracking's Stacks seam, through deploy's own permission check.
 type errorStacks struct {
-	deploy *deploy.Service
+	deploy  *deploy.Service
+	deploys *storage.DeploysRepo
+}
+
+// LiveDeploy reads the deploy rows the server wrote; the stack was already checked by Stack.
+func (e errorStacks) LiveDeploy(ctx context.Context, stackID string, at time.Time) (crashintake.DeployRef, bool, error) {
+	d, err := e.deploys.HealthyAt(ctx, stackID, at)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return crashintake.DeployRef{}, false, nil
+	}
+	if err != nil {
+		return crashintake.DeployRef{}, false, err
+	}
+	return crashintake.DeployRef{ID: d.ID, Commit: d.Commit, LiveAt: d.UpdatedAt}, true, nil
 }
 
 func (e errorStacks) Stack(ctx context.Context, id string, action permissions.Action) (crashintake.StackRef, error) {
@@ -41,6 +56,33 @@ type crashIntakeDesk struct {
 	tickets  *tickets.Service
 	statuses *storage.StatusesRepo
 	types    *storage.TicketTypesRepo
+	comments crashTicketDesk
+}
+
+// Reopen moves a done ticket to its project's first column, where new tickets land, and comments as crash
+// tickets do; an open one only gets the comment.
+func (d crashIntakeDesk) Reopen(ctx context.Context, ticketID, by, comment string) error {
+	t, err := d.tickets.Get(ctx, ticketID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	done, err := ticketDone(ctx, d.statuses, t)
+	if err != nil {
+		return err
+	}
+	if done {
+		first, err := d.statuses.FirstStatus(ctx, t.ProjectID)
+		if err != nil {
+			return err
+		}
+		if _, err := d.tickets.SetStatusAs(ctx, ticketID, tickets.Status(first), tickets.Actor{Kind: tickets.ActorKindAutomation, AutomationName: by}, ""); err != nil {
+			return err
+		}
+	}
+	return d.comments.Comment(ctx, ticketID, comment)
 }
 
 // Find searches the project for the fingerprint and keeps the tickets whose body has the exact line, since a search

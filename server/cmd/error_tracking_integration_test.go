@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,12 +12,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/crashintake"
+	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -190,4 +194,100 @@ func TestErrorTracking_AnEnvelopeOfNoEventsStillCountsAgainstTheMinute(t *testin
 		require.Equal(t, http.StatusOK, postEnvelope(t, routes, tr.DSN, u.User.Username(), sessions()).Code)
 	}
 	assert.Equal(t, http.StatusTooManyRequests, postEnvelope(t, routes, tr.DSN, u.User.Username(), sessions()).Code)
+}
+
+// TestErrorTracking_AResolvedGroupReopensItsTicketOnceUnderTheDeployAfterIt tags a new group with the deploy live when it
+// appeared, keeps a resolved group resolved until a deploy goes live after the resolve, then reopens it and its done
+// ticket once under that deploy, naming its commit, and never again under the same deploy.
+func TestErrorTracking_AResolvedGroupReopensItsTicketOnceUnderTheDeployAfterIt(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	svc := f.svc.crashIntakeSvc
+	ctx := t.Context()
+	healthy := func(id, commit string, ago time.Duration) {
+		at := time.Now().Add(-ago).Unix()
+		_, err := f.db.Exec(`INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, created_at, updated_at, ref, commit_sha)
+			VALUES (?, ?, 'web', 'm1', '', 'healthy', 'recreate', ?, ?, 'main', ?)`, id, f.stack, at, at, commit)
+		require.NoError(t, err)
+	}
+	_, err := f.db.Exec(`UPDATE deploys SET status = 'failed' WHERE id = ?`, f.deploy)
+	require.NoError(t, err, "the fixture's deploy went healthy just now, which would shadow these")
+	healthy("d-1", strings.Repeat("a", 40), time.Hour)
+	tr, err := svc.SetTracking(as(uOwner), f.stack, true)
+	require.NoError(t, err)
+	u, err := url.Parse(tr.DSN)
+	require.NoError(t, err)
+	routes := crashintake.NewEnvelopeHandler(svc).Routes()
+	send := func() {
+		t.Helper()
+		rec := postEnvelope(t, routes, tr.DSN, u.User.Username(), sentryEnvelope(t, "KeyError", 1))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	group := func() crashintake.Group {
+		t.Helper()
+		tr, err := svc.Tracking(as(uOwner), f.stack, false, paging.Window{})
+		require.NoError(t, err)
+		require.Len(t, tr.Groups, 1)
+		return tr.Groups[0]
+	}
+	regressions := func() int {
+		var n int
+		require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE topic = ?`, crashintake.TopicGroupRegressed).Scan(&n))
+		return n
+	}
+
+	send()
+	g := group()
+	require.NotNil(t, g.FirstDeploy)
+	assert.Equal(t, "d-1", g.FirstDeploy.ID)
+	ts := projectTickets(t, f)
+	ticket := ts[len(ts)-1]
+	require.Equal(t, g.TicketID, ticket.ID)
+	assert.Contains(t, ticket.Body, "while deploy `d-1` was live (commit `aaaaaaaaaaaa`)")
+	statuses, err := f.store.Statuses.ListByProject(ctx, "project-general")
+	require.NoError(t, err)
+	done := ""
+	for _, st := range statuses {
+		if st.Kind == workspace.StatusKindDone && done == "" {
+			done = st.ID
+		}
+	}
+	_, err = f.svc.ticketsSvc.UpdateStatus(as(uOwner), ticket.ID, tickets.Status(done))
+	require.NoError(t, err)
+	_, err = svc.SetGroupStatus(as(uOwner), g.ID, crashintake.StatusResolved)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`UPDATE error_groups SET resolved_at = resolved_at - 1800 WHERE id = ?`, g.ID)
+	require.NoError(t, err)
+
+	// The bus delivers at least once: a replayed status event of the deploy already live is not a new deploy.
+	replay, err := json.Marshal(deploy.DeployStatusChangedEvent{ID: "d-1", Status: "healthy", Commit: strings.Repeat("a", 40), Address: "10.0.0.2"})
+	require.NoError(t, err)
+	require.NoError(t, f.svc.deploySvc.HandleStatusChanged(ctx, eventbus.Event{ID: "replay", Topic: "deploy.status_changed", Payload: replay}))
+	send()
+	assert.Equal(t, crashintake.StatusResolved, group().Status, "with no deploy since the resolve, the fix isn't live yet")
+
+	healthy("d-2", strings.Repeat("b", 40), time.Minute)
+	send()
+	send()
+	g = group()
+	assert.Equal(t, crashintake.StatusOpen, g.Status)
+	require.NotNil(t, g.RegressedIn)
+	assert.Equal(t, "d-2", g.RegressedIn.ID)
+	assert.Equal(t, 1, regressions(), "two events under one deploy regress the group once")
+	reopened, err := f.svc.ticketsSvc.Get(as(uOwner), ticket.ID)
+	require.NoError(t, err)
+	first, err := f.store.Statuses.FirstStatus(ctx, "project-general")
+	require.NoError(t, err)
+	assert.Equal(t, tickets.Status(first), reopened.Status, "the done ticket is back in the first column")
+	bodies := threadBodies(t, f, ticket.ID)
+	require.Len(t, bodies, 1)
+	assert.Contains(t, bodies[0], "deploy `d-2`")
+	assert.Contains(t, bodies[0], "commit `bbbbbbbbbbbb`")
+
+	_, err = svc.SetGroupStatus(as(uOwner), g.ID, crashintake.StatusResolved)
+	require.NoError(t, err)
+	send()
+	assert.Equal(t, crashintake.StatusResolved, group().Status, "resolved again under the same deploy, it waits for the next one")
+	assert.Equal(t, 1, regressions())
+	assert.Len(t, projectTickets(t, f), len(ts), "a regression opens no ticket")
 }

@@ -175,6 +175,21 @@ func (f *fakeRepo) HasActive(_ context.Context, stackID string) (bool, error) {
 	return false, nil
 }
 
+func (f *fakeRepo) HealthyAt(_ context.Context, stackID string, at time.Time) (*Deploy, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var newest *Deploy
+	for _, d := range f.stored {
+		if d.StackID == stackID && d.Status == StatusHealthy && !d.UpdatedAt.After(at) && (newest == nil || d.UpdatedAt.After(newest.UpdatedAt)) {
+			newest = d
+		}
+	}
+	if newest == nil {
+		return nil, apperrs.ErrNotFound
+	}
+	return newest, nil
+}
+
 func (f *fakeRepo) LastHealthy(_ context.Context, stackID string) (*Deploy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
