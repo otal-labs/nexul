@@ -58,7 +58,7 @@ func (q *Queries) DeleteDocFolders(ctx context.Context, ids interface{}) (int64,
 }
 
 const getDefaultDocFolder = `-- name: GetDefaultDocFolder :one
-SELECT id, project_id, name, is_default, created_at, updated_at, parent_id FROM doc_folders WHERE project_id = ? AND is_default = 1
+SELECT id, project_id, name, is_default, created_at, updated_at, parent_id, review_required FROM doc_folders WHERE project_id = ? AND is_default = 1
 `
 
 func (q *Queries) GetDefaultDocFolder(ctx context.Context, projectID string) (DocFolder, error) {
@@ -72,12 +72,13 @@ func (q *Queries) GetDefaultDocFolder(ctx context.Context, projectID string) (Do
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ParentID,
+		&i.ReviewRequired,
 	)
 	return i, err
 }
 
 const getDocFolder = `-- name: GetDocFolder :one
-SELECT id, project_id, name, is_default, created_at, updated_at, parent_id FROM doc_folders WHERE id = ?
+SELECT id, project_id, name, is_default, created_at, updated_at, parent_id, review_required FROM doc_folders WHERE id = ?
 `
 
 func (q *Queries) GetDocFolder(ctx context.Context, id string) (DocFolder, error) {
@@ -91,6 +92,7 @@ func (q *Queries) GetDocFolder(ctx context.Context, id string) (DocFolder, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ParentID,
+		&i.ReviewRequired,
 	)
 	return i, err
 }
@@ -189,7 +191,7 @@ func (q *Queries) ListDocFolderSubtree(ctx context.Context, id string) ([]string
 }
 
 const listDocFoldersByProject = `-- name: ListDocFoldersByProject :many
-SELECT id, project_id, name, is_default, created_at, updated_at, parent_id FROM doc_folders WHERE project_id = ? ORDER BY is_default DESC, created_at, id
+SELECT id, project_id, name, is_default, created_at, updated_at, parent_id, review_required FROM doc_folders WHERE project_id = ? ORDER BY is_default DESC, created_at, id
 `
 
 func (q *Queries) ListDocFoldersByProject(ctx context.Context, projectID string) ([]DocFolder, error) {
@@ -209,6 +211,7 @@ func (q *Queries) ListDocFoldersByProject(ctx context.Context, projectID string)
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ParentID,
+			&i.ReviewRequired,
 		); err != nil {
 			return nil, err
 		}
@@ -256,20 +259,22 @@ func (q *Queries) SetDocFolder(ctx context.Context, arg SetDocFolderParams) (int
 }
 
 const updateDocFolder = `-- name: UpdateDocFolder :execrows
-UPDATE doc_folders SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?
+UPDATE doc_folders SET name = ?, parent_id = ?, review_required = ?, updated_at = ? WHERE id = ?
 `
 
 type UpdateDocFolderParams struct {
-	Name      string
-	ParentID  string
-	UpdatedAt int64
-	ID        string
+	Name           string
+	ParentID       string
+	ReviewRequired int64
+	UpdatedAt      int64
+	ID             string
 }
 
 func (q *Queries) UpdateDocFolder(ctx context.Context, arg UpdateDocFolderParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateDocFolder,
 		arg.Name,
 		arg.ParentID,
+		arg.ReviewRequired,
 		arg.UpdatedAt,
 		arg.ID,
 	)

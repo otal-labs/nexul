@@ -297,6 +297,8 @@ const (
 	KindDocMentioned         Kind = "doc.mentioned"
 	KindDocQuestionsAsked    Kind = "doc.questions_asked"
 	KindDocQuestionsAnswered Kind = "doc.questions_answered"
+	KindDocChangeProposed    Kind = "doc.change_proposed"
+	KindDocChangeDecided     Kind = "doc.change_decided"
 	KindMemoryUpdated        Kind = "memory.updated"
 	KindPlayRunFinished      Kind = "play.run_finished"
 	KindPlayRunWaiting       Kind = "play.run_waiting"

@@ -17,6 +17,8 @@ import {
   PinOffIcon,
   Settings2Icon,
   ShieldIcon,
+  ShieldCheckIcon,
+  ShieldOffIcon,
   Trash2Icon,
   type LucideIcon,
 } from "lucide-react";
@@ -88,6 +90,11 @@ export const RowActionItems = ({ ui, ...m }: RowActionItemsProps) => {
       {m.lock?.locked && (
         <Entry ui={ui} gate={m.gates?.lock} icon={LockOpenIcon} onSelect={m.lock.onToggle}>
           Unlock
+        </Entry>
+      )}
+      {m.review && (
+        <Entry ui={ui} gate={m.gates?.review} icon={m.review.required ? ShieldOffIcon : ShieldCheckIcon} onSelect={m.review.onToggle}>
+          {m.review.required ? "Stop requiring review" : "Require review"}
         </Entry>
       )}
       {m.archive && !m.archive.archived && (

@@ -539,6 +539,20 @@ type Doc struct {
 	DeletedBy string
 }
 
+type DocChangeRequest struct {
+	ID          string
+	DocID       string
+	Edits       string
+	BaseVersion int64
+	State       string
+	ProposedBy  string
+	ProposedVia string
+	ProposedAt  int64
+	DecidedBy   string
+	DecidedAt   sql.NullInt64
+	Version     sql.NullInt64
+}
+
 type DocClarificationQuestion struct {
 	ID          string
 	DocID       string
@@ -573,13 +587,14 @@ type DocClarificationRound struct {
 }
 
 type DocFolder struct {
-	ID        string
-	ProjectID string
-	Name      string
-	IsDefault int64
-	CreatedAt int64
-	UpdatedAt int64
-	ParentID  string
+	ID             string
+	ProjectID      string
+	Name           string
+	IsDefault      int64
+	CreatedAt      int64
+	UpdatedAt      int64
+	ParentID       string
+	ReviewRequired int64
 }
 
 type DocPublication struct {

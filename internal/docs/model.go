@@ -31,6 +31,8 @@ type Doc struct {
 	// DeletedAt is when the doc went to the trash, nil while it is live; DeletedBy is who put it there (ADR 0248).
 	DeletedAt *time.Time `json:"-"`
 	DeletedBy string     `json:"-"`
+	// Accepting is the change request a save applies, decided in the save's own transaction.
+	Accepting *ChangeAcceptance `json:"-"`
 }
 
 // TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0248).
@@ -132,13 +134,15 @@ const MaxFolderDepth = 10
 // Folder groups a project's docs, inside another folder or at the top; each project has one default folder, which is
 // never deleted or moved.
 type Folder struct {
-	ID        string    `json:"id"`
-	ProjectID string    `json:"project_id"`
-	ParentID  string    `json:"parent_id" jsonschema:"The folder this one sits inside; empty for a top-level folder."`
-	Name      string    `json:"name"`
-	IsDefault bool      `json:"is_default" jsonschema:"The project's default folder, where new docs land; it is never deleted."`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string `json:"id"`
+	ProjectID string `json:"project_id"`
+	ParentID  string `json:"parent_id" jsonschema:"The folder this one sits inside; empty for a top-level folder."`
+	Name      string `json:"name"`
+	IsDefault bool   `json:"is_default" jsonschema:"The project's default folder, where new docs land; it is never deleted."`
+	// ReviewRequired turns an agent's edit to one of the folder's own docs into a change request (ADR 0268).
+	ReviewRequired bool      `json:"review_required"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 	// Public is set while the folder is published as a public site.
 	Public *Publication `json:"public,omitempty"`
 }

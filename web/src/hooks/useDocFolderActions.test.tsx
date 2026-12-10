@@ -16,6 +16,7 @@ vi.mock("@/hooks/useConfirmationDialog", () => ({ useConfirmationDialog: () => (
 vi.mock("@/hooks/DocFolderHooks", () => ({
   useDeleteDocFolder: () => ({ mutate: vi.fn() }),
   useMoveDocFolder: () => ({ mutate: mocks.move }),
+  useSetDocFolderReview: () => ({ mutate: vi.fn() }),
   useFetchDocFolders: () => ({ data: mocks.folders }),
 }));
 

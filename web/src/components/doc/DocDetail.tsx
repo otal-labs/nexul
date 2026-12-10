@@ -7,6 +7,7 @@ import { DocActionsMenu } from "@/components/doc/DocActionsMenu";
 import { DocAutoPlaysSection } from "@/components/doc/DocAutoPlaysSection";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBodySection } from "@/components/doc/DocBodySection";
+import { DocChangesPanel } from "@/components/doc/DocChangesPanel";
 import { DocLockedSignal } from "@/components/doc/DocLockedSignal";
 import { DocPublicSignal } from "@/components/doc/DocPublicSignal";
 import { DocPresenceBar } from "@/components/doc/DocPresenceBar";
@@ -72,7 +73,7 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
   const [headings, setHeadings] = useState<DocHeading[]>(() => extractDocHeadings(doc.body));
   const participants = session?.participants ?? [];
   const { articleRef, onPointerMove, onPointerLeave } = useArticlePointer(session);
-  const { switchable, questions, ticketCount, waiting, view, setView } = useDocView(doc);
+  const { switchable, questions, ticketCount, waiting, changes, view, setView } = useDocView(doc);
   const crumbs = useEmbeddedCrumbs(useDocCrumbs(doc));
 
   const { title, titleInputRef, onTitleChange, confirmTitle, onBodyChange } = useCollabCommit(session, doc.title, doc.body);
@@ -118,11 +119,12 @@ export const DocDetail = ({ doc, workspaceId, onCreateTicket, onPermissions, onA
       {/* The rail needs 50rem: a 35rem body, the gap and its 13rem; spare width sits between the body and the rail. */}
       <div className="mt-6 @min-[50rem]:flex @min-[50rem]:justify-between @min-[50rem]:gap-8">
         <div className="min-w-0 max-w-[42rem] flex-1 space-y-4">
-          {switchable && <DocViewSwitch view={view} ticketCount={ticketCount} questions={questions} waiting={waiting} onChange={setView} />}
+          {switchable && <DocViewSwitch view={view} ticketCount={ticketCount} questions={questions} waiting={waiting} changes={changes} onChange={setView} />}
           {canThread && (view === "tickets" || !switchable) && <DocTicketsRunLine workspaceId={workspaceId} docId={doc.id} projectId={doc.project_id} />}
           {canThread && <ActiveRunLine targetType="doc" targetId={doc.id} />}
           {view === "tickets" && <DocTicketsView docId={doc.id} projectId={doc.project_id} />}
           {view === "questions" && <DocQuestionsPanel docId={doc.id} />}
+          {view === "changes" && <DocChangesPanel docId={doc.id} />}
           {/* Hidden, not unmounted, behind the other views so the editor keeps its session. */}
           <article
             ref={articleRef}

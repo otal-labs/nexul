@@ -247,6 +247,11 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundAnswered, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleDocRoundAnswered(ctx, svc.notifSvc, ev)
 	})
+	for _, topic := range []string{docs.TopicChangeProposed, docs.TopicChangeAccepted, docs.TopicChangeDeclined} {
+		mustSubscribe(ctx, bus, "notifications", topic, "", func(ctx context.Context, ev eventbus.Event) error {
+			return workspace.HandleDocChange(ctx, svc.notifSvc, ev)
+		})
+	}
 	mustSubscribe(ctx, bus, "notifications", memories.TopicUpdated, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleMemoryUpdated(ctx, svc.notifSvc, ev)
 	})

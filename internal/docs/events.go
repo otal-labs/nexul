@@ -33,6 +33,11 @@ const (
 	TopicClarificationAnswerCleared     = "doc.clarification.answer_cleared"
 	TopicClarificationAnythingElseSaved = "doc.clarification.anything_else_saved"
 	TopicClarificationClosed            = "doc.clarification.closed"
+
+	// Change request topics carry ids and the doc's title, never the proposed edits (ADR 0268).
+	TopicChangeProposed = "doc.change_proposed"
+	TopicChangeAccepted = "doc.change_accepted"
+	TopicChangeDeclined = "doc.change_declined"
 )
 
 // Topics returns every topic the docs domain publishes.
@@ -59,6 +64,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicClarificationAnswerCleared, Payload: ClarificationAnswerEvent{}, Description: "Someone made a question of a doc's clarification unanswered again."},
 		{Name: TopicClarificationAnythingElseSaved, Payload: ClarificationRoundEvent{}, Description: "Someone saved or cleared a round's Anything else? text; the text itself never travels."},
 		{Name: TopicClarificationClosed, Payload: ClarificationRoundEvent{}, Description: "Someone closed a doc's clarification on its newest round; another round reopens it."},
+		{Name: TopicChangeProposed, Payload: ChangeRequestEvent{}, Description: "Someone proposed an edit to a doc as a change request, which leaves the doc as it is until a person accepts it; the edits never travel."},
+		{Name: TopicChangeAccepted, Payload: ChangeRequestEvent{}, Description: "A person accepted a doc's change request, saving its edits as a new version; doc.updated carries the new text."},
+		{Name: TopicChangeDeclined, Payload: ChangeRequestEvent{}, Description: "A person declined a doc's change request; the doc is unchanged."},
 	}
 }
 
@@ -199,4 +207,13 @@ type ClarificationAnswerEvent struct {
 	Question   string     `json:"question"`
 	AuthorID   string     `json:"author_id"`
 	At         time.Time  `json:"at"`
+}
+
+// ChangeRequestEvent is the payload of a change request being proposed, accepted or declined: which one, never its edits.
+type ChangeRequestEvent struct {
+	Doc             WatchedDoc `json:"doc"`
+	ChangeRequestID string     `json:"change_request_id"`
+	State           string     `json:"state" jsonschema:"open, accepted or declined."`
+	ProposedBy      string     `json:"proposed_by" jsonschema:"Who proposed it, by user id."`
+	ActorID         string     `json:"actor_id,omitempty" jsonschema:"Who proposed, accepted or declined it."`
 }

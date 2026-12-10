@@ -41,6 +41,10 @@ type docResult struct {
 	Versions []VersionSummary `json:"versions,omitempty"`
 	// ShareLinks is doc_get's live links anyone holding one can open, without the links themselves.
 	ShareLinks []*ShareLink `json:"share_links,omitempty"`
+	// ChangeRequests counts the open change requests, whose edits only a person reviewing them reads.
+	ChangeRequests int `json:"change_requests,omitzero"`
+	// ChangeRequestID is the change request a propose saved instead of a version.
+	ChangeRequestID string `json:"change_request_id,omitempty"`
 }
 
 type watcherResult struct {
@@ -85,7 +89,8 @@ type docUpdateIn struct {
 
 	RevertToVersion *int `json:"revert_to_version,omitempty" jsonschema:"Restore this version, listed by doc_get, as a new one. Send it alone."`
 
-	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
+	Edits   []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
+	Propose bool            `json:"propose,omitzero" jsonschema:"true saves edits as a change request a person accepts, not a version."`
 
 	Answers             []clarifyAnswerIn   `json:"answers,omitempty" jsonschema:"Answers to the doc's clarification questions, by question id from doc_get's clarification; each replaces that question's answer, clears it, or skips it. Works on a locked doc."`
 	Questions           []clarifyQuestionIn `json:"questions,omitempty" jsonschema:"The running Clarify round's questions, posted once, only by that round's own run. Post them, then end the turn."`
@@ -145,7 +150,7 @@ func docGetTool(s *Service) mcptool.Tool {
 		"Returns one doc with its body as markdown, its folder_id, version, and archived and locked state. "+
 			"It returns its watchers, the people its edits notify (its creator, editors, and anyone who chose to watch), with watching true when you are one, "+
 			"and its clarification: every round of questions with their answers, each round's Anything else? text and reply, whether a round is running, and whether it is closed. "+
-			"It lists its versions; version reads one, and current_version names the live one. "+
+			"It lists its versions; version reads one, and current_version names the live one. change_requests counts open ones. "+
 			"Use it after doc_list, and before doc_update so you edit the current text.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in docGetIn) (any, error) {
@@ -163,6 +168,9 @@ func docGetTool(s *Service) mcptool.Tool {
 			}
 			out.Versions = h.Versions[:min(len(h.Versions), KeptUnnamedVersions)]
 			if out.ShareLinks, err = s.ShareLinks(ctx, d.ID); err != nil {
+				return nil, err
+			}
+			if out.ChangeRequests, err = s.OpenChangeCount(ctx, d.ID); err != nil {
 				return nil, err
 			}
 			if in.Version == 0 {
@@ -244,6 +252,7 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			"A locked doc refuses title and body changes until locked false, which you may send with the edit to unlock first; "+
 			"a doc play locks its doc when its run starts and leaves it locked, "+
 			"except a Clarify via AI or Update doc via AI run, which unlocks it when it ends if that run took the lock. "+
+			"In a folder that requires review, edits or body become a change request, as with propose. "+
 			"A title or body edit makes you a watcher unless you stopped watching it; watch true or false starts or stops that for you alone. "+
 			"The answers field answers, skips, or clears clarification questions by id, and clarification_closed true closes the clarification; "+
 			"questions, anything_else_reply, and no_gaps are for the running Clarify via AI or Update doc via AI round's own run.",
@@ -252,6 +261,9 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			gone, err := restoreDoc(ctx, s, in)
 			if err != nil {
 				return nil, err
+			}
+			if c, err := proposeDoc(ctx, s, in); c != nil || err != nil {
+				return proposed(ctx, s, in.ID, c, restoredStep(in), err)
 			}
 			in, err = overlayEdits(ctx, s, in)
 			if err != nil {
@@ -274,6 +286,49 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			out.FolderGone = gone
 			return out, err
 		})
+}
+
+// proposeDoc saves edits or body as a change request when asked to, or when the doc's folder requires review of the
+// caller; it returns no request when the call is an ordinary save.
+func proposeDoc(ctx context.Context, s *Service, in docUpdateIn) (*ChangeRequest, error) {
+	// A no_gaps rewrite goes to its own save, which refuses it in a folder that requires review.
+	if len(in.Edits) == 0 && in.Body == nil && !in.Propose || in.NoGaps {
+		return nil, nil
+	}
+	review, err := s.ReviewRequired(withViaMCP(ctx), in.ID)
+	if err != nil || !review && !in.Propose {
+		return nil, err
+	}
+	edits, rest := in.Edits, in
+	rest.ID, rest.Restore, rest.Propose, rest.Edits, rest.Body = "", false, false, nil, nil
+	if !reflect.ValueOf(rest).IsZero() {
+		return nil, fmt.Errorf("%w: a change request carries edits or body alone; send other fields in another doc_update", apperrs.ErrInvalid)
+	}
+	if in.Body != nil {
+		if len(edits) > 0 {
+			return nil, fmt.Errorf("%w: send edits or body, not both", apperrs.ErrInvalid)
+		}
+		md, err := s.ExportMarkdown(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		edits = []textedit.Edit{{Find: md, Replace: *in.Body}}
+	}
+	return s.ProposeChange(s.withViaMCPOn(ctx, in.ID), in.ID, edits)
+}
+
+// proposed answers a propose with the unchanged doc and the request's id.
+func proposed(ctx context.Context, s *Service, id string, c *ChangeRequest, applied []string, err error) (any, error) {
+	if err != nil {
+		return nil, stepErr(applied, "propose", err)
+	}
+	d, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := toDocResult(ctx, s, d)
+	out.ChangeRequestID = c.ID
+	return out, err
 }
 
 // restoreDoc takes the doc out of the trash before anything else changes it, reporting whether its folder was gone.

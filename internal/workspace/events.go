@@ -302,6 +302,14 @@ type docRoundAnsweredEvent struct {
 	ActorID   string `json:"actor_id"`
 }
 
+// docChangeEvent mirrors the docs domain's doc.change_proposed, doc.change_accepted and doc.change_declined payloads.
+type docChangeEvent struct {
+	Doc        docRef `json:"doc"`
+	State      string `json:"state"`
+	ProposedBy string `json:"proposed_by"`
+	ActorID    string `json:"actor_id"`
+}
+
 // memoryUpdatedEvent mirrors the memories domain's memory.updated payload.
 type memoryUpdatedEvent struct {
 	Memory    memoryRef `json:"memory"`
@@ -591,6 +599,19 @@ func HandleDocRoundAnswered(ctx context.Context, svc *NotificationService, ev ev
 		return apperrs.Fatal(fmt.Errorf("doc.clarification.round_answered missing doc id or starter"))
 	}
 	return svc.onDocRoundAnswered(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// HandleDocChange tells the doc's watchers of a new change request, once, never its proposer; an accept or a decline
+// tells only the proposer, unless they decided it themself.
+func HandleDocChange(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e docChangeEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if e.Doc.ID == "" || e.ProposedBy == "" {
+		return apperrs.Fatal(fmt.Errorf("%s missing doc id or proposer", ev.Topic))
+	}
+	return svc.onDocChange(CtxWithEventKey(ctx, ev.ID), e)
 }
 
 // HandleMemoryUpdated notifies every workspace member who holds memories:read, except the author.

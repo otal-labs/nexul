@@ -3707,6 +3707,147 @@
       "action"
     ]
   },
+  "doc.change_accepted": {
+    "type": "object",
+    "properties": {
+      "doc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title"
+        ]
+      },
+      "change_request_id": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string",
+        "description": "open, accepted or declined."
+      },
+      "proposed_by": {
+        "type": "string",
+        "description": "Who proposed it, by user id."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who proposed, accepted or declined it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person accepted a doc's change request, saving its edits as a new version; doc.updated carries the new text.",
+    "required": [
+      "doc",
+      "change_request_id",
+      "state",
+      "proposed_by"
+    ]
+  },
+  "doc.change_declined": {
+    "type": "object",
+    "properties": {
+      "doc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title"
+        ]
+      },
+      "change_request_id": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string",
+        "description": "open, accepted or declined."
+      },
+      "proposed_by": {
+        "type": "string",
+        "description": "Who proposed it, by user id."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who proposed, accepted or declined it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person declined a doc's change request; the doc is unchanged.",
+    "required": [
+      "doc",
+      "change_request_id",
+      "state",
+      "proposed_by"
+    ]
+  },
+  "doc.change_proposed": {
+    "type": "object",
+    "properties": {
+      "doc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title"
+        ]
+      },
+      "change_request_id": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string",
+        "description": "open, accepted or declined."
+      },
+      "proposed_by": {
+        "type": "string",
+        "description": "Who proposed it, by user id."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who proposed, accepted or declined it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone proposed an edit to a doc as a change request, which leaves the doc as it is until a person accepts it; the edits never travel.",
+    "required": [
+      "doc",
+      "change_request_id",
+      "state",
+      "proposed_by"
+    ]
+  },
   "doc.clarification.answer_cleared": {
     "type": "object",
     "properties": {
@@ -4212,6 +4353,9 @@
             "type": "boolean",
             "description": "The project's default folder, where new docs land; it is never deleted."
           },
+          "review_required": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -4255,6 +4399,7 @@
           "parent_id",
           "name",
           "is_default",
+          "review_required",
           "created_at",
           "updated_at"
         ]
@@ -4291,6 +4436,9 @@
             "type": "boolean",
             "description": "The project's default folder, where new docs land; it is never deleted."
           },
+          "review_required": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -4334,6 +4482,7 @@
           "parent_id",
           "name",
           "is_default",
+          "review_required",
           "created_at",
           "updated_at"
         ]
@@ -4375,6 +4524,9 @@
             "type": "boolean",
             "description": "The project's default folder, where new docs land; it is never deleted."
           },
+          "review_required": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -4418,6 +4570,7 @@
           "parent_id",
           "name",
           "is_default",
+          "review_required",
           "created_at",
           "updated_at"
         ]

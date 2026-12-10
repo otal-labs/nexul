@@ -1358,3 +1358,45 @@ func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {
 		require.ErrorIs(t, handle(t.Context(), s, notifEvFor(t, "instance.event", map[string]any{"state": "applied"})), apperrs.ErrFatal)
 	}
 }
+
+func TestHandleDocChange_WatchersHearOfANewRequestAndTheProposerOfItsOutcome(t *testing.T) {
+	change := func(state, actor string) eventbus.Event {
+		return notifEvFor(t, "doc.change_"+state, map[string]any{
+			"doc": map[string]any{"id": "d-1", "title": "Runbook", "project_id": "p-1"}, "change_request_id": "c-1",
+			"state": state, "proposed_by": "u1", "actor_id": actor,
+		})
+	}
+	service := func(repo *fakeNotifRepo) *NotificationService {
+		users := newFakeNotifUsers(notifUser("u1", "carol"), notifUser("u2", "alice"), notifUser("u3", "bob"))
+		return newTestNotifServiceWith(repo, users, nil, &fakeAccessChecker{}).WithDocWatchers(&fakeDocWatchers{byDoc: map[string][]string{"d-1": {"u1", "u2", "u3"}}})
+	}
+
+	t.Run("a payload without its proposer is fatal", func(t *testing.T) {
+		ev := notifEvFor(t, "doc.change_proposed", map[string]any{"doc": map[string]any{"id": "d-1"}})
+		assert.ErrorIs(t, HandleDocChange(context.Background(), service(newFakeNotifRepo()), ev), apperrs.ErrFatal)
+	})
+	t.Run("a new request tells each watcher but its proposer once", func(t *testing.T) {
+		repo := newFakeNotifRepo()
+		ev := change("open", "u1")
+		require.NoError(t, HandleDocChange(context.Background(), service(repo), ev))
+		require.NoError(t, HandleDocChange(context.Background(), service(repo), ev))
+		assert.Empty(t, repo.notifsFor("u1"))
+		got := repo.notifsFor("u2")
+		require.Len(t, got, 1)
+		assert.Equal(t, KindDocChangeProposed, got[0].Kind)
+		assert.Equal(t, "Change requested on Runbook", got[0].SubjectTitle)
+	})
+	t.Run("an outcome tells only the proposer, and not when they decided it", func(t *testing.T) {
+		repo := newFakeNotifRepo()
+		require.NoError(t, HandleDocChange(context.Background(), service(repo), change("declined", "u2")))
+		assert.Empty(t, repo.notifsFor("u3"))
+		got := repo.notifsFor("u1")
+		require.Len(t, got, 1)
+		assert.Equal(t, KindDocChangeDecided, got[0].Kind)
+		assert.Equal(t, "Change declined on Runbook", got[0].SubjectTitle)
+
+		repo = newFakeNotifRepo()
+		require.NoError(t, HandleDocChange(context.Background(), service(repo), change("accepted", "u1")))
+		assert.Empty(t, repo.notifsFor("u1"))
+	})
+}

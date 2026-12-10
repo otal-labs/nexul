@@ -44,7 +44,7 @@ export const contextParts: MenuParts = {
   RadioItem: Context.ContextMenuRadioItem,
 };
 
-export type GatedRowAction = "onNewDoc" | "onNewFolder" | "lock" | "archive" | "moveTo" | "onEdit" | "onRename" | "onClone" | "onHistory";
+export type GatedRowAction = "onNewDoc" | "onNewFolder" | "lock" | "review" | "archive" | "moveTo" | "onEdit" | "onRename" | "onClone" | "onHistory";
 
 /** Each action is hidden when it is omitted (the viewer lacks the permission). */
 export interface RowMenu {
@@ -61,6 +61,8 @@ export interface RowMenu {
   /** Pin and Unpin are a personal view setting, so nothing gates them. */
   pin?: { pinned: boolean; onToggle: () => void } | undefined;
   lock?: { locked: boolean; onToggle: () => void } | undefined;
+  /** A doc folder's review: on, an agent's edit to one of its docs waits as a change request. */
+  review?: { required: boolean; onToggle: () => void } | undefined;
   archive?: { archived: boolean; onToggle: () => void } | undefined;
   /** Removing from the sidebar is personal too: the item stays, only the viewer's sidebar drops it. */
   sidebar?: { hidden: boolean; onToggle: () => void } | undefined;
@@ -82,7 +84,7 @@ export interface RowMenu {
 
 // The row's own actions, before Permissions… and Delete.
 export const hasOwnActions = (m: RowMenu) =>
-  !!m.onSettings || !!m.onBots || !!m.onNewDoc || !!m.onNewFolder || !!m.pin || !!m.sidebar || !!m.lock || !!m.archive || !!m.moveTo || !!m.onMarkUnread || !!m.onEdit || !!m.onRename || !!m.onClone || !!m.onHistory;
+  !!m.onSettings || !!m.onBots || !!m.onNewDoc || !!m.onNewFolder || !!m.pin || !!m.sidebar || !!m.lock || !!m.review || !!m.archive || !!m.moveTo || !!m.onMarkUnread || !!m.onEdit || !!m.onRename || !!m.onClone || !!m.onHistory;
 
 // Permissions… counts only once its check has answered (manages), or a menu holding only it would open empty.
 export const offersMenu = (m: RowMenu | undefined, manages = false): m is RowMenu =>

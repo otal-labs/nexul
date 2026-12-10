@@ -42,6 +42,9 @@ type fakeRepo struct {
 	rounds     []*ClarificationRound
 	questions  []*ClarificationQuestion
 	clarifyErr error
+	// changes backs the change request methods in change_requests_test.go.
+	changes   map[string]*ChangeRequest
+	changeErr error
 }
 
 func newFakeRepo() *fakeRepo {
@@ -161,6 +164,11 @@ func (f *fakeRepo) Update(_ context.Context, d *Doc, _, via string, evts ...even
 	}
 	if _, ok := f.docs[d.ID]; !ok {
 		return apperrs.ErrNotFound
+	}
+	if d.Accepting != nil {
+		if err := f.decide(d.Accepting.RequestID, ChangeAccepted, d.Accepting.DecidedBy, nil); err != nil {
+			return err
+		}
 	}
 	f.docs[d.ID] = d
 	f.appendVersion(d)

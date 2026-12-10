@@ -6,13 +6,14 @@ interface DocViewSwitchProps {
   ticketCount: number;
   questions: boolean;
   waiting: number;
+  changes: number;
   onChange: (view: DocView) => void;
 }
 
 const countClass = "font-mono text-xs text-muted-foreground tabular-nums";
 
-// The doc page's "Doc | Tickets N | Questions N" switch; Tickets counts the doc's tickets, Questions those waiting on an answer.
-export const DocViewSwitch = ({ view, ticketCount, questions, waiting, onChange }: DocViewSwitchProps) => (
+// The doc page's "Doc | Tickets N | Questions N | Changes N" switch; Changes counts the change requests waiting on review.
+export const DocViewSwitch = ({ view, ticketCount, questions, waiting, changes, onChange }: DocViewSwitchProps) => (
   <ToggleGroup
     type="single"
     variant="segmented"
@@ -33,6 +34,12 @@ export const DocViewSwitch = ({ view, ticketCount, questions, waiting, onChange 
       <ToggleGroupItem value="questions" className="h-6 gap-1.5" aria-label={waiting > 0 ? `Questions, ${waiting} waiting` : "Questions"}>
         Questions
         {waiting > 0 && <span className={countClass}>{waiting}</span>}
+      </ToggleGroupItem>
+    )}
+    {changes > 0 && (
+      <ToggleGroupItem value="changes" className="h-6 gap-1.5" aria-label={`Changes, ${changes} waiting`}>
+        Changes
+        <span className={countClass}>{changes}</span>
       </ToggleGroupItem>
     )}
   </ToggleGroup>

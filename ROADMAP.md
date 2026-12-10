@@ -362,6 +362,14 @@ epic or parent, assignee by email and due date, rich text as markdown, and
 attachments left as links. The site is dialled only at a public address.
 Jira Server, saved mappings, sprints and custom fields come later. ADR 0268.
 
+### Doc change requests
+
+An agent proposes an edit to a doc as a change request, the same find and replace
+pairs `doc_update` takes, and the doc stays as it was until a person in the web
+app accepts it as a new version or declines it. A folder can require review, so
+every agent edit to its docs waits; a request the doc moved past shows as stale
+and can't be accepted. ADR 0269.
+
 ### What shipped
 
 The workspace home lists what shipped in the sidebar's project over the last

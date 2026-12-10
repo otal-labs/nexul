@@ -5,7 +5,7 @@ import { api, errorMessage } from "@/api/client";
 import { patchAnythingElse, patchQuestion, type Clarification, type ClarificationAnswerInput, type ClarificationQuestion, type ClarificationRound } from "@nexul/client-core/clarification";
 import type { Conversation } from "@nexul/client-core/chat";
 import { requires } from "@nexul/client-core/requires";
-import type { Doc, DocListItem, DocWatchers, SaveDocFormData } from "@/models/Doc";
+import type { Doc, DocChangeRequests, DocListItem, DocWatchers, SaveDocFormData } from "@/models/Doc";
 import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 
@@ -13,6 +13,7 @@ export const getDocsKey = "getDocs";
 export const getDocKey = "getDoc";
 export const getDocWatchersKey = "getDocWatchers";
 export const getDocClarificationKey = "getDocClarification";
+export const getDocChangeRequestsKey = "getDocChangeRequests";
 
 export const useFetchDocs = () =>
   useQuery({
@@ -45,6 +46,32 @@ export const useFetchDocClarification = (id: string | undefined) =>
     queryFn: async () => (await api.get<Clarification>(`/api/docs/${id}/clarification`)).data,
     enabled: !!id,
   });
+
+export const useFetchDocChangeRequests = (id: string | undefined) =>
+  useQuery({
+    queryKey: [getDocChangeRequestsKey, id],
+    queryFn: async () => (await api.get<DocChangeRequests>(`/api/docs/${id}/change-requests`)).data,
+    enabled: !!id,
+  });
+
+// Accept answers with the saved doc; doc.updated and the change frame bring the rest.
+export const useDecideDocChange = (docId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("docs:write", async ({ id, accept }: { id: string; accept: boolean }) => {
+      await api.post(`/api/docs/${docId}/change-requests/${id}/${accept ? "accept" : "decline"}`);
+      return accept;
+    }),
+    onSuccess: async (accepted) => {
+      toast.success(accepted ? "Change accepted" : "Change declined");
+      await Promise.all([
+        client.invalidateQueries({ queryKey: [getDocChangeRequestsKey, docId] }),
+        accepted && client.invalidateQueries({ queryKey: [getDocKey, docId] }),
+      ]);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
 
 // Lists go stale rather than refetch: only their snippet, which the server derives from the body, can lag.
 export const docChanged = (client: QueryClient, doc: Doc) => {
@@ -240,6 +267,8 @@ const clarificationTopics = [
   "doc.clarification.anything_else_saved",
 ];
 
+const changeTopics = ["doc.change_proposed", "doc.change_accepted", "doc.change_declined"];
+
 const refetch = (client: QueryClient, queryKey: unknown[]) => client.invalidateQueries({ queryKey, exact: true });
 
 // A deleted folder's docs move to another one; the frame names it, so they move in place.
@@ -281,6 +310,7 @@ export const docFollower: LiveFollower = {
   "doc.folder.deleted": ({ folder, moved_to_folder_id: to }: { folder: { id: string }; moved_to_folder_id: string }, { client }) =>
     followFolderDeleted(client, folder.id, to),
   "doc.watchers.changed": ({ doc }: DocRefPayload, { client }) => refetch(client, [getDocWatchersKey, doc.id]),
+  ...followEach(changeTopics, ({ doc }: DocRefPayload, { client }) => refetch(client, [getDocChangeRequestsKey, doc.id])),
   ...followEach(clarificationTopics, ({ doc }: DocRefPayload, { client }) => refetch(client, [getDocClarificationKey, doc.id])),
   "doc.clarification.round_started": ({ doc }: DocRefPayload, { client }) => {
     setClarificationClosed(client, doc.id, false);

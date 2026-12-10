@@ -8,6 +8,8 @@ export interface DocFolder {
   parent_id: string;
   name: string;
   is_default: boolean;
+  /** On, an agent's edit to one of the folder's own docs becomes a change request a person accepts. */
+  review_required?: boolean;
   created_at: string;
   updated_at: string;
   /** Set while the folder is published as a public site. */
