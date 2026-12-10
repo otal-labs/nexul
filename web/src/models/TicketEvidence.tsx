@@ -1,3 +1,4 @@
+import type { CIReport } from "@/models/CIReport";
 import type { CheckState } from "@/models/CodeReview";
 
 // A linked pull request's CI state on its newest commit (ADR 0218).
@@ -36,7 +37,8 @@ export interface EvidenceChecklist {
 }
 
 // A ticket's proof of work (ADR 0225): proven once every check passes, the test passed and note sit on the heads, and
-// every line in the body's Definition of done section is ticked. tests is every test result, newest first (ADR 0251).
+// every line in the body's Definition of done section is ticked. tests is every test result, newest first (ADR 0251);
+// reports each suite's newest CI report, which never proves (ADR 0280).
 export interface TicketEvidence {
   heads: string[];
   checks: EvidenceCheck[];
@@ -45,6 +47,7 @@ export interface TicketEvidence {
   checklist?: EvidenceChecklist;
   proven: boolean;
   tests: EvidenceItem[];
+  reports: CIReport[];
 }
 
 // A pass recorded before the linked pull request's newest commit no longer covers the change.

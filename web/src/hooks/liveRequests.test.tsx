@@ -383,6 +383,7 @@ describe("requests a live frame sends", () => {
       "/api/tickets/lanes?project_id=p-2&lane=needs_you&limit=100",
       "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
     ]);
+    expect(await requestsAfter("ticket.evidence_changed", { ticket_id: "t-9", project_id: "p-2", cause: "report" })).toEqual([]);
     const run = { trail_id: "tr-lane", play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "waiting", activity: null, ended_at: null, last_error: "", project_id: "p-1", workspace_id: "ws-2" };
     expect(await requestsAfter("play.run", run)).toEqual(["/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100"]);
     expect((await requestsAfter("ticket.deleted", { id: "t-8", title: "Eighth", project_id: "p-1" })).sort()).toEqual([

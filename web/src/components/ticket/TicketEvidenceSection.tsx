@@ -1,5 +1,4 @@
-import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ListChecks, ShieldCheck, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ListChecks, ShieldCheck } from "lucide-react";
 
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
@@ -8,6 +7,8 @@ import { EnterList } from "@/components/EnterList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { InlineNotice } from "@/components/InlineNotice";
 import { microheaderClass } from "@/components/Microheader";
+import { EvidenceRow as Row } from "@/components/ticket/EvidenceRow";
+import { TicketCIReportRow } from "@/components/ticket/TicketCIReportRow";
 import { NoFillBadge } from "@/components/ui/badge";
 import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
@@ -19,14 +20,6 @@ import { formatRelativeTime } from "@/utils/TimeUtility";
 interface TicketEvidenceSectionProps {
   ticketId: string;
 }
-
-// The row pattern of the Reviews list: hairline rows, the icon carrying the status hue, the words plain.
-const Row = ({ icon: Icon, iconClass, children, stale }: { icon: LucideIcon; iconClass: string; children: ReactNode; stale?: boolean }) => (
-  <li className={cn("flex min-w-0 gap-3 px-4 py-3", stale && "opacity-60")} data-stale={stale ? "true" : undefined}>
-    <Icon className={cn("mt-0.5 size-4 shrink-0", iconClass)} aria-hidden />
-    <div className="min-w-0 flex-1 space-y-1">{children}</div>
-  </li>
-);
 
 const Meta = ({ item, heads }: { item: EvidenceItem; heads: string[] }) => (
   <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-muted-foreground tabular-nums">
@@ -66,11 +59,11 @@ const TestRow = ({ test, heads, history }: { test: EvidenceItem; heads: string[]
   </Row>
 );
 
-// Checks, the newest test result and the newest agent note, each named by the commits it was recorded on (ADR 0225).
+// Checks, CI test reports, the newest test result and the newest agent note, each named by its commits (ADR 0225, 0280).
 export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) => {
   const { data, error } = useFetchTicketEvidence(ticketId);
   if (error) return <ErrorDisplay error={error} title="Couldn't load evidence." />;
-  if (!data || (data.checks.length === 0 && !data.test && !data.note && !data.checklist)) return null;
+  if (!data || (data.checks.length === 0 && !data.test && !data.note && !data.checklist && data.reports.length === 0)) return null;
 
   return (
     <section aria-labelledby="ticket-evidence" className="space-y-3">
@@ -106,6 +99,9 @@ export const TicketEvidenceSection = ({ ticketId }: TicketEvidenceSectionProps) 
               </a>
             )}
           </Row>
+        ))}
+        {data.reports.map((report) => (
+          <TicketCIReportRow key={report.id} report={report} />
         ))}
         {data.test && <TestRow test={data.test} heads={data.heads} />}
         {data.note && (

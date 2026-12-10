@@ -250,6 +250,7 @@ var routePermissions = map[string][]string{
 	"PUT /api/email/preference":                 none,
 	"POST /api/email/unsubscribe":               none,
 	"POST /api/inbound-email":                   none,
+	"POST /api/ci-reports":                      none,
 	"POST /api/logs":                            none,
 	"POST /api/browser-reports":                 none,
 
@@ -352,6 +353,7 @@ var routePermissions = map[string][]string{
 	"POST /api/projects/{id}/prefix":             {"projects:write"},
 	"PUT /api/projects/{id}/issue-sync":          {"projects:write"},
 	"PUT /api/projects/{id}/mail-address":        {"projects:write"},
+	"PUT /api/projects/{id}/ci-reports":          {"projects:write"},
 	"POST /api/projects/{id}/repos":              {"projects:write"},
 	"PUT /api/projects/{id}/setup":               {"projects:write"},
 	"PUT /api/projects/{id}/tests-location":      {"projects:write"},

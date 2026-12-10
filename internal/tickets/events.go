@@ -54,7 +54,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
-		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane."},
+		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch."},
 		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
 		{Name: TopicReleaseCreated, Payload: ReleaseEvent{}, Description: "A release was added to a project."},
 		{Name: TopicReleaseUpdated, Payload: ReleaseEvent{}, Description: "A release was renamed, re-dated, shipped or unshipped, archived or restored, was listed into a doc, or a ticket joined or left it; ticket_id names that ticket."},
@@ -237,6 +237,6 @@ type MergeEvent struct {
 type EvidenceChangedEvent struct {
 	TicketID  string `json:"ticket_id"`
 	ProjectID string `json:"project_id"`
-	Cause     string `json:"cause" enum:"test,note,checks,link,review,checklist" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, or a definition-of-done line was ticked or unticked."`
-	HeadSHA   string `json:"head_sha,omitempty" jsonschema:"For checks, the pull request's head commit now."`
+	Cause     string `json:"cause" enum:"test,note,checks,link,review,checklist,report" jsonschema:"What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, a definition-of-done line was ticked or unticked, or a CI test report landed."`
+	HeadSHA   string `json:"head_sha,omitempty" jsonschema:"For checks, the pull request's head commit now; for report, the report's commit."`
 }

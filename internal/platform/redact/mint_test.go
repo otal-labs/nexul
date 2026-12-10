@@ -38,8 +38,9 @@ var mints = map[string]string{
 	"internal/tenancy/invitations_service.go:InvitationService.Create": learnedAtMint,
 	"internal/platform/crypto/crypto.go:Encrypt":                       learnedAtMint,
 
-	"internal/automations/usecase.go:mintToken": "prefix dat_",
-	"internal/integrations/usecase.go:newToken": "prefix dit_",
+	"internal/automations/usecase.go:mintToken":            "prefix dat_",
+	"internal/integrations/usecase.go:newToken":            "prefix dit_",
+	"internal/tickets/cireports.go:Service.SetCIReportsOn": "prefix nxci_",
 
 	"ee/sso/saml_metadata.go:newSPKeyPair":       "shape: a private key block",
 	"internal/platform/githubapp/jwt.go:SignJWT": "shape: a JWT",

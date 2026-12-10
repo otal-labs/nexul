@@ -13476,23 +13476,24 @@
       },
       "cause": {
         "type": "string",
-        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, or a definition-of-done line was ticked or unticked.",
+        "description": "What changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head moved, a pull request was linked, unlinked or closed, a linked pull request's review was approved or asked for changes, a definition-of-done line was ticked or unticked, or a CI test report landed.",
         "enum": [
           "test",
           "note",
           "checks",
           "link",
           "review",
-          "checklist"
+          "checklist",
+          "report"
         ]
       },
       "head_sha": {
         "type": "string",
-        "description": "For checks, the pull request's head commit now."
+        "description": "For checks, the pull request's head commit now; for report, the report's commit."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane.",
+    "description": "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch.",
     "required": [
       "ticket_id",
       "project_id",

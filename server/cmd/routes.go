@@ -133,6 +133,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	emailRoutes := requireUserID(email.NewHandler(svc.emailSvc).Routes())
 	apiMux.Handle("GET /api/projects/{id}/mail-address", emailRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/mail-address", emailRoutes)
+	ciRoutes := requireUserID(ticketsHandler.CIRoutes())
+	apiMux.Handle("GET /api/projects/{id}/ci-reports", ciRoutes)
+	apiMux.Handle("PUT /api/projects/{id}/ci-reports", ciRoutes)
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/roles", requireUserID(roles.NewHandler(svc.rolesSvc).Routes()))
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/access", access.NewHandler(svc.accessSvc).GridRoutes())
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/plays", plays.NewHandler(svc.playsSvc).Routes())
@@ -367,6 +370,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/email/unsubscribe", email.NewHandler(svc.emailSvc).PublicRoutes())
 	// A mail relay holds no session: each mail is signed with the inbound secret instead (ADR 0243).
 	httpMux.Handle("POST /api/inbound-email", email.NewHandler(svc.emailSvc).PublicRoutes())
+	// CI sends its test reports with a project's report token alone, never a session (ADR 0280).
+	httpMux.Handle("POST /api/ci-reports", ticketsHandler.CIReportRoutes())
 	httpMux.Handle("POST /api/invitations/oauth", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/acceptance", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/redeem", svc.authHandler.Routes())

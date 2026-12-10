@@ -25,12 +25,14 @@ export const useFetchProvenTickets = (projectId: string | undefined) =>
 interface EvidenceFrame {
   ticket_id: string;
   project_id: string;
+  cause: string;
 }
 
+// A CI report never proves a ticket (ADR 0280), so it leaves the board's proven set alone.
 export const ticketEvidenceFollower: LiveFollower = {
-  "ticket.evidence_changed": ({ ticket_id: ticketId, project_id: projectId }: EvidenceFrame, { client }) =>
+  "ticket.evidence_changed": ({ ticket_id: ticketId, project_id: projectId, cause }: EvidenceFrame, { client }) =>
     Promise.all([
       client.invalidateQueries({ queryKey: [getTicketEvidenceKey, ticketId], exact: true }),
-      client.invalidateQueries({ queryKey: [getProvenTicketsKey, projectId], exact: true }),
+      cause !== "report" && client.invalidateQueries({ queryKey: [getProvenTicketsKey, projectId], exact: true }),
     ]),
 };

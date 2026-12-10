@@ -415,6 +415,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Targets: ticketTestTargets{deploy: deploySvc},
 	})
 	ticketsSvc.SetEvidence(tickets.EvidenceSources{Store: store.Tickets, Checks: ticketChecks{reviews: reviewSvc}})
+	ticketsSvc.SetCIReports(store.Tickets)
 	crashDesk := crashTicketDesk{tickets: ticketsSvc, chat: chatSvc, statuses: store.Statuses, types: store.TicketTypes, projects: store.Projects, users: store.Users}
 	deploySvc.SetCrashTickets(crashDesk, store.CrashTickets)
 	deploySvc.SetCrashNotices(crashNoticeDesk{chat: chatSvc, bots: botwebhookSvc, tickets: ticketsSvc, projects: store.Projects, workspaces: store.Workspaces, users: store.Users, instance: dnsSettingsAdapter{store.Settings}})

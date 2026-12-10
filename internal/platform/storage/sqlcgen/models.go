@@ -290,6 +290,32 @@ type Category struct {
 	EndsOn    string
 }
 
+type CiReport struct {
+	ID          string
+	ProjectID   string
+	Repository  string
+	CommitSha   string
+	Branch      string
+	Suite       string
+	Tests       int64
+	Passed      int64
+	Failed      int64
+	Skipped     int64
+	Pending     int64
+	Other       int64
+	DurationMs  int64
+	RunUrl      string
+	FailedTests string
+	CreatedAt   int64
+}
+
+type CiReportToken struct {
+	ProjectID string
+	TokenHash string
+	CreatedBy string
+	CreatedAt int64
+}
+
 type CodeReview struct {
 	ID        string
 	PrNumber  int64
