@@ -148,10 +148,11 @@ func pushEventPayload(ref, before, after string, deleted bool) []byte {
 		"before":  before,
 		"after":   after,
 		"deleted": deleted,
-		"pusher":  map[string]any{"name": "onik97"},
+		"pusher":  map[string]any{"name": "alice"},
 		"repository": map[string]any{
-			"name":  "app",
-			"owner": map[string]any{"login": "acme"},
+			"name":           "app",
+			"owner":          map[string]any{"login": "acme"},
+			"default_branch": "main",
 		},
 	})
 	return payload
@@ -173,7 +174,9 @@ func TestWebhookHandler_Push_PublishesGitPush(t *testing.T) {
 	assert.Equal(t, "app", got.Repo)
 	assert.Equal(t, "feature/discord", got.Branch)
 	assert.Equal(t, "after456", got.SHA)
-	assert.Equal(t, "onik97", got.Pusher)
+	assert.Equal(t, "alice", got.Pusher)
+	assert.Equal(t, "before123", got.Before, "the secret scan reads what the push added between the two")
+	assert.Equal(t, "main", got.DefaultBranch)
 }
 
 func checkRunPayload(action string) []byte {

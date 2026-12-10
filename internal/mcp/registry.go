@@ -42,6 +42,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -61,6 +62,7 @@ type RegistryOptions struct {
 	Reviews       *codereview.Service
 	Workspace     *workspace.Service
 	IssueSync     *issuesync.Service
+	SecretScan    *secretscan.Service
 	Notifications *workspace.NotificationService
 	Git           gitprovider.GitProvider
 	ChangeContext gitprovider.ChangeContextReader
@@ -158,7 +160,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		templates.MCPTools(opts.Templates),
 		composite.TicketTools(opts.Tickets, opts.Workspace, opts.Reviews),
 		tickets.MCPTools(opts.Tickets),
-		composite.ProjectTools(opts.Workspace, opts.Tickets, opts.Docs, opts.IssueSync, opts.Email),
+		composite.ProjectTools(opts.Workspace, opts.Tickets, opts.Docs, opts.IssueSync, opts.Email, secretScans(opts.SecretScan)),
 		workspace.MCPTools(opts.Workspace),
 		workspace.NotificationMCPTools(opts.Notifications),
 		topology.MCPTools(opts.Topology),
@@ -242,4 +244,12 @@ func topologyResource(s *topology.Service) resource {
 			return string(b), nil
 		},
 	}
+}
+
+// secretScans keeps a missing service a nil interface, which project_get reads as no scans.
+func secretScans(svc *secretscan.Service) composite.SecretScans {
+	if svc == nil {
+		return nil
+	}
+	return svc
 }

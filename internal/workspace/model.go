@@ -331,6 +331,8 @@ const (
 	KindMailDropped Kind = "mail.dropped"
 	// KindShippedDigest is a week's what-shipped notice for one project, filed only for someone who turned it on.
 	KindShippedDigest Kind = "shipped.digest"
+	// KindSecretsFound tells a project's managers who may see findings that a push added secrets (ADR 0283).
+	KindSecretsFound Kind = "secret_scan.found"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -374,6 +376,8 @@ const (
 	SubjectMailAddress SubjectType = "mail_address"
 	// SubjectShipped opens a week's what-shipped digest; its id is the project's, and the week ends at its created_at.
 	SubjectShipped SubjectType = "shipped"
+	// SubjectSecretFindings opens the project's repositories, where each lists its findings; its id is the project's.
+	SubjectSecretFindings SubjectType = "secret_findings"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

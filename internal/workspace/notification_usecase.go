@@ -275,6 +275,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.HasPermission(ctx, userID, n.workspaceID, permissions.PlaysRead)
 	case SubjectShipped:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.Member)
+	case SubjectSecretFindings:
+		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.RepositoriesFindings)
 	}
 	return true
 }
@@ -732,6 +734,26 @@ func (s *NotificationService) onMailDropped(ctx context.Context, e mailDroppedEv
 		return err
 	}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindMailDropped, userIDs)
+}
+
+// onSecretsFound tells whoever may change the project and see its findings; the notice counts, never names a file.
+func (s *NotificationService) onSecretsFound(ctx context.Context, e secretsFoundEvent) error {
+	if s.managers == nil {
+		return nil
+	}
+	userIDs, err := s.managers.ProjectManagers(ctx, e.ProjectID)
+	if err != nil {
+		return fmt.Errorf("list managers of project %s: %w", e.ProjectID, err)
+	}
+	title := fmt.Sprintf("A push to %s/%s added %d possible secret(s); its findings list where.", e.Owner, e.Repo, e.Found)
+	if e.Held > 0 {
+		title = fmt.Sprintf("A push to %s/%s added %d secret(s) this instance holds; rotate them. Its findings list where.", e.Owner, e.Repo, e.Held)
+	}
+	n, err := s.notice(ctx, SubjectSecretFindings, e.ProjectID, title, e.ProjectID, "")
+	if err != nil {
+		return err
+	}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindSecretsFound, userIDs)
 }
 
 func (s *NotificationService) tellOwners(ctx context.Context, kind Kind, n notice) error {

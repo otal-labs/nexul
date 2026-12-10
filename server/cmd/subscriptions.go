@@ -33,6 +33,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/topology"
@@ -192,6 +193,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	// deploy owns these directly: branch deploy rules are service config, not automation code.
 	mustSubscribe(ctx, bus, "deploy.branch_push", gitprovider.TopicPush, "", pushesRunnersMayClone(svc.gitRouter, svc.deploySvc.HandlePush))
 	mustSubscribe(ctx, bus, "deploy.codeowners_push", gitprovider.TopicPush, "", svc.deploySvc.HandleCodeOwnersPush)
+	// Queued, never read here: a push waits for the scan worker, so the bus never waits on the git host.
+	mustSubscribe(ctx, bus, "secretscan.push", gitprovider.TopicPush, "", svc.secretScanSvc.HandlePush)
 	mustSubscribe(ctx, bus, "deploy.branch_teardown", gitprovider.TopicBranchDeleted, "", svc.deploySvc.HandleBranchDeleted)
 
 	// Stack lifecycle events drive the auto-managed nodes; consumers are idempotent (see the handlers' own docs above).
@@ -296,6 +299,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 	mustSubscribe(ctx, bus, "notifications", email.TopicMailDropped, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleMailDropped(ctx, svc.notifSvc, ev)
+	})
+	mustSubscribe(ctx, bus, "notifications", secretscan.TopicFound, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleSecretsFound(ctx, svc.notifSvc, ev)
 	})
 	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleBackupFailed(ctx, svc.notifSvc, ev)

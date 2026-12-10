@@ -6055,6 +6055,12 @@
       },
       "pusher": {
         "type": "string"
+      },
+      "before": {
+        "type": "string"
+      },
+      "default_branch": {
+        "type": "string"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10523,6 +10529,62 @@
     "required": [
       "source",
       "manager"
+    ]
+  },
+  "secret_scan.changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "owner": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "owner",
+      "repo"
+    ]
+  },
+  "secret_scan.found": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The project the repository is attached to."
+      },
+      "owner": {
+        "type": "string"
+      },
+      "repo": {
+        "type": "string"
+      },
+      "commit": {
+        "type": "string",
+        "description": "The head of the push that added them."
+      },
+      "found": {
+        "type": "integer",
+        "description": "How many new findings the push added."
+      },
+      "held": {
+        "type": "integer",
+        "description": "How many of them are values this instance holds, which are certain."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "owner",
+      "repo",
+      "commit",
+      "found",
+      "held"
     ]
   },
   "service.container_recovered": {

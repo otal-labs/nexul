@@ -56,6 +56,11 @@ const (
 	DNSDelete        Action = "dns:delete"
 	ReviewsRead      Action = "reviews:read"
 	ReposRead        Action = "repos:read"
+	RepositoriesRead Action = "repositories:read"
+	// RepositoriesFindings reads and dismisses what a secret scan found in a project's repositories: file names and lines.
+	RepositoriesFindings Action = "repositories:findings"
+	// RepositoriesScan turns a repository's secret scan on, which reads its pushed code through the git host.
+	RepositoriesScan Action = "repositories:scan"
 	ConnectorsRead   Action = "connectors:read"
 	ConnectorsWrite  Action = "connectors:write"
 	ChatWrite        Action = "chat:write"
@@ -157,6 +162,8 @@ const (
 	restore  = "restore"
 	export   = "export"
 	publish  = "publish"
+	findings = "findings"
+	scan     = "scan"
 )
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
@@ -188,8 +195,10 @@ var verbLabel = map[Action]string{
 	CalendarDelete:   "Change or cancel anyone's meetings",
 	SignInsMove:      "Move sign-ins between accounts",
 	// One permission adds, changes, tests and deletes a destination, since each one decides what leaves the instance.
-	DestinationsWrite: "Add, change and delete notification destinations",
-	InstanceRestore:   "Restore the instance from a backup",
+	DestinationsWrite:    "Add, change and delete notification destinations",
+	InstanceRestore:      "Restore the instance from a backup",
+	RepositoriesFindings: "See and dismiss secret findings",
+	RepositoriesScan:     "Turn secret scanning on and off",
 }
 
 // Area is where a domain's permission applies (ADR 0097): inside one project, across the workspace, or instance-wide.
@@ -223,7 +232,7 @@ var domainTable = []domainInfo{
 	{"topology", "topology", []string{read, write, delete}, AreaInstance},
 	{"reviews", "code reviews", []string{read}, AreaProject},
 	{"repos", "pull requests", []string{read}, AreaProject},
-	{"repositories", "repositories", []string{read, write}, AreaProject},
+	{"repositories", "repositories", []string{read, write, findings, scan}, AreaProject},
 	{"permissions", "permissions", []string{read, write}, AreaProject},
 	{"mentions", "mentions", []string{read, write}, AreaWorkspace},
 	{"projects", "projects and board settings", []string{read, write, delete, create, access}, AreaProject},

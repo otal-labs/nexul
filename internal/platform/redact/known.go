@@ -188,7 +188,7 @@ func (k *knownSet) match(s string, i int, key uint32, spans []span) []span {
 		}
 		k.confirms.Add(1)
 		if sum := k.mac(s[i:end]); hmac.Equal(sum[:], l.sum[:]) {
-			spans = append(spans, span{i, end, Masked})
+			spans = append(spans, span{i, end, Masked, KindHeld})
 		}
 	}
 	return spans

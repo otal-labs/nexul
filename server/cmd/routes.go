@@ -47,6 +47,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -128,6 +129,12 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	issueSyncRoutes := requireUserID(issuesync.NewHandler(svc.issueSyncSvc).Routes())
 	apiMux.Handle("GET /api/projects/{id}/issue-sync", issueSyncRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/issue-sync", issueSyncRoutes)
+	secretScanRoutes := requireUserID(secretscan.NewHandler(svc.secretScanSvc).Routes())
+	apiMux.Handle("GET /api/projects/{id}/secret-scans", secretScanRoutes)
+	apiMux.Handle("PUT /api/projects/{id}/secret-scans", secretScanRoutes)
+	apiMux.Handle("GET /api/projects/{id}/secret-findings", secretScanRoutes)
+	apiMux.Handle("POST /api/projects/{id}/secret-findings/{finding}/dismiss", secretScanRoutes)
+	apiMux.Handle("DELETE /api/projects/{id}/secret-findings/{finding}/dismiss", secretScanRoutes)
 	mountGateway(apiMux, "/api/invitations", requireUserID(svc.invitationHandler.Routes()))
 	mountGateway(apiMux, "/api/email", requireUserID(email.NewHandler(svc.emailSvc).Routes()))
 	emailRoutes := requireUserID(email.NewHandler(svc.emailSvc).Routes())
@@ -263,6 +270,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Reviews:       svc.reviewSvc,
 		Workspace:     svc.workspaceSvc,
 		IssueSync:     svc.issueSyncSvc,
+		SecretScan:    svc.secretScanSvc,
 		Notifications: svc.notifSvc,
 		Git:           svc.gitRouter,
 		ChangeContext: changeContext,

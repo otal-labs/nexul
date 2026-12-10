@@ -39,6 +39,8 @@ export const NotificationKind = {
   // A project's mail address dropped mail at a cap; told once an hour to who may change the project.
   MailDropped: "mail.dropped",
   ShippedDigest: "shipped.digest",
+  // A push added secrets to a repository; told to who may change the project and see its findings.
+  SecretsFound: "secret_scan.found",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -75,6 +77,8 @@ export const SubjectType = {
   MailAddress: "mail_address",
   // Opens a week's what-shipped digest; the id is the project's and the week ends at the notice's created_at.
   Shipped: "shipped",
+  // Opens the project's repositories, where each lists its secret findings; the id is the project's.
+  SecretFindings: "secret_findings",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

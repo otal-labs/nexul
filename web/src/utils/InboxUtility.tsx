@@ -40,6 +40,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.AutoRunCapCrossed]: "automatic runs near the cap",
   [NotificationKind.MailDropped]: "mail dropped",
   [NotificationKind.ShippedDigest]: "weekly digest",
+  [NotificationKind.SecretsFound]: "secret pushed",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

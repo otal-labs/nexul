@@ -21,10 +21,11 @@ const Masked = "[masked secret]"
 
 // shape is one pattern that starts with lit; group is the submatch hidden, 0 for the whole match and -1 for the first
 // that matched; at, when set, must hold where a match starts; keep, when set, spares a match that is no secret, and
-// no later match inside it can be one.
+// no later match inside it can be one. kind names what it finds.
 type shape struct {
 	re          *regexp.Regexp
 	lit         string
+	kind        Kind
 	group       int
 	placeholder string
 	at          func(s string, i int) bool
@@ -33,6 +34,28 @@ type shape struct {
 
 // regexpRuns counts the pattern searches find starts, the cost a hostile text must not multiply.
 var regexpRuns atomic.Int64
+
+// Kind names what a shape finds, for a finding that must say what leaked without saying the value.
+type Kind string
+
+// The kinds Find reports; KindHeld is a value the instance holds, matched by value, so it is no guess.
+const (
+	KindNexulToken  Kind = "nexul_token"
+	KindPrivateKey  Kind = "private_key"
+	KindBearer      Kind = "bearer_token"
+	KindURLPassword Kind = "url_password"
+	KindGitHub      Kind = "github_token"
+	KindGitLab      Kind = "gitlab_token"
+	KindAWS         Kind = "aws_access_key"
+	KindSlack       Kind = "slack_token"
+	KindGoogle      Kind = "google_api_key"
+	KindJWT         Kind = "jwt"
+	KindStripe      Kind = "stripe_key"
+	KindAPIKey      Kind = "api_key"
+	KindEnvSecret   Kind = "secret_variable"
+	KindField       Kind = "secret_field"
+	KindHeld        Kind = "held_secret"
+)
 
 // secretWords end an env-style name whose value is secret, as a .env file or a stack's environment spells one.
 var secretWords = []string{"SECRET", "SECRET_KEY", "TOKEN", "PASSWORD", "PASSWD", "PASS", "API_KEY", "APIKEY", "PRIVATE_KEY", "ACCESS_KEY"}
@@ -65,25 +88,25 @@ func suffixed(words []string, suffix string) []string {
 // shapes lean to masking but stay short: each needs a prefix or a frame that ordinary prose and code do not carry.
 var shapes = slices.Concat(
 	// The prefixes Nexul mints with a base64url body; TestTokens_HidesAMintedToken in auth pins the shape.
-	prefixed(shape{placeholder: Placeholder}, `[A-Za-z0-9_-]{43,}`, "dep_", "depr_", "ses_", "dat_", "dit_", "nxa_", "nxe_", "nxr_", "nxs_", "nxsp_", "nxci_"),
+	prefixed(shape{kind: KindNexulToken, placeholder: Placeholder}, `[A-Za-z0-9_-]{43,}`, "dep_", "depr_", "ses_", "dat_", "dit_", "nxa_", "nxe_", "nxr_", "nxs_", "nxsp_", "nxci_"),
 	// How every WebSocket carries its credential, whatever its prefix.
-	prefixed(shape{placeholder: Placeholder, group: 1}, `([^&#\s"'\\]+)`, "?token=", "&token="),
+	prefixed(shape{kind: KindNexulToken, placeholder: Placeholder, group: 1}, `([^&#\s"'\\]+)`, "?token=", "&token="),
 	// A block runs to its END line; without one, only the base64 lines right under the header go, never the prose after.
 	// A body line never starts with a dash, so a search for END stops at the next header instead of crossing it.
-	prefixed(shape{placeholder: Masked}, `[A-Z ]*PRIVATE KEY-----(?:(?:\r?\n(?:[A-Za-z0-9+/=:,. ][A-Za-z0-9+/=:,. -]*)?)*?\r?\n-----END[A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]+)*)`, "-----BEGIN"),
-	prefixed(shape{placeholder: Masked, group: 1}, `\s+([A-Za-z0-9._~+/-]{16,}=*)`, "Bearer", "bearer"),
-	prefixed(shape{placeholder: Masked, group: 1}, `[^\s/:@"'\\]+:([^\s/@"'\\]+)@`, "://"),
-	prefixed(shape{placeholder: Masked}, `[pousr]_[A-Za-z0-9]{36,}`, "gh"),
-	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_]{22,}`, "github_pat_"),
-	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{20,}`, "glpat-"),
-	prefixed(shape{placeholder: Masked}, `[A-Z0-9]{16}`, "AKIA", "ASIA"),
-	prefixed(shape{placeholder: Masked}, `[abposr]-[A-Za-z0-9-]{10,}`, "xox"),
-	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{35}`, "AIza"),
-	prefixed(shape{placeholder: Masked}, `[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`, "eyJ"),
-	prefixed(shape{placeholder: Masked, at: startsWord}, `(?:live|test)_[A-Za-z0-9]{16,}`, "sk_", "rk_"),
-	prefixed(shape{placeholder: Masked, at: startsWord, keep: wordy}, `[A-Za-z0-9_-]{20,}`, "sk-"),
-	prefixed(shape{placeholder: Masked, group: -1, at: secretNameAt, keep: unsetValue}, envValue, append(suffixed(secretWords, "="), "password=", "passwd=")...),
-	prefixed(shape{placeholder: Masked, group: 1, keep: notAValue}, `\s*"([^"\\]{8,})"`, suffixed(secretFields, `":`)...),
+	prefixed(shape{kind: KindPrivateKey, placeholder: Masked}, `[A-Z ]*PRIVATE KEY-----(?:(?:\r?\n(?:[A-Za-z0-9+/=:,. ][A-Za-z0-9+/=:,. -]*)?)*?\r?\n-----END[A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]+)*)`, "-----BEGIN"),
+	prefixed(shape{kind: KindBearer, placeholder: Masked, group: 1}, `\s+([A-Za-z0-9._~+/-]{16,}=*)`, "Bearer", "bearer"),
+	prefixed(shape{kind: KindURLPassword, placeholder: Masked, group: 1}, `[^\s/:@"'\\]+:([^\s/@"'\\]+)@`, "://"),
+	prefixed(shape{kind: KindGitHub, placeholder: Masked}, `[pousr]_[A-Za-z0-9]{36,}`, "gh"),
+	prefixed(shape{kind: KindGitHub, placeholder: Masked}, `[A-Za-z0-9_]{22,}`, "github_pat_"),
+	prefixed(shape{kind: KindGitLab, placeholder: Masked}, `[A-Za-z0-9_-]{20,}`, "glpat-"),
+	prefixed(shape{kind: KindAWS, placeholder: Masked}, `[A-Z0-9]{16}`, "AKIA", "ASIA"),
+	prefixed(shape{kind: KindSlack, placeholder: Masked}, `[abposr]-[A-Za-z0-9-]{10,}`, "xox"),
+	prefixed(shape{kind: KindGoogle, placeholder: Masked}, `[A-Za-z0-9_-]{35}`, "AIza"),
+	prefixed(shape{kind: KindJWT, placeholder: Masked}, `[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`, "eyJ"),
+	prefixed(shape{kind: KindStripe, placeholder: Masked, at: startsWord}, `(?:live|test)_[A-Za-z0-9]{16,}`, "sk_", "rk_"),
+	prefixed(shape{kind: KindAPIKey, placeholder: Masked, at: startsWord, keep: wordy}, `[A-Za-z0-9_-]{20,}`, "sk-"),
+	prefixed(shape{kind: KindEnvSecret, placeholder: Masked, group: -1, at: secretNameAt, keep: unsetValue}, envValue, append(suffixed(secretWords, "="), "password=", "passwd=")...),
+	prefixed(shape{kind: KindField, placeholder: Masked, group: 1, keep: notAValue}, `\s*"([^"\\]{8,})"`, suffixed(secretFields, `":`)...),
 )
 
 // wordy spares a branch or slug such as sk-fix-login-redirect: a key has a run of 16 or more with a digit in it. A
@@ -213,7 +236,7 @@ func (sh shape) find(s string, spans []span) []span {
 				g++
 			}
 		}
-		spans = append(spans, span{at + m[2*g], at + m[2*g+1], sh.placeholder})
+		spans = append(spans, span{at + m[2*g], at + m[2*g+1], sh.placeholder, sh.kind})
 		at = max(end, start+1)
 	}
 	return spans
@@ -245,6 +268,7 @@ func isWordByte(c byte) bool {
 type span struct {
 	start, end  int
 	placeholder string
+	kind        Kind
 }
 
 // Secrets replaces every secret in s with its placeholder and counts them. A JSON object or array, such as a tool
@@ -265,16 +289,10 @@ func Secrets(s string) (string, int) {
 
 // plain masks s as text.
 func plain(s string) (string, int) {
-	var spans []span
-	for _, sh := range shapes {
-		spans = sh.find(s, spans)
-	}
-	spans = known.find(s, spans)
+	spans := spansOf(s)
 	if len(spans) == 0 {
 		return s, 0
 	}
-	// The longer of two spans starting together wins, then the earlier shape, so a Nexul token keeps its own placeholder.
-	slices.SortStableFunc(spans, func(a, b span) int { return cmp.Or(a.start-b.start, b.end-a.end) })
 	var b strings.Builder
 	b.Grow(len(s))
 	at, n := 0, 0
@@ -290,6 +308,54 @@ func plain(s string) (string, int) {
 	}
 	b.WriteString(s[at:])
 	return b.String(), n
+}
+
+// spansOf is every shape's and learned value's span in s, sorted: the longer of two starting together first, then the
+// earlier shape, so a Nexul token keeps its own placeholder. Spans may overlap; a reader keeps the first of each run.
+func spansOf(s string) []span {
+	var spans []span
+	for _, sh := range shapes {
+		spans = sh.find(s, spans)
+	}
+	spans = known.find(s, spans)
+	slices.SortStableFunc(spans, func(a, b span) int { return cmp.Or(a.start-b.start, b.end-a.end) })
+	return spans
+}
+
+// Match is one secret in a text: what kind it is and where it stands; Held is a value the instance holds, which is no
+// guess. It never carries the value.
+type Match struct {
+	Kind       Kind
+	Start, End int
+	Held       bool
+}
+
+// Find reports the secrets Secrets would mask in s as plain text, without masking them: a finding names its kind and
+// place, and the caller keeps the value out of everything it stores.
+func Find(s string) []Match {
+	spans := spansOf(s)
+	held := map[[2]int]bool{}
+	for _, sp := range spans {
+		if sp.kind == KindHeld {
+			held[[2]int{sp.start, sp.end}] = true
+		}
+	}
+	var out []Match
+	at := 0
+	for _, sp := range spans {
+		if sp.start < at {
+			at = max(at, sp.end)
+			continue
+		}
+		isHeld := held[[2]int{sp.start, sp.end}]
+		kind := sp.kind
+		if isHeld {
+			kind = KindHeld
+		}
+		out = append(out, Match{Kind: kind, Start: sp.start, End: sp.end, Held: isHeld})
+		at = sp.end
+	}
+	return out
 }
 
 // decodeJSON reads s when it is a JSON object or array, keeping numbers exact.

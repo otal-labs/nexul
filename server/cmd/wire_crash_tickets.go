@@ -25,6 +25,8 @@ type crashTicketDesk struct {
 	types    *storage.TicketTypesRepo
 	projects *storage.ProjectsRepo
 	users    *storage.UsersRepo
+	// quiet files a ticket no auto play starts on, for a finding whose readers decide what to run.
+	quiet bool
 }
 
 // File gives the ticket the project's default type; a bug type needs a found-in, which no one can name here, so it is marked unknown.
@@ -33,7 +35,7 @@ func (d crashTicketDesk) File(ctx context.Context, projectID, title, body, devel
 	if err != nil {
 		return "", err
 	}
-	opt := tickets.CreateOptions{TypeID: typeID}
+	opt := tickets.CreateOptions{TypeID: typeID, Quiet: d.quiet}
 	if typeID != "" {
 		name, err := d.types.TypeName(ctx, typeID)
 		if err != nil {

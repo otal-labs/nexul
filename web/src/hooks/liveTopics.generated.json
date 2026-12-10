@@ -148,6 +148,8 @@
   "runner.disconnected",
   "runner.personal_changed",
   "runner.shell_job_changed",
+  "secret_scan.changed",
+  "secret_scan.found",
   "service.container_recovered",
   "service.container_stopped",
   "service.created",

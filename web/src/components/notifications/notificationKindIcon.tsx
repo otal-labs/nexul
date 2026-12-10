@@ -72,4 +72,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.AutoRunCapCrossed]: GaugeIcon,
   [NotificationKind.MailDropped]: MailXIcon,
   [NotificationKind.ShippedDigest]: PackageCheckIcon,
+  [NotificationKind.SecretsFound]: KeyRoundIcon,
 };

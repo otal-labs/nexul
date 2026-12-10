@@ -52,6 +52,7 @@ var scopeRules = map[string]scopeRule{
 	"computer.removed": instanceScope, "github_link.changed": instanceScope, "welcome.progress_changed": instanceScope,
 	"secret_manager.token_rejected": instanceScope, "instance.upgrade_requested": instanceScope, "instance.upgrade_changed": instanceScope, "instance.license_changed": instanceScope, "instance.backup_started": instanceScope, "instance.backup_completed": instanceScope, "instance.backup_failed": instanceScope, "instance.backup_settings_changed": instanceScope, "instance.restore_changed": instanceScope, "instance.license_auto_refresh_changed": instanceScope, "instance.branding_changed": instanceScope, "instance.sso_changed": instanceScope, "instance.saml_changed": instanceScope, "instance.sso_expected_changed": instanceScope, "instance.audit_settings_changed": instanceScope,
 	"mail.sent": instanceScope, "mail.failed": instanceScope, "mail.dropped": projectScope,
+	"secret_scan.found": projectScope, "secret_scan.changed": projectScope,
 	"topology.updated": workspaceScope, "notification.created": notificationScope, "notification.destination_changed": workspaceScope,
 	"dns.record_changed": instanceScope, "dns.tunnel_changed": instanceScope, "dns.gateway_changed": instanceScope,
 	"dns.exposure_changed": instanceScope, "instance_template.updated": instanceScope,

@@ -1750,6 +1750,36 @@ type ScheduledMessage struct {
 	UpdatedAt      int64
 }
 
+type SecretFinding struct {
+	ID            string
+	ProjectID     string
+	Owner         string
+	Repo          string
+	CommitSha     string
+	Path          string
+	Line          int64
+	Kind          string
+	Held          int64
+	Excerpt       string
+	FoundAt       int64
+	DismissedBy   string
+	DismissReason string
+	DismissedAt   sql.NullInt64
+}
+
+type SecretScan struct {
+	ProjectID     string
+	Owner         string
+	Repo          string
+	Enabled       int64
+	ChangedBy     string
+	ChangedAt     int64
+	ScannedCommit string
+	ScannedAt     sql.NullInt64
+	Skipped       int64
+	SkipReason    string
+}
+
 type Service struct {
 	ID            string
 	StackID       string

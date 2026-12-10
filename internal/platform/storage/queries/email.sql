@@ -44,13 +44,15 @@ FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = sqlc.arg(user_id) AND n.created_at > sqlc.arg(after) AND n.read = 0
   AND (CAST(sqlc.arg(level) AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
+  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283).
+  AND n.kind <> 'secret_scan.found'
   AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(sqlc.arg(workspace_ids))))
   AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(sqlc.arg(project_ids))))
        OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
          WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
          WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
          WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
+         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
 ORDER BY n.created_at, n.id
 LIMIT sqlc.arg(page_limit);
 

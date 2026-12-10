@@ -45,6 +45,7 @@ import { projectFollower } from "@/hooks/ProjectHooks";
 import { reactionFollower } from "@/hooks/ReactionHooks";
 import { repositoryFollower } from "@/hooks/RepositoryHooks";
 import { roleFollower } from "@/hooks/RoleHooks";
+import { secretScanFollower } from "@/hooks/SecretScanHooks";
 import { runnerFollower } from "@/hooks/RunnerHooks";
 import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
@@ -144,6 +145,7 @@ const followers: LiveFollower[] = [
   releaseFollower,
   repositoryFollower,
   roleFollower,
+  secretScanFollower,
   runnerFollower,
   serviceFollower,
   stackFollower,

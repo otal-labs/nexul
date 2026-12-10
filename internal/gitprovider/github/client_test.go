@@ -627,3 +627,19 @@ func TestClient_RepositorySegmentsAreCheckedBeforeEveryNamedRequest(t *testing.T
 	assert.Equal(t, "lena_acme/.github", got.FullName)
 	assert.Equal(t, 1, calls)
 }
+
+// TestCompare reads what a push changed in one call, a binary's missing patch kept empty, and maps a refusal to the
+// shared not-found error.
+func TestCompare(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/acme/app/compare/beef...c0ffee", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintln(w, `{"files":[{"filename":"a.env","status":"added","patch":"@@ -0,0 +1 @@\n+A=1"},{"filename":"logo.png","status":"added"}]}`) // test server: write errors are irrelevant
+	})
+	c := newTestClient(t, mux)
+
+	got, err := c.Compare(context.Background(), "acme", "app", "beef", "c0ffee")
+	require.NoError(t, err)
+	assert.Equal(t, []gitprovider.FileDiff{{Path: "a.env", Status: "added", Patch: "@@ -0,0 +1 @@\n+A=1"}, {Path: "logo.png", Status: "added"}}, got)
+	_, err = c.Compare(context.Background(), "acme", "app", "beef", "gone")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}

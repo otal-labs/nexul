@@ -103,6 +103,10 @@ type PushEvent struct {
 	Branch string `json:"branch"`
 	SHA    string `json:"sha"`
 	Pusher string `json:"pusher,omitempty"`
+	// Before is the branch's head before the push, all zeros for a new branch; with SHA it names what the push added.
+	Before string `json:"before,omitempty"`
+	// DefaultBranch is the repository's default branch when the push arrived.
+	DefaultBranch string `json:"default_branch,omitempty"`
 }
 
 // BranchDeletedEvent is the payload for git.branch_deleted.

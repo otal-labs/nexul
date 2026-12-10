@@ -549,6 +549,23 @@ func (c *Client) GetFile(ctx context.Context, owner, name, ref, filePath string)
 	return []byte(content), nil
 }
 
+// Compare implements gitprovider.DiffReader: what head changed against base, file by file, in one call. The host
+// caps it at 300 files and leaves out the patch of a binary or very large file.
+func (c *Client) Compare(ctx context.Context, owner, name, base, head string) ([]gitprovider.FileDiff, error) {
+	if err := githubapp.ValidateRepository(owner, name); err != nil {
+		return nil, err
+	}
+	cmp, _, err := c.gh.Repositories.CompareCommits(ctx, owner, name, base, head, &githubapi.ListOptions{PerPage: 100})
+	if err != nil {
+		return nil, fmt.Errorf("compare %s/%s %s...%s: %w", owner, name, base, head, mapErr(err))
+	}
+	out := make([]gitprovider.FileDiff, 0, len(cmp.Files))
+	for _, f := range cmp.Files {
+		out = append(out, gitprovider.FileDiff{Path: f.GetFilename(), Status: f.GetStatus(), Patch: f.GetPatch()})
+	}
+	return out, nil
+}
+
 // resolveRef returns ref as-is, or the repo's default branch when ref is empty.
 func (c *Client) resolveRef(ctx context.Context, owner, name, ref string) (string, error) {
 	if ref != "" {
