@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HTML page</title>
+<script>
+  // A doc's HTML page runs here, at its own address, so it answers to this file's policy and never the app's: it asks
+  // the frame's host for its page once, then becomes it.
+  addEventListener("message", function take(event) {
+    var data = event.data;
+    if (event.source !== parent || !data || data.source !== "nexul-html-page-host" || typeof data.html !== "string") return;
+    removeEventListener("message", take);
+    document.open();
+    document.write(data.html);
+    document.close();
+  });
+  parent.postMessage({ source: "nexul-html-page", type: "ready" }, "*");
+</script>

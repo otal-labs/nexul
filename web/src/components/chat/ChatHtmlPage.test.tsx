@@ -35,6 +35,6 @@ describe("ChatHtmlPage", () => {
     const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.hasAttribute("allow")).toBe(false);
-    expect(frame.getAttribute("srcdoc")).toContain("<h1>Q3</h1>");
+    expect(frame.getAttribute("src")).toBe("/html-page-frame.html");
   });
 });

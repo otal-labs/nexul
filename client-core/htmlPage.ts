@@ -111,7 +111,16 @@ export const htmlPageDocument = (html: string, theme: HtmlPageTheme): string => 
   return `<!doctype html><html><head>${markup}</head><body>${html}</body></html>`;
 };
 
-export type HtmlPageMessage = { type: "height"; height: number } | { type: "link"; url: string };
+// Where the web app's frame loads from (web/public/html-page-frame.html): a file of its own, served with a policy of
+// its own, since a frame written inline would answer to the app's.
+export const HTML_PAGE_FRAME_PATH = "/html-page-frame.html";
+
+const HOST_SOURCE = "nexul-html-page-host";
+
+// What the frame's host answers its "ready" with: the page the frame becomes.
+export const htmlPageHostMessage = (html: string) => ({ source: HOST_SOURCE, html });
+
+export type HtmlPageMessage = { type: "height"; height: number } | { type: "link"; url: string } | { type: "ready" };
 
 // Reads what a page posted; the phone's WebView delivers it as a JSON string. Anything else is ignored.
 export const readHtmlPageMessage = (data: unknown): HtmlPageMessage | undefined => {
@@ -126,6 +135,7 @@ export const readHtmlPageMessage = (data: unknown): HtmlPageMessage | undefined 
   if (typeof value !== "object" || value === null) return undefined;
   const { source, type, height, url } = value as Record<string, unknown>;
   if (source !== SOURCE) return undefined;
+  if (type === "ready") return { type };
   if (type === "height" && typeof height === "number" && Number.isFinite(height) && height > 0) {
     return { type, height: Math.min(HTML_PAGE_MAX_HEIGHT, Math.max(HTML_PAGE_MIN_HEIGHT, Math.ceil(height))) };
   }
