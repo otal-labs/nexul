@@ -340,6 +340,7 @@ func (l *live) Done(end End) {
 	l.mu.Lock()
 	if l.ended {
 		l.mu.Unlock()
+		<-l.done // a caller that ended the job, such as the switch turned off, returns only once its end is stored
 		return
 	}
 	l.ended = true
