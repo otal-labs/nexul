@@ -122,11 +122,11 @@ func (h *IntakeHandler) admit(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if !h.limit.Allow(r) {
 			w.Header().Set("Retry-After", "30")
-			http.Error(w, "Too many reports from here; try again in a minute.", http.StatusTooManyRequests)
+			publicweb.RefuseUnread(w, r, "Too many reports from here; try again in a minute.", http.StatusTooManyRequests)
 			return
 		}
 		if r.ContentLength < 0 || r.ContentLength > MaxIntakeBytes {
-			http.Error(w, "The report is too large; attach at most "+strconv.Itoa(MaxIntakeFiles)+" images of 2 MB each.", http.StatusRequestEntityTooLarge)
+			publicweb.RefuseUnread(w, r, "The report is too large; attach at most "+strconv.Itoa(MaxIntakeFiles)+" images of 2 MB each.", http.StatusRequestEntityTooLarge)
 			return
 		}
 		next(w, r)

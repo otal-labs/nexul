@@ -26,10 +26,18 @@ at `/pub/intake/<address>/widget.js` that sends to it.
 - **Abuse without a sign-in.** The public gate's per-address budget and ceiling (ADR 0255, ADR 0270), then a submit
   budget of its own per address (one every 30 seconds after a burst of 5, an IPv6 client by its /64) and per form (one
   every 6 seconds after a burst of 10, whoever sends), so a flood from many addresses still fills no backlog, and at most 200 reports and 200 MB of images per form per day,
-  counted from the database so a restart forgets none. A body over 6 MB, or one that does not say its length, is refused
-  before a byte of it is read; a body is read whole within 30 seconds before it takes one of the public gate's places, so
-  stalled senders shut no other public route (the doc sites' MCP route reads its body the same way). A hidden field only a bot fills is
-  thanked and files nothing. No captcha: it would send every reader's address to a third party.
+  counted from the database so a restart forgets none, and counted and filed one report at a time, so none passes the
+  cap on a count taken before another was filed. A body over 6 MB, or one that does not say its length, is refused
+  before a byte of it is read. A body is read whole before it takes one of the public gate's places, so stalled senders
+  shut no other public route (the doc sites' MCP route and the feedback board read theirs the same way). The gate
+  gives it five seconds plus its declared length at 32 KB a second, 30 seconds at most, and longer only while it keeps
+  arriving at that rate, so a phone on a poor connection finishes and a stalled or trickling body is cut off; one
+  address holds at most four of the sixteen bodies arriving at once; and a refused or cut-off body's connection is
+  closed with its answer, where the server would otherwise wait for the rest of it. A hidden field only a
+  bot fills is thanked and files nothing. No captcha: it would send every reader's address to a third party.
+- **The widget runs only from its own script tag.** It reads where to send from `document.currentScript`, which a
+  page's markup can shadow with an element named `currentScript`; anything but a script element there and it does not
+  start, so injected markup can't point a reader's report, email and screenshot at another host.
 - **An Owner's act, in the web app.** Saving the form takes `tickets:publish`, a new verb on tickets that no shipped role
   holds (only an Owner, until a role is given it), and a person's own device session (`Actor.OnOwnDevice`): a personal
   access token, an app's grant, an automation and a view-as are refused. No MCP tool changes or reads the form, as with a

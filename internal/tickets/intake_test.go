@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -272,4 +274,41 @@ func TestSubmitIntake_RefusesPastTheFormsDailyCap(t *testing.T) {
 	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", Files: []IntakeFile{{Data: png}}})
 	require.ErrorIs(t, err, apperrs.ErrRateLimited, "images past the day's bytes are refused")
 	assert.Empty(t, fake.filed)
+}
+
+// racingIntake is fakeIntake reached by several submitters at once, each count taking a moment as a query does.
+type racingIntake struct {
+	*fakeIntake
+	mu sync.Mutex
+}
+
+func (r *racingIntake) IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (int, int64, error) {
+	r.mu.Lock()
+	reports, stored, err := r.fakeIntake.IntakeFiledSince(ctx, projectID, since)
+	r.mu.Unlock()
+	time.Sleep(time.Millisecond)
+	return reports, stored, err
+}
+
+func (r *racingIntake) FileIntake(ctx context.Context, projectID string, sub IntakeSubmission) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fakeIntake.FileIntake(ctx, projectID, sub)
+}
+
+// TestSubmitIntake_ReportsSentAtTheSameMomentNeverPassTheDailyCap: with one report left today, as many submitters as
+// the public gate lets in at once file exactly one.
+func TestSubmitIntake_ReportsSentAtTheSameMomentNeverPassTheDailyCap(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc, fake, site := newIntakeService(t)
+		fake.earlier = MaxIntakePerDay - 1
+		racing := &racingIntake{fakeIntake: fake}
+		svc.SetIntake(racing, racing, nil)
+		var senders sync.WaitGroup
+		for range publicweb.Requests {
+			senders.Go(func() { _, _ = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "It broke"}) })
+		}
+		senders.Wait()
+		assert.Len(t, fake.filed, 1, "reports counted before any was filed all passed the cap")
+	})
 }

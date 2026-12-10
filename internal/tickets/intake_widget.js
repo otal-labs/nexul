@@ -1,7 +1,10 @@
 // The intake form's widget (ADR 0300): a Feedback button on the team's own site that sends a report with the page's
 // address and, when the reader agrees in the browser's own prompt, a screenshot of the tab.
 (() => {
-  const action = document.currentScript.src.replace(/\/widget\.js(\?.*)?$/, "") + "?via=widget";
+  // A page's own markup can shadow document.currentScript with a named element; only this script's tag says where reports go.
+  const script = document.currentScript;
+  if (!(script instanceof HTMLScriptElement)) return;
+  const action = script.src.replace(/\/widget\.js(\?.*)?$/, "") + "?via=widget";
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>

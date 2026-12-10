@@ -30,7 +30,8 @@ const (
 	Requests = 4
 	// Wait is how long a request waits for one of those places before it is told to retry.
 	Wait = 2 * time.Second
-	// UploadWait is the longest a stranger's body may take to arrive, before it holds a place or starts its Timeout.
+	// UploadWait is the longest a stranger's body may take to arrive unless it keeps coming at uploadRate, before it
+	// holds a place or starts its Timeout.
 	UploadWait = 30 * time.Second
 	// A body gets uploadGrace plus the time its declared length takes at uploadRate bytes a second, so a stalled form
 	// is cut in seconds while a few megabytes of images keep the whole UploadWait.
@@ -83,7 +84,7 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		addr := LimitKey(httpx.ClientAddr(r))
 		if !g.allow(addr) {
 			hdr.Set("Retry-After", "10")
-			http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+			RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 			return
 		}
 		if maxBytes > 0 && !g.readBody(w, r, addr, maxBytes) {
@@ -112,12 +113,12 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 // from everyone, too large, or too slow.
 func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, maxBytes int64) bool {
 	if r.ContentLength < 0 || r.ContentLength > maxBytes {
-		http.Error(w, "The request is too large.", http.StatusRequestEntityTooLarge)
+		RefuseUnread(w, r, "The request is too large.", http.StatusRequestEntityTooLarge)
 		return false
 	}
 	if !g.arrive(addr, 1) {
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+		RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 		return false
 	}
 	defer g.arrive(addr, -1)
@@ -126,19 +127,53 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, max
 		defer func() { <-g.uploads }()
 	default:
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "Busy; try again in a moment.", http.StatusServiceUnavailable)
+		RefuseUnread(w, r, "Busy; try again in a moment.", http.StatusServiceUnavailable)
 		return false
 	}
-	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(uploadWait(r.ContentLength)))
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
-	_ = rc.SetReadDeadline(time.Time{})
+	body, err := readWhole(w, r, maxBytes)
 	if err != nil {
-		http.Error(w, "The request did not arrive whole in time.", http.StatusRequestTimeout)
+		RefuseUnread(w, r, "The request did not arrive whole in time.", http.StatusRequestTimeout)
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	return true
+}
+
+// RefuseUnread answers a request whose body was not read whole and gives its connection up: the server would
+// otherwise wait for the rest of the body, before the answer and again after it, for as long as the sender stalls.
+func RefuseUnread(w http.ResponseWriter, r *http.Request, msg string, code int) {
+	if r.ContentLength != 0 {
+		w.Header().Set("Connection", "close")
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+	}
+	http.Error(w, msg, code)
+}
+
+// readWhole reads the body under a deadline that moves with what has arrived.
+func readWhole(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, error) {
+	rc := http.NewResponseController(w)
+	src := http.MaxBytesReader(w, r.Body, maxBytes)
+	start := time.Now()
+	var body bytes.Buffer
+	chunk := make([]byte, 32<<10)
+	for {
+		_ = rc.SetReadDeadline(start.Add(allowance(r.ContentLength, int64(body.Len()))))
+		n, err := src.Read(chunk)
+		body.Write(chunk[:n])
+		if err == io.EOF {
+			_ = rc.SetReadDeadline(time.Time{})
+			return body.Bytes(), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+// allowance is how long a body may take so far: uploadWait for its declared length, or longer once that much of it
+// has arrived at uploadRate, so a steady upload on a poor connection is not cut at UploadWait while a stalled one is.
+func allowance(declared, arrived int64) time.Duration {
+	return max(uploadWait(declared), uploadGrace+time.Duration(arrived)*time.Second/uploadRate)
 }
 
 // uploadWait is how long a body of length bytes may take to arrive.

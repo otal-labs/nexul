@@ -120,11 +120,13 @@ type intakeState struct {
 	instanceURL func(context.Context) (string, error)
 	mu          sync.Mutex
 	limits      map[string]*rate.Limiter
+	// filing lets one report at a time through the daily cap's count and its filing, so none passes on a stale count.
+	filing chan struct{}
 }
 
 // SetIntake wires intake forms; unwired, no project has one and every address is not found.
 func (s *Service) SetIntake(store IntakeStore, desk IntakeDesk, instanceURL func(context.Context) (string, error)) {
-	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: map[string]*rate.Limiter{}}
+	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: map[string]*rate.Limiter{}, filing: make(chan struct{}, 1)}
 }
 
 // IntakeForm reads a project's form (tickets:read).
@@ -213,7 +215,13 @@ func (s *Service) SubmitIntake(ctx context.Context, site string, sub IntakeSubmi
 	if !s.intakeAllow(f.ProjectID) {
 		return "", fmt.Errorf("%w: this form is busy; try again in a minute", apperrs.ErrRateLimited)
 	}
-	// ponytail: checked just before filing, so reports filed at the same moment (at most the gate's few) may pass the cap by that many.
+	// ponytail: one at a time in this process; a second server on the same database could pass the cap by one each.
+	select {
+	case s.intake.filing <- struct{}{}:
+		defer func() { <-s.intake.filing }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 	reports, stored, err := s.intake.store.IntakeFiledSince(ctx, f.ProjectID, s.now().Add(-24*time.Hour))
 	if err != nil {
 		return "", fmt.Errorf("intake reports of project %s: %w", f.ProjectID, err)
