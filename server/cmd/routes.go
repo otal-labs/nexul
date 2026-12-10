@@ -182,6 +182,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/meetings", calendarRoutes)
 	mountGateway(apiMux, "/api/meetings", calendarRoutes)
 	mountGateway(apiMux, "/api/booking-page", calendarHandler.BookingRoutes())
+	mountGateway(apiMux, "/api/calendar-feed", calendarHandler.FeedRoutes())
 	mountGateway(apiMux, "/api/agent", agentHandler.Routes())
 	integrationsRoutes := integrations.NewHandler(svc.integrationsSvc).Routes()
 	mountGateway(apiMux, "/api/integrations", integrationsRoutes)
@@ -326,6 +327,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	heartbeats := deploy.NewHeartbeatHandler(svc.deploySvc)
 	httpMux.Handle("GET /api/heartbeats/{token}", heartbeats)
 	httpMux.Handle("POST /api/heartbeats/{token}", heartbeats)
+	// A calendar app fetches a person's feed with no session: the secret in the path is the credential (ADR 0264).
+	httpMux.Handle("GET /api/calendar-feeds/{file}", calendar.NewFeedHandler(svc.calendarSvc))
 	// Visitors book without an account; a booking's own link carries its token in the body, never the path (ADR 0217).
 	bookingPublic := calendar.NewHandler(svc.calendarSvc).PublicBookingRoutes()
 	httpMux.Handle("GET /api/booking-pages/{slug}", bookingPublic)

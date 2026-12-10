@@ -511,6 +511,15 @@ connector, and the visitor cancels or moves the call from their own link. A
 challenge the browser solves and rate limits keep scripts out. Agents read and
 change availability over MCP. ADR 0217.
 
+### Calendar feed
+
+Each person can subscribe to their own calendar from Google Calendar, Apple
+Calendar or Outlook: their meetings and the tickets they develop that are due,
+refreshed by the calendar app itself. The link is a secret made or reset only
+from the person's own signed-in session, stored hashed and shown once; each fetch reads
+only what they may still read. Reset it or turn it off from the Calendar page.
+ADR 0264.
+
 ### Plays that answer their pull request
 
 A ticket play can wait for its linked pull request: a check failing on the

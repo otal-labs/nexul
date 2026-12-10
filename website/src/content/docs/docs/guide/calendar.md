@@ -53,6 +53,19 @@ Everyone who hasn't declined gets a reminder before each meeting, in the [inbox]
 
 A ticket with a due date shows on the calendar on that day. Its developer gets a reminder at 9:00 the day before, in their own timezone. Nexul learns your timezone from the web or phone app the next time you open it, and uses UTC until then. Set a due date on the ticket page; see [Docs, tickets and the board](/docs/guide/docs-tickets-and-board/#tickets).
 
+## Subscribe from another calendar
+
+Your meetings and due tickets can show in Google Calendar, Apple Calendar, Outlook or any calendar app that subscribes to a link. On the Calendar page, press **Subscribe**, then **Make a link**, and copy the link it shows. Add it in your calendar app as a subscription (in Google Calendar, **Other calendars → From URL**). The app refreshes it on its own, usually every hour or so.
+
+- It lists the meetings you organise or are invited to and haven't declined, in every workspace you belong to, and the tickets you're the developer of that are due and not done, as all-day events. Cancelled meetings are left out.
+- It covers the last month and the next six months, up to 1,000 events.
+- It shows only what you can read at the moment your calendar app fetches it. If you lose access to a project, its tickets drop out at the next refresh.
+- Times are your calendar app's own timezone.
+
+The link is shown once. Nexul keeps only a fingerprint of it, so it can't show it to you again. **Anyone who has the link can read your meetings and due tickets**, so keep it to yourself. If it leaks, or you've lost it, press **Reset link**: the old link stops working at once, and you add the new one to your calendar app. **Turn off** stops it altogether.
+
+Only you can make your link, from the web app while you're signed in. A personal access token, an agent and someone viewing Nexul as you can't make one.
+
 ## On the phone
 
 The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day. Open a meeting to see its details and accept or decline it. Planning and editing meetings stays on the web.
@@ -79,4 +92,4 @@ A visitor picks a day and a time, then gives their name, company, email and a sh
 
 ## For agents
 
-An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It writes a meeting's call notes with `meeting_update`'s `call_notes` and `call_note_links` (with `slot` for one occurrence of a repeating meeting, and the `call_notes_at` of the notes it read, so it never overwrites someone's newer notes) and reads them back from `meeting_list`; `mention_search` with kind `meeting` finds meetings by their notes. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. See [MCP server](/docs/guide/mcp-server/).
+An agent plans meetings with `meeting_create`, reads the calendar with `meeting_list` and changes, cancels or replies to a meeting with `meeting_update`, within your own permissions. It writes a meeting's call notes with `meeting_update`'s `call_notes` and `call_note_links` (with `slot` for one occurrence of a repeating meeting, and the `call_notes_at` of the notes it read, so it never overwrites someone's newer notes) and reads them back from `meeting_list`; `mention_search` with kind `meeting` finds meetings by their notes. It reads your booking page and availability with `booking_page_get` and changes them, or takes the page online or offline, with `booking_page_update`. A due date is a field on `ticket_update`. An agent can't make your [calendar link](#subscribe-from-another-calendar). See [MCP server](/docs/guide/mcp-server/).

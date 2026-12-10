@@ -3,10 +3,6 @@ package deploy
 import (
 	"io"
 	"net/http"
-	"net/netip"
-	"sync"
-
-	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 )
@@ -71,46 +67,12 @@ const (
 // HeartbeatHandler takes outside jobs' pings at HeartbeatPath{token}, signed in or not (ADR 0240).
 type HeartbeatHandler struct {
 	svc   *Service
-	limit *rate.Limiter
-	mu    sync.Mutex
-	// byAddr holds a bucket per client address, an IPv6 one by its /64; it starts over when it grows past
-	// maxPingAddresses, which forgets only who was recently busy.
-	byAddr map[netip.Prefix]*rate.Limiter
+	limit *httpx.AddrLimiter
 }
 
 // NewHeartbeatHandler serves the public ping route.
 func NewHeartbeatHandler(svc *Service) *HeartbeatHandler {
-	return &HeartbeatHandler{svc: svc, limit: rate.NewLimiter(pingsPerSecond, pingBurst), byAddr: map[netip.Prefix]*rate.Limiter{}}
-}
-
-// allow spends one ping of the client's address, then one of the instance's.
-func (h *HeartbeatHandler) allow(r *http.Request) bool {
-	key := pingKey(httpx.ClientAddr(r))
-	h.mu.Lock()
-	lim, ok := h.byAddr[key]
-	if !ok {
-		if len(h.byAddr) >= maxPingAddresses {
-			h.byAddr = map[netip.Prefix]*rate.Limiter{}
-		}
-		lim = rate.NewLimiter(pingsPerAddress, pingAddressBurst)
-		h.byAddr[key] = lim
-	}
-	h.mu.Unlock()
-	return lim.Allow() && h.limit.Allow()
-}
-
-// pingKey is the address an IPv4 client pings from, or an IPv6 client's /64, which one host holds whole.
-func pingKey(addr string) netip.Prefix {
-	ip, err := netip.ParseAddr(addr)
-	if err != nil {
-		return netip.Prefix{}
-	}
-	ip = ip.Unmap()
-	if ip.Is4() {
-		return netip.PrefixFrom(ip, 32)
-	}
-	p, _ := ip.Prefix(64) // a valid IPv6 address always has a /64
-	return p
+	return &HeartbeatHandler{svc: svc, limit: httpx.NewAddrLimiter(pingsPerAddress, pingAddressBurst, pingsPerSecond, pingBurst, maxPingAddresses)}
 }
 
 // ServeHTTP records the ping and answers 204 whatever the token was, so a caller cannot tell a live token from a dead
@@ -118,7 +80,7 @@ func pingKey(addr string) netip.Prefix {
 func (h *HeartbeatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, pingBodyCap)
 	defer func() { _, _ = io.Copy(io.Discard, r.Body) }() // drained to the cap only so the connection is reused
-	if !h.allow(r) {
+	if !h.limit.Allow(r) {
 		w.Header().Set("Retry-After", "1")
 		w.WriteHeader(http.StatusTooManyRequests)
 		return

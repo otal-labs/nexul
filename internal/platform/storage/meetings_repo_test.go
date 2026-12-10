@@ -320,3 +320,76 @@ func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
 	assert.Contains(t, joined, "idx_meeting_invitees_user")
 	assert.NotContains(t, joined, "SCAN m", "no pass over the workspace's meetings: %s", joined)
 }
+
+// TestMeetingsRepo_Feed: a secret finds its person by hash only while they can sign in and until it is replaced or
+// deleted, and the feed's reads keep to the person's own meetings and open due tickets in the sets they are given.
+func TestMeetingsRepo_Feed(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, err := s.db.Exec(`
+INSERT OR IGNORE INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1), ('u-bob', 'bob', 1, 1);
+INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('workspace-other', 'Other', 'other', 1, 1);
+INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES
+    ('p-web', 'Web', 'WEB', 1, 'workspace-default', 1, 1), ('p-ops', 'Ops', 'OPS', 2, 'workspace-default', 1, 1);
+INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_at) VALUES
+    ('s-open', 'p-web', 'Open', 1, 'backlog', 1, 1), ('s-done', 'p-web', 'Done', 2, 'done', 1, 1);
+INSERT INTO tickets (id, project_id, title, status, number, developer, due_on, created_at, updated_at) VALUES
+    ('t-mine', 'p-web', 'Ship it', 's-open', 7, 'u-bob', '2026-11-03', 1, 1),
+    ('t-done', 'p-web', 'Shipped', 's-done', 8, 'u-bob', '2026-11-03', 1, 1),
+    ('t-theirs', 'p-web', 'Not mine', 's-open', 9, 'u-alice', '2026-11-03', 1, 1),
+    ('t-unread', 'p-ops', 'Elsewhere', '', 10, 'u-bob', '2026-11-03', 1, 1),
+    ('t-later', 'p-web', 'Later', 's-open', 11, 'u-bob', '2027-01-03', 1, 1);`)
+	require.NoError(t, err)
+
+	_, err = s.Meetings.FeedOwner(ctx, "h1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err = s.Meetings.FeedCreatedAt(ctx, "u-bob")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nobody has a feed until they make one")
+	require.NoError(t, s.Meetings.SaveFeed(ctx, "u-bob", "h1", meetingAt("2026-11-01T09:00:00Z")))
+	owner, err := s.Meetings.FeedOwner(ctx, "h1")
+	require.NoError(t, err)
+	assert.Equal(t, "u-bob", owner)
+	require.NoError(t, s.Meetings.SaveFeed(ctx, "u-bob", "h2", meetingAt("2026-11-02T09:00:00Z")))
+	_, err = s.Meetings.FeedOwner(ctx, "h1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a reset secret no longer finds anyone")
+	at, err := s.Meetings.FeedCreatedAt(ctx, "u-bob")
+	require.NoError(t, err)
+	assert.Equal(t, meetingAt("2026-11-02T09:00:00Z"), at)
+	_, err = s.db.Exec(`UPDATE users SET account_status = 'disabled' WHERE id = 'u-bob'`)
+	require.NoError(t, err)
+	_, err = s.Meetings.FeedOwner(ctx, "h2")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a disabled person's feed answers as missing")
+	require.NoError(t, s.Meetings.DeleteFeed(ctx, "u-bob"))
+	_, err = s.Meetings.FeedCreatedAt(ctx, "u-bob")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+
+	ts, err := s.Meetings.FeedTickets(ctx, "u-bob", []string{"p-web"}, "2026-11-01", "2026-12-31", 10)
+	require.NoError(t, err)
+	assert.Equal(t, []calendar.FeedTicket{{ID: "t-mine", WorkspaceSlug: "default", Key: "WEB-7", Title: "Ship it", DueOn: "2026-11-03"}}, ts,
+		"theirs to develop, open, in a readable project and in the window")
+	ts, err = s.Meetings.FeedTickets(ctx, "u-bob", nil, "2026-11-01", "2026-12-31", 10)
+	require.NoError(t, err)
+	assert.Empty(t, ts, "no readable project, no tickets")
+
+	cancelled := meetingAt("2026-11-01T00:00:00Z")
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{
+		newTestMeeting("m-invited", "2026-11-03T10:00:00Z"),
+		newTestMeeting("m-organised", "2026-11-04T10:00:00Z", func(m *calendar.Meeting) { m.OrganiserID, m.Invitees = "u-bob", nil }),
+		newTestMeeting("m-cancelled", "2026-11-05T10:00:00Z", func(m *calendar.Meeting) { m.CancelledAt = &cancelled }),
+		newTestMeeting("m-declined", "2026-11-06T10:00:00Z"),
+		newTestMeeting("m-elsewhere", "2026-11-07T10:00:00Z", func(m *calendar.Meeting) { m.WorkspaceID = "workspace-other" }),
+	}))
+	require.NoError(t, s.Meetings.SaveReply(ctx, "m-declined", "u-bob", calendar.ReplyDeclined, cancelled))
+	window := calendar.RangeFilter{From: meetingAt("2026-11-01T00:00:00Z"), To: meetingAt("2026-12-01T00:00:00Z")}
+	ms, err := s.Meetings.FeedMeetings(ctx, "u-bob", []string{"workspace-default"}, window, 10)
+	require.NoError(t, err)
+	var ids []string
+	for _, m := range ms {
+		ids = append(ids, m.ID)
+	}
+	assert.Equal(t, []string{"m-invited", "m-organised"}, ids, "not cancelled, not declined, in their workspaces")
+	ms, err = s.Meetings.FeedMeetings(ctx, "u-bob", []string{"workspace-default"}, window, 1)
+	require.NoError(t, err)
+	assert.Len(t, ms, 1, "the limit holds in SQL")
+}

@@ -8,6 +8,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
+import type { CalendarFeed } from "@/models/CalendarFeed";
 import type { MeetingBody, MeetingScope } from "@/models/Meeting";
 import type { Ticket } from "@/models/Ticket";
 
@@ -161,4 +162,33 @@ export const calendarFollower: LiveFollower = {
   // The frame names a ticket, not a workspace, so the due queries of every workspace are asked about the two days.
   "ticket.due_date_changed": ({ ticket, previous_due_on: previous }: DueDatePayload, { client }) =>
     client.invalidateQueries({ queryKey: [getDueTicketsKey], predicate: reaches([ticket.due_on, previous]) }),
+};
+
+export const getCalendarFeedKey = "getCalendarFeed";
+
+export const useFetchCalendarFeed = () =>
+  useQuery({
+    queryKey: [getCalendarFeedKey],
+    queryFn: async () => (await api.get<CalendarFeed>("/api/calendar-feed")).data,
+  });
+
+// Makes the feed's address, or resets it so the old one stops answering; the answer is the only time it is shown.
+export const useMakeCalendarFeed = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async () => (await api.put<CalendarFeed>("/api/calendar-feed")).data),
+    onSuccess: (feed) => client.setQueryData([getCalendarFeedKey], { on: feed.on, created_at: feed.created_at }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export const useDeleteCalendarFeed = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async () => {
+      await api.delete("/api/calendar-feed");
+    }),
+    onSuccess: () => client.setQueryData([getCalendarFeedKey], { on: false }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
 };
