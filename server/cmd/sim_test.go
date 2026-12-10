@@ -342,6 +342,7 @@ func simSeed(t *testing.T, seed uint64, steps int) {
 // TestSimulation_FixedSeeds_BreakNoRule runs the fixed seeds, or with -sim.seeds a range of them: no sequence of
 // use-case calls by any of the cast breaks a rule the model holds.
 func TestSimulation_FixedSeeds_BreakNoRule(t *testing.T) {
+	t.Parallel()
 	seeds := simFixedSeeds
 	if *simSeeds != "" {
 		from, to, err := simSeedRange(*simSeeds)
@@ -365,6 +366,7 @@ func TestSimulation_FixedSeeds_BreakNoRule(t *testing.T) {
 
 // TestSimulation_Regressions_StayFixed replays each sequence a seed once broke a rule with.
 func TestSimulation_Regressions_StayFixed(t *testing.T) {
+	t.Parallel()
 	for name, ops := range simRegressions {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

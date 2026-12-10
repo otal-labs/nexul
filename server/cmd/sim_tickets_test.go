@@ -93,6 +93,8 @@ var simTicketOps = []simOpDef{
 			w.expect(errors.Is(err, apperrs.ErrInvalid), "an automation never claims a ticket", "%s got %v", a.name, err)
 		case !w.m.can(a, permissions.TicketsWrite, t.project):
 			w.expect(simRefused(err), "a claim needs tickets:write", "%s got %v", a.name, err)
+		case t.mergedInto != nil:
+			w.expect(errors.Is(err, apperrs.ErrConflict), "a merged duplicate takes no claim", "%s claimed %s: %v", a.name, t.id, err)
 		case t.live(now):
 			w.expect(errors.Is(err, apperrs.ErrConflict), "a live claim refuses another", "%s claimed %s held by %s until %v: %v", a.name, t.id, t.claimBy, t.claimUntil, err)
 		case agent:
@@ -124,6 +126,8 @@ var simTicketOps = []simOpDef{
 			w.expect(errors.Is(err, apperrs.ErrInvalid), "an automation never claims a ticket", "%s got %v", a.name, err)
 		case !w.m.can(a, permissions.TicketsWrite, t.project):
 			w.expect(simRefused(err), "a claim needs tickets:write", "%s got %v", a.name, err)
+		case t.mergedInto != nil:
+			w.expect(errors.Is(err, apperrs.ErrConflict), "a merged duplicate takes no claim", "%s renewed a claim on %s: %v", a.name, t.id, err)
 		case id != t.claimID || a.actor.ID != t.claimBy:
 			w.expect(errors.Is(err, apperrs.ErrConflict), "only a claim's holder renews it, with its own id", "%s renewed %s with %q (holder %s): %v", a.name, t.id, id, t.claimBy, err)
 		default:
