@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/mail"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 const (
@@ -45,45 +46,63 @@ func (s *Service) RunMissedLoop(ctx context.Context, wake func() <-chan struct{}
 }
 
 // SendMissed mails everyone whose oldest unmailed unread item is due and returns how long until the next one is.
+// shortcut: one access read and one query per opted-in person each pass, fine while few opt in; batch the reach if
+// thousands do.
 func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 	if !s.Ready(ctx) {
 		return missedIdle, nil
 	}
-	due, err := s.cfg.Repo.MissedDue(ctx)
+	opted, err := s.cfg.Repo.MissedOptedIn(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("missed-item mail due: %w", err)
+		return 0, fmt.Errorf("missed-item mail opted in: %w", err)
 	}
 	now := s.cfg.Now().UTC()
 	next := now.Add(missedIdle)
-	for _, d := range due {
-		at := d.Oldest.Add(MissedDelay)
-		if at.After(now) {
+	for _, p := range opted {
+		items, err := s.visibleMissed(ctx, p)
+		if err != nil {
+			return 0, err
+		}
+		if len(items) == 0 {
+			continue
+		}
+		if at := items[0].CreatedAt.Add(MissedDelay); at.After(now) {
 			next = minTime(next, at)
 			continue
 		}
-		if err := s.mailMissed(ctx, d.StoredPreference, now); err != nil {
+		if err := s.mailMissed(ctx, p, items, now); err != nil {
 			return 0, err
 		}
 	}
 	return next.Sub(now), nil
 }
 
-// mailMissed sends one batch; a refused mail still counts as sent, since the items stay in the inbox and a retry would
-// hit the same refusal every pass.
-func (s *Service) mailMissed(ctx context.Context, p StoredPreference, now time.Time) error {
-	items, err := s.cfg.Repo.MissedItems(ctx, p, missedLimit+1)
+// visibleMissed is p's unmailed unread items their inbox shows now, so an item from a workspace they left or a project
+// they lost is never mailed.
+func (s *Service) visibleMissed(ctx context.Context, p StoredPreference) ([]Item, error) {
+	if s.cfg.Access == nil {
+		return nil, nil
+	}
+	workspaceIDs, projectIDs, err := s.cfg.Access.ProjectsAnywhere(ctx, p.UserID, permissions.Member)
 	if err != nil {
-		return fmt.Errorf("missed items for %s: %w", p.UserID, err)
+		return nil, fmt.Errorf("inbox access of %s: %w", p.UserID, err)
 	}
-	if len(items) == 0 {
-		return nil
+	items, err := s.cfg.Repo.MissedItems(ctx, p, Scope{WorkspaceIDs: workspaceIDs, ProjectIDs: projectIDs}, missedLimit+1)
+	if err != nil {
+		return nil, fmt.Errorf("missed items for %s: %w", p.UserID, err)
 	}
+	return items, nil
+}
+
+// mailMissed sends one batch; a refused mail still counts as sent, since the items stay in the inbox and a retry would
+// hit the same refusal every pass. deliver keeps the refusal for Settings to show.
+func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []Item, now time.Time) error {
 	through := items[len(items)-1].CreatedAt
 	if len(items) > missedLimit {
 		items, through = items[:missedLimit], now
 	}
 	m := s.missedMessage(ctx, p, items, through.Equal(now))
-	// deliver logs a refusal and records it as mail.failed; the batch is done either way.
+	// deliver logs a refusal and records it as mail.failed and on Settings; the batch is done either way.
 	_ = s.deliver(ctx, m, p.UserID)
 	return s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
 }

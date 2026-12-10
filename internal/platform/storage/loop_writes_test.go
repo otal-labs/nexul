@@ -130,11 +130,11 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _, _ = s.Meetings.NextReminder(ctx)
 			_, _ = s.Meetings.DueTickets(ctx, "2026-01-01", "2026-12-31")
 		}},
-		{"missed-item mail", MissedMailWrites, nil, func(ctx context.Context, s *Store) {
+		{"missed-item mail", MissedMailWrites, []string{"projects", "tickets", "docs", "memories", "stacks"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Email.Enabled(ctx)
 			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
-			_, _ = s.Email.MissedDue(ctx)
-			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, 50)
+			_, _ = s.Email.MissedOptedIn(ctx)
+			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
 		}},
 	}
 	for _, tt := range tests {

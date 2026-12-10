@@ -15,6 +15,7 @@ export const guideGroups = [
 			guide('chat-and-voice'),
 			guide('bots'),
 			guide('calendar'),
+			guide('email'),
 			guide('automations'),
 		],
 	},

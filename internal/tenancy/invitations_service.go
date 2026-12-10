@@ -262,6 +262,9 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 	if !slices.ContainsFunc(mine, func(i *Invitation) bool { return i.ID == invitationID }) {
 		return fmt.Errorf("%w: invitation %s", apperrs.ErrNotFound, invitationID)
 	}
+	if err := s.repo.ClaimMail(ctx, invitation.ID, InvitationMailLimit); err != nil {
+		return err
+	}
 	name := s.InstanceName(ctx)
 	link := s.InstanceURL(ctx) + "/invite#" + rawToken
 	return s.mailer.Send(ctx, mail.Message{
@@ -270,6 +273,9 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 			invitation.ExpiresAt.UTC().Format("2 January 2006 at 15:04 UTC") + ". If you did not expect it, ignore this mail.\n",
 	})
 }
+
+// InvitationMailLimit is how many times one link may be mailed, so a link cannot be sent to any number of addresses.
+const InvitationMailLimit = 3
 
 // mailAddress takes one bare address, such as alice@example.com.
 func mailAddress(raw string) (string, error) {

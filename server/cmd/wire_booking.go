@@ -85,7 +85,7 @@ func (b bookingMailer) Ready(ctx context.Context) bool {
 
 func (b bookingMailer) Send(ctx context.Context, m calendar.Mail) error {
 	err := b.svc.Send(ctx, mail.Message{To: m.To, Kind: "booking", Subject: m.Subject, Text: m.Text, Invite: m.Invite, Method: m.Method})
-	if errors.Is(err, email.ErrOff) {
+	if errors.Is(err, mail.ErrOff) {
 		return calendar.ErrMailOff
 	}
 	return err

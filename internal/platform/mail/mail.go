@@ -20,7 +20,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
+
+// ErrOff is a send while the instance's mail is off or no SMTP server is set; a domain behind its own port over the
+// sender tells it from a refusal by the server with errors.Is.
+var ErrOff = fmt.Errorf("%w: email is off; an admin sets the SMTP server and turns mail on under Settings, Connectors, Email", apperrs.ErrInvalid)
 
 // Server is an SMTP server and the account mail is sent from.
 type Server struct {

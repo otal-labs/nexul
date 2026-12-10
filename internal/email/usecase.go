@@ -24,6 +24,8 @@ import (
 type Config struct {
 	Repo      Repo
 	Connector Connector
+	// Access is what each person's inbox may show; a missed-item mail lists nothing beyond it.
+	Access Access
 	// Gate checks the email connector's area; nil lets only the server's own calls through.
 	Gate Gate
 	// InstanceURL is the address links in a mail point at.
@@ -68,17 +70,24 @@ func (s *Service) settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	failure, at, err := s.cfg.Repo.Failure(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	st := Settings{Enabled: on, LastError: failure}
+	if failure != "" {
+		st.LastErrorAt = &at
+	}
 	fields, err := s.cfg.Connector.Fields(ctx)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return Settings{Enabled: on}, nil
+		return st, nil
 	}
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{
-		Configured: true, Enabled: on, Host: fields["host"], Port: fields["port"], Username: fields["username"], From: fields["from"],
-		PasswordSet: fields["password"] != "",
-	}, nil
+	st.Configured, st.Host, st.Port, st.Username, st.From = true, fields["host"], fields["port"], fields["username"], fields["from"]
+	st.PasswordSet = fields["password"] != ""
+	return st, nil
 }
 
 // Update applies a patch: the server fields, checked by signing in before they are stored, then the switch.
@@ -138,7 +147,7 @@ func (s *Service) Ready(ctx context.Context) bool {
 	return err == nil
 }
 
-// Send mails m through the instance's SMTP server once mail is on; it is ErrOff otherwise. It is the seam other
+// Send mails m through the instance's SMTP server once mail is on; it is mail.ErrOff otherwise. It is the seam other
 // domains reach mail through, with a port of their own over this method.
 func (s *Service) Send(ctx context.Context, m mail.Message) error {
 	on, err := s.cfg.Repo.Enabled(ctx)
@@ -146,7 +155,7 @@ func (s *Service) Send(ctx context.Context, m mail.Message) error {
 		return err
 	}
 	if !on {
-		return ErrOff
+		return mail.ErrOff
 	}
 	return s.deliver(ctx, m, "")
 }
@@ -155,7 +164,7 @@ func (s *Service) Send(ctx context.Context, m mail.Message) error {
 func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) error {
 	fields, err := s.cfg.Connector.Fields(ctx)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return ErrOff
+		return mail.ErrOff
 	}
 	if err != nil {
 		return err
@@ -178,7 +187,7 @@ func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) er
 		topic, ev.Error = TopicMailFailed, sendErr.Error()
 		s.cfg.Logger.Warn("mail not sent", "kind", m.Kind, "message_id", ev.MessageID, "error", sendErr)
 	}
-	if err := s.cfg.Repo.Record(ctx, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ev}); err != nil {
+	if err := s.cfg.Repo.Delivered(ctx, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ev}, ev.Error, s.cfg.Now().UTC()); err != nil {
 		return errors.Join(sendErr, fmt.Errorf("record %s: %w", topic, err))
 	}
 	if sendErr != nil {
@@ -243,6 +252,15 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 	if err != nil {
 		return Preference{}, err
 	}
+	if next.Level != LevelOff {
+		gone, err := s.cfg.Repo.Unsubscribed(ctx, next.Address)
+		if err != nil {
+			return Preference{}, err
+		}
+		if gone {
+			return Preference{}, fmt.Errorf("%w: %s unsubscribed from these mails, so Nexul never mails it again; give another address", apperrs.ErrInvalid, next.Address)
+		}
+	}
 	if cur.Level == LevelOff && next.Level != LevelOff {
 		next.MailedThrough = now
 	}
@@ -292,7 +310,7 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) error {
 		return err
 	}
 	p.Level = LevelOff
-	return s.cfg.Repo.SavePreference(ctx, p, s.cfg.Now().UTC())
+	return s.cfg.Repo.Unsubscribe(ctx, p, s.cfg.Now().UTC())
 }
 
 func newToken() (string, error) {

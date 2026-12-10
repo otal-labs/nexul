@@ -3,7 +3,10 @@ CREATE TABLE IF NOT EXISTS email_settings (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
     enabled     INTEGER NOT NULL DEFAULT 0,
     updated_by  TEXT    NOT NULL DEFAULT '',
-    updated_at  INTEGER NOT NULL
+    updated_at  INTEGER NOT NULL,
+    -- The last refused or unreachable send, until the next one succeeds, so a broken server shows on Settings.
+    last_error     TEXT    NOT NULL DEFAULT '',
+    last_error_at  INTEGER NOT NULL DEFAULT 0
 );
 
 -- Booking pages already mail through a configured connector; the switch starts on for them so their invites keep going.
@@ -22,3 +25,16 @@ CREATE TABLE IF NOT EXISTS email_preferences (
 );
 -- EmailPreferenceByToken: the unsubscribe link finds its row.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_email_preferences_token ON email_preferences(unsubscribe_token);
+
+-- Addresses whose owner pressed unsubscribe: no one can set them or mail missed items to them again, since nobody
+-- confirms an address before it is used.
+CREATE TABLE IF NOT EXISTS email_unsubscribed (
+    address  TEXT    PRIMARY KEY COLLATE NOCASE,
+    at       INTEGER NOT NULL
+);
+
+-- How many times each invitation's link was mailed, capped so one link cannot be sent to any number of addresses.
+CREATE TABLE IF NOT EXISTS invitation_mails (
+    invitation_id  TEXT    PRIMARY KEY REFERENCES invitations(id) ON DELETE CASCADE,
+    sent           INTEGER NOT NULL
+);

@@ -189,7 +189,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	})
 	connectorsHandler := connectors.NewHandler(connectorsSvc)
 	emailSvc := email.NewService(email.Config{
-		Repo: store.Email, Connector: emailConnectorFields{svc: connectorsSvc}, Gate: accessSvc,
+		Repo: store.Email, Connector: emailConnectorFields{svc: connectorsSvc}, Gate: accessSvc, Access: accessSvc,
 		InstanceURL: instanceURLString(dnsSettingsAdapter{store.Settings}.GetInstanceURL), Logger: logger,
 	})
 	// One App for both routers, so an installation token minted for a webhook serves the next scan too.

@@ -19,24 +19,42 @@ ON CONFLICT (user_id) DO UPDATE SET address = excluded.address, level = excluded
 -- name: SetEmailMailedThrough :exec
 UPDATE email_preferences SET mailed_through = sqlc.arg(through) WHERE user_id = sqlc.arg(user_id) AND mailed_through < sqlc.arg(through);
 
--- name: ListMissedMailDue :many
--- Each active person mailing missed items, with the oldest unread item newer than what they were last mailed; only
--- opted-in people are read, and each one's items through idx_notifications_user_created.
-SELECT e.user_id, e.address, e.level, e.mailed_through, e.unsubscribe_token, CAST(MIN(n.created_at) AS INTEGER) AS oldest
-FROM email_preferences e
+-- name: ListMissedMailOptedIn :many
+-- Each active person mailing missed items to an address nobody unsubscribed.
+SELECT e.* FROM email_preferences e
 JOIN users u ON u.id = e.user_id AND u.account_status = 'active'
-JOIN notifications n ON n.user_id = e.user_id AND n.created_at > e.mailed_through AND n.read = 0
-  AND (e.level = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
-WHERE e.level <> 'off'
-GROUP BY e.user_id;
+WHERE e.level <> 'off' AND e.address COLLATE NOCASE NOT IN (SELECT address FROM email_unsubscribed);
 
 -- name: ListMissedMailItems :many
--- One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link.
+-- One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link. It
+-- leaves out what their inbox hides, a notice from a workspace they left or about a project they cannot open, with
+-- ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
 SELECT n.id, n.kind, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
        CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = sqlc.arg(user_id) AND n.created_at > sqlc.arg(after) AND n.read = 0
   AND (CAST(sqlc.arg(level) AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
+  AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(sqlc.arg(workspace_ids))))
+  AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(sqlc.arg(project_ids))))
+       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
+         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
+         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
+         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
+         WHEN 'interview' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
 ORDER BY n.created_at, n.id
 LIMIT sqlc.arg(page_limit);
+
+-- name: GetEmailFailure :one
+SELECT last_error, last_error_at FROM email_settings WHERE id = 1;
+
+-- name: SetEmailFailure :exec
+-- An empty error clears it; the row is made if mail was never switched, with mail still off.
+INSERT INTO email_settings (id, enabled, updated_by, updated_at, last_error, last_error_at) VALUES (1, 0, '', sqlc.arg(at), sqlc.arg(last_error), sqlc.arg(at))
+ON CONFLICT (id) DO UPDATE SET last_error = excluded.last_error, last_error_at = excluded.last_error_at;
+
+-- name: IsEmailUnsubscribed :one
+SELECT COUNT(*) FROM email_unsubscribed WHERE address = ?;
+
+-- name: AddEmailUnsubscribed :exec
+INSERT INTO email_unsubscribed (address, at) VALUES (?, ?) ON CONFLICT (address) DO NOTHING;

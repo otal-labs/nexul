@@ -2,18 +2,10 @@
 // (ADR 0222): test mails, invitation links, booking invites and each person's missed-item mails.
 package email
 
-import (
-	"fmt"
-	"time"
-
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-)
+import "time"
 
 // ConnectorID is the connector whose fields name the SMTP server.
 const ConnectorID = "email"
-
-// ErrOff is a send while mail is off or no SMTP server is set.
-var ErrOff = fmt.Errorf("%w: email is off; an admin sets the SMTP server and turns mail on under Settings, Connectors, Email", apperrs.ErrInvalid)
 
 // Settings is the instance's mail as admins see it; the password never leaves the connector.
 type Settings struct {
@@ -24,6 +16,9 @@ type Settings struct {
 	Username    string `json:"username,omitempty"`
 	From        string `json:"from,omitempty"`
 	PasswordSet bool   `json:"password_set"`
+	// LastError is why the last mail did not go, until one goes; it never holds the password.
+	LastError   string     `json:"last_error,omitempty"`
+	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 }
 
 // Patch changes the SMTP server fields given, then the switch; Remove deletes the server, which stops all mail.
@@ -70,10 +65,10 @@ type StoredPreference struct {
 	UnsubscribeToken string
 }
 
-// Due is a person with unread items newer than their last mail, and the oldest of those.
-type Due struct {
-	StoredPreference
-	Oldest time.Time
+// Scope is what a person's inbox may show: the workspaces they belong to and the projects they may open there.
+type Scope struct {
+	WorkspaceIDs []string
+	ProjectIDs   []string
 }
 
 // Item is one unread inbox item as a missed-item mail lists it.

@@ -541,10 +541,17 @@ type EmailPreference struct {
 }
 
 type EmailSetting struct {
-	ID        int64
-	Enabled   int64
-	UpdatedBy string
-	UpdatedAt int64
+	ID          int64
+	Enabled     int64
+	UpdatedBy   string
+	UpdatedAt   int64
+	LastError   string
+	LastErrorAt int64
+}
+
+type EmailUnsubscribed struct {
+	Address string
+	At      int64
 }
 
 type ErrorRateEpisode struct {
@@ -828,6 +835,11 @@ type InvitationGrant struct {
 	InvitationID string
 	WorkspaceID  string
 	RoleID       string
+}
+
+type InvitationMail struct {
+	InvitationID string
+	Sent         int64
 }
 
 type InvitationOauthHandoff struct {

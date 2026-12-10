@@ -24,9 +24,11 @@ The Email row then shows **Mail is off** with a switch. Press **Send test** firs
 
 Turning the switch off, or pressing **Disconnect**, stops every mail at once: invitations, missed items and booking invites.
 
+If a mail doesn't go, say the server's password changed, the Email row shows **Last mail failed** with the server's answer, until the next mail goes.
+
 ## Mail an invitation
 
-After **Create link**, the new link shows with **Copy link** and, under it, a field for an address. Type it and press **Send**: the link goes in a mail that says when it expires. It's the same link, so it still works once.
+After **Create link**, the new link shows with **Copy link** and, under it, a field for an address. Type it and press **Send**: the link goes in a mail that says when it expires. It's the same link, so it still works once. One link can be mailed 3 times; after that, copy it or make a new one.
 
 ## Missed-item emails
 
@@ -37,7 +39,9 @@ Each person decides for themselves under **Settings → Notifications**:
 
 An inbox item still unread 15 minutes after it arrived is mailed once, with any others waiting, in one mail. The mail lists each item's title and links to your inbox; it never carries a ticket's or a doc's text. Reading an item before the 15 minutes are up keeps it out of the mail. Turning this on never mails what was already in your inbox.
 
-Every one of these mails has a link to stop them. It opens a page with a **Stop these emails** button, which works without signing in, so whoever the mail reached can turn it off. Changing your address makes the old link stop working.
+Every one of these mails has a link to stop them. It opens a page with a **Stop these emails** button, which works without signing in, so whoever the mail reached can turn it off. Changing your address makes the old link stop working. An address that unsubscribed is never mailed again: nobody can set it for these mails afterwards.
+
+A mail lists only what your inbox shows when it is sent, so an item from a workspace you left or a project you can no longer open never reaches it.
 
 ## What every mail carries
 

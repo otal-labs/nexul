@@ -41,6 +41,7 @@ type invitationRepoFake struct {
 	projectReads [][]string
 	// listCreated keeps a created invitation by its token and lists it only to its creator.
 	listCreated bool
+	mails       map[string]int
 }
 
 func (f *invitationRepoFake) Create(_ context.Context, invitation *Invitation, tokenHash string, events ...eventbus.OutboxEvent) error {
@@ -106,6 +107,17 @@ func (f *invitationRepoFake) Redeem(_ context.Context, _ string, identity Invita
 	f.redeemed = append(f.redeemed, identity)
 	f.events = append(f.events, events...)
 	return &InvitationAdmission{UserID: identity.ID, Created: true}, nil
+}
+
+func (f *invitationRepoFake) ClaimMail(_ context.Context, invitationID string, limit int) error {
+	if f.mails == nil {
+		f.mails = map[string]int{}
+	}
+	if f.mails[invitationID] >= limit {
+		return apperrs.ErrConflict
+	}
+	f.mails[invitationID]++
+	return nil
 }
 
 func (f *invitationRepoFake) ProjectsListingRoles(_ context.Context, roleIDs []string) ([]InvitationProject, error) {

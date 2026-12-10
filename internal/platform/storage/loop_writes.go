@@ -23,10 +23,11 @@ var (
 	AuditStreamingReads = []TableWrite{Writes("audit_settings"), Writes("license_key"), Writes("instance_settings")}
 	ScheduleWrites      = []TableWrite{Writes("scheduled_messages")}
 	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server or
-	// an account's status; the next due item wakes it by timer.
+	// an account's status; the next due item wakes it by timer. What a subject belongs to only narrows a mail, so it wakes
+	// nothing.
 	MissedMailWrites = []TableWrite{
 		Writes("notifications"), Writes("email_preferences"), Writes("email_settings"), Writes("connector_credentials"), Writes("users"),
-		Writes("workspaces"),
+		Writes("workspaces"), Writes("email_unsubscribed"),
 	}
 	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),

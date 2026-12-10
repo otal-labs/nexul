@@ -72,27 +72,22 @@ func (r *EmailRepo) SavePreference(ctx context.Context, p email.StoredPreference
 	})
 }
 
-func (r *EmailRepo) MissedDue(ctx context.Context) ([]email.Due, error) {
-	rows, err := r.q.ListMissedMailDue(ctx)
+func (r *EmailRepo) MissedOptedIn(ctx context.Context) ([]email.StoredPreference, error) {
+	rows, err := r.q.ListMissedMailOptedIn(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list missed mail due: %w", err)
+		return nil, fmt.Errorf("list missed mail opted in: %w", err)
 	}
-	out := make([]email.Due, 0, len(rows))
+	out := make([]email.StoredPreference, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, email.Due{
-			StoredPreference: email.StoredPreference{
-				UserID: row.UserID, Address: row.Address, Level: email.Level(row.Level), MailedThrough: time.Unix(row.MailedThrough, 0).UTC(),
-				UnsubscribeToken: row.UnsubscribeToken,
-			},
-			Oldest: time.Unix(row.Oldest, 0).UTC(),
-		})
+		out = append(out, toStoredPreference(row))
 	}
 	return out, nil
 }
 
-func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, limit int) ([]email.Item, error) {
+func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, scope email.Scope, limit int) ([]email.Item, error) {
 	rows, err := r.q.ListMissedMailItems(ctx, sqlcgen.ListMissedMailItemsParams{
-		UserID: p.UserID, After: p.MailedThrough.Unix(), Level: string(p.Level), PageLimit: int64(limit),
+		UserID: p.UserID, After: p.MailedThrough.Unix(), Level: string(p.Level),
+		WorkspaceIds: idsJSON(scope.WorkspaceIDs), ProjectIds: idsJSON(scope.ProjectIDs), PageLimit: int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list missed mail items: %w", err)
@@ -107,6 +102,31 @@ func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, l
 	return out, nil
 }
 
+func (r *EmailRepo) Unsubscribe(ctx context.Context, p email.StoredPreference, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		err := q.UpsertEmailPreference(ctx, sqlcgen.UpsertEmailPreferenceParams{
+			UserID: p.UserID, Address: p.Address, Level: string(p.Level), MailedThrough: p.MailedThrough.Unix(),
+			UnsubscribeToken: p.UnsubscribeToken, UpdatedAt: at.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("turn missed mail off: %w", err)
+		}
+		if err := q.AddEmailUnsubscribed(ctx, sqlcgen.AddEmailUnsubscribedParams{Address: p.Address, At: at.Unix()}); err != nil {
+			return fmt.Errorf("keep unsubscribed address: %w", err)
+		}
+		return nil
+	})
+}
+
+func (r *EmailRepo) Unsubscribed(ctx context.Context, address string) (bool, error) {
+	n, err := r.q.IsEmailUnsubscribed(ctx, address)
+	if err != nil {
+		return false, fmt.Errorf("read unsubscribed address: %w", err)
+	}
+	return n > 0, nil
+}
+
 func (r *EmailRepo) MarkMailed(ctx context.Context, userID string, through time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.q.WithTx(tx).SetEmailMailedThrough(ctx, sqlcgen.SetEmailMailedThroughParams{Through: through.Unix(), UserID: userID}); err != nil {
@@ -116,11 +136,26 @@ func (r *EmailRepo) MarkMailed(ctx context.Context, userID string, through time.
 	})
 }
 
-// Record writes one mail event to the outbox.
-func (r *EmailRepo) Record(ctx context.Context, ev eventbus.OutboxEvent) error {
+// Delivered writes one mail event to the outbox and keeps or clears the last failure, in one transaction.
+func (r *EmailRepo) Delivered(ctx context.Context, ev eventbus.OutboxEvent, failure string, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).SetEmailFailure(ctx, sqlcgen.SetEmailFailureParams{At: at.Unix(), LastError: failure}); err != nil {
+			return fmt.Errorf("keep mail failure: %w", err)
+		}
 		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
+}
+
+// Failure is the last send's error and when, empty once a send went.
+func (r *EmailRepo) Failure(ctx context.Context) (string, time.Time, error) {
+	row, err := r.q.GetEmailFailure(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("get mail failure: %w", err)
+	}
+	return row.LastError, time.Unix(row.LastErrorAt, 0).UTC(), nil
 }
 
 func toStoredPreference(row sqlcgen.EmailPreference) email.StoredPreference {

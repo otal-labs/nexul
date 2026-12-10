@@ -16,12 +16,23 @@ type Repo interface {
 	Preference(ctx context.Context, userID string) (StoredPreference, error)
 	PreferenceByToken(ctx context.Context, token string) (StoredPreference, error)
 	SavePreference(ctx context.Context, p StoredPreference, at time.Time) error
-	// MissedDue is every active person mailing missed items who has unread items newer than their last mail.
-	MissedDue(ctx context.Context) ([]Due, error)
-	MissedItems(ctx context.Context, p StoredPreference, limit int) ([]Item, error)
+	// Unsubscribe turns p's mail off and adds its address to those never set or mailed again, in one transaction.
+	Unsubscribe(ctx context.Context, p StoredPreference, at time.Time) error
+	Unsubscribed(ctx context.Context, address string) (bool, error)
+	// MissedOptedIn is every active person mailing missed items to an address nobody unsubscribed.
+	MissedOptedIn(ctx context.Context) ([]StoredPreference, error)
+	// MissedItems is p's unread items newer than their last mail that scope lets their inbox show, oldest first.
+	MissedItems(ctx context.Context, p StoredPreference, scope Scope, limit int) ([]Item, error)
 	// MarkMailed moves mailed_through forward to through, never back.
 	MarkMailed(ctx context.Context, userID string, through time.Time) error
-	Record(ctx context.Context, ev eventbus.OutboxEvent) error
+	// Delivered writes a send's event and keeps its failure, or clears the last one for an empty failure.
+	Delivered(ctx context.Context, ev eventbus.OutboxEvent, failure string, at time.Time) error
+	Failure(ctx context.Context) (string, time.Time, error)
+}
+
+// Access is what a person's inbox may show, without email importing access (ADR 0017).
+type Access interface {
+	ProjectsAnywhere(ctx context.Context, userID string, action permissions.Action) (workspaceIDs, projectIDs []string, err error)
 }
 
 // Connector reads and writes the email connector's fields without email importing connectors (ADR 0017).

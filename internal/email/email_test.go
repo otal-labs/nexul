@@ -54,12 +54,20 @@ func (readOnly) RequireArea(_ context.Context, _ string, action permissions.Acti
 	return apperrs.ErrForbidden
 }
 
+// reach is what alice's inbox may show, set per test as the access service would answer it.
+type reach struct{ workspaces, projects []string }
+
+func (r *reach) ProjectsAnywhere(context.Context, string, permissions.Action) ([]string, []string, error) {
+	return r.workspaces, r.projects, nil
+}
+
 type fixture struct {
-	db   *sql.DB
-	svc  *email.Service
-	sink *mailtest.Sink
-	conn *connector
-	now  time.Time
+	db    *sql.DB
+	svc   *email.Service
+	sink  *mailtest.Sink
+	conn  *connector
+	reach *reach
+	now   time.Time
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -68,9 +76,12 @@ func newFixture(t *testing.T) *fixture {
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	_, err := db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1)`)
 	require.NoError(t, err)
-	f := &fixture{db: db, sink: mailtest.Start(t), conn: &connector{}, now: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)}
+	f := &fixture{
+		db: db, sink: mailtest.Start(t), conn: &connector{}, now: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC),
+		reach: &reach{workspaces: []string{"workspace-default"}, projects: []string{"project-general"}},
+	}
 	f.svc = email.NewService(email.Config{
-		Repo: store.Email, Connector: f.conn, InstanceURL: func(context.Context) string { return "https://nexul.example.com" },
+		Repo: store.Email, Connector: f.conn, Access: f.reach, InstanceURL: func(context.Context) string { return "https://nexul.example.com" },
 		Now: func() time.Time { return f.now },
 	})
 	return f
@@ -102,10 +113,10 @@ func TestSend_NothingLeavesUntilMailIsOnAndTheServerIsSet(t *testing.T) {
 	ctx := t.Context()
 	msg := mail.Message{To: "alice@example.com", Kind: "invitation", Subject: "Hi", Text: "Hello"}
 
-	require.ErrorIs(t, f.svc.Send(ctx, msg), email.ErrOff, "off by default")
+	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "off by default")
 	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
-	require.ErrorIs(t, f.svc.Send(ctx, msg), email.ErrOff, "on, but with no server set")
+	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "on, but with no server set")
 	assert.Empty(t, f.sink.Mails())
 
 	fields := f.sink.Fields("Acme <team@example.com>")
@@ -135,10 +146,10 @@ func TestSend_NothingLeavesUntilMailIsOnAndTheServerIsSet(t *testing.T) {
 
 	_, err = f.svc.Update(ctx, email.Patch{Enabled: new(false)})
 	require.NoError(t, err)
-	require.ErrorIs(t, f.svc.Send(ctx, msg), email.ErrOff, "turned off again")
+	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "turned off again")
 	_, err = f.svc.Update(ctx, email.Patch{Enabled: new(true), Remove: true})
 	require.NoError(t, err)
-	require.ErrorIs(t, f.svc.Send(ctx, msg), email.ErrOff, "the server removed")
+	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "the server removed")
 	assert.Len(t, f.sink.Mails(), 2)
 }
 
@@ -224,6 +235,100 @@ func TestSendMissed_MailsUnreadItemsOncePerBatchAfterTheDelay(t *testing.T) {
 	_, err = f.svc.SendMissed(ctx)
 	require.NoError(t, err)
 	assert.Len(t, f.sink.Mails(), 1, "unsubscribed, nothing more")
+}
+
+// mailing turns mail on and alice's missed-item mail to level, with the sink as the server.
+func (f *fixture) mailing(t *testing.T, level email.Level) {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
+	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	require.NoError(t, err)
+	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(level)})
+	require.NoError(t, err)
+}
+
+func TestSendMissed_NeverMailsWhatTheInboxNoLongerShows(t *testing.T) {
+	t.Run("someone in no workspace", func(t *testing.T) {
+		f := newFixture(t)
+		f.mailing(t, email.LevelAll)
+		f.reach.workspaces, f.reach.projects = nil, nil
+		f.notify(t, "secret", "ticket.mentioned", f.now.Add(time.Minute), false)
+
+		f.now = f.now.Add(20 * time.Minute)
+		_, err := f.svc.SendMissed(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, f.sink.Mails(), "a workspace they are not in is never mailed, not even its title")
+	})
+	t.Run("a project taken away inside the 15 minutes", func(t *testing.T) {
+		f := newFixture(t)
+		f.mailing(t, email.LevelAll)
+		_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, created_at, updated_at) VALUES ('private', 'project-general', 'Secret', '', 'open', 1, 1)`)
+		require.NoError(t, err)
+		f.notify(t, "private", "ticket.mentioned", f.now.Add(time.Minute), false)
+		f.notify(t, "open", "doc.mentioned", f.now.Add(2*time.Minute), false)
+
+		f.reach.projects = []string{}
+		f.now = f.now.Add(20 * time.Minute)
+		_, err = f.svc.SendMissed(t.Context())
+		require.NoError(t, err)
+		mails := f.sink.Mails()
+		require.Len(t, mails, 1)
+		assert.NotContains(t, mails[0].Data, "Title of private", "a ticket in a project they lost is left out")
+		assert.Contains(t, mails[0].Data, "Title of open")
+	})
+}
+
+func TestSendMissed_AFailureShowsOnSettingsUntilAMailGoes(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.mailing(t, email.LevelAll)
+	fields := f.sink.Fields("team@example.com")
+	fields["port"] = "1"
+	require.NoError(t, f.conn.Save(ctx, "", fields))
+	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+
+	f.now = f.now.Add(20 * time.Minute)
+	_, err := f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+	st, err := f.svc.Settings(ctx)
+	require.NoError(t, err)
+	assert.Contains(t, st.LastError, "connect to", "a refused send shows where admins look")
+	require.NotNil(t, st.LastErrorAt)
+	assert.NotContains(t, st.LastError, "sink-secret")
+
+	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
+	require.NoError(t, f.svc.SendTest(ctx, "alice@example.com"))
+	st, err = f.svc.Settings(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, st.LastError, "the next mail that goes clears it")
+	assert.Nil(t, st.LastErrorAt)
+}
+
+func TestUnsubscribe_AnAddressThatLeftIsNeverSetOrMailedAgain(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.mailing(t, email.LevelAll)
+	p, err := f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("bob@example.com")})
+	require.NoError(t, err)
+	require.Equal(t, email.LevelAll, p.Level)
+	var token string
+	require.NoError(t, f.db.QueryRow(`SELECT unsubscribe_token FROM email_preferences WHERE user_id = 'alice'`).Scan(&token))
+	require.NoError(t, f.svc.Unsubscribe(ctx, token))
+
+	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Level: new(email.LevelAll)})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "bob@example.com unsubscribed")
+	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("BOB@example.com"), Level: new(email.LevelAll)})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "case does not get round it")
+
+	_, err = f.db.Exec(`UPDATE email_preferences SET level = 'all', address = 'BOB@example.com'`)
+	require.NoError(t, err)
+	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+	f.now = f.now.Add(20 * time.Minute)
+	_, err = f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, f.sink.Mails(), "nor is it mailed, whatever the row says")
 }
 
 // header reads one header's value from a raw mail.

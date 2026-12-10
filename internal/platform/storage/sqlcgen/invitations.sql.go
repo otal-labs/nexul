@@ -10,6 +10,16 @@ import (
 	"database/sql"
 )
 
+const addInvitationMail = `-- name: AddInvitationMail :exec
+INSERT INTO invitation_mails (invitation_id, sent) VALUES (?, 1)
+ON CONFLICT (invitation_id) DO UPDATE SET sent = sent + 1
+`
+
+func (q *Queries) AddInvitationMail(ctx context.Context, invitationID string) error {
+	_, err := q.db.ExecContext(ctx, addInvitationMail, invitationID)
+	return err
+}
+
 const addInvitationMember = `-- name: AddInvitationMember :exec
 INSERT INTO workspace_members (user_id, workspace_id, created_at)
 VALUES (?, ?, ?)
@@ -94,6 +104,17 @@ func (q *Queries) CompleteOAuthHandoffTransition(ctx context.Context, arg Comple
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const countInvitationMails = `-- name: CountInvitationMails :one
+SELECT CAST(COALESCE((SELECT sent FROM invitation_mails WHERE invitation_id = ?), 0) AS INTEGER)
+`
+
+func (q *Queries) CountInvitationMails(ctx context.Context, invitationID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInvitationMails, invitationID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const createInvitation = `-- name: CreateInvitation :exec

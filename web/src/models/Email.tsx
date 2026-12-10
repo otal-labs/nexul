@@ -9,6 +9,9 @@ export interface EmailSettings {
   username?: string;
   from?: string;
   password_set: boolean;
+  // Why the last mail did not go, until one goes.
+  last_error?: string;
+  last_error_at?: string;
 }
 
 export const MAIL_LEVELS = ["off", "mentions", "all"] as const;

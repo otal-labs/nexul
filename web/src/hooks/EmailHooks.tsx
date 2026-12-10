@@ -27,11 +27,15 @@ export const useSetMailOn = () => {
   });
 };
 
-export const useSendTestMail = () =>
-  useMutation({
+export const useSendTestMail = () => {
+  const client = useQueryClient();
+  return useMutation({
     mutationFn: requires("connectors:write", async (to: string) => api.post("/api/email/test", { to })),
     onSuccess: (_, to) => toast.success(`Test mail sent to ${to}`),
+    // A send keeps or clears the last failure the Email row shows.
+    onSettled: () => client.invalidateQueries({ queryKey: [getEmailSettingsKey] }),
   });
+};
 
 export const useFetchMailPreference = () =>
   useQuery({

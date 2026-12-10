@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const addEmailUnsubscribed = `-- name: AddEmailUnsubscribed :exec
+INSERT INTO email_unsubscribed (address, at) VALUES (?, ?) ON CONFLICT (address) DO NOTHING
+`
+
+type AddEmailUnsubscribedParams struct {
+	Address string
+	At      int64
+}
+
+func (q *Queries) AddEmailUnsubscribed(ctx context.Context, arg AddEmailUnsubscribedParams) error {
+	_, err := q.db.ExecContext(ctx, addEmailUnsubscribed, arg.Address, arg.At)
+	return err
+}
+
 const getEmailEnabled = `-- name: GetEmailEnabled :one
 SELECT enabled FROM email_settings WHERE id = 1
 `
@@ -18,6 +32,22 @@ func (q *Queries) GetEmailEnabled(ctx context.Context) (int64, error) {
 	var enabled int64
 	err := row.Scan(&enabled)
 	return enabled, err
+}
+
+const getEmailFailure = `-- name: GetEmailFailure :one
+SELECT last_error, last_error_at FROM email_settings WHERE id = 1
+`
+
+type GetEmailFailureRow struct {
+	LastError   string
+	LastErrorAt int64
+}
+
+func (q *Queries) GetEmailFailure(ctx context.Context) (GetEmailFailureRow, error) {
+	row := q.db.QueryRowContext(ctx, getEmailFailure)
+	var i GetEmailFailureRow
+	err := row.Scan(&i.LastError, &i.LastErrorAt)
+	return i, err
 }
 
 const getEmailPreference = `-- name: GetEmailPreference :one
@@ -56,55 +86,15 @@ func (q *Queries) GetEmailPreferenceByToken(ctx context.Context, unsubscribeToke
 	return i, err
 }
 
-const listMissedMailDue = `-- name: ListMissedMailDue :many
-SELECT e.user_id, e.address, e.level, e.mailed_through, e.unsubscribe_token, CAST(MIN(n.created_at) AS INTEGER) AS oldest
-FROM email_preferences e
-JOIN users u ON u.id = e.user_id AND u.account_status = 'active'
-JOIN notifications n ON n.user_id = e.user_id AND n.created_at > e.mailed_through AND n.read = 0
-  AND (e.level = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
-WHERE e.level <> 'off'
-GROUP BY e.user_id
+const isEmailUnsubscribed = `-- name: IsEmailUnsubscribed :one
+SELECT COUNT(*) FROM email_unsubscribed WHERE address = ?
 `
 
-type ListMissedMailDueRow struct {
-	UserID           string
-	Address          string
-	Level            string
-	MailedThrough    int64
-	UnsubscribeToken string
-	Oldest           int64
-}
-
-// Each active person mailing missed items, with the oldest unread item newer than what they were last mailed; only
-// opted-in people are read, and each one's items through idx_notifications_user_created.
-func (q *Queries) ListMissedMailDue(ctx context.Context) ([]ListMissedMailDueRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMissedMailDue)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListMissedMailDueRow
-	for rows.Next() {
-		var i ListMissedMailDueRow
-		if err := rows.Scan(
-			&i.UserID,
-			&i.Address,
-			&i.Level,
-			&i.MailedThrough,
-			&i.UnsubscribeToken,
-			&i.Oldest,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) IsEmailUnsubscribed(ctx context.Context, address string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isEmailUnsubscribed, address)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const listMissedMailItems = `-- name: ListMissedMailItems :many
@@ -114,15 +104,24 @@ FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = ?1 AND n.created_at > ?2 AND n.read = 0
   AND (CAST(?3 AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
+  AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?4)))
+  AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?5)))
+       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
+         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
+         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
+         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
+         WHEN 'interview' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
 ORDER BY n.created_at, n.id
-LIMIT ?4
+LIMIT ?6
 `
 
 type ListMissedMailItemsParams struct {
-	UserID    string
-	After     int64
-	Level     string
-	PageLimit int64
+	UserID       string
+	After        int64
+	Level        string
+	WorkspaceIds interface{}
+	ProjectIds   interface{}
+	PageLimit    int64
 }
 
 type ListMissedMailItemsRow struct {
@@ -134,12 +133,16 @@ type ListMissedMailItemsRow struct {
 	WorkspaceName string
 }
 
-// One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link.
+// One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link. It
+// leaves out what their inbox hides, a notice from a workspace they left or about a project they cannot open, with
+// ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
 func (q *Queries) ListMissedMailItems(ctx context.Context, arg ListMissedMailItemsParams) ([]ListMissedMailItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMissedMailItems,
 		arg.UserID,
 		arg.After,
 		arg.Level,
+		arg.WorkspaceIds,
+		arg.ProjectIds,
 		arg.PageLimit,
 	)
 	if err != nil {
@@ -170,6 +173,43 @@ func (q *Queries) ListMissedMailItems(ctx context.Context, arg ListMissedMailIte
 	return items, nil
 }
 
+const listMissedMailOptedIn = `-- name: ListMissedMailOptedIn :many
+SELECT e.user_id, e.address, e.level, e.mailed_through, e.unsubscribe_token, e.updated_at FROM email_preferences e
+JOIN users u ON u.id = e.user_id AND u.account_status = 'active'
+WHERE e.level <> 'off' AND e.address COLLATE NOCASE NOT IN (SELECT address FROM email_unsubscribed)
+`
+
+// Each active person mailing missed items to an address nobody unsubscribed.
+func (q *Queries) ListMissedMailOptedIn(ctx context.Context) ([]EmailPreference, error) {
+	rows, err := q.db.QueryContext(ctx, listMissedMailOptedIn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmailPreference
+	for rows.Next() {
+		var i EmailPreference
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Address,
+			&i.Level,
+			&i.MailedThrough,
+			&i.UnsubscribeToken,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setEmailEnabled = `-- name: SetEmailEnabled :exec
 INSERT INTO email_settings (id, enabled, updated_by, updated_at) VALUES (1, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, updated_by = excluded.updated_by, updated_at = excluded.updated_at
@@ -183,6 +223,22 @@ type SetEmailEnabledParams struct {
 
 func (q *Queries) SetEmailEnabled(ctx context.Context, arg SetEmailEnabledParams) error {
 	_, err := q.db.ExecContext(ctx, setEmailEnabled, arg.Enabled, arg.UpdatedBy, arg.UpdatedAt)
+	return err
+}
+
+const setEmailFailure = `-- name: SetEmailFailure :exec
+INSERT INTO email_settings (id, enabled, updated_by, updated_at, last_error, last_error_at) VALUES (1, 0, '', ?1, ?2, ?1)
+ON CONFLICT (id) DO UPDATE SET last_error = excluded.last_error, last_error_at = excluded.last_error_at
+`
+
+type SetEmailFailureParams struct {
+	At        int64
+	LastError string
+}
+
+// An empty error clears it; the row is made if mail was never switched, with mail still off.
+func (q *Queries) SetEmailFailure(ctx context.Context, arg SetEmailFailureParams) error {
+	_, err := q.db.ExecContext(ctx, setEmailFailure, arg.At, arg.LastError)
 	return err
 }
 

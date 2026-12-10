@@ -174,6 +174,35 @@ func instanceCallAll(t *testing.T, d instanceSettingsOf, args string) (instanceS
 	return out.(instanceSettings), nil
 }
 
+// recordingEmail keeps the patch and the test address instance_update hands the email use-cases.
+type recordingEmail struct {
+	fakeEmailSettings
+	patch  email.Patch
+	tested string
+}
+
+func (r *recordingEmail) Update(_ context.Context, p email.Patch) (email.Settings, error) {
+	r.patch = p
+	return email.Settings{Configured: true, PasswordSet: true}, nil
+}
+
+func (r *recordingEmail) SendTest(_ context.Context, to string) error {
+	r.tested = to
+	return nil
+}
+
+func TestInstanceUpdate_EmailPassesThePasswordAndSendsTheTest(t *testing.T) {
+	t.Parallel()
+	e := &recordingEmail{}
+	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e), "instance_update",
+		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com"}}`)
+	require.NoError(t, err)
+	require.NotNil(t, e.patch.Password)
+	assert.Equal(t, "p4ss", *e.patch.Password)
+	assert.True(t, *e.patch.Enabled)
+	assert.Equal(t, "alice@example.com", e.tested, "test_to sends the test after the patch")
+}
+
 func TestInstanceUpdate_ReadsBothSettingsBackWhateverItChanged(t *testing.T) {
 	t.Parallel()
 	l, s := &fakeLicenseKeeper{}, &fakeSSOSettings{}
