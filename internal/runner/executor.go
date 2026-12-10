@@ -393,7 +393,10 @@ func (e *ShellExecutor) replaceContainer(ctx context.Context, req DeployRequeste
 	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old")
 	e.ensureNetwork(ctx, req.Network)
 	label := "docker run --name " + req.StackSlug + " " + req.Image
-	return e.runStreamed(ctx, "", logs, label, "docker", runArgsNamed(req, req.StackSlug)...)
+	if err := e.runStreamed(ctx, "", logs, label, "docker", runArgsNamed(req, req.StackSlug)...); err != nil {
+		return err
+	}
+	return e.waitUp(ctx, req, logs)
 }
 
 // runStreamed runs one deploy-phase command with its output streamed under label, flushing when it ends.
