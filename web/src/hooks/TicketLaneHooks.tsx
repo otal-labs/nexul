@@ -43,7 +43,9 @@ const movingTopics = [
 
 export const ticketLaneFollower: LiveFollower = {
   ...followEach(movingTopics, ({ ticket }: { ticket: { project_id: string } }, { client }) => lanesMoved(client, ticket.project_id)),
-  "ticket.evidence_changed": ({ project_id: projectId }: { project_id: string }, { client }) => lanesMoved(client, projectId),
+  // A CI report only shows on the ticket (ADR 0280): it moves no lane.
+  "ticket.evidence_changed": ({ project_id: projectId, cause }: { project_id: string; cause: string }, { client }) =>
+    cause !== "report" && lanesMoved(client, projectId),
   "ticket.project_changed": ({ project_id: projectId, previous_project_id: previous }: { project_id: string; previous_project_id: string }, { client }) =>
     Promise.all([lanesMoved(client, projectId), lanesMoved(client, previous)]),
   // Its project's lanes, not only a page showing it: a deleted eighth row still changes the count above five.

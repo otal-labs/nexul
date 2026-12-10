@@ -887,6 +887,14 @@ banner that only warns. A fail right after a pass publishes
 `ticket.test_regressed` once, for an automation to act on. Moving a ticket back
 to Testing on a stale pass comes later. ADR 0251.
 
+### CI test reports on the ticket
+
+A project's CI can send a CTRF test report per suite and commit with a token
+of the project's own, which only a person in the web app can mint. A ticket's
+Evidence shows each suite's counts and failed tests on its pull request's head
+or linked branch, greyed once the head moves; a report only shows and never
+proves. The board mark, traces and the phone view come later. ADR 0280.
+
 ### Who really made a change
 
 Each new audit row says how the change came in: a signed-in session, a

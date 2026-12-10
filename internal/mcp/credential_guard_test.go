@@ -47,6 +47,7 @@ var notCredentials = map[string]string{
 	"project_update project.doc_folders.public.url": "a published folder's public site, open to anyone by design",
 	"workspace_update download_url":                 "an export's path, which downloads only in its creator's web app session",
 	"ticket_get test_target.url":                    "a preview or test environment's address",
+	"ticket_get evidence.reports.run_url":           "a CI run's page as the project's CI named it, refused with a user or password in it",
 	"topology_get nodes.data.url":                   "an external node's address",
 	"topology_update nodes.data.url":                "an external node's address",
 	"instance_update saml.metadata_url":             "the SAML provider's public metadata",

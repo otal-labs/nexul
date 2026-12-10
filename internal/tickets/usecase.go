@@ -49,6 +49,7 @@ type Service struct {
 	now      func() time.Time
 
 	feedbackMu sync.Mutex
+	ciState
 }
 
 // LiveSessions fences a body write against the ticket's open editing room and resets the room after it, so the

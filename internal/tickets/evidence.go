@@ -22,8 +22,8 @@ const (
 )
 
 // Evidence is what a ticket shows a reviewer about its change: the CI checks on each linked pull request, the newest
-// test result and the newest agent note, each naming the commits it applies to (ADR 0225), and every test result newest
-// first (ADR 0251).
+// test result and the newest agent note, each naming the commits it applies to (ADR 0225), every test result newest
+// first (ADR 0251), and its CI test reports (ADR 0280).
 type Evidence struct {
 	Heads  []string      `json:"heads"`
 	Checks []PRCheck     `json:"checks"`
@@ -33,6 +33,8 @@ type Evidence struct {
 	Checklist *Checklist     `json:"checklist,omitempty"`
 	Proven    bool           `json:"proven"`
 	Tests     []EvidenceItem `json:"tests"`
+	// Reports are each suite's newest CI report on the heads or linked branches (ADR 0280); they never count toward Proven.
+	Reports []CIReport `json:"reports"`
 }
 
 // PRCheck is a linked pull request's CI state on its newest commit: none, pending, passing or failing (ADR 0218).
@@ -124,6 +126,9 @@ func (s *Service) Evidence(ctx context.Context, id string) (*Evidence, error) {
 	}
 	for i := range e.Tests {
 		e.Tests[i].Stale = !slices.Equal(e.Tests[i].Heads, e.Heads)
+	}
+	if e.Reports, err = s.ciReportsOf(ctx, t, e); err != nil {
+		return nil, fmt.Errorf("ci reports of ticket %s: %w", id, err)
 	}
 	return e, nil
 }

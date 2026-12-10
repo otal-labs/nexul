@@ -399,10 +399,10 @@ type reviewResult struct {
 
 func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Service) mcptool.Tool {
 	return mcptool.New("ticket_get", "Get ticket",
-		"Returns one ticket with its markdown body and fields, plus "+
+		"Returns a ticket, its markdown body and fields, plus "+
 			"linked pull requests and branches, its found-in ticket and bugs found in it, what blocks it "+
-			"and what it blocks, its parent and sub-tickets (each with done from its column's stage), the code reviews of its pull requests "+
-			"with their CI checks, its evidence (newest test and note, all tests, stale once a head moved), "+
+			"and what it blocks, its parent and sub-tickets (each with done from its column's stage), its pull requests' code reviews "+
+			"with their CI checks, its evidence (newest test and note, all tests, CI reports, stale once a head moved), "+
 			"its versions, latest 20 changes, and test_target. Use it before changing or testing one: "+
 			"test_target is its branch's preview (kind preview) or a shared test environment (kind shared), never "+
 			"production; an empty url means nowhere safe. ticket_list finds tickets by text or project.",
@@ -429,9 +429,11 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 			if d.TestTarget, err = t.TestTarget(ctx, tk.ID); err != nil {
 				return nil, err
 			}
-			if d.Evidence, err = t.Evidence(ctx, tk.ID); err != nil {
+			e, err := t.Evidence(ctx, tk.ID)
+			if err != nil {
 				return nil, err
 			}
+			d.Evidence = e.BriefReports()
 			return d, nil
 		})
 }
