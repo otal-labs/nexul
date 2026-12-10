@@ -188,3 +188,28 @@ func TestImportRun_ReadsStartsConfirmsAndCancels(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StateCancelled, cancelled.State)
 }
+
+// TestImport_WritesAsAPersonsOwnSessionOnlyWhenOneStartedIt lets a person's import fill a folder that requires review,
+// as their own edit would, while one started with a token stays an agent's.
+func TestImport_WritesAsAPersonsOwnSessionOnlyWhenOneStartedIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{
+		{"started in the web app", identity.WithActor(context.Background(), identity.Actor{ID: testOwner, Session: true}), true},
+		{"started with a token", as(testOwner), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, repo, desk := newDeskService(fakeSource{tickets: []Ticket{{SourceID: "1", Title: "Crash"}}}, newFakeDesk())
+			imp, err := svc.Start(tc.ctx, Start{Source: "fake", ProjectID: testProject})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, repo.stored(imp.ID).FromSession)
+			svc.Pass(t.Context())
+			_, err = svc.Confirm(as(testOwner), imp.ID)
+			require.NoError(t, err)
+			svc.Pass(t.Context())
+			assert.Equal(t, []bool{tc.want}, desk.sessions)
+		})
+	}
+}

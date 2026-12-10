@@ -109,6 +109,19 @@ export const usePublishDocFolder = () => {
   });
 };
 
+export const useSetDocFolderReview = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("docs:write", async (input: { id: string; required: boolean }) =>
+      (await api.put<DocFolder>(`/api/docs/folders/${input.id}/review`, { required: input.required })).data),
+    onSuccess: (folder) => {
+      client.setQueryData<DocFolder[]>([getDocFoldersKey, folder.project_id], (list) => list?.map((f) => (f.id === folder.id ? { ...f, review_required: !!folder.review_required } : f)));
+      toast.success(folder.review_required ? "Agents' edits here now wait for review" : "Review turned off");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 export const useMoveDoc = () => {
   const client = useQueryClient();
   return useMutation({

@@ -63,13 +63,15 @@ type Repo interface {
 	FolderRepo
 	WatcherRepo
 	ClarificationRepo
+	ChangeRequestRepo
 	Create(ctx context.Context, d *Doc, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Doc, error)
 	List(ctx context.Context) ([]*Doc, error)
 	// ListByProject returns the docs belonging to one project with their snippets but without their bodies.
 	ListByProject(ctx context.Context, projectID string) ([]*Doc, error)
 	// Update writes the new title and body and, unless they equal the newest version's, a version crediting editorID and
-	// via, then prunes the unnamed versions past KeptUnnamedVersions.
+	// via, then prunes the unnamed versions past KeptUnnamedVersions. With d.Accepting it also accepts that change
+	// request, ErrConflict when it is no longer open or the doc moved past d.Accepting.AtVersion.
 	Update(ctx context.Context, d *Doc, editorID, via string, evts ...eventbus.OutboxEvent) error
 	SetArchived(ctx context.Context, id string, archived bool, evts ...eventbus.OutboxEvent) error
 	SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error

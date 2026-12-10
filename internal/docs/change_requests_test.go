@@ -1,0 +1,351 @@
+package docs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/docs/richtext"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/textedit"
+)
+
+func (f *fakeRepo) InsertChangeRequest(_ context.Context, c *ChangeRequest, maxOpen, _ int, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.changeErr != nil {
+		return f.changeErr
+	}
+	if f.changes == nil {
+		f.changes = map[string]*ChangeRequest{}
+	}
+	if f.countOpen(c.DocID) >= maxOpen {
+		return ErrChangeCap
+	}
+	f.changes[c.ID] = c
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func (f *fakeRepo) countOpen(docID string) int {
+	n := 0
+	for _, c := range f.changes {
+		if c.DocID == docID && c.State == ChangeOpen {
+			n++
+		}
+	}
+	return n
+}
+
+func (f *fakeRepo) GetChangeRequest(_ context.Context, id string) (*ChangeRequest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.changes[id]
+	if !ok {
+		return nil, apperrs.ErrNotFound
+	}
+	copied := *c
+	return &copied, nil
+}
+
+func (f *fakeRepo) ListOpenChangeRequests(_ context.Context, docID string) ([]*ChangeRequest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.changeErr != nil {
+		return nil, f.changeErr
+	}
+	var out []*ChangeRequest
+	for _, c := range f.changes {
+		if c.DocID == docID && c.State == ChangeOpen {
+			copied := *c
+			out = append(out, &copied)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) CountOpenChangeRequests(_ context.Context, docID string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.changeErr != nil {
+		return 0, f.changeErr
+	}
+	return f.countOpen(docID), nil
+}
+
+func (f *fakeRepo) DeclineChangeRequest(_ context.Context, id, decidedBy string, _ time.Time, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.changeErr != nil {
+		return f.changeErr
+	}
+	return f.decide(id, ChangeDeclined, decidedBy, evts)
+}
+
+// decide is the fake's half of a decision; an accept arrives through Update, as storage does it.
+func (f *fakeRepo) decide(id, state, decidedBy string, evts []eventbus.OutboxEvent) error {
+	c, ok := f.changes[id]
+	if !ok || c.State != ChangeOpen {
+		return apperrs.ErrConflict
+	}
+	c.State, c.DecidedBy = state, decidedBy
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+// agentCtx is the person's agent over MCP: the same user, never their own browser session.
+func agentCtx() context.Context { return withViaMCP(testCtx()) }
+
+// reviewFixture is a doc in a folder that requires review, with one open change request an agent proposed.
+func reviewFixture(t *testing.T, access fakeAccess) (*fakeRepo, *Service, *Doc, *ChangeRequest) {
+	t.Helper()
+	repo := newFakeRepo()
+	s := NewService(repo, access, nil)
+	s.now = func() time.Time { return fixedNow }
+	d := mustDoc(t, newTestService(repo), "project-1", "Runbook", "Restart the api first.")
+	folder, err := newTestService(repo).SetFolderReview(sessionCtx(), d.FolderID, true)
+	require.NoError(t, err)
+	require.True(t, folder.ReviewRequired)
+	c, err := newTestService(repo).ProposeChange(agentCtx(), d.ID, []textedit.Edit{{Find: "api", Replace: "worker"}})
+	require.NoError(t, err)
+	return repo, s, d, c
+}
+
+func bodyText(t *testing.T, repo *fakeRepo, id string) string {
+	t.Helper()
+	md, err := richtext.ToMarkdown(repo.docs[id].Body)
+	require.NoError(t, err)
+	return md
+}
+
+func TestAcceptChange_AnyoneButAPersonInTheirOwnBrowser_IsRefusedAndNothingSaves(t *testing.T) {
+	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"an agent over MCP", agentCtx()},
+		{"a token", testCtx()},
+		{"an agent's sign-in grant", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"})},
+		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := s.AcceptChange(tc.ctx, d.ID, c.ID)
+			require.ErrorIs(t, err, apperrs.ErrForbidden)
+			require.ErrorIs(t, s.DeclineChange(tc.ctx, d.ID, c.ID), apperrs.ErrForbidden)
+		})
+	}
+	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
+	assert.Equal(t, ChangeOpen, repo.changes[c.ID].State)
+}
+
+func TestAcceptChange_WithoutWriteOnTheDoc_IsRefused(t *testing.T) {
+	// Read and thread, as a doc rule denying docs:write leaves a project writer.
+	repo, s, d, c := reviewFixture(t, fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsThread}})
+	_, err := s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	require.ErrorIs(t, s.DeclineChange(sessionCtx(), d.ID, c.ID), apperrs.ErrForbidden)
+	assert.Equal(t, ChangeOpen, repo.changes[c.ID].State)
+}
+
+func TestAcceptChange_StaleRequest_IsRefusedWithTheReasonAndSavesNothing(t *testing.T) {
+	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	_, err := s.Update(sessionCtx(), d.ID, d.Title, "Restart the queue first.")
+	require.NoError(t, err)
+
+	list, err := s.ChangeRequestsOf(sessionCtx(), d.ID)
+	require.NoError(t, err)
+	require.Len(t, list.Items, 1)
+	assert.Contains(t, list.Items[0].Stale, "find matches nothing")
+
+	_, err = s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "stale")
+	assert.Equal(t, "Restart the queue first.", bodyText(t, repo, d.ID))
+	assert.Equal(t, ChangeOpen, repo.changes[c.ID].State)
+}
+
+func TestAcceptChange_SavesTheEditsAsANewVersionAndClosesTheRequest(t *testing.T) {
+	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	base := d.Version
+	saved, err := s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	require.NoError(t, err)
+
+	assert.Equal(t, base+1, saved.Version)
+	assert.Equal(t, "Restart the worker first.", bodyText(t, repo, d.ID))
+	require.Len(t, repo.eventsFor(TopicChangeAccepted), 1)
+	evt := repo.eventsFor(TopicChangeAccepted)[0].Payload.(ChangeRequestEvent)
+	assert.Equal(t, ChangeRequestEvent{Doc: WatchedDoc{ID: d.ID, ProjectID: d.ProjectID, Title: "Runbook"}, ChangeRequestID: c.ID, State: ChangeAccepted, ProposedBy: "user-1", ActorID: "user-1"}, evt)
+}
+
+func TestReviewFolder_AnAgentsSaveIsRefusedAndAPersonsSaves(t *testing.T) {
+	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	_, err := s.Update(agentCtx(), d.ID, d.Title, "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	_, err = s.Update(testCtx(), d.ID, d.Title, "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token is not a person's browser")
+	_, err = s.RestoreVersion(agentCtx(), d.ID, 1)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+
+	other, err := s.CreateFolder(sessionCtx(), "project-1", "", "Drafts")
+	require.NoError(t, err)
+	_, err = s.MoveToFolder(agentCtx(), d.ID, other.ID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "moving out of the folder would let the next agent edit save live")
+
+	_, err = s.Update(sessionCtx(), d.ID, d.Title, "Restart nothing.")
+	require.NoError(t, err)
+}
+
+func TestSetFolderReview_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
+	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	_, err := s.SetFolderReview(agentCtx(), d.FolderID, false)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	review, err := s.ReviewRequired(agentCtx(), d.ID)
+	require.NoError(t, err)
+	assert.True(t, review)
+}
+
+func TestProposeChange_RefusesWhatAReviewerCouldNotSeeOrApply(t *testing.T) {
+	repo := newFakeRepo()
+	d := mustDoc(t, newTestService(repo), "project-1", "Runbook", "Restart the api first.")
+	readOnly := NewService(repo, fakeAccess{allow: []permissions.Action{permissions.DocsRead}}, nil)
+	tests := []struct {
+		name    string
+		svc     *Service
+		edits   []textedit.Edit
+		wantErr error
+	}{
+		{"no edits", newTestService(repo), nil, apperrs.ErrInvalid},
+		{"a find that matches nothing", newTestService(repo), []textedit.Edit{{Find: "db", Replace: "x"}}, apperrs.ErrInvalid},
+		{"an invisible character", newTestService(repo), []textedit.Edit{{Find: "api", Replace: "api\u200b"}}, apperrs.ErrInvalid},
+		{"without the right to talk about the doc", readOnly, []textedit.Edit{{Find: "api", Replace: "worker"}}, apperrs.ErrForbidden},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tc.svc.ProposeChange(agentCtx(), d.ID, tc.edits)
+			require.ErrorIs(t, err, tc.wantErr)
+		})
+	}
+	assert.Empty(t, repo.changes)
+}
+
+func TestChangeRequestsOf_ShowsAgentsTheCountButNeverTheEdits(t *testing.T) {
+	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	agent, err := s.ChangeRequestsOf(agentCtx(), d.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &ChangeRequests{Open: 1, Items: []*ChangeRequest{}}, agent)
+
+	person, err := s.ChangeRequestsOf(sessionCtx(), d.ID)
+	require.NoError(t, err)
+	require.Len(t, person.Items, 1)
+	assert.True(t, person.CanDecide)
+	assert.Equal(t, "Restart the worker first.", person.Items[0].After)
+}
+
+func TestDocUpdate_InAReviewFolder_ProposesInsteadOfSaving(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	out, err := callTool(testCtx(), t, s, "doc_update", `{"id":"`+d.ID+`","edits":[{"find":"first","replace":"last"}]}`)
+	require.NoError(t, err)
+	res := out.(docResult)
+	assert.NotEmpty(t, res.ChangeRequestID)
+	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
+
+	_, err = callTool(testCtx(), t, s, "doc_update", `{"id":"`+d.ID+`","title":"Runbook v2","edits":[{"find":"first","replace":"now"}]}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a change request carries edits alone")
+	_, err = callTool(testCtx(), t, s, "doc_update", `{"id":"`+d.ID+`","body":"x","edits":[{"find":"first","replace":"now"}]}`)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	// A whole body is one edit over the whole live text, so any later change to the doc makes it stale.
+	out, err = callTool(testCtx(), t, s, "doc_update", `{"id":"`+d.ID+`","body":"Restart nothing."}`)
+	require.NoError(t, err)
+	whole := repo.changes[out.(docResult).ChangeRequestID]
+	assert.Equal(t, []textedit.Edit{{Find: "Restart the api first.", Replace: "Restart nothing."}}, whole.Edits)
+
+	got, err := callTool(testCtx(), t, s, "doc_get", `{"id":"`+d.ID+`"}`)
+	require.NoError(t, err)
+	assert.Equal(t, 3, got.(docResult).ChangeRequests)
+}
+
+func TestChangeRequestRoutes_ATokenProposesAndOnlyASessionDecides(t *testing.T) {
+	repo := newFakeRepo()
+	h := NewHandler(newTestService(repo)).Routes()
+	d := mustDoc(t, newTestService(repo), "project-1", "Runbook", "Restart the api first.")
+	call := func(actor identity.Actor, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req.WithContext(identity.WithActor(req.Context(), actor)))
+		return rec
+	}
+	token, session := identity.Actor{ID: "user-1"}, identity.Actor{ID: "user-1", Session: true}
+	base := "/api/docs/" + d.ID + "/change-requests"
+
+	assert.Equal(t, http.StatusBadRequest, call(token, http.MethodPost, base, `{`).Code)
+	rec := call(token, http.MethodPost, base, `{"edits":[{"find":"api","replace":"worker"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var c ChangeRequest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &c))
+
+	assert.JSONEq(t, `{"open":1,"can_decide":false,"items":[]}`, call(token, http.MethodGet, base, "").Body.String())
+	assert.Equal(t, http.StatusForbidden, call(token, http.MethodPost, base+"/"+c.ID+"/accept", "").Code)
+	assert.Equal(t, http.StatusForbidden, call(token, http.MethodPut, "/api/docs/folders/"+d.FolderID+"/review", `{"required":true}`).Code)
+	assert.Equal(t, http.StatusBadRequest, call(session, http.MethodPut, "/api/docs/folders/"+d.FolderID+"/review", `{`).Code)
+	assert.Equal(t, http.StatusOK, call(session, http.MethodPut, "/api/docs/folders/"+d.FolderID+"/review", `{"required":true}`).Code)
+
+	assert.Equal(t, http.StatusOK, call(session, http.MethodPost, base+"/"+c.ID+"/accept", "").Code)
+	assert.Equal(t, "Restart the worker first.", bodyText(t, repo, d.ID))
+	assert.Equal(t, http.StatusConflict, call(session, http.MethodPost, base+"/"+c.ID+"/decline", "").Code, "a decided request takes no second decision")
+	assert.Equal(t, http.StatusNotFound, call(session, http.MethodPost, base+"/nope/decline", "").Code)
+}
+
+func TestChangeRequests_AStoreFailure_SurfacesAndSavesNothing(t *testing.T) {
+	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
+	down := errors.New("disk full")
+	repo.changeErr = down
+	before := len(repo.events)
+
+	_, err := s.ProposeChange(agentCtx(), d.ID, []textedit.Edit{{Find: "api", Replace: "db"}})
+	require.ErrorIs(t, err, down)
+	_, err = s.ChangeRequestsOf(sessionCtx(), d.ID)
+	require.ErrorIs(t, err, down)
+	_, err = s.OpenChangeCount(sessionCtx(), d.ID)
+	require.ErrorIs(t, err, down)
+	require.ErrorIs(t, s.DeclineChange(sessionCtx(), d.ID, c.ID), down)
+	assert.Len(t, repo.events, before)
+}
+
+func TestCommitCollab_ByAnythingButAPersonInTheirBrowser_InAReviewFolder_IsRefused(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	err := s.CommitCollab(testCtx(), d.ID, "Replaced", "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	require.ErrorIs(t, s.RefuseLiveEdit(testCtx(), d.ID), apperrs.ErrForbidden)
+	assert.Equal(t, "Runbook", repo.docs[d.ID].Title)
+	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
+
+	require.NoError(t, s.RefuseLiveEdit(sessionCtx(), d.ID))
+	require.NoError(t, s.CommitCollab(sessionCtx(), d.ID, "", "Restart nothing."))
+}
+
+func TestCreatingADocInAReviewFolder_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
+	repo, s, d, _ := reviewFixture(t, fakeAccess{can: true})
+	_, err := s.CreateInFolder(testCtx(), "project-1", d.FolderID, "Runbook", "Restart nothing.")
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Contains(t, err.Error(), "propose changes to an existing doc")
+	_, err = s.Clone(agentCtx(), d.ID, "")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a copy beside the original lands in the same folder")
+	assert.Len(t, repo.docs, 1)
+
+	_, err = s.CreateInFolder(sessionCtx(), "project-1", d.FolderID, "Rollback runbook", "Roll back.")
+	require.NoError(t, err)
+	require.NoError(t, s.Delete(agentCtx(), d.ID), "deleting stays open: the trash keeps the doc for thirty days")
+}

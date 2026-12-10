@@ -50,6 +50,8 @@ type Import struct {
 	From      string `json:"from"`
 	State     State  `json:"state" enum:"scanning,ready,importing,completed,failed,cancelled"`
 	CreatedBy string `json:"created_by"`
+	// FromSession is an import its person started in their own web session, so its writes are that person's own act.
+	FromSession bool `json:"-"`
 	// Credential is the source's secret while the import runs; never sent anywhere.
 	Credential string    `json:"-"`
 	Total      int       `json:"total"`

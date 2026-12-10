@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/collab"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -23,6 +24,14 @@ func (w collabDocWriter) CommitCollab(ctx context.Context, docID, title, body st
 
 func (w collabDocWriter) CommitSitting(ctx context.Context, docID string, editorIDs []string) error {
 	return w.docs.CommitSitting(ctx, docID, editorIDs)
+}
+
+// The hub finds the gate by type assertion, so losing the method would open the editor silently.
+var _ collab.EditGate = collabDocWriter{}
+
+// RefuseEdit keeps an agent or token out of the shared editor of a doc whose folder requires review.
+func (w collabDocWriter) RefuseEdit(ctx context.Context, docID string) error {
+	return w.docs.RefuseLiveEdit(ctx, docID)
 }
 
 func (w collabDocWriter) Locked(ctx context.Context, docID string) (bool, error) {

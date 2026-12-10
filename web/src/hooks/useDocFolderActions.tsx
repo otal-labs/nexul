@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 
 import { DocFolderNameForm } from "@/components/doc/DocFolderNameForm";
 import { PublishFolderForm } from "@/components/doc/PublishFolderForm";
-import { useDeleteDocFolder, useFetchDocFolders, useMoveDocFolder } from "@/hooks/DocFolderHooks";
+import { useDeleteDocFolder, useFetchDocFolders, useMoveDocFolder, useSetDocFolderReview } from "@/hooks/DocFolderHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useOpenCreateDoc } from "@/hooks/useCreateDocDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
@@ -37,6 +37,7 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
     onNewFolder: { permission: "docs:write", projectId, verb: "create folders" },
     moveTo: { permission: "docs:write", projectId, verb: "move folders" },
     onRename: { permission: "docs:write", projectId, verb: "rename folders" },
+    review: { permission: "docs:write", projectId, verb: "change a folder's review" },
     onDelete: { permission: "docs:write", projectId, verb: "delete folders" },
   });
   const canPublish = useActionState({ permission: "docs:publish", projectId, verb: "publish folders" }).state === "live";
@@ -48,6 +49,7 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
   const { open: confirm } = useConfirmationDialog();
   const deleteFolder = useDeleteDocFolder();
   const moveFolder = useMoveDocFolder();
+  const setReview = useSetDocFolderReview();
   const { data: folders } = useFetchDocFolders(folder.project_id);
   const defaultName = folders?.find((f) => f.is_default)?.name ?? "the default folder";
   // A published parent never takes a deleted folder's docs: they go to the default folder, as the server moves them.
@@ -111,6 +113,7 @@ export const useDocFolderActions = (folder: DocFolder, total: number) => {
     onSettings: !folder.is_default && canPublish ? publish : undefined,
     settingsLabel: "Publish…",
     moveTo: !folder.is_default && offered("moveTo") ? moveTo : undefined,
+    review: offered("review") ? { required: !!folder.review_required, onToggle: () => setReview.mutate({ id: folder.id, required: !folder.review_required }) } : undefined,
     onRename: offered("onRename") ? rename : undefined,
     onDelete: !folder.is_default && offered("onDelete") ? () => void remove() : undefined,
     permissions: { entity, onOpen: () => void openPermissions(entity) },

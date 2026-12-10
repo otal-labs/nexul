@@ -1,6 +1,6 @@
 -- name: CreateImport :exec
-INSERT INTO imports (id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO imports (id, workspace_id, project_id, source, source_from, state, created_by, credential_encrypted, total, done, failed, report_json, created_at, updated_at, from_session)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImport :one
 SELECT * FROM imports WHERE id = ?;

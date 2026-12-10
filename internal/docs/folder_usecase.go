@@ -95,6 +95,24 @@ func (s *Service) RenameFolder(ctx context.Context, id, name string) (*Folder, e
 	return s.updateFolder(ctx, f, &renamed)
 }
 
+// SetFolderReview turns a folder's review on or off (docs:write in its project): with it on, an agent's edit to one of
+// the folder's own docs becomes a change request. Only a person in the web app changes it, or a run could switch it off.
+func (s *Service) SetFolderReview(ctx context.Context, id string, on bool) (*Folder, error) {
+	if !ownSession(ctx) {
+		return nil, fmt.Errorf("%w: turn a folder's review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
+	}
+	f, err := s.writableFolder(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if f.ReviewRequired == on {
+		return f, nil
+	}
+	changed := *f
+	changed.ReviewRequired = on
+	return s.updateFolder(ctx, f, &changed)
+}
+
 // MoveFolder puts a folder inside parentID, or at the top when it is empty (docs:write), with every folder and doc in
 // it; the default folder stays at the top, and no folder goes inside itself.
 func (s *Service) MoveFolder(ctx context.Context, id, parentID string) (*Folder, error) {
@@ -200,6 +218,10 @@ func (s *Service) MoveToFolder(ctx context.Context, docID, folderID string) (*Do
 	}
 	if d.FolderID == to {
 		return d, nil
+	}
+	// Out of a folder that requires review, an agent's next edit would save live.
+	if err := s.requireReviewed(ctx, d); err != nil {
+		return nil, err
 	}
 	if err := s.requireIntoPublic(ctx, d.ProjectID, to); err != nil {
 		return nil, err

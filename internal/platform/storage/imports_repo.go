@@ -43,7 +43,7 @@ func (r *ImportsRepo) Create(ctx context.Context, imp *imports.Import, evts ...e
 			ID: imp.ID, WorkspaceID: imp.WorkspaceID, ProjectID: imp.ProjectID, Source: imp.Source, SourceFrom: imp.From,
 			State: string(imp.State), CreatedBy: imp.CreatedBy, CredentialEncrypted: sealed, Total: int64(imp.Total),
 			Done: int64(imp.Done), Failed: int64(imp.Failed), ReportJson: string(report),
-			CreatedAt: imp.CreatedAt.Unix(), UpdatedAt: imp.UpdatedAt.Unix(),
+			CreatedAt: imp.CreatedAt.Unix(), UpdatedAt: imp.UpdatedAt.Unix(), FromSession: int64(boolInt(imp.FromSession)),
 		})
 		if err != nil {
 			return fmt.Errorf("insert import %s: %w", imp.ID, classifyWriteErr(err))
@@ -282,7 +282,7 @@ func (r *ImportsRepo) toImports(rows []sqlcgen.Import) ([]*imports.Import, error
 func (r *ImportsRepo) toImport(row sqlcgen.Import) (*imports.Import, error) {
 	imp := &imports.Import{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, Source: row.Source, From: row.SourceFrom,
-		State: imports.State(row.State), CreatedBy: row.CreatedBy, Total: int(row.Total), Done: int(row.Done), Failed: int(row.Failed),
+		State: imports.State(row.State), CreatedBy: row.CreatedBy, FromSession: row.FromSession != 0, Total: int(row.Total), Done: int(row.Done), Failed: int(row.Failed),
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
 	if err := json.Unmarshal([]byte(row.ReportJson), &imp.Report); err != nil {

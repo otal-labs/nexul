@@ -399,6 +399,29 @@ func (s *NotificationService) onDocRoundAnswered(ctx context.Context, e docRound
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDocQuestionsAnswered, []string{e.StartedBy})
 }
 
+// onDocChange fans a new change request out to the doc's watchers and an accepted or declined one to its proposer.
+func (s *NotificationService) onDocChange(ctx context.Context, e docChangeEvent) error {
+	if e.State != "open" {
+		n, err := s.notice(ctx, SubjectDoc, e.Doc.ID, "Change "+e.State+" on "+e.Doc.Title, e.Doc.ProjectID, e.ActorID)
+		if err != nil || n.workspaceID == "" {
+			return err
+		}
+		return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDocChangeDecided, []string{e.ProposedBy})
+	}
+	if s.watchers == nil {
+		return nil
+	}
+	n, err := s.notice(ctx, SubjectDoc, e.Doc.ID, "Change requested on "+e.Doc.Title, e.Doc.ProjectID, e.ProposedBy)
+	if err != nil || n.workspaceID == "" {
+		return err
+	}
+	ids, err := s.watchers.ListDocWatcherIDs(ctx, e.Doc.ID)
+	if err != nil {
+		return fmt.Errorf("list watchers of doc %s: %w", e.Doc.ID, err)
+	}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDocChangeProposed, ids)
+}
+
 // docMentionRecipients keeps the mentioned people who are members of the doc's workspace.
 func (s *NotificationService) docMentionRecipients(ctx context.Context, n notice, mentioned []string) ([]recipient, error) {
 	if len(mentioned) == 0 || s.members == nil {

@@ -88,6 +88,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	if gate, ok := h.writer.(EditGate); ok && mode == ModeEdit {
+		if err := gate.RefuseEdit(r.Context(), docID); err != nil {
+			h.log.Info("collab edit join refused", "doc", docID, "user", actor.ID, "error", err)
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	}
 
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {

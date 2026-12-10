@@ -66,6 +66,30 @@ export interface DocWatchers {
   watching: boolean;
 }
 
+/** A proposed edit to a doc: find and replace pairs against its markdown, applied only once a person accepts. */
+export interface DocChangeRequest {
+  id: string;
+  doc_id: string;
+  base_version: number;
+  state: "open" | "accepted" | "declined";
+  proposed_by: string;
+  /** The play or agent it came through; empty from a person. */
+  proposed_via: string;
+  proposed_at: string;
+  /** The doc's markdown with the edits applied to the live text; empty while stale. */
+  after?: string;
+  /** Why the edits no longer apply to the live text, once it changed under them. */
+  stale?: string;
+}
+
+/** A doc's open change requests: everyone sees how many; a reviewer also gets each with the live text it changes. */
+export interface DocChangeRequests {
+  open: number;
+  can_decide: boolean;
+  current?: string;
+  items: DocChangeRequest[];
+}
+
 /** "manual" is the order the viewer dragged the docs into, kept in their browser. */
 export type DocSortField = "created_at" | "updated_at" | "title" | "manual";
 

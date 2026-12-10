@@ -117,6 +117,9 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireCreateReviewed(ctx, folderID); err != nil {
+		return nil, err
+	}
 	if err := s.requireIntoPublic(ctx, projectID, folderID); err != nil {
 		return nil, err
 	}
@@ -175,6 +178,9 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	}
 	folderID, err = s.folderIn(ctx, destinationProjectID, folderID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireCreateReviewed(ctx, folderID); err != nil {
 		return nil, err
 	}
 	if err := s.requireIntoPublic(ctx, destinationProjectID, folderID); err != nil {
@@ -449,7 +455,7 @@ func (s *Service) requireProject(ctx context.Context, projectID string, action p
 // Update replaces the title/body, bumps the version, appends a version row unless nothing changed since the newest one,
 // and enqueues doc.updated; requires the edit bit.
 func (s *Service) Update(ctx context.Context, id, title, body string) (*Doc, error) {
-	return s.update(ctx, id, title, body, 0)
+	return s.update(ctx, id, title, body, saveOpts{})
 }
 
 // ApplyEdits is the body doc_get shows with edits applied, ready for Update; it needs the edit bit, like the save.
@@ -476,8 +482,15 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 	return body, nil
 }
 
-// update is Update that records the version a restore copied the text from, zero for an ordinary save.
-func (s *Service) update(ctx context.Context, id, title, body string, restoredFrom int) (*Doc, error) {
+// saveOpts is what a save records beyond its text: the version a restore copied, or the change request it applies.
+type saveOpts struct {
+	restoredFrom int
+	accepting    *ChangeAcceptance
+	events       []eventbus.OutboxEvent
+}
+
+// update is Update with what opts records.
+func (s *Service) update(ctx context.Context, id, title, body string, opts saveOpts) (*Doc, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -509,18 +522,24 @@ func (s *Service) update(ctx context.Context, id, title, body string, restoredFr
 	current.Title = title
 	current.Body = body
 	current.Version++
-	current.RestoredFrom = restoredFrom
+	current.RestoredFrom = opts.restoredFrom
+	current.Accepting = opts.accepting
 	current.UpdatedAt = s.now().UTC()
-	if err := s.persistUpdate(ctx, current, bodyChanged, mentioned); err != nil {
+	if err := s.persistUpdate(ctx, current, bodyChanged, mentioned, opts.events...); err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
 	}
 	return current, nil
 }
 
-// persistUpdate saves an edit; a new body goes through the live session reset, so an open editor cannot overwrite it.
-func (s *Service) persistUpdate(ctx context.Context, d *Doc, bodyChanged bool, mentioned []string) error {
+// persistUpdate saves an edit unless it skips review; a new body goes through the live session reset, so an open
+// editor cannot overwrite it.
+func (s *Service) persistUpdate(ctx context.Context, d *Doc, bodyChanged bool, mentioned []string, extra ...eventbus.OutboxEvent) error {
+	if err := s.requireReviewed(ctx, d); err != nil {
+		return err
+	}
+	evts := append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), MentionedUserIDs: mentioned}}}, extra...)
 	write := func(ctx context.Context) error {
-		return s.repo.Update(ctx, d, actorID(ctx), viaOf(ctx), eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), MentionedUserIDs: mentioned}})
+		return s.repo.Update(ctx, d, actorID(ctx), viaOf(ctx), evts...)
 	}
 	if !bodyChanged || s.live == nil {
 		return write(ctx)
@@ -816,7 +835,7 @@ func (s *Service) RestoreVersion(ctx context.Context, docID string, version int)
 	if err != nil {
 		return nil, err
 	}
-	return s.update(ctx, docID, v.Title, v.Body, version)
+	return s.update(ctx, docID, v.Title, v.Body, saveOpts{restoredFrom: version})
 }
 
 // CommitCollab persists a converged collaboration state to the canonical doc without a heavyweight version row.
@@ -834,6 +853,9 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	}
 	if current.Locked {
 		return errLocked(current.ID)
+	}
+	if err := s.requireReviewed(ctx, current); err != nil {
+		return err
 	}
 	title = strings.TrimSpace(title)
 	current.Settler = settler(ctx, body != current.Body || title != "" && title != current.Title)

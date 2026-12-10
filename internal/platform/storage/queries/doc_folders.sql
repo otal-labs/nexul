@@ -31,7 +31,7 @@ SELECT * FROM doc_folders WHERE project_id = ? AND is_default = 1;
 SELECT * FROM doc_folders WHERE project_id = ? ORDER BY is_default DESC, created_at, id;
 
 -- name: UpdateDocFolder :execrows
-UPDATE doc_folders SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?;
+UPDATE doc_folders SET name = ?, parent_id = ?, review_required = ?, updated_at = ? WHERE id = ?;
 
 -- name: DeleteDocFolders :execrows
 DELETE FROM doc_folders WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

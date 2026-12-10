@@ -175,6 +175,9 @@ var liveRules = map[string]liveRule{
 	docs.TopicClarificationAnswerCleared:     docFrame,
 	docs.TopicClarificationAnythingElseSaved: docFrame,
 	docs.TopicClarificationClosed:            docFrame,
+	docs.TopicChangeProposed:                 docFrame,
+	docs.TopicChangeAccepted:                 docFrame,
+	docs.TopicChangeDeclined:                 docFrame,
 
 	memories.TopicCreated:           memoryFrame,
 	memories.TopicUpdated:           memoryFrame,

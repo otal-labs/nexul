@@ -72,7 +72,7 @@ func (r *DocsRepo) UpdateFolder(ctx context.Context, f *docs.Folder, evts ...eve
 		if err := placeFolder(ctx, q, f); err != nil {
 			return err
 		}
-		n, err := q.UpdateDocFolder(ctx, sqlcgen.UpdateDocFolderParams{Name: f.Name, ParentID: f.ParentID, UpdatedAt: f.UpdatedAt.Unix(), ID: f.ID})
+		n, err := q.UpdateDocFolder(ctx, sqlcgen.UpdateDocFolderParams{Name: f.Name, ParentID: f.ParentID, ReviewRequired: int64(boolInt(f.ReviewRequired)), UpdatedAt: f.UpdatedAt.Unix(), ID: f.ID})
 		if err != nil {
 			return fmt.Errorf("update folder %s: %w", f.ID, classifyWriteErr(err))
 		}
@@ -162,6 +162,6 @@ func insertDocFolder(ctx context.Context, q *sqlcgen.Queries, f *docs.Folder) er
 func toFolder(row sqlcgen.DocFolder) *docs.Folder {
 	return &docs.Folder{
 		ID: row.ID, ProjectID: row.ProjectID, ParentID: row.ParentID, Name: row.Name, IsDefault: row.IsDefault != 0,
-		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+		ReviewRequired: row.ReviewRequired != 0, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
 }

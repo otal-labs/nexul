@@ -1,4 +1,6 @@
 import {
+  GitPullRequestArrowIcon,
+  GitPullRequestClosedIcon,
   MailXIcon,
   ArrowRightLeftIcon,
   AtSignIcon,
@@ -40,6 +42,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DocMentioned]: AtSignIcon,
   [NotificationKind.DocQuestionsAsked]: MessageCircleQuestionIcon,
   [NotificationKind.DocQuestionsAnswered]: MessageSquareReplyIcon,
+  [NotificationKind.DocChangeProposed]: GitPullRequestArrowIcon,
+  [NotificationKind.DocChangeDecided]: GitPullRequestClosedIcon,
   [NotificationKind.MemoryUpdated]: BrainIcon,
   [NotificationKind.PlayRunFinished]: SparklesIcon,
   [NotificationKind.PlayRunWaiting]: CircleHelpIcon,
