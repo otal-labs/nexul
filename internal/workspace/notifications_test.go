@@ -879,6 +879,7 @@ func TestExtractMentions(t *testing.T) {
 		{"single mention", "assign to @onik97", []string{"onik97"}},
 		{"case-insensitive dedupe", "@Onik97 and @onik97", []string{"onik97"}},
 		{"username with hyphen", "cc @jane-doe", []string{"jane-doe"}},
+		{"username with underscore, as chat reads it", "cc @jane_doe and @jane", []string{"jane_doe", "jane"}},
 		{"no leading dash, trailing dash trimmed", "see @-x and @a-", []string{"a"}},
 		{"email-like matches the local part", "mail me at a@b.com", []string{"b"}},
 		{"mixed with duplicates", "@a @b @a @c", []string{"a", "b", "c"}},
