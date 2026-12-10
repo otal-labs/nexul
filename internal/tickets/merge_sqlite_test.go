@@ -159,6 +159,19 @@ func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
 				VALUES ('m-bot', 'c-bot', 'b-1', 'bot', 'Deploy failed on main', ?, 1, 1)`, tk.ID)
 			return tk
 		},
+		"sent through an intake form": func(m merges, t *testing.T) *tickets.Ticket {
+			tk, err := m.svc.Create(person(), "project-general", "Checkout is slow", "", "", "",
+				tickets.CreateOptions{Reporter: &tickets.Reporter{Kind: tickets.ReporterKindForm, Source: "bob@example.com"}})
+			require.NoError(t, err)
+			return tk
+		},
+		"filed from a person's reply by email, which nothing verified": func(m merges, t *testing.T) *tickets.Ticket {
+			tk := m.ticket(t, "Checkout still fails")
+			m.exec(`INSERT INTO conversations (id, kind, workspace_id, created_by, created_at, updated_at) VALUES ('c-mail', 'channel', 'workspace-default', 'alice', 1, 1)`)
+			m.exec(`INSERT INTO messages (id, conversation_id, author_id, author_kind, body, via, ticket_id, created_at, updated_at)
+				VALUES ('m-mail', 'c-mail', 'alice', 'user', 'Checkout still fails', 'email', ?, 1, 1)`, tk.ID)
+			return tk
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMerges(t)
