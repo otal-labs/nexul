@@ -150,6 +150,24 @@ func TestSubmitIntake_RefusesWhatAStrangerMayNotFile(t *testing.T) {
 	assert.Empty(t, fake.filed)
 }
 
+// TestSubmitIntake_TakesExactlyItsCaps: a title, a description and three images each exactly at their cap are filed.
+func TestSubmitIntake_TakesExactlyItsCaps(t *testing.T) {
+	svc, fake, site := newIntakeService(t)
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, MaxIntakeFileBytes-8)...)
+	sub := IntakeSubmission{Title: strings.Repeat("t", MaxIntakeTitle), Description: strings.Repeat("d", MaxIntakeDescription),
+		Files: []IntakeFile{{Data: png}, {Data: png}, {Data: png}}}
+	_, err := svc.SubmitIntake(t.Context(), site, sub)
+	require.NoError(t, err)
+	require.Len(t, fake.filed, 1)
+
+	sub.Description += "d"
+	_, err = svc.SubmitIntake(t.Context(), site, sub)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "one character over")
+	sub.Description, sub.Files[0].Data = sub.Description[1:], append(png, 0)
+	_, err = svc.SubmitIntake(t.Context(), site, sub)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "one byte over")
+}
+
 func TestSubmitIntake_FilesWithThePageAddressUntilTheFormsBudgetIsSpent(t *testing.T) {
 	svc, fake, site := newIntakeService(t)
 	sub := IntakeSubmission{Title: " Pay does nothing ", Description: "Clicking Pay shows nothing.", Email: "alice@example.com", PageURL: "https://example.com/cart"}
