@@ -130,17 +130,17 @@ For table-driven tests, the `name` field in the test case is the scenario.
 
 ### Go
 
-The `coverage` target in the `Makefile` is the source of record for the exact filtering and
-threshold logic. It runs `go test` with `-race` and a coverage profile over
-`./...` except `internal/platform/storage`, whose tests run without `-race`:
-there the detector instruments the pure-Go SQLite engine and turns 24 seconds
-into ten minutes, while the `server/cmd` integration tests still drive the
-storage code concurrently under `-race`. It drops the exempt paths
-(section 1) from the profile, then fails the build below 80%.
-`golangci-lint` (config in `.golangci.yml`) and `govulncheck` run as their
-own steps in the same Go CI job, alongside `go vet` and a `go build` without
-`-race`. `coverage.filtered.out` and
-`coverage.html` upload as the `go-coverage` CI artifact.
+`scripts/ci.sh` is the source of record for every CI job: the workflow calls it, and `make ci` runs
+the same jobs for the paths you changed, each job's steps side by side. Its `coverage` (`make
+coverage`) builds every test binary with `-race` and `-coverpkg`, except `internal/platform/storage`,
+whose tests run without `-race`: there the detector instruments the pure-Go SQLite engine and turns 24
+seconds into ten minutes, while the `server/cmd` integration tests still drive the storage code
+concurrently under `-race`. It runs one process per 20 tests of a package (the SQLite engine's
+allocator is one process-wide lock), drops the exempt paths (section 1), and fails below 80% counting
+each package by its own tests; it prints the number counting every package's tests beside it (ADR
+0318). A test process over 240 seconds fails the run. `golangci-lint`, `govulncheck`, `go vet`, `go
+build` and the sqlc checks run beside it. `coverage.filtered.out` and `coverage.html` upload as the
+`go-coverage` CI artifact.
 
 ### Frontend
 
@@ -179,7 +179,8 @@ func withTitle(title string) func(*Ticket) {
   written back out.
 - A test that needs a migrated database takes a private copy from
   `internal/platform/storage/testutil/migrated`, which migrates once per test
-  binary; replaying every migration per test costs seconds under `-race`.
+  binary, or not at all when `make coverage` built the run's image
+  (`NEXUL_TEST_MIGRATED_DB`); replaying every migration costs half a minute under `-race`.
 - Use `t.Cleanup` for teardown, not `defer` (cleanup runs even after
   `t.Fatal`).
 
@@ -301,7 +302,7 @@ skipped and lint errors do not.
 | Event schemas match the payload types and the published contract only grows | `make event-schemas`, `TestSchemas_MatchThePublishedContract` in `internal/eventcatalog/contract_test.go` |
 | HTTP bodies through `jsonx` match the encoder it replaced | `server/cmd/json_parity_test.go` |
 | An event payload's empty list is `[]`, never `null` | the contract test above, and `TestInsertOutboxRow_WritesAnEmptyListAsAnArray` |
-| A memoised access check answers what an unmemoised one does, and a commit clears it | `TestIntegration_PermissionSuitesAnswerTheSameWithAMemo` and `TestIntegration_LiveAudienceMemo_FollowsEveryChange` in `server/cmd/access_memo_test.go` |
+| A memoised access check answers what an unmemoised one does, and a commit clears it | `TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall`, `TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo` and `TestIntegration_LiveAudienceMemo_FollowsEveryChange` in `server/cmd/access_memo_test.go` |
 | A list path's access reads stay the same at any length | the `TestStatements_*` guards in `server/cmd/access_memo_test.go` |
 | A background loop wakes on a write to every table its pass reads, and on no other | `TestLoopWrites_CoverEveryTableTheLoopsPassReads` and `TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo` in `internal/platform/storage` |
 | A paged list tool shows each viewer what the row-by-row check showed, and reads about one page of rows | `TestListTools_ShowWhatTheRowByRowCheckShowed` and the `TestRows_*` guards in `server/cmd/list_paging_test.go` |

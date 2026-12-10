@@ -10,7 +10,7 @@ SQLC ?= go tool sqlc
 # golangci-lint type-checks the stdlib of whatever Go runs it; a newer local Go than the one it was built with panics, so lint uses go.mod's toolchain.
 LINT_TOOLCHAIN := $(shell awk '/^toolchain /{print $$2}' go.mod)
 
-.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage upgrade-check sqlc sqlc-check live-topics event-schemas permission-catalog clean
+.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage ci upgrade-check sqlc sqlc-check live-topics event-schemas permission-catalog clean
 
 build: build-cli build-server build-runner build-web
 
@@ -46,15 +46,13 @@ lint:
 vuln:
 	go tool govulncheck ./...
 
-# The storage package skips -race: it instruments the pure-Go SQLite engine (24s becomes ~10min); server/cmd races storage.
-# -parallel 8: past that, parallel tests contend on the pure-Go SQLite engine under -race and async waits starve on many-core hosts.
+# The Go tests, one process per package (several for the biggest), and the 80% gate; scripts/ci.sh says how.
 coverage:
-	go test -race -parallel 8 -timeout 40m -coverprofile=coverage.race.out -covermode=atomic $$(go list ./... | sed '/\/internal\/platform\/storage$$/d')
-	go test -coverprofile=coverage.storage.out -covermode=atomic ./internal/platform/storage/
-	cat coverage.race.out coverage.storage.out > coverage.out
-	LC_ALL=C awk 'BEGIN { print "mode: atomic" } /^mode:/ { next } $$1 ~ /\/cmd\/|\/testutil\/|\/sqlcgen\/|\/t3rpctest\// { next } { print }' coverage.out > coverage.filtered.out
-	LC_ALL=C awk '/^mode:/ { next } { total += $$2; if ($$3 > 0) covered += $$2 } END { c = total ? covered * 100 / total : 100; printf "Coverage (exempt paths excluded): %.1f%% (threshold 80%%)\n", c; exit !(c >= 80) }' coverage.filtered.out
-	go tool cover -html=coverage.filtered.out -o coverage.html
+	scripts/ci.sh coverage
+
+# What CI runs for the paths changed against origin/master (CI_BASE= to compare with another base), jobs side by side.
+ci:
+	scripts/ci.sh
 
 # Upgrades a copy of a database a released server wrote and fails on a lost row, a broken reference or a slow migration: make upgrade-check UPGRADE_DB=/path/to/nexul.db
 upgrade-check:

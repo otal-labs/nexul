@@ -33,9 +33,8 @@ contradicts an ADR, say so instead of quietly overriding it.
 
 ## Gates
 
-`.github/workflows/ci.yml` maps changed paths to jobs; run the same commands locally for the paths
-you touched (Go: `make sqlc-check vet lint vuln` and the package tests; `web/`: `bun run
-typecheck && bun run lint && bun run test`). Lint encodes the mechanical rules (no `else`, no
+`make ci` runs what `.github/workflows/ci.yml` runs for the paths you changed (both call
+`scripts/ci.sh`); while iterating, run the touched package's tests. Lint encodes the mechanical rules (no `else`, no
 `console.log`/`fmt.Print`, no barrels); fix the code, never the rule.
 
 Pull requests carry one topic and are squash-merged; the title is one sentence describing the

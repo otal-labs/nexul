@@ -73,3 +73,6 @@ __debug_bin*
 
 # A local server run's pid file
 *.pid
+
+# CI logs and coverage processes (scripts/ci.sh)
+.ci/
