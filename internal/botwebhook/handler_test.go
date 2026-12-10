@@ -152,6 +152,14 @@ func TestExecuteHandler_AFloodPastTheRejectsWritesFewLogLines(t *testing.T) {
 	assert.LessOrEqual(t, strings.Count(f.logged.String(), "too many rejected requests"), 2)
 }
 
+// A bot id is the sender's text and is logged: one with a line break in it still writes one line, so a stranger
+// can't forge a second.
+func TestExecuteHandler_ALineBreakInTheURLForgesNoLogLine(t *testing.T) {
+	f := newExecuteFixture(t)
+	f.post("198.51.100.7", "/api/botwebhooks/x%0Alevel=ERROR%20msg=forged/"+f.token, `{"content":"hi"}`)
+	assert.Equal(t, 1, strings.Count(f.logged.String(), "\n"), f.logged.String())
+}
+
 // TestExecuteHandler_ValidURL_IgnoresTheAddressLimit: behind a tunnel every sender shares one address, so a valid URL
 // posts even from an address over its rejects, and its own bad payloads never count against that address.
 func TestExecuteHandler_ValidURL_IgnoresTheAddressLimit(t *testing.T) {

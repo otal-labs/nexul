@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -146,12 +144,12 @@ type ExecuteHandler struct {
 	posts   *limiter
 	rejects *limiter
 	// limited writes the line for an address past its rejects at most once a second, so a flood does not fill the log.
-	limited rate.Sometimes
+	limited logging.Occasional
 }
 
 // NewExecuteHandler wires the public execute route over the given service.
 func NewExecuteHandler(svc *Service, log *slog.Logger) *ExecuteHandler {
-	return &ExecuteHandler{svc: svc, log: log, posts: newLimiter(postsPerMinute, time.Minute), rejects: newLimiter(rejectsPerMinute, time.Minute), limited: rate.Sometimes{Interval: time.Second}}
+	return &ExecuteHandler{svc: svc, log: log, posts: newLimiter(postsPerMinute, time.Minute), rejects: newLimiter(rejectsPerMinute, time.Minute)}
 }
 
 // Routes returns the execute route, mounted before authentication.
@@ -211,7 +209,9 @@ func (h *ExecuteHandler) refuse(w http.ResponseWriter, log *slog.Logger, addr st
 		return
 	}
 	if q, ok := h.rejects.take(addr); !ok {
-		h.limited.Do(func() { log.Info("bot post refused: too many rejected requests from this address") })
+		h.limited.Do(func(more int) {
+			log.Info("bot post refused: too many rejected requests from this address", "suppressed", more)
+		})
 		writeRateLimited(w, q)
 		return
 	}

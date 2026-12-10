@@ -280,6 +280,17 @@ func TestWebhookHandler_AFloodOfBadDeliveriesWritesFewLogLines(t *testing.T) {
 	assert.LessOrEqual(t, strings.Count(logged.String(), "\n"), 2)
 }
 
+// The signature header is the sender's text and reaches the refusal's log line: a line break in it forges no line.
+func TestWebhookHandler_ALineBreakInTheSignatureForgesNoLogLine(t *testing.T) {
+	h := NewWebhookHandler("shhh", newFakeBus())
+	var logged bytes.Buffer
+	req := signedWebhookRequest(t, "shhh", "ping", []byte(`{"zen":"ok"}`))
+	req.Header.Set(githubapi.SHA256SignatureHeader, "sha999=ab\nlevel=ERROR msg=forged")
+	req = req.WithContext(logging.CtxWithLogger(req.Context(), slog.New(slog.NewTextHandler(&logged, nil))))
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	assert.Equal(t, 1, strings.Count(logged.String(), "\n"), logged.String())
+}
+
 func TestWebhookHandler_InvalidSignature_Rejected(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("shhh", bus)
