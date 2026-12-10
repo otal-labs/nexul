@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -45,6 +46,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/version"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/presence"
 	"github.com/otal-labs/nexul/internal/push"
@@ -129,6 +131,7 @@ type coreServices struct {
 	brandingSvc  *branding.Service
 	auditlogSvc  *auditlog.Service
 	emailSvc     *email.Service
+	backupsSvc   *backups.Service
 
 	gitRouter         gitProviderRouter
 	repoHooks         repoWebhooks
@@ -473,7 +476,11 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, Changed: store.CommitsTo(storage.AuditStreamingReads...).Next,
 	})
 	store.SetAuditStreaming(auditlogSvc.Streaming)
+	backupsSvc := backups.NewService(backups.Config{
+		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Version: version.Version, Log: logger,
+	})
 	return &coreServices{
+		backupsSvc:     backupsSvc,
 		welcomeSvc:     welcomeSvc,
 		accessSvc:      accessSvc,
 		docsSvc:        docsSvc,

@@ -71,6 +71,12 @@ func (s *Service) WithStylingGuide(guide string) *Service {
 	return s
 }
 
+// WithBackups attaches the read of the backup settings and newest backups instance_get includes.
+func (s *Service) WithBackups(read func(context.Context) (any, error)) *Service {
+	s.backups = read
+	return s
+}
+
 // WithLicense attaches the read of the enterprise license instance_get includes, so runner never imports ee.
 func (s *Service) WithLicense(read func(context.Context) (any, error)) *Service {
 	s.license = read

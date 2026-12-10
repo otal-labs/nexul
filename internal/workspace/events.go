@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -617,6 +618,45 @@ func HandleTokenRejected(ctx context.Context, svc *NotificationService, ev event
 		return apperrs.Fatal(fmt.Errorf("%s missing its source or manager", secretref.TopicTokenRejected))
 	}
 	return svc.onTokenRejected(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// backupFailedEvent is the slice of instance.backup_failed the notifier reads.
+type backupFailedEvent struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
+}
+
+// HandleBackupFailed tells the instance Owners a backup of the instance database failed.
+func HandleBackupFailed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e backupFailedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse instance.backup_failed: %w", err))
+	}
+	if e.Name == "" {
+		return apperrs.Fatal(errors.New("instance.backup_failed missing its name"))
+	}
+	return svc.onBackupFailed(CtxWithEventKey(ctx, ev.ID), e)
+}
+
+// restoreChangedEvent is the slice of instance.restore_changed the notifier reads.
+type restoreChangedEvent struct {
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	Error       string `json:"error"`
+	KeptAs      string `json:"kept_as"`
+	RequestedBy string `json:"requested_by"`
+}
+
+// HandleRestoreChanged tells the instance Owners a restore replaced the database or was refused.
+func HandleRestoreChanged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e restoreChangedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse instance.restore_changed: %w", err))
+	}
+	if e.Name == "" {
+		return apperrs.Fatal(errors.New("instance.restore_changed missing its name"))
+	}
+	return svc.onRestoreChanged(CtxWithEventKey(ctx, ev.ID), e)
 }
 
 // sweepFinishedEvent is the slice of auto_play.sweep_finished the notifier reads.

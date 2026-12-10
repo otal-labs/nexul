@@ -1232,3 +1232,56 @@ func TestHandleMachineThreshold_TellsTheMachinesManagersOnce(t *testing.T) {
 
 	require.ErrorIs(t, HandleMachineThreshold(t.Context(), s, notifEvFor(t, "machine.threshold_crossed", map[string]any{"machine_id": "m-1"})), apperrs.ErrFatal)
 }
+
+// A backup nobody watches fails in the Owners' inboxes, and a restore tells every Owner but the one who asked: applied
+// with where the replaced database is, refused with why. A restore still being prepared tells nobody.
+func TestHandleBackupAndRestoreEvents_TellTheInstanceOwners(t *testing.T) {
+	const name = "nexul-v1.0.0-20260301T020000.db"
+	tests := []struct {
+		name    string
+		handle  func(context.Context, *NotificationService, eventbus.Event) error
+		payload map[string]any
+		kind    Kind
+		told    []string
+		title   string
+	}{
+		{"a failed backup", HandleBackupFailed, map[string]any{"name": name, "error": "upload the copy: Access Denied."}, KindBackupFailed, []string{"u1", "u2"},
+			"Backup " + name + " failed: upload the copy: Access Denied."},
+		{"an applied restore", HandleRestoreChanged, map[string]any{"name": name, "state": "applied", "kept_as": "nexul-v1.0.0-20260302T101500.db", "requested_by": "u1"}, KindRestoreChanged, []string{"u2"},
+			"This instance was restored from " + name + ". The database from before is kept as nexul-v1.0.0-20260302T101500.db in the backups directory."},
+		{"a refused restore", HandleRestoreChanged, map[string]any{"name": name, "state": "failed", "error": "the staged copy changed after it was checked"}, KindRestoreChanged, []string{"u1", "u2"},
+			"Restoring from " + name + " was refused and nothing changed: the staged copy changed after it was checked"},
+		{"a restore still being prepared", HandleRestoreChanged, map[string]any{"name": name, "state": "preparing", "requested_by": "u1"}, KindRestoreChanged, nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newFakeNotifRepo()
+			s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{owners: []string{"u1", "u2"}})
+			ev := notifEvFor(t, "instance.event", tt.payload)
+
+			require.NoError(t, tt.handle(t.Context(), s, ev))
+			require.NoError(t, tt.handle(t.Context(), s, ev))
+
+			for _, id := range []string{"u1", "u2", "u3"} {
+				if !slices.Contains(tt.told, id) {
+					assert.Empty(t, repo.notifsFor(id), id)
+					continue
+				}
+				require.Len(t, repo.notifsFor(id), 1, id)
+				n := repo.notifsFor(id)[0]
+				assert.Equal(t, tt.kind, n.Kind)
+				assert.Equal(t, SubjectBackups, n.SubjectType)
+				assert.Equal(t, name, n.SubjectID)
+				assert.Equal(t, tt.title, n.SubjectTitle)
+			}
+		})
+	}
+}
+
+func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {
+	s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
+	for _, handle := range []func(context.Context, *NotificationService, eventbus.Event) error{HandleBackupFailed, HandleRestoreChanged} {
+		require.ErrorIs(t, handle(t.Context(), s, eventbus.Event{ID: "e1", Payload: []byte(`{`)}), apperrs.ErrFatal)
+		require.ErrorIs(t, handle(t.Context(), s, notifEvFor(t, "instance.event", map[string]any{"state": "applied"})), apperrs.ErrFatal)
+	}
+}

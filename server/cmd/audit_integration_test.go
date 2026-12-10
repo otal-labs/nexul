@@ -38,6 +38,7 @@ var readOnlyRoutes = []string{
 	"POST /api/dns/tunnels/{tunnelID}/verify",
 	"POST /api/dns/verify",
 	"POST /api/instance/audit/stream/test",
+	"POST /api/instance/backups/settings/verify",
 	"POST /api/instance/sso/verify",
 	"POST /api/instance/saml/verify",
 	"POST /api/invitations/preview",

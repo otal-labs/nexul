@@ -1,6 +1,7 @@
 package install
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -118,4 +119,54 @@ func TestRunServer_ReadsTheTokenFromStdinAndRefusesWhatItCannotUse(t *testing.T)
 	require.ErrorContains(t, th.runServer(t.Context(), []string{"1password", testOPToken}), "never taken from the command line")
 	th.feedStdin("ops_a b\n")
 	require.ErrorContains(t, th.runServer(t.Context(), []string{"1password"}), "not a service account token")
+}
+
+// `nexul server restore` has the installed server check and stage the file against its own database, hands what root
+// staged to the service user, and restarts the server only once the file was taken.
+func TestServerRestore_StagesThroughTheServerBinaryThenRestartsIt(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.installed(t)
+	server := filepath.Join(th.Paths.UnitRoot, "server", "nexul-server")
+	dbPath := filepath.Join(dir, "data", "nexul.db")
+	stage := server + " restore --yes --db " + dbPath + " /tmp/nexul-v1.0.0-20260301T020000.db"
+	restart := "systemctl restart nexul-server.service"
+	th.exec.calls = nil
+
+	require.NoError(t, th.runServer(t.Context(), []string{"restore", "--yes", "/tmp/nexul-v1.0.0-20260301T020000.db"}))
+
+	assert.True(t, th.exec.ran(stage), th.exec.calls)
+	assert.True(t, th.exec.ran("chown -R nexul:nexul "+filepath.Join(dir, "data", "restore")), "the server reads what root staged")
+	assert.True(t, th.exec.ran(restart))
+}
+
+func TestServerRestore_Refused_RestartsNothing(t *testing.T) {
+	restart := "systemctl restart nexul-server.service"
+
+	t.Run("without --yes and with no terminal to confirm on", func(t *testing.T) {
+		th := newTestHost(t)
+		th.installed(t)
+		th.exec.calls = nil
+
+		err := th.runServer(t.Context(), []string{"restore", "/tmp/backup.db"})
+
+		require.ErrorContains(t, err, "pass --yes")
+		assert.Empty(t, th.exec.calls, "nothing ran, not even the check")
+	})
+
+	t.Run("a file the server refuses", func(t *testing.T) {
+		th := newTestHost(t)
+		th.installed(t)
+		th.exec.answers[filepath.Join(th.Paths.UnitRoot, "server", "nexul-server")+" restore"] = fakeAnswer{err: errors.New("the copy is not a Nexul database")}
+		th.exec.calls = nil
+
+		err := th.runServer(t.Context(), []string{"restore", "--yes", "/tmp/backup.db"})
+
+		require.ErrorContains(t, err, "nothing was changed")
+		assert.False(t, th.exec.ran(restart))
+	})
+
+	t.Run("with no server installed", func(t *testing.T) {
+		th := newTestHost(t)
+		require.ErrorIs(t, th.runServer(t.Context(), []string{"restore", "--yes", "/tmp/backup.db"}), errNoServer)
+	})
 }

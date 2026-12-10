@@ -7,6 +7,7 @@ import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from
 
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
+import { backupFollower } from "@/hooks/BackupHooks";
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
 import { calendarFollower } from "@/hooks/CalendarHooks";
 import { categoryFollower } from "@/hooks/CategoryHooks";
@@ -109,6 +110,7 @@ const followers: LiveFollower[] = [
   brandingFollower,
   auditLogFollower,
   notificationDestinationFollower,
+  backupFollower,
   interviewSourceFollower,
   machineCommandFollower,
   machineFollower,

@@ -36,6 +36,12 @@ func main() {
 		usage(os.Stdout)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		if err := restoreCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 {
 		usage(os.Stderr)
 		os.Exit(2)
@@ -44,9 +50,10 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	_, _ = fmt.Fprint(w, `Usage: nexul-server [version]
+	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file>]
 
 Runs the Nexul server: the web UI, the API, both WebSockets and MCP on NEXUL_HTTP_ADDR.
+restore checks a backup file and stages it to replace the database at the next start.
 Installing, upgrading and removing it is the nexul command's job.
 `) // best-effort: a closed stdout has nowhere to report to
 }
@@ -72,7 +79,7 @@ func serve() {
 	}()
 	logger.Info("server starting", "version", version.Version, "http_addr", cfg.HTTPAddr, "otlp_endpoint", cfg.OTLPEndpoint)
 
-	store, encKey := bootstrapStore(cfg)
+	store, encKey, restored := bootstrapStore(cfg)
 	defer func() {
 		if err := store.Close(); err != nil {
 			logger.Error("close store", "error", err)
@@ -100,6 +107,10 @@ func serve() {
 	}
 
 	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	recordRestore(ctx, svc.backupsSvc, restored, logger)
+	// stop ends the server as a signal would; its service manager starts it again, which swaps a staged restore in.
+	svc.backupsSvc.Start(ctx, stop)
+	defer svc.backupsSvc.Close()
 	startSecretManagers(ctx, svc.secretManagers, warmSecrets(svc.secretCache, svc.connectorsSvc, svc.authSvc, logger))
 	wireIntegrationFanout(ctx, bus, store, svc, logger)
 	wsHandler, runnerSvc, runnerHTTP, automationsDialin := startBackgroundWorkers(ctx, cfg, store, bus, svc, logger, logRelay)

@@ -6,6 +6,7 @@ import {
   CalendarClockIcon,
   CalendarPlusIcon,
   CalendarXIcon,
+  DatabaseBackupIcon,
   CircleCheckIcon,
   CircleHelpIcon,
   CircleXIcon,
@@ -51,4 +52,6 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.MachineThresholdCrossed]: CircleXIcon,
   [NotificationKind.MachineThresholdRecovered]: CircleCheckIcon,
   [NotificationKind.DestinationSwitchedOff]: CircleXIcon,
+  [NotificationKind.BackupFailed]: DatabaseBackupIcon,
+  [NotificationKind.RestoreChanged]: DatabaseBackupIcon,
 };

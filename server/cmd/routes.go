@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -220,6 +221,14 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("POST /api/instance/audit/stream/test", auditRoutes)
 	apiMux.Handle("POST /api/instance/audit/stream/retry", auditRoutes)
 	apiMux.Handle("POST /api/instance/audit/stream/rotate-secret", auditRoutes)
+	backupRoutes := backups.NewHandler(svc.backupsSvc).Routes()
+	apiMux.Handle("GET /api/instance/backups", backupRoutes)
+	apiMux.Handle("POST /api/instance/backups", backupRoutes)
+	apiMux.Handle("GET /api/instance/backups/settings", backupRoutes)
+	apiMux.Handle("PUT /api/instance/backups/settings", backupRoutes)
+	apiMux.Handle("DELETE /api/instance/backups/settings", backupRoutes)
+	apiMux.Handle("POST /api/instance/backups/settings/verify", backupRoutes)
+	apiMux.Handle("POST /api/instance/backups/{id}/restore", backupRoutes)
 
 	spec := openapi.New(openapi.Info{Title: "Nexul API", Version: "v1"})
 	spec.AddSecuritySchemes()
@@ -246,6 +255,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Branding:      svc.brandingSvc,
 		AuditLog:      svc.auditlogSvc,
 		Email:         svc.emailSvc,
+		Backups:       svc.backupsSvc,
 		Hosts: map[string]composite.HostKind{
 			"runner":      runnerHostKind{svc: runnerSvc},
 			"automations": automationsHostKind{svc: svc.automationHostsSvc},

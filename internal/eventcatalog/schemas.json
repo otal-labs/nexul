@@ -5340,6 +5340,212 @@
       "changed_at"
     ]
   },
+  "instance.backup_completed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The backup's id."
+      },
+      "name": {
+        "type": "string",
+        "description": "The object's name in the bucket."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "running",
+          "completed",
+          "failed"
+        ]
+      },
+      "origin": {
+        "type": "string",
+        "description": "What started it: the nightly schedule or a person.",
+        "enum": [
+          "schedule",
+          "manual"
+        ]
+      },
+      "size_bytes": {
+        "type": "integer",
+        "description": "The copy's size; 0 until it is taken."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it failed; empty otherwise."
+      },
+      "started_by": {
+        "type": "string",
+        "description": "The account that started it; empty for the schedule."
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "name",
+      "status",
+      "origin",
+      "size_bytes",
+      "error",
+      "started_by",
+      "started_at"
+    ]
+  },
+  "instance.backup_failed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The backup's id."
+      },
+      "name": {
+        "type": "string",
+        "description": "The object's name in the bucket."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "running",
+          "completed",
+          "failed"
+        ]
+      },
+      "origin": {
+        "type": "string",
+        "description": "What started it: the nightly schedule or a person.",
+        "enum": [
+          "schedule",
+          "manual"
+        ]
+      },
+      "size_bytes": {
+        "type": "integer",
+        "description": "The copy's size; 0 until it is taken."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it failed; empty otherwise."
+      },
+      "started_by": {
+        "type": "string",
+        "description": "The account that started it; empty for the schedule."
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "name",
+      "status",
+      "origin",
+      "size_bytes",
+      "error",
+      "started_by",
+      "started_at"
+    ]
+  },
+  "instance.backup_settings_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "True while the nightly backup is switched on."
+      },
+      "bucket": {
+        "type": "string",
+        "description": "The bucket backups go to; empty when there is none."
+      },
+      "keep": {
+        "type": "integer",
+        "description": "How many backups stay in the bucket."
+      },
+      "removed": {
+        "type": "boolean",
+        "description": "True when the settings were removed and the instance holds none."
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that saved or removed the settings."
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "enabled",
+      "bucket",
+      "keep",
+      "removed",
+      "changed_by",
+      "changed_at"
+    ]
+  },
+  "instance.backup_started": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The backup's id."
+      },
+      "name": {
+        "type": "string",
+        "description": "The object's name in the bucket."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "running",
+          "completed",
+          "failed"
+        ]
+      },
+      "origin": {
+        "type": "string",
+        "description": "What started it: the nightly schedule or a person.",
+        "enum": [
+          "schedule",
+          "manual"
+        ]
+      },
+      "size_bytes": {
+        "type": "integer",
+        "description": "The copy's size; 0 until it is taken."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it failed; empty otherwise."
+      },
+      "started_by": {
+        "type": "string",
+        "description": "The account that started it; empty for the schedule."
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "name",
+      "status",
+      "origin",
+      "size_bytes",
+      "error",
+      "started_by",
+      "started_at"
+    ]
+  },
   "instance.branding_changed": {
     "type": "object",
     "properties": {
@@ -5424,6 +5630,50 @@
       "features",
       "removed",
       "changed_by",
+      "changed_at"
+    ]
+  },
+  "instance.restore_changed": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "The backup the database is restored from."
+      },
+      "state": {
+        "type": "string",
+        "description": "preparing while the copy is fetched and checked, applied after the restart that swapped it in, failed when it was refused and the live database kept.",
+        "enum": [
+          "preparing",
+          "applied",
+          "failed"
+        ]
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it was refused; empty otherwise."
+      },
+      "kept_as": {
+        "type": "string",
+        "description": "The file in the backups directory holding the database from before an applied restore."
+      },
+      "requested_by": {
+        "type": "string",
+        "description": "The account that asked for it; empty when it was staged by the command."
+      },
+      "changed_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A restore of the instance database was asked for, refused, or applied at the restart that followed.",
+    "required": [
+      "name",
+      "state",
+      "error",
+      "kept_as",
+      "requested_by",
       "changed_at"
     ]
   },

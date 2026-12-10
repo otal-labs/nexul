@@ -84,6 +84,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 			}
 			return st, err
 		}).
+		WithBackups(func(ctx context.Context) (any, error) { return svc.backupsSvc.Summary(ctx) }).
 		WithStylingGuide(branding.StylingGuide()).
 		WithShells(store.ShellJobs, wsHandler).
 		WithMetrics(store.MachineMetrics)

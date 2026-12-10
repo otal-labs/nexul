@@ -121,7 +121,7 @@ To hand out one part of the instance without a custom role, such as letting bob 
 
 | Area | Key | Permissions |
 |---|---|---|
-| The instance itself: its URL, upgrades, failed events, public address | `instance` | `instance:read`, `instance:write`, `events:read` |
+| The instance itself: its URL, upgrades, failed events, public address, [backups](/docs/guide/backups/) | `instance` | `instance:read`, `instance:write`, `instance:restore`, `events:read` |
 | Sign-in providers | `sign_in_providers` | `instance:read`, `instance:write` |
 | Moving sign-ins between accounts ([single sign-on](/docs/guide/single-sign-on/#move-people-to-the-new-provider)) | `sign_ins` | `sign_ins:move` |
 | Each connector | `connector:github`, `connector:cloudflare`, `connector:livekit` | `connectors:read`, `connectors:write` |

@@ -1,0 +1,366 @@
+package storage
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/backups"
+)
+
+// placeDB writes a migrated database that names itself in one row, closed, and returns its path.
+func placeDB(t *testing.T, label string, alter ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "data", "nexul.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	data, err := os.ReadFile(migratedTemplate(t))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data, 0o600))
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	for _, stmt := range append([]string{`CREATE TABLE marks (v TEXT)`, `INSERT INTO marks VALUES ('` + label + `')`}, alter...) {
+		_, err := db.Exec(stmt)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Close())
+	return path
+}
+
+func markOf(t *testing.T, path string) string {
+	t.Helper()
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	var v string
+	require.NoError(t, db.QueryRow(`SELECT v FROM marks`).Scan(&v))
+	return v
+}
+
+// stageUnchecked puts the file at src where a start swaps it in, with a marker that vouches for its bytes: what a
+// stage leaves, minus the checks, so the checks a start runs itself are what refuses it.
+func stageUnchecked(t *testing.T, dbPath, src string) {
+	t.Helper()
+	scratch := RestoreDownloadPath(dbPath)
+	require.NoError(t, os.MkdirAll(filepath.Dir(scratch), 0o700))
+	require.NoError(t, copyFile(src, scratch))
+	sum, err := sha256File(scratch)
+	require.NoError(t, err)
+	require.NoError(t, StageRestore(dbPath, scratch, backups.RestoreRequest{Name: "nexul-v1.0.0-20260301T020000.db", SHA256: sum, RequestedAt: time.Unix(1000, 0).UTC()}))
+}
+
+func readMarker(t *testing.T, dbPath string) restoreMarker {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(restoreDir(dbPath), pendingMarker))
+	require.NoError(t, err)
+	var m restoreMarker
+	require.NoError(t, json.Unmarshal(body, &m))
+	return m
+}
+
+func leftIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	require.NoError(t, err)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestApplyPendingRestore_ACopyThatMustNotGoLive_IsDroppedAndTheLiveDatabaseKept(t *testing.T) {
+	t.Parallel()
+	garbage := filepath.Join(t.TempDir(), "garbage.db")
+	require.NoError(t, os.WriteFile(garbage, []byte("this was a database before the disk lost it"), 0o600))
+	tests := []struct {
+		name    string
+		stage   func(t *testing.T, live string)
+		wantMsg string
+	}{
+		{name: "changed after it was checked", stage: func(t *testing.T, live string) {
+			stageUnchecked(t, live, placeDB(t, "staged"))
+			require.NoError(t, copyFile(placeDB(t, "swapped in behind the marker"), filepath.Join(restoreDir(live), pendingCopy)))
+		}, wantMsg: "changed after it was checked"},
+		{name: "of a schema this server does not know", stage: func(t *testing.T, live string) {
+			stageUnchecked(t, live, placeDB(t, "from the future", `INSERT INTO schema_migrations VALUES ('9999_from_the_future', 0)`))
+		}, wantMsg: "newer than this server"},
+		{name: "no longer a database", stage: func(t *testing.T, live string) { stageUnchecked(t, live, garbage) }, wantMsg: "not a readable SQLite database"},
+		{name: "staged more than an hour before this start", stage: func(t *testing.T, live string) {
+			stageUnchecked(t, live, placeDB(t, "staged yesterday"))
+			m := readMarker(t, live)
+			m.StagedAt = time.Now().Add(-RestoreLifetime - time.Minute)
+			require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
+		}, wantMsg: "waited more than an hour"},
+		{name: "dated a month ahead of this start's clock", stage: func(t *testing.T, live string) {
+			stageUnchecked(t, live, placeDB(t, "staged under a clock that ran ahead"))
+			m := readMarker(t, live)
+			m.StagedAt = time.Now().Add(30 * 24 * time.Hour)
+			require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
+		}, wantMsg: "waited more than an hour"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			live := placeDB(t, "live")
+			backupDir := filepath.Join(filepath.Dir(live), "backups")
+			tt.stage(t, live)
+
+			out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+
+			require.NoError(t, err, "a refused copy must not stop the server starting on its own database")
+			require.NotNil(t, out)
+			assert.Contains(t, out.Error, tt.wantMsg)
+			assert.Empty(t, out.KeptAs)
+			assert.Equal(t, "live", markOf(t, live))
+			assert.Empty(t, leftIn(t, restoreDir(live)), "the refused copy and its marker are gone, so the next start is clean")
+			assert.Empty(t, leftIn(t, backupDir), "nothing was set aside")
+		})
+	}
+}
+
+// A server stopped between the swap and the marker's removal starts on the restored database; one whose copy and
+// database are both gone refuses to start, since opening the path would make an empty instance.
+func TestApplyPendingRestore_AfterAStopMidSwap_NeverStartsOnAnEmptyDatabase(t *testing.T) {
+	t.Parallel()
+	marker := func(t *testing.T, dbPath string) string {
+		t.Helper()
+		body, err := json.Marshal(backups.RestoreRequest{Name: "nexul-v1.0.0-20260301T020000.db"})
+		require.NoError(t, err)
+		path := filepath.Join(restoreDir(dbPath), pendingMarker)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, body, 0o600))
+		return path
+	}
+
+	t.Run("the copy is already live", func(t *testing.T) {
+		t.Parallel()
+		live := placeDB(t, "restored",
+			`INSERT INTO backup_settings (id, instance_id, updated_at) VALUES (1, 'aaaaaaaa', 0)`,
+			`INSERT INTO backups (id, name, status, origin, started_at) VALUES ('b1', 'nexul-aaaaaaaa-v1.0.0-20260301T020000.db', 'completed', 'schedule', 0)`)
+		m := marker(t, live)
+
+		out, err := ApplyPendingRestore(t.Context(), live, filepath.Join(filepath.Dir(live), "backups"))
+
+		require.NoError(t, err)
+		require.NotNil(t, out)
+		assert.Empty(t, out.Error)
+		assert.Equal(t, "restored", markOf(t, live))
+		assert.NoFileExists(t, m)
+		// The stop came before the restored database was made a writer of its own, so this start does it.
+		db, err := OpenDB(live)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, db.Close()) }()
+		var id, origin string
+		require.NoError(t, db.QueryRow(`SELECT instance_id FROM backup_settings`).Scan(&id))
+		require.NoError(t, db.QueryRow(`SELECT origin FROM backups`).Scan(&origin))
+		assert.NotEqual(t, "aaaaaaaa", id)
+		assert.Len(t, id, 8)
+		assert.Equal(t, "found", origin)
+	})
+
+	t.Run("the copy and the database are both gone", func(t *testing.T) {
+		t.Parallel()
+		gone := filepath.Join(t.TempDir(), "data", "nexul.db")
+		m := marker(t, gone)
+
+		_, err := ApplyPendingRestore(t.Context(), gone, filepath.Join(filepath.Dir(gone), "backups"))
+
+		require.ErrorContains(t, err, "both missing")
+		assert.FileExists(t, m, "the marker stays, so the next start refuses too")
+	})
+}
+
+func TestPrepareRestore_AFileThatCannotBeRestored_IsRefusedAndLeavesNothingStaged(t *testing.T) {
+	t.Parallel()
+	text := filepath.Join(t.TempDir(), "notes.txt")
+	require.NoError(t, os.WriteFile(text, []byte("not a database"), 0o600))
+	other := filepath.Join(t.TempDir(), "other.db")
+	db, err := OpenDB(other)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE things (id INTEGER)`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	tests := []struct {
+		name    string
+		src     string
+		wantMsg string
+	}{
+		{name: "not SQLite", src: text, wantMsg: "not a readable SQLite database"},
+		{name: "another application's database", src: other, wantMsg: "not a Nexul database"},
+		{name: "a newer server's backup", src: placeDB(t, "future", `INSERT INTO schema_migrations VALUES ('9999_from_the_future', 0)`), wantMsg: "upgrade the server before restoring it"},
+		{name: "a missing file", src: filepath.Join(t.TempDir(), "absent.db"), wantMsg: "no such file"},
+		{name: "a copy that breaks off part way", src: t.TempDir(), wantMsg: "is a directory"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			live := placeDB(t, "live")
+
+			_, err := PrepareRestore(t.Context(), live, tt.src)
+
+			require.ErrorContains(t, err, tt.wantMsg)
+			assert.Empty(t, leftIn(t, restoreDir(live)))
+		})
+	}
+}
+
+func TestBackupsRepo_SecretAccessKey_IsSealedAtRest_ReadsAsNoneUnderAnotherKey_AndIsForgottenWithTheSettings(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	want := backups.Settings{
+		Enabled: true, Endpoint: "https://s3.example.com", Bucket: "acme-backups", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "s3cret-key",
+		Keep: 14, UpdatedBy: "u-owner", UpdatedAt: time.Unix(1000, 0).UTC(),
+	}
+	require.NoError(t, s.Backups.SetSettings(ctx, want))
+	require.NoError(t, s.Backups.Insert(ctx, backups.Backup{ID: "b1", Name: "nexul-v1.0.0-20260301T020000.db", Status: backups.StatusCompleted, Origin: backups.OriginSchedule, StartedAt: time.Unix(900, 0).UTC()}))
+
+	got, err := s.Backups.Settings(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	var stored string
+	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT secret_access_key FROM backup_settings`).Scan(&stored))
+	assert.NotContains(t, stored, "s3cret-key", "the secret key is sealed at rest")
+
+	// After a restore onto a machine with another auth secret, the card must still open so the key can be typed again.
+	moved, err := New(s.db, []byte("fedcba9876543210fedcba9876543210")).Backups.Settings(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, moved.SecretAccessKey)
+	assert.False(t, moved.Enabled, "nothing is sent with a key that cannot be read")
+	assert.Equal(t, want.Bucket, moved.Bucket)
+
+	require.NoError(t, s.Backups.Forget(ctx))
+	got, err = s.Backups.Settings(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, backups.Settings{}, got)
+	rows, err := s.Backups.All(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+}
+
+// The command is run from a shell, so the database and the file reach the checks as relative paths.
+func TestPrepareRestore_RelativePaths_AreCheckedLikeAbsoluteOnes(t *testing.T) {
+	src := placeDB(t, "from a shell")
+	dir := t.TempDir()
+	require.NoError(t, copyFile(src, filepath.Join(dir, "backup.db")))
+	t.Chdir(dir)
+
+	cp, err := PrepareRestore(t.Context(), filepath.Join("data", "nexul.db"), "backup.db")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, cp.SchemaVersion)
+}
+
+// The database a restore replaces must outlive the start that replaced it. That start also migrates the restored
+// copy, which snapshots it and prunes the snapshots to five by name, and "v0.3.110" sorts before "v0.3.99": under a
+// snapshot's name the replaced database was the first file that prune deleted.
+func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheSameStart(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	for _, v := range []string{"95", "96", "97", "98", "99"} {
+		require.NoError(t, os.WriteFile(filepath.Join(backupDir, "nexul-v0.3."+v+"-20260301T020000.db"), []byte("snapshot"), 0o600))
+	}
+	behind := placeDB(t, "one migration behind", `DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)`)
+	stageUnchecked(t, live, behind)
+
+	out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+	require.NoError(t, err)
+	require.Empty(t, out.Error)
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	require.NoError(t, MigrateWithBackup(db, backupDir, "v0.3.110-beta"))
+	require.NoError(t, db.Close())
+
+	require.NotEmpty(t, out.KeptAs)
+	assert.Equal(t, "live", markOf(t, filepath.Join(backupDir, out.KeptAs)), "the replaced database is still there, and whole")
+	names, err := backupNames(backupDir)
+	require.NoError(t, err)
+	assert.NotContains(t, names, out.KeptAs, "neither the prune nor the downgrade guard counts it as a snapshot")
+}
+
+// A start stopped between setting the database aside and its write-ahead log following it leaves that log beside the
+// path the restored copy lands on, where SQLite would replay the old database's pages onto the new one.
+func TestApplyPendingRestore_ResumedAfterAStopBetweenTheRenames_LeavesNoOldLogBesideTheNewDatabase(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO marks VALUES ('only in the old log')`)
+	require.NoError(t, err)
+	oldLog, err := os.ReadFile(live + "-wal")
+	require.NoError(t, err)
+	require.NotEmpty(t, oldLog, "the row is still in the log, not in the database file")
+	require.NoError(t, db.Close())
+
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	const kept = "before-restore-20260301T020000.db"
+	stageUnchecked(t, live, placeDB(t, "staged"))
+	m := readMarker(t, live)
+	m.Began, m.KeptAs = true, kept
+	require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	require.NoError(t, os.Rename(live, filepath.Join(backupDir, kept)))
+	require.NoError(t, os.WriteFile(live+"-wal", oldLog, 0o600))
+
+	out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+
+	require.NoError(t, err)
+	require.Empty(t, out.Error)
+	assert.Equal(t, kept, out.KeptAs, "the resumed swap finishes under the name it began with")
+	assert.NoFileExists(t, live+"-wal")
+	moved, err := os.ReadFile(filepath.Join(backupDir, kept+"-wal"))
+	require.NoError(t, err)
+	assert.Equal(t, oldLog, moved, "the old log travels with the database it belongs to")
+	restored, err := OpenDB(live)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, restored.Close()) }()
+	var marks []string
+	rows, err := restored.Query(`SELECT v FROM marks`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var v string
+		require.NoError(t, rows.Scan(&v))
+		marks = append(marks, v)
+	}
+	require.NoError(t, rows.Close())
+	assert.Equal(t, []string{"staged"}, marks)
+}
+
+// A database set aside before its log could be folded in has rows only in the -wal beside it. Restoring that file
+// "the same way" must bring those rows back, not the .db alone.
+func TestPrepareRestore_AFileWithItsLogBesideIt_KeepsTheRowsInTheLog(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO marks VALUES ('only in the log')`)
+	require.NoError(t, err)
+	aside := filepath.Join(t.TempDir(), "before-restore-20260301T020000.db")
+	require.NoError(t, copyFile(live, aside))
+	require.NoError(t, copyFile(live+"-wal", aside+"-wal"))
+	require.NoError(t, db.Close())
+	target := placeDB(t, "current")
+
+	cp, err := PrepareRestore(t.Context(), target, aside)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{pendingLeft(cp.Path)}, leftIn(t, restoreDir(target)), "no log travels on beside the copy")
+	staged, err := OpenDB(cp.Path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, staged.Close()) }()
+	var marks int
+	require.NoError(t, staged.QueryRow(`SELECT COUNT(*) FROM marks WHERE v = 'only in the log'`).Scan(&marks))
+	assert.Equal(t, 1, marks)
+}
+
+func pendingLeft(path string) string { return filepath.Base(path) }

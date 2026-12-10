@@ -608,19 +608,57 @@ func (s *NotificationService) onTokenRejected(ctx context.Context, e secretref.T
 	if err != nil {
 		return err
 	}
+	return s.tellEach(ctx, userIDs, KindTokenRejected, notice{subjectType: SubjectSecretsManager, subjectID: e.Source + ":" + e.Name, subjectTitle: tokenRejectedTitle(e)})
+}
+
+// tellEach files n once per person, in the first workspace each belongs to: its subject belongs to no workspace.
+func (s *NotificationService) tellEach(ctx context.Context, userIDs []string, kind Kind, n notice) error {
 	key := evtKey(ctx)
-	title := tokenRejectedTitle(e)
 	for _, userID := range userIDs {
 		workspaceID, err := s.firstWorkspace(ctx, userID)
 		if err != nil {
 			return err
 		}
-		n := notice{subjectType: SubjectSecretsManager, subjectID: e.Source + ":" + e.Name, subjectTitle: title, workspaceID: workspaceID}
-		if err := s.fanOutByUserID(ctx, key, n, KindTokenRejected, []string{userID}); err != nil {
+		n.workspaceID = workspaceID
+		if err := s.fanOutByUserID(ctx, key, n, kind, []string{userID}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// onBackupFailed tells the instance Owners a backup failed, since nobody watches a nightly job.
+func (s *NotificationService) onBackupFailed(ctx context.Context, e backupFailedEvent) error {
+	return s.tellOwners(ctx, KindBackupFailed, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: fmt.Sprintf("Backup %s failed: %s", e.Name, e.Error)})
+}
+
+// onRestoreChanged tells the instance Owners a restore replaced the database, or was refused; whoever asked is left
+// out, as for every notice, and a restore still being prepared tells nobody.
+func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreChangedEvent) error {
+	title := ""
+	switch e.State {
+	case "applied":
+		title = fmt.Sprintf("This instance was restored from %s.", e.Name)
+		if e.KeptAs != "" {
+			title += fmt.Sprintf(" The database from before is kept as %s in the backups directory.", e.KeptAs)
+		}
+	case "failed":
+		title = fmt.Sprintf("Restoring from %s was refused and nothing changed: %s", e.Name, e.Error)
+	default:
+		return nil
+	}
+	return s.tellOwners(ctx, KindRestoreChanged, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: title, actorID: e.RequestedBy})
+}
+
+func (s *NotificationService) tellOwners(ctx context.Context, kind Kind, n notice) error {
+	if s.managers == nil {
+		return nil
+	}
+	owners, err := s.managers.InstanceOwners(ctx)
+	if err != nil {
+		return err
+	}
+	return s.tellEach(ctx, owners, kind, n)
 }
 
 func (s *NotificationService) tokenAudience(ctx context.Context, e secretref.TokenRejectedEvent) ([]string, error) {

@@ -185,6 +185,37 @@ type AutomationVersion struct {
 	Source       string
 }
 
+type Backup struct {
+	ID            string
+	Name          string
+	Status        string
+	Origin        string
+	StartedBy     string
+	SizeBytes     int64
+	Sha256        string
+	SchemaVersion string
+	AppVersion    string
+	Error         string
+	StartedAt     int64
+	FinishedAt    int64
+	VerifiedAt    int64
+}
+
+type BackupSetting struct {
+	ID              int64
+	InstanceID      string
+	Enabled         int64
+	Endpoint        string
+	Region          string
+	Bucket          string
+	Prefix          string
+	AccessKeyID     string
+	SecretAccessKey string
+	Keep            int64
+	UpdatedBy       string
+	UpdatedAt       int64
+}
+
 type Booking struct {
 	ID        string
 	MeetingID string

@@ -46,7 +46,7 @@ This installs that exact release, newer or older than what runs now. `vX.Y.Z` is
 
 ## What happens to the database
 
-Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy.
+Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/) copies it off the machine every night.
 
 An older server refuses to start on a database a newer one has migrated. Its error names the snapshot to restore. There are no downgrade migrations: the snapshot is the way back.
 

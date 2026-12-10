@@ -1,0 +1,97 @@
+---
+title: Backups
+description: Back the instance database up to S3-compatible storage every night, keep the newest few, and restore one from the web app or the server.
+sidebar:
+  order: 3
+---
+
+Everything an instance holds (docs, tickets, chat, attachments, settings) lives in one database file. A **backup** is a checked copy of that file in a bucket you own, taken every night. Backups are off until you switch them on.
+
+Stack volumes and the databases your own stacks run are not part of it.
+
+## What you need
+
+A bucket on any S3-compatible storage, and an access key that can list, read, write and delete objects in it. Give each instance its own folder.
+
+## Who can read a backup
+
+A backup is the whole database as a plain file. Nexul does not encrypt it. Anyone who can read the bucket can read every doc, ticket, message, upload and account email in it, with SQLite or by restoring the file into an instance of their own.
+
+Two things in the file are not usable as they are: sessions and tokens are stored hashed, and sealed secrets (connector and sign-in secrets, stack environment values, the bucket's own key) need the instance's `auth-secret` file, which is never part of a backup.
+
+So treat the bucket like the server's disk: turn on its encryption at rest, keep the access key to this instance, and give read access to nobody who should not read everything.
+
+## Switch it on
+
+In **Settings → Instance → Backups**, click **Set up a bucket**:
+
+1. Enter the **Endpoint**, the storage's `https://` address, such as `https://s3.example.com`. `http://` works only for storage on the same machine.
+2. Enter the **Bucket** and, if the bucket is shared, a **Folder** inside it, such as `nexul/production`. **Region** can stay blank unless your storage needs it.
+3. Enter the **Access key ID** and the **Secret access key**. A [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field` is read from your secrets manager. The secret key is stored sealed and never shown again.
+4. Click **Verify**. Four checks run against the bucket, one for each thing the key must be allowed to do: list the folder, upload a file, download it again, delete it. A check that fails says what the storage answered. Nothing is saved yet.
+5. Click **Confirm** once every check is green. Backups the folder already holds appear in the list as **Found**.
+
+Then, on the card:
+
+1. Set **Keep** to how many backups stay in the bucket, from 1 to 365. The default is 7.
+2. Turn on **Back up every night** and click **Save**.
+
+The first backup runs within an hour, then every night at 02:00 UTC. A night the server was down for is made up when it starts. **Back up now** takes one at once.
+
+## What a backup is
+
+The server takes a consistent copy of the database while people keep working, opens the copy and runs SQLite's integrity check on it, and only then uploads it. A copy that fails the check is not uploaded, and the backup is marked **Failed**.
+
+Each backup is one object named `nexul-<instance>-<version>-<time>.db`, an ordinary SQLite file you can download with any S3 tool. `<instance>` is eight characters made when the bucket is first saved, and every backup this instance writes carries them until it is restored or its backup settings are removed and saved again; either makes a new id. Its checksum is stored with it.
+
+After each completed backup, the oldest of this instance's own backups beyond **Keep** are deleted from the bucket. Nothing else is ever deleted: not other files in the folder, and not a **Found** backup, which is one this instance does not count as its own: another instance's, every backup from before a restore (a restored instance starts over as a new writer), and those written before the backup settings were removed and saved again. Delete those yourself when you no longer want them.
+
+A failed backup puts a notice in every Owner's inbox. It is not tried again until the next night; fix the cause and click **Back up now**.
+
+## Restore from the web app
+
+A restore replaces everything in the instance with one backup. Whatever changed after that backup was taken is no longer in the instance: tickets, messages, uploads, sign-ins.
+
+1. In the backups list, click **Restore** on the backup.
+2. Read what will happen, then type the backup's name and click **Restore this backup**.
+
+The server downloads the copy and checks it: integrity, checksum, and that its schema is not newer than the server. Nothing has changed yet, and a copy that fails is refused with the reason. Then the server stops, its service starts it again, and the start swaps the copy in before it opens the database. Expect under a minute of downtime; the page reconnects by itself.
+
+An installed server is started again by its service. A server you run by hand, or a container with no restart policy, stays down after it stops: start it again yourself, within the hour. A checked copy that waits longer than an hour for that start is dropped, the database is left as it was, and every Owner is told.
+
+The database from before the restore is not deleted. It is moved to `data/backups/` in the install directory as `before-restore-<time>.db`, and can be [restored the same way](#restore-from-a-file). Nexul never deletes it, and it is as large as the database, so remove it once you are sure of the restore.
+
+### Who can restore
+
+Restoring needs **Restore the instance from a backup** (`instance:restore`), a permission the instance Owner holds. Changing the backup settings does not include it. To hand it to someone else, give a role it on the role's **Instance** tab.
+
+The card is not the only way in:
+
+- A [personal access token](/docs/guide/api-and-tokens/) of someone who holds the permission can call the same route, `POST /api/instance/backups/<id>/restore`, with the backup's name as `confirm`. Keep an Owner's tokens as closely as the Owner's sign-in.
+- Anyone who can run commands on the server's machine can run `nexul server restore`, or replace the database file outright. That includes whoever may [run commands on that machine](/docs/guide/runners/) through Nexul.
+
+## With an agent
+
+Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object: the same fields as the card, `run_now` to start a backup, and `remove` to delete the settings. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.
+
+## Restore from a file
+
+On the server, with a backup you downloaded from the bucket, or a file from `data/backups/`:
+
+```sh
+sudo nexul server restore /path/to/nexul-<instance>-<version>-<time>.db
+```
+
+It checks the file, asks you to type `restore`, stages the copy and restarts the server, which swaps it in. `--yes` skips the question. A file that is not a Nexul database, or one from a newer release, is refused and nothing changes. The database it replaces is kept as `data/backups/before-restore-<time>.db`.
+
+## After a lost machine
+
+1. [Install](/docs/guide/install/) Nexul on the new machine, the same release or a newer one.
+2. Put the old machine's `data/auth-secret` file in the new `data/` directory if you still have it, and restart the server. Connector and sign-in secrets, stack environment values and the bucket's own key are sealed with it. Without it the restore still works, and those values have to be entered again.
+3. Download the backup from the bucket and run `sudo nexul server restore` on it.
+
+The restored instance writes under a new id and lists every earlier backup as **Found**. So the same steps are safe as a drill on a second machine while the original still runs: neither overwrites nor deletes the other's backups, even in one folder.
+
+## Stop or remove
+
+Turn off **Back up every night** to stop the schedule and keep the settings. **Remove settings** deletes the bucket's address and keys from the instance and clears the list. The backups stay in the bucket, and saving the same bucket again lists them.

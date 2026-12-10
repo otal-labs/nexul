@@ -4,15 +4,20 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"path/filepath"
 )
 
-const serverUsage = "usage: nexul server 1password [--remove]   (the token is read from standard input)"
+const serverUsage = "usage: nexul server 1password [--remove]   (the token is read from standard input)\n" +
+	"       nexul server restore [--yes] <backup file>"
 
 var errNoServer = errors.New("no Nexul server is installed on this machine; run nexul install")
 
 // runServer is `nexul server <manager>`: one subcommand per secrets manager, like `nexul runner`.
 func (h *Host) runServer(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "restore" {
+		return h.runServerRestore(ctx, args[1:])
+	}
 	if len(args) < 1 || args[0] != "1password" {
 		return errors.New(serverUsage)
 	}
@@ -95,4 +100,69 @@ func withToken(env map[string]string, token string) map[string]string {
 	}
 	env[opTokenEnv] = token
 	return env
+}
+
+// runServerRestore is `nexul server restore <backup file>`: the installed server checks the file and stages it, then
+// is restarted, which swaps the copy in before it opens the database. The database it replaces is kept in
+// data/backups.
+func (h *Host) runServerRestore(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("server restore", flag.ContinueOnError)
+	fs.SetOutput(h.Out)
+	yes := fs.Bool("yes", false, "restore without asking")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New(serverUsage)
+	}
+	if err := h.checkUser(); err != nil {
+		return err
+	}
+	u, err := h.loadUnit(unitName(kindServer, ""))
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return errNoServer
+	}
+	dbPath := u.Env["NEXUL_DB_PATH"]
+	h.printf("This replaces everything in %s with %s and restarts the server.\n", dbPath, fs.Arg(0))
+	h.printf("The database it replaces is moved into %s, not deleted.\n", filepath.Join(filepath.Dir(dbPath), "backups"))
+	if err := h.confirmRestore(*yes); err != nil {
+		return err
+	}
+	out, err := h.Exec.Run(ctx, u.Exec, "restore", "--yes", "--db", dbPath, fs.Arg(0))
+	if err != nil {
+		return fmt.Errorf("the file was refused and nothing was changed: %w", err)
+	}
+	h.printf("%s\n", out)
+	// The server reads what root just staged, so it must own it.
+	if u.User != "" {
+		if err := h.giveToServiceUser(ctx, filepath.Join(filepath.Dir(dbPath), "restore")); err != nil {
+			return err
+		}
+	}
+	if err := h.services().install(ctx, *u); err != nil {
+		return err
+	}
+	h.printf("Restarted the server on the restored database.\n")
+	return nil
+}
+
+// confirmRestore asks for the word itself: a restore replaces the whole database, so a stray y must not start one.
+func (h *Host) confirmRestore(yes bool) error {
+	if yes {
+		return nil
+	}
+	if !h.Interactive {
+		return errors.New("pass --yes to restore without a terminal to confirm on")
+	}
+	answer, err := h.prompt("Type restore to go on", "")
+	if err != nil {
+		return err
+	}
+	if answer != "restore" {
+		return errors.New("restore cancelled; nothing was changed")
+	}
+	return nil
 }

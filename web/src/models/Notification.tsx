@@ -25,6 +25,8 @@ export const NotificationKind = {
   MachineThresholdCrossed: "machine.threshold_crossed",
   MachineThresholdRecovered: "machine.threshold_recovered",
   DestinationSwitchedOff: "notification.destination_switched_off",
+  BackupFailed: "instance.backup_failed",
+  RestoreChanged: "instance.restore_changed",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -49,6 +51,8 @@ export const SubjectType = {
   Machine: "machine",
   // Opens Configuration → Notifications, where the destination is.
   Destination: "destination",
+  // Opens Settings, Instance, Backups; the id is the backup's name.
+  Backups: "backups",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

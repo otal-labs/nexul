@@ -103,6 +103,7 @@ export const PERMISSION_ACTIONS = [
   "sign_ins:move",
   "instance:read",
   "instance:write",
+  "instance:restore",
   "templates:read",
   "templates:write",
 ] as const;
@@ -212,6 +213,7 @@ export const PERMISSION_LABELS: Record<PermissionAction, string> = {
   "sign_ins:move": "Move sign-ins between accounts",
   "instance:read": "Read instance settings, upgrades, and failed events",
   "instance:write": "Create and update instance settings, upgrades, and failed events",
+  "instance:restore": "Restore the instance from a backup",
   "templates:read": "Read instance templates",
   "templates:write": "Create and update instance templates",
 };
@@ -244,6 +246,7 @@ export const INSTANCE_PERMISSION_ACTIONS: readonly PermissionAction[] = [
   "sign_ins:move",
   "instance:read",
   "instance:write",
+  "instance:restore",
   "templates:read",
   "templates:write",
 ];

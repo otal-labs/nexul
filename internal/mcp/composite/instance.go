@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/ee/sso"
+	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -63,10 +64,19 @@ type EmailSettings interface {
 	SendTest(ctx context.Context, to string) error
 }
 
+// BackupSettings is the slice of the backup use-cases instance_update calls.
+type BackupSettings interface {
+	Summary(ctx context.Context) (backups.Summary, error)
+	Update(ctx context.Context, p backups.Patch) (backups.View, error)
+	Remove(ctx context.Context) (backups.View, error)
+	RunNow(ctx context.Context) (backups.Backup, error)
+}
+
 // InstanceTools is instance_update, the one tool that changes the instance's own settings (ADR 0185): the enterprise
-// license key, and the single sign-on provider, OIDC or SAML, branding and audit log settings that key unlocks.
-func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings) []mcptool.Tool {
-	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e})}
+// license key, the single sign-on provider, OIDC or SAML, branding and audit log settings that key unlocks, the mail
+// server and the nightly backups.
+func InstanceTools(l LicenseKeeper, s SSOSettings, m SAMLSettings, b BrandingSettings, a AuditSettings, e EmailSettings, k BackupSettings) []mcptool.Tool {
+	return []mcptool.Tool{instanceUpdateTool(instanceSettingsOf{l: l, s: s, m: m, b: b, a: a, e: e, k: k})}
 }
 
 // instanceSettingsOf is every settings use-case instance_update reaches.
@@ -77,6 +87,7 @@ type instanceSettingsOf struct {
 	b BrandingSettings
 	a AuditSettings
 	e EmailSettings
+	k BackupSettings
 }
 
 type instanceUpdateIn struct {
@@ -87,6 +98,20 @@ type instanceUpdateIn struct {
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server and whether mail is on."`
+	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"The nightly backup of the database to an S3-compatible bucket."`
+}
+
+type backupsIn struct {
+	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"True backs up nightly at 02:00 UTC."`
+	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"The storage's https address, such as https://s3.example.com."`
+	Region          *string `json:"region,omitempty" jsonschema:"The bucket's region; empty asks the storage."`
+	Bucket          *string `json:"bucket,omitempty" jsonschema:"The bucket."`
+	Prefix          *string `json:"prefix,omitempty" jsonschema:"A folder in the bucket."`
+	AccessKeyID     *string `json:"access_key_id,omitempty" jsonschema:"The access key's id."`
+	SecretAccessKey *string `json:"secret_access_key,omitempty" jsonschema:"The secret key or a secret reference; never returned."`
+	Keep            *int    `json:"keep,omitempty" jsonschema:"Backups kept, 1 to 365."`
+	RunNow          bool    `json:"run_now,omitempty" jsonschema:"True starts a backup now."`
+	Remove          *bool   `json:"remove,omitempty" jsonschema:"True deletes the settings; the bucket keeps its backups."`
 }
 
 type emailIn struct {
@@ -150,6 +175,7 @@ type instanceSettings struct {
 	Branding branding.Settings `json:"branding"`
 	Audit    auditlog.View     `json:"audit"`
 	Email    email.Settings    `json:"email"`
+	Backups  backups.Summary   `json:"backups"`
 }
 
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
@@ -162,6 +188,8 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
 			"instance_get with styling_guide explains the css. audit keeps the audit log longer and streams each row to a signed "+
 			"https webhook, which needs a key unlocking audit. email sets the SMTP server and turns mail on. "+
+			"backups saves the bucket the database is copied to nightly, reached before anything is stored; a restore is "+
+			"the Backups page's or `nexul server restore`'s, never a tool's. "+
 			"Returns them all as instance_get shows them.",
 		mcptool.Hints{Idempotent: true, Local: false},
 		func(ctx context.Context, in instanceUpdateIn) (any, error) {
@@ -220,6 +248,11 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 					return err
 				}})
 			}
+			if in.Backups != nil {
+				steps = append(steps, step{field: "backups", run: func(ctx context.Context) error {
+					return changeBackups(ctx, d.k, in.Backups)
+				}})
+			}
 			if _, err := runSteps(ctx, steps); err != nil {
 				return nil, err
 			}
@@ -260,7 +293,32 @@ func readBack(ctx context.Context, d instanceSettingsOf, in instanceUpdateIn, ou
 			return nil, fmt.Errorf("read the email settings: %w", err)
 		}
 	}
+	if out.Backups, err = d.k.Summary(ctx); err != nil {
+		return nil, fmt.Errorf("read the backups: %w", err)
+	}
 	return out, nil
+}
+
+// changeBackups removes the backup settings, or saves the patch and then starts a backup when asked.
+func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
+	if in.Remove != nil && *in.Remove {
+		_, err := k.Remove(ctx)
+		return err
+	}
+	patch := backups.Patch{
+		Enabled: in.Enabled, Endpoint: in.Endpoint, Region: in.Region, Bucket: in.Bucket, Prefix: in.Prefix,
+		AccessKeyID: in.AccessKeyID, SecretAccessKey: in.SecretAccessKey, Keep: in.Keep,
+	}
+	if patch != (backups.Patch{}) {
+		if _, err := k.Update(ctx, patch); err != nil {
+			return err
+		}
+	}
+	if !in.RunNow {
+		return nil
+	}
+	_, err := k.RunNow(ctx)
+	return err
 }
 
 // changeEmail applies one email patch, then the test send it asks for.
