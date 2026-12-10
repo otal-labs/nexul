@@ -39,6 +39,7 @@ export const useTestFail = () => {
           expected: report.expected,
           actual: report.actual,
           screenshots: report.screenshots.map((s) => s.id),
+          traces: report.traces.map((s) => s.id),
         })
       ).data),
     onSuccess: async (ticket) => {

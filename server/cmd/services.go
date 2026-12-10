@@ -417,6 +417,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Stages:  ticketStages{statuses: store.Statuses},
 		Threads: ticketThreads{chat: chatSvc, projects: store.Projects},
 		Targets: ticketTestTargets{deploy: deploySvc},
+		Traces:  attachmentsSvc,
 	})
 	ticketsSvc.SetEvidence(tickets.EvidenceSources{Store: store.Tickets, Checks: ticketChecks{reviews: reviewSvc}})
 	ticketsSvc.SetCIReports(store.Tickets)

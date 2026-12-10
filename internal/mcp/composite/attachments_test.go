@@ -1,6 +1,8 @@
 package composite
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -165,4 +167,25 @@ func TestAttachmentGet(t *testing.T) {
 			assert.Equal(t, "![shot.png](/api/attachments/a-shot)", file.Meta.(attachmentResult).Markdown)
 		}
 	})
+}
+
+// TestAttachmentGet_ATraceIsItsStepsNotItsBytes: an agent reads a trace zip as steps, marked as no member's words.
+func TestAttachmentGet_ATraceIsItsStepsNotItsBytes(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("trace.trace")
+	require.NoError(t, err)
+	_, err = w.Write([]byte(`{"type":"before","callId":"c@1","class":"Frame","method":"click","params":{"selector":"#save"}}` + "\n" +
+		`{"type":"after","callId":"c@1","error":{"message":"Timeout 300ms exceeded."}}` + "\n"))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	f := newAttachmentFixture(t)
+	f.repo.items["a-trace"] = &attachments.Attachment{ID: "a-trace", TicketID: "t-2", Name: "trace.zip", ContentType: "application/zip", Data: buf.Bytes()}
+
+	out, err := call(t, asUser(t.Context()), f.tools, "attachment_get", `{"id":"a-trace"}`)
+
+	require.NoError(t, err)
+	got := out.(traceResult)
+	assert.Equal(t, []attachments.TraceStep{{Title: "Frame.click #save", Error: "Timeout 300ms exceeded."}}, got.Trace.Steps)
+	assert.Equal(t, traceSource, got.Source)
 }

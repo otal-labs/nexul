@@ -76,6 +76,17 @@ func (f *fakeTargets) ResolveTestTarget(_ context.Context, _ string, branches []
 	return f.target, f.err
 }
 
+// fakeTraces names the traces on t1; any other id is refused as attachments refuses one that is no trace.
+type fakeTraces map[string]string
+
+func (f fakeTraces) TraceName(_ context.Context, ticketID, id string) (string, error) {
+	name, ok := f[id]
+	if !ok || ticketID != "t1" {
+		return "", apperrs.ErrInvalid
+	}
+	return name, nil
+}
+
 type testingFixture struct {
 	svc     *Service
 	repo    *fakeRepo
@@ -93,6 +104,7 @@ func newTestingFixture(status Status) testingFixture {
 		Stages:  fakeStages{stages: map[string]string{"build": StageProgress, "qa": "testing", "shipped": StageDone}, order: []string{"build", "qa", "shipped"}},
 		Threads: threads,
 		Targets: targets,
+		Traces:  fakeTraces{"att-trace": "run 1].zip"},
 	})
 	return testingFixture{svc: s, repo: repo, threads: threads, targets: targets}
 }
@@ -315,6 +327,27 @@ func TestTestResult_SignsByPath(t *testing.T) {
 			assert.Equal(t, tt.wantActor, eventOf(t, f.repo.events, TopicStatusChanged).Payload.(StatusChangedEvent).Actor)
 		})
 	}
+}
+
+// TestTestFail_ATraceThatIsNoTraceMovesNothing: a refused trace leaves the ticket where it was and posts nothing.
+func TestTestFail_ATraceThatIsNoTraceMovesNothing(t *testing.T) {
+	f := newTestingFixture("qa")
+
+	_, err := f.svc.TestFail(asUser(t.Context()), "t1", TestReport{Actual: "500 on save", Traces: []string{"att-notes"}}, false)
+
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Equal(t, Status("qa"), f.repo.tickets["t1"].Status)
+	assert.Empty(t, f.threads.posts)
+}
+
+func TestTestFail_LinksEachTraceForDownload(t *testing.T) {
+	f := newTestingFixture("qa")
+
+	_, err := f.svc.TestFail(asUser(t.Context()), "t1", TestReport{Actual: "500 on save", Traces: []string{"att-trace"}}, false)
+
+	require.NoError(t, err)
+	require.Len(t, f.threads.posts, 1)
+	assert.Contains(t, f.threads.posts[0].body, "## Trace\n[run 1).zip](/api/attachments/att-trace)")
 }
 
 func TestTestFail_StatusOutsideAnyColumnIsNotDone(t *testing.T) {

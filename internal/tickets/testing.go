@@ -38,14 +38,21 @@ type TestTargets interface {
 	ResolveTestTarget(ctx context.Context, projectID string, branches []BranchLink) (TestTarget, error)
 }
 
+// TraceFiles reads the Playwright traces attached to a ticket, without importing attachments (ADR 0017).
+type TraceFiles interface {
+	// TraceName names a ticket's attachment that holds a trace, refusing a file on another owner or one that is no trace.
+	TraceName(ctx context.Context, ticketID, attachmentID string) (string, error)
+}
+
 // Testing is what the testing step needs from other domains, wired in the composition root.
 type Testing struct {
 	Stages  Stages
 	Threads TicketThreads
 	Targets TestTargets
+	Traces  TraceFiles
 }
 
-// SetTesting wires the testing step's lookups; the testing use-cases need all three.
+// SetTesting wires the testing step's lookups; a report that names traces also needs Traces.
 func (s *Service) SetTesting(t Testing) { s.testing = t }
 
 // TestTarget is where a tester checks a ticket; Kind is preview or shared, and an empty URL means nothing safe exists.
@@ -58,14 +65,16 @@ type TestTarget struct {
 	Commit   string `json:"commit,omitempty"`
 }
 
-// TestReport is a test result's notes in the bug template's sections; Screenshots are ticket attachment ids, and Checked
-// lists what the tester checked, one line each.
+// TestReport is a test result's notes in the bug template's sections; Screenshots and Traces are ticket attachment ids,
+// and Checked lists what the tester checked, one line each.
 type TestReport struct {
 	Steps       string   `json:"steps"`
 	Expected    string   `json:"expected"`
 	Actual      string   `json:"actual"`
 	Screenshots []string `json:"screenshots"`
+	Traces      []string `json:"traces,omitempty"`
 	Checked     []string `json:"checked,omitempty"`
+	traceLinks  []string
 }
 
 var attachmentID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -99,6 +108,9 @@ func (r TestReport) markdown(heading string, target TestTarget, viaMCP bool) (st
 		if text := strings.TrimSpace(sec[1]); text != "" {
 			parts = append(parts, "## "+sec[0]+"\n"+text)
 		}
+	}
+	if len(r.traceLinks) > 0 {
+		parts = append(parts, "## Trace\n"+strings.Join(r.traceLinks, "\n"))
 	}
 	if len(r.Screenshots) == 0 {
 		return strings.Join(parts, "\n\n"), nil
@@ -165,6 +177,9 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
+	if err := s.linkTraces(ctx, t.ID, &report); err != nil {
+		return nil, err
+	}
 	body, err := report.markdown(passedMessage(signedBy(tester, viaMCP), target.URL), target, viaMCP)
 	if err != nil {
 		return nil, err
@@ -220,6 +235,9 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
+	if err := s.linkTraces(ctx, t.ID, &report); err != nil {
+		return nil, err
+	}
 	body, err := report.markdown(heading, target, viaMCP)
 	if err != nil {
 		return nil, err
@@ -242,6 +260,27 @@ func (s *Service) TestFail(ctx context.Context, id string, report TestReport, vi
 	}
 	return moved, nil
 }
+
+// linkTraces checks each named trace is a Playwright trace on this ticket and keeps its download link for the message.
+func (s *Service) linkTraces(ctx context.Context, ticketID string, r *TestReport) error {
+	for _, id := range r.Traces {
+		if !attachmentID.MatchString(id) {
+			return fmt.Errorf("%w: trace %q is not an attachment id", apperrs.ErrInvalid, id)
+		}
+		if s.testing.Traces == nil {
+			return fmt.Errorf("%w: traces cannot be read here", apperrs.ErrInvalid)
+		}
+		name, err := s.testing.Traces.TraceName(ctx, ticketID, id)
+		if err != nil {
+			return err
+		}
+		r.traceLinks = append(r.traceLinks, "["+linkText.Replace(name)+"](/api/attachments/"+id+")")
+	}
+	return nil
+}
+
+// linkText keeps a file's name from closing or opening markdown around its link.
+var linkText = strings.NewReplacer("[", "(", "]", ")", "\n", " ", "`", "'")
 
 func (s *Service) refuseDone(ctx context.Context, t *Ticket) error {
 	stage, err := s.testing.Stages.StageOf(ctx, string(t.Status))

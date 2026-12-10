@@ -54,6 +54,7 @@ type ticketTestReportIn struct {
 	Steps       string   `json:"steps,omitempty" jsonschema:"Steps to reproduce, in markdown."`
 	Expected    string   `json:"expected,omitempty" jsonschema:"What should have happened, in markdown."`
 	Screenshots []string `json:"screenshots,omitempty" jsonschema:"Ids of images attached to the ticket, such as att-9; one at least."`
+	Traces      []string `json:"traces,omitempty" jsonschema:"Ids of Playwright trace zips on the ticket, linked in the report."`
 	Checked     []string `json:"checked,omitempty" jsonschema:"What you checked, one line each."`
 }
 
@@ -86,7 +87,7 @@ func ticketTestReportTool(s *Service) mcptool.Tool {
 }
 
 func reportTest(ctx context.Context, s *Service, id string, in ticketTestReportIn) (*Ticket, error) {
-	report := TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots, Checked: in.Checked}
+	report := TestReport{Steps: in.Steps, Expected: in.Expected, Actual: in.Actual, Screenshots: in.Screenshots, Traces: in.Traces, Checked: in.Checked}
 	if in.Outcome == "pass" {
 		return s.TestPass(ctx, id, report, true)
 	}

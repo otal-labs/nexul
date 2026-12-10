@@ -23,12 +23,13 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Routes returns the attachments endpoints: multipart upload, owner-scoped list, raw bytes, delete.
+// Routes returns the attachments endpoints: multipart upload, owner-scoped list, raw bytes, a trace's steps, delete.
 func (h *Handler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/attachments", h.upload)
 	mux.HandleFunc("GET /api/attachments", h.list)
 	mux.HandleFunc("GET /api/attachments/{id}", h.serve)
+	mux.HandleFunc("GET /api/attachments/{id}/trace", h.trace)
 	mux.HandleFunc("DELETE /api/attachments/{id}", h.delete)
 	return mux
 }
@@ -115,6 +116,16 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", cacheControl(a))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(a.Data)
+}
+
+// trace returns a Playwright trace's step list as JSON, so the zip itself is only ever downloaded, never opened here.
+func (h *Handler) trace(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.Trace(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {

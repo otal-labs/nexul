@@ -4,12 +4,13 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import { attachmentPath, type Attachment, type AttachmentOwner } from "@/models/Attachment";
+import { attachmentPath, type Attachment, type AttachmentOwner, type AttachmentTrace } from "@/models/Attachment";
 import { csvDelimiter, parseCsv } from "@/utils/CsvUtility";
 
 export const getAttachmentsKey = "getAttachments";
 export const getAttachmentBlobKey = "getAttachmentBlob";
 export const getAttachmentTextKey = "getAttachmentText";
+export const getAttachmentTraceKey = "getAttachmentTrace";
 
 export const csvPreviewRows = 100;
 export const csvPreviewColumns = 50;
@@ -106,3 +107,11 @@ export const downloadFile = async (src: string, name: string): Promise<void> => 
   a.click();
   URL.revokeObjectURL(url);
 };
+
+// A trace's bytes never change, so its steps are read once, when someone opens them.
+export const useAttachmentTrace = (src: string) =>
+  useQuery({
+    queryKey: [getAttachmentTraceKey, src],
+    queryFn: async () => (await api.get<AttachmentTrace>(`${src}/trace`)).data,
+    staleTime: Infinity,
+  });

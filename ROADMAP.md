@@ -1001,6 +1001,14 @@ Evidence shows each suite's counts and failed tests on its pull request's head
 or linked branch, greyed once the head moves; a report only shows and never
 proves. The board mark, traces and the phone view come later. ADR 0280.
 
+### Playwright traces on a Fail
+
+A failed test can carry a Playwright trace zip. It stays on the ticket as a
+download in the result's message, and **Steps** beside it lists the trace's
+actions with the error each ended in; agents read the same list through
+`attachment_get`. The trace is never opened in the app. An embedded viewer and
+console and network capture come later. ADR 0285.
+
 ### Who really made a change
 
 Each new audit row says how the change came in: a signed-in session, a

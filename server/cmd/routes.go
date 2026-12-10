@@ -555,6 +555,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/attachments", "Upload a file to a doc or ticket (multipart: file, doc_id|ticket_id)", "attachments")
 	spec.Register("GET", "/api/attachments", "List a doc or ticket's attachments", "attachments")
 	spec.Register("GET", "/api/attachments/{id}", "Download an attachment", "attachments")
+	spec.Register("GET", "/api/attachments/{id}/trace", "Read a Playwright trace attachment's steps", "attachments")
 	spec.Register("DELETE", "/api/attachments/{id}", "Delete an attachment", "attachments")
 	spec.Register("GET", "/api/tickets", "List tickets", "tickets")
 	spec.Register("GET", "/api/ticket-views", "The caller's saved views of ?project_id= and the ones shared there, each with mine and can_edit (tickets:read); GET /api/tickets?view_id= runs one, paged", "tickets")

@@ -1,6 +1,8 @@
+import { FileArchive, ImagePlus } from "lucide-react";
+
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
-import { ScreenshotField } from "@/components/ticket/ScreenshotField";
+import { ReportFileField } from "@/components/ticket/ReportFileField";
 import { useTestFail } from "@/hooks/TicketTestHooks";
 import type { TestFailFormData } from "@/models/TicketTest";
 
@@ -27,7 +29,11 @@ export const TestFailForm = ({ ticketId }: TestFailFormProps) => {
       <FormTextarea control={control} name="actual" label="Actual result" rows={2} className={textareaClass} />
       <div className="space-y-2">
         <p className="text-sm font-medium">Screenshot</p>
-        <ScreenshotField ticketId={ticketId} />
+        <ReportFileField ticketId={ticketId} field="screenshots" label="Add screenshot" accept="image/*" icon={ImagePlus} />
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-medium">Playwright trace</p>
+        <ReportFileField ticketId={ticketId} field="traces" label="Add trace.zip" accept=".zip,application/zip" icon={FileArchive} />
       </div>
     </div>
   );
