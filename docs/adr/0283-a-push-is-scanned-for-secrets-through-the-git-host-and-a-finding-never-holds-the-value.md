@@ -54,7 +54,7 @@ as a finding that names its kind, file, line and commit, never its value.
   unpaged, its `has_more` saying when there are older ones;
   `project_update`'s `secret_scan` turns it on, dismisses a list of ids with one reason, and restores. The new fields
   cost 755 characters of `tools/list` after cutting our own text to the shortest that still reads (master measured
-  219,858), so `advertisedBudget` goes from 219,881 to 220,614.
+  219,860), so `advertisedBudget` goes from 219,881 to 220,616.
 
 Rejected: a scanner binary (gitleaks, trufflehog) on a runner, which is a new dependency, needs a runner per project
 and a clone; checking a found key against its provider, which sends the secret out of the instance; scanning history
