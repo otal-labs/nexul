@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
+import { followEach, type LiveFollower } from "@/lib/live";
 import type { Lane, LanePage } from "@/models/TicketLane";
 
 const getLaneKey = "getLane";
@@ -43,5 +43,6 @@ export const ticketLaneFollower: LiveFollower = {
   "ticket.evidence_changed": ({ project_id: projectId }: { project_id: string }, { client }) => lanesMoved(client, projectId),
   "ticket.project_changed": ({ project_id: projectId, previous_project_id: previous }: { project_id: string; previous_project_id: string }, { client }) =>
     Promise.all([lanesMoved(client, projectId), lanesMoved(client, previous)]),
-  "ticket.deleted": ({ id }: { id: string }, { client }) => refetchHolding<LanePage>(client, [getLaneKey], (page) => page.items.some((it) => it.ticket.id === id)),
+  // Its project's lanes, not only a page showing it: a deleted eighth row still changes the count above five.
+  "ticket.deleted": ({ project_id: projectId }: { project_id: string }, { client }) => lanesMoved(client, projectId),
 };

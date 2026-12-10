@@ -10,7 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// The lanes are expressions over the records that already hold the work's state (ADR 0236): a ticket's play trails,
+// The lanes are expressions over the records that already hold the work's state (ADR 0237): a ticket's play trails,
 // its open linked pull requests with their mirrored review and checks (ADR 0218), and its column's stage.
 
 // personIn matches a ticket person field, which holds a user id or a login (ADR 0170), against one login bound twice.
@@ -32,19 +32,21 @@ const (
 	checksFailing = `EXISTS (SELECT 1 FROM code_review_checks c WHERE c.review_id = rv.id AND c.status = 'completed'
 		AND c.conclusion NOT IN ('success', 'neutral', 'skipped'))`
 	checksPending = `EXISTS (SELECT 1 FROM code_review_checks c WHERE c.review_id = rv.id AND c.status != 'completed')`
+	// checksSucceeded holds once a run concluded success: skipped and neutral alone read as no checks, as on the Evidence block.
+	checksSucceeded = `EXISTS (SELECT 1 FROM code_review_checks c WHERE c.review_id = rv.id AND c.conclusion = 'success')`
 )
 
-// laneReason is the reason ticket t is in login's lane, the first that holds in tickets.LaneReason's order, or ”. A
-// waiting run is the person's question when they started it, or when nobody did.
+// laneReason is the reason ticket t is in login's lane, the first that holds in tickets.LaneReason's order, or empty.
+// A waiting run is the person's question when they started it; Ready to merge needs approval and a passing check.
 func laneReason(login string) (string, []any) {
 	return `(CASE
-		WHEN EXISTS (` + activeRun + ` AND tr.state = 'waiting' AND (` + starterIn + ` OR tr.starter_id = '')) THEN 'question'
+		WHEN EXISTS (` + activeRun + ` AND tr.state = 'waiting' AND ` + starterIn + `) THEN 'question'
 		WHEN EXISTS (` + activeRun + `) THEN 'run'
 		WHEN ` + ticketStage + ` = 'testing' AND t.tester ` + personIn + ` THEN 'to_test'
 		WHEN EXISTS (` + openPRs + ` AND rv.status = 'changes_requested') THEN 'changes_requested'
 		WHEN EXISTS (` + openPRs + ` AND ` + checksFailing + `) THEN 'checks_failing'
 		WHEN EXISTS (` + openPRs + ` AND ` + checksPending + `) THEN 'checks_pending'
-		WHEN EXISTS (` + openPRs + `) AND NOT EXISTS (` + openPRs + ` AND COALESCE(rv.status, '') != 'approved') THEN 'approved'
+		WHEN EXISTS (` + openPRs + `) AND NOT EXISTS (` + openPRs + ` AND (COALESCE(rv.status, '') != 'approved' OR NOT ` + checksSucceeded + `)) THEN 'approved'
 		WHEN EXISTS (` + openPRs + `) THEN 'pr_open'
 		WHEN ` + ticketStage + ` = 'review' THEN 'review'
 		ELSE '' END)`, []any{login, login, login}
@@ -64,6 +66,8 @@ func (q *pageQuery) inLane(login string, lane tickets.Lane, ordered bool) {
 		return
 	}
 	q.laneCandidates(login)
+	// The lane's total is its count, which LaneCounts reads with every other lane's.
+	q.uncounted = true
 	reason, args := laneReason(login)
 	reasons, err := json.Marshal(tickets.LaneReasons[lane])
 	if err != nil {
@@ -118,7 +122,7 @@ func (r *TicketsRepo) LaneDetails(ctx context.Context, login string, ids []strin
 			ORDER BY (tr.state = 'waiting' AND ` + starterIn + `) DESC, tr.started_at DESC, tr.id LIMIT 1), ''),
 		COALESCE((SELECT json_object('owner', l.pr_owner, 'repo', l.pr_repo, 'number', l.pr_number) ` + strings.TrimPrefix(openPRs, "SELECT 1") + `
 			ORDER BY CASE WHEN rv.status = 'changes_requested' THEN 0 WHEN ` + checksFailing + ` THEN 1 WHEN ` + checksPending + ` THEN 2
-				WHEN COALESCE(rv.status, '') != 'approved' THEN 3 ELSE 4 END, l.linked_at, l.pr_number LIMIT 1), '')
+				WHEN COALESCE(rv.status, '') != 'approved' OR NOT ` + checksSucceeded + ` THEN 3 ELSE 4 END, l.linked_at, l.pr_number LIMIT 1), '')
 		FROM tickets t WHERE t.id IN (SELECT value FROM json_each(?))`
 	rows, err := r.db.QueryContext(ctx, stmt, append(args, login, idsJSON(ids))...)
 	if err != nil {

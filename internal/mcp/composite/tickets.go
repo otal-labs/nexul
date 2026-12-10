@@ -231,6 +231,10 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 // laneList is ticket_list on one lane: the same page, each ticket saying why it is there.
 func laneList(ctx context.Context, t *tickets.Service, w *workspace.Service, f tickets.TicketFilter, lane tickets.Lane, win paging.Window) (any, error) {
 	f.Lane = lane
+	whose := "your"
+	if f.WaitingOn != "" && f.WaitingOn != tickets.Me {
+		whose = f.WaitingOn + "'s"
+	}
 	page, err := t.PageLane(ctx, f, win)
 	if err != nil {
 		return nil, err
@@ -245,27 +249,28 @@ func laneList(ctx context.Context, t *tickets.Service, w *workspace.Service, f t
 	}
 	out, err := shapePage(ctx, newNames(w), mcptool.PageOf(found, page.Total, win), blockers)
 	for i := range out.Items {
-		out.Items[i].Why = laneWhy(page.Items[i].LaneDetail)
+		out.Items[i].Why = laneWhy(page.Items[i].LaneDetail, whose)
 	}
 	return out, err
 }
 
-// laneWhy says in a few words why a ticket is in its lane, naming the pull request or run the move is on.
-func laneWhy(d tickets.LaneDetail) string {
+// laneWhy says in a few words why a ticket is in its lane, naming the pull request or run the move is on and, through
+// whose ("your", or "alice's" when next_move names someone else), whose move it is.
+func laneWhy(d tickets.LaneDetail, whose string) string {
 	pr := ""
 	if d.PR != nil {
 		pr = fmt.Sprintf(" on %s/%s#%d", d.PR.Owner, d.PR.Repo, d.PR.Number)
 	}
 	switch d.Reason {
 	case tickets.ReasonQuestion:
-		return "play run " + d.TrailID + " waits on your answer"
+		return "play run " + d.TrailID + " waits on " + whose + " answer"
 	case tickets.ReasonRun:
 		if d.TrailState == "waiting" {
 			return "play run " + d.TrailID + " waits on its starter's answer"
 		}
 		return "play run " + d.TrailID + " is going"
 	case tickets.ReasonToTest:
-		return "yours to test"
+		return "testing is " + whose + " move"
 	case tickets.ReasonChangesRequested:
 		return "changes requested" + pr
 	case tickets.ReasonChecksFailing:

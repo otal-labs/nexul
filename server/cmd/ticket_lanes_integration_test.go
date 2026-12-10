@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,10 +14,14 @@ import (
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/codereview"
+	"github.com/otal-labs/nexul/internal/mcp/composite"
+	"github.com/otal-labs/nexul/internal/platform/config"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -38,7 +45,10 @@ INSERT INTO tickets (id, title, body, status, project_id, developer, tester, cre
     ('t-idle', 'Idle', '', 's-doing', 'project-general', 'u-writer', '', 1, 11, 811, 0),
     ('t-merged', 'Merged', '', 's-doing', 'project-general', 'u-writer', '', 1, 12, 812, 0),
     ('t-done', 'Done', '', 's-done', 'project-general', 'u-writer', '', 1, 13, 813, 0),
-    ('t-vault', 'Vault', '', 's-doing', 'project-vault', 'u-writer', '', 1, 14, 814, 0);
+    ('t-vault', 'Vault', '', 's-doing', 'project-vault', 'u-writer', '', 1, 14, 814, 0),
+    ('t-skipped', 'Skipped checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 15, 815, 0),
+    ('t-no-checks', 'No checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 16, 816, 0),
+    ('t-closed-second', 'Closed second', '', 's-doing', 'project-general', 'u-writer', '', 1, 17, 817, 0);
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at) VALUES
     ('run-question', 'workspace-default', 'p', 'Build', 'ticket', 't-question', 'project-general', 'u-writer', 'web', 'waiting', 1),
     ('run-asked', 'workspace-default', 'p', 'Build', 'ticket', 't-asked-other', 'project-general', 'u-reader', 'web', 'waiting', 1),
@@ -48,13 +58,19 @@ INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, tar
     ('run-old', 'workspace-default', 'p', 'Build', 'ticket', 't-idle', 'project-general', 'u-writer', 'web', 'done', 1);
 INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at, pr_state) VALUES
     ('t-changes', 'acme', 'app', 1, 1, 'open'), ('t-failing', 'acme', 'app', 2, 1, 'open'), ('t-pending', 'acme', 'app', 3, 1, 'open'),
-    ('t-approved', 'acme', 'app', 4, 1, 'open'), ('t-open-pr', 'acme', 'app', 5, 1, 'open'), ('t-merged', 'acme', 'app', 6, 1, 'merged');
+    ('t-approved', 'acme', 'app', 4, 1, 'open'), ('t-open-pr', 'acme', 'app', 5, 1, 'open'), ('t-merged', 'acme', 'app', 6, 1, 'merged'),
+    ('t-skipped', 'acme', 'app', 11, 1, 'open'), ('t-no-checks', 'acme', 'app', 12, 1, 'open'),
+    ('t-closed-second', 'acme', 'app', 13, 1, 'open'), ('t-closed-second', 'acme', 'app', 14, 2, 'closed');
 INSERT INTO code_reviews (id, pr_number, repo, status, created_at) VALUES
     ('cr-1', 1, 'acme/app', 'changes_requested', 1), ('cr-2', 2, 'acme/app', 'pending', 1), ('cr-3', 3, 'acme/app', 'pending', 1),
-    ('cr-4', 4, 'acme/app', 'approved', 1), ('cr-6', 6, 'acme/app', 'approved', 1);
+    ('cr-4', 4, 'acme/app', 'approved', 1), ('cr-6', 6, 'acme/app', 'approved', 1),
+    ('cr-11', 11, 'acme/app', 'approved', 1), ('cr-12', 12, 'acme/app', 'approved', 1),
+    ('cr-13', 13, 'acme/app', 'approved', 1), ('cr-14', 14, 'acme/app', 'changes_requested', 1);
 INSERT INTO code_review_checks (review_id, name, run_id, head_sha, status, conclusion) VALUES
     ('cr-2', 'test', 21, 'h2', 'completed', 'failure'), ('cr-2', 'lint', 22, 'h2', 'in_progress', ''),
-    ('cr-3', 'test', 31, 'h3', 'in_progress', ''), ('cr-4', 'test', 41, 'h4', 'completed', 'success');`
+    ('cr-3', 'test', 31, 'h3', 'in_progress', ''), ('cr-4', 'test', 41, 'h4', 'completed', 'success'),
+    ('cr-11', 'test', 111, 'h11', 'completed', 'skipped'), ('cr-11', 'lint', 112, 'h11', 'completed', 'neutral'),
+    ('cr-14', 'test', 141, 'h14', 'completed', 'success');`
 
 // lanesOf reads every lane of user as ticket id to reason, with each lane's count.
 func lanesOf(t *testing.T, f permFixture, user string) (map[tickets.Lane]map[string]tickets.LaneDetail, map[tickets.Lane]int) {
@@ -102,9 +118,32 @@ func TestIntegration_Lanes_EachReasonPutsATicketInItsLane(t *testing.T) {
 	assert.Equal(t, map[string]tickets.LaneDetail{
 		"t-open-pr": {Reason: tickets.ReasonPROpen, PR: pr(5)},
 		"t-review":  {Reason: tickets.ReasonReview},
+		// Approved, but nothing passed: skipped and neutral only, no checks, and a closed second pull request's pass.
+		"t-skipped":       {Reason: tickets.ReasonPROpen, PR: pr(11)},
+		"t-no-checks":     {Reason: tickets.ReasonPROpen, PR: pr(12)},
+		"t-closed-second": {Reason: tickets.ReasonPROpen, PR: pr(13)},
 	}, lanes[tickets.LaneInReview])
-	assert.Equal(t, map[string]tickets.LaneDetail{"t-approved": {Reason: tickets.ReasonApproved, PR: pr(4)}}, lanes[tickets.LaneReadyToMerge])
-	assert.Equal(t, map[tickets.Lane]int{tickets.LaneNeedsYou: 4, tickets.LaneWorking: 3, tickets.LaneInReview: 2, tickets.LaneReadyToMerge: 1}, counts)
+	assert.Equal(t, map[string]tickets.LaneDetail{"t-approved": {Reason: tickets.ReasonApproved, PR: pr(4)}}, lanes[tickets.LaneReadyToMerge],
+		"ready to merge needs approval and a passing check on every open pull request")
+	assert.Equal(t, map[tickets.Lane]int{tickets.LaneNeedsYou: 4, tickets.LaneWorking: 3, tickets.LaneInReview: 5, tickets.LaneReadyToMerge: 1}, counts)
+
+	ticketList := tool(t, composite.TicketTools(f.svc.ticketsSvc, f.svc.workspaceSvc, f.svc.reviewSvc), "ticket_list")
+	why := func(user, args string) map[string]string {
+		_, page := callPage(t, f.svc.accessSvc, ticketList, user, args)
+		out := map[string]string{}
+		for _, raw := range page.Items {
+			var it struct{ ID, Why string }
+			require.NoError(t, json.Unmarshal(raw, &it))
+			out[it.ID] = it.Why
+		}
+		return out
+	}
+	mine := why(uWriter, `{"lane":"needs_you"}`)
+	assert.Equal(t, "play run run-question waits on your answer", mine["t-question"])
+	assert.Equal(t, "testing is your move", mine["t-test"])
+	theirs := why(uOwner, `{"lane":"needs_you","next_move":"u-writer"}`)
+	assert.Equal(t, "play run run-question waits on u-writer's answer", theirs["t-question"], "another person's lane names them")
+	assert.Equal(t, "testing is u-writer's move", theirs["t-test"])
 
 	lanes, counts = lanesOf(t, f, uReader)
 	assert.Equal(t, map[string]tickets.LaneDetail{"t-asked-other": {Reason: tickets.ReasonQuestion, TrailID: "run-asked", TrailState: "waiting"}},
@@ -174,22 +213,47 @@ SELECT 'cr-' || number, 'test', number, 'h', 'completed', 'failure' FROM tickets
 		require.Len(t, page.Items, n)
 		return st.Count()
 	}
-	assert.Equal(t, cost(2), cost(12))
+	few := cost(2)
+	assert.Equal(t, few, cost(12))
+	assert.EqualValues(t, 11, few, "the lane's page, its rows, labels, reasons and counts; the page reads no count of its own")
 }
 
 // TestIntegration_Lanes_AReviewMovingAnnouncesItsTickets: an approval or a change request moves a lane with no check or
-// link changing, so review.status_changed announces each linked ticket for the browser to refetch its lanes.
+// link changing, so the production subscriptions take review.status_changed and announce each linked ticket for the
+// browser to refetch its lanes.
 func TestIntegration_Lanes_AReviewMovingAnnouncesItsTickets(t *testing.T) {
 	t.Parallel()
-	f, _ := subFixture(t)
-	_, err := f.db.Exec(laneRows)
-	require.NoError(t, err)
-	_, err = f.db.Exec(`DELETE FROM outbox`)
+	db := migrated.DB(t)
+	ctx := t.Context()
+	key := []byte("0123456789abcdef0123456789abcdef")
+	store := storage.New(db, key)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
+	t.Cleanup(func() { _ = bus.Close() })
+	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
+	wireDomainEventSubscriptions(ctx, bus, wireCoreServices(cfg, store, key, bus, logger), logger)
+	_, err := db.Exec(`
+INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
+    ('t-approved', 'Approved', '', 'in_progress', 'project-general', 'alice', '', 1, 1, 801, 0);
+INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at, pr_state) VALUES ('t-approved', 'acme', 'app', 4, 1, 'open');`)
 	require.NoError(t, err)
 
-	payload, err := json.Marshal(codereview.StatusChangedEvent{ID: "cr-4", Repo: "acme/app", PRNumber: 4, Status: "approved"})
-	require.NoError(t, err)
-	require.NoError(t, f.svc.ticketsSvc.HandleChecksChanged(context.Background(), eventbus.Event{ID: "e-1", Topic: codereview.TopicStatusChanged, Payload: payload}))
+	settled := make(chan error, 1)
+	require.NoError(t, bus.PublishTracked(ctx, "e-review", codereview.TopicStatusChanged,
+		codereview.StatusChangedEvent{ID: "cr-4", Repo: "acme/app", PRNumber: 4, Status: "approved"}, func(err error) { settled <- err }))
+	require.NoError(t, <-settled)
 
-	assert.Equal(t, []tickets.EvidenceChangedEvent{{TicketID: "t-approved", ProjectID: pGeneral, Cause: "review"}}, deliverEvidence(t, f))
+	var payloads []string
+	rows, err := db.Query(`SELECT payload FROM outbox WHERE topic = ?`, tickets.TopicEvidenceChanged)
+	require.NoError(t, err)
+	for rows.Next() {
+		var p string
+		require.NoError(t, rows.Scan(&p))
+		payloads = append(payloads, p)
+	}
+	require.NoError(t, rows.Close())
+	require.Len(t, payloads, 1, "one announcement per linked ticket")
+	var ev tickets.EvidenceChangedEvent
+	require.NoError(t, json.Unmarshal([]byte(payloads[0]), &ev))
+	assert.Equal(t, tickets.EvidenceChangedEvent{TicketID: "t-approved", ProjectID: pGeneral, Cause: "review"}, ev)
 }

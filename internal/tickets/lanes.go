@@ -10,7 +10,7 @@ import (
 )
 
 // Lane is where one of a person's open tickets stands, derived on read from its runs, pull requests, checks, reviews
-// and stage, never stored (ADR 0236).
+// and stage, never stored (ADR 0237).
 type Lane string
 
 const (
@@ -116,7 +116,8 @@ func (s *Service) PageLane(ctx context.Context, f TicketFilter, w paging.Window)
 		}
 		f.WaitingOn = login
 	}
-	ts, total, err := s.PageTickets(ctx, f, w)
+	// The page reads no count of its own: the lane's total is its count below.
+	ts, _, err := s.PageTickets(ctx, f, w)
 	if err != nil {
 		return LanePage{}, err
 	}
@@ -145,7 +146,7 @@ func (s *Service) PageLane(ctx context.Context, f TicketFilter, w paging.Window)
 	for _, t := range ts {
 		items = append(items, LaneItem{Ticket: t, LaneDetail: details[t.ID].relevant()})
 	}
-	return LanePage{Items: items, Total: total, Counts: counts}, nil
+	return LanePage{Items: items, Total: counts[f.Lane], Counts: counts}, nil
 }
 
 func ticketIDsOf(ts []*Ticket) []string {

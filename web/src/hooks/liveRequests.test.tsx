@@ -365,7 +365,7 @@ describe("requests a live frame sends", () => {
     expect(await requestsAfter("play.run", run)).toEqual(["/api/plays/runs/active?target_type=ticket&project_id=p-2"]);
   });
 
-  it("refetches only the lanes a frame's project reaches, and only the lane a deleted ticket was in", async () => {
+  it("refetches only the lanes a frame's project reaches, a deleted ticket's included where no page shows it", async () => {
     const lane = (id: string) => ({
       items: [{ ticket: { id, project_id: "p-1", number: 1, title: "Login", status: "st-1", updated_at: "" }, lane: "needs_you", reason: "question" }],
       total: 1,
@@ -385,7 +385,10 @@ describe("requests a live frame sends", () => {
     ]);
     const run = { trail_id: "tr-lane", play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "waiting", activity: null, ended_at: null, last_error: "", project_id: "p-1", workspace_id: "ws-2" };
     expect(await requestsAfter("play.run", run)).toEqual(["/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100"]);
-    expect(await requestsAfter("ticket.deleted", { id: "t-2" })).toEqual(["/api/tickets/lanes?project_id=p-2&lane=needs_you&limit=100"]);
+    expect((await requestsAfter("ticket.deleted", { id: "t-8", title: "Eighth", project_id: "p-1" })).sort()).toEqual([
+      "/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100",
+      "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
+    ]);
   });
 
   it("refetches only its workspace's memory list once an interview run finishes", async () => {

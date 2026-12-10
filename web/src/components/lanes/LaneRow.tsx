@@ -15,17 +15,18 @@ interface LaneRowProps {
   prefix: string;
 }
 
-// The row opens the ticket, where the run and the evidence are; a pull request reason also links the pull request itself,
-// beside the row rather than inside it, so both stay one tap on a touch screen.
+// The row opens the ticket, or for a question its Thread tab, where the run asks it; a pull request reason also links the
+// pull request itself, beside the row rather than inside it, so both stay one tap on a touch screen.
 export const LaneRow = ({ item, prefix }: LaneRowProps) => {
   const wsPath = useWorkspacePath();
   const prefetch = useHoverPrefetch((client) => client.prefetchQuery(ticketQuery(item.ticket.id)));
   const { ticket, pr } = item;
   const key = prefix ? `${prefix}-${ticket.number}` : String(ticket.number);
+  const path = `${ticketPath(ticket, prefix)}${item.reason === "question" ? "/thread" : ""}`;
   return (
     <li className="flex items-start" data-ticket-id={ticket.id}>
       <Link
-        to={wsPath(ticketPath(ticket, prefix))}
+        to={wsPath(path)}
         {...prefetch}
         className="flex min-w-0 flex-1 gap-2.5 rounded-md px-3 py-2 text-row transition-colors duration-150 ease-standard hover:bg-accent inset-focus"
       >

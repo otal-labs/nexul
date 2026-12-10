@@ -27,7 +27,7 @@ const emptyLine: Record<Lane, string> = {
   ready_to_merge: "Nothing of yours is ready to merge.",
 };
 
-// The top of the inbox: the viewer's open tickets by lane, across the workspace, read as one request (ADR 0236).
+// The top of the inbox: the viewer's open tickets by lane, across the workspace, read as one request (ADR 0237).
 export const NeedsYouSection = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId) ?? "";
   const lane = useInboxFilterStore((s) => s.lane);

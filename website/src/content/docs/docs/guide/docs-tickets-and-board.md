@@ -117,12 +117,12 @@ A ticket is finished once it has at least one merged pull request and none still
 
 The top of the inbox sorts your open tickets in the workspace by what they wait on, so you can see at a glance where your move is. A ticket is yours when you build it, test it while it sits in a Testing column, or started a play run on it. Each is in one lane at most:
 
-- **Needs you**: a play you started (or an auto play nobody started, on your ticket) stopped on a question, it is yours to test, or a linked open pull request has a requested change or a failing check.
+- **Needs you**: a play you started stopped on a question, it is yours to test, or a linked open pull request has a requested change or a failing check.
 - **Working**: a play is running on it (or waits on someone else's answer), or its checks are still running.
 - **In review**: a linked open pull request waits on a review, or the ticket sits in a review column.
-- **To merge** (**Ready to merge** on the board): every linked open pull request is approved and nothing fails or runs.
+- **To merge** (**Ready to merge** on the board): every linked open pull request is approved and has at least one passing check, and nothing fails or runs. Checks that were all skipped, or none at all, keep it **In review**, as the ticket's Evidence shows no checks for them.
 
-Pick a lane to see its tickets, newest change first, with how many each lane holds. Each row says why it is there; the row opens the ticket, and the pull request icon beside it opens the pull request it names. A ticket leaves a lane when the work moves: answer the question, push the fix, merge. Nothing is stored, so a lane is always what the runs, pull requests, checks and reviews say now, and it updates while you look. You only ever see tickets you can open; someone viewing Nexul as you sees your lanes, not theirs.
+Pick a lane to see its tickets, newest change first, with how many each lane holds. Each row says why it is there. The row opens the ticket, or its **Thread** tab when a play waits on your answer there, and the pull request icon beside it opens the pull request it names. A ticket leaves a lane when the work moves: answer the question, push the fix, merge. Nothing is stored, so a lane is always what the runs, pull requests, checks and reviews say now, and it updates while you look. You only ever see tickets you can open; someone viewing Nexul as you sees your lanes, not theirs.
 
 Agents ask the same thing with `lane` on `ticket_list` (`needs_you`, `working`, `in_review` or `ready_to_merge`, for `next_move` or you), and each ticket says why it is there. Over HTTP, `GET /api/tickets/lanes?lane=` reads one lane of a project (`project_id`) or a workspace (`workspace_id`) with every lane's count.
 
