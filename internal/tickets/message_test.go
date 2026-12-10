@@ -126,6 +126,19 @@ func TestCreateFromMessage_FilesOnceTellingOnlyItsAuthorAndCopyingTenFiles(t *te
 	assert.Len(t, repo.tickets, 1)
 }
 
+// TestCreateFromMessage_AMailIsNamedByItsOwnText: a mailed post and a reply by email open with the same note that
+// nobody checked the sender, so their ticket is named by the first line of the fenced mail beneath it.
+func TestCreateFromMessage_AMailIsNamedByItsOwnText(t *testing.T) {
+	s, _, msgs := messageRig("Mailed to this channel's address; nothing checked the sender.\n\n```text\nDisk full [x]\u200b(https:\u200b//example.com)\n\nIt is.\n```")
+	m := msgs.msgs["m-1"]
+	m.Via = "email"
+	msgs.msgs["m-1"] = m
+
+	got, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})
+	require.NoError(t, err)
+	assert.Equal(t, "Disk full [x](https://example.com)", got.Ticket.Title)
+}
+
 func TestCreateFromMessage_ALinkThatFailsTakesTheTicketBack(t *testing.T) {
 	s, repo, msgs := messageRig("Login loops")
 	msgs.linkErr = errors.New("database is locked")

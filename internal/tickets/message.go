@@ -46,6 +46,8 @@ type SourceMessage struct {
 	Link string
 	// TicketID is the ticket already made from it, "" for none.
 	TicketID string
+	// Via is how it arrived; email marks a mailed post or a reply by email, whose text sits fenced under a note.
+	Via string
 }
 
 // SetSourceMessages wires the chat message seam; unset, CreateFromMessage refuses.
@@ -152,7 +154,7 @@ func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMes
 	}
 	title := in.Title
 	if title == "" {
-		title = firstLine(m.Body)
+		title = firstLine(messageText(m))
 	}
 	// Only the author hears of it: people the quote mentions were mentioned in chat, maybe by a stranger's post.
 	mentioned := []string{}
@@ -216,6 +218,20 @@ func (s *Service) copyFiles(ctx context.Context, t *Ticket, m SourceMessage) err
 	}
 	t.Body = body
 	return nil
+}
+
+// messageText is what a message says: for mail, the fenced text under the note that nobody checked its sender, with the
+// zero-width spaces that kept its links and fences from forming taken back out.
+func messageText(m SourceMessage) string {
+	if m.Via != "email" {
+		return m.Body
+	}
+	_, text, ok := strings.Cut(m.Body, "```text\n")
+	if !ok {
+		return m.Body
+	}
+	text, _, _ = strings.Cut(text, "\n```")
+	return strings.ReplaceAll(text, "\u200b", "")
 }
 
 func firstLine(body string) string {
