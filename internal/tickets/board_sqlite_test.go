@@ -2,6 +2,10 @@ package tickets_test
 
 import (
 	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -9,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -110,4 +115,42 @@ func TestBoard_PromotedRequestIsAStrangersTicket(t *testing.T) {
 	board, err := svc.PublicFeedbackBoard(t.Context(), site)
 	require.NoError(t, err)
 	require.Len(t, board.Requests, 1)
+}
+
+// TestBoardHandler_StrangerForms answers a stranger's writes with a redirect, drops a honeypot and an oversized form
+// without storing them, renders their text escaped, and turns a cap into 429 and an unknown address into 404.
+func TestBoardHandler_StrangerForms(t *testing.T) {
+	svc, site := boardService(t)
+	h := tickets.NewBoardHandler(svc, publicweb.NewGate(), slog.New(slog.DiscardHandler)).Routes()
+	send := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	board := tickets.BoardPath + site
+
+	w := send(http.MethodPost, board, url.Values{"title": {"<b>Dark mode</b>"}})
+	require.Equal(t, http.StatusSeeOther, w.Code)
+	reqPath := w.Header().Get("Location")
+	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, board, url.Values{"title": {"spam"}, "website": {"x"}}).Code)
+	require.Equal(t, http.StatusRequestEntityTooLarge, send(http.MethodPost, board, url.Values{"title": {strings.Repeat("a", 20000)}}).Code)
+	require.Equal(t, http.StatusBadRequest, send(http.MethodPost, board, url.Values{"title": {" "}}).Code)
+	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/vote", nil).Code)
+	require.Equal(t, http.StatusSeeOther, send(http.MethodPost, reqPath+"/comments", url.Values{"body": {"Yes please"}}).Code)
+
+	page := send(http.MethodGet, board, nil)
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "&lt;b&gt;Dark mode&lt;/b&gt;")
+	assert.NotContains(t, page.Body.String(), "spam", "a filled honeypot stores nothing")
+	one := send(http.MethodGet, reqPath, nil)
+	require.Equal(t, http.StatusOK, one.Code)
+	assert.Contains(t, one.Body.String(), "Yes please")
+
+	for range tickets.PostsPerClientDay - 1 {
+		send(http.MethodPost, board, url.Values{"title": {"More"}})
+	}
+	assert.Equal(t, http.StatusTooManyRequests, send(http.MethodPost, board, url.Values{"title": {"Past the cap"}}).Code)
+	assert.Equal(t, http.StatusNotFound, send(http.MethodGet, tickets.BoardPath+"nope", nil).Code)
 }
