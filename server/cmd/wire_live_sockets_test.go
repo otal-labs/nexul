@@ -62,6 +62,7 @@ func gatedHub(t *testing.T) (*live.Hub, *fakeHolders, *wake.Broadcast) {
 // TestSocketGate_AsksOnceAfterACommitThatCouldEndASignInAndNeverOtherwise: the gate runs before every frame, at token
 // rate during an agent's reply, so it reads nothing until such a commit lands, then one statement for every socket.
 func TestSocketGate_AsksOnceAfterACommitThatCouldEndASignInAndNeverOtherwise(t *testing.T) {
+	t.Parallel()
 	hub, holders, commits := gatedHub(t)
 	for range 20 {
 		require.NoError(t, hub.Publish(t.Context(), "ticket.updated", nil))
@@ -79,6 +80,7 @@ func TestSocketGate_AsksOnceAfterACommitThatCouldEndASignInAndNeverOtherwise(t *
 }
 
 func TestSocketGate_ClosesEverySocketWhenTheSignInsCannotBeRead(t *testing.T) {
+	t.Parallel()
 	hub, holders, commits := gatedHub(t)
 	holders.err = errors.New("database is locked")
 	commits.Notify()

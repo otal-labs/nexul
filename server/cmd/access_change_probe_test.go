@@ -81,6 +81,7 @@ func person(user string) access.Targets { return access.Targets{UserIDs: []strin
 // holds the first request and the first live frame after it to the new answer. One server and one audience memo serve
 // every case in turn, so an answer kept past any of these writes fails the case after it.
 func TestIntegration_AnAccessChangeShowsOnTheVeryNextRequestAndFrame(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	s, f := p.f.svc, p.f
 	ctx := t.Context()
@@ -225,6 +226,7 @@ func TestIntegration_AnAccessChangeShowsOnTheVeryNextRequestAndFrame(t *testing.
 // TestIntegration_MembershipOfAPrivateChannelIsReadOnEveryCheck: who is in a private channel is never memoised, so
 // each request and each frame reads the participants again, with nothing written in between.
 func TestIntegration_MembershipOfAPrivateChannelIsReadOnEveryCheck(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	private, err := p.f.svc.chatSvc.CreatePrivateChannel(t.Context(), wsDefault, uOwner, "leads", chat.KindChannel, []string{uWriter})
 	require.NoError(t, err)
@@ -283,6 +285,7 @@ func (p *accessProbe) hears(conn *websocket.Conn, title string) bool {
 // are read on every request, never memoised, so the request after one ends is refused; and a live socket opened with
 // it, which is checked only when it opens, is closed before the next frame instead of being sent it.
 func TestIntegration_AnEndedSignInIsReadOnEveryRequestAndClosesItsLiveSocket(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	s := p.f.svc
 	ctx := t.Context()
@@ -360,6 +363,7 @@ func TestIntegration_AnEndedSignInIsReadOnEveryRequestAndClosesItsLiveSocket(t *
 // TestIntegration_ATokensProjectsAreReadOnEveryCall: the projects a token is held to are read with the token on each
 // MCP call, so a change of scope shows on the very next one.
 func TestIntegration_ATokensProjectsAreReadOnEveryCall(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	s := p.f.svc
 	ctx := t.Context()
@@ -393,6 +397,7 @@ func TestIntegration_ATokensProjectsAreReadOnEveryCall(t *testing.T) {
 // TestIntegration_ViewingAsSomeoneLastsOneRequest: a view is asked for by each request's own headers and nothing of it
 // is kept, so the request after one that viewed as a member is the Owner's own again.
 func TestIntegration_ViewingAsSomeoneLastsOneRequest(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	raw, err := p.f.svc.authSvc.CreateSession(t.Context(), uOwner)
 	require.NoError(t, err)
@@ -417,6 +422,7 @@ func TestIntegration_ViewingAsSomeoneLastsOneRequest(t *testing.T) {
 // TestIntegration_LicenseAndSingleSignOnAreReadOnEveryRequest: what the license unlocks and whether single sign-on is
 // the only way in are read by each request that asks, with nothing kept between two of them.
 func TestIntegration_LicenseAndSingleSignOnAreReadOnEveryRequest(t *testing.T) {
+	t.Parallel()
 	p := newAccessProbe(t)
 	for path, table := range map[string]string{"/api/instance/license": "license_key", "/api/instance/sso": "sso_settings", "/api/auth/sso": "sso_settings"} {
 		for range 2 {
