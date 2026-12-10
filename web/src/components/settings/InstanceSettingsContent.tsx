@@ -4,6 +4,7 @@ import { BackupsSection } from "@/components/backups/BackupsSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PlayTracesSection } from "@/components/settings/PlayTracesSection";
+import { AuditChainSection } from "@/components/settings/AuditChainSection";
 import { ArchivedWorkspacesSection } from "@/components/settings/ArchivedWorkspacesSection";
 import { ConnectorsSettingsPanel } from "@/components/settings/ConnectorsSettingsPanel";
 import { InstanceAccessSection } from "@/components/settings/InstanceAccessSection";
@@ -20,11 +21,13 @@ import { SignInProvidersPanel } from "@/components/settings/SignInProvidersPanel
 import { InstanceTemplatesSection } from "@/components/templates/InstanceTemplatesSection";
 import { TemplateRolesSection } from "@/components/templates/TemplateRolesSection";
 import { TeamSection } from "@/components/team/TeamSection";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchSettings } from "@/hooks/AuthHooks";
 
 // The version reads its own endpoint, so it shows whether or not the instance settings load.
 const InstancePanel = () => {
   const { data: settings, isPending, error } = useFetchSettings();
+  const readsAudit = useHasInstancePermission("audit:read");
   return (
     <>
       <InstanceVersionSection />
@@ -42,6 +45,7 @@ const InstancePanel = () => {
       <LicenseSection />
       <BrandingSection />
       <AuditLogSection />
+      {readsAudit && <AuditChainSection />}
       <BackupsSection />
       <PlayTracesSection />
     </>

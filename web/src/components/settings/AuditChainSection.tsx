@@ -2,7 +2,7 @@ import { Download, ShieldCheck } from "lucide-react";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/settings/CopyButton";
-import { SettingsRow } from "@/components/settings/SettingsRow";
+import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useCheckAuditChain, useExportAuditProof } from "@/hooks/AuditChainHooks";
 import type { ChainReport } from "@/models/AuditChain";
@@ -43,26 +43,28 @@ const Result = ({ report }: { report: ChainReport }) => (
   </span>
 );
 
-export const AuditChainRow = () => {
+// Its own card on Read audit log, apart from the audit settings, which need Read instance settings.
+export const AuditChainSection = () => {
   const check = useCheckAuditChain();
   const proof = useExportAuditProof();
   return (
-    <SettingsRow
-      label="Hash chain"
+    <SettingsCard
+      id="audit-chain"
+      title="Audit hash chain"
       description="Each row's hash covers the row before it, so an edited or removed row shows. Copy the head somewhere you trust to check against later."
-      stacked
+      icon={ShieldCheck}
     >
       <div className="flex flex-col gap-3">
         {check.data && <Result report={check.data} />}
         <div className="flex flex-wrap items-center gap-2">
-          <ActionButton permission="audit:read" verb="check the audit chain" type="button" variant="outline" size="sm" icon={ShieldCheck} loading={check.isPending} onClick={() => check.mutate()}>
+          <ActionButton permission="audit:read" verb="check the audit chain" variant="outline" size="sm" icon={ShieldCheck} loading={check.isPending} onClick={() => check.mutate()}>
             Check chain
           </ActionButton>
-          <ActionButton permission="audit:read" verb="export the audit proof" type="button" variant="outline" size="sm" icon={Download} loading={proof.isPending} onClick={() => proof.mutate()}>
+          <ActionButton permission="audit:read" verb="export the audit proof" variant="outline" size="sm" icon={Download} loading={proof.isPending} onClick={() => proof.mutate()}>
             Export proof
           </ActionButton>
         </div>
       </div>
-    </SettingsRow>
+    </SettingsCard>
   );
 };

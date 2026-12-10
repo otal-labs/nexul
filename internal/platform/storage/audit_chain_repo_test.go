@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -127,14 +128,11 @@ func TestAuditRepo_DeleteBefore_PrunesTheChainFromItsStartAndKeepsACheckpoint(t 
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(2), n)
-	cp, err := s.Audit.AuditChainCheckpoint(t.Context())
-	require.NoError(t, err)
-	require.NotNil(t, cp)
-	assert.Equal(t, int64(2), cp.Seq)
 	rep := verifyChain(t, s)
 	assert.True(t, rep.Intact, "pruning does not read as tampering")
 	assert.Equal(t, 2, rep.Checked)
-	assert.Equal(t, int64(2), rep.From.Seq)
+	require.NotNil(t, rep.From)
+	assert.Equal(t, int64(2), rep.From.Seq, "the walk starts at the checkpoint the purge kept")
 
 	_, err = s.Audit.DeleteBefore(t.Context(), cutoff.Add(2*time.Hour), 500)
 	require.NoError(t, err)
@@ -142,4 +140,77 @@ func TestAuditRepo_DeleteBefore_PrunesTheChainFromItsStartAndKeepsACheckpoint(t 
 	rep = verifyChain(t, s)
 	assert.True(t, rep.Intact)
 	assert.Equal(t, int64(5), rep.Head.Seq, "a chain pruned to nothing carries on from the checkpoint")
+}
+
+// TestVerifyAuditChain_APurgeRunningMeanwhileNeverReadsAsABreak races the check, from the start and resumed, against
+// retention deleting the chain's start one row at a time: every answer is intact, as each reads one snapshot.
+func TestVerifyAuditChain_APurgeRunningMeanwhileNeverReadsAsABreak(t *testing.T) {
+	for range 4 {
+		raceVerifyAgainstPurge(t)
+	}
+}
+
+func raceVerifyAgainstPurge(t *testing.T) {
+	s := newTestStore(t)
+	const rows = 600
+	for i := range rows {
+		appendAt(t, s, fmt.Sprintf("a-%04d", i), time.Unix(int64(1000+i), 0))
+	}
+	svc := integrations.NewService(integrations.Config{Audit: s.Audit, Perms: auditReader{}, Now: time.Now})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range rows - 1 {
+			_, err := s.Audit.DeleteBefore(t.Context(), time.Unix(int64(1001+i), 0), 1)
+			assert.NoError(t, err)
+		}
+	}()
+	calls, after := 0, int64(0)
+	for running := true; running; calls++ {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		rep, err := svc.VerifyAuditChain(t.Context(), "u-alice", after)
+		require.NoError(t, err)
+		require.Nil(t, rep.Break, "call %d after %d: a purge read as a break", calls, after)
+		after = 0
+		if rep.Head != nil && rep.Head.Seq > 1 {
+			after = rep.Head.Seq - 1
+		}
+	}
+}
+
+// TestAuditRepo_Append_ADamagedChainHeadStillRecordsEveryChange: a bot's post is chained like any change; once a hand
+// edit damages the head's hash, a change and a bot's post are still recorded, unchained, and the check names the edit.
+func TestAuditRepo_Append_ADamagedChainHeadStillRecordsEveryChange(t *testing.T) {
+	s := newBotStore(t)
+	require.NoError(t, s.Botwebhooks.Create(t.Context(), newTestBot("b-ci", "CI")))
+	post := func(id string) error {
+		return s.Chat.CreateBotMessage(t.Context(), &chat.Message{ID: id, ConversationID: "c-eng", AuthorID: "b-ci", Body: "build green", CreatedAt: chatFixedNow}, "POST /hooks/bots/b-ci")
+	}
+	appendAt(t, s, "a-1", time.Unix(1, 0))
+	require.NoError(t, post("m-1"))
+	var botSeq any
+	require.NoError(t, s.db.QueryRow(`SELECT chain_seq FROM audit_log WHERE actor_type = 'bot'`).Scan(&botSeq))
+	assert.Equal(t, int64(2), botSeq, "a bot's post is on the chain")
+
+	_, err := s.db.Exec(`UPDATE audit_log SET chain_hash = NULL WHERE chain_seq = 2`)
+	require.NoError(t, err)
+
+	appendAt(t, s, "a-after", time.Unix(3, 0))
+	require.NoError(t, post("m-2"), "a damaged chain never fails a bot's post")
+	var unchained int
+	require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE chain_seq IS NULL`).Scan(&unchained))
+	assert.Equal(t, 2, unchained, "both changes are recorded, off the chain")
+	rep := verifyChain(t, s)
+	assert.Equal(t, &integrations.ChainBreak{Seq: 2, ID: botAuditID(t, s), Reason: "changed"}, rep.Break)
+}
+
+func botAuditID(t *testing.T, s *Store) string {
+	t.Helper()
+	var id string
+	require.NoError(t, s.db.QueryRow(`SELECT id FROM audit_log WHERE chain_seq = 2`).Scan(&id))
+	return id
 }

@@ -148,7 +148,17 @@ func (s *Service) VerifyAuditChain(ctx context.Context, actorID string, after in
 	if err := s.require(ctx, actorID, permissions.AuditRead); err != nil {
 		return ChainReport{}, err
 	}
-	cp, err := s.cfg.Audit.AuditChainCheckpoint(ctx)
+	var rep ChainReport
+	err := s.cfg.Audit.ReadAuditChain(ctx, func(snap ChainSnapshot) error {
+		var err error
+		rep, err = verifyPage(snap, after)
+		return err
+	})
+	return rep, err
+}
+
+func verifyPage(snap ChainSnapshot, after int64) (ChainReport, error) {
+	cp, err := snap.Checkpoint()
 	if err != nil {
 		return ChainReport{}, err
 	}
@@ -163,7 +173,7 @@ func (s *Service) VerifyAuditChain(ctx context.Context, actorID string, after in
 	if resume {
 		from, size, rep.From = after, size+1, nil
 	}
-	rows, err := s.cfg.Audit.AuditChainPage(ctx, from, size)
+	rows, err := snap.Page(from, size)
 	if err != nil {
 		return ChainReport{}, err
 	}
@@ -181,7 +191,7 @@ func (s *Service) VerifyAuditChain(ctx context.Context, actorID string, after in
 		rep.Next = rep.Head.Seq
 	}
 	if after == 0 {
-		n, err := s.cfg.Audit.CountUnchainedAudit(ctx)
+		n, err := snap.Unchained()
 		if err != nil {
 			return ChainReport{}, err
 		}
@@ -220,18 +230,37 @@ func (s *Service) writeAuditProof(ctx context.Context, w io.Writer) error {
 		return fmt.Errorf("start audit proof: %w", err)
 	}
 	enc := json.NewEncoder(f)
-	err = s.cfg.Audit.ReadAuditChain(ctx, func(cp *ChainLink, unchained int64) error {
-		return enc.Encode(proofHeader{
+	err = s.cfg.Audit.ReadAuditChain(ctx, func(snap ChainSnapshot) error {
+		cp, err := snap.Checkpoint()
+		if err != nil {
+			return err
+		}
+		unchained, err := snap.Unchained()
+		if err != nil {
+			return err
+		}
+		err = enc.Encode(proofHeader{
 			Format: "nexul-audit-chain", Version: AuditChainVersion, ExportedAt: s.cfg.Now().UTC(), Genesis: AuditChainGenesis,
 			Checkpoint: cp, Unchained: unchained,
 		})
-	}, func(rows []ChainRow) error {
-		for _, row := range rows {
-			if err := enc.Encode(row); err != nil {
+		if err != nil {
+			return err
+		}
+		for from := int64(0); ; {
+			rows, err := snap.Page(from, auditChainPage)
+			if err != nil {
 				return err
 			}
+			for _, row := range rows {
+				if err := enc.Encode(row); err != nil {
+					return err
+				}
+			}
+			if len(rows) < auditChainPage {
+				return nil
+			}
+			from = rows[len(rows)-1].Seq + 1
 		}
-		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("write audit proof rows: %w", err)

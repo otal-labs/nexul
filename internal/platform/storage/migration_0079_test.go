@@ -20,7 +20,7 @@ func TestMigration0079_AuditPurgeAndListWalkTheCreatedIndex(t *testing.T) {
 	var n int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM audit_log`).Scan(&n))
 	assert.Equal(t, 2, n)
-	purge := queryPlan(t, db, `DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.created_at < ? LIMIT ?)`, 2, 500)
+	purge := queryPlan(t, db, `DELETE FROM audit_log WHERE id IN (SELECT a.id FROM audit_log AS a WHERE a.chain_seq IS NULL AND a.created_at < ? LIMIT ?)`, 2, 500)
 	assert.Contains(t, purge, "idx_audit_created")
 	assert.NotContains(t, purge, "SCAN audit_log")
 	list := queryPlan(t, db, `SELECT * FROM audit_log ORDER BY created_at DESC, id DESC LIMIT ?`, 50)

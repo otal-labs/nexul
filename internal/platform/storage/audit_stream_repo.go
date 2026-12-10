@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -40,7 +41,8 @@ func (s *Store) SetAuditStreaming(on func(context.Context) bool) {
 func appendAudit(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.AppendAuditParams, stream bool) error {
 	if row.ComputerID == "" {
 		if err := chainAudit(ctx, q, &row); err != nil {
-			return err
+			// A damaged chain must never silence the audit log: the row is kept, off the chain, and the check names the break.
+			slog.ErrorContext(ctx, "audit row written off the hash chain", "audit_id", row.ID, "error", err)
 		}
 	}
 	if err := q.AppendAudit(ctx, row); err != nil {

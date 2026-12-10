@@ -55,13 +55,19 @@ type AuditStore interface {
 	// DeleteBefore deletes at most limit rows created before before, returning how many it deleted; the chain loses
 	// only its oldest rows, the last of them kept as its checkpoint.
 	DeleteBefore(ctx context.Context, before time.Time, limit int) (int64, error)
-	// AuditChainCheckpoint is the last row the purge took off the chain, or nil.
-	AuditChainCheckpoint(ctx context.Context) (*ChainLink, error)
-	// AuditChainPage returns up to limit chained rows from fromSeq on, in chain order.
-	AuditChainPage(ctx context.Context, fromSeq int64, limit int) ([]ChainRow, error)
-	CountUnchainedAudit(ctx context.Context) (int64, error)
-	// ReadAuditChain hands start the checkpoint and unchained count, then page every page of the chain, from one snapshot.
-	ReadAuditChain(ctx context.Context, start func(*ChainLink, int64) error, page func([]ChainRow) error) error
+	// ReadAuditChain calls read with the chain as one read transaction sees it, so a purge committing meanwhile can
+	// never show as a gap.
+	ReadAuditChain(ctx context.Context, read func(ChainSnapshot) error) error
+}
+
+// ChainSnapshot reads the audit chain inside one read transaction.
+type ChainSnapshot interface {
+	// Checkpoint is the last row the purge took off the chain, or nil.
+	Checkpoint() (*ChainLink, error)
+	// Page returns up to limit chained rows from fromSeq on, in chain order.
+	Page(fromSeq int64, limit int) ([]ChainRow, error)
+	// Unchained counts the audit rows written before the chain began.
+	Unchained() (int64, error)
 }
 
 // EventRetentionStore deletes what the event pipeline no longer needs; each call removes at most limit rows.

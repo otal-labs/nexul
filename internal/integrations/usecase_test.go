@@ -302,17 +302,7 @@ func (f *fakeAuditStore) List(ctx context.Context, limit int) ([]AuditEntry, err
 	return out, nil
 }
 
-func (f *fakeAuditStore) AuditChainCheckpoint(context.Context) (*ChainLink, error) { return nil, nil }
-
-func (f *fakeAuditStore) AuditChainPage(context.Context, int64, int) ([]ChainRow, error) {
-	return nil, nil
-}
-
-func (f *fakeAuditStore) CountUnchainedAudit(context.Context) (int64, error) { return 0, nil }
-
-func (f *fakeAuditStore) ReadAuditChain(context.Context, func(*ChainLink, int64) error, func([]ChainRow) error) error {
-	return nil
-}
+func (f *fakeAuditStore) ReadAuditChain(context.Context, func(ChainSnapshot) error) error { return nil }
 
 func (f *fakeAuditStore) DeleteBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	f.d.mu.Lock()

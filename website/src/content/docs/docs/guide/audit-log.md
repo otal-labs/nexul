@@ -39,7 +39,7 @@ Not recorded: reads (opening a page, listing tickets, a `_get` tool), and what p
 
 Each row written since this version is a link in a hash chain: its hash covers its own fields and the hash of the row before it. Editing or deleting a row breaks every link after it, and the check names the first row that no longer follows.
 
-In **Settings → Instance → Audit log**, under **Hash chain**:
+In **Settings → Instance → Audit hash chain**:
 
 - **Check chain** walks the chain and shows **Intact** with the number of rows, or **Broken at #N** with the row and what went wrong: it or the row before it was *changed*, or rows before it are *missing*. Under **Intact** it shows the head, the last row's place and hash as `seq:hash`.
 - **Export proof** downloads `audit-proof.zip`: every chained row in `audit-chain.jsonl` and `verify.py`, which checks them on any computer with Python 3 and nothing else installed:
