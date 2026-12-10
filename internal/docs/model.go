@@ -28,12 +28,12 @@ type Doc struct {
 	Via string `json:"-"`
 	// RestoredFrom is the version number a restore copied this save from; zero for any other save.
 	RestoredFrom int `json:"-"`
-	// DeletedAt is when the doc went to the trash, nil while it is live; DeletedBy is who put it there (ADR 0242).
+	// DeletedAt is when the doc went to the trash, nil while it is live; DeletedBy is who put it there (ADR 0243).
 	DeletedAt *time.Time `json:"-"`
 	DeletedBy string     `json:"-"`
 }
 
-// TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0242).
+// TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0243).
 const TrashRetention = 30 * 24 * time.Hour
 
 // RestoredDoc is a doc taken back out of the trash; FolderGone says its folder was deleted meanwhile, so it went to the
