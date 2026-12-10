@@ -145,3 +145,26 @@ func TestAutomationRunsRepo_ListFailedByAutomation_ReadsThePartialIndexWithoutAS
 	assert.Contains(t, plan, "idx_automation_runs_failed", "the failures view walks only the automation's failed rows")
 	assert.NotContains(t, plan, "TEMP B-TREE", "the index already holds the newest-first order")
 }
+
+// The cap counts other names only, so the last step to fit can still be retried after it failed.
+func TestAutomationRunsRepo_SaveStep_RefusesPastTheCapButRetriesAKeptName(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	step := func(name string, status automations.StepStatus) automations.Step {
+		return automations.Step{Name: name, RunID: "run-1", Status: status, Attempts: 1, StartedAt: now, FinishedAt: now}
+	}
+	for i := range automations.MaxStepsPerEvent - 1 {
+		require.NoError(t, s.AutomationRuns.SaveStep(ctx, "auto-1", "ev-1", step(fmt.Sprintf("s%d", i), automations.StepDone)))
+	}
+	require.NoError(t, s.AutomationRuns.SaveStep(ctx, "auto-1", "ev-1", step("last", automations.StepFailed)))
+
+	err := s.AutomationRuns.SaveStep(ctx, "auto-1", "ev-1", step("one-more", automations.StepDone))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	require.NoError(t, s.AutomationRuns.SaveStep(ctx, "auto-1", "ev-1", step("last", automations.StepDone)))
+	require.NoError(t, s.AutomationRuns.SaveStep(ctx, "auto-1", "ev-2", step("one-more", automations.StepDone)), "the cap is per event")
+
+	steps, err := s.AutomationRuns.ListSteps(ctx, "auto-1", "ev-1")
+	require.NoError(t, err)
+	assert.Len(t, steps, automations.MaxStepsPerEvent)
+}

@@ -234,3 +234,17 @@ func runsAutomations() *fakeRepo {
 	}
 	return repo
 }
+
+func TestValidateStep_RefusesWhatTheCapsDoNotAllow(t *testing.T) {
+	ok := Step{Name: "post", Status: StepDone, Result: json.RawMessage(`{}`)}
+	require.NoError(t, validateStep(ok))
+	for name, bad := range map[string]Step{
+		"no name":      {Status: StepDone},
+		"long name":    {Name: strings.Repeat("x", maxStepNameLength+1), Status: StepDone},
+		"big result":   {Name: "post", Status: StepDone, Result: json.RawMessage(`"` + strings.Repeat("x", maxStepResult) + `"`)},
+		"no status":    {Name: "post"},
+		"other status": {Name: "post", Status: "running"},
+	} {
+		assert.ErrorIs(t, validateStep(bad), apperrs.ErrInvalid, name)
+	}
+}
