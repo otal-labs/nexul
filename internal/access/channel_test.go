@@ -77,6 +77,15 @@ func TestChannelPost_TheRolesThenTheChannelsRules(t *testing.T) {
 	}
 }
 
+// TestChannelRead_TheOwnerReadsEveryChannelAndNoOutsiderAny: the Owner reads a private channel she is not in, and
+// someone outside the workspace reads not even a public one.
+func TestChannelRead_TheOwnerReadsEveryChannelAndNoOutsiderAny(t *testing.T) {
+	s, _ := channelFixture(t)
+	assert.True(t, s.HasPermission(t.Context(), "alice", "ws", permissions.ChannelsRead, resourceTypeChannel, "c-secret"))
+	assert.False(t, s.HasPermission(t.Context(), "nina", "ws", permissions.ChannelsRead, resourceTypeChannel, "c-secret"))
+	assert.False(t, s.HasPermission(t.Context(), "outsider", "ws", permissions.ChannelsRead, resourceTypeChannel, "c-general"))
+}
+
 func TestChannelRules_WrittenWithChannelsWriteUnderHoldWhatYouGive(t *testing.T) {
 	post := []permissions.Action{permissions.ChannelsPost}
 	read := []permissions.Action{permissions.ChannelsRead}

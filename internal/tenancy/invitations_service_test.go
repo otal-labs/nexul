@@ -188,7 +188,9 @@ func TestInvitationService_Send_MailsTheLinkOnlyToWhoHoldsItAndMayManageIt(t *te
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a bad address creates no link")
 	require.ErrorIs(t, svc.Send(ctx, "alice", first.Invitation.ID, uuid.NewString(), "bob@example.com"), apperrs.ErrNotFound, "a token that is not the link's")
 	require.ErrorIs(t, svc.Send(ctx, "alice", second.Invitation.ID, token, "bob@example.com"), apperrs.ErrNotFound, "another invitation's token")
-	require.ErrorIs(t, svc.Send(ctx, "mallory", first.Invitation.ID, token, "bob@example.com"), apperrs.ErrNotFound, "someone who may not manage it")
+	_, err = svc.Create(ctx, "mallory", CreateInvitationInput{Grants: grants})
+	require.NoError(t, err)
+	require.ErrorIs(t, svc.Send(ctx, "mallory", first.Invitation.ID, token, "bob@example.com"), apperrs.ErrNotFound, "someone who manages only another invitation")
 	assert.Empty(t, mailer.sent)
 
 	require.NoError(t, svc.Send(ctx, "alice", first.Invitation.ID, token, "Bob <bob@example.com>"))

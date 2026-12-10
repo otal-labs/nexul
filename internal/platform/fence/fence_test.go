@@ -23,22 +23,31 @@ func TestMailedText_SaysWhichMailItWas(t *testing.T) {
 	assert.Regexp(t, `(?s)^This comment arrived as a reply by email .*BEGIN MAILED COMMENT`, reply)
 }
 
-func TestStrangerMessage_IsMailOrAnotherToolsText(t *testing.T) {
+// TestMessageText_FencesEachStrangerUnderItsOwnName: a member's text stays as written; mail, another tool's text and
+// another member's agent's ask or reply each go between markers that say which it is.
+func TestMessageText_FencesEachStrangerUnderItsOwnName(t *testing.T) {
 	for _, tt := range []struct {
-		kind, via string
-		want      bool
+		kind, via, marker string
 	}{
-		{"user", "", false},
-		{"user", "T3", false},
-		{"agent", "", false},
-		{"bot", "", false},
-		{"system", "", false},
-		{"user", "email", true},
-		{"bot", "email", true},
-		{"external", "github", true},
-		{"external", "slack", true},
+		{"user", "", ""},
+		{"user", "T3", ""},
+		{"agent", "", ""},
+		{"bot", "", ""},
+		{"system", "", ""},
+		{"user", "email", "MAILED COMMENT"},
+		{"bot", "email", "MAILED MESSAGE"},
+		{"external", "github", "EXTERNAL MESSAGE"},
+		{"external", "slack", "EXTERNAL MESSAGE"},
+		{"agent", "ask", "AGENT QUESTION"},
+		{"agent", "ask_reply", "AGENT REPLY"},
 	} {
-		assert.Equal(t, tt.want, fence.StrangerMessage(tt.kind, tt.via), "%s via %q", tt.kind, tt.via)
+		got := fence.MessageText(tt.kind, tt.via, "hi")
+		assert.Equal(t, tt.marker != "", fence.StrangerMessage(tt.kind, tt.via), "%s via %q", tt.kind, tt.via)
+		if tt.marker == "" {
+			assert.Equal(t, "hi", got, "%s via %q", tt.kind, tt.via)
+			continue
+		}
+		assert.Contains(t, got, "BEGIN "+tt.marker+" ", "%s via %q", tt.kind, tt.via)
 	}
 }
 
@@ -46,4 +55,5 @@ func TestStrangerMessage_IsMailOrAnotherToolsText(t *testing.T) {
 func TestPlain_DropsWhatMakesTextReadAsSomethingElse(t *testing.T) {
 	assert.Equal(t, "click gnp.exe", fence.Plain("click \u202egnp.exe\u200b\u0007", 100))
 	assert.Equal(t, "abc…", fence.Plain("abcdefgh", 4))
+	assert.Equal(t, "abcd", fence.Plain("abcd", 4), "exactly the cap stays whole")
 }
