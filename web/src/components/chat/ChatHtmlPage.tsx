@@ -8,7 +8,8 @@ import { HtmlPageSourceToggle } from "@/components/doc/codeBlock/HtmlPageSourceT
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useCreateDocDialog } from "@/hooks/useCreateDocDialog";
+import { useAnyProjectAreaAccess } from "@/hooks/AccessHooks";
+import { useOpenCreateDoc } from "@/hooks/useCreateDocDialog";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 
 const HtmlPageFrame = lazy(() =>
@@ -44,12 +45,14 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
   const [running, setRunning] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [wide, setWide] = useState(false);
-  const createDoc = useCreateDocDialog("");
+  // A conversation sits in no project, so the dialog picks one and any project's doc access offers the action.
+  const canCreateDoc = useAnyProjectAreaAccess()?.("newDoc") ?? false;
+  const createDoc = useOpenCreateDoc("");
   const navigate = useNavigate();
   const wsPath = useWorkspacePath();
 
   const saveToDoc = async () => {
-    const id = await createDoc?.(pageDocBody(code));
+    const id = await createDoc(pageDocBody(code));
     if (id) void navigate(wsPath(`/docs/${id}`));
   };
 
@@ -68,7 +71,7 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
         <IconAction label="Open full width" onClick={() => setWide(true)}>
           <Maximize2Icon className="size-3.5" aria-hidden />
         </IconAction>
-        {createDoc && (
+        {canCreateDoc && (
           <IconAction label="Save to doc" onClick={() => void saveToDoc()}>
             <FilePlusIcon className="size-3.5" aria-hidden />
           </IconAction>
@@ -76,7 +79,7 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
       </div>
       {running && (
         <Suspense fallback={null}>
-          <div className="border-t border-border">
+          <div className="border-t border-border px-2.5 py-2">
             <HtmlPageFrame code={code} maxHeight={STREAM_MAX_HEIGHT} />
           </div>
         </Suspense>
@@ -93,7 +96,7 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
             <DialogDescription className="sr-only">The message's page at full width.</DialogDescription>
           </DialogHeader>
           <Suspense fallback={null}>
-            <div className="overflow-hidden rounded-md border border-border">
+            <div className="overflow-hidden rounded-md border border-border px-2.5 py-2">
               <HtmlPageFrame code={code} />
             </div>
           </Suspense>
