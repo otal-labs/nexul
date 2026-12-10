@@ -728,6 +728,16 @@ ticket a run waits on. Assigning
 another person's agent, a chosen computer, and the agent handing the ticket
 back wait. ADR 0281.
 
+### Secret scanning on pushes
+
+An Owner turns on a secret scan per repository. Each push to its default
+branch is read through GitHub in one call, within a budget and without a
+clone, and every key it added (well-known shapes, and values this instance
+holds, which are certain) becomes a finding with its kind, file and line,
+never the value. Only an Owner, or a role they give the right, sees and
+dismisses them; a held value also files one quiet ticket. Nothing is posted to
+the pull request. ADR 0283.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

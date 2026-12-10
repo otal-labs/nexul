@@ -1,7 +1,10 @@
 import { useState } from "react";
 
 import { GithubMark } from "@/components/ProviderMarks";
+import { RepoFindingsChip } from "@/components/project/RepoFindingsChip";
 import { RepoIssuesSwitch } from "@/components/project/RepoIssuesSwitch";
+import { RepoSecretsSwitch } from "@/components/project/RepoSecretsSwitch";
+import { SecretFindingsDialog } from "@/components/project/SecretFindingsDialog";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
 import { useRemoveProjectRepo } from "@/hooks/ProjectHooks";
@@ -23,6 +26,7 @@ interface RepoRowProps {
 export const RepoRow = ({ projectId, onLeave, repo, services }: RepoRowProps) => {
   const removeRepo = useRemoveProjectRepo();
   const [leaving, setLeaving] = useState(false);
+  const [findingsOpen, setFindingsOpen] = useState(false);
   const { open: confirm } = useConfirmationDialog();
 
   const remove = async () => {
@@ -38,7 +42,9 @@ export const RepoRow = ({ projectId, onLeave, repo, services }: RepoRowProps) =>
   };
 
   const tests = repo.role === RepoRole.Tests;
+  const github = repo.connector_id === "github";
   return (
+    <>
     <SettingsListRow
       data-leaving={leaving || undefined}
       className={leavingRowClass}
@@ -48,16 +54,29 @@ export const RepoRow = ({ projectId, onLeave, repo, services }: RepoRowProps) =>
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="shrink-0 rounded-full border border-border bg-foreground/[0.04] px-2 py-0.5" title={tests ? "Tests, never deployed" : undefined}>{tests ? "Tests" : "App"}</span>
           {services !== undefined && <span className="min-w-0 truncate">{countLabel(services, "service")}</span>}
+          {github && <RepoFindingsChip projectId={projectId} repo={repo} onOpen={() => setFindingsOpen(true)} />}
         </span>
       }
-      control={repo.connector_id === "github" && <RepoIssuesSwitch projectId={projectId} repo={repo} />}
+      control={
+        github && (
+          <span className="flex items-center gap-3">
+            <RepoIssuesSwitch projectId={projectId} repo={repo} />
+            <RepoSecretsSwitch projectId={projectId} repo={repo} />
+          </span>
+        )
+      }
       actions={
         <RowActionsMenu
           subject={repo.full_name}
           projectId={projectId}
-          actions={[{ label: "Remove", destructive: true, permission: "projects:write", verb: "remove repositories", onSelect: () => void remove() }]}
+          actions={[
+            ...(github ? [{ label: "Secret findings", permission: "repositories:findings" as const, verb: "see secret findings", onSelect: () => setFindingsOpen(true) }] : []),
+            { label: "Remove", destructive: true, permission: "projects:write", verb: "remove repositories", onSelect: () => void remove() },
+          ]}
         />
       }
     />
+    {github && <SecretFindingsDialog projectId={projectId} repo={repo} open={findingsOpen} onOpenChange={setFindingsOpen} />}
+    </>
   );
 };

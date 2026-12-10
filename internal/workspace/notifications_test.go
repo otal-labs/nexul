@@ -1351,6 +1351,25 @@ func TestHandleMailDropped_TellsTheProjectsManagersOnce(t *testing.T) {
 	require.ErrorIs(t, HandleMailDropped(t.Context(), s, notifEvFor(t, "mail.dropped", map[string]any{"reason": "x"})), apperrs.ErrFatal)
 }
 
+// TestHandleSecretsFound_TellsManagersWhoMaySeeFindings: a push's secrets reach the project's managers who may see its
+// findings, never a manager without that right, and the notice counts without naming a file.
+func TestHandleSecretsFound_TellsManagersWhoMaySeeFindings(t *testing.T) {
+	repo := newFakeNotifRepo()
+	access := &fakeAccessChecker{denyAction: map[string]bool{"u2:" + string(permissions.RepositoriesFindings): true}}
+	s := newTestNotifServiceWith(repo, newFakeNotifUsers(), nil, access).WithTokenAudience(fakeTokenAudience{projects: map[string][]string{"p-1": {"u1", "u2"}}})
+	ev := notifEvFor(t, "secret_scan.found", map[string]any{"project_id": "p-1", "owner": "acme", "repo": "app", "commit": "c0ffee", "found": 2, "held": 1})
+
+	require.NoError(t, HandleSecretsFound(t.Context(), s, ev))
+	require.NoError(t, HandleSecretsFound(t.Context(), s, ev))
+
+	require.Len(t, repo.notifsFor("u1"), 1)
+	n := repo.notifsFor("u1")[0]
+	assert.Equal(t, []any{KindSecretsFound, SubjectSecretFindings, "p-1"}, []any{n.Kind, n.SubjectType, n.SubjectID})
+	assert.Equal(t, "A push to acme/app added 1 secret(s) this instance holds; rotate them. Its findings list where.", n.SubjectTitle)
+	assert.Empty(t, repo.notifsFor("u2"), "a manager who may not see findings is not told where to look")
+	require.ErrorIs(t, HandleSecretsFound(t.Context(), s, notifEvFor(t, "secret_scan.found", map[string]any{"project_id": "p-1"})), apperrs.ErrFatal)
+}
+
 func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {
 	s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
 	for _, handle := range []func(context.Context, *NotificationService, eventbus.Event) error{HandleBackupFailed, HandleRestoreChanged} {

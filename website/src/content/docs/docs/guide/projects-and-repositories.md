@@ -74,6 +74,18 @@ If the App's installation on the repository's account hasn't accepted the Issues
 
 Agents turn it on with `project_update` and `github_issue_sync`, naming the `repository` as `owner/name` with `enabled` set to `true`. `mode` set to `all` syncs every issue instead of the labelled ones, and `label` picks another label. `project_get` shows each repository's sync.
 
+## Scan pushes for secrets
+
+Each GitHub repository in **Settings → Repositories** also has a **Secrets** switch, which only an Owner can turn on. From then on, every push to the repository's default branch is read for keys that should not be there: private keys, tokens and access keys in well-known shapes, passwords in URLs and secret-named variables, and any value this instance holds itself, such as a connector credential or a secret in a stack's environment.
+
+Nexul reads only what the push added, in one call to GitHub and never a clone. History from before the switch was turned on is never read, and the first push to an empty repository is skipped, since there is nothing to compare it with. Other git hosts are not scanned yet. It skips vendored, built and generated files, and a very large push is read up to 100 files and 1 MiB; whatever it skipped, and why, shows under the findings. Pushes wait in a queue of 16 while one is read; past that they are dropped and counted, and a server restart loses the waiting ones without counting them. Example values (with `example`, `dummy` or `xxxx` in them) and expressions such as `os.Getenv("DB_PASSWORD")` are not findings.
+
+Each finding names its kind, file, line and commit, and shows the value masked with at most 20 characters of the line either side. A value this instance holds is marked **Certain**; anything else is **Possible**. Open a repository's findings from its count, or its **⋯** menu → **Secret findings**. Removing the line does not take a key out of git history: revoke it where it was issued, then **Dismiss** the finding with a reason. A dismissed finding stays dismissed for that commit and line, and **Show dismissed** lists it with who dismissed it and why, to **Restore** it.
+
+Findings name files and lines of code someone may not be able to read on GitHub, so seeing them takes **See and dismiss secret findings**, which only an Owner holds until they give it to a role; everyone else sees only the switch. A push that adds findings tells the project's managers who can see them, in their inbox only: it is never mailed, even with missed-items mail set to everything. One that adds a value this instance holds also files one ticket, naming the repository and commit but not the file. Nothing is posted to the pull request or sent outside Nexul. Turning the switch off keeps the findings.
+
+Agents turn it on with `project_update` and `secret_scan`, naming the `repository` as `owner/name` with `enabled` set to `true`, and dismiss with `dismiss`, a list of finding ids, and one `reason`, or bring back with `restore`. `project_get` shows each repository's scan, and `secret_findings` set to `owner/name` adds its newest 100 findings. An agent asks you first before it turns a scan on or dismisses a finding.
+
 ## Remove a project
 
 **Remove project**, in the project's **Settings → Danger zone**, deletes it for good and takes `projects:delete`. Only an empty project can be removed: while it still holds tickets, repositories, services or docs, archived docs included, the button stays off and **Still holds** under it counts each. Move its tickets to another project or delete them, detach its repositories, delete its services and docs, and the button turns on. Agents use `project_delete`, and `project_get` shows the same counts under `delete_impact`.

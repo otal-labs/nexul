@@ -776,6 +776,27 @@ func HandleMailDropped(ctx context.Context, svc *NotificationService, ev eventbu
 	return svc.onMailDropped(CtxWithEventKey(ctx, ev.ID), e)
 }
 
+// secretsFoundEvent mirrors the secret scan's secret_scan.found payload.
+type secretsFoundEvent struct {
+	ProjectID string `json:"project_id"`
+	Owner     string `json:"owner"`
+	Repo      string `json:"repo"`
+	Found     int    `json:"found"`
+	Held      int    `json:"held"`
+}
+
+// HandleSecretsFound tells a project's managers who may see findings that a push added secrets.
+func HandleSecretsFound(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e secretsFoundEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse secret_scan.found: %w", err))
+	}
+	if e.ProjectID == "" || e.Found == 0 {
+		return apperrs.Fatal(errors.New("secret_scan.found missing its project or count"))
+	}
+	return svc.onSecretsFound(CtxWithEventKey(ctx, ev.ID), e)
+}
+
 // backupFailedEvent is the slice of instance.backup_failed the notifier reads.
 type backupFailedEvent struct {
 	Name  string `json:"name"`

@@ -14,6 +14,8 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -35,6 +37,15 @@ type IssueSyncs interface {
 	Set(ctx context.Context, projectID string, c issuesync.Change) (issuesync.Sync, error)
 }
 
+// SecretScans is the slice of the secret scan use-cases project_get and project_update read and change it through.
+type SecretScans interface {
+	Settings(ctx context.Context, projectID string) ([]secretscan.Setting, error)
+	Set(ctx context.Context, projectID, owner, repo string, enabled bool) (secretscan.Setting, error)
+	Findings(ctx context.Context, projectID, owner, repo string, dismissed bool, w paging.Window) ([]secretscan.Finding, int, error)
+	Dismiss(ctx context.Context, projectID, id, reason string) (secretscan.Finding, error)
+	Restore(ctx context.Context, projectID, id string) (secretscan.Finding, error)
+}
+
 // MailAddresses is the slice of the email use-cases project_get and project_update read and set a project's address through.
 type MailAddresses interface {
 	ProjectAddress(ctx context.Context, projectID string) (email.ProjectAddress, error)
@@ -46,30 +57,33 @@ type projectReaders struct {
 	folders DocFolders
 	syncs   IssueSyncs
 	mail    MailAddresses
+	scans   SecretScans
 }
 
 // ProjectTools are the project tools that also read and set label colors, doc folders and issue syncs, which
 // tickets, docs and issuesync own.
-func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses) []mcptool.Tool {
-	r := projectReaders{folders: d, syncs: syncs, mail: mail}
+func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans) []mcptool.Tool {
+	r := projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans}
 	return []mcptool.Tool{projectGetTool(w, t, r), projectUpdateTool(w, t, r)}
 }
 
 // projectDetail is everything an agent needs before filing or moving a ticket in a project.
 type projectDetail struct {
 	*workspace.Project
-	Repositories []workspace.RepoRef    `json:"repositories"`
-	Statuses     []statusResult         `json:"statuses"`
-	Categories   []categoryResult       `json:"categories"`
-	TicketTypes  []ticketTypeResult     `json:"ticket_types"`
-	Labels       []labelResult          `json:"labels"`
-	DocFolders   []docFolderResult      `json:"doc_folders"`
-	IssueSyncs   []issueSyncResult      `json:"github_issue_sync"`
-	MailAddress  *email.ProjectAddress  `json:"mail_address,omitempty"`
-	Views        []viewResult           `json:"views"`
-	Releases     []*tickets.Release     `json:"releases"`
-	DeleteImpact workspace.DeleteImpact `json:"delete_impact"`
-	Shipped      *workspace.Shipped     `json:"shipped,omitempty"`
+	Repositories []workspace.RepoRef               `json:"repositories"`
+	Statuses     []statusResult                    `json:"statuses"`
+	Categories   []categoryResult                  `json:"categories"`
+	TicketTypes  []ticketTypeResult                `json:"ticket_types"`
+	Labels       []labelResult                     `json:"labels"`
+	DocFolders   []docFolderResult                 `json:"doc_folders"`
+	IssueSyncs   []issueSyncResult                 `json:"github_issue_sync"`
+	SecretScans  []secretscan.Setting              `json:"secret_scans,omitempty"`
+	Findings     *mcptool.Page[secretscan.Finding] `json:"secret_findings,omitempty"`
+	MailAddress  *email.ProjectAddress             `json:"mail_address,omitempty"`
+	Views        []viewResult                      `json:"views"`
+	Releases     []*tickets.Release                `json:"releases"`
+	DeleteImpact workspace.DeleteImpact            `json:"delete_impact"`
+	Shipped      *workspace.Shipped                `json:"shipped,omitempty"`
 }
 
 // viewResult is a saved view ticket_list runs by id; its filter stays out, since running it is how an agent reads it.
@@ -134,6 +148,7 @@ type projectGetIn struct {
 	ID           string `json:"id" jsonschema:"The project's id, from project_list."`
 	ShippedSince string `json:"shipped_since,omitempty" jsonschema:"A date such as 2026-12-01."`
 	ShippedUntil string `json:"shipped_until,omitempty" jsonschema:"Ends shipped there, not now."`
+	Findings     string `json:"secret_findings,omitempty" jsonschema:"owner/name of a repository: adds its newest 100 secret findings, unpaged."`
 }
 
 func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) mcptool.Tool {
@@ -142,7 +157,7 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 			"order (each with its stage: backlog, progress, review, testing, or done), categories, ticket types "+
 			"(each with the body_template a new ticket fills), labels with colors, repositories "+
 			"(each with its role, app or tests), where its tests live, and its doc folders (the default Main first, "+
-			"where a new doc goes unless doc_create names another), its GitHub issue syncs, the views you see, "+
+			"where a new doc goes unless doc_create names another), its GitHub issue syncs and secret scans, the views you see, "+
 			"which ticket_list runs, and its newest live releases, which release_update changes. It also returns delete_impact, "+
 			"the tickets, repositories, services, and docs that block deleting it, and its setup: whether the project "+
 			"wizard was finished and which steps were done or skipped. "+
@@ -154,11 +169,34 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 			"these with project_update.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in projectGetIn) (any, error) {
+			if in.Findings != "" {
+				return projectFindings(ctx, w, t, r, in)
+			}
 			if in.ShippedSince+in.ShippedUntil == "" {
 				return projectView(ctx, w, t, r, in.ID)
 			}
 			return projectShipped(ctx, w, t, r, in)
 		})
+}
+
+// projectFindings is project_get with one repository's secret findings, which take their own right.
+func projectFindings(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (projectDetail, error) {
+	owner, name, ok := strings.Cut(in.Findings, "/")
+	if !ok {
+		return projectDetail{}, fmt.Errorf("%w: secret_findings is owner/name; project_get lists the project's repositories", apperrs.ErrInvalid)
+	}
+	win := paging.Window{Limit: paging.MaxLimit}
+	if r.scans == nil {
+		return projectDetail{}, fmt.Errorf("%w: secret scans are not wired", apperrs.ErrInvalid)
+	}
+	items, total, err := r.scans.Findings(ctx, in.ID, owner, name, true, win)
+	if err != nil {
+		return projectDetail{}, err
+	}
+	d, err := projectView(ctx, w, t, r, in.ID)
+	page := mcptool.PageOf(items, total, win)
+	d.Findings = &page
+	return d, err
 }
 
 // projectShipped is project_get with its digest; a member who may open the project but not read its settings still
@@ -200,6 +238,9 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		return d, err
 	}
 	if d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); err != nil {
+		return d, err
+	}
+	if d.SecretScans, err = projectSecretScans(ctx, r.scans, id); err != nil {
 		return d, err
 	}
 	if d.Views, err = projectViews(ctx, t, p.ID); err != nil {
@@ -308,6 +349,18 @@ func projectDocFolders(ctx context.Context, d DocFolders, projectID string) ([]d
 }
 
 // projectMailAddress is the project's mail address, left out for a caller who may not change the project.
+// projectSecretScans is nil for a reader without the project's repositories, as the HTTP route refuses them.
+func projectSecretScans(ctx context.Context, scans SecretScans, projectID string) ([]secretscan.Setting, error) {
+	if scans == nil {
+		return nil, nil
+	}
+	all, err := scans.Settings(ctx, projectID)
+	if permissions.Refused(err) {
+		return nil, nil
+	}
+	return all, err
+}
+
 func projectMailAddress(ctx context.Context, mail MailAddresses, projectID string) (*email.ProjectAddress, error) {
 	if mail == nil {
 		return nil, nil
@@ -344,6 +397,7 @@ type projectUpdateIn struct {
 	AddRepos      []repoAddIn        `json:"add_repos,omitempty" jsonschema:"Repositories to attach; a repository belongs to one project only."`
 	RemoveRepos   []repoRefIn        `json:"remove_repos,omitempty" jsonschema:"Repositories of this project to detach."`
 	IssueSync     *issueSyncIn       `json:"github_issue_sync,omitempty" jsonschema:"Syncs one of its GitHub repositories' issues to tickets."`
+	SecretScan    *secretScanIn      `json:"secret_scan,omitempty" jsonschema:"A repository's secret scan."`
 	MailAddress   *bool              `json:"mail_address,omitempty" jsonschema:"True makes a new address mail files tickets through; false stops it."`
 	Statuses      *statusChanges     `json:"statuses,omitempty" jsonschema:"Status columns to create, change, or delete."`
 	Categories    *categoryChanges   `json:"categories,omitempty" jsonschema:"Categories to create, change, or delete."`
@@ -359,6 +413,14 @@ type issueSyncIn struct {
 	Enabled    *bool   `json:"enabled,omitempty" jsonschema:"true syncs it and links its open issues; false stops."`
 	Mode       *string `json:"mode,omitempty" jsonschema:"label (the default, issues carrying the label) or all."`
 	Label      *string `json:"label,omitempty" jsonschema:"The label, nexul by default; removing it from an issue pauses its sync."`
+}
+
+type secretScanIn struct {
+	Repository string   `json:"repository" jsonschema:"owner/name of one of its repositories."`
+	Enabled    *bool    `json:"enabled,omitempty" jsonschema:"true records secrets its default branch's pushes add."`
+	Dismiss    []string `json:"dismiss,omitempty" jsonschema:"Finding ids to set aside, with reason."`
+	Reason     string   `json:"reason,omitempty" jsonschema:"Why, such as a test fixture."`
+	Restore    []string `json:"restore,omitempty" jsonschema:"Dismissed finding ids to bring back."`
 }
 
 type setupIn struct {
@@ -488,7 +550,7 @@ type projectUpdateResult struct {
 func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReaders) mcptool.Tool {
 	return mcptool.New("project_update", "Update project",
 		"Changes a project's name, icon, prefix (only when it has none), place in the workspace, and tests "+
-			"location; attaches and detaches repositories and syncs their GitHub issues; creates, changes, reorders (position), and deletes its "+
+			"location; attaches and detaches repositories, syncs their GitHub issues and scans them for secrets; creates, changes, reorders (position), and deletes its "+
 			"status columns, categories, and ticket types; colors and deletes labels; creates, renames, nests, publishes, and deletes doc "+
 			"folders (doc_update moves a doc between them); and sets its setup and wizard steps. The changes apply in the order the fields are listed here, creates "+
 			"before updates before deletes, and stop at the first failure. Colors are cyan, emerald, orange, fuchsia, lime, or a #rrggbb hex. "+
@@ -502,7 +564,7 @@ func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReader
 			if _, err := getProject(ctx, w, in.ID); err != nil {
 				return nil, err
 			}
-			u := projectUpdate{w: w, t: t, folders: r.folders, syncs: r.syncs, mail: r.mail, id: in.ID}
+			u := projectUpdate{w: w, t: t, folders: r.folders, syncs: r.syncs, mail: r.mail, scans: r.scans, id: in.ID}
 			applied, err := runSteps(ctx, u.steps(in))
 			if err != nil {
 				return nil, err
@@ -522,6 +584,7 @@ type projectUpdate struct {
 	folders DocFolders
 	syncs   IssueSyncs
 	mail    MailAddresses
+	scans   SecretScans
 	id      string
 }
 
@@ -546,6 +609,9 @@ func (u projectUpdate) steps(in projectUpdateIn) []step {
 	steps = append(steps, u.repoSteps(in)...)
 	if in.IssueSync != nil {
 		steps = append(steps, step{"github_issue_sync", "", func(ctx context.Context) error { return u.setIssueSync(ctx, *in.IssueSync) }})
+	}
+	if in.SecretScan != nil {
+		steps = append(steps, u.secretScanSteps(*in.SecretScan)...)
 	}
 	if in.MailAddress != nil {
 		steps = append(steps, step{"mail_address", "", func(ctx context.Context) error {
@@ -686,6 +752,30 @@ func (u projectUpdate) setIssueSync(ctx context.Context, in issueSyncIn) error {
 	}
 	_, err := u.syncs.Set(ctx, u.id, c)
 	return err
+}
+
+func (u projectUpdate) secretScanSteps(in secretScanIn) []step {
+	var steps []step
+	if in.Enabled != nil {
+		steps = append(steps, step{"secret_scan.enabled", "", func(ctx context.Context) error {
+			owner, name, ok := strings.Cut(in.Repository, "/")
+			if !ok {
+				return fmt.Errorf("%w: repository is owner/name; project_get lists the project's repositories", apperrs.ErrInvalid)
+			}
+			return discard(u.scans.Set(ctx, u.id, owner, name, *in.Enabled))
+		}})
+	}
+	for i, id := range in.Dismiss {
+		steps = append(steps, step{fmt.Sprintf("secret_scan.dismiss[%d]", i), "", func(ctx context.Context) error {
+			return discard(u.scans.Dismiss(ctx, u.id, id, in.Reason))
+		}})
+	}
+	for i, id := range in.Restore {
+		steps = append(steps, step{fmt.Sprintf("secret_scan.restore[%d]", i), "", func(ctx context.Context) error {
+			return discard(u.scans.Restore(ctx, u.id, id))
+		}})
+	}
+	return steps
 }
 
 // removeRepo detaches only this project's repository; the use-case finds a repository by name in any project.

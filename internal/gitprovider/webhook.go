@@ -324,7 +324,10 @@ func (h *WebhookHandler) dispatchPush(ctx context.Context, w http.ResponseWriter
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	ev := PushEvent{Owner: owner, Repo: repo, Branch: branch, SHA: pushEvent.GetAfter(), Pusher: pushEvent.GetPusher().GetName()}
+	ev := PushEvent{
+		Owner: owner, Repo: repo, Branch: branch, SHA: pushEvent.GetAfter(), Pusher: pushEvent.GetPusher().GetName(),
+		Before: pushEvent.GetBefore(), DefaultBranch: pushEvent.Repo.GetDefaultBranch(),
+	}
 	if err := h.publish(ctx, delivery, TopicPush, ev); err != nil {
 		h.failDispatch(ctx, w, err)
 		return

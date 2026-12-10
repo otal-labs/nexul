@@ -39,3 +39,8 @@ type GitProvider interface {
 type RateReader interface {
 	RateLimit(ctx context.Context) (Rate, error)
 }
+
+// DiffReader is a GitProvider that can read what a push changed, file by file, in one call and without a clone.
+type DiffReader interface {
+	Compare(ctx context.Context, owner, name, base, head string) ([]FileDiff, error)
+}

@@ -311,6 +311,20 @@ func BenchmarkSecrets_MegabyteToolResult(b *testing.B) {
 	}
 }
 
+func TestFind_NamesTheKindAndPlaceNeverTheValue(t *testing.T) {
+	held := "acme-held-" + strings.Repeat("Z9y8", 6)
+	Learn(held)
+	text := "token = \"" + fakeGitHub + "\"\nDB_PASSWORD=" + held + "\nbranch sk-fix-login-redirect-page\n"
+	got := Find(text)
+	require.Len(t, got, 2)
+	assert.Equal(t, KindGitHub, got[0].Kind)
+	assert.Equal(t, fakeGitHub, text[got[0].Start:got[0].End])
+	assert.False(t, got[0].Held)
+	assert.Equal(t, KindHeld, got[1].Kind, "a value the instance holds is named so, not by the line's shape")
+	assert.True(t, got[1].Held)
+	assert.Equal(t, held, text[got[1].Start:got[1].End])
+}
+
 // Text a pusher or a tool writes reaches the scan whole, so it must stay linear on input built to defeat it. A line of
 // literals a shape spares once ran the pattern again from each literal, reading the rest of the line every time: 64 KiB
 // of sk- took 17 seconds. Each shape now runs its pattern a bounded number of times however many literals there are.

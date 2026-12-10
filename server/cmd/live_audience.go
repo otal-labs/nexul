@@ -31,6 +31,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -154,6 +155,8 @@ var liveRules = map[string]liveRule{
 	workspace.TopicStatusUpdated:       boardFrame("status"),
 	workspace.TopicStatusDeleted:       boardFrame("status"),
 	workspace.TopicProjectSetupChanged: projectFrame,
+	secretscan.TopicFound:              findingsFrame,
+	secretscan.TopicChanged:            repositoriesFrame,
 
 	docs.TopicCreated:                        docFrame,
 	docs.TopicUpdated:                        docFrame,
@@ -561,6 +564,16 @@ var releaseFrame = prepared(func(a liveAudience, p struct {
 	return func(ctx context.Context) bool {
 		return p.Release.ProjectID != "" && a.access.RequireProject(ctx, p.Release.ProjectID, permissions.TicketsRead) == nil && readsNamed(ctx)
 	}
+})
+
+// findingsFrame counts what a push added, which only who may see the project's findings learns.
+var findingsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.RepositoriesFindings) == nil
+})
+
+// repositoriesFrame names a repository whose scan switch or findings changed, for whoever reads its row to refetch.
+var repositoriesFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.RepositoriesRead) == nil
 })
 
 // projectFrame reaches whoever may open the project, the people whose sidebar lists it.

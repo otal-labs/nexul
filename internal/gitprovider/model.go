@@ -154,3 +154,10 @@ type Rate struct {
 	Remaining int
 	Reset     time.Time
 }
+
+// FileDiff is one file a comparison changed; Patch is its unified diff, empty for a binary or a file too large to show.
+type FileDiff struct {
+	Path   string
+	Status string
+	Patch  string
+}

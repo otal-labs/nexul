@@ -17,6 +17,7 @@ export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.PlayRunWaiting]: "text-warning",
   [NotificationKind.TicketDueSoon]: "text-warning",
   [NotificationKind.ApprovalRequested]: "text-warning",
+  [NotificationKind.SecretsFound]: "text-destructive",
 };
 
 const runMarks: Record<PlayRunOutcome, { icon: LucideIcon; tone: string; label: string }> = {

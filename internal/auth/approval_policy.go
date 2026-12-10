@@ -83,8 +83,9 @@ var toolRules = map[string]ToolRule{
 	// The agent can comment on a pull request from its own shell unasked, so asking here would guard nothing.
 	"ticket_review_report": {Class: Plain},
 	"project_update": {Class: Mapped, Why: "issue sync copies tickets to GitHub; an added repository is checked out and worked in by plays; " +
-		"publishing a doc folder puts its docs on the internet.",
-		AskedWith: []string{"github_issue_sync", "add_repos"},
+		"publishing a doc folder puts its docs on the internet; a secret scan reads a repository's code, and dismissing a finding " +
+		"hides a pushed key, even one the agent pushed itself.",
+		AskedWith: []string{"github_issue_sync", "add_repos", "secret_scan.enabled", "secret_scan.dismiss"},
 		Asks:      publishesFolder},
 	"project_create": {Class: Plain},
 	"project_delete": {Class: Plain},

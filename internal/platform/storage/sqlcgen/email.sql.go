@@ -421,13 +421,15 @@ FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
 WHERE n.user_id = ?1 AND n.created_at > ?2 AND n.read = 0
   AND (CAST(?3 AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
+  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283).
+  AND n.kind <> 'secret_scan.found'
   AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?4)))
   AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?5)))
        OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
          WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
          WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
          WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
+         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
 ORDER BY n.created_at, n.id
 LIMIT ?6
 `

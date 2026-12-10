@@ -21,6 +21,7 @@ type Store struct {
 	Tickets               *TicketsRepo
 	CodeReviews           *CodeReviewsRepo
 	IssueSync             *IssueSyncRepo
+	SecretScans           *SecretScansRepo
 	Deploys               *DeploysRepo
 	Stacks                *StacksRepo
 	Services              *ServicesRepo
@@ -133,6 +134,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Tickets:               &TicketsRepo{db: db, w: w, q: q},
 		CodeReviews:           &CodeReviewsRepo{db: db, w: w, q: q},
 		IssueSync:             &IssueSyncRepo{db: db, w: w, q: q},
+		SecretScans:           &SecretScansRepo{db: db, w: w, q: q},
 		Deploys:               &DeploysRepo{db: db, w: w, q: q},
 		Stacks:                &StacksRepo{db: db, w: w, q: q, encKey: encKey, hot: hot},
 		Services:              &ServicesRepo{db: db, w: w, q: q},
