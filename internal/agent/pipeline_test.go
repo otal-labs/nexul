@@ -218,6 +218,9 @@ type fakeTargets struct {
 	// heldTo is the ask-first list the last OpenGuestRun was called under; guestOpens counts its calls.
 	heldTo     atomic.Value
 	guestOpens atomic.Int32
+	// offlineFor answers that many resolves with the computer offline before the target; resolves counts them all.
+	offlineFor atomic.Int32
+	resolves   atomic.Int32
 }
 
 func (f *fakeTargets) OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
@@ -241,6 +244,10 @@ func (f *fakeTargets) ResolveTarget(ctx context.Context, _, _ string) (*pairing.
 	if f.hang {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	f.resolves.Add(1)
+	if f.offlineFor.Add(-1) >= 0 {
+		return nil, &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "laptop", Why: "it isn't connected to Nexul"}
 	}
 	return f.target, f.err
 }
@@ -1741,6 +1748,64 @@ func TestRunTurn_Watch_FollowsTheThreadsTurnWithoutStartingOne(t *testing.T) {
 	replies, _ := conv.snapshot()
 	require.Len(t, replies, 1)
 	assert.Equal(t, "All green.", replies[0].body)
+}
+
+// Nexul follows its running runs again at boot, a second or two before each computer's app has reconnected. Following
+// must wait for the computer as a dropped one is waited for, not fail the run as offline: on a real computer a restart
+// mid-run failed the run 1.6 seconds before its computer was back.
+func TestRunTurn_Watch_WaitsForAComputerThatIsReconnecting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-1"})
+		client := &fakeHarness{watchResult: harness.StartResult{SessionID: "thread-1", Updates: updatesChan(
+			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}},
+		)}}
+		targets := &fakeTargets{target: testTarget()}
+		targets.offlineFor.Store(3)
+		svc := NewService(Config{Conversations: conv, Targets: targets, Harnesses: registryOf(client), Live: &fakeLive{}})
+		obs := &fakeObserver{}
+
+		svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", Watch: true, Observer: obs})
+
+		require.Len(t, client.watched, 1, "the run is followed once its computer is back")
+		require.NotNil(t, obs.result)
+		assert.Equal(t, harness.TurnDone, obs.result.State)
+		_, systemPosts := conv.snapshot()
+		assert.Empty(t, systemPosts, "a wait that ended well says nothing in the thread")
+	})
+}
+
+func TestRunTurn_Watch_GivesUpOnAComputerThatStaysOffline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-1"})
+		client := &fakeHarness{}
+		targets := &fakeTargets{target: testTarget()}
+		targets.offlineFor.Store(1 << 20)
+		svc := NewService(Config{Conversations: conv, Targets: targets, Harnesses: registryOf(client), Live: &fakeLive{}})
+		obs := &fakeObserver{}
+		began := time.Now()
+
+		svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", Watch: true, Observer: obs})
+
+		assert.Equal(t, watchReconnectWait, time.Since(began))
+		assert.Empty(t, client.watched)
+		require.NotNil(t, obs.result)
+		assert.Equal(t, harness.TurnError, obs.result.State)
+	})
+}
+
+// A turn someone starts now is refused at once on an offline computer: only a run already going there is waited for.
+func TestRunTurn_AFreshTurnOnAnOfflineComputerIsRefusedAtOnce(t *testing.T) {
+	conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-1"})
+	targets := &fakeTargets{target: testTarget()}
+	targets.offlineFor.Store(3)
+	svc := NewService(Config{Conversations: conv, Targets: targets, Harnesses: registryOf(&fakeHarness{}), Live: &fakeLive{}})
+	obs := &fakeObserver{}
+
+	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", Observer: obs})
+
+	assert.EqualValues(t, 1, targets.resolves.Load())
+	require.NotNil(t, obs.result)
+	assert.Equal(t, harness.TurnError, obs.result.State)
 }
 
 func TestRunTurn_WatchWithoutThread_FailsWithoutCallingTheHarness(t *testing.T) {

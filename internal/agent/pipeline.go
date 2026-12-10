@@ -658,10 +658,31 @@ func threadTitle(conv Conversation, target *threadTarget) string {
 // resolveWithin resolves the turn's target inside the setup window, naming the window's cut-off rather than a bare cancel.
 func (s *Service) resolveWithin(ctx, setupCtx context.Context, userID, projectID string, req TurnRequest) (*pairing.ResolvedTarget, error) {
 	target, err := s.resolveTarget(setupCtx, userID, projectID, req)
+	// A followed run's computer may be seconds from reconnecting, as at boot, when no app has yet (ADR 0127).
+	for waited := time.Duration(0); req.Watch && offline(err) && waited < watchReconnectWait && setupCtx.Err() == nil; waited += watchReconnectEvery {
+		select {
+		case <-setupCtx.Done():
+		case <-time.After(watchReconnectEvery):
+		}
+		target, err = s.resolveTarget(setupCtx, userID, projectID, req)
+	}
 	if err != nil && setupCtx.Err() != nil && ctx.Err() == nil {
 		return nil, context.Cause(setupCtx)
 	}
 	return target, err
+}
+
+// watchReconnectWait is how long following a run waits for its computer to reconnect, the grace a dropped app gets
+// before it reads as offline; watchReconnectEvery paces the looks.
+const (
+	watchReconnectWait  = time.Minute
+	watchReconnectEvery = time.Second
+)
+
+// offline is a resolve refused because the turn's computer is not connected.
+func offline(err error) bool {
+	var refused *pairing.NotConfiguredError
+	return errors.As(err, &refused) && refused.Reason == pairing.ReasonOffline
 }
 
 // resolveTarget keeps a validated launch choice while rechecking its computer, otherwise resolving current settings.
