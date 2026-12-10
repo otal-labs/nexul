@@ -42,8 +42,7 @@ func newStreamFixture(t *testing.T) *streamFixture {
 	t.Helper()
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(streamMux(h))
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, streamMux(h))
 	return &streamFixture{h: h, repo: repo, srv: srv}
 }
 

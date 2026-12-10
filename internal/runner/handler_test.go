@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +40,23 @@ func newTestHandler(bus Bus, repo Repo, opts ...func(*HandlerConfig)) *Handler {
 		o(&cfg)
 	}
 	return NewHandler(cfg)
+}
+
+// serveRunners serves h until the test ends, then waits for every request's handler to return: Close does not wait for a
+// hijacked websocket, and a handler outliving its test races the next test's writes to process-wide values.
+func serveRunners(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	var inFlight sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inFlight.Add(1)
+		defer inFlight.Done()
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		srv.Close()
+		inFlight.Wait()
+	})
+	return srv
 }
 
 func newTestConn() *runnerConn {
@@ -415,8 +433,7 @@ func TestHandler_ServeHTTP_Auth(t *testing.T) {
 	removed := repo.enrolled("r-gone", "gone", "")
 	require.NoError(t, repo.Remove(context.Background(), "r-gone", time.Now()))
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	tests := []struct {
 		name     string
@@ -449,8 +466,7 @@ func TestHandler_ServeHTTP_CredentialLookupFailure(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	repo.credErr = assert.AnError
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
 	require.NoError(t, err)
@@ -467,8 +483,7 @@ func TestHandler_ServeHTTP_IdentityComesFromTheRecord(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -493,8 +508,7 @@ func TestHandler_HeartbeatTimeout(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo, func(c *HandlerConfig) { c.HeartbeatInterval = 50 * time.Millisecond })
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -592,8 +606,7 @@ func TestHandler_ServeHTTP_RecordsRunnerVersion(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -624,8 +637,7 @@ func TestHandler_ServeHTTP_StoresAndPublishesTheManagersARunnerReports_NeverAPer
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 	report := "?managers=" + url.QueryEscape(`[{"manager":"op","state":"token rejected"}]`)
 	want := []ManagerState{{Manager: "op", State: ManagerTokenRejected}}
 
@@ -654,8 +666,7 @@ func TestHandler_ServeHTTP_StoresAndPublishesTheManagersARunnerReports_NeverAPer
 func TestHandler_ServeHTTP_HoldsTheShellSwitchARunnerReports(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, tt := range []struct{ id, query, want string }{
@@ -681,8 +692,7 @@ func TestHandler_ServeHTTP_HoldsTheShellSwitchARunnerReports(t *testing.T) {
 func TestHandler_JoinNetworks_SendsFrameToConnectedRunner(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -714,8 +724,7 @@ func TestHandler_JoinNetworks_SendsFrameToConnectedRunner(t *testing.T) {
 func TestHandler_SetRoutes_SendsAGatewayRoutesFrame(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
@@ -741,8 +750,7 @@ func TestHandler_SetRoutes_SendsAGatewayRoutesFrame(t *testing.T) {
 func TestHandler_handleUpgradeRequest_DispatchesToInstanceRunner(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -882,8 +890,7 @@ func TestHandler_Disconnect_UpgradeStatus(t *testing.T) {
 				ID: "u-1", FromVersion: "v1", ToVersion: "v2", Status: tt.status, CreatedAt: now, UpdatedAt: now,
 			}))
 			h := newTestHandler(newFakeBus(), repo, func(c *HandlerConfig) { c.Upgrades = upgrades })
-			srv := httptest.NewServer(h)
-			defer srv.Close()
+			srv := serveRunners(t, h)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
@@ -938,8 +945,7 @@ func TestHandler_sendUpdateIfNeeded(t *testing.T) {
 			h := newTestHandler(newFakeBus(), repo)
 			h.SetUpdateSource(&fakeSettingsReader{url: "https://app.example.com"}, release.New(release.Config{APIBase: gh.URL}))
 			require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", Image: "img:v1"})}))
-			srv := httptest.NewServer(h)
-			defer srv.Close()
+			srv := serveRunners(t, h)
 
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
@@ -993,8 +999,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestHandler_Uninstall_TellsTheConnectedRunnerAndDropsItFromDispatch(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	h := newTestHandler(newFakeBus(), repo)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

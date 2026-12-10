@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"errors"
-	"net/http/httptest"
 	"regexp"
 	"testing"
 	"time"
@@ -181,8 +180,7 @@ func TestHandler_PersonalRunnerChangesGoOnlyToItsOwnersTopic(t *testing.T) {
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo, func(c *HandlerConfig) { c.ReconnectGrace = 50 * time.Millisecond })
-	srv := httptest.NewServer(streamMux(h))
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, streamMux(h))
 	credential := repo.personal("r-alice", "u-alice", "c-laptop")
 
 	conn, _, err := dialRunner(t.Context(), srv, credential, "/ws/runner")
@@ -213,8 +211,7 @@ func TestHandler_PersonalRunnerBackWithinTheGrace_IsNeverReportedDisconnected(t 
 	repo := newFakeRunnerRepo()
 	bus := newFakeBus()
 	h := newTestHandler(bus, repo, func(c *HandlerConfig) { c.ReconnectGrace = time.Hour })
-	srv := httptest.NewServer(streamMux(h))
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, streamMux(h))
 	credential := repo.personal("r-alice", "u-alice", "c-laptop")
 
 	conn, _, err := dialRunner(t.Context(), srv, credential, "/ws/runner")

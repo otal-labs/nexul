@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"errors"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -150,8 +149,7 @@ func TestHandler_StackDeleted_TheMachinesRunnerGetsOneTeardown(t *testing.T) {
 			repo := newFakeRunnerRepo()
 			store := newFakeTeardownRepo()
 			h := newTeardownHandler(repo, store)
-			srv := httptest.NewServer(h)
-			defer srv.Close()
+			srv := serveRunners(t, h)
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			target, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
@@ -184,8 +182,7 @@ func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t 
 
 	// A new handler on the same store is the server after a restart.
 	h := newTeardownHandler(repo, store)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
+	srv := serveRunners(t, h)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 

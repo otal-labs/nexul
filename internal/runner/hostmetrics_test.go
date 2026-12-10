@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,8 +58,7 @@ func TestHost_AsksMachineRunnersForOneSampleAMinute(t *testing.T) {
 		c.Metrics = true
 		c.Now = func() time.Time { return *now.Load() }
 	})
-	srv := httptest.NewServer(streamMux(h))
-	t.Cleanup(srv.Close)
+	srv := serveRunners(t, streamMux(h))
 	f := &streamFixture{h: h, srv: srv}
 	edge := repo.enrolled("r-edge", "edge", "m1")
 	edge2 := repo.enrolled("r-edge2", "edge2", "m1")
