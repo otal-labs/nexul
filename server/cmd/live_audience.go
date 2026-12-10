@@ -131,6 +131,9 @@ var liveRules = map[string]liveRule{
 	tickets.TopicLinkCreated:             ticketLinkFrame,
 	tickets.TopicLinkDeleted:             ticketLinkFrame,
 	tickets.TopicEvidenceChanged:         ticketIDFrame,
+	tickets.TopicReleaseCreated:          releaseFrame,
+	tickets.TopicReleaseUpdated:          releaseFrame,
+	tickets.TopicReleaseShipped:          releaseFrame,
 	workspace.TopicTicketCategoryChanged: ticketIDFrame,
 	workspace.TopicTicketProjectChanged:  ticketProjectChangedFrame,
 
@@ -527,6 +530,21 @@ func boardFrame(key string) liveRule {
 		return projectID == "" || a.access.RequireProject(ctx, projectID, permissions.Member) == nil
 	})
 }
+
+// releaseFrame reaches whoever may read the release's project's tickets, as GET /api/releases/{id} does, and when it
+// names a ticket that joined or left, only those who may also open that ticket.
+var releaseFrame = prepared(func(a liveAudience, p struct {
+	Release  projectPayload `json:"release"`
+	TicketID string         `json:"ticket_id"`
+}) liveCheck {
+	readsNamed := func(context.Context) bool { return true }
+	if p.TicketID != "" {
+		readsNamed = readsTicket(a, p.TicketID)
+	}
+	return func(ctx context.Context) bool {
+		return p.Release.ProjectID != "" && a.access.RequireProject(ctx, p.Release.ProjectID, permissions.TicketsRead) == nil && readsNamed(ctx)
+	}
+})
 
 // projectFrame reaches whoever may open the project, the people whose sidebar lists it.
 var projectFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {

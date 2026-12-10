@@ -6,6 +6,7 @@ import { TicketDueRow } from "@/components/ticket/TicketDueRow";
 import { TicketLabelsRow } from "@/components/ticket/TicketLabelsRow";
 import { TicketPersonRow } from "@/components/ticket/TicketPersonRow";
 import { TicketPriorityRow } from "@/components/ticket/TicketPriorityRow";
+import { TicketReleaseRow } from "@/components/ticket/TicketReleaseRow";
 import { TicketStatusRow } from "@/components/ticket/TicketStatusRow";
 import { TicketTypeRow } from "@/components/ticket/TicketTypeRow";
 import { TicketRole, type Ticket } from "@/models/Ticket";
@@ -43,6 +44,7 @@ export const TicketPropertiesPanel = ({
         <TicketLabelsRow ticket={ticket} onAddLabel={onAddLabel} onRemoveLabel={onRemoveLabel} />
         <TicketCategoryRow ticket={ticket} />
         <TicketTypeRow ticket={ticket} onSetType={onSetType} />
+        <TicketReleaseRow ticket={ticket} />
       </div>
     </section>
     {children}

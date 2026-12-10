@@ -1502,6 +1502,25 @@ type ProjectRepo struct {
 	Role        string
 }
 
+type Release struct {
+	ID         string
+	ProjectID  string
+	Name       string
+	ReleasedOn string
+	State      string
+	NotesDocID string
+	Archived   int64
+	CreatedBy  string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type ReleaseTicket struct {
+	TicketID  string
+	ReleaseID string
+	AddedAt   int64
+}
+
 type Role struct {
 	ID                string
 	WorkspaceID       string

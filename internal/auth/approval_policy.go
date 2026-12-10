@@ -68,6 +68,8 @@ var toolRules = map[string]ToolRule{
 		StandsFor: func(a CallArgs) []string { return when(a.given("feedback") && a.mentionsAgent(), "play_run") }},
 	"ticket_update": {Class: Plain},
 	"ticket_delete": {Class: Plain},
+	"release_update": {Class: Mapped, Why: "draft_notes writes a new doc of the release's project, as doc_create would.",
+		StandsFor: func(a CallArgs) []string { return when(a.is("draft_notes", "true"), "doc_create") }},
 	"ticket_test_report": {Class: Mapped,
 		Why: "a result moves the ticket as ticket_update would, and its text posts to the ticket's thread as the caller, where an " +
 			"@Agent mention starts a turn.",

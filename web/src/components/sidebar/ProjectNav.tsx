@@ -1,4 +1,4 @@
-import { BrainIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, SettingsIcon } from "lucide-react";
+import { BrainIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, PackageIcon, SettingsIcon } from "lucide-react";
 
 import { SidebarNavLink } from "@/components/sidebar/SidebarNavLink";
 import { useAreaAccess } from "@/hooks/AccessHooks";
@@ -19,6 +19,7 @@ export const ProjectNav = ({ project, collapsed }: ProjectNavProps) => {
       {can?.("tickets") && (
         <SidebarNavLink to={wsPath(boardPath(project))} label="Board" icon={LayoutDashboardIcon} collapsed={collapsed} />
       )}
+      {can?.("tickets") && <SidebarNavLink to={wsPath("/releases")} label="Releases" icon={PackageIcon} collapsed={collapsed} />}
       {can?.("memories") && (
         <SidebarNavLink
           to={wsPath(interviewPath(projectToken(project)))}

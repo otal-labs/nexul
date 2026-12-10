@@ -376,6 +376,12 @@ var routePermissions = map[string][]string{
 	"POST /api/imports/{id}/cancel":  none,
 	"POST /api/imports/{id}/confirm": none,
 
+	// Listing a release into a doc writes a doc of its project, so it needs docs:write there as well.
+	"POST /api/releases":            {"tickets:write"},
+	"PATCH /api/releases/{id}":      {"tickets:write"},
+	"POST /api/releases/{id}/notes": {"tickets:write", "docs:write"},
+	"PUT /api/tickets/{id}/release": {"tickets:write"},
+
 	"POST /api/tickets": {"tickets:write"},
 	// A private view needs tickets:read in its project, sharing one tickets:write; its owner changes it, as does projects:write once shared.
 	"POST /api/ticket-views":                            {"tickets:read", "tickets:write"},

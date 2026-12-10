@@ -24,6 +24,9 @@ const (
 	TopicLabelsChanged    = "ticket.labels_changed"
 	TopicEvidenceChanged  = "ticket.evidence_changed"
 	TopicTestRegressed    = "ticket.test_regressed"
+	TopicReleaseCreated   = "release.created"
+	TopicReleaseUpdated   = "release.updated"
+	TopicReleaseShipped   = "release.shipped"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -46,12 +49,23 @@ func Topics() []eventbus.Topic {
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, or a linked pull request's review moved, which moves its lane."},
 		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
+		{Name: TopicReleaseCreated, Payload: ReleaseEvent{}, Description: "A release was added to a project."},
+		{Name: TopicReleaseUpdated, Payload: ReleaseEvent{}, Description: "A release was renamed, re-dated, shipped or unshipped, archived or restored, was listed into a doc, or a ticket joined or left it; ticket_id names that ticket."},
+		{Name: TopicReleaseShipped, Payload: ReleaseEvent{}, Description: "A person marked a release shipped; it follows the release.updated for the same change. Nothing is published or sent by it."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
 
 // WireShape is the type a ticket encodes as, which its event schemas describe.
 func (Ticket) WireShape() any { return ticketJSON{} }
+
+// ReleaseEvent is the payload of every release topic: the release after the change.
+type ReleaseEvent struct {
+	Release Release `json:"release"`
+	// TicketID is the ticket that joined or left the release, on release.updated.
+	TicketID string `json:"ticket_id,omitempty" jsonschema:"The ticket that joined or left the release; empty for any other change."`
+	ActorID  string `json:"actor_id,omitempty" jsonschema:"The user who made the change; empty for an automation."`
+}
 
 // CreatedEvent field names are part of the published contract (ADR 0044) and are additive-only.
 type CreatedEvent struct {

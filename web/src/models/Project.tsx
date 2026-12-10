@@ -69,7 +69,7 @@ export const resolveProject = (projects: Project[], param: string): Project | un
 export const boardPath = (project: Project): string => `/board/${projectToken(project)}`;
 
 // The token of the project a URL is scoped to; undefined on pages that belong to no one project.
-const projectScopedPaths = [/^\/board\/([^/]+)/, /^\/projects\/([^/]+)\//, /^\/(?:docs|memories)\/([^/]+)\/[^/]+/];
+const projectScopedPaths = [/^\/board\/([^/]+)/, /^\/projects\/([^/]+)\//, /^\/(?:docs|memories|releases)\/([^/]+)\/[^/]+/];
 
 export const projectTokenFromPath = (pathname: string): string | undefined => {
   for (const pattern of projectScopedPaths) {

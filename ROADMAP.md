@@ -272,6 +272,17 @@ Agents trash, list and restore through `doc_delete`, `doc_list` and
 `doc_update`, but never delete for good. Emptying a whole trash at once is
 still to come. ADR 0248.
 
+### Releases
+
+A project's releases group the tickets that ship together, from any project in
+its workspace, each reader seeing only the tickets they may open. List in a doc
+writes what is in a release, each ticket with its pull requests, into a doc a
+person writes the notes from, leaving out what not every reader of the doc may
+open; nothing is sent, and marking a release shipped only marks it. Agents use
+`release_update` and `release_id` on the ticket tools. Still open: a play
+that drafts the notes themselves into that doc for a person to edit and
+approve, run from a button on the release, and deleting a release. ADR 0254.
+
 ### A second reader on every pull request
 
 The built-in Review with AI play reviews a ticket's open pull request at the

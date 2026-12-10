@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-Work in Nexul usually starts with a doc: what you want and why. Tickets are the pieces of work cut from it, and the board shows where each one is. All three belong to a project, under its name in the sidebar: **Board**, **Interview**, **Docs**, **Memories**, and **Settings**.
+Work in Nexul usually starts with a doc: what you want and why. Tickets are the pieces of work cut from it, and the board shows where each one is. All three belong to a project, under its name in the sidebar: **Board**, **Releases**, **Interview**, **Docs**, **Memories**, and **Settings**. [Releases](/docs/guide/releases/) group tickets that ship together.
 
 ## Docs
 

@@ -209,7 +209,7 @@ func ticketsQuery(f tickets.TicketFilter, scope tickets.TicketScope) pageQuery {
 	return q
 }
 
-// within narrows the page to the filter's project, source doc, named tickets and one parent's sub-tickets.
+// within narrows the page to the filter's project, source doc, named tickets, one parent's sub-tickets and one release.
 func (q *pageQuery) within(f tickets.TicketFilter) {
 	if f.ProjectID != "" {
 		q.where("t.project_id = ?", f.ProjectID)
@@ -225,6 +225,9 @@ func (q *pageQuery) within(f tickets.TicketFilter) {
 	}
 	if f.WorkspaceID != "" {
 		q.where("t.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)", f.WorkspaceID)
+	}
+	if f.ReleaseID != "" {
+		q.where("t.id IN (SELECT ticket_id FROM release_tickets WHERE release_id = ?)", f.ReleaseID)
 	}
 }
 

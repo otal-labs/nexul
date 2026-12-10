@@ -163,6 +163,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	ticketsSvc.SetGate(accessSvc)
 	ticketsSvc.SetViews(store.Tickets)
 	ticketsSvc.SetSourceDocs(ticketSourceDocs{svc: docsSvc})
+	ticketsSvc.SetReleases(store.Tickets, releaseDocs{
+		docs: docsSvc, stored: store.Docs, access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers},
+	})
 	mentionsSvc := mentions.New(mentions.Config{
 		Tickets:     mentionTicketSource{repo: store.Tickets},
 		Docs:        mentionDocSource{repo: store.Docs},

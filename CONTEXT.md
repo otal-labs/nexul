@@ -1456,6 +1456,14 @@ deep, and neither end moves the other. Deleting or moving the parent leaves
 its sub-tickets as top-level tickets.
 _Avoid_: Subtask, child issue, epic (a parent is an ordinary ticket)
 
+**Release**:
+A project's named group of tickets that ship together, with an optional day
+and a state, planned or shipped. Tickets of any project in its workspace join
+it, one release each; a reader sees only the ones they may open. The server can
+list what is in it, each ticket with its pull requests, into a doc a person
+writes the notes from; nothing is published by it.
+_Avoid_: Version (that is a doc's or a ticket's saved copy), milestone, sprint
+
 **Body template**:
 The markdown sections a ticket type pre-fills into a new ticket's body, edited
 on the type in project settings. A new project's task, bug, and feature types

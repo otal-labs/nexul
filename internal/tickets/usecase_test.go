@@ -52,6 +52,8 @@ type fakeRepo struct {
 	unblocked     UnblockedEvents
 	// workspaces maps a project to its workspace's id and slug; unlisted projects sit in workspace-default.
 	workspaces map[string][2]string
+	// inRelease maps a ticket to its release, as fakeReleases keeps it, so Page can filter by release.
+	inRelease map[string]string
 }
 
 func newFakeRepo() *fakeRepo {
@@ -173,7 +175,8 @@ func (f *fakeRepo) Page(_ context.Context, filter TicketFilter, _ TicketScope, w
 	var out []*Ticket
 	for _, t := range f.tickets {
 		if (filter.ProjectID == "" || t.ProjectID == filter.ProjectID) && (filter.DocID == "" || t.DocID == filter.DocID) &&
-			(len(filter.Priorities) == 0 || slices.Contains(filter.Priorities, t.Priority)) {
+			(len(filter.Priorities) == 0 || slices.Contains(filter.Priorities, t.Priority)) &&
+			(filter.ReleaseID == "" || f.inRelease[t.ID] == filter.ReleaseID) {
 			out = append(out, t)
 		}
 	}

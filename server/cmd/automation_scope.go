@@ -88,6 +88,7 @@ var scopeRules = map[string]scopeRule{
 	"ticket.tester_changed": nestedProjectScope("ticket"), "ticket.due_date_changed": nestedProjectScope("ticket"), "ticket.test_passed": nestedProjectScope("ticket"),
 	"ticket.test_failed": nestedProjectScope("ticket"), "ticket.test_regressed": nestedProjectScope("ticket"), "ticket.deleted": projectScope, "doc.deleted": projectScope, "doc.trashed": projectScope, "doc.restored": nestedProjectScope("doc"),
 	"ticket.unblocked": projectScope, "ticket.review_posted": projectScope, "ticket.evidence_changed": projectScope, "ticket.labels_changed": nestedProjectScope("ticket"), "doc.settled": nestedProjectScope("doc"),
+	"release.created": nestedProjectScope("release"), "release.updated": nestedProjectScope("release"), "release.shipped": nestedProjectScope("release"),
 	"doc.created": nestedProjectScope("doc"), "doc.updated": nestedProjectScope("doc"), "doc.moved": nestedProjectScope("doc"),
 	"doc.folder.created": nestedProjectScope("folder"), "doc.folder.updated": nestedProjectScope("folder"),
 	"doc.folder.deleted":                    nestedProjectScope("folder"),
