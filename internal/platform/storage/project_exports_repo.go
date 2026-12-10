@@ -150,19 +150,22 @@ func (r *ProjectExportsRepo) Tickets(ctx context.Context, projectID string, afte
 		t.Labels = append(t.Labels, l.Label)
 	}
 	for _, l := range links {
-		t := &out[at[l.TicketID]]
-		if l.Kind == "found_in" {
-			t.FoundIn = l.TargetID
-			continue
-		}
-		if l.Kind == "parent" {
-			t.Parent = l.TargetID
-			continue
-		}
-		t.BlockedBy = append(t.BlockedBy, l.TargetID)
+		addLink(&out[at[l.TicketID]], l.Kind, l.TargetID)
 	}
 	last := rows[len(rows)-1]
 	return out, exports.Cursor{At: last.CreatedAt, ID: last.ID}, nil
+}
+
+// addLink files one of a ticket's links under its kind: found_in, parent, or else blocked_by.
+func addLink(t *exports.Ticket, kind, targetID string) {
+	switch kind {
+	case "found_in":
+		t.FoundIn = targetID
+	case "parent":
+		t.Parent = targetID
+	default:
+		t.BlockedBy = append(t.BlockedBy, targetID)
+	}
 }
 
 func (r *ProjectExportsRepo) Comments(ctx context.Context, conversationIDs []string, after exports.Cursor, n int) ([]exports.Comment, exports.Cursor, error) {
