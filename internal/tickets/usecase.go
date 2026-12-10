@@ -1135,11 +1135,15 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 	if err != nil {
 		return nil, fmt.Errorf("update ticket %s status: %w", id, err)
 	}
-	if current.Status == to {
+	if current.Status == to && len(extra) == 0 {
 		return current, nil
 	}
 	if err := s.refuseMerged(ctx, current); err != nil {
 		return nil, fmt.Errorf("update ticket %s status: %w", id, err)
+	}
+	if current.Status == to {
+		// Already where the result would move it, as a second fail is: the result is recorded without a move.
+		return current, s.publishResult(ctx, *current, extra)
 	}
 	exists, err := s.statuses.Exists(ctx, string(to))
 	if err != nil {

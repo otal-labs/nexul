@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -245,6 +246,36 @@ func TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressio
 	require.Len(t, regressed, 2, "a pass handled after the fail that followed it still announces it, once")
 	assert.Equal(t, []string{pass.ID, fail.ID}, []string{regressed[1].Pass.ID, regressed[1].Fail.ID})
 	assert.True(t, regressed[1].Pass.Stale, "the pass was recorded before the commit the fail was made on")
+}
+
+// TestIntegration_TicketTestHistory_KeepsAResultMadeInTheColumnItWouldMoveTo: a tester fails a ticket twice, the
+// second time while the first fail has already sent it to progress, and both fails are in its history; a merged
+// duplicate takes no result and keeps its tester.
+func TestIntegration_TicketTestHistory_KeepsAResultMadeInTheColumnItWouldMoveTo(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := context.Background()
+	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner, Session: true}), f.svc.accessSvc.NewMemo())
+	id := f.ticket.ID
+
+	_, err := f.svc.ticketsSvc.TestFail(owner, id, tickets.TestReport{Actual: "Blank page"}, false)
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.TestFail(owner, id, tickets.TestReport{Actual: "Still blank"}, false)
+	require.NoError(t, err)
+	deliverEvidence(t, f)
+	e, err := f.svc.ticketsSvc.Evidence(owner, id)
+	require.NoError(t, err)
+	assert.Len(t, e.Tests, 2, "the second fail, made in progress, is recorded too")
+
+	dup, err := f.svc.ticketsSvc.Create(ctx, "project-general", "Blank login page", "", "", "")
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.Merge(owner, dup.ID, id)
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.TestPass(owner, dup.ID, tickets.TestReport{Screenshots: []string{"shot-1"}}, false)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	got, err := f.svc.ticketsSvc.Get(owner, dup.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Tester, "a refused pass names no tester")
 }
 
 // TestStatements_TicketEvidenceCostsTheSameAtAnyLength: a ticket's evidence and the board's proven set cost the same

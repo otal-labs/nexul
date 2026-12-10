@@ -195,6 +195,9 @@ func (s *Service) TestPass(ctx context.Context, id string, report TestReport, vi
 	if err != nil {
 		return nil, err
 	}
+	if err := s.refuseMerged(ctx, t); err != nil {
+		return nil, err
+	}
 	done, err := s.firstOfStage(ctx, t.ProjectID, StageDone)
 	if err != nil {
 		return nil, err
@@ -388,17 +391,22 @@ func (s *Service) failMove(ctx context.Context, t *Ticket, progress Status, labe
 	if label == "" || label == LabelProductBug {
 		return s.transition(ctx, t.ID, progress, actor, "", evts...)
 	}
+	return t, s.publishResult(ctx, *t, evts)
+}
+
+// publishResult records a test result's events on t without moving it.
+func (s *Service) publishResult(ctx context.Context, t Ticket, evts []func(Ticket) eventbus.OutboxEvent) error {
 	if !s.evidenceWired() {
-		return nil, fmt.Errorf("%w: a labelled fail needs the evidence store", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: a test result that moves no ticket needs the evidence store", apperrs.ErrInvalid)
 	}
 	out := make([]eventbus.OutboxEvent, 0, len(evts))
 	for _, build := range evts {
-		out = append(out, build(*t))
+		out = append(out, build(t))
 	}
 	if err := s.evidence.Store.Publish(ctx, out...); err != nil {
-		return nil, fmt.Errorf("record labelled fail on ticket %s: %w", t.ID, err)
+		return fmt.Errorf("record test result on ticket %s: %w", t.ID, err)
 	}
-	return t, nil
+	return nil
 }
 
 // TestLabel is a failed result's label with who set it; Person is a person on their own signed-in device.
