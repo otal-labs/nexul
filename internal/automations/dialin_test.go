@@ -473,7 +473,7 @@ func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
 	var ev automations.Frame
 	require.NoError(t, wsjson.Read(ctx, conn, &ev))
-	readClosedByServer(t, conn)
+	require.Error(t, readClosedByServer(t, conn))
 
 	runs, err := store.AutomationRuns.ListByAutomation(ctx, created.ID, 10)
 	require.NoError(t, err)
