@@ -24,6 +24,7 @@ export const NotificationKind = {
   TokenRejected: "secret_manager.token_rejected",
   MachineThresholdCrossed: "machine.threshold_crossed",
   MachineThresholdRecovered: "machine.threshold_recovered",
+  DestinationSwitchedOff: "notification.destination_switched_off",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -46,6 +47,8 @@ export const SubjectType = {
   SecretsManager: "secrets_manager",
   // Opens the Runners page, where the machine's disk and memory show.
   Machine: "machine",
+  // Opens Configuration → Notifications, where the destination is.
+  Destination: "destination",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

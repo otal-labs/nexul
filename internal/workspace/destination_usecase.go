@@ -1,0 +1,322 @@
+package workspace
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
+
+// destinations is the outbound half of notifications (ADR 0227): what a workspace's chosen events post outside Nexul.
+type destinations struct {
+	repo   DestinationRepo
+	gate   Gate
+	stacks StackPlaces
+	links  WorkspaceLinks
+	client *http.Client
+	sends  sends
+}
+
+// WithDestinations wires notification destinations; without it no event leaves the instance. client is
+// NewDestinationClient in production.
+func (s *NotificationService) WithDestinations(repo DestinationRepo, gate Gate, stacks StackPlaces, links WorkspaceLinks, client *http.Client) *NotificationService {
+	s.dest = &destinations{repo: repo, gate: gate, stacks: stacks, links: links, client: client, sends: sends{inflight: map[string]bool{}, log: slog.Default()}}
+	return s
+}
+
+func (s *NotificationService) destinationsWired() (*destinations, error) {
+	if s.dest == nil {
+		return nil, fmt.Errorf("%w: notification destinations are not set up on this server", apperrs.ErrInvalid)
+	}
+	return s.dest, nil
+}
+
+// ListDestinations is a workspace's destinations, each with its owner's name and its last send; it needs
+// destinations:read there. A last send about something the reader cannot open keeps its outcome but not its line.
+func (s *NotificationService) ListDestinations(ctx context.Context, workspaceID string) ([]*Destination, error) {
+	d, err := s.destinationsWired()
+	if err != nil {
+		return nil, err
+	}
+	if err := d.gate.Require(ctx, workspaceID, permissions.DestinationsRead); err != nil {
+		return nil, err
+	}
+	ds, err := d.repo.ListDestinations(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for _, dest := range ds {
+		if dest.OwnerName, err = s.users.NameForUserID(ctx, dest.OwnerID); err != nil {
+			return nil, fmt.Errorf("name the owner of destination %s: %w", dest.ID, err)
+		}
+		if last := dest.LastDelivery; last != nil && !s.readsDelivery(ctx, workspaceID, last) {
+			last.Title = ""
+		}
+	}
+	return ds, nil
+}
+
+// DestinationDeliveries is a destination's last DeliveryLogSize sends, newest first, without those about something the
+// reader cannot open; it needs destinations:read.
+func (s *NotificationService) DestinationDeliveries(ctx context.Context, id string) ([]*Delivery, error) {
+	d, dest, err := s.destination(ctx, id, permissions.DestinationsRead)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.repo.Deliveries(ctx, dest.ID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(row *Delivery) bool { return !s.readsDelivery(ctx, dest.WorkspaceID, row) }), nil
+}
+
+// readsDelivery is whether the caller may open what a send was about; a test is about nothing.
+func (s *NotificationService) readsDelivery(ctx context.Context, workspaceID string, row *Delivery) bool {
+	if row.SubjectType == "" {
+		return true
+	}
+	n := notice{subjectType: row.SubjectType, subjectID: row.SubjectID, workspaceID: workspaceID, projectID: row.ProjectID}
+	return s.canOpen(ctx, n, actorID(ctx))
+}
+
+// CreateDestination adds a destination to a workspace; it needs destinations:write there. A signed webhook given no
+// secret gets one the server makes, returned this once.
+func (s *NotificationService) CreateDestination(ctx context.Context, workspaceID string, in DestinationInput) (SavedDestination, error) {
+	d, err := s.destinationsWired()
+	if err != nil {
+		return SavedDestination{}, err
+	}
+	if err := d.gate.Require(ctx, workspaceID, permissions.DestinationsWrite); err != nil {
+		return SavedDestination{}, err
+	}
+	dest, err := s.newDestination(ctx, workspaceID, in)
+	if err != nil {
+		return SavedDestination{}, err
+	}
+	if err := d.repo.CreateDestination(ctx, dest, destinationChanged(dest, false)); err != nil {
+		return SavedDestination{}, err
+	}
+	saved := SavedDestination{Destination: dest}
+	if strings.TrimSpace(in.Secret) == "" {
+		saved.NewSecret = dest.Secret
+	}
+	return saved, nil
+}
+
+func (s *NotificationService) newDestination(ctx context.Context, workspaceID string, in DestinationInput) (*Destination, error) {
+	name, err := checkDestinationName(in.Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDestinationKind(in.Kind); err != nil {
+		return nil, err
+	}
+	host, err := checkDestinationURL(in.URL)
+	if err != nil {
+		return nil, err
+	}
+	secret := strings.TrimSpace(in.Secret)
+	if err := checkDestinationSecret(in.Kind, secret); err != nil {
+		return nil, err
+	}
+	events, err := checkAlertEvents(in.Events)
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := s.checkDestinationProject(ctx, workspaceID, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	dest := &Destination{
+		ID: ids.New(), WorkspaceID: workspaceID, Name: name, Kind: in.Kind, URL: strings.TrimSpace(in.URL), URLHost: host,
+		Events: events, ProjectID: projectID, Enabled: true, OwnerID: actorID(ctx), CreatedAt: now, UpdatedAt: now, Secret: secret,
+	}
+	if in.Kind != DestinationWebhook || secret != "" {
+		return dest, nil
+	}
+	if dest.Secret, err = newSigningSecret(); err != nil {
+		return nil, err
+	}
+	return dest, nil
+}
+
+// UpdateDestination patches a destination; it needs destinations:write. Whoever changes its URL, events or project
+// becomes its owner, whose access every later send is checked against, so nobody points a wider reader's destination
+// at their own endpoint. rotate_secret gives a webhook a new signing secret, returned this once.
+func (s *NotificationService) UpdateDestination(ctx context.Context, id string, p DestinationPatch) (SavedDestination, error) {
+	d, dest, err := s.destination(ctx, id, permissions.DestinationsWrite)
+	if err != nil {
+		return SavedDestination{}, err
+	}
+	if err := s.applyDestination(ctx, dest, p); err != nil {
+		return SavedDestination{}, err
+	}
+	saved := SavedDestination{Destination: dest}
+	if p.RotateSecret {
+		if dest.Kind != DestinationWebhook {
+			return SavedDestination{}, fmt.Errorf("%w: only a webhook destination has a signing secret to rotate", apperrs.ErrInvalid)
+		}
+		if dest.Secret, err = newSigningSecret(); err != nil {
+			return SavedDestination{}, err
+		}
+		saved.NewSecret = dest.Secret
+	}
+	dest.UpdatedAt = s.now().UTC()
+	if err := d.repo.UpdateDestination(ctx, dest, destinationChanged(dest, false)); err != nil {
+		return SavedDestination{}, err
+	}
+	return saved, nil
+}
+
+func (s *NotificationService) applyDestination(ctx context.Context, dest *Destination, p DestinationPatch) error {
+	if p.Name != nil {
+		name, err := checkDestinationName(*p.Name)
+		if err != nil {
+			return err
+		}
+		dest.Name = name
+	}
+	if p.URL != nil {
+		host, err := checkDestinationURL(*p.URL)
+		if err != nil {
+			return err
+		}
+		dest.URL, dest.URLHost, dest.OwnerID = strings.TrimSpace(*p.URL), host, actorID(ctx)
+	}
+	if p.Events != nil {
+		events, err := checkAlertEvents(*p.Events)
+		if err != nil {
+			return err
+		}
+		dest.Events, dest.OwnerID = events, actorID(ctx)
+	}
+	if p.ProjectID != nil {
+		projectID, err := s.checkDestinationProject(ctx, dest.WorkspaceID, *p.ProjectID)
+		if err != nil {
+			return err
+		}
+		dest.ProjectID, dest.OwnerID = projectID, actorID(ctx)
+	}
+	if p.Enabled != nil {
+		dest.Enabled = *p.Enabled
+		if dest.Enabled {
+			dest.Failures = 0
+		}
+	}
+	return nil
+}
+
+// DeleteDestination removes a destination with its delivery log; it needs destinations:write.
+func (s *NotificationService) DeleteDestination(ctx context.Context, id string) error {
+	d, dest, err := s.destination(ctx, id, permissions.DestinationsWrite)
+	if err != nil {
+		return err
+	}
+	return d.repo.DeleteDestination(ctx, dest.ID, destinationChanged(dest, true))
+}
+
+// TestDestination sends a test message now, switched off or not, and records the result in its log, without counting
+// towards switching it off; it needs destinations:write. A refused send is the returned delivery's error, not the call's.
+func (s *NotificationService) TestDestination(ctx context.Context, id string) (*Delivery, error) {
+	_, dest, err := s.destination(ctx, id, permissions.DestinationsWrite)
+	if err != nil {
+		return nil, err
+	}
+	link, err := s.pageLink(ctx, dest.WorkspaceID, "/configuration/notifications")
+	if err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	row := &Delivery{
+		ID: ids.New(), DestinationID: dest.ID, EventKey: "test:" + ids.New(), Event: AlertTest, Title: "Test from Nexul: " + dest.Name + " is set up",
+		Link: link, Status: DeliverySent, Attempts: 1, NextAttemptAt: now, CreatedAt: now,
+	}
+	status, sendErr := s.post(ctx, dest, row)
+	row.HTTPStatus = status
+	if sendErr != nil {
+		row.Status, row.Error = DeliveryFailed, sendErr.Error()
+	}
+	if err := s.dest.repo.Enqueue(ctx, []*Delivery{row}); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+// destination reads one destination and checks the caller holds action in its workspace; one they cannot see is not
+// found.
+func (s *NotificationService) destination(ctx context.Context, id string, action permissions.Action) (*destinations, *Destination, error) {
+	d, err := s.destinationsWired()
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.TrimSpace(id) == "" {
+		return nil, nil, fmt.Errorf("%w: a destination id is required", apperrs.ErrInvalid)
+	}
+	dest, err := d.repo.GetDestination(ctx, id)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil, fmt.Errorf("%w: destination %s; notification_list with destinations true lists a workspace's", apperrs.ErrNotFound, id)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := d.gate.Require(ctx, dest.WorkspaceID, action); err != nil {
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil, nil, fmt.Errorf("destination %s: %w", id, apperrs.ErrNotFound)
+		}
+		return nil, nil, err
+	}
+	return d, dest, nil
+}
+
+// checkDestinationProject takes "" for every project, or a project of the workspace the caller may open.
+func (s *NotificationService) checkDestinationProject(ctx context.Context, workspaceID, projectID string) (string, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return "", nil
+	}
+	refused := fmt.Errorf("%w: project_id is not a project of this workspace you can open; project_list lists them", apperrs.ErrInvalid)
+	if s.projects == nil {
+		return "", refused
+	}
+	p, err := s.projects.Get(ctx, projectID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && p.WorkspaceID != workspaceID) {
+		return "", refused
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := s.dest.gate.RequireProject(ctx, projectID, permissions.Member); err != nil {
+		return "", refused
+	}
+	return projectID, nil
+}
+
+func destinationChanged(d *Destination, removed bool) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDestinationChanged, Payload: DestinationChangedEvent{ID: d.ID, WorkspaceID: d.WorkspaceID, Removed: removed}}
+}
+
+// newSigningSecret is 32 random bytes as hex, the key a receiver checks X-Nexul-Signature with.
+func newSigningSecret() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate signing secret: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func actorID(ctx context.Context) string {
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.ID
+}

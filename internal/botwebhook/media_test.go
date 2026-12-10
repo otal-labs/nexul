@@ -18,6 +18,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // pngBytes is enough of a PNG for http.DetectContentType to name it.
@@ -81,7 +82,7 @@ func (h *mediaHost) last() *http.Request {
 // a fake DNS: hosts named in names dial the address mapped to them, as a resolver answering that would.
 func (h *mediaHost) testClient(names map[string]string) *http.Client {
 	public := netip.MustParseAddrPort(h.Listener.Addr().String())
-	d := guardedDialer(func(ap netip.AddrPort) bool { return ap == public || publicAddr(ap) })
+	d := netguard.Dialer(mediaTimeout, func(ap netip.AddrPort) bool { return ap == public || netguard.PublicAddr(ap) })
 	return newMediaClient(func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
@@ -107,7 +108,7 @@ func TestFetchMedia_Guard(t *testing.T) {
 	host := newMediaHost(t)
 	names := map[string]string{"media.example.com": "10.1.2.3", "internal.example.com": "192.168.1.10"}
 	client := host.testClient(names)
-	production := newMediaClient(guardedDialer(publicAddr).DialContext)
+	production := newMediaClient(netguard.Dialer(mediaTimeout, netguard.PublicAddr).DialContext)
 
 	_, data, err := fetchMedia(t.Context(), client, mustURL(t, host.URL+"/chart.png"))
 	require.NoError(t, err, "the public host itself is reachable")

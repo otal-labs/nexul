@@ -29,6 +29,7 @@ import { machineCommandFollower } from "@/hooks/MachineCommandHooks";
 import { machineFollower } from "@/hooks/MachineHooks";
 import { memoryFollower } from "@/hooks/MemoryHooks";
 import { noteFollower } from "@/hooks/NoteHooks";
+import { notificationDestinationFollower } from "@/hooks/NotificationDestinationHooks";
 import { notificationFollower } from "@/hooks/NotificationHooks";
 import { pairingFollower } from "@/hooks/PairingHooks";
 import { peopleFollower } from "@/hooks/PeopleHooks";
@@ -107,6 +108,7 @@ const followers: LiveFollower[] = [
   signInMoveFollower,
   brandingFollower,
   auditLogFollower,
+  notificationDestinationFollower,
   interviewSourceFollower,
   machineCommandFollower,
   machineFollower,

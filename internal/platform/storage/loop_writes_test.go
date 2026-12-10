@@ -120,6 +120,10 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.License.Key(ctx)
 			_, _ = s.Settings.Get(ctx)
 		}},
+		{"notification destination relay", DestinationRelayWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Destinations.DueDeliveries(ctx, now, 50)
+			_, _ = s.Destinations.GetDestination(ctx, "dest-1")
+		}},
 		{"scheduled messages", ScheduleWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Chat.ScheduledMessagesDue(ctx, now, 50)
 			_, _, _ = s.Chat.NextScheduledMessage(ctx)

@@ -297,6 +297,14 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		})
 	}
 
+	// These only queue the sends, which their own relay makes; the queue's unique (destination, event) row is the receipt,
+	// so a processed-events row per event, one per log batch for deploy.updated, buys nothing.
+	for _, topic := range []string{deploy.TopicDeployUpdated, deploy.TopicContainerStopped, deploy.TopicErrorRateCrossed, plays.TopicRunWaiting} {
+		mustSubscribe(ctx, bus, "notifications.destinations", topic, "", func(ctx context.Context, ev eventbus.Event) error {
+			return workspace.HandleDestinationAlert(ctx, svc.notifSvc, ev)
+		}, inprocess.WithoutDedupe())
+	}
+
 	mustSubscribe(ctx, bus, "voice.close_room", chat.TopicConversationDeleted, "", voiceRoomCloseHandler(svc.voiceSvc))
 	mustSubscribe(ctx, bus, "voice.remove_from_call", chat.TopicConversationMembersChanged, "", voiceCallRemoveHandler(svc.voiceSvc))
 

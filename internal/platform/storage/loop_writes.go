@@ -21,7 +21,10 @@ var (
 	AuditStreamWrites = []TableWrite{Writes("audit_stream_deliveries"), Writes("audit_settings"), Writes("license_key")}
 	// AuditStreamingReads is what the audit stream's on-or-off answer, asked before every audited write, is read from.
 	AuditStreamingReads = []TableWrite{Writes("audit_settings"), Writes("license_key"), Writes("instance_settings")}
-	ScheduleWrites      = []TableWrite{Writes("scheduled_messages")}
+	// DestinationRelayWrites wakes the notification destination relay for a queued send, its own marks, and a
+	// destination switched on.
+	DestinationRelayWrites = []TableWrite{Writes("notification_deliveries"), Writes("notification_destinations")}
+	ScheduleWrites         = []TableWrite{Writes("scheduled_messages")}
 	// MissedMailWrites wakes missed-item mail for a new or read inbox item, a preference, the switch, the SMTP server or
 	// an account's status; the next due item wakes it by timer. What a subject belongs to only narrows a mail, so it wakes
 	// nothing.

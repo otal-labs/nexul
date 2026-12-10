@@ -102,6 +102,7 @@
   "memory.deleted",
   "memory.updated",
   "notification.created",
+  "notification.destination_changed",
   "personal_access_token.minted",
   "personal_access_token.revoked",
   "play.created",

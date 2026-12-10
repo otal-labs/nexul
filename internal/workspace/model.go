@@ -296,6 +296,8 @@ const (
 	KindTokenRejected        Kind = "secret_manager.token_rejected"
 	KindMachineThreshold     Kind = "machine.threshold_crossed"
 	KindMachineRecovered     Kind = "machine.threshold_recovered"
+	// KindDestinationOff tells a notification destination's owner it was switched off after its sends kept failing.
+	KindDestinationOff Kind = "notification.destination_switched_off"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -325,6 +327,8 @@ const (
 	SubjectSecretsManager SubjectType = "secrets_manager"
 	// SubjectMachine opens the machine on the Runners page; its notices go to the people who manage it.
 	SubjectMachine SubjectType = "machine"
+	// SubjectDestination opens Configuration → Notifications, where the destination is.
+	SubjectDestination SubjectType = "destination"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

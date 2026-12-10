@@ -15,6 +15,7 @@ const nothing: SettingsVisibility = {
   showGeneral: false,
   showInterviewTemplate: false,
   showMentionLayout: false,
+  showNotifications: false,
   showTeam: false,
   showImport: false,
 };
@@ -24,6 +25,7 @@ const everything: SettingsVisibility = {
   showGeneral: true,
   showInterviewTemplate: true,
   showMentionLayout: true,
+  showNotifications: true,
   showTeam: true,
   showImport: true,
 };
@@ -46,6 +48,7 @@ describe("SettingsNav", () => {
     expect(nav.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Workspace",
       "General",
+      "Notifications",
       "Import",
       "Templates",
       "Interview template",

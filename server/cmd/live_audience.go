@@ -72,6 +72,7 @@ var bridgedLiveTopics = func() []string {
 var liveRules = map[string]liveRule{
 	topicPresenceChanged:               everyone,
 	workspace.TopicNotificationCreated: recipientFrame,
+	workspace.TopicDestinationChanged:  destinationFrame,
 	auth.TopicAccountAdmitted:          everyone,
 	auth.TopicAccountDisabled:          everyone,
 	auth.TopicAccountReactivated:       everyone,
@@ -401,6 +402,11 @@ var welcomeFrame = perPerson(func(ctx context.Context, a liveAudience, p userPay
 		return false
 	}
 	return slices.ContainsFunc(workspaceIDs, func(id string) bool { return a.access.Require(ctx, id, permissions.MembersWrite) == nil })
+})
+
+// destinationFrame reaches whoever may read the workspace's notification destinations.
+var destinationFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
+	return a.access.Require(ctx, p.WorkspaceID, permissions.DestinationsRead) == nil
 })
 
 // workspaceFrame carries the workspace's new name and slug, which only its members may see.

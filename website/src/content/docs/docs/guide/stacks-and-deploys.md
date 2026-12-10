@@ -118,6 +118,8 @@ Each outage posts once, such as `` `web` crashed on `api`: exit 137, out of memo
 
 Everyone who can read a stack in a project watches it. A watcher gets one [notification](/docs/guide/docs-tickets-and-board/#inbox) when a service goes down, such as `api crashed on web: exit 137, out of memory`, and one when it is back. A restart loop is one notification, not one per crash. The **Watching** button in the stack page's header turns this off for you alone; the button then reads **Watch**, and pressing it turns notices back on. Someone who joins the project later starts out watching, and one who loses the right to read the stack stops being told. A stack that belongs to no project, such as a gateway, has no watchers.
 
+To hear about a failed deploy, a service going down or an error-rate trip in Slack, Discord or your own webhook, add a [notification destination](/docs/guide/notifications/).
+
 Agents change it with `stack_update` and `watching`, which needs only read access, and see it as `watching` on `stack_get`. They read the notifications with `notification_list`, where a stack's notice has the kind `service.container_stopped`, `service.container_recovered`, `stack.error_rate_crossed` or `stack.error_rate_recovered` and the stack as its subject. The [error-rate rule](#error-rate) sends the last two.
 
 ## When a machine's disk fills

@@ -257,6 +257,11 @@ var routePermissions = map[string][]string{
 	"POST /api/notifications/{id}/read":   none,
 	"POST /api/notifications/{id}/unread": none,
 
+	"POST /api/workspaces/{workspaceID}/notification-destinations": {"destinations:write"},
+	"PATCH /api/notification-destinations/{id}":                    {"destinations:write"},
+	"DELETE /api/notification-destinations/{id}":                   {"destinations:write"},
+	"POST /api/notification-destinations/{id}/test":                {"destinations:write"},
+
 	"POST /api/pairing/computers":                                       none,
 	"POST /api/pairing/computers/enrollments":                           none,
 	"POST /api/pairing/computers/tunnel":                                none,

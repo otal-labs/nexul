@@ -16,6 +16,8 @@ Nexul:   https://nexul.example.com/api/botwebhooks/9f2c.../Tq7...
 
 You never build that by hand: Nexul gives you the finished URL to copy.
 
+Bots carry messages into Nexul. To send failed deploys, services going down and plays waiting on an answer out to Slack, Discord or your own endpoint, add a [notification destination](/docs/guide/notifications/).
+
 ## Create a bot
 
 1. Open the conversation's bots. For a channel or voice channel, right-click it in the sidebar, open **Settings**, and find **Bots**. For a direct message or a doc thread, right-click it in the sidebar and choose **Bots**; for a ticket's thread, choose **Bots** in the thread's **…** menu.

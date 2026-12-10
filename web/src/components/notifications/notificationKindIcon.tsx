@@ -50,4 +50,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.TokenRejected]: KeyRoundIcon,
   [NotificationKind.MachineThresholdCrossed]: CircleXIcon,
   [NotificationKind.MachineThresholdRecovered]: CircleCheckIcon,
+  [NotificationKind.DestinationSwitchedOff]: CircleXIcon,
 };

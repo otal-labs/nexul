@@ -31,6 +31,7 @@ type NotificationService struct {
 	unwatch  StackUnwatchers
 	managers TokenAudience
 	mail     MailPreferences
+	dest     *destinations
 	now      func() time.Time
 }
 
@@ -227,6 +228,9 @@ func (s *NotificationService) RunCleanupLoop(ctx context.Context, log *slog.Logg
 		}
 		if read+old > 0 {
 			log.Info("notification retention cleanup", "read_deleted", read, "old_deleted", old)
+		}
+		if _, err := s.CleanupDestinationSends(ctx); err != nil {
+			log.Warn("notification destination send cleanup failed", "error", err)
 		}
 	}
 }

@@ -446,7 +446,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		WithDocWatchers(docWatchersAdapter{repo: store.Docs}).
 		WithStackUnwatchers(store.StackWatchers).
 		WithTokenAudience(accessSvc).
-		WithMailPreferences(mailPreferences{svc: emailSvc})
+		WithMailPreferences(mailPreferences{svc: emailSvc}).
+		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient())
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)
 	brandingSvc := branding.NewService(store.Branding, licenseSvc).WithGate(accessSvc)

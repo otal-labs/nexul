@@ -165,3 +165,51 @@ type User struct {
 	ID    string
 	Login string
 }
+
+// DestinationRepo is the persistence contract for notification destinations and their send queue (ADR 0227).
+type DestinationRepo interface {
+	DestinationStore
+	DeliveryQueue
+}
+
+// DestinationStore keeps the destinations; each write commits its events in the same transaction.
+type DestinationStore interface {
+	CreateDestination(ctx context.Context, d *Destination, evts ...eventbus.OutboxEvent) error
+	// UpdateDestination saves name, URL, secret, events, project, enabled and owner; switched off, its queued sends
+	// are skipped. ErrNotFound when it is gone.
+	UpdateDestination(ctx context.Context, d *Destination, evts ...eventbus.OutboxEvent) error
+	// DeleteDestination removes it with its queue; ErrNotFound when it is gone.
+	DeleteDestination(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
+	GetDestination(ctx context.Context, id string) (*Destination, error)
+	// ListDestinations is a workspace's destinations in the order they were added, each with its last send.
+	ListDestinations(ctx context.Context, workspaceID string) ([]*Destination, error)
+	// DestinationsFor is the enabled destinations of a workspace subscribed to event in projectID, or in every project.
+	DestinationsFor(ctx context.Context, workspaceID, projectID string, event AlertEvent) ([]*Destination, error)
+}
+
+// DeliveryQueue holds one row per destination and event: what the relay sends, and the receipt of what went.
+type DeliveryQueue interface {
+	// Enqueue inserts the rows; a (destination, event key) already queued or sent keeps its row.
+	Enqueue(ctx context.Context, ds []*Delivery) error
+	// DueDeliveries is each enabled destination's oldest pending send that is due by now, at most limit of them.
+	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]*Delivery, error)
+	// RecordAttempt saves d's outcome and the destination's sends given up in a row; switchOff turns the destination
+	// off and skips its queue, all with evts in one transaction. A row no longer pending is left as it is.
+	RecordAttempt(ctx context.Context, d *Delivery, failures int, switchOff bool, evts ...eventbus.OutboxEvent) error
+	// Deliveries is the destination's newest DeliveryLogSize sends, newest first.
+	Deliveries(ctx context.Context, destinationID string) ([]*Delivery, error)
+	// DeleteFinishedBefore drops sent, failed and skipped rows created before cutoff.
+	DeleteFinishedBefore(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
+// StackPlaces names a stack and where it lives, for a failed deploy's message, adapted at the composition root
+// (ADR 0017); an empty workspace means a stack outside every project.
+type StackPlaces interface {
+	StackPlace(ctx context.Context, stackID string) (name, projectID, workspaceID string, err error)
+}
+
+// WorkspaceLinks is the address of a workspace's pages, such as https://nexul.example.com/acme, empty while the
+// instance has no address of its own.
+type WorkspaceLinks interface {
+	WorkspaceURL(ctx context.Context, workspaceID string) (string, error)
+}
