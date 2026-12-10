@@ -12,7 +12,11 @@ linters:
     - revive
     - gocritic
     - forbidigo
+    - rowserrcheck
+    - errorlint
   settings:
+    errorlint:
+      errorf: false
     gocyclo:
       min-complexity: 15
     revive:

@@ -314,6 +314,7 @@ func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
 		require.NoError(t, rows.Scan(&id, &parent, &notused, &detail))
 		plan = append(plan, detail)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	joined := strings.Join(plan, "\n")
 	assert.Contains(t, joined, "idx_meetings_organiser_start")

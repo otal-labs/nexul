@@ -98,6 +98,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutom
 		require.NoError(t, rows.Scan(&id))
 		kept = append(kept, id)
 	}
+	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"published-new", "unpublished-old", "unread-by-live"}, kept,
 		"a paused or deleted automation's cursor does not pin the outbox; unpublished and unread rows stay")
 

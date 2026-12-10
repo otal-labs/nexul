@@ -90,7 +90,7 @@ func destinationFixture(t *testing.T) (permFixture, *inprocess.Bus, *receiver) {
 	r := newReceiver(t)
 	svc.notifSvc.WithDestinations(store.Destinations, svc.accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects},
 		workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, r.srv.Client())
-	wireDomainEventSubscriptions(context.Background(), bus, svc, logger)
+	wireDomainEventSubscriptions(context.Background(), bus, svc)
 	return seedPermFixture(t, db, svc, store), bus, r
 }
 

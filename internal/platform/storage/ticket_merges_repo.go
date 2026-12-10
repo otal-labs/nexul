@@ -365,7 +365,7 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 }
 
 func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved) error {
-	if err := putBackThread(ctx, q, src, into, mv); err != nil {
+	if err := putBackThread(ctx, q, src, mv); err != nil {
 		return err
 	}
 	if err := q.MoveTicketFilesBack(ctx, sqlcgen.MoveTicketFilesBackParams{ToID: nullString(src), Ids: idsJSON(mv.Files)}); err != nil {
@@ -393,7 +393,7 @@ func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into stri
 	return putBackFields(ctx, tx, q, src, into, at, mv)
 }
 
-func putBackThread(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved) error {
+func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv mergeMoved) error {
 	if mv.FromThread == "" {
 		return nil
 	}

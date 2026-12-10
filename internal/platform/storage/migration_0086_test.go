@@ -41,6 +41,7 @@ INSERT INTO automations (id, name, kind, subscriptions, config_schema, config_va
 		require.NoError(t, rows.Scan(&id, &label))
 		labels[id] = label
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	assert.Equal(t, map[string]string{
 		"p-deploy-2": "Deploy (2)",

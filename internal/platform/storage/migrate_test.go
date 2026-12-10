@@ -190,6 +190,7 @@ func TestBackup_FileOpensWithTheSameTables(t *testing.T) {
 		require.NoError(t, rows.Scan(&name))
 		originalTables = append(originalTables, name)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 
 	rows, err = backupDB.Query(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -199,6 +200,7 @@ func TestBackup_FileOpensWithTheSameTables(t *testing.T) {
 		require.NoError(t, rows.Scan(&name))
 		backupTables = append(backupTables, name)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 
 	assert.NotEmpty(t, originalTables)

@@ -231,7 +231,7 @@ func TestIntegration_Lanes_AReviewMovingAnnouncesItsTickets(t *testing.T) {
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
 	t.Cleanup(func() { _ = bus.Close() })
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
-	wireDomainEventSubscriptions(ctx, bus, wireCoreServices(cfg, store, key, bus, logger), logger)
+	wireDomainEventSubscriptions(ctx, bus, wireCoreServices(cfg, store, key, bus, logger))
 	_, err := db.Exec(`
 INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
     ('t-approved', 'Approved', '', 'in_progress', 'project-general', 'alice', '', 1, 1, 801, 0);
@@ -251,6 +251,7 @@ INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at,
 		require.NoError(t, rows.Scan(&p))
 		payloads = append(payloads, p)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	require.Len(t, payloads, 1, "one announcement per linked ticket")
 	var ev tickets.EvidenceChangedEvent

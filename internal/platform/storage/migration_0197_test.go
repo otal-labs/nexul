@@ -39,6 +39,7 @@ func TestMigration0197_MailStaysOnOnlyWhereBookingAlreadySentIt(t *testing.T) {
 				require.NoError(t, rows.Scan(&on))
 				got = append(got, on)
 			}
+			require.NoError(t, rows.Err())
 			require.NoError(t, rows.Close())
 			assert.Equal(t, tt.want, got)
 		})

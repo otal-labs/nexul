@@ -77,7 +77,7 @@ func TestInstanceLogs_Refusals(t *testing.T) {
 			_, err := s.InstanceLogs(tt.ctx, tt.params)
 			require.ErrorIs(t, err, tt.want)
 			assert.Contains(t, err.Error(), tt.msg)
-			if f, ok := tt.reader.(*fakeLogReader); ok && tt.want != apperrs.ErrConflict {
+			if f, ok := tt.reader.(*fakeLogReader); ok && !errors.Is(tt.want, apperrs.ErrConflict) {
 				assert.Empty(t, f.got, "nothing was read")
 			}
 		})

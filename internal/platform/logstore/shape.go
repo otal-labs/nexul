@@ -45,7 +45,8 @@ func shape(row map[string]any) Line {
 		}
 		switch col {
 		case "_timestamp":
-			micros, _ := v.(json.Number).Int64()
+			n, _ := v.(json.Number)
+			micros, _ := n.Int64()
 			l.Time = time.UnixMicro(micros).UTC()
 		case "severity":
 			l.Level = strings.ToLower(text(v))

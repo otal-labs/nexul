@@ -81,4 +81,5 @@ INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, tar
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, rows.Close()) })
 	assert.False(t, rows.Next(), "no row points at nothing")
+	require.NoError(t, rows.Err())
 }

@@ -3,6 +3,7 @@ package pairing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -253,7 +254,7 @@ func TestComputerLogs_OwnerOrAShareAllowingReadLogs(t *testing.T) {
 				return
 			}
 			require.ErrorIs(t, containerErr, tt.want)
-			if tt.want == apperrs.ErrConflict {
+			if errors.Is(tt.want, apperrs.ErrConflict) {
 				require.NoError(t, runnerErr)
 			} else {
 				require.ErrorIs(t, runnerErr, tt.want)

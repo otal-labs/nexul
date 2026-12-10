@@ -69,3 +69,9 @@ func TestShape_ARelayedLineKeepsItsStampedColumns(t *testing.T) {
 		Name: "edge", Machine: "box", Version: "v1", Attrs: map[string]any{"source_id": "r-1", "image": "acme/api"},
 	}, l)
 }
+
+// TestShape_ATimestampThatIsNoNumberIsZeroNotAPanic: the store's answer is outside data, so a _timestamp in another
+// type leaves the line's time zero instead of ending the request.
+func TestShape_ATimestampThatIsNoNumberIsZeroNotAPanic(t *testing.T) {
+	assert.Equal(t, time.UnixMicro(0).UTC(), shape(map[string]any{"_timestamp": "2026-12-10T10:00:00Z", "body": "x"}).Time)
+}

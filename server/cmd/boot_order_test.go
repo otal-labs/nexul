@@ -33,7 +33,7 @@ func TestBoot_TheRunnerHandlerListensBeforeTheRelayRuns(t *testing.T) {
 	t.Cleanup(func() { _ = bus.Close() })
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
 	svc := wireCoreServices(cfg, store, key, bus, logger)
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	wsHandler, _, _, _ := startBackgroundWorkers(ctx, cfg, store, bus, svc, logger, nil)
 	go func() { _ = outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Logger: logger}).Run(ctx) }()
 

@@ -101,7 +101,7 @@ func TestStackPlays_ACrashTheRunnerSeesReachesTheAutoPlayWaitingForIt(t *testing
 	t.Cleanup(func() { _ = bus.Close() })
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
-	wireDomainEventSubscriptions(context.Background(), bus, svc, logger)
+	wireDomainEventSubscriptions(context.Background(), bus, svc)
 	wireLiveHubAndAgent(context.Background(), bus, store, svc, logger)
 	f := seedPermFixture(t, db, svc, store)
 	ctx := context.Background()

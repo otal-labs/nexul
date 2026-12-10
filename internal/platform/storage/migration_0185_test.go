@@ -36,6 +36,7 @@ INSERT INTO runners (id, name, last_seen, created_at, computer_id) VALUES ('r-1'
 		require.NoError(t, rows.Scan(&id))
 		left = append(left, id)
 	}
+	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"c-fresh", "c-named", "c-runner"}, left)
 }
 

@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -90,7 +91,7 @@ func TestJira_Refusals(t *testing.T) {
 			require.ErrorIs(t, err, tt.want)
 			assert.ErrorContains(t, err, tt.says)
 			assert.NotContains(t, err.Error(), "s3cret", "no refusal repeats the token")
-			if tt.want != apperrs.ErrRetryable {
+			if !errors.Is(tt.want, apperrs.ErrRetryable) {
 				assert.NotErrorIs(t, err, apperrs.ErrRetryable, "a refusal no retry changes fails the import")
 			}
 		})

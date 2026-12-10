@@ -461,7 +461,7 @@ func (r *AllowlistRepo) Add(ctx context.Context, login string) error {
 			Login: login, AddedAt: time.Now().Unix(),
 		})
 		if err != nil {
-			if classifyWriteErr(err) == apperrs.ErrConflict {
+			if errors.Is(classifyWriteErr(err), apperrs.ErrConflict) {
 				return fmt.Errorf("%w: %s is already on the allowlist", apperrs.ErrConflict, login)
 			}
 			return fmt.Errorf("add member %s: %w", login, err)
