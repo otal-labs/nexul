@@ -48,6 +48,7 @@
   --color-console: var(--console);
   --color-console-edge: var(--console-edge);
   --color-console-ink: var(--console-ink);
+  --color-console-control: var(--console-control);
   --color-well-shade: var(--well-shade);
   --color-media: var(--media);
   --color-brand: var(--brand);
@@ -106,6 +107,7 @@
   --console: #0b0b0b;
   --console-edge: #232323;
   --console-ink: #d4d4d4;
+  --console-control: #a3a3a3;
 
   /* canvas < surface-2 (wells inside a panel) < panel < card < popover */
   --background: oklch(0.95 0.004 265);
@@ -648,7 +650,7 @@ body {
 .terminal-window {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: #0b0b0b;
+  background: var(--console);
   box-shadow:
     0 0 40px 0 color-mix(in oklab, var(--foreground) 8%, transparent),
     var(--shadow-elevated);
@@ -659,14 +661,14 @@ body {
   align-items: center;
   gap: 0.375rem;
   padding: 0.625rem 0.875rem;
-  border-bottom: 1px solid #232323;
+  border-bottom: 1px solid var(--console-edge);
 }
 
 .terminal-window__dot {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
-  background: #3a3a3a;
+  background: color-mix(in oklab, var(--console-control) 35%, var(--console));
 }
 
 .terminal-window__title {
@@ -675,7 +677,7 @@ body {
   font-size: 0.6875rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #9a9a9a;
+  color: var(--console-control);
 }
 
 .terminal-window__action {
@@ -684,17 +686,17 @@ body {
   width: 1.75rem;
   height: 1.75rem;
   border-radius: var(--radius-md);
-  color: #9a9a9a;
+  color: var(--console-control);
   transition: color 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
 }
 
 .terminal-window__action:hover {
-  color: #ededed;
-  background: #1c1c1c;
+  color: var(--console-ink);
+  background: color-mix(in oklab, var(--console-ink) 8%, var(--console));
 }
 
 .terminal-window__prompt {
-  color: #9a9a9a;
+  color: var(--console-control);
   user-select: none;
 }
 
@@ -703,7 +705,7 @@ body {
   font-family: var(--font-mono-stack);
   font-size: 0.8125rem;
   line-height: 1.75;
-  color: #ededed;
+  color: var(--console-ink);
   overflow-x: auto;
 }
 
