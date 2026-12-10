@@ -1,6 +1,6 @@
 import type { TicketRow } from "@/models/Ticket";
 
-// Where one of the viewer's open tickets stands, derived by the server on every read (ADR 0235).
+// Where one of the viewer's open tickets stands, derived by the server on every read (ADR 0236).
 export type Lane = "needs_you" | "working" | "in_review" | "ready_to_merge";
 
 export const LANES: Lane[] = ["needs_you", "working", "in_review", "ready_to_merge"];

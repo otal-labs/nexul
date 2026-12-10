@@ -16,7 +16,7 @@ export interface BoardFilters {
   waitingForMeToTest: boolean;
   playing: boolean;
   needsAnswer: boolean;
-  /** The viewer's lane (ADR 0235), read from the server; a run toggle, so a saved view leaves it out. */
+  /** The viewer's lane (ADR 0236), read from the server; a run toggle, so a saved view leaves it out. */
   lane: Lane | null;
   unblocked: boolean;
   search: string;
