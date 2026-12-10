@@ -132,7 +132,7 @@ func (s *Service) CreatePersonalEnrollment(ctx context.Context, userID, computer
 	site := cmp.Or(strings.TrimRight(s.install.SiteURL, "/"), hostcred.DefaultSite)
 	unix, windows := hostcred.ComputerCommands(site, strings.TrimRight(s.install.ReleaseURL, "/"), token)
 	return Enrollment{
-		ID: code.ID, Token: token, ExpiresAt: code.ExpiresAt, Commands: InstallCommands{Unix: unix, Windows: windows},
+		ID: code.ID, Token: token, ExpiresAt: code.ExpiresAt, Commands: InstallCommands{Unix: unix, Windows: windows, Foreground: hostcred.ForegroundCommand(unix)},
 		StepsURL: claims.Server + ComputerStepsPath + token,
 	}, nil
 }
@@ -161,7 +161,7 @@ func (s *Service) ComputerSteps(ctx context.Context, token string) (string, erro
 	}
 	site := cmp.Or(strings.TrimRight(s.install.SiteURL, "/"), hostcred.DefaultSite)
 	unix, windows := hostcred.ComputerCommands(site, strings.TrimRight(s.install.ReleaseURL, "/"), token)
-	return fmt.Sprintf(computerSteps, code.ExpiresAt.UTC().Format("15:04 UTC"), unix, windows), nil
+	return fmt.Sprintf(computerSteps, code.ExpiresAt.UTC().Format("15:04 UTC"), unix, hostcred.ForegroundCommand(unix), windows), nil
 }
 
 const computerSteps = `# Add this computer to Nexul
@@ -179,14 +179,24 @@ through T3 Code. This page works until %s, and stops working once the computer i
    It uses sudo once, to install a background service that runs as that person. If sudo asks for a password you
    can't type into a prompt, stop and ask the person to run the line in their own terminal. Never ask them for the
    password, and never store it or pass it on.
+
+   On a Linux host that is not running systemd, such as a container (it has no /run/systemd/system folder), there
+   is no service to install and nothing for sudo to do. Run this instead, as the account the app is for:
+
+   ` + "```sh" + `
+   %s
+   ` + "```" + `
+
+   It installs, then stays running as the app itself, so start it in the background where it outlives your shell,
+   with its output in a file. It is ready once that file says the runner runs under Nexul's own supervisor. Tell
+   the person nothing starts it again after a reboot, and give them the line the output names for that.
 3. On Windows, run this in PowerShell as the person, with no administrator:
 
    ` + "```powershell" + `
    %s
    ` + "```" + `
 
-4. The command ends once the computer is connected. Tell the person it is done: Add a computer in Nexul turns green
-   on its own as the computer connects and pairs.
+4. Tell the person it is done: Add a computer in Nexul turns green on its own as the computer connects and pairs.
 
 If the command fails, show the person its output and stop. Don't share this page or the command: either one adds a
 computer to the person's account.

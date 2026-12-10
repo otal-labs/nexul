@@ -122,7 +122,7 @@ func TestAddComputer_MakesAComputerWaitingForItsRunner(t *testing.T) {
 	assert.Equal(t, "eyJ."+got.Computer.ID+".sig", got.Token)
 	assert.Equal(t, "curl computer.sh | sh -s -- "+got.Token, got.Commands.Unix)
 	assert.Equal(t, "Add this computer to my Nexul: read https://nexul.example.com/api/runners/computer-steps/"+got.Token+
-		" and follow its steps. The link works once, until "+testNow.Add(time.Hour).UTC().Format("15:04")+" UTC.", got.AgentPrompt)
+		" and follow its steps. The link works until "+testNow.Add(time.Hour).UTC().Format("15:04")+" UTC, or until the computer is added.", got.AgentPrompt)
 	assert.Equal(t, []string{"u-alice/" + got.Computer.ID}, runners.minted, "the code is bound to the caller and this computer")
 	stored, err := repo.GetComputer(t.Context(), "u-alice", got.Computer.ID)
 	require.NoError(t, err)

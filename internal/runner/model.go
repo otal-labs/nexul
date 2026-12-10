@@ -112,6 +112,8 @@ type Enrollment struct {
 type InstallCommands struct {
 	Unix    string `json:"unix"`
 	Windows string `json:"windows"`
+	// Foreground is a computer's unix command for a host with no systemd; only a computer's enrollment carries one.
+	Foreground string `json:"foreground,omitempty"`
 }
 
 // EnrollRequest is what a machine's installer sends to trade a code for a credential.
