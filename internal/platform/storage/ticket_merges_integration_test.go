@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -302,4 +303,27 @@ func TestUnmerge_AfterThingsMovedOn_PutsBackOnlyWhatIsStillTheMerges(t *testing.
 	assert.Empty(t, got["prs"], "a pull request unlinked from the survivor stays unlinked")
 	assert.Equal(t, "open", got["dup status"], "the deleted column falls back to the first backlog column")
 	assert.Equal(t, "dup:fix-login", got["branches"])
+}
+
+// TestMerged_ADuplicate_RefusesAMoveOrATestResultUntilUnmerged: a merged duplicate stays closed, so a drag out of
+// done, an automation's move or a claim on it is refused, and it reads in no calendar or lane as open work.
+func TestMerged_ADuplicate_RefusesAMoveOrATestResultUntilUnmerged(t *testing.T) {
+	f := newMergeFixture(t)
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+
+	_, err = f.svc.UpdateStatus(person(), f.dup.ID, "in_progress")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	_, err = f.svc.SetStatusAs(person(), f.dup.ID, "in_progress", tickets.Actor{}, "")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	var status string
+	require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT status FROM tickets WHERE id = ?`, f.dup.ID).Scan(&status))
+	assert.NotEqual(t, "in_progress", status)
+
+	_, _, err = f.svc.Claim(person(), f.dup.ID, 30, "")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+
+	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	_, err = f.svc.UpdateStatus(person(), f.dup.ID, "in_progress")
+	require.NoError(t, err, "un-merged, it moves like any ticket")
 }

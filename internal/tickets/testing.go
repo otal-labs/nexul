@@ -329,6 +329,9 @@ func (s *Service) linkTraces(ctx context.Context, ticketID string, r *TestReport
 var linkText = strings.NewReplacer("[", "(", "]", ")", "\n", " ", "`", "'")
 
 func (s *Service) refuseDone(ctx context.Context, t *Ticket) error {
+	if err := s.refuseMerged(ctx, t); err != nil {
+		return err
+	}
 	stage, err := s.testing.Stages.StageOf(ctx, string(t.Status))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil

@@ -158,6 +158,19 @@ func (s *Service) mergedInto(ctx context.Context, id string) (string, error) {
 	return m.IntoID, nil
 }
 
+// refuseMerged keeps a merged duplicate closed: a move, a test result or a claim on it would read as open work while its
+// thread and links sit on the survivor (ADR 0265).
+func (s *Service) refuseMerged(ctx context.Context, t *Ticket) error {
+	if s.merges == nil {
+		return nil
+	}
+	into, err := s.mergedInto(ctx, t.ID)
+	if err != nil || into == "" {
+		return err
+	}
+	return mergedErr(t, "un-merge it first")
+}
+
 func mergedErr(t *Ticket, hint string) error {
 	return fmt.Errorf("%w: %q is already merged into another ticket; %s", apperrs.ErrConflict, t.Title, hint)
 }
