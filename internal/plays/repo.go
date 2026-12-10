@@ -25,6 +25,8 @@ type Repo interface {
 	AutomationNamesByLabel(ctx context.Context, workspaceID, label string) ([]string, error)
 	// RunHealth reads each of playIDs' runs inside scope, counting Runs7d and Failed7d from since.
 	RunHealth(ctx context.Context, playIDs []string, scope RunScope, since time.Time) (map[string]RunHealth, error)
+	// RunStats reads playID's runs inside scope over the 7 and 30 days before now, in one statement.
+	RunStats(ctx context.Context, playID string, scope RunScope, now time.Time) (RunStats, error)
 	AutoPlayRepo
 	HistoryRepo
 }

@@ -29,6 +29,8 @@ type playResult struct {
 	CanRun *bool `json:"can_run,omitempty"`
 	// Runs is set on a list without type only: what the runs the caller can see say about the play.
 	Runs *RunHealth `json:"runs,omitempty"`
+	// RunStats is set for one play read by id: how the runs the caller can see went over 7 and 30 days.
+	RunStats *RunStats `json:"run_stats,omitempty"`
 	// AutoPlays is left out for a caller without autoplays:read, and on a list filtered by type.
 	AutoPlays []autoPlayResult `json:"auto_plays,omitzero"`
 	// Warnings carries what an update applied but may have broken, such as automations calling an old label.
@@ -110,10 +112,10 @@ func MCPTools(s *Service) []mcptool.Tool {
 		mcptool.New("play_list", "List plays",
 			"Lists the plays of a workspace the caller can see, each with its type, "+
 				"instructions, enabled switch, stage, excluded projects, and whether the caller may run it. Without type it "+
-				"lists every definition with its run health, and a caller with autoplays:read also gets each play's auto_plays: moment, "+
+				"lists every play with its run health, and a caller with autoplays:read also gets each play's auto_plays: moment, "+
 				"conditions, priority, once_within_minutes, run_on, and enabled switch. With type (and "+
 				"project_id, plus stage for ticket plays) it lists only the plays the caller may run on that target, "+
-				"which is what to check before play_run. With id it returns that one play; version reads an older one.",
+				"which is what to check before play_run. With id: that one play with run_stats; version reads an older one.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in playListIn) (any, error) {
 				if in.ID != "" {
@@ -210,8 +212,12 @@ func getPlay(ctx context.Context, s *Service, in playListIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	stats, err := s.RunStats(ctx, in.WorkspaceID, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	res := toPlayResult(p)
-	res.Versions, res.Changes = h.Versions, h.Changes[:min(len(h.Changes), playListChanges)]
+	res.Versions, res.Changes, res.RunStats = h.Versions, h.Changes[:min(len(h.Changes), playListChanges)], &stats
 	if in.Version != 0 {
 		v, err := s.Version(ctx, p.ID, in.Version)
 		if err != nil {

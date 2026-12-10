@@ -96,3 +96,51 @@ FROM v GROUP BY play_id`
 	}
 	return out, rows.Err()
 }
+
+// RunStats counts the 7- and 30-day windows of a play's runs in one statement: v is each run that reached a computer with
+// its seconds once ended and whether the play's next run on its target started within a day of its end; x ranks the
+// ended ones per window so the middle one gives the median.
+func (r *PlaysRepo) RunStats(ctx context.Context, playID string, scope plays.RunScope, now time.Time) (out plays.RunStats, err error) {
+	week, month := now.Add(-7*24*time.Hour).Unix(), now.Add(-30*24*time.Hour).Unix()
+	out = plays.RunStats{Week: plays.RunWindow{Days: 7}, Month: plays.RunWindow{Days: 30}}
+	where, args := "pt.play_id = ? AND pt.started_at >= ? AND pt.computer_id <> ''", []any{int64(plays.RedoneWithin.Seconds()), playID, month}
+	whereRunScope(func(cond string, condArgs ...any) {
+		where += " AND " + cond
+		args = append(args, condArgs...)
+	}, scope)
+	// hand-written: sqlc cannot express the scope's optional conditions.
+	stmt := `WITH v AS (
+  SELECT pt.started_at, pt.state,
+         CASE WHEN pt.state IN ('done', 'failed', 'interrupted') AND pt.ended_at IS NOT NULL THEN pt.ended_at - pt.started_at END AS secs,
+         pt.state = 'done' AND COALESCE(LEAD(pt.started_at) OVER (PARTITION BY pt.target_type, pt.target_id ORDER BY pt.started_at, pt.id) <= pt.ended_at + ?, 0) AS redone
+  FROM ` + playRunsFrom + ` WHERE ` + where + `),
+x AS (
+  SELECT w.days, v.state, v.secs, v.redone,
+         ROW_NUMBER() OVER (PARTITION BY w.days ORDER BY v.secs IS NULL, v.secs) AS rn,
+         COUNT(v.secs) OVER (PARTITION BY w.days) AS ended
+  FROM (SELECT 7 AS days, ? AS since UNION ALL SELECT 30, ?) w JOIN v ON v.started_at >= w.since)
+SELECT days, COUNT(*), SUM(state = 'done' AND NOT redone), SUM(redone), SUM(state = 'failed'), SUM(state = 'interrupted'),
+       MAX(CASE WHEN secs IS NOT NULL AND rn = (ended + 1) / 2 THEN secs END)
+FROM x GROUP BY days`
+	rows, err := r.db.QueryContext(ctx, stmt, append(args, week, month)...)
+	if err != nil {
+		return out, fmt.Errorf("read the run stats of play %s: %w", playID, err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		w := plays.RunWindow{}
+		var median sql.NullInt64
+		if err := rows.Scan(&w.Days, &w.Runs, &w.Succeeded, &w.Redone, &w.Failed, &w.Stopped, &median); err != nil {
+			return out, fmt.Errorf("scan play run stats: %w", err)
+		}
+		if median.Valid {
+			w.MedianSeconds = &median.Int64
+		}
+		if w.Days == 7 {
+			out.Week = w
+			continue
+		}
+		out.Month = w
+	}
+	return out, rows.Err()
+}

@@ -89,3 +89,21 @@ func TestServiceList_FillsEachPlaysHealthFromTheCallersScope(t *testing.T) {
 	_, err = s.List(ctxAs("u-owner"), workspaceID)
 	assert.ErrorContains(t, err, "db down")
 }
+
+func TestServiceRunStats_RefusesAnUnseenPlayAndReadsInTheCallersScope(t *testing.T) {
+	repo := newFakeRepo()
+	perm := allowAll("u-owner")
+	perm.projects = []string{"p-1"}
+	repo.byID["p-a"] = &Play{ID: "p-a", WorkspaceID: workspaceID, Label: "A", Type: TypeDoc}
+	s := newTestService(repo, perm)
+
+	_, err := s.RunStats(ctxAs("stranger"), workspaceID, "p-a")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Nil(t, repo.healthScope.ProjectIDs, "an unseen play reads no runs")
+
+	repo.healthErr = errors.New("db down")
+	_, err = s.RunStats(ctxAs("u-owner"), workspaceID, "p-a")
+	require.ErrorContains(t, err, "db down")
+	assert.Equal(t, []string{"p-1"}, repo.healthScope.ProjectIDs, "the stats count only runs in projects the caller opens")
+	assert.NotNil(t, repo.healthScope.Docs, "and doc runs only where they may see the doc's thread")
+}

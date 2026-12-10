@@ -14,7 +14,7 @@ import { lanesMoved } from "@/hooks/TicketLaneHooks";
 import { invalidateProjectLinks } from "@/hooks/PairingProjectHooks";
 import { conversationPlayTarget } from "@/models/Chat";
 import { isNeedsLocationRefusal } from "@/models/Pairing";
-import { DECISIONS_CHECK_KEY, type PlayType } from "@/models/Play";
+import { DECISIONS_CHECK_KEY, type PlayRunStats, type PlayType } from "@/models/Play";
 import type { QuestionAnswers } from "@/models/Question";
 import { isMemoryRead, latestRunOf, type ActivityEntry, type LatestChoices, type PlayRunsPage, type RunFrame, type RunPlace, type RunPlayInput, type Trail, type TrailQuestion } from "@/models/Trail";
 import { targetKey, usePlayRunStore, type PlayRunStore } from "@/stores/playRunStore";
@@ -55,6 +55,13 @@ export const useFetchPlayRuns = (playId: string, waiting: boolean, limit: number
     queryFn: async () =>
       (await api.get<PlayRunsPage>("/api/plays/runs", { params: { play_id: playId, limit, ...(waiting && { state: "waiting" }) } })).data,
     enabled: playId !== "",
+  });
+
+// How a play's runs went over 7 and 30 days; keyed under its runs so a run's state change refetches it.
+export const useFetchPlayRunStats = (workspaceId: string, playId: string) =>
+  useQuery({
+    queryKey: [getPlayRunsKey, playId, "stats", workspaceId],
+    queryFn: async () => (await api.get<PlayRunStats>(`/api/workspaces/${workspaceId}/plays/${playId}/stats`)).data,
   });
 
 export const useFetchTrail = (trailId: string | null) =>

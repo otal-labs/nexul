@@ -110,6 +110,29 @@ type LastRun struct {
 // healthWindow is how far back Runs7d and Failed7d count.
 const healthWindow = 7 * 24 * time.Hour
 
+// RunStats is how a play's runs the caller can see went over its last 7 and 30 days, read from their trails, never
+// stored (ADR 0242).
+type RunStats struct {
+	Week  RunWindow `json:"week"`
+	Month RunWindow `json:"month"`
+}
+
+// RunWindow counts the runs that reached a computer and started in the window; Runs less the four outcomes are still going.
+type RunWindow struct {
+	Days int `json:"days"`
+	Runs int `json:"runs"`
+	// Succeeded ended done with no run of the play on the same target starting within a day of its end; Redone had one.
+	Succeeded int `json:"succeeded"`
+	Redone    int `json:"redone"`
+	Failed    int `json:"failed"`
+	Stopped   int `json:"stopped"`
+	// MedianSeconds is the middle ended run's start to end, waiting on answers included; nil when none ended.
+	MedianSeconds *int64 `json:"median_seconds"`
+}
+
+// RedoneWithin is how soon after a run ends the same play on the same target counts it as redone.
+const RedoneWithin = 24 * time.Hour
+
 // PlayRun is one run on a play's runs list: its trail, what it ran on (a ticket's key and title or a doc's, stack's or
 // project's name), and the auto play that started it, empty for a run a person or an automation started.
 type PlayRun struct {

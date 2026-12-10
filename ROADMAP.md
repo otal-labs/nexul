@@ -240,6 +240,10 @@ before they start, and a computer's runs at once is the only limit. A ticket
 shows what is queued, skipped or didn't run. The
 decisions check is now an ordinary play with its own auto play, and
 automations start a play by name with `runPlay`.
+A play's row on the Agent page says how its runs went over the last 7 and 30
+days: runs, the share that succeeded (ended and not run again on the same target
+within a day), redone, failed and stopped, and the median time, counting only
+runs the reader may open. Nexul shows no tokens or cost. ADR 0242.
 
 ### What needs you
 

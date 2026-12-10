@@ -160,6 +160,23 @@ export const toSavePlayRequest = (data: SavePlayFormData): SavePlayRequest => ({
   show_when_stage: data.show_when_stage === "" ? null : (data.show_when_stage as PlayStage),
 });
 
+// Mirrors internal/plays.RunWindow: the runs that reached a computer in the last `days`, the caller's to open. Succeeded
+// ended done with no run of the play on the same target within a day of its end; redone had one.
+export interface PlayRunWindow {
+  days: number;
+  runs: number;
+  succeeded: number;
+  redone: number;
+  failed: number;
+  stopped: number;
+  median_seconds: number | null;
+}
+
+export interface PlayRunStats {
+  week: PlayRunWindow;
+  month: PlayRunWindow;
+}
+
 // The automations whose code still calls a play by its current label with runPlay; names only for someone who reads automations.
 export interface PlayRenameImpact {
   count: number;
