@@ -175,7 +175,7 @@ func TestAdapter_ToolsCarryTitlesAndHints(t *testing.T) {
 	assert.False(t, del.Annotations.ReadOnlyHint)
 	assert.True(t, *del.Annotations.DestructiveHint, "the zero Hints are the conservative default")
 	assert.True(t, del.Annotations.IdempotentHint)
-	assert.Equal(t, "public", res.CacheScope)
+	assert.Equal(t, "private", res.CacheScope)
 	assert.Positive(t, res.TTLMs)
 }
 
@@ -454,6 +454,41 @@ func TestProjectKeys(t *testing.T) {
 			_, err := call(t.Context(), json.RawMessage(tt.args))
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.wantArgs, got)
+		})
+	}
+}
+
+// asToolset stands in for a run's token held to toolset.
+func asToolset(toolset string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: "user-1", Toolset: toolset})))
+	})
+}
+
+func TestAdapter_ANarrowedToolsetNeitherListsNorRunsTheToolsItLeavesOut(t *testing.T) {
+	tests := []struct {
+		toolset string
+		listed  []string
+	}{
+		{"read_only", []string{"thing_get", "thing_explode"}},
+		{"an unknown toolset fails closed", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.toolset, func(t *testing.T) {
+			h := fakeServer().handler(func(context.Context) (string, error) { return testInstanceURL, nil })
+			srv := httptest.NewServer(asToolset(tt.toolset, h))
+			t.Cleanup(srv.Close)
+			session := connect(t, srv.URL+"/mcp", revisions[0])
+
+			res, err := session.ListTools(t.Context(), nil)
+			require.NoError(t, err)
+			var listed []string
+			for _, tool := range res.Tools {
+				listed = append(listed, tool.Name)
+			}
+			assert.ElementsMatch(t, tt.listed, listed)
+			_, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "thing_delete", Arguments: map[string]any{}})
+			assert.ErrorContains(t, err, "unknown tool", "a tool left out is refused, not only hidden")
 		})
 	}
 }

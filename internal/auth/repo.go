@@ -106,6 +106,8 @@ type PATStore interface {
 	Create(ctx context.Context, pat *PersonalAccessToken, evts ...eventbus.OutboxEvent) error
 	GetByHash(ctx context.Context, hash string) (*PersonalAccessToken, error)
 	ListByUser(ctx context.Context, userID string) ([]PersonalAccessToken, error)
+	// ListActiveRun returns every unrevoked token minted for one run (MintRunPAT), whoever's it is.
+	ListActiveRun(ctx context.Context) ([]PersonalAccessToken, error)
 	Revoke(ctx context.Context, id, userID string, evts ...eventbus.OutboxEvent) error
 	TouchLastUsed(ctx context.Context, id string) error
 	// GetActiveForComputer returns the computer's unrevoked token, or ErrNotFound.

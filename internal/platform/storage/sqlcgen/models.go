@@ -1223,6 +1223,7 @@ type PersonalAccessToken struct {
 	RefreshHash         sql.NullString
 	ExpiresAt           sql.NullInt64
 	PreviousRefreshHash sql.NullString
+	Toolset             string
 }
 
 type Play struct {
@@ -1241,6 +1242,7 @@ type Play struct {
 	BuiltinKey         string
 	Repository         string
 	Needs              string
+	Toolset            string
 }
 
 type PlayChange struct {
@@ -1331,6 +1333,7 @@ type PlayTrail struct {
 	Worktree            int64
 	PassedOver          string
 	InstructionsVersion sql.NullInt64
+	Toolset             string
 }
 
 type ProcessedEvent struct {

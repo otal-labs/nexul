@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 // patPrefix marks a personal access token so the gateway can tell it from a session token without verifying both.
@@ -25,13 +26,16 @@ const patTouchInterval = 5 * time.Minute
 
 // MintPAT creates a PAT for the calling user; the raw token is returned once and never persisted, only its hash.
 func (s *Service) MintPAT(ctx context.Context, userID, name string) (string, *PersonalAccessToken, error) {
-	return s.mintPAT(ctx, userID, name, "", nil)
+	return s.mintPAT(ctx, userID, name, "", nil, "")
 }
 
-// MintRunPAT mints the token one run on someone else's computer reaches Nexul with as userID (ADR 0210); it expires at
-// expires, and the run revokes it sooner when it ends.
-func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires time.Time) (string, *PersonalAccessToken, error) {
-	return s.mintPAT(ctx, userID, name, "", &expires)
+// MintRunPAT mints the token one run reaches Nexul with as userID, served only toolset's MCP tools (ADR 0210, ADR
+// 0228); it expires at expires, and the run revokes it sooner when it ends.
+func (s *Service) MintRunPAT(ctx context.Context, userID, name string, expires time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
+	if toolset != "" && !toolset.Valid() {
+		return "", nil, fmt.Errorf("%w: unknown toolset %q", apperrs.ErrInvalid, toolset)
+	}
+	return s.mintPAT(ctx, userID, name, "", &expires, toolset)
 }
 
 // MintComputerPAT mints the token a paired computer's providers connect to MCP with, replacing its active one.
@@ -43,10 +47,10 @@ func (s *Service) MintComputerPAT(ctx context.Context, userID, computerID, compu
 	if err := s.RevokeComputerPAT(ctx, userID, computerID); err != nil {
 		return "", nil, err
 	}
-	return s.mintPAT(ctx, userID, "Nexul MCP on "+strings.TrimSpace(computerName), computerID, nil)
+	return s.mintPAT(ctx, userID, "Nexul MCP on "+strings.TrimSpace(computerName), computerID, nil, "")
 }
 
-func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, expires *time.Time) (string, *PersonalAccessToken, error) {
+func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, expires *time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", nil, fmt.Errorf("%w: token name is required", apperrs.ErrInvalid)
@@ -67,6 +71,7 @@ func (s *Service) mintPAT(ctx context.Context, userID, name, computerID string, 
 		ComputerID: computerID,
 		TokenHash:  hashToken(raw),
 		ExpiresAt:  expires,
+		Toolset:    toolset,
 	}
 	if err := s.cfg.PATs.Create(ctx, pat, tokenEvent(TopicTokenMinted, *pat)); err != nil {
 		return "", nil, fmt.Errorf("create pat: %w", err)
@@ -92,6 +97,21 @@ func (s *Service) RevokePAT(ctx context.Context, userID, id string) error {
 	return s.cfg.PATs.Revoke(ctx, id, userID, tokenEvent(TopicTokenRevoked, tokens[i]))
 }
 
+// RevokeRunPATs revokes every run's own token still active; called at startup, when no run is live, so each one
+// outlived the process that would have revoked it at its run's end (ADR 0228).
+func (s *Service) RevokeRunPATs(ctx context.Context) (int, error) {
+	tokens, err := s.cfg.PATs.ListActiveRun(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for i, p := range tokens {
+		if err := s.cfg.PATs.Revoke(ctx, p.ID, p.UserID, tokenEvent(TopicTokenRevoked, p)); err != nil {
+			return i, fmt.Errorf("revoke run token %s: %w", p.ID, err)
+		}
+	}
+	return len(tokens), nil
+}
+
 // ComputerPAT returns the computer's active token, or ErrNotFound when it has none.
 func (s *Service) ComputerPAT(ctx context.Context, userID, computerID string) (*PersonalAccessToken, error) {
 	return s.cfg.PATs.GetActiveForComputer(ctx, userID, computerID)
@@ -114,7 +134,7 @@ func (s *Service) RevokeComputerPAT(ctx context.Context, userID, computerID stri
 
 func tokenEvent(topic string, p PersonalAccessToken) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TokenChangedEvent{
-		TokenID: p.ID, UserID: p.UserID, Name: p.Name, ComputerID: p.ComputerID,
+		TokenID: p.ID, UserID: p.UserID, Name: p.Name, ComputerID: p.ComputerID, Toolset: p.Toolset,
 	}}
 }
 

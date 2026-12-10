@@ -427,6 +427,18 @@ func newFakePATStore() *fakePATStore {
 	return &fakePATStore{byID: map[string]*PersonalAccessToken{}, previous: map[string]string{}}
 }
 
+func (f *fakePATStore) ListActiveRun(context.Context) ([]PersonalAccessToken, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []PersonalAccessToken
+	for _, p := range f.byID {
+		if p.RevokedAt == nil && p.ExpiresAt != nil && p.OAuthClientID == "" {
+			out = append(out, *p)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakePATStore) Create(_ context.Context, p *PersonalAccessToken, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

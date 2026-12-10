@@ -1,9 +1,13 @@
 -- name: CreatePAT :exec
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, prefix, created_at, computer_id, oauth_client_id, refresh_hash, expires_at, toolset)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetPATByHash :one
 SELECT * FROM personal_access_tokens WHERE token_hash = ?;
+
+-- name: ListActiveRunPATs :many
+-- A run's own token is the only kind with an expiry and no sign-in client (ADR 0210, ADR 0228).
+SELECT * FROM personal_access_tokens WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND oauth_client_id = '';
 
 -- name: ListPATsByUser :many
 SELECT * FROM personal_access_tokens WHERE user_id = ? ORDER BY created_at DESC;

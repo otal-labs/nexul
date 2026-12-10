@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -175,6 +177,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 // insertTrail writes the run's trail; a queued run whose computer filled up since placement counted it is refused as full,
 // so it waits for room as any full computer's run does.
 func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choice HarnessChoice) error {
+	trail.Toolset = cmp.Or(play.Toolset, mcptool.ToolsetFull)
 	err := r.trails.CreateTrail(ctx, trail)
 	if errors.Is(err, ErrComputerFull) {
 		pass := PassedOver{ComputerID: choice.ComputerID, Name: choice.ComputerName, Why: "full", Text: choice.ComputerName + " is full"}
@@ -877,6 +880,8 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	o.timer = time.AfterFunc(r.silence, o.onSilence)
 	r.setRun(trail.ID, o)
 	req.Observer = o
+	// Every turn of a run, its first and each answer or follow, is held to the toolset it started with.
+	req.Toolset = trail.Toolset
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

@@ -63,6 +63,7 @@ const savePlayInput = (overrides: Partial<SavePlayFormData> = {}): SavePlayFormD
   excluded_project_ids: [],
   repository: "app",
   needs: [],
+  toolset: "full",
   ...overrides,
 });
 
@@ -85,7 +86,7 @@ describe("useCreatePlay", () => {
   it("posts the wire shape, converting an empty stage to null", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { id: "play-1" } });
     const { result } = renderHook(() => useCreatePlay("ws-1"), { wrapper });
-    await result.current.mutateAsync(savePlayInput({ type: "doc", show_when_stage: "" }));
+    await result.current.mutateAsync(savePlayInput({ type: "doc", show_when_stage: "", toolset: "tickets_docs" }));
     expect(api.post).toHaveBeenCalledWith("/api/workspaces/ws-1/plays", {
       label: "Fix with AI",
       type: "doc",
@@ -96,6 +97,7 @@ describe("useCreatePlay", () => {
       excluded_project_ids: [],
       repository: "app",
       needs: [],
+      toolset: "tickets_docs",
     });
   });
 });

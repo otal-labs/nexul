@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -461,6 +462,29 @@ func TestRun_APlayWithNeedsAsksForThem(t *testing.T) {
 	<-f.turns.done
 
 	assert.Equal(t, HarnessChoice{Needs: []string{"gpu", "staging-keys"}}, f.harness.lastChoice)
+}
+
+func TestRun_TheRunKeepsItsPlaysToolsetOnTheTrailAndEveryTurn(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		play mcptool.Toolset
+		want mcptool.Toolset
+	}{
+		{"a play with no toolset runs full", "", mcptool.ToolsetFull},
+		{"a narrowed play", mcptool.ToolsetTicketsDocs, mcptool.ToolsetTicketsDocs},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRunnerFixture()
+			f.plays.byID[fixPlayID].Toolset = tt.play
+
+			trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+			require.NoError(t, err)
+			<-f.turns.done
+
+			assert.Equal(t, tt.want, trail.Toolset)
+			assert.Equal(t, tt.want, f.turns.last().Toolset)
+		})
+	}
 }
 
 func TestRun_HarnessChoice_ComputerNotOwnedByCaller_FailsTrail(t *testing.T) {

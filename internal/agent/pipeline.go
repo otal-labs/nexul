@@ -17,6 +17,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -137,9 +138,9 @@ type TargetResolver interface {
 	// ResolveTargetOverride pins the computer, provider, and model a turn resolves against, checked against
 	// the caller's own; plain strings, not a TargetOverride, so pairing's implementation needs no agent import.
 	ResolveTargetOverride(ctx context.Context, userID, projectID, computerID, provider, model string, options []harness.OptionSetting) (*pairing.ResolvedTarget, error)
-	// OpenGuestRun points target at an instance of its own when userID runs on someone else's computer, and returns
-	// what removes it once the turn ends (ADR 0210).
-	OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, client harness.Client, target *harness.Target) (func(context.Context), error)
+	// OpenGuestRun points target at an instance of its own when userID runs on someone else's computer or toolset is
+	// narrowed, and returns what removes it once the turn ends (ADR 0210, ADR 0228).
+	OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error)
 }
 
 // TargetOverride pins a turn's computer, provider, and model, chosen for one run instead of derived from
@@ -393,6 +394,8 @@ type TurnRequest struct {
 	Since string
 	// KeepThread continues the conversation's own harness thread or nothing: a gone one ends the turn SessionGone.
 	KeepThread bool
+	// Toolset narrows the MCP tools a play run's turn is served; empty or full serves them all (ADR 0228).
+	Toolset mcptool.Toolset
 }
 
 // RunTurn runs one Agent turn and blocks until it ends; every failure surfaces as a system message or a log line.
@@ -536,7 +539,7 @@ func (s *Service) openSharedRun(ctx, setupCtx context.Context, req TurnRequest, 
 	if req.Watch {
 		return func(context.Context) {}, nil
 	}
-	closeGuest, err := s.targets.OpenGuestRun(setupCtx, req.ViaUserID, computer, client, target)
+	closeGuest, err := s.targets.OpenGuestRun(setupCtx, req.ViaUserID, computer, client, target, req.Toolset)
 	if err != nil {
 		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, "Agent turn failed to start: "+err.Error())
 		return nil, err

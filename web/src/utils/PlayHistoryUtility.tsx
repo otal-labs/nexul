@@ -1,13 +1,14 @@
 import { PLAY_STAGE_LABELS, type PlayStage } from "@nexul/client-core/plays";
 
 import type { HistoryFieldChange } from "@/models/History";
-import { PLAY_REPOSITORY_LABELS, type PlayRepository } from "@/models/Play";
+import { PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_LABELS, type PlayRepository, type PlayToolset } from "@/models/Play";
 
 const FIELD_LABELS: Record<string, string> = {
   enabled: "Enabled",
   show_when_stage: "Shows at",
   excluded_project_ids: "Excluded projects",
   repository: "Works in",
+  toolset: "Nexul tools",
 };
 
 const ENABLED: Record<string, string> = { true: "On", false: "Off" };
@@ -17,6 +18,7 @@ const readValue = (field: string, value: string, projectName: (id: string) => st
   if (field === "enabled") return ENABLED[value] ?? value;
   if (field === "show_when_stage") return PLAY_STAGE_LABELS[value as PlayStage] ?? value;
   if (field === "repository") return PLAY_REPOSITORY_LABELS[value as PlayRepository] ?? value;
+  if (field === "toolset") return PLAY_TOOLSET_LABELS[value as PlayToolset] ?? value;
   if (field === "excluded_project_ids") return value.split(",").filter(Boolean).map(projectName).join(", ");
   return value;
 };

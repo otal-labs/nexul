@@ -26,6 +26,7 @@ func TestPlay_Validate(t *testing.T) {
 		{"doc play with stage", Play{Label: "Doc", Type: TypeDoc, ShowWhenStage: &progress}, true},
 		{"valid interview play", Play{Label: "Interview", Type: TypeInterview, Repository: RepositoryApp}, false},
 		{"a repository that is neither role", Play{Label: "Doc", Type: TypeDoc, Repository: "docs"}, true},
+		{"a toolset that is not built in", Play{Label: "Doc", Type: TypeDoc, Repository: RepositoryApp, Toolset: "admin"}, true},
 		{"a need outside the label rule", Play{Label: "Doc", Type: TypeDoc, Repository: RepositoryApp, Needs: []string{"staging keys"}}, true},
 		{"interview play with stage", Play{Label: "Interview", Type: TypeInterview, ShowWhenStage: &progress}, true},
 	}

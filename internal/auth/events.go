@@ -3,6 +3,7 @@ package auth
 import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 const (
@@ -59,6 +60,8 @@ type TokenChangedEvent struct {
 	UserID     string `json:"user_id"`
 	Name       string `json:"name"`
 	ComputerID string `json:"computer_id,omitempty"`
+	// Toolset is set on a play run's narrowed token (ADR 0228).
+	Toolset mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs"`
 }
 
 // SessionChangedEvent is the payload for both session topics; it never carries the token or its hash.

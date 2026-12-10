@@ -19,6 +19,7 @@ import { runnerPresence } from "@/models/ComputerChecks";
 import { findModel, slugName } from "@/models/ModelPick";
 import { checkoutPasses, passOverLines, type Computer } from "@/models/Pairing";
 import { sharedComputerName } from "@/models/SharedComputer";
+import { PLAY_TOOLSET_LABELS } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { cn } from "@/lib/utils";
 
@@ -118,6 +119,17 @@ const TrailModel = ({ trail }: TrailFactsProps) => {
   );
 };
 
+// The play's Nexul tools the run was given; a narrowed run reached Nexul on a token of its own, revoked when it ended.
+const TrailToolset = ({ trail }: TrailFactsProps) => {
+  const toolset = trail.toolset ?? "full";
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="font-medium">{PLAY_TOOLSET_LABELS[toolset]}</span>
+      {toolset !== "full" && <span className="text-xs text-muted-foreground">On a token of its own, revoked when the run ends</span>}
+    </span>
+  );
+};
+
 // The memories it was told to read, by their titles once the project's list answers; a deleted one keeps a placeholder, unlinked.
 const PickedMemories = ({ trail }: TrailFactsProps) => {
   const { data: memories, isError } = useFetchMemoriesByProject(trail.selected_memory_ids.length > 0 ? trail.project_id : "");
@@ -151,6 +163,9 @@ export const TrailFacts = ({ trail }: TrailFactsProps) => {
       <Fact label="Instructions">
         {trail.instructions_version !== undefined && <TrailVersion trail={trail} version={trail.instructions_version} />}
         {trail.instructions_version === undefined && <Muted>Version not recorded</Muted>}
+      </Fact>
+      <Fact label="Nexul tools">
+        <TrailToolset trail={trail} />
       </Fact>
       <Fact label="Memories" className="col-span-full">
         <PickedMemories trail={trail} />

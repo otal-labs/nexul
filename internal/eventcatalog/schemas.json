@@ -7044,6 +7044,14 @@
       },
       "computer_id": {
         "type": "string"
+      },
+      "toolset": {
+        "type": "string",
+        "enum": [
+          "full",
+          "read_only",
+          "tickets_docs"
+        ]
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7067,6 +7075,14 @@
       },
       "computer_id": {
         "type": "string"
+      },
+      "toolset": {
+        "type": "string",
+        "enum": [
+          "full",
+          "read_only",
+          "tickets_docs"
+        ]
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7128,6 +7144,14 @@
               "type": "string"
             }
           },
+          "toolset": {
+            "type": "string",
+            "enum": [
+              "full",
+              "read_only",
+              "tickets_docs"
+            ]
+          },
           "builtin_key": {
             "type": "string"
           },
@@ -7155,6 +7179,7 @@
           "excluded_project_ids",
           "repository",
           "needs",
+          "toolset",
           "builtin_key",
           "created_by",
           "created_at",
@@ -8004,6 +8029,14 @@
               "type": "string"
             }
           },
+          "toolset": {
+            "type": "string",
+            "enum": [
+              "full",
+              "read_only",
+              "tickets_docs"
+            ]
+          },
           "builtin_key": {
             "type": "string"
           },
@@ -8031,6 +8064,7 @@
           "excluded_project_ids",
           "repository",
           "needs",
+          "toolset",
           "builtin_key",
           "created_by",
           "created_at",

@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,8 +22,8 @@ import (
 // The rules below are practices/mcp.md sections 4 to 6, checked so they cannot drift.
 // advertisedBudget caps the characters tools/list sends, which every session pays for; it sits just above today's
 // size, so new text has to earn its place (ADR 0171, raised by ADR 0174, ADR 0179, ADR 0185, ADR 0186, which branding raised
-// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0224 for mail, and ADR 0226 for error tracking, and ADR 0227 for notification destinations).
-const advertisedBudget = 210_500
+// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0228 for mail, and ADR 0226 for error tracking, ADR 0227 for notification destinations, and ADR 0228 for a play's toolset).
+const advertisedBudget = 210_540
 
 var (
 	toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,51}$`)
@@ -158,4 +160,43 @@ func undescribed(s *jsonschema.Schema, prefix string) []string {
 
 func TestInstructions_StayUnderTheCap(t *testing.T) {
 	assert.LessOrEqual(t, len(instructions), 2048, "practices/mcp.md section 9: clients show them at session start")
+}
+
+// listedSize is what tools/list sends a caller held to toolset: its tools and their characters.
+func listedSize(t *testing.T, toolset mcptool.Toolset) (tools, chars int) {
+	t.Helper()
+	h := server{tools: surface(), instructions: instructions}.handler(func(context.Context) (string, error) { return testInstanceURL, nil })
+	srv := httptest.NewServer(asToolset(string(toolset), h))
+	t.Cleanup(srv.Close)
+	res, err := connect(t, srv.URL+"/mcp", revisions[0]).ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	b, err := json.Marshal(res.Tools)
+	require.NoError(t, err)
+	return len(res.Tools), len(b)
+}
+
+// A narrowed play run pays for about a quarter of the tool list a full one does (read only 43 tools and 53,348
+// characters, tickets and docs 29 and 49,456, against 121 and 210,653 when written); a toolset that widens, or a
+// server that stops narrowing, fails here (ADR 0228).
+func TestSurface_ANarrowedToolsetSendsAFractionOfTheToolList(t *testing.T) {
+	fullTools, fullChars := listedSize(t, mcptool.ToolsetFull)
+	for _, toolset := range []mcptool.Toolset{mcptool.ToolsetReadOnly, mcptool.ToolsetTicketsDocs} {
+		tools, chars := listedSize(t, toolset)
+		t.Logf("%s: %d tools, %d characters (full: %d tools, %d characters)", toolset, tools, chars, fullTools, fullChars)
+		assert.Less(t, tools*100, fullTools*40, "%s lists at most 40%% of the tools", toolset)
+		assert.Less(t, chars*100, fullChars*30, "%s sends at most 30%% of the characters", toolset)
+	}
+}
+
+// A narrowed run never gets a tool that hands out a credential, such as a bot's webhook URL, which would outlive its own
+// revoked token (ADR 0228).
+func TestSurface_NoNarrowedToolsetServesACredential(t *testing.T) {
+	for _, toolset := range mcptool.Toolsets {
+		if !toolset.Narrowed() {
+			continue
+		}
+		for _, tool := range surface() {
+			assert.False(t, tool.Hints.MintsCredential && toolset.Allows(tool), "%s serves %s", toolset, tool.Name)
+		}
+	}
 }

@@ -147,6 +147,13 @@ func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.
 	if err := svc.deploySvc.RecoverAfterRestart(ctx); err != nil {
 		logger.Error("recover deploys after restart", "error", err)
 	}
+	revoked, err := svc.authSvc.RevokeRunPATs(ctx)
+	if err != nil {
+		logger.Error("revoke run tokens the last process left", "error", err)
+	}
+	if revoked > 0 {
+		logger.Info("revoked run tokens the last process left", "count", revoked)
+	}
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger})
 	go func() {
 		if err := relay.Run(ctx); err != nil {

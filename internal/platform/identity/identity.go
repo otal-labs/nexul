@@ -12,6 +12,8 @@ type Actor struct {
 	Viewer *ViewerRef
 	// Grant names the MCP client when the request came in on its sign-in grant, which mints no other credential (ADR 0204).
 	Grant string
+	// Toolset is the narrowed MCP toolset a run's token is held to (ADR 0228); "" serves every tool.
+	Toolset string
 }
 
 // ViewerRef names the person behind a view-as request and the one workspace the view is held to.

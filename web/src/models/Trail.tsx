@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { TrailState } from "@nexul/client-core/trail";
 
 import type { OptionSetting, PassOver } from "@/models/Pairing";
-import type { PlayType } from "@/models/Play";
+import type { PlayToolset, PlayType } from "@/models/Play";
 import type { HarnessQuestion, QuestionAnswer } from "@/models/Question";
 
 // A target's runs come newest first, so a play's latest run is its first one in the list.
@@ -71,6 +71,8 @@ export interface Trail {
   instructions_version?: number;
   // The memories it read that it wasn't told to, in read order; sent on one trail to a reader of its project's memories.
   found_memories?: FoundMemory[];
+  // The play's Nexul tools when it started; absent from an older server, whose runs got every tool.
+  toolset?: PlayToolset;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on (a ticket's key and title, or a doc's,

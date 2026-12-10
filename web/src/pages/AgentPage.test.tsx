@@ -27,6 +27,7 @@ const play = (overrides: Record<string, unknown> = {}) => ({
   show_when_stage: "progress",
   excluded_project_ids: ["p-1"],
   repository: "app",
+  toolset: "tickets_docs",
   builtin_key: "",
   created_by: "",
   created_at: "",
@@ -211,6 +212,7 @@ describe("the tree", () => {
         excluded_project_ids: ["p-1"],
         repository: "app",
         needs: [],
+        toolset: "tickets_docs",
       }),
     );
   });

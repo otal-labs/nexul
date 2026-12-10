@@ -69,13 +69,12 @@ for a newer revision.
   request runs to completion. Every tool passes its `ctx` to the use-case,
   and every use-case honors it (`practices/go.md`, section 7).
 - **Cache hints.** Lists (`tools/list`, `resources/list`,
-  `resources/templates/list`, `prompts/list`) and `server/discover` are the
-  same for every caller and fixed per process, so they carry a short public
-  TTL. `resources/read` returns live content and carries `ttlMs: 0`,
+  `resources/templates/list`, `prompts/list`) and `server/discover` are fixed
+  per process, but `tools/list` differs by the caller's toolset (ADR 0228), so
+  they carry a short private TTL. `resources/read` returns live content and carries `ttlMs: 0`,
   `cacheScope: "private"`, because a client honoring a long TTL would serve a
   doc for an hour after someone edited it. Both are set through
-  `SetCacheable`, and a list that ever becomes filtered by the caller turns
-  `private` in the same change.
+  `SetCacheable`.
 
 ---
 

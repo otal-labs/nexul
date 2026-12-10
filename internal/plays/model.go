@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/labels"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
 // Type says what a play is fired from: a ticket, a doc, a project's interview, or a stack.
@@ -63,6 +64,8 @@ type Play struct {
 	Repository Repository `json:"repository" enum:"app,tests"`
 	// Needs are the labels a computer must have to take its runs; empty needs nothing (ADR 0197).
 	Needs []string `json:"needs"`
+	// Toolset is the MCP tools its runs are served, full unless narrowed (ADR 0228).
+	Toolset mcptool.Toolset `json:"toolset" enum:"full,read_only,tickets_docs"`
 	// BuiltinKey names the seeded play this one is, kept through renames; empty for a play a person created.
 	BuiltinKey string    `json:"builtin_key"`
 	CreatedBy  string    `json:"created_by"`
@@ -232,7 +235,9 @@ type Trail struct {
 	FailureReason string `json:"failure_reason"`
 	// PassedOver are the computers the run could not land on, before the one it ran on or when it ran on none; read by
 	// its starter alone.
-	PassedOver     []PassedOver    `json:"passed_over,omitempty"`
+	PassedOver []PassedOver `json:"passed_over,omitempty"`
+	// Toolset is the play's toolset when the run started; a narrowed run reaches Nexul on a token of its own (ADR 0228).
+	Toolset        mcptool.Toolset `json:"toolset"`
 	ReplyMessageID string          `json:"reply_message_id"`
 	Activity       []ActivityEntry `json:"activity"`
 	// Question is the latest question the run stopped on, nil for a run that never asked one.
@@ -266,6 +271,9 @@ func (p *Play) Validate() error {
 	}
 	if !p.Type.valid() {
 		return fmt.Errorf("%w: type must be ticket, doc, interview, or stack", apperrs.ErrInvalid)
+	}
+	if p.Toolset != "" && !p.Toolset.Valid() {
+		return fmt.Errorf("%w: toolset must be full, read_only, or tickets_docs", apperrs.ErrInvalid)
 	}
 	if p.Type == TypeTicket {
 		if p.ShowWhenStage == nil {

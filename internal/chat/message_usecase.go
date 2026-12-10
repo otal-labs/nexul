@@ -14,7 +14,9 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -91,6 +93,10 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 	m, err := s.newMessage(conversationID, authorID, body, AuthorUser)
 	if err != nil {
 		return nil, err
+	}
+	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228).
+	if actor, _ := identity.ActorFromCtx(ctx); mcptool.Toolset(actor.Toolset).Narrowed() {
+		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
 	}
 	return s.post(ctx, m, authorID, turn)
 }

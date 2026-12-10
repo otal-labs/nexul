@@ -601,6 +601,12 @@ own git connection; the comment is refused once the head moved or was already
 reviewed. Never a required check or an approval (ADR 0220).
 _Avoid_: Code review (that is the provider's review state), approve, gate
 
+**Toolset**:
+The Nexul MCP tools a play's runs get: full (every tool, the default), read
+only, or tickets and docs. A narrowed run reaches Nexul on a token of its own
+that lists and runs only those tools and ends with the run (ADR 0228).
+_Avoid_: Tool profile, scope
+
 **Trail**:
 What one press of a play leaves behind: who started it, on which ticket,
 doc, or project interview, with which memories and instructions, every step the Agent took,

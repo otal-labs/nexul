@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/plays"
 
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -58,7 +60,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			StartedAt: t.StartedAt.Unix(), EndedAt: nullUnixPtr(t.EndedAt), LastError: t.LastError,
 			ReplyMessageID: t.ReplyMessageID, Activity: activity, ComputerID: t.ComputerID, Provider: t.Provider, Model: t.Model, ModelOptions: options,
 			Question: question, FailureReason: t.FailureReason, HarnessProjectID: t.HarnessProjectID, Worktree: boolToInt(t.Worktree),
-			PassedOver: string(passedOver), VersionPlayID: t.PlayID,
+			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), VersionPlayID: t.PlayID,
 		})
 		if err != nil {
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
@@ -259,8 +261,8 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		ConversationID: row.ConversationID, StarterID: row.StarterID, Via: plays.Via(row.Via),
 		SelectedMemoryIDs: memories, CustomInstructions: row.CustomInstructions,
 		ComputerID: row.ComputerID, HarnessProjectID: row.HarnessProjectID, Worktree: row.Worktree != 0,
-		PassedOver: decodePassedOver(row.PassedOver),
-		Provider:   row.Provider, Model: row.Model, ModelOptions: options,
+		PassedOver: decodePassedOver(row.PassedOver), Toolset: mcptool.Toolset(row.Toolset),
+		Provider: row.Provider, Model: row.Model, ModelOptions: options,
 		HarnessSessionID: row.HarnessSessionID, State: plays.TrailState(row.State),
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/plays"
 
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -39,7 +41,7 @@ func (r *PlaysRepo) Create(ctx context.Context, p *plays.Play, rev plays.Revisio
 			Description: p.Description, Instructions: p.Instructions, Enabled: int64(boolInt(p.Enabled)),
 			ShowWhenStage: nullStage(p.ShowWhenStage), ExcludedProjectIds: excluded,
 			CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt.Unix(), UpdatedAt: p.UpdatedAt.Unix(), BuiltinKey: p.BuiltinKey, Repository: string(p.Repository),
-			Needs: needs,
+			Needs: needs, Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
 		})
 		if err != nil {
 			return fmt.Errorf("insert play %s: %w", p.ID, classifyWriteErr(err))
@@ -107,7 +109,8 @@ func (r *PlaysRepo) Update(ctx context.Context, p *plays.Play, rev plays.Revisio
 		n, err := q.UpdatePlay(ctx, sqlcgen.UpdatePlayParams{
 			Label: p.Label, Description: p.Description, Instructions: p.Instructions,
 			Enabled: int64(boolInt(p.Enabled)), ShowWhenStage: nullStage(p.ShowWhenStage),
-			ExcludedProjectIds: excluded, Repository: string(p.Repository), Needs: needs, UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
+			ExcludedProjectIds: excluded, Repository: string(p.Repository), Needs: needs,
+			Toolset: cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)), UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update play %s: %w", p.ID, classifyWriteErr(err))
@@ -178,7 +181,7 @@ func toPlay(row sqlcgen.Play) (*plays.Play, error) {
 		ID: row.ID, WorkspaceID: row.WorkspaceID, Label: row.Label, Type: plays.Type(row.Type),
 		Description: row.Description, Instructions: row.Instructions, Enabled: row.Enabled != 0,
 		ShowWhenStage: stage, ExcludedProjectIDs: excluded, Repository: plays.Repository(row.Repository), CreatedBy: row.CreatedBy, BuiltinKey: row.BuiltinKey,
-		Needs:     decodeJSON(row.Needs, []string{}),
+		Needs: decodeJSON(row.Needs, []string{}), Toolset: mcptool.Toolset(row.Toolset),
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}, nil
 }

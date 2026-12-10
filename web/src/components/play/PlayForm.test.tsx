@@ -32,6 +32,7 @@ const PlayHarness = () => {
     excluded_project_ids: [],
     repository: "app",
     needs: [],
+    toolset: "full",
   };
   return (
     <div>
