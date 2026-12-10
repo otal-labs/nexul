@@ -257,6 +257,8 @@ describe("mayOfferPages", () => {
     ["user", "", true],
     ["user", "T3", true],
     ["agent", "", true],
+    ["agent", "ask", false],
+    ["agent", "ask_reply", false],
     ["user", "email", false],
     ["bot", "", false],
     ["bot", "email", false],

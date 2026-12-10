@@ -298,9 +298,9 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
   return segments;
 };
 
-// Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger.
+// Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger, such as one agent's ask of another or its reply (ADR 0302).
 export const mayOfferPages = (message: Pick<ChatMessage, "author_kind" | "via">): boolean =>
-  message.author_kind === "agent" || (message.author_kind === "user" && message.via !== "email");
+  (message.author_kind === "agent" && message.via !== "ask" && message.via !== "ask_reply") || (message.author_kind === "user" && message.via !== "email");
 
 export type HtmlPagePart = { kind: "text"; text: string } | { kind: "page"; code: string };
 
