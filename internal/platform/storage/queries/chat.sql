@@ -62,7 +62,7 @@ ORDER BY c.created_at;
 SELECT conversation_id, user_id FROM conversation_participants WHERE conversation_id IN (sqlc.slice('ids'));
 
 -- name: CreateMessage :exec
-INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, reply_to, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
+INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, reply_to, ask_target_id, ask_status, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
 
 -- name: SetAgentThread :execrows
 UPDATE conversations SET agent_thread_id = ? WHERE id = ?;
@@ -179,3 +179,26 @@ DELETE FROM message_reactions WHERE message_id = ? AND emoji = ? AND user_id = ?
 
 -- name: ListMessageReactions :many
 SELECT message_id, emoji, user_id FROM message_reactions WHERE message_id IN (sqlc.slice('ids')) ORDER BY created_at, rowid;
+
+-- name: DecideAsk :execrows
+UPDATE messages SET ask_status = @to_status, ask_decided_at = @decided_at, updated_at = @decided_at
+WHERE id = @id AND ask_status = 'asked' AND deleted_at IS NULL;
+
+-- name: ReplyToAsk :one
+UPDATE messages SET ask_status = 'replied', ask_reply_id = @reply_id, updated_at = @at
+WHERE id = (SELECT a.id FROM messages a WHERE a.conversation_id = @conversation_id AND a.ask_target_id = @target_id
+  AND a.ask_status = 'accepted' AND a.deleted_at IS NULL ORDER BY a.ask_decided_at DESC LIMIT 1)
+RETURNING id;
+
+-- name: CountOpenAsksBetween :one
+SELECT COUNT(*) FROM messages WHERE conversation_id = @conversation_id AND deleted_at IS NULL
+  AND ((author_id = @a AND ask_target_id = @b) OR (author_id = @b AND ask_target_id = @a))
+  AND ((ask_status = 'asked' AND created_at > @fresh) OR (ask_status = 'accepted' AND ask_decided_at > @fresh));
+
+-- name: CountAsksBetweenSince :one
+SELECT COUNT(*) FROM messages WHERE ask_status IS NOT NULL AND created_at >= @since
+  AND ((author_id = @a AND ask_target_id = @b) OR (author_id = @b AND ask_target_id = @a));
+
+-- name: AsksFromSince :one
+SELECT COUNT(*) AS n, CAST(COALESCE(MIN(created_at), 0) AS INTEGER) AS oldest FROM messages
+WHERE ask_status IS NOT NULL AND author_id = @author_id AND ask_target_id = @target_id AND created_at > @since;

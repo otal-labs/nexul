@@ -90,7 +90,7 @@ func changeScheduled(ctx context.Context, s *Service, in messagePostIn, ch Sched
 		if err != nil {
 			return nil, err
 		}
-		return toMessageResult(m, nil), nil
+		return toMessageResult(m, nil, caller), nil
 	}
 	m, err := s.UpdateScheduledMessage(ctx, sc.ID, caller, ch)
 	if err != nil {

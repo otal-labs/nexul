@@ -967,3 +967,31 @@ func HandleApprovalRequested(ctx context.Context, svc *NotificationService, ev e
 	}
 	return svc.onApprovalRequested(CtxWithEventKey(ctx, ev.ID), e)
 }
+
+// agentAskedEvent is the slice of chat.message.created the notifier reads for an ask (ADR 0302).
+type agentAskedEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	Message     struct {
+		ConversationID string `json:"conversation_id"`
+		Via            string `json:"via"`
+		Ask            *struct {
+			TargetID string `json:"target_id"`
+			Status   string `json:"status"`
+		} `json:"ask"`
+	} `json:"message"`
+}
+
+// HandleAgentAsked tells the member another member's agent asked that the question waits on their agreement, which
+// expires in 15 minutes unseen otherwise; every other message is left to chat's own unread counts.
+func HandleAgentAsked(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e agentAskedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse chat.message.created: %w", err))
+	}
+	if e.Message.Via != "ask" || e.Message.Ask == nil || e.Message.Ask.Status != "asked" || e.Message.Ask.TargetID == "" {
+		return nil
+	}
+	n := notice{subjectType: SubjectConversation, subjectID: e.Message.ConversationID, workspaceID: e.WorkspaceID,
+		subjectTitle: "Another member's agent asked your Agent a question. Agree in Nexul within 15 minutes, or it expires."}
+	return svc.fanOutByUserID(CtxWithEventKey(ctx, ev.ID), evtKey(CtxWithEventKey(ctx, ev.ID)), n, KindAgentAsked, []string{e.Message.Ask.TargetID})
+}

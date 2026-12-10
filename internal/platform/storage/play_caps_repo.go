@@ -56,7 +56,7 @@ func (r *PlayQueueRepo) NoteCapCrossed(ctx context.Context, workspaceID string, 
 
 func (r *PlayQueueRepo) CountStarted(ctx context.Context, workspaceID string, since time.Time) (int, error) {
 	n, err := r.q.CountPlayQueueStartedInWorkspace(ctx, sqlcgen.CountPlayQueueStartedInWorkspaceParams{
-		WorkspaceID: workspaceID, DecidedAt: sql.NullInt64{Int64: since.Unix(), Valid: true},
+		WorkspaceID: workspaceID, Since: sql.NullInt64{Int64: since.Unix(), Valid: true},
 	})
 	return int(n), err
 }

@@ -49,7 +49,7 @@ func TestMCPTools_Surface(t *testing.T) {
 		assert.NotEmpty(t, tool.Title, tool.Name)
 		assert.NotEmpty(t, tool.Description, tool.Name)
 		if tool.Name == "message_post" {
-			assert.ElementsMatch(t, []string{"conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "file", "reaction", "queue", "computer_id", "schedule", "anchor", "reply_to", "resolve"}, keys(tool.InputSchema.Properties))
+			assert.ElementsMatch(t, []string{"conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "file", "reaction", "queue", "computer_id", "ask", "schedule", "anchor", "reply_to", "resolve"}, keys(tool.InputSchema.Properties))
 			assert.Empty(t, tool.InputSchema.Required, "a replace through file.note_id needs no body")
 		}
 	}

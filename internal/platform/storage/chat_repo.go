@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -248,6 +249,9 @@ func (r *ChatRepo) attachParticipants(ctx context.Context, cs []*chat.Conversati
 
 func (r *ChatRepo) CreateMessage(ctx context.Context, m *chat.Message, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := withinAskFloor(ctx, r.q.WithTx(tx), m); err != nil {
+			return err
+		}
 		if err := insertMessage(ctx, r.q.WithTx(tx), m); err != nil {
 			return err
 		}
@@ -295,13 +299,17 @@ func insertMessage(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) err
 		}
 		handoffs = sql.NullString{String: string(raw), Valid: true}
 	}
-	err = q.CreateMessage(ctx, sqlcgen.CreateMessageParams{
+	params := sqlcgen.CreateMessageParams{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: string(authorKind),
 		AuthorName: nullStringOrNil(m.AuthorName), AuthorAvatarUrl: nullStringOrNil(m.AuthorAvatarURL),
 		Body: m.Body, Mentions: string(mentionsJSON), AttachmentID: nullStringOrNil(m.AttachmentID),
 		Handoffs: handoffs, Embeds: nullStringOrNil(string(m.Embeds)), Via: m.Via, CreatedAt: m.CreatedAt.Unix(), UpdatedAt: m.UpdatedAt.Unix(),
 		Anchor: nullStringOrNil(m.Anchor), ReplyTo: nullStringOrNil(m.ReplyTo),
-	})
+	}
+	if m.Ask != nil {
+		params.AskTargetID, params.AskStatus = nullStringOrNil(m.Ask.TargetID), nullStringOrNil(string(m.Ask.Status))
+	}
+	err = q.CreateMessage(ctx, params)
 	if err != nil {
 		return fmt.Errorf("insert message %s: %w", m.ID, classifyWriteErr(err))
 	}
@@ -734,6 +742,12 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 	if row.EditedAt.Valid {
 		m.EditedAt = atPtr(time.Unix(row.EditedAt.Int64, 0).UTC())
 	}
+	if row.AskStatus.Valid {
+		m.Ask = &chat.Ask{TargetID: row.AskTargetID.String, Status: chat.AskStatus(row.AskStatus.String), ReplyMessageID: row.AskReplyID.String}
+		if row.AskDecidedAt.Valid {
+			m.Ask.DecidedAt = atPtr(time.Unix(row.AskDecidedAt.Int64, 0).UTC())
+		}
+	}
 	if row.DeletedAt.Valid {
 		m.DeletedAt = atPtr(time.Unix(row.DeletedAt.Int64, 0).UTC())
 	}
@@ -759,4 +773,94 @@ func enqueueChatOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEv
 		}
 	}
 	return nil
+}
+
+func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent) (*chat.Message, error) {
+	var out *chat.Message
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		n, err := q.DecideAsk(ctx, sqlcgen.DecideAskParams{ToStatus: sql.NullString{String: status, Valid: true}, DecidedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, ID: id})
+		if err != nil {
+			return fmt.Errorf("decide ask %s: %w", id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("decide ask %s: %w", id, apperrs.ErrConflict)
+		}
+		if out, err = askMessage(ctx, q, id); err != nil {
+			return err
+		}
+		return enqueueChatOutbox(ctx, tx, []eventbus.OutboxEvent{evt(out)})
+	})
+	return out, err
+}
+
+// withinAskFloor refuses an ask past chat.MaxAsksPerDay from its author to its member, counted in the insert's own
+// transaction so two at once cannot both pass.
+func withinAskFloor(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) error {
+	if m.Ask == nil {
+		return nil
+	}
+	got, err := q.AsksFromSince(ctx, sqlcgen.AsksFromSinceParams{
+		AuthorID: m.AuthorID, TargetID: sql.NullString{String: m.Ask.TargetID, Valid: true}, Since: m.CreatedAt.Add(-24 * time.Hour).Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("count asks: %w", err)
+	}
+	if got.N >= chat.MaxAsksPerDay {
+		next := time.Unix(got.Oldest, 0).UTC().Add(24 * time.Hour)
+		return fmt.Errorf("%w: %d asks a day from one member's agent to another; the next is allowed at %s UTC", apperrs.ErrConflict,
+			chat.MaxAsksPerDay, next.Format("2 January 15:04"))
+	}
+	return nil
+}
+
+// CreateAgentReply stores an Agent reply and, in the same transaction, closes the accepted ask to its author in the
+// conversation with it, marking the reply as one; a failed insert leaves the ask open.
+func (r *ChatRepo) CreateAgentReply(ctx context.Context, m *chat.Message, askEvt, createdEvt func(*chat.Message) eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		id, err := q.ReplyToAsk(ctx, sqlcgen.ReplyToAskParams{
+			ReplyID: sql.NullString{String: m.ID, Valid: true}, At: m.CreatedAt.Unix(), ConversationID: m.ConversationID,
+			TargetID: sql.NullString{String: m.AuthorID, Valid: true},
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("reply to ask in %s: %w", m.ConversationID, classifyWriteErr(err))
+		}
+		replied := err == nil
+		if replied {
+			m.Via = chat.ViaAskReply
+		}
+		if err := insertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		evts := []eventbus.OutboxEvent{createdEvt(m)}
+		if replied {
+			ask, err := askMessage(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			evts = append(evts, askEvt(ask))
+		}
+		return enqueueChatOutbox(ctx, tx, evts)
+	})
+}
+
+func askMessage(ctx context.Context, q *sqlcgen.Queries, id string) (*chat.Message, error) {
+	row, err := q.GetMessage(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get ask %s: %w", id, notFoundIfNoRows(err))
+	}
+	return toMessage(row)
+}
+
+func (r *ChatRepo) CountOpenAsks(ctx context.Context, conversationID, a, b string, fresh time.Time) (int, error) {
+	n, err := r.q.CountOpenAsksBetween(ctx, sqlcgen.CountOpenAsksBetweenParams{
+		ConversationID: conversationID, A: a, B: sql.NullString{String: b, Valid: true}, Fresh: fresh.Unix(),
+	})
+	return int(n), err
+}
+
+func (r *ChatRepo) CountAsksSince(ctx context.Context, a, b string, since time.Time) (int, error) {
+	n, err := r.q.CountAsksBetweenSince(ctx, sqlcgen.CountAsksBetweenSinceParams{Since: since.Unix(), A: a, B: sql.NullString{String: b, Valid: true}})
+	return int(n), err
 }

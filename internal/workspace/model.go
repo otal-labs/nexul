@@ -333,6 +333,8 @@ const (
 	KindShippedDigest Kind = "shipped.digest"
 	// KindSecretsFound tells a project's managers who may see findings that a push added secrets (ADR 0283).
 	KindSecretsFound Kind = "secret_scan.found"
+	// KindAgentAsked tells a member another member's agent asked their Agent a question that waits on them (ADR 0302).
+	KindAgentAsked Kind = "chat.agent_asked"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -378,6 +380,8 @@ const (
 	SubjectShipped SubjectType = "shipped"
 	// SubjectSecretFindings opens the project's repositories, where each lists its findings; its id is the project's.
 	SubjectSecretFindings SubjectType = "secret_findings"
+	// SubjectConversation opens a chat conversation; its id is the conversation's.
+	SubjectConversation SubjectType = "conversation"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

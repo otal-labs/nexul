@@ -386,6 +386,7 @@
   "PUT /api/automation-secrets/{name}": ["automations:write"],
   "PUT /api/calendar-feed": ["none"],
   "PUT /api/chat/conversations/{id}/private": ["channels:write"],
+  "PUT /api/chat/messages/{id}/ask": ["none"],
   "PUT /api/chat/messages/{id}/note": ["tickets:write"],
   "PUT /api/chat/messages/{id}/reactions": ["none"],
   "PUT /api/chat/messages/{id}/resolved": ["none"],

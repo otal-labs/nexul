@@ -141,6 +141,8 @@ type Message struct {
 	ReplyTo    string     `json:"reply_to,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	ResolvedBy string     `json:"resolved_by,omitempty"`
+	// Ask is set on a question one member's agent asked another's (ADR 0302), with Via ask.
+	Ask *Ask `json:"ask,omitempty"`
 }
 
 // Handoff is work an Agent reply handed to another agent, as the reply stores it and the live stream pushes it.

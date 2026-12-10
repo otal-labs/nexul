@@ -77,6 +77,8 @@ export interface ChatMessage {
   embeds?: Embed[];
   // The ticket made from the message (ADR 0262); gone once that ticket is deleted.
   ticket_id?: string;
+  // Set on a question one member's agent asked another's (ADR 0302).
+  ask?: AgentAsk;
   // Client-only: an optimistic row shown before the server acks the post.
   pending?: boolean;
   // Client-only: the optimistic row's id this server copy confirmed, so the row keeps its identity (and its entrance) on screen.
@@ -339,3 +341,12 @@ const HOUR_MS = 3_600_000;
 // Where a new schedule starts: the next full hour, or the one after when that is under a quarter of an hour away.
 export const nextScheduleSlot = (now: Date = new Date()): Date =>
   new Date(Math.ceil((now.getTime() + HOUR_MS / 4) / HOUR_MS) * HOUR_MS);
+
+export type AgentAskStatus = "asked" | "accepted" | "declined" | "replied" | "expired";
+
+export interface AgentAsk {
+  target_id: string;
+  status: AgentAskStatus;
+  decided_at?: string;
+  reply_message_id?: string;
+}

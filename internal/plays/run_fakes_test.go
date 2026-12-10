@@ -812,6 +812,9 @@ func (a *agentConvs) PostSystemMessage(_ context.Context, _, _, body string) err
 
 func (a *agentConvs) PostUserMessage(context.Context, string, string, string) error { return nil }
 
+// AskLive: play runs answer no ask, so none is ever read here.
+func (a *agentConvs) AskLive(context.Context, string) (bool, error) { return false, nil }
+
 func (a *agentConvs) PostHarnessMessage(context.Context, string, string, string, string, string, time.Time) error {
 	return nil
 }

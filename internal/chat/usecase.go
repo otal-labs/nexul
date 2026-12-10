@@ -26,6 +26,7 @@ type Service struct {
 	standing  Standing
 	members   Membership
 	noteLive  NoteLive
+	askCaps   AskCaps
 	now       func() time.Time
 }
 
