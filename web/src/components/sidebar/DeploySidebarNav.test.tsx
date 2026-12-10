@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,16 +7,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { DeploySidebarNav } from "@/components/sidebar/DeploySidebarNav";
 import { getMeKey } from "@/hooks/AuthHooks";
+import { useWorkspaceNav } from "@/hooks/useWorkspaceNav";
 import { useSidebarStore } from "@/stores/sidebarStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
+const Nav = ({ collapsed }: { collapsed: boolean }) => {
+  const entries = useWorkspaceNav();
+  return entries ? <DeploySidebarNav collapsed={collapsed} entries={entries} /> : null;
+};
+
 const renderNav = async (collapsed = false, at = "/") => {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[at]}>
-        <DeploySidebarNav collapsed={collapsed} />
+        <Nav collapsed={collapsed} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -35,6 +41,25 @@ beforeEach(() => {
 });
 
 describe("DeploySidebarNav", () => {
+  it("waits for the project section above it, so it never lands and then moves down", async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    let projectsArrive = () => {};
+    vi.mocked(api.get).mockImplementation((url: string, ...rest) =>
+      url === "/api/projects" ? new Promise((resolve) => (projectsArrive = () => resolve({ data: [] }))) : answer(url, ...rest),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <Nav collapsed={false} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.some(([url]) => url === "/api/machines")).toBe(true));
+    expect(screen.queryByRole("group", { name: "Workspace" })).not.toBeInTheDocument();
+    projectsArrive();
+    expect(await screen.findByRole("group", { name: "Workspace" })).toBeInTheDocument();
+  });
+
   it("folds down to its header and opens again", async () => {
     const user = userEvent.setup();
     await renderNav();
@@ -70,7 +95,7 @@ describe("DeploySidebarNav", () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
-          <DeploySidebarNav collapsed={false} />
+          <Nav collapsed={false} />
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -94,7 +119,7 @@ describe("DeploySidebarNav", () => {
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <DeploySidebarNav collapsed={false} />
+          <Nav collapsed={false} />
         </MemoryRouter>
       </QueryClientProvider>,
     );

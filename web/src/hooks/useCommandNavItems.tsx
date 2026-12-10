@@ -54,7 +54,7 @@ export const useCommandNavItems = (): CommandGroup[] => {
     ...page("docs", "Docs", FileTextIcon, "/docs", !!current && !!can?.("docs")),
     ...page("memories", "Memories", BrainIcon, "/memories", !!current && !!can?.("memories")),
     ...page("project-settings", "Project settings", SettingsIcon, projectSettingsPath(token), !!current && !!can?.("projects")),
-    ...page("runners", "Runners", CpuIcon, "/runners", showRunners),
+    ...page("runners", "Runners", CpuIcon, "/runners", showRunners === true),
     ...page("topology", "Topology", NetworkIcon, "/topology", canOpen("topology") === true),
     ...page("agent", "Agent", SparklesIcon, "/agent", true, "plays auto plays pair t3"),
     { id: "page:computers", label: "Computers", icon: LaptopIcon, keywords: "go to page pair t3 runs at once defaults", run: () => void navigate(computersSearch()) },
