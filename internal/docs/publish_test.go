@@ -93,7 +93,7 @@ func publishing(t *testing.T, allow ...permissions.Action) (*Service, *fakeRepo,
 	repo.ensureDefault("project-1")
 	repo.folders = append(repo.folders, &Folder{ID: "f-guides", ProjectID: "project-1", Name: "Guides"}, &Folder{ID: "f-drafts", ProjectID: "project-1", ParentID: "f-guides", Name: "Drafts"})
 	repo.docs["d-install"] = &Doc{ID: "d-install", ProjectID: "project-1", FolderID: "f-guides", Title: "Install", Version: 1, UpdatedAt: fixedNow,
-		Body: `{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Steps"}]},{"type":"paragraph","content":[{"type":"text","text":"Run the installer. "},{"type":"image","attrs":{"src":"/api/attachments/0199c0de-0000-7000-8000-0000000000f1"}}]}]}`}
+		Body: `{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Steps"}]},{"type":"paragraph","content":[{"type":"text","text":"Run the installer. "},{"type":"image","attrs":{"src":"/api/attachments/0199c0de-0000-7000-8000-0000000000f1"}},{"type":"image","attrs":{"src":"/api/attachments/0199c0de-0000-7000-8000-0000000000f3"}}]}]}`}
 	repo.docs["d-upgrade"] = &Doc{ID: "d-upgrade", ProjectID: "project-1", FolderID: "f-guides", Title: "Upgrade", Version: 1, UpdatedAt: fixedNow, Body: "Back up first."}
 	repo.docs["d-memo"] = &Doc{ID: "d-memo", ProjectID: "project-1", FolderID: "main-project-1", Title: "Board memo", Version: 1, UpdatedAt: fixedNow, Body: "private memo"}
 	repo.docs["d-draft"] = &Doc{ID: "d-draft", ProjectID: "project-1", FolderID: "f-drafts", Title: "Draft", Version: 1, UpdatedAt: fixedNow, Body: "not yet"}
@@ -104,13 +104,18 @@ func publishing(t *testing.T, allow ...permissions.Action) (*Service, *fakeRepo,
 	return s, repo, pubs
 }
 
-// files is the attachments a published page may show: one owned by d-install, one by the private memo.
+// files is the attachments a published page may show: a PNG and an SVG owned by d-install, one by the private memo, one
+// by the shared spec.
 type files struct{}
 
 func (files) PublicFile(_ context.Context, id string) (*PublicFile, error) {
 	switch id {
 	case "0199c0de-0000-7000-8000-0000000000f1":
 		return &PublicFile{DocID: "d-install", Name: "shot.png", ContentType: "image/png", Data: []byte("png")}, nil
+	case "0199c0de-0000-7000-8000-0000000000f3":
+		return &PublicFile{DocID: "d-install", Name: "diagram.svg", ContentType: "image/svg+xml", Data: []byte("<svg/>")}, nil
+	case "0199c0de-0000-7000-8000-0000000000f4":
+		return &PublicFile{DocID: "d-spec", Name: "spec.png", ContentType: "image/png", Data: []byte("png")}, nil
 	case "0199c0de-0000-7000-8000-0000000000f2":
 		return &PublicFile{DocID: "d-memo", Name: "memo.pdf", ContentType: "application/pdf", Data: []byte("pdf")}, nil
 	}
@@ -225,7 +230,11 @@ func TestPublicRoutes_ServeOnlyTheSite(t *testing.T) {
 	assert.Contains(t, call(http.MethodGet, site+"search?q=nothing", "").Body.String(), "No page matches")
 	assert.Equal(t, http.StatusNotFound, call(http.MethodGet, site+"d-memo", "").Code)
 
-	assert.Equal(t, http.StatusOK, call(http.MethodGet, site+"d-install/files/0199c0de-0000-7000-8000-0000000000f1", "").Code)
+	png := call(http.MethodGet, site+"d-install/files/0199c0de-0000-7000-8000-0000000000f1", "")
+	assert.Equal(t, http.StatusOK, png.Code)
+	assert.True(t, strings.HasPrefix(png.Header().Get("Content-Disposition"), "inline"))
+	svg := call(http.MethodGet, site+"d-install/files/0199c0de-0000-7000-8000-0000000000f3", "")
+	assert.True(t, strings.HasPrefix(svg.Header().Get("Content-Disposition"), "attachment"), "an SVG can carry script, so it downloads")
 	assert.Equal(t, http.StatusNotFound, call(http.MethodGet, site+"d-install/files/0199c0de-0000-7000-8000-0000000000f2", "").Code, "not shown by the page")
 	assert.Equal(t, http.StatusNotFound, call(http.MethodGet, site+"d-install/files/not-an-id", "").Code)
 
