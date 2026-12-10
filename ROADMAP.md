@@ -388,6 +388,14 @@ carries on past the steps that finished instead of repeating them. Steps retry
 with backoff, `ctx.step.sleep` waits without counting against the timeout, and
 a run's dialog lists its steps. Waiting for an event and fan-out come later. ADR 0291.
 
+### Inline doc comments
+
+Select text in a doc and comment on it: the comment keeps the quoted text as its
+anchor, takes replies, and is resolved or reopened in the doc's margin, where a
+thread whose words were edited away says so. Comments live in the doc's thread,
+so they share its access and go to the trash with the doc. Agents list the open
+ones with `message_list` and resolve each one they fix. ADR 0286.
+
 ### What shipped
 
 The workspace home lists what shipped in the sidebar's project over the last
