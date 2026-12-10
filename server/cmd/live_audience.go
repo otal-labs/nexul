@@ -232,6 +232,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicCertificateExpiring:    outageFrame,
 	deploy.TopicChecksChanged:          outageFrame,
 	deploy.TopicCheckSwitchedOff:       outageFrame,
+	deploy.TopicStatsSampled:           outageFrame,
 	deploy.TopicDeployUpdated:          deployFrame,
 	runner.TopicDeployBuildStarted:     deployFrame,
 	runner.TopicDeployBuildProgress:    deployFrame,

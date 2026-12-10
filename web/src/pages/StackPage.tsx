@@ -8,6 +8,7 @@ import { StackErrorsSection } from "@/components/errors/StackErrorsSection";
 import { DeployFilterToggle } from "@/components/service/DeployFilterToggle";
 import { DeployHistorySection } from "@/components/service/DeployHistorySection";
 import { RequestsSection } from "@/components/stack/RequestsSection";
+import { ResourcesSection } from "@/components/stack/ResourcesSection";
 import { StackAlertsSection } from "@/components/stack/StackAlertsSection";
 import { StackBranchDeploySection } from "@/components/stack/StackBranchDeploySection";
 import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSection";
@@ -84,6 +85,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "overview" && <ServicesSection stackId={stack.id} />}
           {tab === "overview" && <StackRunbooksSection stack={stack} />}
           {tab === "overview" && <RequestsSection stack={stack} />}
+          {tab === "overview" && <ResourcesSection stack={stack} />}
           {tab === "deploys" && <DeployHistorySection deploys={deploys} lastHealthy={lastHealthy} isLoading={deploysPending} error={deploysError} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}

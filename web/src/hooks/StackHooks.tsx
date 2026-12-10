@@ -11,12 +11,14 @@ import { useFetchGateways } from "@/hooks/DnsHooks";
 import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
+import type { StackStats } from "@/models/StackStats";
 
 export const getStacksKey = "getStacks";
 export const getStackKey = "getStack";
 export const getStackServicesKey = "getStackServices";
 export const getStackDeploysKey = "getStackDeploys";
 export const getStackRequestsKey = "getStackRequests";
+export const getStackStatsKey = "getStackStats";
 
 // Counts arrive a minute at a time and no frame names them, so the card refetches on the minute while its tab is visible.
 const REQUESTS_REFETCH_MS = 60_000;
@@ -53,6 +55,12 @@ export const useFetchStackRequests = (stackId: string | undefined) =>
     queryFn: async () => (await api.get<StackRequests>(`/api/stacks/${stackId}/requests`)).data,
     enabled: !!stackId,
     refetchInterval: REQUESTS_REFETCH_MS,
+  });
+
+export const useFetchStackStats = (stackId: string, hours: number) =>
+  useQuery({
+    queryKey: [getStackStatsKey, stackId, hours],
+    queryFn: async () => (await api.get<StackStats>(`/api/stacks/${stackId}/stats`, { params: { hours } })).data,
   });
 
 // pollMs keeps refetching while a deploy is pending/running, for watchers that cannot rely on catching the live event.
@@ -241,6 +249,8 @@ export const useCreateStack = () => {
 
 export const stackFollower: LiveFollower = {
   "deploy.updated": (frame: DeployFrame, { client }) => refetchDeployHistory(client, getStackDeploysKey, frame),
+  // A new minute of the stack's services: its open charts refetch, whichever range they show.
+  "stack.stats_sampled": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackStatsKey, stack_id] }),
   // The frame carries the keys and no values, so the stack's own read refetches to show a change made elsewhere.
   "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackKey, stack.id] }),
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.

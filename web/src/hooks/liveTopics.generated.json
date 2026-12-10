@@ -154,6 +154,7 @@
   "stack.error_rate_crossed",
   "stack.error_rate_recovered",
   "stack.runbooks_changed",
+  "stack.stats_sampled",
   "status.created",
   "status.deleted",
   "status.updated",

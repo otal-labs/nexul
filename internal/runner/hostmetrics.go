@@ -67,17 +67,19 @@ func memoryUsage(path string) (used, total int64) {
 }
 
 // startMetrics starts the sample loop on the server's first metrics_wanted of a connection, for a machine runner that
-// can read its host; it reports whether the loop runs.
-func (c *Client) startMetrics(ctx context.Context, conn *websocket.Conn, loops *sync.WaitGroup, running bool) bool {
+// can read its host; it reports whether the loop runs. Container stats ride along only when that frame asked for them.
+func (c *Client) startMetrics(ctx context.Context, conn *websocket.Conn, loops *sync.WaitGroup, running bool, ask Frame) bool {
 	if running || c.cfg.Personal || c.cfg.Host == nil {
 		return running
 	}
-	loops.Go(func() { c.watchMetrics(ctx, conn) })
+	stats := ask.StatsWanted && c.cfg.Containers != nil
+	loops.Go(func() { c.watchMetrics(ctx, conn, stats) })
 	return true
 }
 
-// watchMetrics samples the host every metricsEvery; a failed read sends nothing, so the minute reads as missing.
-func (c *Client) watchMetrics(ctx context.Context, conn *websocket.Conn) {
+// watchMetrics samples the host every metricsEvery; a failed read sends nothing, so the minute reads as missing. A
+// failed container read still sends the host's sample, without stats.
+func (c *Client) watchMetrics(ctx context.Context, conn *websocket.Conn, stats bool) {
 	ticker := time.NewTicker(metricsEvery)
 	defer ticker.Stop()
 	for {
@@ -86,7 +88,11 @@ func (c *Client) watchMetrics(ctx context.Context, conn *websocket.Conn) {
 			c.log.Debug("host metrics unavailable", "runner", c.cfg.Name, "error", err)
 		}
 		if err == nil {
-			c.sendFrame(ctx, conn, Frame{Type: FrameMachineMetrics, Metrics: &s})
+			f := Frame{Type: FrameMachineMetrics, Metrics: &s}
+			if stats {
+				f.Stats = c.containerStats(ctx)
+			}
+			c.sendFrame(ctx, conn, f)
 		}
 		select {
 		case <-ctx.Done():

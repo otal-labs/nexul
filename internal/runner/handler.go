@@ -795,12 +795,13 @@ func (h *Handler) machineFrame(ctx context.Context, c *runnerConn, f Frame) erro
 	return h.publishContainers(ctx, c, f)
 }
 
-// askForMetrics asks a machine's runner for its once-a-minute sample; a runner that predates the frame skips it.
+// askForMetrics asks a machine's runner for its once-a-minute sample with its containers' stats; a runner that predates
+// the frame skips it, and one that predates stats_wanted sends the sample alone.
 func (h *Handler) askForMetrics(ctx context.Context, c *runnerConn) {
 	if !h.cfg.Metrics || c.personal || c.machineID == "" {
 		return
 	}
-	if err := h.sendFrame(ctx, c, Frame{Type: FrameMetricsWanted}); err != nil {
+	if err := h.sendFrame(ctx, c, Frame{Type: FrameMetricsWanted, StatsWanted: true}); err != nil {
 		h.log.Warn("asking for metrics failed", "runner_id", c.id, "error", err)
 	}
 }
@@ -818,7 +819,7 @@ func (h *Handler) publishMetrics(ctx context.Context, c *runnerConn, f Frame) er
 		return nil
 	}
 	c.sampledMinute = minute
-	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Sample: *f.Metrics})
+	return h.bus.Publish(ctx, TopicMachineMetrics, MachineMetricsEvent{MachineID: c.machineID, Machine: c.machine, Sample: *f.Metrics, Stats: f.Stats})
 }
 
 // publishRequestCounts hands a machine runner's proxy counts to the deploy domain, stamped with the machine its

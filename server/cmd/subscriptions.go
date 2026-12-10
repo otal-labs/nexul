@@ -206,6 +206,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.container_states", deploy.TopicRunnerContainerStates, "", svc.deploySvc.HandleContainerStates)
 	// A machine runner's proxy router counts become the stacks' minutes.
 	mustSubscribe(ctx, bus, "deploy.request_counts", deploy.TopicRunnerRequestCounts, "", svc.deploySvc.HandleRequestCounts)
+	// A minute's stats keep each measure's higher value, so a redelivery changes nothing and needs no dedupe receipt.
+	mustSubscribe(ctx, bus, "deploy.service_stats", deploy.TopicRunnerMachineMetrics, "", svc.deploySvc.HandleMachineStats, inprocess.WithoutDedupe())
 	// A machine runner's secret check puts a changed-secret notice on the stacks it names.
 	mustSubscribe(ctx, bus, "deploy.secrets_changed", deploy.TopicRunnerSecretsChanged, "", svc.deploySvc.HandleSecretsChanged)
 	// A stack with crash tickets switched on files a ticket per crashed service, then comments on repeats and recoveries.

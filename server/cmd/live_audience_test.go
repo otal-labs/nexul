@@ -70,6 +70,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{tickets.TopicCreated, tickets.CreatedEvent{Ticket: *f.ticket}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{chat.TopicMessageCreated, chat.MessageCreatedEvent{Message: chat.Message{ConversationID: f.dm.ID, Body: "hi"}}, map[string]bool{uWriter: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
+		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{StackID: f.stack, ProjectID: "project-general"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{auth.TopicSessionCreated, auth.SessionChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
 		{tenancy.TopicWorkspaceUpdated, tenancy.WorkspaceEvent{WorkspaceID: "workspace-default", Name: "Acme", Slug: "acme"}, map[string]bool{uOwner: true, uPlain: true, uOutsider: false}},
 		{access.TopicGrantChanged, access.GrantEvent{ResourceType: "doc", ResourceID: "doc-gone", UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false, uOutsider: false}},

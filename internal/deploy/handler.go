@@ -41,6 +41,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/services", h.listServices)
 	mux.HandleFunc("GET /api/stacks/{id}/services/{name}/logs", h.serviceLogs)
 	mux.HandleFunc("GET /api/stacks/{id}/requests", h.requests)
+	mux.HandleFunc("GET /api/stacks/{id}/stats", h.stats)
 	mux.HandleFunc("PUT /api/stacks/{id}/watchers/me", h.watch)
 	mux.HandleFunc("DELETE /api/stacks/{id}/watchers/me", h.unwatch)
 	mux.HandleFunc("PUT /api/stacks/{id}/runbooks/{doc_id}", h.addRunbook)
@@ -285,6 +286,30 @@ func (h *Handler) requests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, window)
+}
+
+// stats is the stack's services' CPU and memory over the last hours, 24 when the query leaves it out.
+func (h *Handler) stats(w http.ResponseWriter, r *http.Request) {
+	hours := statsDefaultHours
+	if v := r.URL.Query().Get("hours"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			httpx.WriteError(w, fmt.Errorf("%w: hours must be a whole number", apperrs.ErrInvalid))
+			return
+		}
+		hours = n
+	}
+	stack, err := h.svc.GetStack(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	stats, err := h.svc.StackStatsOf(r.Context(), stack, hours)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, stats)
 }
 
 func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {

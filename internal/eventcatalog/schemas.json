@@ -11061,6 +11061,29 @@
       "stack_id"
     ]
   },
+  "stack.stats_sampled": {
+    "type": "object",
+    "properties": {
+      "stack_id": {
+        "type": "string",
+        "description": "The stack sampled; the frame reaches only people who read it."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project; empty for an instance stack."
+      },
+      "minute": {
+        "type": "string",
+        "description": "The minute the stats are stored under.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "stack_id",
+      "minute"
+    ]
+  },
   "status.created": {
     "type": "object",
     "properties": {

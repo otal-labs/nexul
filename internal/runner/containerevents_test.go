@@ -27,6 +27,7 @@ type fakeHostDocker struct {
 	// up, when set, is closed as the first run that stays up starts.
 	up         chan struct{}
 	ps         string
+	stats      string
 	inspect    func(ids []string) string
 	psErr      error
 	inspectErr error
@@ -64,6 +65,9 @@ func (d *fakeHostDocker) output(_ context.Context, args ...string) (string, erro
 	d.mu.Unlock()
 	if args[0] == "ps" {
 		return d.ps, d.psErr
+	}
+	if args[0] == "stats" {
+		return d.stats, nil
 	}
 	return d.inspect(args[3:]), d.inspectErr
 }

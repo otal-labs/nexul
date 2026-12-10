@@ -42,10 +42,13 @@ type MetricSample struct {
 	HostSample
 }
 
-// MachineMetricsEvent is one sample a machine runner sent, stamped with its connection's machine.
+// MachineMetricsEvent is one sample a machine runner sent, stamped with its connection's machine, and its containers'
+// stats, which the deploy domain matches to stacks by the machine's name.
 type MachineMetricsEvent struct {
-	MachineID string     `json:"machine_id"`
-	Sample    HostSample `json:"sample"`
+	MachineID string          `json:"machine_id"`
+	Machine   string          `json:"machine"`
+	Sample    HostSample      `json:"sample"`
+	Stats     []ContainerStat `json:"stats"`
 }
 
 // MetricsSampledEvent names a machine with a new sample; the numbers ride along for a client that draws them.
