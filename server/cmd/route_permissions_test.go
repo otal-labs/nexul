@@ -26,6 +26,12 @@ const routePermissionsFile = "../../client-core/routePermissions.json"
 func writingRoutes(t *testing.T) []string {
 	t.Helper()
 	h, _, _ := newRouter(t)
+	return slices.DeleteFunc(allRoutes(t, h), func(route string) bool { return strings.HasPrefix(route, http.MethodGet+" ") })
+}
+
+// allRoutes is every route h serves, from its OpenAPI document, as "METHOD /api/path".
+func allRoutes(t *testing.T, h http.Handler) []string {
+	t.Helper()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -36,9 +42,7 @@ func writingRoutes(t *testing.T) []string {
 	var routes []string
 	for path, ops := range doc.Paths {
 		for method := range ops {
-			if strings.ToUpper(method) != http.MethodGet {
-				routes = append(routes, strings.ToUpper(method)+" "+path)
-			}
+			routes = append(routes, strings.ToUpper(method)+" "+path)
 		}
 	}
 	slices.Sort(routes)

@@ -79,7 +79,7 @@ func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Han
 	wireDomainEventSubscriptions(ctx, bus, svc, logger)
 	wireIntegrationFanout(ctx, bus, store, svc, logger)
 	wsHandler, runnerSvc, runnerHTTP, automationsDialin := startBackgroundWorkers(ctx, cfg, store, bus, svc, logger, nil)
-	svc.deploySvc.SetMachineLookup(deployMachineLookupAdapter{runner: runnerSvc})
+	svc.deploySvc.SetMachineLookup(deployMachineLookupAdapter{runner: runnerSvc, machines: store.Machines})
 	svc.deploySvc.SetMachineDiscoverer(deployMachineDiscovererAdapter{runner: runnerSvc})
 	liveHub, agentHandler := wireLiveHubAndAgent(ctx, bus, store, svc, logger)
 	startOutboxRelay(ctx, store, bus, svc, logger)
