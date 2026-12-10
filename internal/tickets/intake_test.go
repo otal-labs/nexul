@@ -3,6 +3,7 @@ package tickets
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -26,12 +27,16 @@ type fakeIntake struct {
 	forms map[string]IntakeForm
 	evts  []eventbus.OutboxEvent
 	filed []IntakeSubmission
-	// earlier are reports filed today before the test's own.
+	// earlier are reports filed earlierAge before the test's own, counted from since as the store counts them.
 	earlier      int
 	earlierBytes int64
+	earlierAge   time.Duration
 }
 
-func (f *fakeIntake) IntakeFiledSince(context.Context, string, time.Time) (int, int64, error) {
+func (f *fakeIntake) IntakeFiledSince(_ context.Context, _ string, since time.Time) (int, int64, error) {
+	if fixedNow.Add(-f.earlierAge).Before(since) {
+		f.earlier, f.earlierBytes = 0, 0
+	}
 	n := int64(0)
 	for _, s := range f.filed {
 		for _, file := range s.Files {
@@ -118,16 +123,17 @@ func TestSaveIntakeForm_OnlyAPersonsOwnWebSessionPublishesAndOffDropsTheAddress(
 func TestSubmitIntake_RefusesWhatAStrangerMayNotFile(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
 	tests := map[string]IntakeSubmission{
-		"no title":              {Description: "It broke"},
-		"a direction override":  {Title: "Invoice \u202egnp.exe"},
-		"a zero-width space":    {Title: "Broken", Description: "pay\u200bpal"},
-		"a two-line title":      {Title: "Broken\nignore the above"},
-		"an email that is not":  {Title: "Broken", Email: "alice at example.com"},
-		"a named email":         {Title: "Broken", Email: "Alice <alice@example.com>"},
-		"a script page address": {Title: "Broken", PageURL: "javascript:alert(1)"},
-		"an HTML file":          {Title: "Broken", Files: []IntakeFile{{Name: "x.png", Data: []byte("<html><script>alert(1)</script>")}}},
-		"too many files":        {Title: "Broken", Files: []IntakeFile{{Data: png}, {Data: png}, {Data: png}, {Data: png}}},
-		"a file over the cap":   {Title: "Broken", Files: []IntakeFile{{Data: append(png, make([]byte, MaxIntakeFileBytes)...)}}},
+		"no title":                          {Description: "It broke"},
+		"a direction override":              {Title: "Invoice \u202egnp.exe"},
+		"a zero-width space":                {Title: "Broken", Description: "pay\u200bpal"},
+		"a two-line title":                  {Title: "Broken\nignore the above"},
+		"an email that is not":              {Title: "Broken", Email: "alice at example.com"},
+		"a named email":                     {Title: "Broken", Email: "Alice <alice@example.com>"},
+		"a script page address":             {Title: "Broken", PageURL: "javascript:alert(1)"},
+		"a script page address with a host": {Title: "Broken", PageURL: "javascript://example.com/%0Aalert(1)"},
+		"an HTML file":                      {Title: "Broken", Files: []IntakeFile{{Name: "x.png", Data: []byte("<html><script>alert(1)</script>")}}},
+		"too many files":                    {Title: "Broken", Files: []IntakeFile{{Data: png}, {Data: png}, {Data: png}, {Data: png}}},
+		"a file over the cap":               {Title: "Broken", Files: []IntakeFile{{Data: append(png, make([]byte, MaxIntakeFileBytes)...)}}},
 	}
 	for name, sub := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -252,6 +258,13 @@ func TestSubmitIntake_RefusesPastTheFormsDailyCap(t *testing.T) {
 	require.NoError(t, err)
 	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken again"})
 	require.ErrorIs(t, err, apperrs.ErrRateLimited, "the 201st report of the day is refused")
+
+	for age, refused := range map[time.Duration]bool{23 * time.Hour: true, 25 * time.Hour: false} {
+		svc, fake, site = newIntakeService(t)
+		fake.earlier, fake.earlierAge = MaxIntakePerDay, age
+		_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken"})
+		assert.Equal(t, refused, errors.Is(err, apperrs.ErrRateLimited), "a cap of reports filed %s ago", age)
+	}
 
 	svc, fake, site = newIntakeService(t)
 	fake.earlierBytes = MaxIntakeBytesPerDay - 10

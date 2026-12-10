@@ -54,6 +54,7 @@ func TestParseCTRF_RefusesAReportItCannotShowWhole(t *testing.T) {
 		{"a short commit", ok, CIReportTarget{Repository: "acme/app", Commit: "aaaaaaa"}, "full commit SHA"},
 		{"no suite", strings.Replace(ok, `"vitest"`, `""`, 1), CIReportTarget{Repository: "acme/app", Commit: headSHA}, "name the suite"},
 		{"a script link", ok, CIReportTarget{Repository: "acme/app", Commit: headSHA, RunURL: "javascript:alert(1)"}, "run_url"},
+		{"a script link with a host", ok, CIReportTarget{Repository: "acme/app", Commit: headSHA, RunURL: "javascript://ci.example.com/%0Aalert(1)"}, "run_url"},
 		{"a link with a password", ok, CIReportTarget{Repository: "acme/app", Commit: headSHA, RunURL: "https://ci:hunter2@ci.example.com/run/1"}, "run_url"},
 	}
 	for _, tt := range tests {
