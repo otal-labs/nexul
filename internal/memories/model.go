@@ -35,6 +35,68 @@ type Memory struct {
 	LastReadAt *time.Time `json:"last_read_at"`
 	// RestoredFrom is the version number a restore copied this save from; zero for any other save.
 	RestoredFrom int `json:"-"`
+	// PublishedVersion is the version agents read (ADR 0294), 0 until a person publishes the memory.
+	PublishedVersion int        `json:"published_version"`
+	PublishedBy      string     `json:"published_by,omitempty"`
+	PublishedAt      *time.Time `json:"published_at"`
+	// State is StatePublished once a copy is published, StateDraft before; UnpublishedChanges marks a working copy ahead of it.
+	State              string `json:"state"`
+	UnpublishedChanges bool   `json:"unpublished_changes"`
+	// Published is the copy agents read; the fields above Version are the working copy people and agents save.
+	Published PublishedCopy `json:"-"`
+	// Publish makes a save publish the copy it writes, in the same transaction.
+	Publish bool `json:"-"`
+	// PublishIfClean, set while review is on, publishes only when the stored row had no unpublished changes before
+	// the save, so a person's save never carries someone else's pending draft out unseen.
+	PublishIfClean bool `json:"-"`
+}
+
+// Memory states (ADR 0294): a draft has never been published; a published memory is what agents read.
+const (
+	StateDraft     = "draft"
+	StatePublished = "published"
+)
+
+// PublishedCopy is the content agents read.
+type PublishedCopy struct {
+	Title          string
+	WhenToUse      string
+	Body           string
+	AlwaysIncluded bool
+	Footer         bool
+}
+
+// SetPublished records the published copy and derives the state from it and the working copy.
+func (m *Memory) SetPublished(version int, by string, at time.Time, c PublishedCopy) {
+	m.PublishedVersion, m.PublishedBy, m.Published = version, by, c
+	m.PublishedAt = nil
+	m.State = StateDraft
+	if version > 0 {
+		m.PublishedAt = &at
+		m.State = StatePublished
+	}
+	m.UnpublishedChanges = version == 0 || c != m.working()
+}
+
+// MarkPublished publishes the working copy as it stands at version.
+func (m *Memory) MarkPublished(by string, at time.Time) {
+	m.SetPublished(m.Version, by, at, m.working())
+}
+
+func (m *Memory) working() PublishedCopy {
+	return PublishedCopy{Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer}
+}
+
+// AsPublished is the memory as agents read it, its published copy in place of the working one; false while it is a draft.
+func (m *Memory) AsPublished() (*Memory, bool) {
+	if m.PublishedVersion == 0 {
+		return nil, false
+	}
+	p := *m
+	p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, p.Footer = m.Published.Title, m.Published.WhenToUse, m.Published.Body, m.Published.AlwaysIncluded, m.Published.Footer
+	// The version the reader was shown, so a save built on it is refused once a newer draft waits (ADR 0269).
+	p.Version = m.PublishedVersion
+	return &p, true
 }
 
 // MemoryItem is one memory as an agent turn names it for the agent to read itself, never its body (ADR 0111).

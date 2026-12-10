@@ -7,6 +7,8 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -106,25 +108,29 @@ type memoryListItem struct {
 
 // memoryResult is a memory with its body as markdown; CurrentVersion is set only when an older version is shown.
 type memoryResult struct {
-	ID             string              `json:"id"`
-	WorkspaceID    string              `json:"workspace_id"`
-	ProjectID      string              `json:"project_id"`
-	Kind           string              `json:"kind,omitempty"`
-	Title          string              `json:"title"`
-	WhenToUse      string              `json:"when_to_use"`
-	Body           string              `json:"body"`
-	AlwaysIncluded bool                `json:"always_included"`
-	Footer         bool                `json:"footer"`
-	Version        int                 `json:"version"`
-	CurrentVersion int                 `json:"current_version,omitempty"`
-	UpdatedBy      string              `json:"updated_by"`
-	UpdatedAt      time.Time           `json:"updated_at"`
-	LastReadAt     *time.Time          `json:"last_read_at"`
-	Versions       []memoryVersionInfo `json:"versions,omitempty"`
-	Questions      []Question          `json:"questions,omitempty"`
-	Answers        []answerResult      `json:"answers,omitzero"`
-	Sources        []sourceResult      `json:"sources,omitzero"`
-	Drafts         []draftResult       `json:"drafts,omitzero"`
+	ID             string `json:"id"`
+	WorkspaceID    string `json:"workspace_id"`
+	ProjectID      string `json:"project_id"`
+	Kind           string `json:"kind,omitempty"`
+	Title          string `json:"title"`
+	WhenToUse      string `json:"when_to_use"`
+	Body           string `json:"body"`
+	AlwaysIncluded bool   `json:"always_included"`
+	Footer         bool   `json:"footer"`
+	Version        int    `json:"version"`
+	CurrentVersion int    `json:"current_version,omitempty"`
+	// State, UnpublishedChanges and PublishedVersion say which copy agents read (ADR 0294).
+	State              string              `json:"state"`
+	UnpublishedChanges bool                `json:"unpublished_changes"`
+	PublishedVersion   int                 `json:"published_version"`
+	UpdatedBy          string              `json:"updated_by"`
+	UpdatedAt          time.Time           `json:"updated_at"`
+	LastReadAt         *time.Time          `json:"last_read_at"`
+	Versions           []memoryVersionInfo `json:"versions,omitempty"`
+	Questions          []Question          `json:"questions,omitempty"`
+	Answers            []answerResult      `json:"answers,omitzero"`
+	Sources            []sourceResult      `json:"sources,omitzero"`
+	Drafts             []draftResult       `json:"drafts,omitzero"`
 }
 
 // sourceResult is one interview source; label is empty and not_visible set when the caller cannot read its ref.
@@ -195,7 +201,7 @@ func memoryListTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			items := make([]memoryListItem, 0, len(ms))
-			for _, m := range ms {
+			for _, m := range PublishedOnly(ms) {
 				items = append(items, memoryListItem{
 					ID: m.ID, ProjectID: m.ProjectID, Kind: m.Kind, Title: m.Title, WhenToUse: m.WhenToUse, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, LastReadAt: m.LastReadAt,
 				})
@@ -208,7 +214,7 @@ func memoryGetTool(s *Service) mcptool.Tool {
 	return mcptool.New("memory_get", "Get memory",
 		"Returns one memory with its body as markdown and its 10 kept versions; with version it returns that version's content instead, and current_version says which is live. "+
 			"The interview memory also carries the Interview template's questions, answers (round 0 for the template's questions, 1 and up for follow-up rounds), sources with their stance, and the drafts a drafting run wrote. "+
-			"Restore an old version with memory_update revert_to_version.",
+			"unpublished_changes: agents read an older one.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in memoryGetIn) (any, error) {
 			m, err := s.Get(ctx, in.ID)
@@ -219,11 +225,21 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			out, err := memoryOut(ctx, s, m)
+			view, published := m.AsPublished()
+			if !published {
+				view = m
+				if err := authorOnly(ctx, m.UpdatedBy); err != nil {
+					return nil, err
+				}
+			}
+			out, err := memoryOut(ctx, s, view)
 			if err != nil {
 				return nil, err
 			}
 			out.Versions = versionInfos(h.Versions)
+			if !published {
+				out.Body = fence.Unreviewed(out.Body)
+			}
 			if in.Version == 0 {
 				return out, nil
 			}
@@ -231,7 +247,17 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return withVersion(out, v)
+			draft := in.Version > m.PublishedVersion
+			if draft {
+				if err := authorOnly(ctx, v.AuthorID); err != nil {
+					return nil, err
+				}
+			}
+			out, err = withVersion(out, v)
+			if draft {
+				out.Body = fence.Unreviewed(out.Body)
+			}
+			return out, err
 		})
 }
 
@@ -290,9 +316,9 @@ func (in memoryCreateIn) hasText() bool {
 
 func memoryUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("memory_update", "Update memory",
-		"Changes a memory's title, when-to-use line, body, or flags; each save that changes something adds a version. "+
+		"Changes a memory's title, when-to-use line, body, or flags; each save that changes something adds a version, a draft until published. "+
 			"revert_to_version restores an earlier version as a new one; memory_get lists the versions. "+
-			"The interview memory stays always included and its body is capped at 8,000 characters of markdown; the decisions log is never always included. "+
+			"The interview memory stays always included and its body is capped at 8,000 characters; the decisions log is never always included. "+
 			"answers, add_sources, update_sources, remove_sources, drafts, and dismiss_drafts apply to the interview memory only: answers saves or skips its answers without adding a version, "+
 			"the sources fields change what it is pointed at, and drafts write or delete draft answers, which never count as answers.",
 		mcptool.Hints{Idempotent: true, Local: true},
@@ -328,6 +354,15 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	}
 	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, m.Title), deref(in.WhenToUse, m.WhenToUse), deref(in.Body, m.Body),
 		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
+}
+
+// authorOnly lets an agent read an unpublished draft only when the caller wrote it: no one reviewed that text.
+func authorOnly(ctx context.Context, authorID string) error {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if actor.ID != "" && actor.ID == authorID {
+		return nil
+	}
+	return fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
 }
 
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.
@@ -490,6 +525,7 @@ func toMemoryResult(m *Memory) (memoryResult, error) {
 	return memoryResult{
 		ID: m.ID, WorkspaceID: m.WorkspaceID, ProjectID: m.ProjectID, Kind: m.Kind, Title: m.Title, WhenToUse: m.WhenToUse,
 		Body: md, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, Version: m.Version, UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt, LastReadAt: m.LastReadAt,
+		State: m.State, UnpublishedChanges: m.UnpublishedChanges, PublishedVersion: m.PublishedVersion,
 	}, nil
 }
 

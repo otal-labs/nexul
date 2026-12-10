@@ -71,7 +71,7 @@ func (s *Service) createDecisionsLog(ctx context.Context, projectID, title, when
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: projectID, Kind: KindDecisionsLog,
 		Title: title, WhenToUse: whenToUse, Body: normalized, Version: 1,
-		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
+		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now, Publish: true,
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {

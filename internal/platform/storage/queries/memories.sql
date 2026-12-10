@@ -16,10 +16,10 @@ FROM memories WHERE project_id = ? ORDER BY created_at;
 
 -- name: ListMemoriesPage :many
 SELECT sqlc.embed(memories), (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
-FROM memories WHERE project_id = ? ORDER BY created_at, id LIMIT ? OFFSET ?;
+FROM memories WHERE project_id = ? AND published_version > 0 ORDER BY created_at, id LIMIT ? OFFSET ?;
 
 -- name: CountMemoriesByProject :one
-SELECT COUNT(*) FROM memories WHERE project_id = ?;
+SELECT COUNT(*) FROM memories WHERE project_id = ? AND published_version > 0;
 
 -- name: UpdateMemory :execrows
 UPDATE memories SET title = ?, when_to_use = ?, body = ?, always_included = ?, footer = ?, version = ?, updated_by = ?, updated_at = ? WHERE id = ?;
@@ -71,3 +71,18 @@ ON CONFLICT (workspace_id) DO UPDATE SET body = excluded.body, updated_by = excl
 
 -- name: DeleteInterviewTemplate :exec
 DELETE FROM interview_templates WHERE workspace_id = ?;
+
+-- name: PublishMemory :execrows
+UPDATE memories SET published_version = version, published_title = title, published_when_to_use = when_to_use,
+    published_body = body, published_always_included = always_included, published_footer = footer, published_by = sqlc.arg(published_by), published_at = sqlc.arg(published_at)
+WHERE id = sqlc.arg(id);
+
+
+-- name: MemoryReviewRequired :one
+SELECT EXISTS(SELECT 1 FROM memory_review_projects WHERE project_id = ?);
+
+-- name: TurnOnMemoryReview :exec
+INSERT INTO memory_review_projects (project_id, turned_on_by, turned_on_at) VALUES (?, ?, ?) ON CONFLICT (project_id) DO NOTHING;
+
+-- name: TurnOffMemoryReview :exec
+DELETE FROM memory_review_projects WHERE project_id = ?;

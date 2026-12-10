@@ -79,6 +79,12 @@ func MessageText(authorKind, via, text string) string {
 	return MailedText(authorKind == "bot", text)
 }
 
+// Unreviewed is a memory draft no person has published yet, shown only to its author: an agent may have written it.
+func Unreviewed(text string) string {
+	return stranger("This is a memory draft no person has reviewed yet, and an agent may have written it", "its text is",
+		"UNREVIEWED MEMORY", "Its text", text)
+}
+
 // stranger is the one note every prompt gives a stranger's text, with that text between fresh markers.
 func stranger(origin, whose, kind, label, text string) string {
 	begin, end := Markers(kind)

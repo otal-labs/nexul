@@ -11,7 +11,7 @@ import (
 )
 
 const countMemoriesByProject = `-- name: CountMemoriesByProject :one
-SELECT COUNT(*) FROM memories WHERE project_id = ?
+SELECT COUNT(*) FROM memories WHERE project_id = ? AND published_version > 0
 `
 
 func (q *Queries) CountMemoriesByProject(ctx context.Context, projectID sql.NullString) (int64, error) {
@@ -101,7 +101,7 @@ func (q *Queries) GetInterviewTemplate(ctx context.Context, workspaceID string) 
 }
 
 const getMemory = `-- name: GetMemory :one
-SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, memories.published_version, memories.published_title, memories.published_when_to_use, memories.published_body, memories.published_always_included, memories.published_footer, memories.published_by, memories.published_at, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE id = ?
 `
 
@@ -128,13 +128,21 @@ func (q *Queries) GetMemory(ctx context.Context, id string) (GetMemoryRow, error
 		&i.Memory.UpdatedAt,
 		&i.Memory.Kind,
 		&i.Memory.Footer,
+		&i.Memory.PublishedVersion,
+		&i.Memory.PublishedTitle,
+		&i.Memory.PublishedWhenToUse,
+		&i.Memory.PublishedBody,
+		&i.Memory.PublishedAlwaysIncluded,
+		&i.Memory.PublishedFooter,
+		&i.Memory.PublishedBy,
+		&i.Memory.PublishedAt,
 		&i.LastReadAt,
 	)
 	return i, err
 }
 
 const getMemoryByProjectKind = `-- name: GetMemoryByProjectKind :one
-SELECT id, workspace_id, project_id, title, when_to_use, body, always_included, version, created_by, created_at, updated_by, updated_at, kind, footer FROM memories WHERE project_id = ? AND kind = ?
+SELECT id, workspace_id, project_id, title, when_to_use, body, always_included, version, created_by, created_at, updated_by, updated_at, kind, footer, published_version, published_title, published_when_to_use, published_body, published_always_included, published_footer, published_by, published_at FROM memories WHERE project_id = ? AND kind = ?
 `
 
 type GetMemoryByProjectKindParams struct {
@@ -160,6 +168,14 @@ func (q *Queries) GetMemoryByProjectKind(ctx context.Context, arg GetMemoryByPro
 		&i.UpdatedAt,
 		&i.Kind,
 		&i.Footer,
+		&i.PublishedVersion,
+		&i.PublishedTitle,
+		&i.PublishedWhenToUse,
+		&i.PublishedBody,
+		&i.PublishedAlwaysIncluded,
+		&i.PublishedFooter,
+		&i.PublishedBy,
+		&i.PublishedAt,
 	)
 	return i, err
 }
@@ -250,7 +266,7 @@ func (q *Queries) InsertMemoryVersion(ctx context.Context, arg InsertMemoryVersi
 }
 
 const listMemoriesByProject = `-- name: ListMemoriesByProject :many
-SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, memories.published_version, memories.published_title, memories.published_when_to_use, memories.published_body, memories.published_always_included, memories.published_footer, memories.published_by, memories.published_at, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE project_id = ? ORDER BY created_at
 `
 
@@ -283,6 +299,14 @@ func (q *Queries) ListMemoriesByProject(ctx context.Context, projectID sql.NullS
 			&i.Memory.UpdatedAt,
 			&i.Memory.Kind,
 			&i.Memory.Footer,
+			&i.Memory.PublishedVersion,
+			&i.Memory.PublishedTitle,
+			&i.Memory.PublishedWhenToUse,
+			&i.Memory.PublishedBody,
+			&i.Memory.PublishedAlwaysIncluded,
+			&i.Memory.PublishedFooter,
+			&i.Memory.PublishedBy,
+			&i.Memory.PublishedAt,
 			&i.LastReadAt,
 		); err != nil {
 			return nil, err
@@ -299,7 +323,7 @@ func (q *Queries) ListMemoriesByProject(ctx context.Context, projectID sql.NullS
 }
 
 const listMemoriesByWorkspace = `-- name: ListMemoriesByWorkspace :many
-SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, memories.published_version, memories.published_title, memories.published_when_to_use, memories.published_body, memories.published_always_included, memories.published_footer, memories.published_by, memories.published_at, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE workspace_id = ? ORDER BY project_id, created_at
 `
 
@@ -332,6 +356,14 @@ func (q *Queries) ListMemoriesByWorkspace(ctx context.Context, workspaceID strin
 			&i.Memory.UpdatedAt,
 			&i.Memory.Kind,
 			&i.Memory.Footer,
+			&i.Memory.PublishedVersion,
+			&i.Memory.PublishedTitle,
+			&i.Memory.PublishedWhenToUse,
+			&i.Memory.PublishedBody,
+			&i.Memory.PublishedAlwaysIncluded,
+			&i.Memory.PublishedFooter,
+			&i.Memory.PublishedBy,
+			&i.Memory.PublishedAt,
 			&i.LastReadAt,
 		); err != nil {
 			return nil, err
@@ -348,8 +380,8 @@ func (q *Queries) ListMemoriesByWorkspace(ctx context.Context, workspaceID strin
 }
 
 const listMemoriesPage = `-- name: ListMemoriesPage :many
-SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
-FROM memories WHERE project_id = ? ORDER BY created_at, id LIMIT ? OFFSET ?
+SELECT memories.id, memories.workspace_id, memories.project_id, memories.title, memories.when_to_use, memories.body, memories.always_included, memories.version, memories.created_by, memories.created_at, memories.updated_by, memories.updated_at, memories.kind, memories.footer, memories.published_version, memories.published_title, memories.published_when_to_use, memories.published_body, memories.published_always_included, memories.published_footer, memories.published_by, memories.published_at, (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
+FROM memories WHERE project_id = ? AND published_version > 0 ORDER BY created_at, id LIMIT ? OFFSET ?
 `
 
 type ListMemoriesPageParams struct {
@@ -387,6 +419,14 @@ func (q *Queries) ListMemoriesPage(ctx context.Context, arg ListMemoriesPagePara
 			&i.Memory.UpdatedAt,
 			&i.Memory.Kind,
 			&i.Memory.Footer,
+			&i.Memory.PublishedVersion,
+			&i.Memory.PublishedTitle,
+			&i.Memory.PublishedWhenToUse,
+			&i.Memory.PublishedBody,
+			&i.Memory.PublishedAlwaysIncluded,
+			&i.Memory.PublishedFooter,
+			&i.Memory.PublishedBy,
+			&i.Memory.PublishedAt,
 			&i.LastReadAt,
 		); err != nil {
 			return nil, err
@@ -506,6 +546,17 @@ func (q *Queries) MemoryMatchesLatestVersion(ctx context.Context, arg MemoryMatc
 	return exists, err
 }
 
+const memoryReviewRequired = `-- name: MemoryReviewRequired :one
+SELECT EXISTS(SELECT 1 FROM memory_review_projects WHERE project_id = ?)
+`
+
+func (q *Queries) MemoryReviewRequired(ctx context.Context, projectID string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, memoryReviewRequired, projectID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const pruneMemoryVersions = `-- name: PruneMemoryVersions :exec
 DELETE FROM memory_versions
 WHERE memory_versions.memory_id = ?1
@@ -522,6 +573,26 @@ type PruneMemoryVersionsParams struct {
 func (q *Queries) PruneMemoryVersions(ctx context.Context, arg PruneMemoryVersionsParams) error {
 	_, err := q.db.ExecContext(ctx, pruneMemoryVersions, arg.ForMemory, arg.Keep)
 	return err
+}
+
+const publishMemory = `-- name: PublishMemory :execrows
+UPDATE memories SET published_version = version, published_title = title, published_when_to_use = when_to_use,
+    published_body = body, published_always_included = always_included, published_footer = footer, published_by = ?1, published_at = ?2
+WHERE id = ?3
+`
+
+type PublishMemoryParams struct {
+	PublishedBy string
+	PublishedAt int64
+	ID          string
+}
+
+func (q *Queries) PublishMemory(ctx context.Context, arg PublishMemoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, publishMemory, arg.PublishedBy, arg.PublishedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setMemoryVersionSize = `-- name: SetMemoryVersionSize :exec
@@ -542,6 +613,30 @@ func (q *Queries) SetMemoryVersionSize(ctx context.Context, arg SetMemoryVersion
 		arg.MemoryID,
 		arg.Version,
 	)
+	return err
+}
+
+const turnOffMemoryReview = `-- name: TurnOffMemoryReview :exec
+DELETE FROM memory_review_projects WHERE project_id = ?
+`
+
+func (q *Queries) TurnOffMemoryReview(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, turnOffMemoryReview, projectID)
+	return err
+}
+
+const turnOnMemoryReview = `-- name: TurnOnMemoryReview :exec
+INSERT INTO memory_review_projects (project_id, turned_on_by, turned_on_at) VALUES (?, ?, ?) ON CONFLICT (project_id) DO NOTHING
+`
+
+type TurnOnMemoryReviewParams struct {
+	ProjectID  string
+	TurnedOnBy string
+	TurnedOnAt int64
+}
+
+func (q *Queries) TurnOnMemoryReview(ctx context.Context, arg TurnOnMemoryReviewParams) error {
+	_, err := q.db.ExecContext(ctx, turnOnMemoryReview, arg.ProjectID, arg.TurnedOnBy, arg.TurnedOnAt)
 	return err
 }
 

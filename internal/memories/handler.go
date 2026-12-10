@@ -49,6 +49,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/memories/{id}/versions/{version}", h.getVersion)
 	mux.HandleFunc("POST /api/memories/{id}/versions/{version}/restore", h.restoreVersion)
 	mux.HandleFunc("POST /api/memories/{id}/clone", h.clone)
+	mux.HandleFunc("POST /api/memories/{id}/publish", h.publish)
+	mux.HandleFunc("POST /api/memories/{id}/discard", h.discard)
+	mux.HandleFunc("GET /api/memories/review", h.getReview)
+	mux.HandleFunc("PUT /api/memories/review", h.setReview)
 	mux.HandleFunc("POST /api/memories/interview", h.createInterview)
 	mux.HandleFunc("GET /api/memories/interview-template", h.getInterviewTemplate)
 	mux.HandleFunc("PUT /api/memories/interview-template", h.saveInterviewTemplate)
@@ -169,6 +173,62 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+// publish makes the version the person reviewed the one agents read, and answers with the memory as it now stands.
+func (h *Handler) publish(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ExpectedVersion int `json:"expected_version"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	m, err := h.svc.Publish(r.Context(), r.PathValue("id"), req.ExpectedVersion, "")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+// discard drops the unpublished changes and answers with the memory as it now stands.
+func (h *Handler) discard(w http.ResponseWriter, r *http.Request) {
+	m, err := h.svc.Discard(r.Context(), r.PathValue("id"), "")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+type reviewSetting struct {
+	ProjectID      string `json:"project_id"`
+	ReviewRequired bool   `json:"review_required"`
+}
+
+func (h *Handler) getReview(w http.ResponseWriter, r *http.Request) {
+	projectID := r.URL.Query().Get("project_id")
+	on, err := h.svc.ReviewRequired(r.Context(), projectID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, reviewSetting{ProjectID: projectID, ReviewRequired: on})
+}
+
+func (h *Handler) setReview(w http.ResponseWriter, r *http.Request) {
+	var req reviewSetting
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	on, err := h.svc.SetReviewRequired(r.Context(), req.ProjectID, req.ReviewRequired, "")
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, reviewSetting{ProjectID: req.ProjectID, ReviewRequired: on})
 }
 
 func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {

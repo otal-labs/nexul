@@ -1,6 +1,7 @@
 import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { MemoryFolderMenu } from "@/components/memory/MemoryFolderMenu";
 import { MemoryIncludedControl } from "@/components/memory/MemoryIncludedControl";
+import { MemoryPublishState } from "@/components/memory/MemoryPublishState";
 import { isDecisionsLogMemory, isInterviewMemory, type Memory } from "@/models/Memory";
 
 interface MemorySettingsLineProps {
@@ -13,6 +14,7 @@ export const MemorySettingsLine = ({ memory }: MemorySettingsLineProps) => (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-row">
       <MemoryFolderMenu memory={memory} />
       <MemoryIncludedControl memory={memory} />
+      <MemoryPublishState memory={memory} />
     </div>
     <p className="font-mono text-xs text-muted-foreground tabular-nums">
       updated {formatUpdatedAgo(memory.updated_at)} ·{" "}

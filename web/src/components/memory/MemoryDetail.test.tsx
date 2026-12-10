@@ -9,9 +9,9 @@ import type { Memory } from "@/models/Memory";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asOwner, asReader, settle } from "@/test/viewer";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ api: { get: mocks.get, put: mocks.put }, errorMessage: () => "error" }));
+vi.mock("@/api/client", () => ({ api: { get: mocks.get, put: mocks.put, post: mocks.post }, errorMessage: () => "error" }));
 
 vi.mock("@/components/attachment/AttachmentsSection", () => ({
   AttachmentsSection: () => <div data-testid="attachments-section" />,
@@ -42,6 +42,9 @@ const memory: Memory = {
   updated_by: "user-1",
   updated_at: "2026-09-16T12:00:00Z",
   last_read_at: null,
+  state: "published",
+  unpublished_changes: false,
+  published_version: 1,
 };
 
 const renderDetail = async (overrides: Partial<React.ComponentProps<typeof MemoryDetail>> = {}, viewer = asOwner()) => {
@@ -72,6 +75,23 @@ beforeEach(() => {
 });
 
 describe("MemoryDetail", () => {
+  it("publishes the version on screen, and only for someone who may publish", async () => {
+    const user = userEvent.setup();
+    mocks.post.mockResolvedValue({ data: { ...memory, unpublished_changes: false, published_version: 3 } });
+    const waiting = { ...memory, unpublished_changes: true };
+    await renderDetail({ memory: waiting });
+    await settle();
+    expect(screen.getByTestId("memory-publish-state")).toHaveTextContent("agents read version 1");
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    expect(mocks.post).toHaveBeenCalledWith("/api/memories/mem-1/publish", { expected_version: 3 });
+  });
+
+  it("offers no Publish to a reader", async () => {
+    await renderDetail({ memory: { ...memory, unpublished_changes: true } }, asReader());
+    await settle();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  });
+
   it("opens the clone dialog from the actions menu for a role with memories:clone", async () => {
     const user = userEvent.setup();
     await renderDetail();

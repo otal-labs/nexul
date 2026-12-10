@@ -21,6 +21,12 @@ export interface Memory {
   updated_at: string;
   /** When a play run last read it with memory_get; null while none has. */
   last_read_at: string | null;
+  /** "draft" until a person publishes it; agents read only the published copy. */
+  state: "draft" | "published";
+  /** The saved text is ahead of the copy agents read, so it waits for someone to publish it. */
+  unpublished_changes: boolean;
+  /** The version agents read; 0 while it was never published. */
+  published_version: number;
 }
 
 export const CreateMemoryFormSchema = z.object({

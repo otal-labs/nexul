@@ -56,6 +56,12 @@ func (f *fakeRepo) Create(_ context.Context, m *Memory, authorVia string, evts .
 	if _, ok := f.memories[m.ID]; ok {
 		return apperrs.ErrConflict
 	}
+	if m.Publish {
+		m.MarkPublished(m.UpdatedBy, m.UpdatedAt)
+	}
+	if !m.Publish && m.PublishedAt != nil {
+		m.SetPublished(m.PublishedVersion, m.PublishedBy, *m.PublishedAt, m.Published)
+	}
 	cp := *m
 	f.memories[m.ID] = &cp
 	f.versions[m.ID] = append(f.versions[m.ID], versionFrom(m, authorVia))
@@ -126,6 +132,12 @@ func (f *fakeRepo) Update(_ context.Context, m *Memory, authorVia string, _ int,
 	if _, ok := f.memories[m.ID]; !ok {
 		return apperrs.ErrNotFound
 	}
+	if m.Publish {
+		m.MarkPublished(m.UpdatedBy, m.UpdatedAt)
+	}
+	if !m.Publish && m.PublishedAt != nil {
+		m.SetPublished(m.PublishedVersion, m.PublishedBy, *m.PublishedAt, m.Published)
+	}
 	cp := *m
 	f.memories[m.ID] = &cp
 	f.versions[m.ID] = append(f.versions[m.ID], versionFrom(m, authorVia))
@@ -163,6 +175,16 @@ func versionFrom(m *Memory, authorVia string) *MemoryVersion {
 		Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body, AlwaysIncluded: m.AlwaysIncluded,
 		AuthorID: m.UpdatedBy, AuthorVia: authorVia, EditorIDs: []string{m.UpdatedBy}, CreatedAt: m.UpdatedAt,
 	}
+}
+
+func (f *fakeRepo) ReviewRequired(context.Context, string) (bool, error) { return false, nil }
+
+func (f *fakeRepo) SetReviewRequired(context.Context, string, bool, string, time.Time, ...eventbus.OutboxEvent) error {
+	return nil
+}
+
+func (f *fakeRepo) Publish(context.Context, string, int, string, time.Time, ...eventbus.OutboxEvent) (*Memory, error) {
+	return nil, apperrs.ErrNotFound
 }
 
 func (f *fakeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
@@ -292,7 +314,7 @@ func newTestServiceWith(repo *fakeRepo, access AccessGate) *Service {
 }
 
 func testCtx() context.Context {
-	return identity.WithActor(context.Background(), identity.Actor{ID: "user-1"})
+	return identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true})
 }
 
 func TestService_Refusals_ChangeNothing(t *testing.T) {

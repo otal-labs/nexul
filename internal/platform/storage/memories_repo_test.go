@@ -20,7 +20,7 @@ func newTestMemory(id, projectID string) *memories.Memory {
 	return &memories.Memory{
 		ID: id, WorkspaceID: "workspace-default", ProjectID: projectID,
 		Title: "Deploy quirks", WhenToUse: "use this if touching deploy config", Body: "Body", Version: 1,
-		CreatedBy: "user-1", CreatedAt: now, UpdatedBy: "user-1", UpdatedAt: now,
+		CreatedBy: "user-1", CreatedAt: now, UpdatedBy: "user-1", UpdatedAt: now, Publish: true,
 	}
 }
 
@@ -248,6 +248,7 @@ func TestMemoriesRepo_InterviewTemplate_SaveUpsertsAndReadsBack(t *testing.T) {
 	require.Error(t, s.Memories.SaveInterviewTemplate(ctx, &memories.InterviewTemplate{WorkspaceID: "no-such-workspace", Body: "x", UpdatedAt: at}))
 }
 
+// A never-published draft is left out: memory_list pages only what agents may read (ADR 0294).
 func TestMemoriesRepo_PageByProject_CoversTheProjectOnceOldestFirst(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -257,8 +258,11 @@ func TestMemoriesRepo_PageByProject_CoversTheProjectOnceOldestFirst(t *testing.T
 	for i := range 9 {
 		m := newTestMemory(fmt.Sprintf("m-%d", i), "project-general")
 		m.CreatedAt = m.CreatedAt.Add(time.Duration(i/3) * time.Second)
+		m.Publish = i != 4
 		require.NoError(t, s.Memories.Create(ctx, m, ""))
-		want = append(want, m.ID)
+		if m.Publish {
+			want = append(want, m.ID)
+		}
 	}
 	require.NoError(t, s.Memories.Create(ctx, newTestMemory("elsewhere", "p-other"), ""))
 

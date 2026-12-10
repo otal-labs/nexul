@@ -11,6 +11,10 @@ const (
 	TopicCreated = "memory.created"
 	TopicUpdated = "memory.updated"
 	TopicDeleted = "memory.deleted"
+	// TopicPublished is a person making a memory's working copy the one agents read (ADR 0294).
+	TopicPublished = "memory.published"
+	// TopicReviewChanged is an Owner turning a project's memory review on or off.
+	TopicReviewChanged = "memory.review_changed"
 
 	TopicInterviewTemplateUpdated = "interview_template.updated"
 
@@ -35,6 +39,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCreated, Payload: CreatedEvent{}},
 		{Name: TopicUpdated, Payload: UpdatedEvent{}},
 		{Name: TopicDeleted, Payload: DeletedEvent{}},
+		{Name: TopicPublished, Payload: PublishedEvent{}},
+		{Name: TopicReviewChanged, Payload: ReviewEvent{}},
 		{Name: TopicInterviewTemplateUpdated, Payload: InterviewTemplateUpdatedEvent{}},
 		{Name: TopicAnswerSaved, Payload: AnswerEvent{}},
 		{Name: TopicAnswerCleared, Payload: AnswerEvent{}},
@@ -67,6 +73,20 @@ type MemoryRef struct {
 type CreatedEvent struct {
 	Memory   MemoryRef `json:"memory"`
 	AuthorID string    `json:"author_id"`
+}
+
+// PublishedEvent is the payload for memory.published; Memory.Version is the version published.
+type PublishedEvent struct {
+	Memory   MemoryRef `json:"memory"`
+	AuthorID string    `json:"author_id"`
+}
+
+// ReviewEvent is the payload for memory.review_changed.
+type ReviewEvent struct {
+	WorkspaceID    string `json:"workspace_id"`
+	ProjectID      string `json:"project_id"`
+	ReviewRequired bool   `json:"review_required"`
+	AuthorID       string `json:"author_id"`
 }
 
 // UpdatedEvent is the payload for memory.updated; AuthorVia is "mcp" when the save came from an MCP tool call

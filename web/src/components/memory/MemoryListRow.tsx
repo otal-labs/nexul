@@ -53,7 +53,12 @@ export const MemoryListRow = ({ memory, projectToken, selected }: MemoryListRowP
         detail={(alwaysIncluded || snippet !== "") && <MemoryRowPreview alwaysIncluded={alwaysIncluded} snippet={snippet} />}
         selected={selected}
         metaOnTitleLine
-        meta={<span className="font-mono text-xs text-muted-foreground tabular-nums">{formatUpdatedAgo(memory.updated_at)}</span>}
+        meta={
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground tabular-nums">
+            {memory.unpublished_changes && <span className="size-1.5 shrink-0 rounded-full bg-warning" title="Unpublished changes" aria-label="Unpublished changes" />}
+            {formatUpdatedAgo(memory.updated_at)}
+          </span>
+        }
         menu={{ moveTo, onClone, onDelete, gates, deleteGate }}
       />
       {cloneOpen && <CloneMemoryDialog memoryId={memory.id} open onClose={() => setCloneOpen(false)} />}

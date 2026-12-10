@@ -2,6 +2,7 @@ package memories
 
 import (
 	"context"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -27,6 +28,12 @@ type Repo interface {
 	// Update refuses with ErrConflict, inside its write, when expectedVersion is set and the stored version differs.
 	Update(ctx context.Context, m *Memory, authorVia string, expectedVersion int, evts ...eventbus.OutboxEvent) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
+	// ReviewRequired says whether the project's memory changes wait for a person to publish them.
+	ReviewRequired(ctx context.Context, projectID string) (bool, error)
+	SetReviewRequired(ctx context.Context, projectID string, on bool, by string, at time.Time, evts ...eventbus.OutboxEvent) error
+	// Publish copies the working copy into the published one, refusing with ErrConflict inside its write once the
+	// memory has moved past expectedVersion.
+	Publish(ctx context.Context, id string, expectedVersion int, by string, at time.Time, evts ...eventbus.OutboxEvent) (*Memory, error)
 	// ListVersionSummaries returns a memory's kept versions without their bodies, newest first.
 	ListVersionSummaries(ctx context.Context, memoryID string) ([]VersionSummary, error)
 	// GetVersion returns one historical version of a memory.
