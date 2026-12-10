@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -256,19 +257,28 @@ func (r *TicketsRepo) UnclearedBlockers(ctx context.Context) (map[string][]ticke
 }
 
 // StrangerWritten names which of the tickets a stranger wrote: mailed in, or filed from a chat message no person wrote.
-func (r *TicketsRepo) StrangerWritten(ctx context.Context, ids []string) (map[string]bool, error) {
-	out := map[string]bool{}
+func (r *TicketsRepo) StrangerWritten(ctx context.Context, ids []string) (out map[string]bool, err error) {
+	out = map[string]bool{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	found, err := r.q.ListStrangerWrittenTickets(ctx, ids)
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT t.id FROM tickets t WHERE t.id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) AND `+strangerWrote, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list stranger-written tickets: %w", err)
 	}
-	for _, id := range found {
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
 		out[id] = true
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // markStrangers marks the linked tickets a stranger wrote, whose titles every prompt fences.

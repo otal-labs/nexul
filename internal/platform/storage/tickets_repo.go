@@ -306,14 +306,22 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 	}
 }
 
-// strangerWrote repeats ListStrangerWrittenTickets' test (queries/tickets.sql) so ready leaves out exactly what prompts fence.
-const strangerWrote = `(t.reporter_kind = 'email' OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'))`
+// strangerBase is the one test that a stranger wrote a ticket's text: mailed in, promoted from a feedback board, or filed
+// from a chat message no person wrote (ADR 0253, ADR 0262, ADR 0287).
+func strangerBase(a string) string {
+	return `(` + a + `.reporter_kind IN ('email', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id AND m.author_kind <> 'user'))`
+}
+
+// strangerWrote marks ticket t, and a survivor while a stranger's ticket stays merged into it (ADR 0265); StrangerWritten
+// and ready both read it, so prompts fence exactly what ready leaves out.
+var strangerWrote = `(` + strangerBase("t") + ` OR EXISTS (SELECT 1 FROM ticket_merges sm JOIN tickets sd ON sd.id = sm.ticket_id
+	WHERE sm.into_id = t.id AND sm.state = 'merged' AND ` + strangerBase("sd") + `))`
 
 // outsideInput leaves out only tickets positively marked as filed from text nobody on the team wrote: a stranger's
 // (ADR 0253, ADR 0262), a filing by Nexul itself (an automation reporter with no automation behind it), and a stack
 // crash's or an error group's ticket by their link rows. A person's ticket from before reporters were recorded carries
 // none of these, so it stays ready; a person may still claim a left-out one by key.
-const outsideInput = `NOT ` + strangerWrote + ` AND NOT (t.reporter_kind = 'automation' AND t.reporter_automation_id = '')
+var outsideInput = `NOT ` + strangerWrote + ` AND NOT (t.reporter_kind = 'automation' AND t.reporter_automation_id = '')
 	AND t.id NOT IN (SELECT ticket_id FROM stack_crash_tickets)
 	AND t.id NOT IN (SELECT ticket_id FROM error_groups WHERE ticket_id IS NOT NULL)`
 

@@ -12449,7 +12449,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -12655,7 +12656,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -12876,7 +12878,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -13097,7 +13100,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -13318,7 +13322,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -13516,7 +13521,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -13735,7 +13741,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -13916,6 +13923,36 @@
       "cause"
     ]
   },
+  "ticket.feedback_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The project whose board changed."
+      },
+      "request_id": {
+        "type": "string",
+        "description": "The request that changed, empty for the board's own settings."
+      },
+      "change": {
+        "type": "string",
+        "enum": [
+          "board",
+          "posted",
+          "voted",
+          "commented",
+          "promoted",
+          "archived",
+          "restored"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "change"
+    ]
+  },
   "ticket.finished": {
     "type": "object",
     "properties": {
@@ -13977,7 +14014,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -14144,7 +14182,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -14687,7 +14726,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -14898,7 +14938,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -15134,7 +15175,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -15370,7 +15412,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -15682,7 +15725,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {
@@ -16025,7 +16069,8 @@
                   "automation",
                   "github",
                   "import",
-                  "email"
+                  "email",
+                  "public"
                 ]
               },
               "login": {

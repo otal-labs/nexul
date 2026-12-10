@@ -158,6 +158,12 @@ summaries. Changing it takes `stacks:publish` from a person's web session; switc
 request (ADR 0270).
 _Avoid_: Uptime page, public dashboard
 
+**Feedback board**:
+A project's public page at `/pub/feedback/<address>` where anyone posts requests, votes and comments without signing
+in, bounded per address and per day. A request promoted to a ticket shows that ticket's stage; the ticket is a
+stranger's text. Changing the board takes `tickets:publish` from a person's web session (ADR 0287).
+_Avoid_: Ideas portal, public roadmap
+
 **Instance**:
 One self-hosted install of Nexul, owned by one person or group.
 Single-tenant by design.

@@ -230,6 +230,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetErrorRateRepo(store.ErrorRate)
 	deploySvc.SetChecks(store.StackChecks, deploy.NewProber(), dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	deploySvc.SetStatusPages(store.StatusPages)
+	ticketsSvc.SetBoards(store.FeedbackBoards, encKey, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	deploySvc.SetStackWatchRepo(store.StackWatchers)
 	deploySvc.SetRunbooks(store.StackRunbooks, runbookAccess{access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}})
 	reviewSvc := codereview.NewService(store.CodeReviews)

@@ -1,3 +1,4 @@
+import { FeedbackBoardSection } from "@/components/feedback/FeedbackBoardSection";
 import { ProjectCategories } from "@/components/project/ProjectCategories";
 import { ProjectRepos } from "@/components/project/ProjectRepos";
 import { ProjectServices } from "@/components/project/ProjectServices";
@@ -35,6 +36,7 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "repositories" && <ProjectDocsMirrorCard projectId={project.id} />}
     {section === "services" && <ProjectServices projectId={project.id} />}
     {section === "status" && <StatusPageSection projectId={project.id} />}
+    {section === "feedback" && <FeedbackBoardSection projectId={project.id} />}
     {section === "danger" && <ProjectDangerZoneSection project={project} />}
   </SettingsShell>
 );

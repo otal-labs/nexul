@@ -44,6 +44,12 @@ func Posted(key, title string) string {
 		"TICKET TITLE", "Its title", title)
 }
 
+// Requested says of a ticket promoted from a public feedback board's request what Mailed says of a mailed one (ADR 0287).
+func Requested(key, title string) string {
+	return stranger(key+" was filed from a request an anonymous visitor posted on a public feedback board", "its title and body are",
+		"TICKET TITLE", "Its title", title)
+}
+
 // MailedReply is a comment that arrived as a reply by email, said the way Mailed says a mailed ticket: the relay checks
 // no sender, so whoever holds the mail it answers may have written it.
 func MailedReply(text string) string {

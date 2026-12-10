@@ -47,6 +47,7 @@ import { repositoryFollower } from "@/hooks/RepositoryHooks";
 import { roleFollower } from "@/hooks/RoleHooks";
 import { secretScanFollower } from "@/hooks/SecretScanHooks";
 import { runnerFollower } from "@/hooks/RunnerHooks";
+import { feedbackBoardFollower } from "@/hooks/FeedbackBoardHooks";
 import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackFollower } from "@/hooks/StackHooks";
@@ -152,6 +153,7 @@ const followers: LiveFollower[] = [
   stackCheckFollower,
   episodeFollower,
   statusPageFollower,
+  feedbackBoardFollower,
   sweepFollower,
   statusFollower,
   teamFollower,

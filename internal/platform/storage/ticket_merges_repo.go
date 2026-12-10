@@ -268,6 +268,8 @@ func mergeFields(ctx context.Context, _ *sql.Tx, q *sqlcgen.Queries, plan ticket
 	if src.DocID.Valid && !into.DocID.Valid {
 		mv.DocID, set.DocID = src.DocID.String, src.DocID
 	}
+	// A mailed duplicate's sender is who a reply goes to, so the survivor carries it; the stranger mark itself, for every
+	// kind, is strangerWrote reading the merge row (ADR 0265).
 	if src.ReporterKind == tickets.ReporterKindEmail && into.ReporterKind != tickets.ReporterKindEmail {
 		mv.ReporterBefore = &into
 		set.ReporterKind, set.ReporterLogin, set.ReporterAutomationID, set.ReporterAutomationName, set.ReporterSource =
