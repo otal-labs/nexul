@@ -3,6 +3,7 @@ import { MarkerType, NodeChangeset, useReactFlow, useReactFlowStoreApi, type Nod
 
 import { onNodesChange } from "@/components/topology/flowActions";
 import { deriveWiring, summarize, tracePath } from "@/components/topology/wiring";
+import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchExposures, useFetchGateways } from "@/hooks/DnsHooks";
 import { useFetchAllContainers, useFetchStacks } from "@/hooks/StackHooks";
 import { useFetchTopology, useSaveTopology } from "@/hooks/TopologyHooks";
@@ -41,10 +42,13 @@ export const useTopologyView = () => {
   const { isPending } = useFetchTopology();
   const { data: containers = [], isPending: containersPending } = useFetchAllContainers();
   const { data: stacks = [] } = useFetchStacks();
-  const { data: gateways = [], isPending: gatewaysPending } = useFetchGateways();
-  const { data: exposures = [], isPending: exposuresPending } = useFetchExposures();
+  // Gateways and hostnames are drawn only for whoever may read DNS; anyone else's map has none, and asks for none.
+  const can = useAreaAccess();
+  const readsDns = can?.("dns") === true;
+  const { data: gateways = [], isPending: gatewaysPending } = useFetchGateways(readsDns);
+  const { data: exposures = [], isPending: exposuresPending } = useFetchExposures(readsDns);
   // The lanes need every card and wire, so nothing is laid out until the containers, gateways and exposures are in.
-  const loading = isPending || containersPending || gatewaysPending || exposuresPending;
+  const loading = isPending || containersPending || can === undefined || (readsDns && (gatewaysPending || exposuresPending));
 
   const [measured, setMeasured] = useState<Map<string, Measured>>(() => new Map());
 
