@@ -357,7 +357,8 @@ func (s *Service) answerMention(ctx context.Context, req TurnRequest) {
 	s.mu.Lock()
 	continuer := s.continuer
 	s.mu.Unlock()
-	if continuer != nil && continuer.ContinueThread(ctx, s.mentionOf(req)) {
+	// An agreed ask is the member's own Agent's to answer, never the run of whoever started one in this thread (ADR 0302).
+	if req.AskID == "" && continuer != nil && continuer.ContinueThread(ctx, s.mentionOf(req)) {
 		return
 	}
 	s.runChatTurn(ctx, req)
