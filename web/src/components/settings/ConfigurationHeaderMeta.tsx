@@ -1,5 +1,6 @@
 import { HeaderFacts } from "@/components/HeaderFacts";
 import type { SettingsSection } from "@/components/settings/SettingsNav";
+import { useFetchExports } from "@/hooks/ExportHooks";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchInterviewTemplate } from "@/hooks/MemoryHooks";
@@ -40,6 +41,12 @@ const ImportMeta = () => {
   return <span className="tabular-nums">{imports && count(imports.length, "import")}</span>;
 };
 
+const ExportMeta = () => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: exports } = useFetchExports(workspaceId);
+  return <span className="tabular-nums">{exports && count(exports.length, "export")}</span>;
+};
+
 interface ConfigurationHeaderMetaProps {
   section: SettingsSection;
 }
@@ -52,5 +59,6 @@ export const ConfigurationHeaderMeta = ({ section }: ConfigurationHeaderMetaProp
     {section === "mentions" && <MentionsMeta />}
     {section === "import" && <ImportMeta />}
     {section === "notifications" && <NotificationsMeta />}
+    {section === "export" && <ExportMeta />}
   </span>
 );

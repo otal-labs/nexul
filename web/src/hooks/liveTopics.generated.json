@@ -71,6 +71,8 @@
   "doc.watchers.changed",
   "error.group_created",
   "error.group_updated",
+  "export.completed",
+  "export.failed",
   "identity.linked",
   "import.progress",
   "instance.audit_settings_changed",

@@ -1392,6 +1392,23 @@ type Project struct {
 	SetupEnvKeys  string
 }
 
+type ProjectExport struct {
+	ID          string
+	WorkspaceID string
+	ProjectID   string
+	State       string
+	CreatedBy   string
+	Tickets     int64
+	Comments    int64
+	Docs        int64
+	Files       int64
+	Size        int64
+	Error       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	ExpiresAt   sql.NullInt64
+}
+
 type ProjectRepo struct {
 	ProjectID   string
 	Owner       string

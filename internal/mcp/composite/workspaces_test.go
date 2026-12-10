@@ -102,7 +102,7 @@ func newWorkspaceListCall(rolesErr error) func(context.Context, json.RawMessage)
 			{ID: "role-editors", WorkspaceID: "ws-1", Name: "Editors", Permissions: permissions.SetOf(permissions.DocsRead, permissions.RolesClone), ShowLockedActions: true},
 		},
 	}}
-	return WorkspaceTools(&ws, rs, &fakeAccounts{}, nil, nil)[0].Call
+	return WorkspaceTools(&ws, rs, &fakeAccounts{}, nil, nil, nil)[0].Call
 }
 
 func actorCtx(id string) context.Context {
@@ -164,13 +164,13 @@ func TestWorkspaceList_WithIDReturnsPeopleRolesAndCatalog(t *testing.T) {
 
 func TestWorkspaceList_ListFailurePropagates(t *testing.T) {
 	boom := errors.New("db down")
-	call := WorkspaceTools(&fakeWorkspaces{listErr: boom}, fakeRoles{}, &fakeAccounts{}, nil, nil)[0].Call
+	call := WorkspaceTools(&fakeWorkspaces{listErr: boom}, fakeRoles{}, &fakeAccounts{}, nil, nil, nil)[0].Call
 	_, err := call(actorCtx("u-1"), json.RawMessage(`{}`))
 	require.ErrorIs(t, err, boom)
 }
 
 func newWorkspaceUpdateCall(ws *fakeWorkspaces) func(context.Context, json.RawMessage) (any, error) {
-	return WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil)[1].Call
+	return WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil, nil)[1].Call
 }
 
 func TestWorkspaceUpdate_PatchesAsTheCaller(t *testing.T) {
@@ -210,7 +210,7 @@ func TestWorkspaceUpdate_GitHubAccounts(t *testing.T) {
 	member := map[string][]*tenancy.Workspace{"u-1": {{ID: "ws-1", Name: "Acme", Slug: "acme"}}}
 	t.Run("detaches accounts from the workspace", func(t *testing.T) {
 		accounts := &fakeAccounts{}
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, accounts, nil, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, accounts, nil, nil, nil)[1].Call
 		out, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","remove_github_accounts":["initech"]}`))
 		require.NoError(t, err)
 		assert.Equal(t, []string{"-initech@ws-1"}, accounts.changes)
@@ -218,13 +218,13 @@ func TestWorkspaceUpdate_GitHubAccounts(t *testing.T) {
 	})
 	t.Run("an account cannot be linked by hand", func(t *testing.T) {
 		accounts := &fakeAccounts{}
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, accounts, nil, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, accounts, nil, nil, nil)[1].Call
 		_, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","add_github_accounts":["bob"]}`))
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 		assert.Empty(t, accounts.changes)
 	})
 	t.Run("a refused account after a rename says the rename took effect", func(t *testing.T) {
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{err: apperrs.ErrForbidden}, nil, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{err: apperrs.ErrForbidden}, nil, nil, nil)[1].Call
 		_, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","name":"Acme Labs","remove_github_accounts":["globex"]}`))
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 		var partial *mcptool.PartialError
@@ -253,28 +253,28 @@ func TestWorkspaceUpdate_FinishAccessSetup(t *testing.T) {
 	member := map[string][]*tenancy.Workspace{"u-1": {{ID: "ws-1", Name: "Acme", Slug: "acme"}}}
 	t.Run("ends the one-time setup", func(t *testing.T) {
 		setup := &fakeSetup{}
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, setup, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, setup, nil, nil)[1].Call
 		out, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","finish_access_setup":true}`))
 		require.NoError(t, err)
 		assert.Equal(t, "u-1", setup.finishedBy)
 		assert.Equal(t, workspaceUpdateResult{ID: "ws-1", Name: "Acme", Slug: "acme", AccessSetupFinished: true}, out)
 	})
 	t.Run("a refusal on its own reaches the model", func(t *testing.T) {
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{err: apperrs.ErrForbidden}, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{err: apperrs.ErrForbidden}, nil, nil)[1].Call
 		_, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","finish_access_setup":true}`))
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 		var partial *mcptool.PartialError
 		assert.False(t, errors.As(err, &partial))
 	})
 	t.Run("a refusal after a rename says the rename took effect", func(t *testing.T) {
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{err: apperrs.ErrForbidden}, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{err: apperrs.ErrForbidden}, nil, nil)[1].Call
 		_, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-1","name":"Acme Labs","finish_access_setup":true}`))
 		var partial *mcptool.PartialError
 		require.ErrorAs(t, err, &partial)
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 	t.Run("someone else's workspace is not found", func(t *testing.T) {
-		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{}, nil)[1].Call
+		call := WorkspaceTools(&fakeWorkspaces{byUser: member}, fakeRoles{}, &fakeAccounts{}, &fakeSetup{}, nil, nil)[1].Call
 		_, err := call(actorCtx("u-1"), json.RawMessage(`{"id":"ws-9","finish_access_setup":true}`))
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
@@ -282,7 +282,7 @@ func TestWorkspaceUpdate_FinishAccessSetup(t *testing.T) {
 
 func TestWorkspaceUpdate_Archived(t *testing.T) {
 	tool := func(ws *fakeWorkspaces) func(context.Context, json.RawMessage) (any, error) {
-		return WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil)[1].Call
+		return WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil, nil)[1].Call
 	}
 	yes, no := true, false
 	t.Run("archived true applies after the rename, which needs a workspace the caller still reaches", func(t *testing.T) {
@@ -331,7 +331,7 @@ func TestWorkspaceUpdate_Archived(t *testing.T) {
 func TestWorkspaceList_ArchivedListsWhatTheInstanceOwnerRestores(t *testing.T) {
 	at := time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)
 	ws := &fakeWorkspaces{archived: []*tenancy.Workspace{{ID: "ws-9", Name: "Globex", Slug: "globex", ArchivedAt: &at}}}
-	call := WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil)[0].Call
+	call := WorkspaceTools(ws, fakeRoles{}, &fakeAccounts{}, nil, nil, nil)[0].Call
 
 	out, err := call(actorCtx("u-1"), json.RawMessage(`{"archived":true}`))
 	require.NoError(t, err)

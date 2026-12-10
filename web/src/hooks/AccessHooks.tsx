@@ -91,6 +91,7 @@ const settingsSectionsFor = (anywhere: string[] | undefined, permissions: string
     showMentionLayout: hasPermission(permissions, "workspaces:write"),
     showNotifications: hasPermission(permissions, "destinations:read"),
     showImport: owner,
+    showExport: hasPermission(permissions, "workspaces:export"),
   });
 };
 

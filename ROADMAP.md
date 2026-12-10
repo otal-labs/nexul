@@ -526,6 +526,15 @@ uploaded, and the newest few are kept. A restore, from the Backups card or
 permission; the checked copy is swapped in at the next start, and the
 database it replaces is kept. Off until an Owner switches it on. ADR 0229.
 
+### Project export
+
+Configuration → Export writes one project to a zip in the background: tickets
+and their comments as NDJSON, docs as markdown under their folders, files, and
+a manifest, holding only what the person exporting may read. Only the Owner
+exports by default, and only whoever started an export downloads it, for 24
+hours. `workspace_update` starts and reads one. ADR 0233.
+
+---
 ### Notifications that leave Nexul
 
 A workspace adds notification destinations under Configuration: a Slack or

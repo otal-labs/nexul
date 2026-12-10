@@ -41,6 +41,7 @@ var notCredentials = map[string]string{
 	"new_secret":               "a notification destination's signing secret: it signs messages to an outside receiver and opens nothing in Nexul",
 
 	"attachment_create url":                "the attachment's path, which needs the reader's own sign-in",
+	"workspace_update download_url":        "an export's path, which downloads only in its creator's web app session",
 	"ticket_get test_target.url":           "a preview or test environment's address",
 	"topology_get nodes.data.url":          "an external node's address",
 	"topology_update nodes.data.url":       "an external node's address",

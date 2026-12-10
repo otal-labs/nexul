@@ -14,6 +14,8 @@ type Actor struct {
 	Grant string
 	// Toolset is the narrowed MCP toolset a run's token is held to (ADR 0228); "" serves every tool.
 	Toolset string
+	// Session is set when the request came in on a person's device session, never a personal access token or a grant.
+	Session bool
 }
 
 // ViewerRef names the person behind a view-as request and the one workspace the view is held to.

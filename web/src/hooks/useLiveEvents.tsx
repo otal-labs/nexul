@@ -18,6 +18,7 @@ import { deployFollower } from "@/hooks/DeployHooks";
 import { dnsFollower } from "@/hooks/DnsHooks";
 import { docFolderFollower } from "@/hooks/DocFolderHooks";
 import { docFollower } from "@/hooks/DocHooks";
+import { exportFollower } from "@/hooks/ExportHooks";
 import { importFollower } from "@/hooks/ImportHooks";
 import { instanceUpgradeFollower } from "@/hooks/InstanceUpgradeHooks";
 import { auditLogFollower } from "@/ee/hooks/AuditLogHooks";
@@ -93,6 +94,7 @@ const followers: LiveFollower[] = [
   authFollower,
   botwebhookFollower,
   importFollower,
+  exportFollower,
   calendarFollower,
   categoryFollower,
   chatFollower,

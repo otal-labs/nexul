@@ -1,3 +1,4 @@
+import { ExportSection } from "@/components/export/ExportSection";
 import { ImportSection } from "@/components/import/ImportSection";
 import { DangerZoneSection } from "@/components/settings/DangerZoneSection";
 import { InterviewTemplateSection } from "@/components/settings/InterviewTemplateSection";
@@ -37,6 +38,7 @@ export const SettingsPageContent = ({ section, canManageWorkspace }: SettingsPag
     {section === "interview" && <InterviewTemplateSection />}
     {section === "mentions" && <MentionsPanel canManageWorkspace={canManageWorkspace} />}
     {section === "import" && <ImportSection />}
+    {section === "export" && <ExportSection />}
     {section === "danger" && <DangerZoneSection />}
   </>
 );

@@ -6,6 +6,7 @@ const SETTINGS_SECTIONS = [
   "general",
   "notifications",
   "import",
+  "export",
   "interview",
   "mentions",
   "danger",
@@ -32,6 +33,7 @@ export const sectionLabels: Record<SettingsSection, string> = {
   interview: "Interview template",
   mentions: "Mention chips",
   import: "Import",
+  export: "Export",
   danger: "Danger zone",
   instance: "Instance",
   "sign-in": "Sign-in providers",
@@ -54,6 +56,7 @@ export interface SettingsVisibility {
   showNotifications: boolean;
   // Import runs for the workspace's Owner alone, which no permission names.
   showImport: boolean;
+  showExport: boolean;
 }
 
 // The sections the viewer may open, in nav order; the page falls back to the first when the URL names none of them.
@@ -66,6 +69,7 @@ export const visibleSettingsSections = (visibility: SettingsVisibility): Setting
     if (section === "mentions") return visibility.showMentionLayout;
     if (section === "notifications") return visibility.showNotifications;
     if (section === "import") return visibility.showImport;
+    if (section === "export") return visibility.showExport;
     return true;
   });
 
@@ -82,6 +86,7 @@ const configurationGroups: Partial<Record<SettingsSection, string>> = {
   general: "Workspace",
   notifications: "Workspace",
   import: "Workspace",
+  export: "Workspace",
   interview: "Templates",
   mentions: "Templates",
 };

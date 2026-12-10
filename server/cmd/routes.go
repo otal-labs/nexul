@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -93,6 +94,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	errorRoutes := crashintake.NewTrackingHandler(svc.crashIntakeSvc).Routes()
 	mountGateway(apiMux, "/api/error-groups", errorRoutes)
 	mountGateway(apiMux, "/api/imports", imports.NewHandler(svc.importsSvc).Routes())
+	mountGateway(apiMux, "/api/exports", exports.NewHandler(svc.exportsSvc).Routes())
 	mountGateway(apiMux, "/api/topology", topology.NewHandler(svc.topoSvc).Routes())
 	deployHandler := deploy.NewHandler(svc.deploySvc).Routes()
 	mountGateway(apiMux, "/api/deploys", deployHandler)
@@ -273,6 +275,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Botwebhooks: svc.botwebhookSvc,
 		Errors:      svc.crashIntakeSvc,
 		Imports:     svc.importsSvc,
+		Exports:     svc.exportsSvc,
 		Calendar:    svc.calendarSvc,
 		Plays:       svc.playsSvc,
 		PlayRuns:    svc.playsRunner,

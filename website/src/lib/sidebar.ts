@@ -9,6 +9,7 @@ export const guideGroups = [
 		items: [
 			guide('projects-and-repositories'),
 			guide('importing'),
+			guide('exporting'),
 			guide('people-and-access'),
 			guide('welcome-wizard'),
 			guide('docs-tickets-and-board'),

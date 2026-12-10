@@ -209,6 +209,7 @@
   "POST /api/docs/{id}/versions/{version}/restore": ["docs:write"],
   "POST /api/email/test": ["connectors:write"],
   "POST /api/email/unsubscribe": ["none"],
+  "POST /api/exports": ["workspaces:export"],
   "POST /api/imports": ["none"],
   "POST /api/imports/{id}/cancel": ["none"],
   "POST /api/imports/{id}/confirm": ["none"],

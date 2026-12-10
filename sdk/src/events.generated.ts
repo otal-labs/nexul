@@ -85,6 +85,8 @@ export interface EventPayloads {
   "due_date.reminder_due": { "ticket_id": string; "project_id": string; "workspace_id": string; "key": string; "title": string; "due_on": string; "user_ids": string[]; };
   "error.group_created": { "group_id": string; "stack_id": string; "project_id"?: string; "title": string; "status": "open" | "resolved" | "archived"; "count": number; "ticket_id"?: string; "actor_id"?: string; };
   "error.group_updated": { "group_id": string; "stack_id": string; "project_id"?: string; "title": string; "status": "open" | "resolved" | "archived"; "count": number; "ticket_id"?: string; "actor_id"?: string; };
+  "export.completed": { "user_id": string; "workspace_id": string; "export": { "id": string; "workspace_id": string; "project_id": string; "state": "queued" | "completed" | "failed" | "expired"; "created_by": string; "counts": { "tickets": number; "comments": number; "docs": number; "files": number; }; "size": number; "error"?: string; "created_at": string; "updated_at": string; "expires_at"?: string; "download_url"?: string; }; };
+  "export.failed": { "user_id": string; "workspace_id": string; "export": { "id": string; "workspace_id": string; "project_id": string; "state": "queued" | "completed" | "failed" | "expired"; "created_by": string; "counts": { "tickets": number; "comments": number; "docs": number; "files": number; }; "size": number; "error"?: string; "created_at": string; "updated_at": string; "expires_at"?: string; "download_url"?: string; }; };
   "git.branch_deleted": { "owner": string; "repo": string; "branch": string; };
   "git.check_run": { "owner": string; "repo": string; "run": { "id": number; "name": string; "head_sha": string; "status": string; "conclusion"?: string; "html_url"?: string; }; "pr_numbers": number[]; };
   "git.issue": { "owner": string; "repo": string; "action": "opened" | "edited" | "closed" | "reopened" | "labeled" | "unlabeled" | "assigned" | "unassigned" | "deleted" | "transferred"; "issue": { "id": number; "number": number; "title": string; "body": string; "state": "open" | "closed"; "state_reason": string; "labels": string[]; "assignees": string[]; "author": string; "html_url": string; "updated_at": string; "comments": number; }; "sender": { "login": string; "type": string; }; };
@@ -305,6 +307,8 @@ export const TOPICS: Topic[] = [
   "due_date.reminder_due",
   "error.group_created",
   "error.group_updated",
+  "export.completed",
+  "export.failed",
   "git.branch_deleted",
   "git.check_run",
   "git.issue",
@@ -523,6 +527,8 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "due_date.reminder_due": {"ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","key":"fixture-key","title":"fixture-title","due_on":"fixture-due_on","user_ids":["fixture-user_ids"]},
   "error.group_created": {"group_id":"fixture-group_id","stack_id":"fixture-stack_id","project_id":"fixture-project_id","title":"fixture-title","status":"open","count":1,"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
   "error.group_updated": {"group_id":"fixture-group_id","stack_id":"fixture-stack_id","project_id":"fixture-project_id","title":"fixture-title","status":"open","count":1,"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
+  "export.completed": {"user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","export":{"id":"fixture-id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","state":"queued","created_by":"fixture-created_by","counts":{"tickets":1,"comments":1,"docs":1,"files":1},"size":1,"error":"fixture-error","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-01T00:00:00Z","download_url":"fixture-download_url"}},
+  "export.failed": {"user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","export":{"id":"fixture-id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","state":"queued","created_by":"fixture-created_by","counts":{"tickets":1,"comments":1,"docs":1,"files":1},"size":1,"error":"fixture-error","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-01T00:00:00Z","download_url":"fixture-download_url"}},
   "git.branch_deleted": {"owner":"fixture-owner","repo":"fixture-repo","branch":"fixture-branch"},
   "git.check_run": {"owner":"fixture-owner","repo":"fixture-repo","run":{"id":1,"name":"fixture-name","head_sha":"fixture-head_sha","status":"fixture-status","conclusion":"fixture-conclusion","html_url":"fixture-html_url"},"pr_numbers":[1]},
   "git.issue": {"owner":"fixture-owner","repo":"fixture-repo","action":"opened","issue":{"id":1,"number":1,"title":"fixture-title","body":"fixture-body","state":"open","state_reason":"fixture-state_reason","labels":["fixture-labels"],"assignees":["fixture-assignees"],"author":"fixture-author","html_url":"fixture-html_url","updated_at":"2026-01-01T00:00:00Z","comments":1},"sender":{"login":"fixture-login","type":"fixture-type"}},
