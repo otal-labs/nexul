@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +63,15 @@ func (f *fakeShells) CancelShell(_ context.Context, jobID string) error {
 		sink.Done(shelljob.End{Status: shelljob.Cancelled})
 	}
 	return nil
+}
+
+// stopped lists each job the runner was asked to stop once; a stop that lands while a job is handed over is sent again.
+func (f *fakeShells) stopped() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := slices.Clone(f.cancelled)
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 func (f *fakeShells) sink(id string) shelljob.Sink {
@@ -191,7 +201,7 @@ func TestRunCommand_TheSwitchRefusesNewOnesAndStopsTheRest(t *testing.T) {
 	for _, id := range ids {
 		assert.Equal(t, shelljob.Cancelled, repo.shellJob(id).Status, id)
 	}
-	assert.Len(t, shells.cancelled, 4)
+	assert.ElementsMatch(t, ids[:4], shells.stopped())
 	_, err = s.RunCommand(t.Context(), "alice", "c-laptop", shelljob.Input{Command: "ls"})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
@@ -335,7 +345,7 @@ func TestCancelShellJob_StopsAQueuedOneWithoutTheRunner(t *testing.T) {
 
 	assert.Equal(t, shelljob.Cancelled, got.Status)
 	assert.Equal(t, shelljob.Cancelled, repo.shellJob(last.ID).Status)
-	assert.Empty(t, shells.cancelled)
+	assert.Empty(t, shells.stopped())
 }
 
 func TestRunShellUpkeep_EndsUnfinishedJobsAndPurgesOldOutput(t *testing.T) {
