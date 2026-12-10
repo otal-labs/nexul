@@ -103,7 +103,7 @@ func (s *Service) ApplyReviewSubmitted(ctx context.Context, repo string, number 
 }
 
 // ApplyCheckRun is the git.check_run consumer: it folds run into the pull request's checks, creating its record when
-// the check landed before the pull request's own event, and publishes review.checks_changed when their state moves.
+// the check landed before the pull request's own event, and publishes review.checks_changed when their state or head commit moves.
 func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, run CheckRun) (*CodeReview, error) {
 	repo = strings.TrimSpace(repo)
 	if repo == "" {
@@ -132,8 +132,10 @@ func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, ru
 		return withChecks(review), nil
 	}
 	before, after := checkState(review.CheckRuns), checkState(runs)
+	// A new head is announced even when the state holds, since it leaves the ticket's recorded evidence stale (ADR 0225).
+	headMoved := len(review.CheckRuns) > 0 && review.CheckRuns[0].HeadSHA != runs[0].HeadSHA
 	var evts []eventbus.OutboxEvent
-	if before != after {
+	if before != after || headMoved {
 		ev := ChecksChangedEvent{ID: review.ID, Repo: review.Repo, PRNumber: review.PRNumber, Checks: string(after), HeadSHA: run.HeadSHA}
 		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChecksChanged, Payload: ev})
 	}
@@ -242,6 +244,21 @@ func (s *Service) ListByTicket(ctx context.Context, ticketID string) ([]*CodeRev
 	return permissions.Filter(rs, func(r *CodeReview) string { return r.Repo }, func(repo string) error {
 		return s.requireRepo(ctx, repo, permissions.ReviewsRead)
 	})
+}
+
+// ChecksOfTickets returns each ticket's review records with their check state, for a caller that has already read the
+// tickets: a ticket's evidence shows its checks to whoever reads the ticket (ADR 0225).
+func (s *Service) ChecksOfTickets(ctx context.Context, ticketIDs []string) (map[string][]*CodeReview, error) {
+	out, err := s.repo.ListByTickets(ctx, ticketIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list reviews for %d tickets: %w", len(ticketIDs), err)
+	}
+	for _, rs := range out {
+		for _, r := range rs {
+			withChecks(r)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) requireTicket(ctx context.Context, ticketID string) error {

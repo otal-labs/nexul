@@ -30,6 +30,7 @@ type Service struct {
 	users    UserLogins
 	types    TicketTypes
 	testing  Testing
+	evidence EvidenceSources
 	gate     Gate
 	docs     SourceDocs
 	people   ProjectPeople
@@ -1123,11 +1124,15 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	if ref.Owner == "" || ref.Repo == "" || ref.Number < 1 {
 		return fmt.Errorf("%w: pr ref is incomplete", apperrs.ErrInvalid)
 	}
-	if _, err := s.load(ctx, id, permissions.TicketsWrite); err != nil {
+	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	if err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	state := s.currentPRState(ctx, ref)
 	if err := s.repo.LinkPR(ctx, id, ref, state); err != nil {
+		return fmt.Errorf("link pr to ticket %s: %w", id, err)
+	}
+	if err := s.announceEvidence(ctx, t); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	if state == PRStateOpen {
@@ -1180,6 +1185,9 @@ func (s *Service) UnlinkPR(ctx context.Context, id string, ref PRRef) error {
 		return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 	}
 	if err := s.repo.UnlinkPR(ctx, id, ref); err != nil {
+		return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
+	}
+	if err := s.announceEvidence(ctx, t); err != nil {
 		return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 	}
 	if t.FinishedAt == nil {

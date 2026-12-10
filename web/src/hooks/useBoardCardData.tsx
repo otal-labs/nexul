@@ -13,6 +13,7 @@ export interface BoardCardData {
   ticketTypes: TicketType[] | undefined;
   labelColors: Record<string, string> | undefined;
   threadIndicators: Record<string, boolean> | undefined;
+  provenTickets: Record<string, boolean> | undefined;
   statuses: BoardStatus[] | undefined;
   blockers: BlockersByTicket | undefined;
   activeTrails: ActiveTargets | undefined;

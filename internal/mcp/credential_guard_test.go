@@ -28,6 +28,7 @@ var notCredentials = map[string]string{
 	"booking_page_update link": "the video call address booked calls take place at",
 	"account_avatar_url":       "a profile picture's address",
 	"html_url":                 "a GitHub page's address",
+	"failed_url":               "a failed check run's page on GitHub",
 	"issuer_url":               "the SSO provider's public issuer",
 	"origin_url":               "the local service a tunnel forwards to",
 	"instance_url":             "this instance's own address",

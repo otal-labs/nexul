@@ -12,6 +12,8 @@ type Repo interface {
 	Get(ctx context.Context, id string) (*CodeReview, error)
 	UpdateStatus(ctx context.Context, id string, status Status, reviewer string, evts ...eventbus.OutboxEvent) error
 	ListByTicket(ctx context.Context, ticketID string) ([]*CodeReview, error)
+	// ListByTickets is ListByTicket for many tickets at once, keyed by ticket id.
+	ListByTickets(ctx context.Context, ticketIDs []string) (map[string][]*CodeReview, error)
 	ListByPR(ctx context.Context, repo string, number int) ([]*CodeReview, error)
 	// SetChecks replaces a review's check runs, writing evts in the same transaction.
 	SetChecks(ctx context.Context, id string, runs []CheckRun, evts ...eventbus.OutboxEvent) error

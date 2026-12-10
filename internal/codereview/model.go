@@ -50,8 +50,8 @@ type CheckRun struct {
 	URL        string `json:"html_url,omitempty"`
 }
 
-// passed reports whether a completed run's conclusion lets the pull request through, as GitHub's merge box reads it.
-func (c CheckRun) passed() bool {
+// Passed reports whether a completed run's conclusion lets the pull request through, as GitHub's merge box reads it.
+func (c CheckRun) Passed() bool {
 	return c.Conclusion == "success" || c.Conclusion == "neutral" || c.Conclusion == "skipped"
 }
 
@@ -66,7 +66,7 @@ func checkState(runs []CheckRun) CheckState {
 			state = ChecksPending
 			continue
 		}
-		if !r.passed() {
+		if !r.Passed() {
 			return ChecksFailing
 		}
 	}

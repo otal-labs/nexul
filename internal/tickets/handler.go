@@ -116,6 +116,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/tickets/dev-status", h.devStatus)
 	mux.HandleFunc("GET /api/tickets/blockers", h.unclearedBlockers)
 	mux.HandleFunc("GET /api/tickets/due", h.due)
+	mux.HandleFunc("GET /api/tickets/evidence", h.provenTickets)
 	mux.HandleFunc("GET /api/tickets/{id}", h.get)
 	mux.HandleFunc("PATCH /api/tickets/{id}", h.update)
 	mux.HandleFunc("PATCH /api/tickets/{id}/status", h.updateStatus)
@@ -144,6 +145,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/tickets/{id}/test/fail", h.testFail)
 	mux.HandleFunc("POST /api/tickets/{id}/reviews", h.reviewPR)
 	mux.HandleFunc("GET /api/tickets/{id}/history", h.history)
+	mux.HandleFunc("GET /api/tickets/{id}/evidence", h.evidence)
 	mux.HandleFunc("GET /api/tickets/{id}/versions/{version}", h.getVersion)
 	mux.HandleFunc("POST /api/tickets/{id}/versions/{version}/restore", h.restoreVersion)
 	return mux
@@ -515,6 +517,25 @@ func (h *Handler) devStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, statuses)
+}
+
+func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
+	e, err := h.svc.Evidence(r.Context(), r.PathValue("id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, e)
+}
+
+// provenTickets maps each proven ticket of project_id to true, for the board's marker.
+func (h *Handler) provenTickets(w http.ResponseWriter, r *http.Request) {
+	proven, err := h.svc.ProvenTickets(r.Context(), r.URL.Query().Get("project_id"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, proven)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {

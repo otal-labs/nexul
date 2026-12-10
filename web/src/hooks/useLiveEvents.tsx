@@ -45,6 +45,7 @@ import { statusFollower } from "@/hooks/StatusHooks";
 import { sweepFollower } from "@/hooks/SweepHooks";
 import { teamFollower } from "@/hooks/TeamHooks";
 import { templateFollower } from "@/hooks/TemplateHooks";
+import { ticketEvidenceFollower } from "@/hooks/TicketEvidenceHooks";
 import { ticketFollower } from "@/hooks/TicketHooks";
 import { ticketLinkFollower } from "@/hooks/TicketLinkHooks";
 import { ticketTypeFollower } from "@/hooks/TicketTypeHooks";
@@ -126,6 +127,7 @@ const followers: LiveFollower[] = [
   statusFollower,
   teamFollower,
   templateFollower,
+  ticketEvidenceFollower,
   ticketFollower,
   ticketLinkFollower,
   ticketTypeFollower,

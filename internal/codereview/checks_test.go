@@ -105,7 +105,7 @@ func TestService_ApplyCheckRun(t *testing.T) {
 		assert.ErrorContains(t, err, "disk full")
 	})
 
-	t.Run("creates the record and publishes each move of the state", func(t *testing.T) {
+	t.Run("creates the record and publishes each move of the state or the head", func(t *testing.T) {
 		repo := newFakeRepo()
 		svc := newTestService(repo, newFakeBus())
 
@@ -114,16 +114,21 @@ func TestService_ApplyCheckRun(t *testing.T) {
 		assert.Equal(t, ChecksPending, got.Checks)
 		_, err = svc.ApplyCheckRun(ctx, "acme/app", 7, run(2, "lint", "a", "queued", ""))
 		require.NoError(t, err)
-		assert.Equal(t, 1, repo.count(TopicChecksChanged), "pending to pending publishes nothing")
+		assert.Equal(t, 1, repo.count(TopicChecksChanged), "pending to pending on the same commit publishes nothing")
+		_, err = svc.ApplyCheckRun(ctx, "acme/app", 7, run(3, "build", "b", "queued", ""))
+		require.NoError(t, err)
+		require.Equal(t, 2, repo.count(TopicChecksChanged), "pending to pending on a new commit announces the head")
+		_, err = svc.ApplyCheckRun(ctx, "acme/app", 7, run(4, "lint", "b", "queued", ""))
+		require.NoError(t, err)
 
-		got, err = svc.ApplyCheckRun(ctx, "acme/app", 7, run(1, "build", "a", "completed", "failure"))
+		got, err = svc.ApplyCheckRun(ctx, "acme/app", 7, run(3, "build", "b", "completed", "failure"))
 		require.NoError(t, err)
 		assert.Equal(t, ChecksFailing, got.Checks)
-		require.Equal(t, 2, repo.count(TopicChecksChanged))
+		require.Equal(t, 3, repo.count(TopicChecksChanged))
 		var ev ChecksChangedEvent
 		raw, _ := json.Marshal(repo.of(TopicChecksChanged).Payload)
 		require.NoError(t, json.Unmarshal(raw, &ev))
-		assert.Equal(t, ChecksChangedEvent{ID: got.ID, Repo: "acme/app", PRNumber: 7, Checks: "failing", HeadSHA: "a"}, ev)
+		assert.Equal(t, ChecksChangedEvent{ID: got.ID, Repo: "acme/app", PRNumber: 7, Checks: "failing", HeadSHA: "b"}, ev)
 	})
 
 	t.Run("a stale delivery writes nothing", func(t *testing.T) {

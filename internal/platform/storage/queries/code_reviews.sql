@@ -13,6 +13,11 @@ SELECT r.* FROM code_reviews r
 JOIN ticket_pr_links l ON l.pr_owner || '/' || l.pr_repo = r.repo AND l.pr_number = r.pr_number
 WHERE l.ticket_id = ? ORDER BY r.created_at;
 
+-- name: ListCodeReviewsByTickets :many
+SELECT l.ticket_id, r.id, r.pr_number, r.repo, r.status, r.reviewer, r.created_at FROM code_reviews r
+JOIN ticket_pr_links l ON l.pr_owner || '/' || l.pr_repo = r.repo AND l.pr_number = r.pr_number
+WHERE l.ticket_id IN (sqlc.slice('ticket_ids')) ORDER BY r.created_at;
+
 -- name: ListCodeReviewsByPR :many
 SELECT * FROM code_reviews WHERE repo = ? AND pr_number = ? ORDER BY created_at;
 

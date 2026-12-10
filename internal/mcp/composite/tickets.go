@@ -280,6 +280,7 @@ type ticketDetail struct {
 	Blocked        bool                  `json:"blocked"`
 	Reviews        []reviewResult        `json:"reviews"`
 	TestTarget     tickets.TestTarget    `json:"test_target"`
+	Evidence       *tickets.Evidence     `json:"evidence"`
 }
 
 type pullRequestResult struct {
@@ -313,13 +314,12 @@ type reviewResult struct {
 func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Service) mcptool.Tool {
 	return mcptool.New("ticket_get", "Get ticket",
 		"Returns one ticket with its markdown body and fields, plus its "+
-			"linked pull requests and branches, the ticket it was found in and the bugs found in it, what blocks it "+
-			"and what it blocks (each with done read from its column's stage), the code reviews of its pull requests "+
-			"with their CI checks, "+
-			"its versions, latest 20 changes, and test_target. Use it before changing a ticket with ticket_update, and before testing one: "+
+			"linked pull requests and branches, its found-in ticket and the bugs found in it, what blocks it "+
+			"and what it blocks (each with done from its column's stage), the code reviews of its pull requests "+
+			"with their CI checks, its evidence (newest test and note, stale once a head moved), "+
+			"its versions, latest 20 changes, and test_target. Use it before changing or testing one: "+
 			"test_target is its branch's preview (kind preview) or a shared test environment (kind shared), never "+
-			"production, and an empty url means nowhere is safe to test. To find tickets by text or project, use "+
-			"ticket_list.",
+			"production, and an empty url means nowhere safe. ticket_list finds tickets by text or project.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in ticketGetIn) (any, error) {
 			tk, err := resolveTicket(ctx, t, in.Workspace, in.ID)
@@ -341,6 +341,9 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 				return nil, err
 			}
 			if d.TestTarget, err = t.TestTarget(ctx, tk.ID); err != nil {
+				return nil, err
+			}
+			if d.Evidence, err = t.Evidence(ctx, tk.ID); err != nil {
 				return nil, err
 			}
 			return d, nil

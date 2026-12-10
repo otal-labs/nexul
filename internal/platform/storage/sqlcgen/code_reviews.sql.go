@@ -210,6 +210,63 @@ func (q *Queries) ListCodeReviewsByTicket(ctx context.Context, ticketID string) 
 	return items, nil
 }
 
+const listCodeReviewsByTickets = `-- name: ListCodeReviewsByTickets :many
+SELECT l.ticket_id, r.id, r.pr_number, r.repo, r.status, r.reviewer, r.created_at FROM code_reviews r
+JOIN ticket_pr_links l ON l.pr_owner || '/' || l.pr_repo = r.repo AND l.pr_number = r.pr_number
+WHERE l.ticket_id IN (/*SLICE:ticket_ids*/?) ORDER BY r.created_at
+`
+
+type ListCodeReviewsByTicketsRow struct {
+	TicketID  string
+	ID        string
+	PrNumber  int64
+	Repo      string
+	Status    string
+	Reviewer  string
+	CreatedAt int64
+}
+
+func (q *Queries) ListCodeReviewsByTickets(ctx context.Context, ticketIds []string) ([]ListCodeReviewsByTicketsRow, error) {
+	query := listCodeReviewsByTickets
+	var queryParams []interface{}
+	if len(ticketIds) > 0 {
+		for _, v := range ticketIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ticket_ids*/?", strings.Repeat(",?", len(ticketIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ticket_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCodeReviewsByTicketsRow
+	for rows.Next() {
+		var i ListCodeReviewsByTicketsRow
+		if err := rows.Scan(
+			&i.TicketID,
+			&i.ID,
+			&i.PrNumber,
+			&i.Repo,
+			&i.Status,
+			&i.Reviewer,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateCodeReviewStatus = `-- name: UpdateCodeReviewStatus :execrows
 UPDATE code_reviews SET status = ?, reviewer = ? WHERE id = ?
 `

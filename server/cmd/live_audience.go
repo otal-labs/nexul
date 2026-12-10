@@ -122,6 +122,7 @@ var liveRules = map[string]liveRule{
 	tickets.TopicDeleted:                 ticketDeletedFrame,
 	tickets.TopicLinkCreated:             ticketLinkFrame,
 	tickets.TopicLinkDeleted:             ticketLinkFrame,
+	tickets.TopicEvidenceChanged:         ticketIDFrame,
 	workspace.TopicTicketCategoryChanged: ticketIDFrame,
 	workspace.TopicTicketProjectChanged:  ticketProjectChangedFrame,
 
