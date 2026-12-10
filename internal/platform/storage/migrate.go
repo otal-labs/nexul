@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -43,7 +45,7 @@ func Migrate(db *sql.DB) error {
 
 // MigrateWithBackup refuses to run against a schema newer than this binary (see checkNotNewer), then — only when
 // a migration is actually pending — snapshots db into dir before applying anything, keeping the newest 5
-// snapshots.
+// snapshots. An upgrade cut short is finished from the snapshot it already took.
 func MigrateWithBackup(db *sql.DB, dir, version string) error {
 	if err := ensureMigrationsTable(db); err != nil {
 		return err
@@ -58,17 +60,74 @@ func MigrateWithBackup(db *sql.DB, dir, version string) error {
 	if len(pending) == 0 {
 		return nil
 	}
-	snapshot, err := Backup(db, dir, version)
+	snapshot, err := snapshotBeforeUpgrade(db, dir, version)
 	if err != nil {
-		return fmt.Errorf("backup before migrate: %w", err)
-	}
-	if err := PruneBackups(dir, 5); err != nil {
-		return fmt.Errorf("prune backups: %w", err)
+		return err
 	}
 	if err := applyPending(db, pending); err != nil {
-		return fmt.Errorf("%w; the database as it was before this start is %s: restore it and run the release you ran before", err, snapshot)
+		return fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
+	}
+	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("clear the upgrade marker: %w", err)
 	}
 	return nil
+}
+
+// upgradeMarker names the snapshot an upgrade started from and how many migrations it held, until the upgrade ends.
+const upgradeMarker = "upgrade-in-progress"
+
+// snapshotBeforeUpgrade returns the snapshot to go back to. A start that finishes an upgrade a kill or a failed
+// migration cut short keeps the first one: a second would hold a database no release can open, and name itself newest.
+func snapshotBeforeUpgrade(db *sql.DB, dir, version string) (string, error) {
+	var applied int
+	// hand-written: schema_migrations is created outside the migrations sqlc reads, so it has no generated query
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
+		return "", fmt.Errorf("count applied migrations: %w", err)
+	}
+	// A start killed mid-snapshot leaves a file as large as the database under an older stamp; nothing else prunes it.
+	unfinished, err := filepath.Glob(filepath.Join(dir, backupPrefix+"*.db.tmp"))
+	if err != nil {
+		return "", fmt.Errorf("list unfinished snapshots: %w", err)
+	}
+	for _, path := range unfinished {
+		if err := os.Remove(path); err != nil {
+			return "", fmt.Errorf("remove an unfinished snapshot: %w", err)
+		}
+	}
+	if started := interruptedUpgradeSnapshot(dir, applied); started != "" {
+		return started, nil
+	}
+	snapshot, err := Backup(db, dir, version)
+	if err != nil {
+		return "", fmt.Errorf("backup before migrate: %w", err)
+	}
+	if err := PruneBackups(dir, 5); err != nil {
+		return "", fmt.Errorf("prune backups: %w", err)
+	}
+	marker := fmt.Sprintf("%s\n%d\n", filepath.Base(snapshot), applied)
+	if err := os.WriteFile(filepath.Join(dir, upgradeMarker), []byte(marker), 0o600); err != nil {
+		return "", fmt.Errorf("write the upgrade marker: %w", err)
+	}
+	return snapshot, nil
+}
+
+// interruptedUpgradeSnapshot is the snapshot of an upgrade still under way, or "" when there is none: the marker's
+// snapshot is on disk and the database is past it. A database level with it was restored and has run since.
+func interruptedUpgradeSnapshot(dir string, applied int) string {
+	raw, err := os.ReadFile(filepath.Join(dir, upgradeMarker))
+	if err != nil {
+		return ""
+	}
+	var name string
+	var held int
+	if _, err := fmt.Sscanf(string(raw), "%s\n%d", &name, &held); err != nil || applied <= held {
+		return ""
+	}
+	snapshot := filepath.Join(dir, filepath.Base(name))
+	if _, err := os.Stat(snapshot); err != nil {
+		return ""
+	}
+	return snapshot
 }
 
 // Pending returns the embedded migration versions not yet recorded in schema_migrations, in apply order.

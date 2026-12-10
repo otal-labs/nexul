@@ -105,6 +105,70 @@ func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) 
 	assert.Contains(t, err.Error(), filepath.Join(dir, names[0]))
 }
 
+// A start killed part-way through an upgrade leaves the database between two releases. The start that finishes it
+// must keep the one snapshot the older release can still open, not put a half-upgraded copy in front of it.
+func TestMigrateWithBackup_FinishingAnInterruptedUpgrade_KeepsTheSnapshotFromBeforeIt(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	before := appliedMigrations(t, db)
+	dir := t.TempDir()
+	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
+	require.NoError(t, err)
+	migrateUpTo(t, db, versions[len(versions)*3/4])
+	unfinished := filepath.Join(dir, "nexul-v9.9.8-20260101T000000.db.tmp")
+	require.NoError(t, os.WriteFile(unfinished, []byte("a snapshot an earlier kill cut short"), 0o600))
+
+	require.NoError(t, MigrateWithBackup(db, dir, "v9.9.9"))
+
+	pending, err := Pending(db)
+	require.NoError(t, err)
+	assert.Empty(t, pending, "the upgrade is finished")
+	names, err := backupNames(dir)
+	require.NoError(t, err)
+	require.Len(t, names, 1, "no second snapshot")
+	assert.Equal(t, before, snapshotMigrations(t, newestBackupPath(dir)), "the newest snapshot is the database from before the upgrade")
+	assert.NoFileExists(t, filepath.Join(dir, upgradeMarker), "a finished upgrade leaves no marker for the next one to trust")
+	assert.NoFileExists(t, unfinished, "nothing else ever removes a half-written snapshot, and it is as large as the database")
+}
+
+// The owner restored that snapshot and ran the older release again: the next upgrade starts from new data, so it
+// needs a snapshot of its own, whatever an earlier attempt left behind.
+func TestMigrateWithBackup_UpgradingAgainAfterARestore_TakesANewSnapshot(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	dir := t.TempDir()
+	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-after-restore', 'alice', 1, 1)`)
+	require.NoError(t, err)
+
+	require.NoError(t, MigrateWithBackup(db, dir, "v9.9.9"))
+
+	snapshot, err := OpenDB(newestBackupPath(dir))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, snapshot.Close()) }()
+	var kept int
+	require.NoError(t, snapshot.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM users WHERE id = 'u-after-restore'`).Scan(&kept))
+	assert.Equal(t, 1, kept, "the newest snapshot holds what was written since the restore")
+}
+
+func appliedMigrations(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM schema_migrations`).Scan(&n))
+	return n
+}
+
+func snapshotMigrations(t *testing.T, path string) int {
+	t.Helper()
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	return appliedMigrations(t, db)
+}
+
 func TestBackup_FileOpensWithTheSameTables(t *testing.T) {
 	db := newTestDB(t)
 	dir := t.TempDir()
