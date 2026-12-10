@@ -12,6 +12,9 @@ WHERE NOT EXISTS (
   SELECT 1 FROM ticket_links WHERE kind = 'parent' AND (ticket_id = sqlc.arg(target_id) OR target_id = sqlc.arg(ticket_id))
 );
 
+-- name: CountTicketChildren :one
+SELECT COUNT(*) FROM ticket_links WHERE kind = 'parent' AND target_id = ?;
+
 -- name: DeleteTicketParent :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent';
 

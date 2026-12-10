@@ -27,6 +27,17 @@ func (q *Queries) CountProjectWorkspaces(ctx context.Context, arg CountProjectWo
 	return count, err
 }
 
+const countTicketChildren = `-- name: CountTicketChildren :one
+SELECT COUNT(*) FROM ticket_links WHERE kind = 'parent' AND target_id = ?
+`
+
+func (q *Queries) CountTicketChildren(ctx context.Context, targetID sql.NullString) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTicketChildren, targetID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteTicketBlocker = `-- name: DeleteTicketBlocker :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id = ?
 `

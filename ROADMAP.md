@@ -664,6 +664,17 @@ such as private key blocks, bearer headers and cloud provider keys. A run shows
 how many it hid. It is always on and nothing can be revealed; older trails are
 left as they are. ADR 0267.
 
+### Splitting a goal
+
+A built-in **Split with AI** play, pressed on a goal ticket in a backlog
+column, reads the goal, its doc and thread and its existing sub-tickets, and
+files the missing pieces as sub-tickets under it, each with acceptance
+criteria, a suggested priority and blockers between them. They land open with
+nobody assigned and start nothing; a person starts each the usual way. A
+narrowed run may leave at most 20 sub-tickets under one ticket. Queuing runs
+on the pieces in blocked-by order and a goal view with each piece's run state
+are not built yet. ADR 0274.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

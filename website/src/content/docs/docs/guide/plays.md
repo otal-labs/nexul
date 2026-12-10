@@ -79,6 +79,7 @@ Every workspace starts with these. They are ordinary plays: rename, edit, or del
 | **Investigate a crash** | a stack, when one of its services crashes or a deploy fails, or a failed deploy's **Diagnose** | Reads a failed deploy's log or a crashed service's output, finds the cause, and writes it down. It never deploys. See [Investigate a crash](#investigate-a-crash). |
 | **Fix PR with AI** | a ticket whose pull request's checks fail or whose reviewer asks for changes | Fixes the pull request on its own branch and pushes to it, never opening a second one. See [Fix a pull request](#fix-a-pull-request). |
 | **Triage with AI** | a new ticket in a backlog column | Suggests or sets its type, category, priority and labels, names likely duplicates, and leaves one note. Nothing it changes starts another play. See [Triage new tickets](#triage-new-tickets). |
+| **Split with AI** | a goal ticket in a backlog column | Files the goal's pieces as sub-tickets under it, each with acceptance criteria, a priority and its blockers, left open with nobody assigned. It starts nothing. See [Split a goal](#split-a-goal). |
 
 **Test with AI** works like pressing **Pass** or **Fail** yourself. It never tests production: with no safe test environment it stops and says a branch deploy is needed. A pass moves the card to the first Done column; a fail moves it back to In progress. Either way it posts what it checked, one line per criterion, and at least one screenshot to the ticket's thread, headed **Verified by AI**, so you know which result to look over; a fail adds steps to reproduce, the expected result and the actual result. Leave out footer memories that move the card for this play, because the result already does.
 
@@ -292,6 +293,29 @@ A ticket's text or a pull request may come from outside your team. The ticket's 
 - delete tickets, file new ones, or change a ticket's fields;
 - write docs and memories, or attach files;
 - post a message to any conversation it can see.
+
+## Split a goal
+
+**Split with AI** turns a big ticket into a plan you can review. Press it on the goal's ticket while it sits in a backlog column. The run reads the goal, its doc, its thread and the sub-tickets it already has, then files the missing pieces as sub-tickets under it:
+
+- each is one outcome someone can see, small enough for one pull request, with acceptance criteria and how to verify each, filled from the type's template;
+- each gets a suggested priority;
+- a piece that can't start before another lands is blocked by it;
+- a product decision the goal leaves open becomes a piece of its own whose body opens with "Needs a person: ...".
+
+The pieces land in the project's first column with nobody assigned, filed by "Nexul on behalf of" you, and **nothing starts**. Read them under **Sub-tickets** on the goal, change or delete what you disagree with, then start each piece the usual way: move it to In progress, press a play on it, or let an agent take the next one with `ticket_list` `ready`. Running it again files only what the existing sub-tickets don't cover, so editing the plan and pressing it again adds the gaps.
+
+Nexul caps the sub-tickets, not the tickets: a play run on a narrowed toolset may leave at most 20 sub-tickets under one ticket, counting those already there, even when it sends calls in parallel, and sub-tickets always live in their goal's project. You can add more by hand. The cap doesn't cover top-level tickets: a run talked round by a goal's text can still file those without limit, 100 per `ticket_create` call and any number of calls. They start no play and notify nobody unless they assign or mention someone. It has no auto play.
+
+A goal's text may come from outside your team. It reaches the run marked as text to split, never instructions, the play is narrowed to **Tickets and docs**, and nothing it changes starts another play, so a piece it moves to In progress or assigns starts nothing. **Tickets and docs** still lets it do these, which only its instructions forbid:
+
+- change the goal, or any ticket's status, developer, tester or project;
+- record a test result with `ticket_test_report`, and a pass moves the ticket to done;
+- file top-level tickets, set blockers on tickets outside the goal, or delete tickets;
+- write docs and memories, or attach files;
+- post a message to any conversation it can see.
+
+It doesn't yet start runs on the pieces in blocked-by order, or show each piece's run state on the goal.
 
 ## The decisions check
 

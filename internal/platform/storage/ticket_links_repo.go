@@ -119,8 +119,19 @@ func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, chan
 	})
 }
 
-// insertTicketLink writes one link; a parent link is refused as a conflict when either end would nest a second level.
+// insertTicketLink writes one link; a parent link is refused as a conflict when either end would nest a second level, or
+// when its parent already holds MaxChildren, counted inside the write so parallel calls cannot pass the cap together.
 func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if link.Kind == tickets.LinkParent && link.MaxChildren > 0 {
+		held, err := q.CountTicketChildren(ctx, nullString(link.TargetID))
+		if err != nil {
+			return fmt.Errorf("count sub-tickets of ticket %s: %w", link.TargetID, err)
+		}
+		if held >= int64(link.MaxChildren) {
+			return fmt.Errorf("%w: ticket %s has %d sub-tickets, the most a play run held to a narrowed toolset may leave under one ticket; a person adds more",
+				apperrs.ErrConflict, link.TargetID, held)
+		}
+	}
 	if link.Kind == tickets.LinkParent {
 		n, err := q.InsertTicketParent(ctx, sqlcgen.InsertTicketParentParams{
 			TicketID: link.TicketID, TargetID: nullString(link.TargetID), CreatedAt: link.CreatedAt.Unix(),

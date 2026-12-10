@@ -1492,7 +1492,8 @@ _Avoid_: Depends on, dependency, blocker stage
 A ticket whose parent link names another ticket in the same project. A
 parent lists its sub-tickets with how many are done; nesting is one level
 deep, and neither end moves the other. Deleting or moving the parent leaves
-its sub-tickets as top-level tickets.
+its sub-tickets as top-level tickets. **Split with AI** files a goal
+ticket's pieces as its sub-tickets.
 _Avoid_: Subtask, child issue, epic (a parent is an ordinary ticket)
 
 **Release**:

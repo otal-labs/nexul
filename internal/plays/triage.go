@@ -46,9 +46,9 @@ func triageAutoPlay() AutoPlayInput {
 const maxTicketText = 8000
 
 // fencedTicketPurpose names, per built-in play handed its ticket's text, what the run does with that text.
-var fencedTicketPurpose = map[string]string{TriageKey: "to classify", TestPlanKey: "to plan tests for"}
+var fencedTicketPurpose = map[string]string{TriageKey: "to classify", TestPlanKey: "to plan tests for", SplitKey: "to split into sub-tickets"}
 
-// ticketTextBlocks hand a triage or test plan run its ticket's text between markers carrying a nonce made for this
+// ticketTextBlocks hand a triage, test plan or split run its ticket's text between markers carrying a nonce made for this
 // prompt, so the text cannot close the fence (ADR 0250).
 func ticketTextBlocks(play *Play, trail *Trail, tgt target) []string {
 	purpose, ok := fencedTicketPurpose[play.BuiltinKey]

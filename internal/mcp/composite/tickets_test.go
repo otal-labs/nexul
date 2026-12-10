@@ -2,6 +2,7 @@ package composite
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/codereview"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -193,6 +195,23 @@ func TestTicketCreate_ABatchStopsAtTheFirstFailureAndNamesWhatWasCreated(t *test
 	assert.Contains(t, err.Error(), "tickets[1]: ")
 	assert.Contains(t, err.Error(), "already applied: REF-3")
 	assert.Len(t, f.w.tickets, 3, "nothing after the failure is tried")
+}
+
+func TestTicketCreate_ANarrowedRunsBatchPastTheSubTicketCapCreatesNothing(t *testing.T) {
+	f := newFixture(t)
+	for i := range tickets.MaxRunChildren - 2 {
+		id := fmt.Sprintf("t-child-%d", i)
+		f.w.addTicket(&tickets.Ticket{ID: id, ProjectID: "p-1", Title: "Piece", Status: "st-todo"})
+		f.w.links = append(f.w.links, tickets.TicketLink{TicketID: id, Kind: tickets.LinkParent, TargetID: "t-1"})
+	}
+	before := len(f.w.tickets)
+	run := identity.WithActor(t.Context(), identity.Actor{ID: "u-1", Toolset: string(mcptool.ToolsetTicketsDocs)})
+
+	_, err := call(t, run, f.ticketTools(), "ticket_create", `{"project_id":"p-1","parent_id":"REF-1","tickets":[{"title":"A"},{"title":"B"},{"title":"C"}]}`)
+
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "send at most 2; nothing was created")
+	assert.Len(t, f.w.tickets, before)
 }
 
 func TestTicketCreate_ABatchTakesOnePage(t *testing.T) {
