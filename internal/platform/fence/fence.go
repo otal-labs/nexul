@@ -56,6 +56,12 @@ func MailedText(posted bool, text string) string {
 	return stranger("This message is a mail sent to its channel's address by an unverified sender", "its text is", "MAILED MESSAGE", "Its text", text)
 }
 
+// External is a message written outside this instance, such as a GitHub comment or an imported Slack message: no
+// member wrote it here, so it reaches an agent fenced like mail.
+func External(via, text string) string {
+	return stranger("This message was written in "+via+" and copied here, not by a member", "its text is", "EXTERNAL MESSAGE", "Its text", text)
+}
+
 // stranger is the one note every prompt gives a stranger's text, with that text between fresh markers.
 func stranger(origin, whose, kind, label, text string) string {
 	begin, end := Markers(kind)

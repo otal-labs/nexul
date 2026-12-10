@@ -441,6 +441,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		People:   importPeople{store: store.Imports, projects: store.Projects, access: accessSvc},
 		Desk:     importDesk{tickets: ticketsSvc, chat: chatSvc, attachments: attachmentsSvc, types: store.TicketTypes, projects: store.Projects},
 		Shelf:    importShelf{docs: docsSvc, attachments: attachmentsSvc},
+		Chat:     importChat{chat: chatSvc},
+		Uploads:  filepath.Join(filepath.Dir(cfg.DBPath), "imports"),
 		Sources:  importSources(gitRouter, workspaceSvc, store.IssueSync),
 		Log:      logger,
 	})

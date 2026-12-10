@@ -31,6 +31,7 @@ func importSources(git gitprovider.GitProvider, workspaceSvc *workspace.Service,
 		imports.SourceTrello: imports.NewTrelloSource(imports.TrelloAPI, nil),
 		imports.SourceAsana:  imports.NewAsanaSource(imports.AsanaAPI, nil),
 		imports.SourceJira:   imports.NewJiraSource("", nil),
+		imports.SourceSlack:  imports.NewSlackSource(),
 	}
 }
 
@@ -53,6 +54,7 @@ func (s importIssueSyncs) SyncOn(ctx context.Context, owner, name string) (bool,
 var (
 	_ imports.Shelf    = importShelf{}
 	_ imports.Desk     = importDesk{}
+	_ imports.Chat     = importChat{}
 	_ imports.Board    = importBoard{}
 	_ imports.People   = importPeople{}
 	_ imports.Projects = importProjects{}
@@ -353,4 +355,26 @@ func (g importGitHubIssues) ListComments(ctx context.Context, owner, name string
 		})
 	}
 	return out, nil
+}
+
+// importChat makes an import's channels as the person who started it and posts its messages as the server, as a
+// stranger's text that mentions nobody (ADR 0297).
+type importChat struct {
+	chat *chat.Service
+}
+
+func (c importChat) CreateChannel(ctx context.Context, workspaceID, name string) (string, error) {
+	actor, _ := identity.ActorFromCtx(ctx) // the import loop always acts as the person who started it
+	conv, err := c.chat.CreateChannel(ctx, workspaceID, actor.ID, name)
+	if err != nil {
+		return "", err
+	}
+	return conv.ID, nil
+}
+
+func (c importChat) Post(ctx context.Context, m imports.NewMessage) error {
+	_, err := c.chat.PostExternalMessage(ctx, chat.ExternalPost{
+		ID: m.ID, ConversationID: m.ChannelID, AuthorID: m.AuthorKey, Name: m.Name, Body: m.Body, Via: m.Via, At: m.At,
+	})
+	return err
 }

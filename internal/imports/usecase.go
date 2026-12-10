@@ -1,15 +1,21 @@
 package imports
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -104,6 +110,19 @@ type Shelf interface {
 	ArchiveDoc(ctx context.Context, docID string) error
 }
 
+// NewMessage is one message the import posts into a channel; ID is derived, so posting it again is ErrConflict.
+type NewMessage struct {
+	ID, ChannelID, AuthorKey, Name, Body, Via string
+	At                                        time.Time
+}
+
+// Chat makes the channels an import fills and posts its messages, as text no member wrote, mentioning nobody.
+type Chat interface {
+	// CreateChannel makes a public channel and returns its id; a name already taken is ErrConflict.
+	CreateChannel(ctx context.Context, workspaceID, name string) (string, error)
+	Post(ctx context.Context, m NewMessage) error
+}
+
 // Service runs imports; HTTP and MCP both go through it (ADR 0019).
 type Service struct {
 	repo    Repo
@@ -113,7 +132,10 @@ type Service struct {
 	people  People
 	desk    Desk
 	shelf   Shelf
+	chat    Chat
 	files   Files
+	// uploads is the folder exports uploaded for an import wait in, one folder per workspace.
+	uploads string
 	sources map[string]Source
 	log     *slog.Logger
 	now     func() time.Time
@@ -132,6 +154,9 @@ type Deps struct {
 	People   People
 	Desk     Desk
 	Shelf    Shelf
+	Chat     Chat
+	// Uploads is the folder uploaded exports are kept in until their import ends; empty refuses uploads.
+	Uploads string
 	// Files downloads source files; nil uses a client that carries no credential and keeps to each source's hosts.
 	Files Files
 	// Sources is every tool an import can read, by the name import_run takes.
@@ -143,7 +168,7 @@ type Deps struct {
 func NewService(d Deps) *Service {
 	s := &Service{
 		repo: d.Repo, owners: d.Owners, project: d.Projects, board: d.Board, people: d.People, desk: d.Desk,
-		shelf: d.Shelf, files: d.Files, sources: d.Sources, log: d.Log, now: time.Now, paused: map[string]time.Time{},
+		shelf: d.Shelf, chat: d.Chat, uploads: d.Uploads, files: d.Files, sources: d.Sources, log: d.Log, now: time.Now, paused: map[string]time.Time{},
 	}
 	if s.files == nil {
 		s.files = NewFetcher()
@@ -234,7 +259,89 @@ func (s *Service) move(ctx context.Context, imp *Import, from, to State, reason 
 	if !ok {
 		return nil, fmt.Errorf("%w: import %s changed meanwhile; read it again", apperrs.ErrConflict, imp.ID)
 	}
+	if to.Final() {
+		s.discardUpload(ctx, moved)
+	}
 	return moved, nil
+}
+
+// zipMagic opens every zip archive.
+var zipMagic = []byte("PK\x03\x04")
+
+// Upload keeps an export file until an import of it ends, and returns its id, which the import takes as from.
+func (s *Service) Upload(ctx context.Context, projectID string, r io.Reader) (string, error) {
+	userID, err := callerID(ctx)
+	if err != nil {
+		return "", err
+	}
+	if s.uploads == "" {
+		return "", fmt.Errorf("%w: this server keeps no uploaded exports", apperrs.ErrInvalid)
+	}
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return "", fmt.Errorf("%w: project_id is required; project_list lists them", apperrs.ErrInvalid)
+	}
+	workspaceID, err := s.project.WorkspaceOf(ctx, projectID)
+	if err != nil {
+		return "", fmt.Errorf("upload an export into project %s: %w", projectID, err)
+	}
+	if err := s.requireOwner(ctx, userID, workspaceID); err != nil {
+		return "", err
+	}
+	id := ids.New()
+	path := s.uploadPath(workspaceID, id)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", fmt.Errorf("make the uploads folder: %w", err)
+	}
+	if err := saveExport(path, r); err != nil {
+		_ = os.Remove(path) // best effort: a partial file is never read, as no import names it
+		return "", err
+	}
+	return id, nil
+}
+
+// saveExport writes r to path, refusing anything over MaxExportBytes or not a zip archive.
+func saveExport(path string, r io.Reader) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("keep the export: %w", err)
+	}
+	head := make([]byte, len(zipMagic))
+	read, _ := io.ReadFull(r, head)
+	if !bytes.Equal(head[:read], zipMagic) {
+		_ = f.Close()
+		return fmt.Errorf("%w: the file is not a zip archive; upload the export as the service made it", apperrs.ErrInvalid)
+	}
+	n, err := io.Copy(f, io.MultiReader(bytes.NewReader(head), io.LimitReader(r, MaxExportBytes+1-int64(read))))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("keep the export: %w", err)
+	}
+	if n > MaxExportBytes {
+		return fmt.Errorf("%w: the export is larger than %d GB", apperrs.ErrInvalid, MaxExportBytes>>30)
+	}
+	return nil
+}
+
+// uploadPath is where the export uploaded as from waits for a workspace's import; empty when from names no upload.
+func (s *Service) uploadPath(workspaceID, from string) string {
+	if s.uploads == "" || uuid.Validate(from) != nil || workspaceID == "" || strings.ContainsAny(workspaceID, `/\.`) {
+		return ""
+	}
+	return filepath.Join(s.uploads, workspaceID, from+".zip")
+}
+
+// discardUpload deletes an ended import's uploaded export, which nothing reads again.
+func (s *Service) discardUpload(ctx context.Context, imp *Import) {
+	path := s.uploadPath(imp.WorkspaceID, imp.From)
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log.WarnContext(ctx, "delete an ended import's export", "import_id", imp.ID, "error", err)
+	}
 }
 
 // Get returns one import to an Owner of its workspace.

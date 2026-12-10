@@ -172,7 +172,7 @@ func (s *Service) archiveUnfilled(ctx context.Context, imp *Import) {
 func (s *Service) job(imp *Import) Job {
 	return Job{
 		ImportID: imp.ID, WorkspaceID: imp.WorkspaceID, ProjectID: imp.ProjectID, From: imp.From,
-		Credential: imp.Credential, Cursor: imp.Report.Cursor,
+		Credential: imp.Credential, Cursor: imp.Report.Cursor, File: s.uploadPath(imp.WorkspaceID, imp.From),
 	}
 }
 
@@ -194,6 +194,9 @@ func (s *Service) scan(ctx context.Context, src Source, imp *Import) error {
 	}
 	if found.Docs > MaxDocs {
 		return fmt.Errorf("%w: it holds %d docs, more than the %d one import takes", apperrs.ErrInvalid, found.Docs, MaxDocs)
+	}
+	if found.Messages > MaxMessages {
+		return fmt.Errorf("%w: it holds %d messages, more than the %d one import takes", apperrs.ErrInvalid, found.Messages, MaxMessages)
 	}
 	members, err := s.people.Members(ctx, imp.ProjectID)
 	if err != nil {
@@ -237,8 +240,9 @@ func (s *Service) saveScan(ctx context.Context, imp *Import, found Scan, cause e
 func withScan(imp *Import, found Scan) Import {
 	next := *imp
 	next.From = cmp.Or(found.From, imp.From)
-	next.Total = found.Tickets + found.Docs
+	next.Total = found.Tickets + found.Docs + found.Messages
 	next.Report.Tickets, next.Report.Comments, next.Report.Docs = found.Tickets, found.Comments, found.Docs
+	next.Report.Channels, next.Report.Messages, next.Report.Authors = found.Channels, found.Messages, found.Authors
 	next.Report.RelationsSkipped = found.RelationsSkipped
 	next.Report.Archived = found.Archived
 	next.Report.Cursor = found.Cursor
@@ -250,7 +254,7 @@ func scannedSoFar(imp *Import) Scan {
 	r := imp.Report
 	found := Scan{
 		From: imp.From, Tickets: r.Tickets, Comments: r.Comments, Docs: r.Docs, RelationsSkipped: r.RelationsSkipped,
-		Archived: r.Archived,
+		Archived: r.Archived, Channels: r.Channels, Messages: r.Messages, Authors: r.Authors,
 	}
 	for _, p := range r.People {
 		found.People = append(found.People, p.Person)

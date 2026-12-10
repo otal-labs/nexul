@@ -399,6 +399,7 @@ var routePermissions = map[string][]string{
 	// The workspace's Owner alone runs an import, which no catalog action names (ADR 0201).
 	"POST /api/exports":              {"workspaces:export"},
 	"POST /api/imports":              none,
+	"POST /api/imports/uploads":      none,
 	"POST /api/imports/{id}/cancel":  none,
 	"POST /api/imports/{id}/confirm": none,
 

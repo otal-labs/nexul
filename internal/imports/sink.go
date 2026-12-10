@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,8 @@ type sink struct {
 	folders map[string]string
 	// cats is the project's categories, read the first time a ticket names one.
 	cats []Category
+	// channels are the channels this run has found or made, by source channel id.
+	channels map[string]string
 }
 
 var _ Sink = (*sink)(nil)
@@ -477,4 +480,81 @@ func withLine(body, line string) string {
 		return line
 	}
 	return body + "\n\n" + line
+}
+
+// maxChannelTries is how many names a source channel tries before its messages fail: its own, then with the source's.
+const maxChannelTries = 20
+
+// Message implements Sink.
+func (k *sink) Message(ctx context.Context, m Message) error {
+	m.SourceID = strings.TrimSpace(m.SourceID)
+	if m.SourceID == "" || k.s.chat == nil {
+		return fmt.Errorf("%w: %s handed a message without a source id, or this server posts none", apperrs.ErrInvalid, k.imp.Source)
+	}
+	if skip, err := k.Skip(ctx, KindMessage, m.SourceID); err != nil || skip {
+		return err
+	}
+	channelID, err := k.channel(ctx, m.Channel, m.ChannelName)
+	if err != nil {
+		return k.failed(ctx, KindMessage, m.SourceID, "", "", err)
+	}
+	nm := NewMessage{
+		ID: k.id(KindMessage, m.SourceID), ChannelID: channelID, AuthorKey: k.imp.Source + ":" + m.Author,
+		Name: cmp.Or(strings.TrimSpace(m.Author), "Unknown"), Body: m.Body, Via: k.imp.Source, At: m.At,
+	}
+	if err := k.s.chat.Post(ctx, nm); err != nil && !errors.Is(err, apperrs.ErrConflict) {
+		return k.failed(ctx, KindMessage, m.SourceID, "", "", err)
+	}
+	item := Item{ImportID: k.imp.ID, Kind: KindMessage, SourceID: m.SourceID, NexulID: nm.ID, State: ItemFilled}
+	if err := k.s.repo.Record(ctx, k.imp.WorkspaceID, k.imp.Source, item); err != nil {
+		return err
+	}
+	return k.counted(ctx, true)
+}
+
+// channel is the channel the import made for a source channel, making it the first time under the source channel's
+// name, or that name with the source's when a channel already has it, so an import never writes into a channel
+// people already use and deleting the channel takes the import back out.
+func (k *sink) channel(ctx context.Context, sourceID, name string) (string, error) {
+	if id, ok := k.channels[sourceID]; ok {
+		return id, nil
+	}
+	id, ok, err := k.s.repo.Imported(ctx, k.imp.WorkspaceID, k.imp.Source, KindChannel, sourceID)
+	if err != nil {
+		return "", err
+	}
+	for try := 0; !ok && try < maxChannelTries; try++ {
+		id, err = k.s.chat.CreateChannel(ctx, k.imp.WorkspaceID, channelName(name, k.imp.Source, try))
+		if errors.Is(err, apperrs.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("make channel %s: %w", name, err)
+		}
+		item := Item{ImportID: k.imp.ID, Kind: KindChannel, SourceID: sourceID, NexulID: id, State: ItemFilled}
+		if err := k.s.repo.Record(ctx, k.imp.WorkspaceID, k.imp.Source, item); err != nil {
+			return "", err
+		}
+		ok = true
+	}
+	if !ok {
+		return "", fmt.Errorf("%w: every name tried for channel %s is taken", apperrs.ErrConflict, name)
+	}
+	if k.channels == nil {
+		k.channels = map[string]string{}
+	}
+	k.channels[sourceID] = id
+	return id, nil
+}
+
+// channelName is the try-th name a source channel asks for: its own, then name-source, then name-source-2 and on.
+func channelName(name, source string, try int) string {
+	name = cmp.Or(strings.TrimSpace(name), "imported")
+	switch try {
+	case 0:
+		return name
+	case 1:
+		return name + "-" + source
+	}
+	return fmt.Sprintf("%s-%s-%d", name, source, try)
 }

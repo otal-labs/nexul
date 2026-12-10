@@ -111,6 +111,27 @@ describe("ImportSection", () => {
     expect(mocks.get).not.toHaveBeenCalledWith("/api/projects/p-1/repos");
   });
 
+  it("uploads a Slack export, then scans it by the upload's id", async () => {
+    const user = userEvent.setup();
+    mocks.post.mockImplementation(async (url: string) =>
+      url === "/api/imports/uploads" ? { data: { from: "up-1" } } : { data: anImport({ source: "slack", from: "up-1", state: "scanning", total: 0 }) },
+    );
+    renderSection([]);
+
+    const scan = await screen.findByRole("button", { name: "Scan" });
+    await pickOption(user, "Source", "Slack export");
+    await pickOption(user, "Project", "Atlas");
+    expect(scan).toBeDisabled();
+    const zip = new File(["PK"], "acme-export.zip", { type: "application/zip" });
+    await user.upload(screen.getByLabelText("Export"), zip);
+    await user.click(scan);
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/imports", { source: "slack", project_id: "p-1", from: "up-1" }));
+    expect(mocks.post).toHaveBeenNthCalledWith(1, "/api/imports/uploads", zip, {
+      params: { project_id: "p-1" },
+      headers: { "Content-Type": "application/zip" },
+    });
+  });
+
   it("scans the picked project's one repository", async () => {
     const user = userEvent.setup();
     mocks.post.mockResolvedValue({

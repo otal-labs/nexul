@@ -732,7 +732,8 @@ func TestRunTurn_BotMessage_IsNamedAsItShowedAndKeptInTheFollowUp(t *testing.T) 
 }
 
 // TestRunTurn_ImportedComment_IsNamedByItsAuthorThereAndKeptInTheFollowUp: a comment an import copied in reads under its
-// author's name in that tool, never its key, and its via names the tool, not a harness, so a follow-up still carries it.
+// author's name in that tool, never its key, fenced as a stranger's text, and its via names the tool, not a harness, so a
+// follow-up still carries it.
 func TestRunTurn_ImportedComment_IsNamedByItsAuthorThereAndKeptInTheFollowUp(t *testing.T) {
 	h := &followUpHarness{sessionIDs: []string{"thread-1", "thread-2"}, updates: []<-chan harness.Update{replyThenDone("first answer"), replyThenDone("second answer")}}
 	svc, conv := ticketThreadWithStandingRules(h)
@@ -746,7 +747,8 @@ func TestRunTurn_ImportedComment_IsNamedByItsAuthorThereAndKeptInTheFollowUp(t *
 
 	turns := h.started()
 	require.Len(t, turns, 2)
-	assert.Contains(t, turns[1].prompts.Incremental, "alice (github): seen on Safari too")
+	assert.Contains(t, turns[1].prompts.Incremental, "alice (github): This message was written in github and copied here, not by a member")
+	assert.Regexp(t, `----- BEGIN EXTERNAL MESSAGE (\S+) -----\nseen on Safari too\n----- END EXTERNAL MESSAGE \S+ -----`, turns[1].prompts.Incremental)
 	assert.NotContains(t, turns[1].prompts.Full, "github:alice")
 }
 

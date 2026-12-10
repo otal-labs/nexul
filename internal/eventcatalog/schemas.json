@@ -6192,6 +6192,15 @@
               "docs": {
                 "type": "integer"
               },
+              "channels": {
+                "type": "integer"
+              },
+              "messages": {
+                "type": "integer"
+              },
+              "authors": {
+                "type": "integer"
+              },
               "archived": {
                 "type": "integer"
               },

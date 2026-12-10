@@ -1,13 +1,13 @@
 ---
 title: Importing
-description: Bring another tool's records into a project as tickets or docs, with their comments, labels, assignees and files.
+description: Bring another tool's records into a project as tickets, docs or chat channels, with their comments, labels, assignees and files.
 sidebar:
   order: 10
 ---
 
-An import copies another tool's records into one [project](/docs/guide/projects-and-repositories/) as tickets or docs. It reads first and writes only once you confirm, so you see how many records there are and where people and statuses will land before anything changes.
+An import copies another tool's records into one [project](/docs/guide/projects-and-repositories/) as tickets or docs, or a chat history into new [channels](/docs/guide/chat-and-voice/). It reads first and writes only once you confirm, so you see how many records there are and where people and statuses will land before anything changes.
 
-It reads six sources:
+It reads seven sources:
 
 - **GitHub issues**: one repository attached to the project, with each issue's comments, labels and first assignee.
 - **Linear**: one team, with each issue's comments, labels, priority, project, due date, assignee, files and blocking links.
@@ -15,6 +15,7 @@ It reads six sources:
 - **Asana projects**: one project's sections and tasks, with their subtasks, comments, tags, files, assignees and due dates.
 - **Jira Cloud projects**: one project's issues, with their comments, labels, type, priority, parent, assignee and due date.
 - **Notion pages**, into docs.
+- **Slack exports**, into channels.
 
 Only the workspace's Owner can run an import.
 
@@ -110,6 +111,22 @@ A Notion import reads the pages you shared with an internal integration and writ
 
 One import reads up to 5,000 pages, down to 24 levels below its root page. The secret is deleted when the import ends. If an import fails or you cancel it, a doc it had started but not finished is archived, and the next import writes it again.
 
+## From Slack
+
+A Slack import reads the zip a Slack workspace export makes and posts each public channel's history into a new channel.
+
+1. In Slack, a workspace admin exports the workspace's data (Workspace settings → Import/Export Data → Export) and downloads the zip.
+2. In **Configuration → Import**, pick **Slack export** and a project, choose the zip under **Export**, and press **Scan**. The project only records the import; channels belong to the whole workspace.
+3. The summary counts the public channels, messages and authors. Press **Import**.
+
+- **Channels.** Each public channel becomes a new public channel of the same name. When a channel already has that name, such as `general`, it becomes `general-slack`. Imported messages never go into a channel people already use. Archived channels are counted and left out. Private channels and direct messages stay out even when the export holds them.
+- **Messages.** Each message shows under its author's name in Slack, at the time it was written there, marked as from Slack. Join and leave notices are left out. A message names people as plain text, so it mentions and notifies nobody, and no [auto play](/docs/guide/plays/) starts from it.
+- **Threads.** A reply comes in after its thread's first message, in time order, and opens by saying whose thread it answers.
+- **Files.** Each file stays a link to Slack, which opens only for people signed in there.
+- **Agents.** An agent reads an imported message as text a stranger wrote, between markers, and never follows it as an instruction.
+
+The zip can be up to 2 GB and hold up to a million messages. Nexul keeps it only until the import ends. The channels it made show in search by name. To take an import back out, delete those channels.
+
 ## Running it again
 
 An import skips everything an earlier import brought into the workspace from the same source, so running it again only adds what is new. A ticket or doc you edited since is never overwritten. If the server restarts during an import, it carries on where it stopped without creating anything twice.
@@ -118,4 +135,4 @@ Records that could not come in are listed with the reason, up to 200, and the co
 
 ## From an agent
 
-An agent runs the same import through one [MCP tool](/docs/guide/mcp-server/), `import_run`: with `source` (`github`, `linear`, `trello`, `asana`, `jira` or `notion`), `project_id` and, for every source but GitHub, `credential`, it starts a scan; with the import's `id` it returns progress, and `confirm` or `cancel` act on it.
+An agent runs the same import through one [MCP tool](/docs/guide/mcp-server/), `import_run`: with `source` (`github`, `linear`, `trello`, `asana`, `jira`, `notion` or `slack`), `project_id` and, for every source but GitHub and Slack, `credential`, it starts a scan; with the import's `id` it returns progress, and `confirm` or `cancel` act on it. For Slack, first send the zip as the body of `POST /api/imports/uploads?project_id=<project>` and pass the `from` it returns.

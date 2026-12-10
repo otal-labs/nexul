@@ -37,6 +37,10 @@ export interface ImportReport {
   tickets: number;
   comments: number;
   docs: number;
+  // What a chat export holds.
+  channels?: number;
+  messages?: number;
+  authors?: number;
   // Records the source keeps archived, counted but not imported.
   archived?: number;
   people: ImportPerson[];
@@ -83,8 +87,9 @@ export interface ImportSource {
   label: string;
   // What it brings in, under the picker.
   hint: string;
-  // What the form asks for: one of the project's repositories, or a secret with the pages, team, or link to read.
-  asks: "repository" | "pages" | "team" | "link";
+  // What the form asks for: one of the project's repositories, a secret with the pages, team, or link to read, or an
+  // export file.
+  asks: "repository" | "pages" | "team" | "link" | "file";
   // For a source that asks for a link: what in it to read, and its credential.
   from?: ImportField;
   credential?: ImportField;
@@ -129,6 +134,12 @@ export const IMPORT_SOURCES: ImportSource[] = [
     asks: "pages",
   },
   {
+    id: "slack",
+    label: "Slack export",
+    hint: "A workspace export zip: each public channel as a new channel, its messages under their authors' names and times.",
+    asks: "file",
+  },
+  {
     id: "linear",
     label: "Linear",
     hint: "One team: its issues with their comments, labels, priority, project, due date, assignee, files and blocking links.",
@@ -137,3 +148,6 @@ export const IMPORT_SOURCES: ImportSource[] = [
 ];
 
 export const importSourceLabel = (id: string): string => IMPORT_SOURCES.find((s) => s.id === id)?.label ?? id;
+
+// Whether the source reads an uploaded export, whose from is the upload's id rather than anything a person named.
+export const importFromFile = (id: string): boolean => IMPORT_SOURCES.find((s) => s.id === id)?.asks === "file";

@@ -56,7 +56,13 @@ func (r repoList) Repos(context.Context, string) ([]string, error) { return r, n
 type recordingSink struct {
 	tickets     []Ticket
 	docs        []Doc
+	messages    []Message
 	checkpoints []string
+}
+
+func (s *recordingSink) Message(_ context.Context, m Message) error {
+	s.messages = append(s.messages, m)
+	return nil
 }
 
 func (s *recordingSink) Doc(_ context.Context, d Doc) error {

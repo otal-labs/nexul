@@ -412,6 +412,9 @@ func toMessageResult(m *Message, file *NoteFile) messageResult {
 	if m.Via == ViaEmail {
 		out.Body = fence.MailedText(m.AuthorKind == AuthorBot, m.Body)
 	}
+	if m.AuthorKind == AuthorExternal {
+		out.Body = fence.External(m.Via, m.Body)
+	}
 	if file != nil {
 		out.File = &noteFileResult{ID: file.ID, Name: file.Name, Markdown: file.Markdown}
 	}

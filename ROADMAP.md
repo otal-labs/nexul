@@ -372,6 +372,14 @@ app accepts it as a new version or declines it. A folder can require review, so
 every agent edit to its docs waits; a request the doc moved past shows as stale
 and can't be accepted. ADR 0279.
 
+### Slack import
+
+The import page and `import_run` read an uploaded Slack export zip: each public
+channel becomes a new channel, its messages posted under their authors' names
+and times, mentioning nobody and fenced as a stranger's text for agents. Thread
+replies name the thread they answer; files stay links. Discord, private
+channels, DMs, reactions and linking authors come later. ADR 0297.
+
 ### What shipped
 
 The workspace home lists what shipped in the sidebar's project over the last

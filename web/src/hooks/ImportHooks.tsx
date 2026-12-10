@@ -42,12 +42,22 @@ export interface StartImportInput {
   project_id: string;
   from: string;
   credential?: string;
+  // An export to upload first; its upload's id becomes from.
+  file?: File | undefined;
 }
+
+// Uploads the export as the request body and returns the id an import of it takes as from.
+const uploadExport = async (projectId: string, file: File) =>
+  (await api.post<{ from: string }>("/api/imports/uploads", file, { params: { project_id: projectId }, headers: { "Content-Type": "application/zip" } }))
+    .data.from;
 
 export const useStartImport = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("none", async (input: StartImportInput) => (await api.post<Import>("/api/imports", input)).data),
+    mutationFn: requires("none", async ({ file, ...input }: StartImportInput) => {
+      const from = file ? await uploadExport(input.project_id, file) : input.from;
+      return (await api.post<Import>("/api/imports", { ...input, from })).data;
+    }),
     onSuccess: (imp) => putImport(client, imp),
     onError: (error) => toast.error(errorMessage(error)),
   });
