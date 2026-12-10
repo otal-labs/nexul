@@ -450,12 +450,36 @@ func TestProjectKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got string
-			call := projectKeys(func(_ context.Context, args json.RawMessage) (any, error) { got = string(args); return nil, nil }, resolve)
+			call := projectKeys(func(_ context.Context, args json.RawMessage) (any, error) { got = string(args); return nil, nil }, "project_id", resolve)
 			_, err := call(t.Context(), json.RawMessage(tt.args))
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.wantArgs, got)
 		})
 	}
+}
+
+// project_get's own id is the project: an agent handed ticket ACME-1 asks for project ACME, and that must not be not found.
+func TestAdapter_AProjectToolTakesAKeyAsItsID(t *testing.T) {
+	type projectIn struct {
+		ID string `json:"id" jsonschema:"The project's id."`
+	}
+	var got string
+	s := fakeServer()
+	s.tools = append(s.tools, mcptool.New("project_get", "Get project", "Returns a project. Used by the adapter tests. Always succeeds.",
+		mcptool.Hints{ReadOnly: true, Local: true},
+		func(_ context.Context, in projectIn) (any, error) { got = in.ID; return map[string]string{}, nil }))
+	s.projectID = func(_ context.Context, idOrKey string) (string, error) {
+		if idOrKey == "ACME" {
+			return "p-acme", nil
+		}
+		return idOrKey, nil
+	}
+	srv := httptest.NewServer(asCaller(s.handler(func(context.Context) (string, error) { return testInstanceURL, nil })))
+	t.Cleanup(srv.Close)
+	res, err := connect(t, srv.URL+"/mcp", revisions[0]).CallTool(t.Context(), &sdk.CallToolParams{Name: "project_get", Arguments: map[string]any{"id": "ACME"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError)
+	assert.Equal(t, "p-acme", got)
 }
 
 // asToolset stands in for a run's token held to toolset.
