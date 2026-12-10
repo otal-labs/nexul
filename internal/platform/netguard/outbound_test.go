@@ -69,7 +69,7 @@ type fakeDNS struct {
 func (f *fakeDNS) dial(context.Context, string, string) (net.Conn, error) {
 	client, server := net.Pipe()
 	go func() {
-		defer server.Close()
+		defer func() { _ = server.Close() }()
 		// A conn that is no PacketConn carries DNS as over TCP: each message after its two-byte length.
 		var size [2]byte
 		if _, err := io.ReadFull(server, size[:]); err != nil {

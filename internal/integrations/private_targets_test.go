@@ -27,7 +27,9 @@ func (s *privateStore) SetPrivateTargets(_ context.Context, on bool, by string, 
 
 type ownerIs string
 
-func (o ownerIs) IsInstanceOwner(_ context.Context, userID string) (bool, error) { return userID == string(o), nil }
+func (o ownerIs) IsInstanceOwner(_ context.Context, userID string) (bool, error) {
+	return userID == string(o), nil
+}
 
 // Only the Owner reads or changes the switch, and changes it only from a browser session: a token, even the Owner's,
 // is refused, since allowing posts into the server's own network is a person's decision.
