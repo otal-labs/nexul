@@ -21,13 +21,20 @@ import (
 // fakeConversations is a test double for ConversationChecker.
 type fakeConversations struct {
 	voiceChannels, private map[string]bool
-	readers                map[string]bool
+	readers, posters, gone map[string]bool
 	err, readsErr          error
+}
+
+func (f *fakeConversations) Posts(_ context.Context, _, userID string) (bool, error) {
+	return f.posters[userID], nil
 }
 
 func (f *fakeConversations) IsVoiceChannel(_ context.Context, conversationID string) (bool, error) {
 	if f.err != nil {
 		return false, f.err
+	}
+	if f.gone[conversationID] {
+		return false, apperrs.ErrNotFound
 	}
 	return f.voiceChannels[conversationID], nil
 }
@@ -73,11 +80,14 @@ func (f *fakeUserNames) DisplayName(_ context.Context, userID string) (string, e
 type fakePublisher struct {
 	mu     sync.Mutex
 	events []OccupancyChangedEvent
+	// huddles is every payload in order, read by the huddle tests.
+	huddles []any
 }
 
 func (f *fakePublisher) Publish(_ context.Context, topic string, payload any) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.huddles = append(f.huddles, payload)
 	if topic != TopicOccupancyChanged {
 		return nil
 	}
@@ -140,12 +150,12 @@ func TestJoin(t *testing.T) {
 		}
 	})
 
-	t.Run("conversation that isn't a voice channel is invalid", func(t *testing.T) {
+	t.Run("a thread the caller cannot post in refuses its huddle", func(t *testing.T) {
 		conv := &fakeConversations{voiceChannels: map[string]bool{"conv-1": false}}
 		s := newTestService(t, conv, nil, nil, nil)
 		_, err := s.Join(context.Background(), "conv-1", "u-1")
-		if !errors.Is(err, apperrs.ErrInvalid) {
-			t.Fatalf("Join() err = %v, want ErrInvalid", err)
+		if !errors.Is(err, apperrs.ErrForbidden) {
+			t.Fatalf("Join() err = %v, want ErrForbidden", err)
 		}
 	})
 
@@ -417,7 +427,7 @@ func TestListen(t *testing.T) {
 		{"empty conversation id", nil, nil, "  ", "u-1", apperrs.ErrInvalid},
 		{"empty user id", nil, nil, "conv-1", "  ", apperrs.ErrInvalid},
 		{"a conversation the caller cannot read", &fakeConversations{err: apperrs.ErrNotFound}, nil, "conv-x", "u-1", apperrs.ErrNotFound},
-		{"not a voice channel", &fakeConversations{voiceChannels: map[string]bool{"conv-1": false}}, nil, "conv-1", "u-1", apperrs.ErrInvalid},
+		{"a thread the caller cannot post in", &fakeConversations{voiceChannels: map[string]bool{"conv-1": false}}, nil, "conv-1", "u-1", apperrs.ErrForbidden},
 		{"no LiveKit connector is invalid, not not-found", nil, &fakeCredentials{err: errNotConfigured}, "conv-1", "u-1", apperrs.ErrInvalid},
 		{"a voice channel with a connector", nil, nil, "conv-1", "u-1", nil},
 	}

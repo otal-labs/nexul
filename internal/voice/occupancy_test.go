@@ -3,6 +3,7 @@ package voice
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestOccupancyStore_JoinAndLeave(t *testing.T) {
@@ -99,7 +100,7 @@ func TestOccupancyStore_Reconcile(t *testing.T) {
 	changed := s.reconcile(map[string][]Occupant{
 		"room-1": {{Identity: "u1", Name: "Ada"}, {Identity: "u3", Name: "Linus"}},
 		"room-3": {{Identity: "u4", Name: "Barbara"}},
-	})
+	}, time.Now())
 
 	gotChanged := map[string]bool{}
 	for _, room := range changed {
@@ -127,7 +128,7 @@ func TestOccupancyStore_Reconcile_NoChangeReportsNothing(t *testing.T) {
 
 	changed := s.reconcile(map[string][]Occupant{
 		"room-1": {{Identity: "u1", Name: "Ada"}},
-	})
+	}, time.Now())
 	if len(changed) != 0 {
 		t.Errorf("reconcile() with no drift changed = %v, want empty", changed)
 	}

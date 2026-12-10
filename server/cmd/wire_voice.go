@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/connectors"
@@ -36,6 +37,10 @@ func (v voiceConversations) Reads(ctx context.Context, conversationID, userID st
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (v voiceConversations) Posts(ctx context.Context, conversationID, userID string) (bool, error) {
+	return v.svc.Posts(ctx, conversationID, userID)
 }
 
 func (v voiceConversations) MembersOnly(ctx context.Context, conversationID string) (bool, error) {
@@ -82,10 +87,33 @@ func voiceRoomCloseHandler(svc *voice.Service) eventbus.Handler {
 		if err := json.Unmarshal(ev.Payload, &e); err != nil {
 			return apperrs.Fatal(fmt.Errorf("parse %s: %w", chat.TopicConversationDeleted, err))
 		}
-		if e.Kind != chat.KindVoiceChannel {
+		if e.Kind != chat.KindVoiceChannel && !svc.InCall(e.ConversationID) {
 			return nil
 		}
 		return svc.CloseRoom(ctx, e.ConversationID)
+	}
+}
+
+// huddleLineHandler leaves a huddle's closing line in its thread; a thread deleted since has nowhere to take it.
+func huddleLineHandler(chatSvc *chat.Service) eventbus.Handler {
+	return func(ctx context.Context, ev eventbus.Event) error {
+		var e voice.HuddleEndedEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil {
+			return apperrs.Fatal(fmt.Errorf("parse %s: %w", voice.TopicHuddleEnded, err))
+		}
+		key := "huddle\x00" + e.StartedAt.Format(time.RFC3339Nano)
+		err := chatSvc.PostNamesNotice(ctx, e.ConversationID, e.StartedBy, key, e.Line())
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+}
+
+// voiceGoneRoomsHandler ends the huddle of a ticket's or doc's thread deleted with it, which publishes no conversation event.
+func voiceGoneRoomsHandler(svc *voice.Service) eventbus.Handler {
+	return func(ctx context.Context, _ eventbus.Event) error {
+		return svc.CloseGoneRooms(ctx)
 	}
 }
 

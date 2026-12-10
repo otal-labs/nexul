@@ -369,8 +369,22 @@ func (s *Service) PostSystemNotice(ctx context.Context, conversationID, viaUserI
 	if err != nil {
 		return err
 	}
+	return s.postNotice(ctx, m, key)
+}
+
+// PostNamesNotice is PostSystemNotice for a body holding names people chose: like a mailed post's, it mentions nobody.
+func (s *Service) PostNamesNotice(ctx context.Context, conversationID, viaUserID, key, body string) error {
+	m, err := s.newMessage(conversationID, viaUserID, body, AuthorSystem)
+	if err != nil {
+		return err
+	}
+	m.Mentions = allowedMentions(body, nil)
+	return s.postNotice(ctx, m, key)
+}
+
+func (s *Service) postNotice(ctx context.Context, m *Message, key string) error {
 	m.ID = ids.From("system-notice\x00" + m.ConversationID + "\x00" + key)
-	_, err = s.create(ctx, m)
+	_, err := s.create(ctx, m)
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil
 	}
@@ -453,6 +467,19 @@ func messageDeleted(m *Message, c *Conversation, at time.Time) eventbus.OutboxEv
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageDeleted, Payload: MessageDeletedEvent{
 		ConversationID: c.ID, MessageID: m.ID, DeletedAt: at, MembersOnly: c.MembersOnly(), WorkspaceID: c.WorkspaceID,
 	}}
+}
+
+// Posts reports whether userID passes the posting check in conversationID, which a huddle's join takes too (ADR 0289).
+func (s *Service) Posts(ctx context.Context, conversationID, userID string) (bool, error) {
+	c, err := s.repo.GetConversation(ctx, conversationID)
+	if err != nil {
+		return false, err
+	}
+	err = s.requirePost(ctx, c, userID)
+	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // MembersOnly reports whether a conversation is read by its members alone; the server's own seam, so unchecked.

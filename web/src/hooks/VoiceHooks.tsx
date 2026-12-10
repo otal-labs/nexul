@@ -29,6 +29,12 @@ export const useVoiceOccupancy = (enabled = true): VoiceOccupancy => {
   return useVoiceOccupancyStore((s) => s.occupancy);
 };
 
+// Whether anyone is in conversationId's call, the one value a thread's huddle row needs.
+export const useCallOccupied = (conversationId: string): boolean => {
+  useFetchVoiceOccupancy(true);
+  return useVoiceOccupancyStore((s) => (s.occupancy[conversationId]?.length ?? 0) > 0);
+};
+
 type LiveKit = typeof import("livekit-client");
 
 const NOBODY: ReadonlySet<string> = new Set();

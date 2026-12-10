@@ -3,18 +3,37 @@ package voice
 import (
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/livekit"
 )
 
+// connectGrace is how long a join LiveKit has not seen yet stays an occupant through a reconciliation poll.
+const connectGrace = 45 * time.Second
+
 // occupancyStore is voice's in-memory conversationID -> occupant-set map (ephemeral, no DB writes).
 type occupancyStore struct {
-	mu    sync.Mutex
-	rooms map[string]map[string]Occupant // conversationID -> identity -> Occupant
+	mu         sync.Mutex
+	rooms      map[string]map[string]Occupant  // conversationID -> identity -> Occupant
+	connecting map[string]map[string]time.Time // conversationID -> identity -> when its token was minted
 }
 
 func newOccupancyStore() *occupancyStore {
-	return &occupancyStore{rooms: map[string]map[string]Occupant{}}
+	return &occupancyStore{rooms: map[string]map[string]Occupant{}, connecting: map[string]map[string]time.Time{}}
+}
+
+// joinConnecting is join for a token just minted, kept through polls until LiveKit lists it or connectGrace passes.
+func (s *occupancyStore) joinConnecting(room string, o Occupant, at time.Time) ([]Occupant, bool) {
+	occupants, changed := s.join(room, o)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.rooms[room][o.Identity]; ok {
+		if s.connecting[room] == nil {
+			s.connecting[room] = map[string]time.Time{}
+		}
+		s.connecting[room][o.Identity] = at
+	}
+	return occupants, changed
 }
 
 // join adds/updates one occupant, returning the room's new full list and whether membership actually changed;
@@ -49,6 +68,7 @@ func (s *occupancyStore) leave(room, identity string) ([]Occupant, bool) {
 		return snapshotRoom(occupants), false
 	}
 	delete(occupants, identity)
+	delete(s.connecting[room], identity)
 	remaining := snapshotRoom(occupants)
 	if len(occupants) == 0 {
 		delete(s.rooms, room)
@@ -64,6 +84,7 @@ func (s *occupancyStore) clear(room string) bool {
 		return false
 	}
 	delete(s.rooms, room)
+	delete(s.connecting, room)
 	return true
 }
 
@@ -92,37 +113,60 @@ func (s *occupancyStore) isEmpty() bool {
 	return len(s.rooms) == 0
 }
 
-// reconcile replaces state from a fresh LiveKit snapshot, returning the conversation IDs that actually changed.
-func (s *occupancyStore) reconcile(rooms map[string][]Occupant) []string {
+// reconcile replaces state from a fresh LiveKit snapshot taken at now, returning the conversation IDs that actually
+// changed; a join still connecting is kept for connectGrace, so a poll during a connect empties no room.
+func (s *occupancyStore) reconcile(rooms map[string][]Occupant, now time.Time) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var changed []string
-	seen := make(map[string]bool, len(rooms))
+	next := make(map[string]map[string]Occupant, len(rooms))
 	for room, occupants := range rooms {
-		seen[room] = true
-		next := make(map[string]Occupant, len(occupants))
+		next[room] = map[string]Occupant{}
 		for _, o := range occupants {
-			if livekit.IsListener(o.Identity) {
-				continue
+			if !livekit.IsListener(o.Identity) {
+				next[room][o.Identity] = o
 			}
-			next[o.Identity] = o
 		}
-		if !equalRooms(s.rooms[room], next) {
+	}
+	s.keepConnecting(next, now)
+	var changed []string
+	for room, occupants := range next {
+		if !equalRooms(s.rooms[room], occupants) {
 			changed = append(changed, room)
 		}
-		if len(next) == 0 {
-			delete(s.rooms, room)
-			continue
-		}
-		s.rooms[room] = next
 	}
 	for room := range s.rooms {
-		if !seen[room] {
-			delete(s.rooms, room)
+		if _, ok := next[room]; !ok {
 			changed = append(changed, room)
+		}
+	}
+	s.rooms = make(map[string]map[string]Occupant, len(next))
+	for room, occupants := range next {
+		if len(occupants) > 0 {
+			s.rooms[room] = occupants
 		}
 	}
 	return changed
+}
+
+// keepConnecting adds to next each optimistic join LiveKit does not list yet, until connectGrace runs out.
+func (s *occupancyStore) keepConnecting(next map[string]map[string]Occupant, now time.Time) {
+	for room, ids := range s.connecting {
+		for id, at := range ids {
+			_, listed := next[room][id]
+			o, tracked := s.rooms[room][id]
+			if listed || !tracked || now.Sub(at) > connectGrace {
+				delete(ids, id)
+				continue
+			}
+			if next[room] == nil {
+				next[room] = map[string]Occupant{}
+			}
+			next[room][id] = o
+		}
+		if len(ids) == 0 {
+			delete(s.connecting, room)
+		}
+	}
 }
 
 func snapshotRoom(occupants map[string]Occupant) []Occupant {

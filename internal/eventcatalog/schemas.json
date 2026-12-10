@@ -16276,6 +16276,80 @@
       "canvas"
     ]
   },
+  "voice.huddle.ended": {
+    "type": "object",
+    "properties": {
+      "conversation_id": {
+        "type": "string"
+      },
+      "started_by": {
+        "type": "string"
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "ended_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "people": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "identity": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "identity",
+            "name"
+          ]
+        }
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Set on a private conversation's huddle, which is never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "conversation_id",
+      "started_by",
+      "started_at",
+      "ended_at",
+      "people"
+    ]
+  },
+  "voice.huddle.started": {
+    "type": "object",
+    "properties": {
+      "conversation_id": {
+        "type": "string"
+      },
+      "started_by": {
+        "type": "string"
+      },
+      "started_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Set on a private conversation's huddle, which is never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "conversation_id",
+      "started_by",
+      "started_at"
+    ]
+  },
   "voice.occupancy.changed": {
     "type": "object",
     "properties": {

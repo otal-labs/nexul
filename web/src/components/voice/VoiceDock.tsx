@@ -15,10 +15,11 @@ interface VoiceDockProps {
 
 // A pure view over voiceCallStore (owns the LiveKit room); collapsed keeps the call alive, just shows leave.
 export const VoiceDock = ({ collapsed }: VoiceDockProps) => {
-  const { active, status, micEnabled, cameraEnabled, screenShareEnabled, leave, retry, toggleMic, toggleCamera, toggleScreenShare } =
+  const { active, activeName, status, micEnabled, cameraEnabled, screenShareEnabled, leave, retry, toggleMic, toggleCamera, toggleScreenShare } =
     useVoiceCallStore(
       useShallow((s) => ({
         active: s.activeConversationId,
+        activeName: s.activeChannelName,
         status: s.status,
         micEnabled: s.micEnabled,
         cameraEnabled: s.cameraEnabled,
@@ -36,7 +37,7 @@ export const VoiceDock = ({ collapsed }: VoiceDockProps) => {
   const onCallPage = useParams().conversationId === active;
 
   if (!active) return null;
-  const channelName = conversations?.find((c) => c.id === active)?.name ?? "voice";
+  const channelName = conversations?.find((c) => c.id === active)?.name ?? (activeName || "voice");
 
   return (
     <div className={cn("border-t border-border", collapsed ? "flex justify-center p-2" : "px-2 py-2")}>

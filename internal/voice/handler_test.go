@@ -92,7 +92,7 @@ func TestHandler_Listen(t *testing.T) {
 		wantStatus int
 	}{
 		{"a voice channel mints a listen token", true, "u-1", http.StatusOK},
-		{"not a voice channel is a 4xx", false, "u-1", http.StatusBadRequest},
+		{"a thread the caller cannot post in is forbidden", false, "u-1", http.StatusForbidden},
 		{"no signed-in user is a 4xx", true, "", http.StatusBadRequest},
 	}
 	for _, tt := range tests {

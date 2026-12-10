@@ -613,3 +613,38 @@ func TestPosting_EveryPathTakesThePostingCheck(t *testing.T) {
 	_, err = f.s.PostMessage(as("u-3"), f.secret.ID, "u-3", "hi")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a channel they can't read is not found before anything is asked of posting")
 }
+
+func TestPosts_IsTheHuddleJoinRule(t *testing.T) {
+	f := newPrivateFixture(t)
+	f.s.SetStanding(fakeStanding{owners: []string{"u-owner"}, mute: map[string][]string{"u-2": {f.eng.ID}}})
+	dm, err := f.s.CreateDM(as("u-1"), "w-1", "u-1", []string{"u-3"})
+	require.NoError(t, err)
+	tests := []struct {
+		name, id, user string
+		want           bool
+	}{
+		{"a private channel's member", f.secret.ID, "u-2", true},
+		{"someone outside a private channel", f.secret.ID, "u-3", false},
+		{"someone a rule keeps from posting in a public channel", f.eng.ID, "u-2", false},
+		{"a DM's participant", dm.ID, "u-3", true},
+		{"someone outside a DM", dm.ID, "u-2", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.s.Posts(as(tt.user), tt.id, tt.user)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+	_, err = f.s.Posts(as("u-1"), "missing", "u-1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+func TestPostNamesNotice_MentionsNobody(t *testing.T) {
+	f := newPrivateFixture(t)
+	require.NoError(t, f.s.PostNamesNotice(t.Context(), f.eng.ID, "u-1", "k-1", "Huddle ended · 1 min · Ada @bob, @Agent"))
+	ms, err := f.s.ListMessagesSince(t.Context(), f.eng.ID, time.Time{})
+	require.NoError(t, err)
+	require.Len(t, ms, 1)
+	assert.Empty(t, ms[0].Mentions, "a display name holding @bob pages nobody and starts no turn")
+}

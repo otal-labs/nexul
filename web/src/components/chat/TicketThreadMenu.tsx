@@ -1,4 +1,5 @@
 import { RowActions } from "@/components/listpane/RowActions";
+import { HuddleButton } from "@/components/voice/HuddleButton";
 import { useFetchOrCreateTicketThread, useFetchTicketThreadStatus } from "@/hooks/ChatHooks";
 import { useBotsDialog } from "@/hooks/useBotsDialog";
 
@@ -15,6 +16,7 @@ export const TicketThreadMenu = ({ workspaceId, ticketId }: TicketThreadMenuProp
 
   return (
     <>
+      {conversation && <HuddleButton conversationId={conversation.id} label="Ticket thread" />}
       {onBots && <RowActions itemLabel="the thread" onBots={onBots} />}
       {botsDialog}
     </>

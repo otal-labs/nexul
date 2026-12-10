@@ -58,7 +58,7 @@ func (s *Service) reconcileOnce(ctx context.Context, logger *slog.Logger) {
 		}
 		rooms = append(rooms, livekit.Room{Name: room, Participants: participants})
 	}
-	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms))
+	changed := s.occupancy.reconcile(fromLiveKitRooms(rooms), s.now())
 	for _, room := range changed {
 		if err := s.publish(ctx, room, s.occupancy.room(room)); err != nil {
 			logger.Warn("voice occupancy change publish failed", "conversation_id", room, "error", err)
