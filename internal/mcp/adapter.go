@@ -110,7 +110,10 @@ func (s server) sdkServer(toolset mcptool.Toolset, limits *limiters, logger *slo
 			continue
 		}
 		if s.projectID != nil {
-			t.Call = projectKeys(t.Call, s.projectID)
+			t.Call = projectKeys(t.Call, "project_id", s.projectID)
+			if strings.HasPrefix(t.Name, "project_") { // a project tool's own id names a project too
+				t.Call = projectKeys(t.Call, "id", s.projectID)
+			}
 		}
 		srv.AddTool(sdkTool(t), toolHandler(t, limits, s.audit, s.gate, logger))
 	}
@@ -289,13 +292,13 @@ func heldRefusal(actor identity.Actor, err error) error {
 	return errNotHeld
 }
 
-// projectKeys lets a tool's top-level project_id name a project by its key, swapped for the id before the tool decodes
-// its arguments, so every tool takes a key without each one resolving it.
-func projectKeys(call func(context.Context, json.RawMessage) (any, error), resolve func(context.Context, string) (string, error)) func(context.Context, json.RawMessage) (any, error) {
+// projectKeys lets a tool's top-level field name a project by its key, swapped for the id before the tool decodes its
+// arguments, so every tool takes a key without each one resolving it.
+func projectKeys(call func(context.Context, json.RawMessage) (any, error), field string, resolve func(context.Context, string) (string, error)) func(context.Context, json.RawMessage) (any, error) {
 	return func(ctx context.Context, args json.RawMessage) (any, error) {
 		var fields map[string]json.RawMessage
 		var named string
-		if !bytes.Contains(args, []byte(`"project_id"`)) || json.Unmarshal(args, &fields) != nil || json.Unmarshal(fields["project_id"], &named) != nil {
+		if !bytes.Contains(args, []byte(`"`+field+`"`)) || json.Unmarshal(args, &fields) != nil || json.Unmarshal(fields[field], &named) != nil {
 			return call(ctx, args)
 		}
 		id, err := resolve(ctx, named)
@@ -305,7 +308,7 @@ func projectKeys(call func(context.Context, json.RawMessage) (any, error), resol
 		if id == named {
 			return call(ctx, args)
 		}
-		fields["project_id"], err = json.Marshal(id)
+		fields[field], err = json.Marshal(id)
 		if err != nil {
 			return nil, fmt.Errorf("encode project id: %w", err)
 		}

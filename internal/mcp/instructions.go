@@ -17,6 +17,6 @@ Workflows:
 - Shipping: stack_deploy returns a deploy id; poll deploy_list with it and stack_get until it settles.
 - Docs: a plan, report, or product research people turn into tickets is a doc; a memory steers how code is built. A doc's or message's html-page fence runs as a page.
 
-Ids are opaque, but any project_id takes a project key such as REF, and ticket tools a key such as REF-102, plus workspace (id or slug) when two of yours share it. Lists return items, total, has_more, and next_offset (pass it back as offset); a list given an id returns that record.
+Ids are opaque, but a project's id or project_id takes its key such as REF, and ticket tools a key such as REF-102, plus workspace (id or slug) when two of yours share it. Lists return items, total, has_more, and next_offset (pass it back as offset); a list given an id returns that record.
 
 Memories: before a task, read the memory_list notes whose when-to-use fits; save durable facts with memory_create, or memory_update the one that covers them.`
