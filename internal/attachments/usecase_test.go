@@ -86,14 +86,16 @@ func (f *fakeRepo) Delete(_ context.Context, id string) error {
 }
 
 type fakeAccess struct {
-	can    bool
+	can bool
+	// reads answers docs:read alone, for someone who reads the doc and holds nothing else on it.
+	reads  bool
 	canErr error
 	calls  []permissions.Action
 }
 
 func (f *fakeAccess) Can(_ context.Context, _, _ string, action permissions.Action) (bool, error) {
 	f.calls = append(f.calls, action)
-	return f.can, f.canErr
+	return f.can || (f.reads && action == permissions.DocsRead), f.canErr
 }
 
 type fakeMemoryAccess struct {
@@ -208,16 +210,20 @@ func TestUpload_TicketAttachment_SniffsTypeAndCleansName(t *testing.T) {
 
 func TestUpload_DocAttachment_RequiresEditBit(t *testing.T) {
 	t.Run("denied", func(t *testing.T) {
-		access := &fakeAccess{can: false}
+		access := &fakeAccess{reads: true}
 		s := newTestService(newFakeRepo(), access)
 		_, err := s.Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
-		assert.Equal(t, []permissions.Action{permissions.DocsWrite}, access.calls)
+		assert.Equal(t, []permissions.Action{permissions.DocsWrite, permissions.DocsRead}, access.calls)
+	})
+	t.Run("a doc they cannot read is not found", func(t *testing.T) {
+		_, err := newTestService(newFakeRepo(), &fakeAccess{}).Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 	t.Run("checker error denies", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), &fakeAccess{can: true, canErr: errors.New("boom")})
 		_, err := s.Upload(testCtx(), Owner{DocID: "d-1"}, "a.png", pngBytes)
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 	t.Run("nil checker fails closed", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), nil)
@@ -433,7 +439,7 @@ func TestGet(t *testing.T) {
 	t.Run("denied doc read", func(t *testing.T) {
 		denied := newTestService(repo, &fakeAccess{can: false})
 		_, err := denied.Get(testCtx(), docAtt.ID)
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 	t.Run("repo error", func(t *testing.T) {
 		broken := newFakeRepo()
@@ -463,7 +469,7 @@ func TestList(t *testing.T) {
 	})
 	t.Run("denied doc", func(t *testing.T) {
 		_, err := newTestService(repo, &fakeAccess{can: false}).List(testCtx(), Owner{DocID: "d-1"})
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 	t.Run("repo error", func(t *testing.T) {
 		broken := newFakeRepo()
@@ -487,7 +493,8 @@ func TestDelete(t *testing.T) {
 		require.ErrorIs(t, s.Delete(testCtx(), "nope"), apperrs.ErrNotFound)
 	})
 	t.Run("denied doc edit", func(t *testing.T) {
-		require.ErrorIs(t, newTestService(repo, &fakeAccess{can: false}).Delete(testCtx(), a.ID), apperrs.ErrForbidden)
+		require.ErrorIs(t, newTestService(repo, &fakeAccess{reads: true}).Delete(testCtx(), a.ID), apperrs.ErrForbidden)
+		require.ErrorIs(t, newTestService(repo, &fakeAccess{}).Delete(testCtx(), a.ID), apperrs.ErrNotFound, "a doc they cannot read")
 	})
 	t.Run("repo delete error", func(t *testing.T) {
 		repo.deleteErr = errors.New("boom")

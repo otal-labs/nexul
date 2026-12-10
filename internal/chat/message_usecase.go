@@ -27,7 +27,7 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	c, err := s.requireConversation(ctx, conversationID, callerID)
+	c, err := s.existingConversation(ctx, conversationID, callerID)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	if conversationID == "" {
 		return nil, 0, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	c, err := s.requireConversation(ctx, conversationID, callerID)
+	c, err := s.existingConversation(ctx, conversationID, callerID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -535,6 +535,9 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	if err != nil {
 		return nil, fmt.Errorf("edit message %s: %w", messageID, err)
 	}
+	if err := s.readableMessage(ctx, current, authorID); err != nil {
+		return nil, err
+	}
 	if current.DeletedAt != nil {
 		return nil, fmt.Errorf("%w: cannot edit a deleted message", apperrs.ErrInvalid)
 	}
@@ -623,6 +626,9 @@ func (s *Service) DeleteMessage(ctx context.Context, messageID, authorID string)
 	current, err := s.repo.GetMessage(ctx, messageID)
 	if err != nil {
 		return fmt.Errorf("delete message %s: %w", messageID, err)
+	}
+	if err := s.readableMessage(ctx, current, authorID); err != nil {
+		return err
 	}
 	if current.DeletedAt != nil {
 		return nil
@@ -777,6 +783,9 @@ func (s *Service) ResolveComment(ctx context.Context, messageID, callerID string
 
 // CommentsOfDoc is ListDocComments by the doc's id; a doc nobody has commented on has an empty list, and no thread is started.
 func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, openOnly bool) (DocComments, error) {
+	if err := s.requireDocRead(ctx, callerID, docID); err != nil {
+		return DocComments{}, err
+	}
 	c, err := s.ExistingThread(ctx, KindDocThread, docID, callerID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return DocComments{Comments: []*Message{}}, nil
@@ -784,14 +793,21 @@ func (s *Service) CommentsOfDoc(ctx context.Context, docID, callerID string, ope
 	if err != nil {
 		return DocComments{}, err
 	}
-	if err := s.requireDocRead(ctx, callerID, docID); err != nil {
-		return DocComments{}, err
-	}
 	ms, _, err := s.repo.ListDocComments(ctx, c.ID, openOnly, paging.Window{Limit: maxDocComments})
 	if err != nil {
 		return DocComments{}, err
 	}
 	return DocComments{ConversationID: c.ID, Comments: ms}, nil
+}
+
+// readableMessage refuses m to someone who cannot read its conversation as a message that does not exist, before any
+// answer about who wrote it.
+func (s *Service) readableMessage(ctx context.Context, m *Message, callerID string) error {
+	_, err := s.requireConversation(ctx, m.ConversationID, callerID)
+	if permissions.Refused(err) {
+		return fmt.Errorf("%w: message %s", apperrs.ErrNotFound, m.ID)
+	}
+	return err
 }
 
 // maxDocComments bounds the web's one read of a doc's comments; a doc with more is a conversation, not a review.
@@ -828,7 +844,7 @@ func (s *Service) requireDocRead(ctx context.Context, userID, docID string) erro
 		return fmt.Errorf("check docs:read on doc %s: %w", docID, err)
 	}
 	if !ok {
-		return fmt.Errorf("%w: docs:read required on doc %s", apperrs.ErrForbidden, docID)
+		return fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, docID)
 	}
 	return nil
 }

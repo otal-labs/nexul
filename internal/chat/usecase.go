@@ -159,7 +159,7 @@ func (s *Service) requireRead(ctx context.Context, c *Conversation, callerID str
 		return fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, c.ID)
 	}
 	if c.Kind == KindDocThread && !s.canThread(ctx, callerID, c.DocID) {
-		return fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, c.DocID)
+		return s.threadRefusal(ctx, callerID, c.DocID)
 	}
 	return s.reads(ctx, callerID, c)
 }

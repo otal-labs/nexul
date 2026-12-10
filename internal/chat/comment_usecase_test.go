@@ -51,9 +51,9 @@ func TestDocComments(t *testing.T) {
 		assert.ErrorIs(t, err, r.want, r.name)
 	}
 	_, err = s.PostComment(ctx, Comment{ConversationID: thread.ID, AuthorID: "stranger", Body: "x", Anchor: "a"})
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "commenting takes the doc thread's access")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "commenting takes the doc thread's access, and a doc they cannot read is not found")
 	_, err = s.ResolveComment(ctx, root.ID, "stranger", true)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "resolving takes the doc thread's access")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "resolving takes the doc thread's access")
 	_, err = s.ResolveComment(ctx, plain.ID, "owner", true)
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a plain message is no comment")
 
@@ -84,13 +84,13 @@ func TestDocComments_ThreadWithoutDocReadShowsNoAnchor(t *testing.T) {
 	access.denied = map[string]bool{"reader:doc-1:docs:read": true}
 
 	_, err = s.CommentsOfDoc(ctx, "doc-1", "reader", false)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "the doc-keyed list")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "the doc-keyed list")
 	_, _, err = s.ListDocComments(ctx, thread.ID, "reader", false, paging.Window{})
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "the thread-keyed list")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "the thread-keyed list")
 	_, err = s.PostComment(ctx, Comment{ConversationID: thread.ID, AuthorID: "reader", Body: "x", ReplyTo: root.ID})
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a reply")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a reply")
 	_, err = s.ResolveComment(ctx, root.ID, "reader", true)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a resolve, which answers with the anchor")
+	assert.ErrorIs(t, err, apperrs.ErrNotFound, "a resolve, which answers with the anchor")
 
 	listed, err := s.ListMessages(ctx, thread.ID, "reader", 0)
 	require.NoError(t, err, "docs:thread still reads the thread")

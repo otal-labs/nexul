@@ -98,7 +98,7 @@ func TestHandler_DocComments_PostResolveAndList(t *testing.T) {
 		return rec
 	}
 
-	assert.Equal(t, http.StatusForbidden, call("stranger", http.MethodPost, "/api/chat/conversations/"+thread.ID+"/messages", `{"body":"x","anchor":"a"}`).Code)
+	assert.Equal(t, http.StatusNotFound, call("stranger", http.MethodPost, "/api/chat/conversations/"+thread.ID+"/messages", `{"body":"x","anchor":"a"}`).Code)
 	rec := call("owner", http.MethodPost, "/api/chat/conversations/"+thread.ID+"/messages", `{"body":"fix this","anchor":"the sentence"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var comment Message
@@ -111,5 +111,5 @@ func TestHandler_DocComments_PostResolveAndList(t *testing.T) {
 	assert.JSONEq(t, `{"conversation_id":"`+thread.ID+`","comments":[]}`, call("owner", http.MethodGet, "/api/chat/docs/doc-1/comments?open=true", "").Body.String())
 	assert.Contains(t, call("owner", http.MethodGet, "/api/chat/docs/doc-1/comments", "").Body.String(), comment.ID)
 	assert.JSONEq(t, `{"conversation_id":"","comments":[]}`, call("owner", http.MethodGet, "/api/chat/docs/doc-2/comments", "").Body.String(), "a doc without a thread lists none and starts none")
-	assert.Equal(t, http.StatusForbidden, call("stranger", http.MethodGet, "/api/chat/docs/doc-1/comments", "").Code)
+	assert.Equal(t, http.StatusNotFound, call("stranger", http.MethodGet, "/api/chat/docs/doc-1/comments", "").Code, "a doc they cannot read answers as one that does not exist")
 }

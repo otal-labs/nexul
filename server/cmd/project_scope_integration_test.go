@@ -381,6 +381,7 @@ func TestProjectScope_ItCommentsOnItsProjectsDocs(t *testing.T) {
 	text, failed = c.call(t, c.alice, "message_post", `{"doc_id":"`+c.bravoDoc+`","workspace_id":"workspace-default","body":"`+bravoMark+` remark","anchor":"`+bravoMark+`"}`)
 	require.False(t, failed, text)
 	text, failed = c.call(t, c.scoped, "message_list", `{"doc_id":"`+c.bravoDoc+`","comments":"open"}`)
-	assert.True(t, failed, "Bravo's doc comments answer as missing")
+	assert.False(t, failed, "Bravo's doc lists as one with no thread does, so the answer never says it is there")
+	assert.Contains(t, text, `"total":0`)
 	assert.NotContains(t, text, bravoMark)
 }

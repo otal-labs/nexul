@@ -65,7 +65,7 @@ func TestIntegration_BotsFollowTheirConversationsGate(t *testing.T) {
 		{"DM", create(f.dm.ID), map[string]string{uOwner: ok, uBotter: notFound}},
 		{"private channel", create(private.ID), map[string]string{uOwner: ok, uBotter: notFound}},
 		{"ticket thread", create(ticketThread.ID), map[string]string{uTicketBotter: ok, uBotter: forbidden}},
-		{"doc thread", create(docThread.ID), map[string]string{uOwner: ok, uBotter: forbidden}},
+		{"doc thread", create(docThread.ID), map[string]string{uOwner: ok, uBotter: notFound}},
 	}
 	for _, tc := range cases {
 		for user, want := range tc.want {
