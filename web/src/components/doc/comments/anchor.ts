@@ -24,3 +24,16 @@ export const docBareText = (body: string) => bare(plainText(body));
 
 // Whether the commented text is still in the doc; the anchor follows edits for as long as its words survive them.
 export const anchorFound = (docText: string, anchor: string) => docText.includes(bare(anchor));
+
+// The last doc text's matches: a comment frame re-renders every thread, yet each quote is scanned for once per doc text.
+let matched = { docText: "", found: new Map<string, boolean>() };
+
+export const anchorLost = (docText: string, anchor: string) => {
+  if (matched.docText !== docText) matched = { docText, found: new Map() };
+  let found = matched.found.get(anchor);
+  if (found === undefined) {
+    found = anchorFound(docText, anchor);
+    matched.found.set(anchor, found);
+  }
+  return !found;
+};
