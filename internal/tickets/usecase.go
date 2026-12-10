@@ -37,6 +37,7 @@ type Service struct {
 	people   ProjectPeople
 	live     LiveSessions
 	prStates PRStates
+	repos    ProjectRepos
 	prHost   PRHost
 	reviews  ReviewLedger
 	runs     RunningPlays
@@ -62,6 +63,33 @@ type PRStates interface {
 
 // SetPRStates wires the git host lookup; without it every new link starts open and waits for its webhook.
 func (s *Service) SetPRStates(p PRStates) { s.prStates = p }
+
+// ProjectRepos answers whether a repository is one of a project's: a token held to projects links a pull request of no
+// other, since the instance reads a linked one's state through its own connection (ADR 0249).
+type ProjectRepos interface {
+	HasRepo(ctx context.Context, projectID, owner, repo string) (bool, error)
+}
+
+// SetProjectRepos wires the project repository lookup; without it a token held to projects links no pull request.
+func (s *Service) SetProjectRepos(r ProjectRepos) { s.repos = r }
+
+// requireProjectRepo refuses a token held to projects a repository that is not one of projectID's.
+func (s *Service) requireProjectRepo(ctx context.Context, projectID string, ref PRRef) error {
+	if a, _ := identity.ActorFromCtx(ctx); len(a.Projects) == 0 {
+		return nil
+	}
+	ok := false
+	if s.repos != nil {
+		var err error
+		if ok, err = s.repos.HasRepo(ctx, projectID, ref.Owner, ref.Repo); err != nil {
+			return fmt.Errorf("check repository %s/%s: %w", ref.Owner, ref.Repo, err)
+		}
+	}
+	if !ok {
+		return fmt.Errorf("%w: a token held to projects links only pull requests of its ticket's project's repositories, which project_get lists", apperrs.ErrInvalid)
+	}
+	return nil
+}
 
 // Gate is the permission check a ticket passes through before the caller touches it (the access domain, ADR 0042).
 type Gate interface {
@@ -1158,6 +1186,9 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 	}
 	t, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
+		return fmt.Errorf("link pr to ticket %s: %w", id, err)
+	}
+	if err := s.requireProjectRepo(ctx, t.ProjectID, ref); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	state := s.currentPRState(ctx, ref)

@@ -99,6 +99,10 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 	if actor, _ := identity.ActorFromCtx(ctx); mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil {
 		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
 	}
+	// A token held to projects starts no agent: the turn would run on a computer holding its own unscoped token (ADR 0249).
+	if heldToProjects(ctx) && slices.ContainsFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent }) {
+		return nil, fmt.Errorf("%w: a token held to projects cannot start an @Agent turn; post it without @Agent", apperrs.ErrInvalid)
+	}
 	return s.post(ctx, m, authorID, turn)
 }
 

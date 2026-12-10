@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,15 @@ func WithHeldTo(ctx context.Context, tools []string) context.Context {
 	held := slices.Concat(HeldTo(ctx), tools)
 	slices.Sort(held)
 	return context.WithValue(ctx, heldToKey{}, slices.Compact(held))
+}
+
+// HeldProject marks a project in a held-to list, which carries a token's projects down a chain beside its ask-first
+// tools (ADR 0249).
+const HeldProject = "project:"
+
+// HeldToProjects reports whether ctx acts for a token held to projects.
+func HeldToProjects(ctx context.Context) bool {
+	return slices.ContainsFunc(HeldTo(ctx), func(e string) bool { return strings.HasPrefix(e, HeldProject) })
 }
 
 // HeldTo returns the ask-first tools ctx acts under, or none.

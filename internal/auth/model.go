@@ -295,10 +295,13 @@ type PersonalAccessToken struct {
 	// AskTools are the MCP tools a call with this token waits on its owner's approval for (ADR 0236).
 	AskTools []string `json:"ask_tools"`
 	// Toolset narrows the MCP tools a run's token is served, and keeps it off every other endpoint (ADR 0228).
-	Toolset     mcptool.Toolset `json:"toolset,omitempty"`
-	ExpiresAt   *time.Time      `json:"-"`
-	TokenHash   string          `json:"-"`
-	RefreshHash string          `json:"-"`
+	Toolset mcptool.Toolset `json:"toolset,omitempty"`
+	// ProjectIDs hold the token to these projects, refusing it everything outside them; empty reaches every project its
+	// person can (ADR 0249).
+	ProjectIDs  []string   `json:"project_ids"`
+	ExpiresAt   *time.Time `json:"-"`
+	TokenHash   string     `json:"-"`
+	RefreshHash string     `json:"-"`
 }
 
 // OAuthClient is an MCP client that registered itself to ask for sign-in grants; a public client, holding no secret.

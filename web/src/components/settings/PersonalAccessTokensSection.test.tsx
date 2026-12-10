@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PersonalAccessTokensSection } from "@/components/settings/PersonalAccessTokensSection";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -50,6 +51,7 @@ describe("PersonalAccessTokensSection", () => {
     mocks.del.mockReset();
     mocks.errorMessage.mockClear();
     mocks.get.mockResolvedValue({ data: patList([]) });
+    useWorkspaceStore.setState({ selectedWorkspaceId: "" });
   });
 
   it("shows an error when the token list fails to load", async () => {
@@ -99,7 +101,25 @@ describe("PersonalAccessTokensSection", () => {
 
     expect(await screen.findByText(/copy this token now/i)).toBeInTheDocument();
     expect(screen.getByText("dep_ABC123rawvalue")).toBeInTheDocument();
-    expect(mocks.post).toHaveBeenCalledWith("/api/auth/tokens", { name: "ci agent" });
+    expect(mocks.post).toHaveBeenCalledWith("/api/auth/tokens", { name: "ci agent", project_ids: [] });
+  });
+
+  it("creates a token held to the projects picked", async () => {
+    useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+    mocks.get.mockImplementation(async (url: string) =>
+      url === "/api/projects" ? { data: [{ id: "p-alpha", name: "Alpha" }, { id: "p-bravo", name: "Bravo" }] } : { data: patList([]) },
+    );
+    mocks.post.mockResolvedValue({ data: { token: "dep_x", id: "pat-1", name: "alpha agent", prefix: "x", created_at: "2026-08-12T00:00:00Z" } });
+    const user = userEvent.setup();
+    renderSection();
+
+    await user.type(await screen.findByLabelText(/token name/i), "alpha agent");
+    await user.click(screen.getByRole("button", { name: /projects of the new token: all projects/i }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Alpha" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /^create token$/i }));
+
+    await vi.waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/auth/tokens", { name: "alpha agent", project_ids: ["p-alpha"] }));
   });
 
   it("does not call the api for an empty token name", async () => {

@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -240,7 +241,14 @@ func (s *Service) GetOrCreateStackThread(ctx context.Context, workspaceID, proje
 
 // requireNewThread checks a thread about to start: membership of its workspace, then its project.
 func (s *Service) requireNewThread(ctx context.Context, thread *Conversation) error {
-	if err := s.require(ctx, thread.WorkspaceID, permissions.Member); err != nil {
+	member := ctx
+	if a, ok := identity.ActorFromCtx(ctx); ok && projectThread(thread.Kind) {
+		// A project-scoped token holds no workspace, so only its person's membership is asked here; the thread's own
+		// project check below holds the token to its projects (ADR 0249).
+		a.Projects = nil
+		member = identity.WithActor(ctx, a)
+	}
+	if err := s.require(member, thread.WorkspaceID, permissions.Member); err != nil {
 		return err
 	}
 	return s.requireGate(ctx, thread)

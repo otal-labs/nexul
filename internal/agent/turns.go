@@ -33,6 +33,8 @@ type activeTurn struct {
 	// computerID, ownerID and viaUserID are where the turn runs, whose computer that is, and whom it acts for; a
 	// turn on someone else's computer stops when their share no longer gives Run agents (ADR 0210).
 	computerID, ownerID, viaUserID string
+	// heldTo is the held-to list the turn was opened under (ADR 0236, ADR 0249); a mention steers only into a turn held alike.
+	heldTo []string
 }
 
 // setQueued marks or unmarks the turn's request message as waiting in the harness's queue, once per change; a mention
@@ -61,7 +63,7 @@ const steerWithin = 30 * time.Second
 // steerQueued hands a queued mention to the conversation's turn under way, whose reply then answers it; never into a run
 // of the harness's own, whose reply nobody would post. False leaves it queued.
 func (s *Service) steerQueued(ctx context.Context, conversationID string, turn *activeTurn, target harness.Target) bool {
-	if !s.underWayBeside(conversationID, turn) {
+	if !s.steerableBeside(conversationID, turn) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, steerWithin)
@@ -81,6 +83,16 @@ func (s *Service) underWayBeside(conversationID string, turn *activeTurn) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool { return t != turn && !t.queued })
+}
+
+// steerableBeside is underWayBeside for a turn opened under the same held-to list: steering into one held to less would
+// answer a held mention on a wider token.
+func (s *Service) steerableBeside(conversationID string, turn *activeTurn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool {
+		return t != turn && !t.queued && slices.Equal(t.heldTo, turn.heldTo)
+	})
 }
 
 func (s *Service) setActive(conversationID string, t *activeTurn) {

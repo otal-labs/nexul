@@ -221,8 +221,8 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 			log.Warn("mcp tool call rate limited")
 			return errorResult(fmt.Sprintf("Too many tool calls; retry in %s.", wait.Round(time.Second))), nil
 		}
-		if t.Hints.MintsCredential && actor.Grant != "" {
-			return errorResult("A signed-in app cannot create credentials; revoking it must cut it off. Use a personal access token for this."), nil
+		if refused := credentialRefusal(t, actor); refused != "" {
+			return errorResult(refused), nil
 		}
 		// A read changes nothing, so it never waits on an approval; one that mints a credential still meets the gate.
 		if gate != nil && (!t.Hints.ReadOnly || t.Hints.MintsCredential) {
@@ -243,7 +243,7 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 			audit(ctx, t.Name)
 		}
 		if err != nil {
-			message, internal := toolErrorMessage(err, traceID)
+			message, internal := toolErrorMessage(heldRefusal(actor, err), traceID)
 			if internal {
 				log.Error("mcp tool call failed", "duration", time.Since(start), "err", err)
 				return errorResult(message), nil
@@ -260,6 +260,33 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 		log.Info("mcp tool call", "duration", time.Since(start))
 		return &sdk.CallToolResult{Content: content}, nil
 	}
+}
+
+// credentialRefusal is why the request's credential may not call t at all, or "" when it may.
+func credentialRefusal(t mcptool.Tool, actor identity.Actor) string {
+	if t.Hints.MintsCredential && actor.Grant != "" {
+		return "A signed-in app cannot create credentials; revoking it must cut it off. Use a personal access token for this."
+	}
+	if len(actor.Projects) > 0 && !inProject[t.Name] {
+		return t.Name + " reaches outside a project, and this token is held to some projects. Use a token with no projects for it."
+	}
+	return ""
+}
+
+// errNotHeld is every refusal a token held to projects gets, so none tells a project outside its scope apart from one
+// that does not exist, whichever use-case words it (ADR 0249).
+var errNotHeld = fmt.Errorf("%w: it does not exist, or it is outside the projects this token is held to", apperrs.ErrNotFound)
+
+// heldRefusal is err as a token held to projects hears it: a not found or a refusal reads as errNotHeld.
+func heldRefusal(actor identity.Actor, err error) error {
+	if len(actor.Projects) == 0 || !errors.Is(err, apperrs.ErrNotFound) && !errors.Is(err, apperrs.ErrForbidden) {
+		return err
+	}
+	var partial *mcptool.PartialError
+	if errors.As(err, &partial) {
+		return &mcptool.PartialError{Applied: partial.Applied, Err: errNotHeld}
+	}
+	return errNotHeld
 }
 
 // projectKeys lets a tool's top-level project_id name a project by its key, swapped for the id before the tool decodes

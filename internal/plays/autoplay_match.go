@@ -487,6 +487,13 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 		Priority: a.Priority.level(f), Status: QueueQueued, Via: m.via, QueuedAt: now, NotBefore: now,
 		HeldTo: eventbus.HeldTo(ctx),
 	}
+	// A token held to projects is trusted less than the computer an auto play runs on, which holds its own unscoped token
+	// and would read what the token wrote, so its changes start none (ADR 0249).
+	if eventbus.HeldToProjects(ctx) {
+		it.Status, it.Reason, it.DecidedAt = QueueSkipped, "a token held to projects made this change, and its changes start no auto play", &now
+		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
+		return false, err
+	}
 	if m.targetType == TargetTicket {
 		swept, err := r.queue.SweepWorkingOn(ctx, m.targetType, m.targetID)
 		if err != nil {

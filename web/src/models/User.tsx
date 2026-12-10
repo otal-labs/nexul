@@ -102,6 +102,8 @@ export interface PersonalAccessToken {
   oauth_client_id?: string;
   // The MCP tools a call with this token waits on its owner's approval for; absent from an older server.
   ask_tools?: string[];
+  // The projects the token is held to; empty or absent reaches every project its owner can.
+  project_ids?: string[];
 }
 
 export type SessionClient = "browser" | "desktop" | "phone";
@@ -214,6 +216,7 @@ export type OAuthProviderFormData = z.infer<typeof OAuthProviderFormSchema>;
 
 export const PATNameFormSchema = z.object({
   name: z.string().trim().min(1, "Token name is required"),
+  project_ids: z.array(z.string()),
 });
 
 export type PATNameFormData = z.infer<typeof PATNameFormSchema>;

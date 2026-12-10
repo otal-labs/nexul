@@ -55,7 +55,7 @@ func (s *Service) machineRules(ctx context.Context, userID string) (map[string]*
 
 // instanceOwnerSource is why userID is the instance Owner; false for anyone else, an Owner of another workspace included.
 func (s *Service) instanceOwnerSource(ctx context.Context, userID string) (Source, bool, error) {
-	if userID == "" || s.ownerWorkspace == "" {
+	if userID == "" || s.ownerWorkspace == "" || scoped(ctx, userID) {
 		return Source{}, false, nil
 	}
 	info, err := s.standing(ctx, userID, s.ownerWorkspace)
@@ -135,7 +135,7 @@ func (s *Service) machineView(ctx context.Context, userID, machineID string) (ma
 
 func (s *Service) machineHolderOf(ctx context.Context, userID, machineID string) (machineHolder, error) {
 	h := machineHolder{targetType: TargetPerson, targetID: userID}
-	if userID == "" {
+	if userID == "" || scoped(ctx, userID) {
 		return h, nil
 	}
 	src, owner, err := s.instanceOwnerSource(ctx, userID)
@@ -397,7 +397,7 @@ func (s *Service) ProjectManagers(ctx context.Context, projectID string) ([]stri
 // carry any: every machine for the instance Owner. A list filters by it in SQL (ADR 0140).
 func (s *Service) MachinesSeen(ctx context.Context, userID string) ([]string, error) {
 	ids := []string{}
-	if userID == "" {
+	if userID == "" || scoped(ctx, userID) {
 		return ids, nil
 	}
 	ctx = s.memoized(ctx)

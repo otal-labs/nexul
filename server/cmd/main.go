@@ -205,7 +205,7 @@ func withIdentity(next http.Handler) http.Handler {
 		if u := auth.UserFromCtx(r.Context()); u != nil && u.ID != auth.SetupUserID {
 			r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{
 				ID: u.ID, Viewer: auth.ViewerFromCtx(r.Context()), Grant: auth.GrantFromCtx(r.Context()), Toolset: string(auth.ToolsetFromCtx(r.Context())),
-				Session: auth.SessionFromCtx(r.Context()) != nil,
+				Session: auth.SessionFromCtx(r.Context()) != nil, Projects: auth.ProjectsFromCtx(r.Context()),
 			}))
 		}
 		next.ServeHTTP(w, r)
