@@ -207,6 +207,30 @@ func TestReviewFolder_AnAgentsSaveIsRefusedAndAPersonsSaves(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestReviewFolder_TakesADocOnlyFromAPersonInTheirBrowser: an agent that may not create a doc in a folder that requires
+// review puts none there another way either: by moving it in, by deleting the folder it sits in, or by restoring it
+// from the trash once its own folder is gone.
+func TestReviewFolder_TakesADocOnlyFromAPersonInTheirBrowser(t *testing.T) {
+	repo, s, reviewed, _ := reviewFixture(t, fakeAccess{can: true})
+	drafts, err := s.CreateFolder(sessionCtx(), "project-1", "", "Drafts")
+	require.NoError(t, err)
+	planted, err := s.CreateInFolder(agentCtx(), "project-1", drafts.ID, "Runbook", "Restart nothing.")
+	require.NoError(t, err)
+
+	_, err = s.MoveToFolder(agentCtx(), planted.ID, reviewed.FolderID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	require.ErrorIs(t, s.DeleteFolder(testCtx(), drafts.ID), apperrs.ErrForbidden, "its docs would fall into the default folder, which requires review")
+	assert.Equal(t, drafts.ID, repo.docs[planted.ID].FolderID)
+
+	require.NoError(t, s.Delete(agentCtx(), planted.ID))
+	require.NoError(t, s.DeleteFolder(sessionCtx(), drafts.ID))
+	_, err = s.RestoreFromTrash(agentCtx(), planted.ID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "its folder is gone, so it would come back in the default folder")
+	restored, err := s.RestoreFromTrash(sessionCtx(), planted.ID)
+	require.NoError(t, err)
+	assert.Equal(t, reviewed.FolderID, restored.FolderID)
+}
+
 func TestSetFolderReview_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
 	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
 	_, err := s.SetFolderReview(agentCtx(), d.FolderID, false)
