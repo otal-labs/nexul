@@ -63,7 +63,7 @@ func (r *MeetingsRepo) FeedTickets(ctx context.Context, userID string, projectID
 	}
 	out := make([]calendar.FeedTicket, len(rows))
 	for i, row := range rows {
-		out[i] = calendar.FeedTicket{ID: row.ID, Key: fmt.Sprintf("%s-%d", row.Prefix, row.Number), Title: row.Title, DueOn: row.DueOn}
+		out[i] = calendar.FeedTicket{ID: row.ID, WorkspaceSlug: row.Slug, Key: fmt.Sprintf("%s-%d", row.Prefix, row.Number), Title: row.Title, DueOn: row.DueOn}
 	}
 	return out, nil
 }

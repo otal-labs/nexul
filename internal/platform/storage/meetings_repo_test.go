@@ -366,7 +366,7 @@ INSERT INTO tickets (id, project_id, title, status, number, developer, due_on, c
 
 	ts, err := s.Meetings.FeedTickets(ctx, "u-bob", []string{"p-web"}, "2026-11-01", "2026-12-31", 10)
 	require.NoError(t, err)
-	assert.Equal(t, []calendar.FeedTicket{{ID: "t-mine", Key: "WEB-7", Title: "Ship it", DueOn: "2026-11-03"}}, ts,
+	assert.Equal(t, []calendar.FeedTicket{{ID: "t-mine", WorkspaceSlug: "default", Key: "WEB-7", Title: "Ship it", DueOn: "2026-11-03"}}, ts,
 		"theirs to develop, open, in a readable project and in the window")
 	ts, err = s.Meetings.FeedTickets(ctx, "u-bob", nil, "2026-11-01", "2026-12-31", 10)
 	require.NoError(t, err)

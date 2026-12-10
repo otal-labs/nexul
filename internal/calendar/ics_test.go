@@ -11,14 +11,14 @@ import (
 )
 
 // TestWriteICS_KeepsTheFormatRules: every line ends CRLF and stays within 75 octets without splitting a character,
-// TEXT escapes its four specials, timed events are UTC and due dates all-day.
+// TEXT escapes its four specials and drops control characters, timed events are UTC and due dates all-day.
 func TestWriteICS_KeepsTheFormatRules(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	london, err := time.LoadLocation("Europe/London")
 	require.NoError(t, err)
 	long := strings.Repeat("é", 60) + " ends here"
 	events := []icsEvent{
-		{UID: "m-1@nexul", Summary: `Plan; budget, Q1 \ draft` + "\r\nline two", Start: time.Date(2026, 7, 1, 10, 0, 0, 0, london), End: time.Date(2026, 7, 1, 11, 0, 0, 0, london)},
+		{UID: "m-1@nexul", Summary: `Plan; budget, Q1 \ draft` + "\r\nline two\x00\x0b\u0085\r", Start: time.Date(2026, 7, 1, 10, 0, 0, 0, london), End: time.Date(2026, 7, 1, 11, 0, 0, 0, london)},
 		{UID: "ticket-t@nexul", Summary: long, Start: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), End: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), AllDay: true, URL: "https://example.com/tickets/t"},
 	}
 	out := string(writeICS(now, events))

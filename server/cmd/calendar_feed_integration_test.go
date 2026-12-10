@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,11 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/calendar"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
-// TestCalendarFeed_ReadsAsItsOwnerAtEachFetch: only a person's own web session makes the address; the feed lists their
+// TestCalendarFeed_ReadsAsItsOwnerAtEachFetch: the feed lists a person's
 // meetings and the open tickets they develop that they may read, losing a read empties it at the next fetch, and a reset,
 // switched-off or made-up address answers exactly as a missing one.
 func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
@@ -32,14 +29,6 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 	}
 	pathOf := func(url string) string { return url[strings.Index(url, calendar.FeedPath):] }
 
-	for name, ctx := range map[string]context.Context{
-		"a token":            as(uWriter),
-		"a sign-in grant":    withTestMemo(identity.WithActor(t.Context(), identity.Actor{ID: uWriter, Session: true, Grant: "acme-client"})),
-		"someone viewing as": withTestMemo(identity.WithActor(t.Context(), identity.Actor{ID: uWriter, Session: true, Viewer: &identity.ViewerRef{ID: uOwner}})),
-	} {
-		_, err := svc.MakeFeed(ctx)
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-	}
 	status, err := svc.Feed(signedIn(uWriter))
 	require.NoError(t, err)
 	assert.False(t, status.On, "nobody has a feed until they make one")

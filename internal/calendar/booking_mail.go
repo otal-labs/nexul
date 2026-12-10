@@ -207,8 +207,15 @@ func invite(in mailInput, summary, organiserEmail, organiserName, manage string)
 
 func icsTime(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
 
+// icsText escapes a TEXT value and drops the control characters the format does not allow; a newline becomes \n.
 func icsText(v string) string {
-	return strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`, "\r", "").Replace(v)
+	v = strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\r\n", `\n`, "\n", `\n`).Replace(v)
+	return strings.Map(func(r rune) rune {
+		if (r < 0x20 && r != '\t') || (r >= 0x7f && r <= 0x9f) {
+			return -1
+		}
+		return r
+	}, v)
 }
 
 // icsParam quotes a parameter value, dropping the characters a quoted one can't hold.

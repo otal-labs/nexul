@@ -54,10 +54,11 @@ type Reach interface {
 
 // FeedTicket is a due ticket as a feed lists it.
 type FeedTicket struct {
-	ID    string
-	Key   string
-	Title string
-	DueOn string
+	ID            string
+	WorkspaceSlug string
+	Key           string
+	Title         string
+	DueOn         string
 }
 
 // FeedStatus is whether the caller has a feed; URL is set only in the answer that made it, the one time it is shown.
@@ -67,11 +68,12 @@ type FeedStatus struct {
 	URL       string     `json:"url,omitempty"`
 }
 
-// feedOwner is the person a feed call acts for: their own credential, never someone viewing as them.
+// feedOwner is the person a feed call acts for, signed in on their own device: a token's access ends when revoked,
+// and the standing address it could mint would not.
 func feedOwner(ctx context.Context) (string, error) {
-	a, ok := identity.ActorFromCtx(ctx)
-	if !ok || a.ID == "" || a.Automation != nil || a.Viewer != nil {
-		return "", fmt.Errorf("%w: a calendar feed belongs to the person signed in", apperrs.ErrForbidden)
+	a, _ := identity.ActorFromCtx(ctx)
+	if a.ID == "" || !a.OnOwnDevice() || len(a.Projects) > 0 {
+		return "", fmt.Errorf("%w: a calendar feed address is handed only to a person signed in to Nexul; make or reset it on the Calendar page", apperrs.ErrForbidden)
 	}
 	return a.ID, nil
 }
@@ -92,15 +94,11 @@ func (s *Service) Feed(ctx context.Context) (*FeedStatus, error) {
 	return &FeedStatus{On: true, CreatedAt: &at}, nil
 }
 
-// MakeFeed makes the caller's feed address, or replaces it so the old one stops answering, and shows it this once. Only
-// a person's own signed-in session may: a token's access ends when revoked, a standing address would not.
+// MakeFeed makes the caller's feed address, or replaces it so the old one stops answering, and shows it this once.
 func (s *Service) MakeFeed(ctx context.Context) (*FeedStatus, error) {
 	userID, err := feedOwner(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if a, _ := identity.ActorFromCtx(ctx); !a.Session || a.Grant != "" || len(a.Projects) > 0 {
-		return nil, fmt.Errorf("%w: a calendar feed address is handed only to a person signed in to Nexul; make or reset it on the Calendar page", apperrs.ErrForbidden)
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -183,7 +181,7 @@ func (s *Service) FeedICS(ctx context.Context, secret string) ([]byte, error) {
 		}
 		e := icsEvent{UID: "ticket-" + t.ID + "@nexul", Summary: "Due: " + t.Key + " " + t.Title, Start: day, End: day.AddDate(0, 0, 1), AllDay: true}
 		if base != "" {
-			e.URL = base + "/tickets/" + t.ID
+			e.URL = base + "/" + t.WorkspaceSlug + "/tickets/" + t.ID
 		}
 		events = append(events, e)
 	}

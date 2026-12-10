@@ -87,7 +87,7 @@ func feedHarness(t *testing.T) (*harness, *fakeFeeds, fakeReach, http.Handler) {
 	t.Helper()
 	h := newHarness()
 	feeds := &fakeFeeds{repo: h.repo, hashes: map[string]string{}, at: map[string]time.Time{}, tickets: map[string][]FeedTicket{
-		"p-web": {{ID: "t-1", Key: "WEB-1", Title: "Fix login, again", DueOn: "2026-11-05"}},
+		"p-web": {{ID: "t-1", WorkspaceSlug: "acme", Key: "WEB-1", Title: "Fix login, again", DueOn: "2026-11-05"}},
 	}}
 	reach := fakeReach{"bob": {"p-web"}}
 	h.svc.feeds, h.svc.reach = feeds, reach
@@ -133,12 +133,13 @@ func TestMakeFeed_OnlyAPersonsOwnSessionMakesIt(t *testing.T) {
 	assert.Equal(t, hashFeedSecret(secret), feeds.hashes["bob"])
 	assert.NotContains(t, feeds.hashes["bob"], secret, "only the hash is kept")
 
-	status, err := h.svc.Feed(as(t, "bob"))
+	bob := session(t, identity.Actor{ID: "bob"})
+	status, err := h.svc.Feed(bob)
 	require.NoError(t, err)
 	assert.True(t, status.On)
 	assert.Empty(t, status.URL, "the address is shown only when made")
-	require.NoError(t, h.svc.DeleteFeed(as(t, "bob")))
-	status, err = h.svc.Feed(as(t, "bob"))
+	require.NoError(t, h.svc.DeleteFeed(bob))
+	status, err = h.svc.Feed(bob)
 	require.NoError(t, err)
 	assert.False(t, status.On)
 }
@@ -147,7 +148,7 @@ func TestMakeFeed_OnlyAPersonsOwnSessionMakesIt(t *testing.T) {
 // iCalendar, private and without an ETag; losing a project drops its tickets; a made-up, malformed, reset or deleted
 // address gets one identical 404, a failing read a 503, and a flood a 429.
 func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.T) {
-	h, feeds, reach, mux := feedHarness(t)
+	h, feeds, _, mux := feedHarness(t)
 	_, err := h.svc.Create(as(t, "alice"), "ws-1", standup())
 	require.NoError(t, err)
 	made, err := h.svc.MakeFeed(session(t, identity.Actor{ID: "bob"}))
@@ -161,10 +162,7 @@ func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.
 	assert.Empty(t, feed.Header().Get("ETag"))
 	assert.Contains(t, feed.Body.String(), "SUMMARY:Standup\r\n")
 	assert.Contains(t, feed.Body.String(), `SUMMARY:Due: WEB-1 Fix login\, again`)
-	assert.Contains(t, feed.Body.String(), "URL:https://nexul.example.com/tickets/t-1\r\n")
-
-	reach["bob"] = nil
-	assert.NotContains(t, fetchFeed(mux, path).Body.String(), "WEB-1", "without tickets:read the ticket leaves at the next fetch")
+	assert.Contains(t, feed.Body.String(), "URL:https://nexul.example.com/acme/tickets/t-1\r\n", "the web opens a ticket under its workspace")
 
 	missing := fetchFeed(mux, FeedPath+"made-up.ics")
 	require.Equal(t, http.StatusNotFound, missing.Code)
@@ -192,8 +190,8 @@ func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.
 	assert.Positive(t, codes[http.StatusTooManyRequests], "one address runs out of its burst")
 }
 
-// TestFeedRoutes_MakeReadAndSwitchOff: the browser's routes make the address once (never cached), refuse a token,
-// report the feed's state without it, and switch it off.
+// TestFeedRoutes_MakeReadAndSwitchOff: the browser's routes make the address once (never cached), report the feed's
+// state without it, and switch it off, refusing a token throughout.
 func TestFeedRoutes_MakeReadAndSwitchOff(t *testing.T) {
 	h, _, _, _ := feedHarness(t)
 	routes := NewHandler(h.svc).FeedRoutes()
@@ -208,10 +206,11 @@ func TestFeedRoutes_MakeReadAndSwitchOff(t *testing.T) {
 	require.Equal(t, http.StatusOK, made.Code)
 	assert.Contains(t, made.Body.String(), `"url":"https://nexul.example.com`+FeedPath)
 	assert.Equal(t, "no-store", made.Header().Get("Cache-Control"))
-	status := call(as(t, "bob"), http.MethodGet)
+	bob := session(t, identity.Actor{ID: "bob"})
+	status := call(bob, http.MethodGet)
 	assert.Contains(t, status.Body.String(), `"on":true`)
 	assert.NotContains(t, status.Body.String(), "url")
-	assert.Equal(t, http.StatusNoContent, call(as(t, "bob"), http.MethodDelete).Code)
-	assert.JSONEq(t, `{"on":false}`, call(as(t, "bob"), http.MethodGet).Body.String())
-	assert.Equal(t, http.StatusForbidden, call(t.Context(), http.MethodDelete).Code, "nobody signed in")
+	assert.Equal(t, http.StatusForbidden, call(as(t, "bob"), http.MethodDelete).Code, "a token")
+	assert.Equal(t, http.StatusNoContent, call(bob, http.MethodDelete).Code)
+	assert.JSONEq(t, `{"on":false}`, call(bob, http.MethodGet).Body.String())
 }

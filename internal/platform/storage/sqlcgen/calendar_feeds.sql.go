@@ -61,9 +61,10 @@ func (q *Queries) CalendarFeedUpsert(ctx context.Context, arg CalendarFeedUpsert
 }
 
 const meetingFeedTickets = `-- name: MeetingFeedTickets :many
-SELECT t.id, p.prefix, t.number, t.title, t.due_on
+SELECT t.id, w.slug, p.prefix, t.number, t.title, t.due_on
 FROM tickets t
 JOIN projects p ON p.id = t.project_id
+JOIN workspaces w ON w.id = p.workspace_id
 LEFT JOIN statuses s ON s.id = t.status
 WHERE t.due_on != '' AND t.due_on >= ?1 AND t.due_on <= ?2
   AND t.developer = ?3 AND COALESCE(s.kind, '') != 'done'
@@ -82,6 +83,7 @@ type MeetingFeedTicketsParams struct {
 
 type MeetingFeedTicketsRow struct {
 	ID     string
+	Slug   string
 	Prefix string
 	Number int64
 	Title  string
@@ -107,6 +109,7 @@ func (q *Queries) MeetingFeedTickets(ctx context.Context, arg MeetingFeedTickets
 		var i MeetingFeedTicketsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Slug,
 			&i.Prefix,
 			&i.Number,
 			&i.Title,

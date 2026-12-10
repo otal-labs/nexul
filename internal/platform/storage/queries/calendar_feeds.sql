@@ -32,9 +32,10 @@ LIMIT sqlc.arg(page_limit);
 -- name: MeetingFeedTickets :many
 -- The tickets a person develops, due in the range, in the projects they may read tickets in, leaving out those in a
 -- done column; idx_tickets_due_on serves the range.
-SELECT t.id, p.prefix, t.number, t.title, t.due_on
+SELECT t.id, w.slug, p.prefix, t.number, t.title, t.due_on
 FROM tickets t
 JOIN projects p ON p.id = t.project_id
+JOIN workspaces w ON w.id = p.workspace_id
 LEFT JOIN statuses s ON s.id = t.status
 WHERE t.due_on != '' AND t.due_on >= sqlc.arg(from_date) AND t.due_on <= sqlc.arg(to_date)
   AND t.developer = sqlc.arg(user_id) AND COALESCE(s.kind, '') != 'done'
