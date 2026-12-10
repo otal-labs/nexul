@@ -501,7 +501,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	backupsSvc := backups.NewService(backups.Config{
 		Repo: store.Backups, Files: store.BackupFiles(cfg.DBPath), Gate: accessSvc, Secrets: secretCache, Version: version.Version, Log: logger,
 	})
-	return &coreServices{
+	out := &coreServices{
 		backupsSvc:     backupsSvc,
 		welcomeSvc:     welcomeSvc,
 		accessSvc:      accessSvc,
@@ -579,6 +579,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		notifSvc:   notifSvc,
 		pushSender: pushSender,
 	}
+	// The runner is built after these services, so the episode reads ask it once it exists.
+	deploySvc.SetEpisodes(store.Episodes, episodeRuns{svc: out})
+	return out
 }
 
 // harnessRegistry holds one client per kind; a protocol-1 computer whose T3 Code moved on switches through moved (ADR 0113).

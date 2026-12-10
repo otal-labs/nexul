@@ -427,7 +427,10 @@ A stack links docs of its project as runbooks, the team's own steps, which its
 crash tickets name and the investigating agent reads first, each reader seeing
 only the ones they can open. When the investigation finds a cause a later run
 should know, it proposes a memory with the log lines quoted beside it, which no
-agent reads until a person accepts it. A bug in Nexul itself becomes a diagnosed issue
+agent reads until a person accepts it. Each outage and error-rate episode has its own
+page that tells it as one story, read from the records that already hold it:
+the deploy before it, the ticket and its comments, runs, new errors and who was
+told, each line shown only to whoever can open its source. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 

@@ -659,8 +659,8 @@ func TestStackGet_ReturnsTheRuleTheOpenEpisodeAndWhyItCannotWatch(t *testing.T) 
 	require.NoError(t, err)
 	open := got.(stackDetail).OpenErrorRateEpisode
 	require.NotNil(t, open)
-	assert.Equal(t, &errorRateResult{Since: started, PeakPercent: 7.2, Requests: 400, Errors5xx: 29, LimitPercent: 2.5, WindowMinutes: 5}, open)
-	assert.Contains(t, asJSON(t, got), `"open_error_rate_episode":{"since":"2026-08-02T11:55:00Z","peak_percent":7.2`)
+	assert.Equal(t, &errorRateResult{ID: "ep-1", Since: started, PeakPercent: 7.2, Requests: 400, Errors5xx: 29, LimitPercent: 2.5, WindowMinutes: 5}, open)
+	assert.Contains(t, asJSON(t, got), `"open_error_rate_episode":{"id":"ep-1","since":"2026-08-02T11:55:00Z","peak_percent":7.2`)
 
 	episodes.getErr = errors.New("db down")
 	_, err = call(t, s, "stack_get", `{"id":"`+stack.ID+`"}`)

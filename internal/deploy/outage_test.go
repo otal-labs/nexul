@@ -932,7 +932,8 @@ func TestStackGet_ListsTheServicesThatAreDown(t *testing.T) {
 	require.NoError(t, err)
 	open := got.(stackDetail).OpenOutages
 	require.Len(t, open, 1)
-	assert.Equal(t, outageResult{Service: "web", Since: env.svc.now().UTC(), ExitCode: 1, RestartCount: 1}, open[0])
+	assert.NotEmpty(t, open[0].ID, "an agent passes the id to stack_get's episode")
+	assert.Equal(t, outageResult{ID: open[0].ID, Service: "web", Since: env.svc.now().UTC(), ExitCode: 1, RestartCount: 1}, open[0])
 
 	env.repo.listErr = errors.New("list failed")
 	_, err = call(t, env.svc, "stack_get", `{"id":"`+outageStack+`"}`)

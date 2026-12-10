@@ -25,6 +25,7 @@ import {
   ChatPage,
   ConfigurationPage,
   DeployPage,
+  EpisodePage,
   DnsOnboardingPage,
   DocsPage,
   HomePage,
@@ -108,6 +109,8 @@ const workspaceRoutes: RouteObject[] = [
   { path: "stacks/:stackId/errors", handle: gate("stacks"), element: <StackPage tab="errors" /> },
   { path: "stacks/:stackId/settings/:section?", handle: gate("stacks"), element: <StackPage tab="settings" /> },
   { path: "stacks/:stackId/deploys/:deployId", handle: gate("deploys"), element: <DeployPage /> },
+  // Each of its lines shows only to whoever may open its source, so the server decides, not the stacks area.
+  { path: "stacks/:stackId/episodes/:episodeId", element: <EpisodePage /> },
   { path: "configuration/:section?/:tab?", handle: gate("configuration"), element: <ConfigurationPage /> },
   { path: "projects/:projectId/settings/:section?/:tab?", handle: projectGate("projects"), element: <ProjectSettingsPage /> },
   {

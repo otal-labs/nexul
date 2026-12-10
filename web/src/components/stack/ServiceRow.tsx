@@ -111,7 +111,7 @@ export const ServiceRow = ({ container, hostnames, outage, deployNote }: Service
       </div>
       {outage && (
         <div className="mt-1">
-          <ServiceOutageLine outage={outage} />
+          <ServiceOutageLine stackId={container.stack_id} outage={outage} />
         </div>
       )}
     </li>

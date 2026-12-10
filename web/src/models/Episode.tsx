@@ -1,0 +1,46 @@
+import type { Deploy, ErrorRateEpisode, ServiceOutage } from "@/models/Stack";
+
+// One thing that happened during an episode; id is the record it was read from (internal/deploy/episode.go).
+export type EpisodeLineKind = "opened" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
+
+export interface EpisodeLine {
+  at: string;
+  kind: EpisodeLineKind;
+  id: string;
+  title: string;
+  detail?: string;
+  status?: string;
+  actor_id?: string;
+}
+
+// Exactly one of outage and error_rate is set; ended_at is absent while the episode is open.
+export interface Episode {
+  kind: "outage" | "error_rate";
+  outage?: ServiceOutage & { stack_id: string; ended_at?: string };
+  error_rate?: ErrorRateEpisode & { ended_at?: string };
+}
+
+export interface EpisodeTicket {
+  id: string;
+  key: string;
+  title: string;
+  done: boolean;
+  created_at: string;
+}
+
+// GET /api/stacks/{id}/episodes/{episode_id}: one page of the timeline, newest first; before is the next page's cursor.
+export interface EpisodeTimeline {
+  episode: Episode;
+  stack_id: string;
+  stack_name: string;
+  ticket?: EpisodeTicket;
+  suspect?: Deploy;
+  lines: EpisodeLine[];
+  before?: string;
+  partial: boolean;
+}
+
+export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: string | undefined } => {
+  const record = episode.outage ?? episode.error_rate;
+  return { startedAt: record?.started_at ?? "", endedAt: record?.ended_at };
+};

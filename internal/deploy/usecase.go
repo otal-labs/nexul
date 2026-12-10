@@ -100,6 +100,9 @@ type Service struct {
 	// runbooks are the docs linked as each stack's steps, and runbookAccess who may read them.
 	runbooks      RunbookRepo
 	runbookAccess RunbookAccess
+	// episodes reads outages and error-rate episodes as timelines, and runAccess which play runs a caller may read.
+	episodes  EpisodeRepo
+	runAccess RunAccess
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

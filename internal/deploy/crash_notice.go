@@ -21,6 +21,8 @@ type NoticeDesk interface {
 	Post(ctx context.Context, conversationID, botID, key, body string) error
 	// TicketURL is the address of the ticket's page, which the clients show as the ticket.
 	TicketURL(ctx context.Context, ticketID string) (string, error)
+	// StackURL is the address of path, a page of a stack in projectID, in the project's workspace.
+	StackURL(ctx context.Context, projectID, path string) (string, error)
 }
 
 // SetCrashNotices wires the desk crash notices post through; unset, no stack may name a conversation and none is posted to.

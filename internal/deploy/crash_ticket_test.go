@@ -126,6 +126,11 @@ func TestHandleContainerStopped_FilesOneTicketPerCrashedService(t *testing.T) {
 		assert.Contains(t, got.body, want)
 	}
 	assert.Equal(t, "t1", f.links.links["svc-1/web"])
+
+	linked, _ := newNoticeFixture(t)
+	require.NoError(t, linked.s.HandleContainerStopped(t.Context(), outageEvent(t, TopicContainerStopped)))
+	require.Len(t, linked.desk.filed, 1)
+	assert.Contains(t, linked.desk.filed[0].body, "- Outage: [o-1](https://nexul.example.com/acme/stacks/svc-1/episodes/o-1)", "the ticket opens the outage's own page")
 }
 
 func TestHandleContainerStopped_Reasons(t *testing.T) {

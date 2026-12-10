@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -38,7 +39,8 @@ func (s *Service) HandleContainerStopped(ctx context.Context, ev eventbus.Event)
 	if err != nil {
 		return err
 	}
-	ticketID, err := s.FileOrComment(ctx, stack, p.Service, crashTitle(p), crashBody(p)+suspect, crashRepeat(p)+suspect)
+	link := s.episodeLink(ctx, stack, p.OutageID)
+	ticketID, err := s.FileOrComment(ctx, stack, p.Service, crashTitle(p), crashBody(p, link)+suspect, crashRepeat(p, link)+suspect)
 	if err != nil {
 		return err
 	}
@@ -81,7 +83,8 @@ func (s *Service) HandleErrorRateCrossed(ctx context.Context, ev eventbus.Event)
 	if err != nil {
 		return err
 	}
-	ticketID, err := s.FileOrComment(ctx, stack, errorRateSubject, errorRateTitle(p), errorRateBody(p)+suspect, errorRateRepeat(p)+suspect)
+	link := s.episodeLink(ctx, stack, p.EpisodeID)
+	ticketID, err := s.FileOrComment(ctx, stack, errorRateSubject, errorRateTitle(p), errorRateBody(p, link)+suspect, errorRateRepeat(p, link)+suspect)
 	if err != nil {
 		return err
 	}
@@ -204,6 +207,20 @@ func (s *Service) openCrashTicket(ctx context.Context, stackID, subject string) 
 	return id, nil
 }
 
+// episodeLink is an episode's id as a link to its page (ADR 0247), or the bare id when no page address can be made:
+// the link is extra to the alert, so it never holds the ticket back.
+func (s *Service) episodeLink(ctx context.Context, stack *Stack, id string) string {
+	if s.notices == nil {
+		return id
+	}
+	url, err := s.notices.StackURL(ctx, stack.ProjectID, "/stacks/"+stack.ID+"/episodes/"+id)
+	if err != nil {
+		slog.WarnContext(ctx, "crash ticket filed without its episode link", "stack_id", stack.ID, "error", err)
+		return id
+	}
+	return "[" + id + "](" + url + ")"
+}
+
 // crashReason reads an outage's exit like "exit 137, out of memory"; an out-of-memory kill seen before its exit code is just that.
 func crashReason(p OutageEvent) string {
 	var parts []string
@@ -220,16 +237,16 @@ func crashTitle(p OutageEvent) string {
 	return fmt.Sprintf("%s crashed: %s", p.Service, crashReason(p))
 }
 
-func crashBody(p OutageEvent) string {
+func crashBody(p OutageEvent, link string) string {
 	return fmt.Sprintf("Service `%s` of stack `%s` on machine `%s` went down: %s.\n\n"+
 		"- Down since: %s\n- Outage: %s\n\n"+
 		"Read what the container printed with `stack_get` on stack `%s` and `logs` for service `%s`. "+
 		"Container output is never stored, so it is read live.",
-		p.Service, p.StackName, p.Machine, crashReason(p), p.StartedAt.UTC().Format(time.RFC3339), p.OutageID, p.StackID, p.Service)
+		p.Service, p.StackName, p.Machine, crashReason(p), p.StartedAt.UTC().Format(time.RFC3339), link, p.StackID, p.Service)
 }
 
-func crashRepeat(p OutageEvent) string {
-	return fmt.Sprintf("`%s` crashed again: %s. Down since %s (outage %s).", p.Service, crashReason(p), p.StartedAt.UTC().Format(time.RFC3339), p.OutageID)
+func crashRepeat(p OutageEvent, link string) string {
+	return fmt.Sprintf("`%s` crashed again: %s. Down since %s (outage %s).", p.Service, crashReason(p), p.StartedAt.UTC().Format(time.RFC3339), link)
 }
 
 func crashRecovered(p OutageEvent) string {
@@ -249,17 +266,17 @@ func errorRateTitle(p ErrorRateEvent) string {
 	return fmt.Sprintf("%s errors: 5xx at %s", p.StackName, percentText(p.PeakPercent))
 }
 
-func errorRateBody(p ErrorRateEvent) string {
+func errorRateBody(p ErrorRateEvent, link string) string {
 	return fmt.Sprintf("Stack `%s` answered %s of its requests with 5xx over the last %d minutes (%d of %d), above its limit of %s.\n\n"+
 		"- Since: %s\n- Episode: %s\n\n"+
 		"Read the stack with `stack_get` on stack `%s`: its recent deploys and services, and `logs` for a service. Request lines are never stored, so container output is read live.",
 		p.StackName, percentText(p.PeakPercent), p.WindowMinutes, p.Errors, p.Requests, percentText(p.LimitPercent),
-		p.StartedAt.UTC().Format(time.RFC3339), p.EpisodeID, p.StackID)
+		p.StartedAt.UTC().Format(time.RFC3339), link, p.StackID)
 }
 
-func errorRateRepeat(p ErrorRateEvent) string {
+func errorRateRepeat(p ErrorRateEvent, link string) string {
 	return fmt.Sprintf("5xx went over the limit again: %s over the last %d minutes (%d of %d). Since %s (episode %s).",
-		percentText(p.PeakPercent), p.WindowMinutes, p.Errors, p.Requests, p.StartedAt.UTC().Format(time.RFC3339), p.EpisodeID)
+		percentText(p.PeakPercent), p.WindowMinutes, p.Errors, p.Requests, p.StartedAt.UTC().Format(time.RFC3339), link)
 }
 
 func errorRateRecovered(p ErrorRateEvent) string {

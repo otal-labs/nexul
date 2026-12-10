@@ -48,6 +48,7 @@ import { runnerFollower } from "@/hooks/RunnerHooks";
 import { serviceFollower } from "@/hooks/ServiceHooks";
 import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackFollower } from "@/hooks/StackHooks";
+import { episodeFollower } from "@/hooks/EpisodeHooks";
 import { errorFollower } from "@/hooks/ErrorHooks";
 import { statusFollower } from "@/hooks/StatusHooks";
 import { sweepFollower } from "@/hooks/SweepHooks";
@@ -143,6 +144,7 @@ const followers: LiveFollower[] = [
   serviceFollower,
   stackFollower,
   stackCheckFollower,
+  episodeFollower,
   sweepFollower,
   statusFollower,
   teamFollower,
