@@ -814,15 +814,19 @@ func withinAskFloor(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) er
 	return nil
 }
 
-// CreateAgentReply stores an Agent reply and, in the same transaction, closes the accepted ask to its author in the
-// conversation with it, marking the reply as one; a failed insert leaves the ask open.
-func (r *ChatRepo) CreateAgentReply(ctx context.Context, m *chat.Message, askEvt, createdEvt func(*chat.Message) eventbus.OutboxEvent) error {
+// CreateAgentReply stores an Agent reply and, when askID names the accepted ask to its author in the conversation,
+// closes that ask with it in the same transaction, marking the reply as one; no other ask is touched, an empty askID
+// closes none, and a failed insert leaves the ask open.
+func (r *ChatRepo) CreateAgentReply(ctx context.Context, m *chat.Message, askID string, askEvt, createdEvt func(*chat.Message) eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		id, err := q.ReplyToAsk(ctx, sqlcgen.ReplyToAskParams{
-			ReplyID: sql.NullString{String: m.ID, Valid: true}, At: m.CreatedAt.Unix(), ConversationID: m.ConversationID,
-			TargetID: sql.NullString{String: m.AuthorID, Valid: true},
-		})
+		id, err := "", error(sql.ErrNoRows)
+		if askID != "" {
+			id, err = q.ReplyToAsk(ctx, sqlcgen.ReplyToAskParams{
+				ReplyID: sql.NullString{String: m.ID, Valid: true}, At: m.CreatedAt.Unix(), AskID: askID, ConversationID: m.ConversationID,
+				TargetID: sql.NullString{String: m.AuthorID, Valid: true},
+			})
+		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("reply to ask in %s: %w", m.ConversationID, classifyWriteErr(err))
 		}

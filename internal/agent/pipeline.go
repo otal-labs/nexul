@@ -99,6 +99,8 @@ type Conversations interface {
 	MarkSynced(ctx context.Context, conversationID string, at time.Time) error
 	// PostAgentReply stores the reply and the work it handed off, nil for none, and returns the posted message's id.
 	PostAgentReply(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (string, error)
+	// PostAskReply is PostAgentReply for the final reply of the turn answering ask askID, which it closes, and no other.
+	PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error)
 	PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error
 	// AskLive reports whether an ask's question is still there, not deleted.
 	AskLive(ctx context.Context, messageID string) (bool, error)
@@ -491,7 +493,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	turn := &activeTurn{client: client, answered: make(chan struct{}, 1), requestMessageID: req.RequestMessageID, queue: req.Queue, ticketID: conv.TicketID, heldTo: eventbus.HeldTo(ctx), steer: req.SteerOnly != nil, viaUserID: viaUserID, target: harness.Target{
+	turn := &activeTurn{client: client, answered: make(chan struct{}, 1), requestMessageID: req.RequestMessageID, queue: req.Queue, ticketID: conv.TicketID, heldTo: eventbus.HeldTo(ctx), steer: req.SteerOnly != nil, viaUserID: viaUserID, askID: req.AskID, target: harness.Target{
 		Session:      target.Computer.Session(),
 		ProjectID:    target.HarnessProjectID,
 		Provider:     target.Provider,
@@ -974,6 +976,14 @@ func (s *Service) announceTurnStarted(ctx context.Context, conversationID, prior
 	s.mu.Unlock()
 }
 
+// postFinalReply posts a turn's final reply; the turn answering an agreed ask closes that ask with it, and only that one.
+func (s *Service) postFinalReply(ctx context.Context, conversationID, viaUserID, askID, text string, handoffs []harness.Handoff) (string, error) {
+	if askID == "" {
+		return s.conversations.PostAgentReply(ctx, conversationID, viaUserID, text, handoffs)
+	}
+	return s.conversations.PostAskReply(ctx, conversationID, viaUserID, askID, text, handoffs)
+}
+
 func (s *Service) finishTurn(ctx context.Context, conversationID, viaUserID, finalText string, handoffs []harness.Handoff, term *harness.TurnResult, obs Observer, turn *activeTurn) {
 	if term == nil {
 		term = &harness.TurnResult{State: harness.TurnError, LastError: "turn ended without a terminal result"}
@@ -990,7 +1000,7 @@ func (s *Service) finishTurn(ctx context.Context, conversationID, viaUserID, fin
 	switch term.State {
 	case harness.TurnDone, harness.TurnInterrupted:
 		if strings.TrimSpace(finalText) != "" {
-			id, err := s.conversations.PostAgentReply(ctx, conversationID, viaUserID, finalText, handoffs)
+			id, err := s.postFinalReply(ctx, conversationID, viaUserID, turn.askID, finalText, handoffs)
 			if err != nil {
 				s.log.Error("agent: persist reply failed", "conversation", conversationID, "error", err)
 				s.clearStream(ctx, conversationID)

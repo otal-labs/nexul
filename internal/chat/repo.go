@@ -84,9 +84,9 @@ type Repo interface {
 	// DecideAsk moves an asked ask to status and returns the message, enqueueing evt in the same transaction; ErrConflict
 	// when it is no longer asked.
 	DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (*Message, error)
-	// CreateAgentReply stores an Agent reply and, in the same transaction, closes the accepted ask to its author in its
-	// conversation with it, marking it ViaAskReply; askEvt is the closed ask's event, createdEvt the reply's.
-	CreateAgentReply(ctx context.Context, m *Message, askEvt, createdEvt func(*Message) eventbus.OutboxEvent) error
+	// CreateAgentReply stores an Agent reply and, when askID names the accepted ask to its author in its conversation,
+	// closes that ask with it in the same transaction; an empty askID closes none.
+	CreateAgentReply(ctx context.Context, m *Message, askID string, askEvt, createdEvt func(*Message) eventbus.OutboxEvent) error
 	// CountOpenAsks counts the asks between a and b, either way, in the conversation still open since fresh.
 	CountOpenAsks(ctx context.Context, conversationID, a, b string, fresh time.Time) (int, error)
 	// CountAsksSince counts every ask between a and b, either way, asked since.

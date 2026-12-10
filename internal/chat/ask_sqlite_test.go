@@ -185,15 +185,21 @@ func TestAskAgent_TwoAgentsCannotAskEachOtherWhileOneIsOpen(t *testing.T) {
 	a.ask(t, "bob", "alice")
 }
 
-// TestPostAgentMessage_RepliesToTheAcceptedAsk closes the ask with the answering agent's reply, marked so every agent
-// reads it fenced, while a later reply in the thread is an ordinary one.
-func TestPostAgentMessage_RepliesToTheAcceptedAsk(t *testing.T) {
+// TestPostAskReply_ClosesTheAskItAnswers closes the ask with the answering turn's reply, marked so every agent reads it
+// fenced. Any other Agent message of the member's there, such as a question card or another turn's reply, closes
+// nothing and is an ordinary one, before the answer as after it.
+func TestPostAskReply_ClosesTheAskItAnswers(t *testing.T) {
 	a := newAsks(t)
 	q := a.ask(t, "alice", "bob")
 	_, err := a.svc.DecideAsk(onDevice("bob"), q.ID, "bob", true)
 	require.NoError(t, err)
 
-	reply, err := a.svc.PostAgentMessage(token("bob"), a.conv, "bob", "It pages by cursor.", nil)
+	card, err := a.svc.PostAgentMessage(token("bob"), a.conv, "bob", "Question for you: which service?", nil)
+	require.NoError(t, err)
+	assert.Empty(t, card.Via, "a question card is not the answer")
+	assert.Equal(t, chat.AskAccepted, a.read(t, q.ID).Ask.Status, "and the ask still waits for it")
+
+	reply, err := a.svc.PostAskReply(token("bob"), a.conv, "bob", q.ID, "It pages by cursor.", nil)
 	require.NoError(t, err)
 	assert.Equal(t, chat.ViaAskReply, reply.Via)
 	got := a.read(t, q.ID).Ask

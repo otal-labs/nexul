@@ -99,6 +99,14 @@ func (a agentConversations) PostAgentReply(ctx context.Context, conversationID, 
 	return m.ID, nil
 }
 
+func (a agentConversations) PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error) {
+	m, err := a.svc.PostAskReply(ctx, conversationID, viaUserID, askID, body, handoffs)
+	if err != nil {
+		return "", err
+	}
+	return m.ID, nil
+}
+
 func (a agentConversations) PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error {
 	_, err := a.svc.PostSystemMessage(ctx, conversationID, viaUserID, body)
 	return err
