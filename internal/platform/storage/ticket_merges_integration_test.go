@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,21 @@ func TestMerge_AFormsDuplicate_MarksTheSurvivorAStrangersUntilUnmerged(t *testin
 	assert.True(t, strangerKeep(), "the form's duplicate is still merged in")
 	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
 	assert.False(t, strangerKeep(), "the last un-merge restores the survivor's own reporter")
+}
+
+// TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers: a reply by email and an agent's ask are posted as a
+// member's but nobody checked who wrote them, so a ticket filed from one is fenced and kept from auto plays like mail.
+func TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers(t *testing.T) {
+	f := newMergeFixture(t)
+	f.exec(t, `INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-src', 'workspace-default', 'channel', 'src', 'alice', 1, 1)`)
+	for i, via := range []string{"", "email", "ask", "ask_reply"} {
+		tk := f.ticket(t, "From a message "+via)
+		f.exec(t, `INSERT INTO messages (id, conversation_id, author_id, author_kind, via, body, ticket_id, created_at, updated_at) VALUES (?, 'c-src', 'alice', 'user', ?, 'text', ?, 1, 1)`,
+			fmt.Sprintf("m-src-%d", i), via, tk.ID)
+		got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{tk.ID})
+		require.NoError(t, err)
+		assert.Equal(t, via != "", got[tk.ID], "via %q", via)
+	}
 }
 
 // TestShipped_AMergedDuplicate_IsNotShipped: the merge closes the duplicate with no status change of its own, so its last

@@ -307,9 +307,11 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 }
 
 // strangerBase is the one test that a stranger wrote a ticket's text: mailed in, sent through an intake form, promoted from a
-// feedback board, or filed from a chat message no person wrote (ADR 0253, ADR 0262, ADR 0287, ADR 0300).
+// feedback board, or filed from a chat message no person wrote (ADR 0253, ADR 0262, ADR 0287, ADR 0300). A message's
+// half is fence.StrangerMessage's: a reply by email and an agent's ask carry a member's name but not their words.
 func strangerBase(a string) string {
-	return `(` + a + `.reporter_kind IN ('email', 'form', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id AND m.author_kind <> 'user'))`
+	return `(` + a + `.reporter_kind IN ('email', 'form', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id
+		AND (m.author_kind <> 'user' OR m.via IN ('email', 'ask', 'ask_reply'))))`
 }
 
 // strangerWrote marks ticket t, and a survivor while a stranger's ticket stays merged into it (ADR 0265); StrangerWritten
