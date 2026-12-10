@@ -19,7 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
-// SourceJira imports one Jira Cloud project, read with an Atlassian account's email and API token (ADR 0267).
+// SourceJira imports one Jira Cloud project, read with an Atlassian account's email and API token (ADR 0268).
 const SourceJira = "jira"
 
 const (
