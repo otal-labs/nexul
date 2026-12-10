@@ -12,7 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// Links returns both directions of a ticket's found-in, blocked-by and parent links.
+// Links returns both directions of a ticket's found-in, blocked-by and parent links, and its merges.
 func (s *Service) Links(ctx context.Context, id string) (*LinkSet, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -50,8 +50,16 @@ func (s *Service) readableEnds(ctx context.Context, ends []LinkEnd) ([]LinkEnd, 
 }
 
 func buildLinkSet(from, to []LinkEnd) *LinkSet {
-	set := &LinkSet{BugsFound: []LinkedTicket{}, BlockedBy: []LinkedTicket{}, Blocks: []LinkedTicket{}, Children: []LinkedTicket{}}
+	set := &LinkSet{BugsFound: []LinkedTicket{}, BlockedBy: []LinkedTicket{}, Blocks: []LinkedTicket{}, Children: []LinkedTicket{}, MergedFrom: []LinkedTicket{}}
 	for _, e := range from {
+		if e.Kind == LinkMergedInto {
+			set.MergedInto = e.Ticket
+			continue
+		}
+		if e.Kind == LinkMergeProposed {
+			set.MergeProposedInto = e.Ticket
+			continue
+		}
 		if e.Kind == LinkParent {
 			set.Parent = e.Ticket
 			continue
@@ -76,6 +84,10 @@ func buildLinkSet(from, to []LinkEnd) *LinkSet {
 		}
 		if e.Kind == LinkParent {
 			set.Children = append(set.Children, *e.Ticket)
+			continue
+		}
+		if e.Kind == LinkMergedInto {
+			set.MergedFrom = append(set.MergedFrom, *e.Ticket)
 			continue
 		}
 		if e.Kind == LinkBlockedBy {

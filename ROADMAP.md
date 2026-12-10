@@ -322,6 +322,15 @@ never pick the same one; `ticket_list`'s `ready` names the next free ticket. A
 lease nobody renews lapses on its own and puts the ticket in its holder's Needs
 you lane, and a run that went quiet tells its starter it stalled. ADR 0260.
 
+### Duplicates and ticket merge
+
+The New ticket dialog lists similar tickets under the title from the search
+index, and `ticket_list` finds them with `similar_to`. A person merges a
+duplicate into the ticket they keep in one step: its thread, files, evidence,
+pull requests, crash ties and the links others hold on it move there, and it
+closes without starting a play. Un-merge puts back exactly what moved. An
+agent's merge waits as a proposal a person confirms. ADR 0265.
+
 ### Doc feedback
 
 **Report a problem** on a doc, or `ticket_create` with `feedback: true` from an

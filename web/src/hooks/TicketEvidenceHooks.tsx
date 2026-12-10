@@ -4,7 +4,7 @@ import { api } from "@/api/client";
 import type { LiveFollower } from "@/lib/live";
 import type { TicketEvidence } from "@/models/TicketEvidence";
 
-const getTicketEvidenceKey = "getTicketEvidence";
+export const getTicketEvidenceKey = "getTicketEvidence";
 const getProvenTicketsKey = "getProvenTickets";
 
 export const useFetchTicketEvidence = (ticketId: string | undefined) =>

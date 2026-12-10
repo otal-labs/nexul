@@ -11,7 +11,8 @@ const MAX_RESULTS = 50;
 interface TicketPickerListProps {
   projectId: string;
   excludeId: string;
-  onSelect: (ticketId: string) => void;
+  // key is the ticket's PREFIX-NUMBER as the list shows it.
+  onSelect: (ticketId: string, key: string) => void;
 }
 
 // Searchable ticket list for a popover body: the open project's tickets, then the whole workspace's once two characters are typed.
@@ -50,7 +51,7 @@ export const TicketPickerList = ({ projectId, excludeId, onSelect }: TicketPicke
       />
       <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
         {options.map((o) => (
-          <button key={o.id} type="button" className={menuItemClass} onClick={() => onSelect(o.id)}>
+          <button key={o.id} type="button" className={menuItemClass} onClick={() => onSelect(o.id, o.key)}>
             <span className="shrink-0 font-mono text-muted-foreground">{o.key}</span>
             <span className="truncate">{o.title}</span>
           </button>

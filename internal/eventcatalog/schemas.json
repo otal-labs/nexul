@@ -13802,6 +13802,177 @@
       "link"
     ]
   },
+  "ticket.merge_dismissed": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string",
+        "description": "The duplicate: the ticket merged away, or proposed to be."
+      },
+      "into_id": {
+        "type": "string",
+        "description": "The ticket that survives."
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A proposed merge was dismissed without merging.",
+    "required": [
+      "ticket_id",
+      "into_id",
+      "project_id",
+      "actor"
+    ]
+  },
+  "ticket.merge_proposed": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string",
+        "description": "The duplicate: the ticket merged away, or proposed to be."
+      },
+      "into_id": {
+        "type": "string",
+        "description": "The ticket that survives."
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone who may not merge on their own, such as an agent, proposed merging ticket_id into into_id; a person confirms or dismisses it.",
+    "required": [
+      "ticket_id",
+      "into_id",
+      "project_id",
+      "actor"
+    ]
+  },
+  "ticket.merged": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string",
+        "description": "The duplicate: the ticket merged away, or proposed to be."
+      },
+      "into_id": {
+        "type": "string",
+        "description": "The ticket that survives."
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person merged a duplicate ticket into the one that survives: its thread, files, evidence, pull requests, branches, labels and the links others hold on it moved there, and it closed. No status change is published for the close.",
+    "required": [
+      "ticket_id",
+      "into_id",
+      "project_id",
+      "actor"
+    ]
+  },
   "ticket.project_changed": {
     "type": "object",
     "properties": {
@@ -15156,6 +15327,63 @@
       "project_id",
       "blocker_id",
       "cause",
+      "actor"
+    ]
+  },
+  "ticket.unmerged": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string",
+        "description": "The duplicate: the ticket merged away, or proposed to be."
+      },
+      "into_id": {
+        "type": "string",
+        "description": "The ticket that survives."
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person undid a merge: what it moved went back to ticket_id, which reopened in the column it left.",
+    "required": [
+      "ticket_id",
+      "into_id",
+      "project_id",
       "actor"
     ]
   },

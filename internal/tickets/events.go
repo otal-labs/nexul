@@ -30,6 +30,10 @@ const (
 	TopicClaimed          = "ticket.claimed"
 	TopicClaimReleased    = "ticket.claim_released"
 	TopicClaimExpired     = "ticket.claim_expired"
+	TopicMerged           = "ticket.merged"
+	TopicUnmerged         = "ticket.unmerged"
+	TopicMergeProposed    = "ticket.merge_proposed"
+	TopicMergeDismissed   = "ticket.merge_dismissed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -58,6 +62,10 @@ func Topics() []eventbus.Topic {
 		{Name: TopicClaimed, Payload: ClaimEvent{}, Description: "Someone claimed a ticket or renewed their claim; the ticket's claim says who holds it and until when. Each renewal publishes it again."},
 		{Name: TopicClaimReleased, Payload: ClaimEvent{}, Description: "A ticket's claim was released, by its holder or by anyone who may change the ticket; claim is the one that ended."},
 		{Name: TopicClaimExpired, Payload: ClaimEvent{}, Description: "A ticket's claim lapsed unrenewed, once per claim; the ticket is free to claim again and nothing else about it changed, so no run starts."},
+		{Name: TopicMerged, Payload: MergeEvent{}, Description: "A person merged a duplicate ticket into the one that survives: its thread, files, evidence, pull requests, branches, labels and the links others hold on it moved there, and it closed. No status change is published for the close."},
+		{Name: TopicUnmerged, Payload: MergeEvent{}, Description: "A person undid a merge: what it moved went back to ticket_id, which reopened in the column it left."},
+		{Name: TopicMergeProposed, Payload: MergeEvent{}, Description: "Someone who may not merge on their own, such as an agent, proposed merging ticket_id into into_id; a person confirms or dismisses it."},
+		{Name: TopicMergeDismissed, Payload: MergeEvent{}, Description: "A proposed merge was dismissed without merging."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -215,6 +223,14 @@ type ClaimEvent struct {
 	Ticket Ticket `json:"ticket"`
 	Claim  Claim  `json:"claim" jsonschema:"The claim this event is about: the one taken or renewed, released, or lapsed."`
 	Actor  Actor  `json:"actor,omitzero" jsonschema:"Who claimed or released it; absent when it lapsed."`
+}
+
+// MergeEvent is the payload for ticket.merged, ticket.unmerged, ticket.merge_proposed and ticket.merge_dismissed.
+type MergeEvent struct {
+	TicketID  string `json:"ticket_id" jsonschema:"The duplicate: the ticket merged away, or proposed to be."`
+	IntoID    string `json:"into_id" jsonschema:"The ticket that survives."`
+	ProjectID string `json:"project_id"`
+	Actor     Actor  `json:"actor"`
 }
 
 // EvidenceChangedEvent is the payload for ticket.evidence_changed; it names ids only, and readers fetch the evidence.

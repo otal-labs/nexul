@@ -11,12 +11,12 @@ export const getTicketLinkSetKey = "getTicketLinkSet";
 export const getBlockersKey = "getBlockers";
 export const getSubProgressKey = "getSubProgress";
 
-export const useFetchTicketLinkSet = (id: string | undefined) =>
-  useQuery({
-    queryKey: [getTicketLinkSetKey, id],
-    queryFn: async () => (await api.get<TicketLinkSet>(`/api/tickets/${id}/ticket-links`)).data,
-    enabled: !!id,
-  });
+export const ticketLinkSetQuery = (id: string | undefined) => ({
+  queryKey: [getTicketLinkSetKey, id],
+  queryFn: async () => (await api.get<TicketLinkSet>(`/api/tickets/${id}/ticket-links`)).data,
+});
+
+export const useFetchTicketLinkSet = (id: string | undefined) => useQuery({ ...ticketLinkSetQuery(id), enabled: !!id });
 
 // One request per board: every TicketCard reads the same cached map.
 export const useFetchBlockers = () =>

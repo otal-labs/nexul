@@ -15,6 +15,8 @@ WITH shipped AS (
 )
 SELECT t.id, CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, t.number, t.title, CAST(MAX(x.at) AS INTEGER) AS shipped_at
 FROM shipped x JOIN tickets t ON t.id = x.ticket_id
+-- A merged duplicate closed with no status change of its own, so its last move would read as shipping it (ADR 0265).
+WHERE t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
 GROUP BY t.id
 ORDER BY shipped_at DESC, t.id DESC
 LIMIT sqlc.arg(page_limit);
@@ -34,6 +36,7 @@ WITH shipped AS (
 )
 SELECT CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, COUNT(*) AS shipped
 FROM shipped x JOIN tickets t ON t.id = x.ticket_id
+WHERE t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
 GROUP BY t.project_id;
 
 -- name: GetShippedDigest :one

@@ -59,6 +59,7 @@ import { ticketEvidenceFollower } from "@/hooks/TicketEvidenceHooks";
 import { ticketFollower } from "@/hooks/TicketHooks";
 import { ticketLaneFollower } from "@/hooks/TicketLaneHooks";
 import { ticketLinkFollower } from "@/hooks/TicketLinkHooks";
+import { ticketMergeFollower } from "@/hooks/TicketMergeHooks";
 import { ticketTypeFollower } from "@/hooks/TicketTypeHooks";
 import { topologyFollower } from "@/hooks/TopologyHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
@@ -155,6 +156,7 @@ const followers: LiveFollower[] = [
   ticketFollower,
   ticketLaneFollower,
   ticketLinkFollower,
+  ticketMergeFollower,
   ticketTypeFollower,
   topologyFollower,
   trailFollower,

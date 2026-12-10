@@ -137,6 +137,10 @@ var liveRules = map[string]liveRule{
 	tickets.TopicReleaseCreated:          releaseFrame,
 	tickets.TopicReleaseUpdated:          releaseFrame,
 	tickets.TopicReleaseShipped:          releaseFrame,
+	tickets.TopicMerged:                  ticketIDFrame,
+	tickets.TopicUnmerged:                ticketIDFrame,
+	tickets.TopicMergeProposed:           ticketIDFrame,
+	tickets.TopicMergeDismissed:          ticketIDFrame,
 	workspace.TopicTicketCategoryChanged: ticketIDFrame,
 	workspace.TopicTicketProjectChanged:  ticketProjectChangedFrame,
 

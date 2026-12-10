@@ -254,6 +254,9 @@ type TicketFilter struct {
 	DocID     string
 	// Query full-text searches titles, bodies, and notes, and orders the list by relevance instead of age.
 	Query string
+	// SimilarTo keeps the tickets sharing a word with this text, such as a title being typed, most alike first, leaving
+	// out merged ones; it is how duplicates are suggested (ADR 0265).
+	SimilarTo string
 	// BlockedOnly keeps tickets still waiting on a blocker the caller can read that is neither finished nor done.
 	BlockedOnly bool
 	// DueFrom and DueTo keep tickets due within those YYYY-MM-DD days, inclusive; an empty end is open.
@@ -328,6 +331,11 @@ type LinkSet struct {
 	// Parent is the ticket this one is a sub-ticket of; Children are its own sub-tickets, each the caller may read.
 	Parent   *LinkedTicket  `json:"parent"`
 	Children []LinkedTicket `json:"children"`
+	// MergedInto is the ticket this one was merged into; MergedFrom the tickets merged into this one (ADR 0265).
+	MergedInto *LinkedTicket  `json:"merged_into"`
+	MergedFrom []LinkedTicket `json:"merged_from"`
+	// MergeProposedInto is the ticket someone proposed merging this one into, waiting on a person.
+	MergeProposedInto *LinkedTicket `json:"merge_proposed_into"`
 }
 
 // SubProgress is how many of a parent's sub-tickets sit in a done-stage column, out of all it has.

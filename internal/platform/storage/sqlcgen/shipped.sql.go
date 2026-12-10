@@ -34,6 +34,7 @@ WITH shipped AS (
 )
 SELECT CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, COUNT(*) AS shipped
 FROM shipped x JOIN tickets t ON t.id = x.ticket_id
+WHERE t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
 GROUP BY t.project_id
 `
 
@@ -142,6 +143,7 @@ WITH shipped AS (
 )
 SELECT t.id, CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, t.number, t.title, CAST(MAX(x.at) AS INTEGER) AS shipped_at
 FROM shipped x JOIN tickets t ON t.id = x.ticket_id
+WHERE t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
 GROUP BY t.id
 ORDER BY shipped_at DESC, t.id DESC
 LIMIT ?1
@@ -165,6 +167,7 @@ type ListShippedTicketsRow struct {
 // The tickets of the projects that shipped in [since, until), newest first: finished by a merged pull request, or whose
 // last move, into the done column they sit in now, falls in the window. Done tickets come through
 // idx_tickets_status_category_position and their moves through idx_ticket_changes_ticket, so open tickets are never read.
+// A merged duplicate closed with no status change of its own, so its last move would read as shipping it (ADR 0265).
 func (q *Queries) ListShippedTickets(ctx context.Context, arg ListShippedTicketsParams) ([]ListShippedTicketsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listShippedTickets,
 		arg.PageLimit,

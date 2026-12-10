@@ -39,6 +39,8 @@ type Facts struct {
 	// Stranger marks a ticket whose text a stranger wrote: mailed in, or filed from a chat message no person wrote.
 	// Nothing starts a run on it by itself (ADR 0253, ADR 0262).
 	Stranger bool
+	// Merged holds once the ticket was merged into another: it is closed, and its work goes on there (ADR 0265).
+	Merged bool
 }
 
 // FactReader reads a ticket's or doc's facts without an access check, since matching runs in the background as

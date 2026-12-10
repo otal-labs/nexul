@@ -169,6 +169,9 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/tickets/{id}/release", h.ticketRelease)
 	mux.HandleFunc("PUT /api/tickets/{id}/release", h.setRelease)
 	mux.HandleFunc("DELETE /api/tickets/{id}/parent", h.removeParent)
+	mux.HandleFunc("POST /api/tickets/{id}/merge", h.merge)
+	mux.HandleFunc("DELETE /api/tickets/{id}/merge", h.unmerge)
+	mux.HandleFunc("DELETE /api/tickets/{id}/merge-proposal", h.dismissMerge)
 	mux.HandleFunc("GET /api/tickets/{id}/test-target", h.testTarget)
 	mux.HandleFunc("POST /api/tickets/{id}/test/pass", h.testPass)
 	mux.HandleFunc("POST /api/tickets/{id}/test/fail", h.testFail)
@@ -295,7 +298,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" {
+	if q := r.URL.Query(); q.Get("waiting_on") != "" || q.Get("ids") != "" || q.Get("view_id") != "" || q.Get("parent_id") != "" || q.Get("release_id") != "" || q.Has("priority") || q.Get("ready") == "true" || q.Get("similar_to") != "" {
 		h.rows(w, r)
 		return
 	}
@@ -330,14 +333,15 @@ type ticketRowsPage struct {
 }
 
 // rows serves one page of the tickets waiting_on (a login, or me), ids (comma separated), a saved view_id, parent_id,
-// priority (comma separated, empty for none, highest first) or ready=true (free to pick up, next first) keep, as rows,
-// and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
+// priority (comma separated, empty for none, highest first), ready=true (free to pick up, next first) or similar_to (a
+// title being typed, most alike first) keep, as rows, and how many they keep in all: the home's lists, which read a few
+// rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id"),
-		Ready: q.Get("ready") == "true"}
+		Ready: q.Get("ready") == "true", SimilarTo: q.Get("similar_to")}
 	if ids := q.Get("ids"); ids != "" {
 		f.IDs = strings.Split(ids, ",")
 	}

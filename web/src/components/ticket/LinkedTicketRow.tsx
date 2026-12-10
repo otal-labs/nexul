@@ -15,6 +15,8 @@ interface LinkedTicketRowProps {
   onRemove?: () => void;
   /** The project of the ticket this row hangs off, whose links the remove writes. */
   hostProjectId?: string;
+  /** What the remove does, when it is more than dropping the link. */
+  removeLabel?: string;
 }
 
 const stateOf = (ticket: LinkedTicket, waiting: boolean) => {
@@ -24,7 +26,7 @@ const stateOf = (ticket: LinkedTicket, waiting: boolean) => {
   return { Icon: Circle, color: "text-muted-foreground", label: "Not done" };
 };
 
-export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId }: LinkedTicketRowProps) => {
+export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel }: LinkedTicketRowProps) => {
   const { Icon, color, label } = stateOf(ticket, waiting);
   const key = linkedTicketKey(ticket);
   const wsPath = useWorkspacePath();
@@ -50,7 +52,7 @@ export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProject
         </HoverCardContent>
       </HoverCard>
       {onRemove && (
-        <RemoveLinkButton projectId={hostProjectId} label={`Remove link to ${key}`} onRemove={onRemove} />
+        <RemoveLinkButton projectId={hostProjectId} label={removeLabel ?? `Remove link to ${key}`} onRemove={onRemove} />
       )}
     </li>
   );

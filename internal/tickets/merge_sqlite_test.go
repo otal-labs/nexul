@@ -1,0 +1,143 @@
+package tickets_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
+	"github.com/otal-labs/nexul/internal/tickets"
+)
+
+// person is alice signed in on her own device, the only caller that merges; agent is her token, as an agent holds it.
+func person() context.Context {
+	return identity.WithActor(context.Background(), identity.Actor{ID: "alice", Session: true})
+}
+
+func agent() context.Context {
+	return identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
+}
+
+type merges struct {
+	svc       *tickets.Service
+	exec      func(stmt string, args ...any)
+	dup, keep *tickets.Ticket
+}
+
+// newMerges is the tickets service on a real database, with a duplicate and the ticket to keep in project-general.
+func newMerges(t *testing.T) merges {
+	t.Helper()
+	db := migrated.DB(t)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1)`)
+	require.NoError(t, err)
+	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
+	svc.SetGate(openGate{})
+	svc.SetMerges(s.Tickets)
+	m := merges{svc: svc, exec: func(stmt string, args ...any) {
+		_, err := db.ExecContext(t.Context(), stmt, args...)
+		require.NoError(t, err)
+	}}
+	m.dup = m.ticket(t, "Login times out on 3G")
+	m.keep = m.ticket(t, "Login timeout on slow networks")
+	return m
+}
+
+func (m merges) ticket(t *testing.T, title string) *tickets.Ticket {
+	t.Helper()
+	tk, err := m.svc.Create(person(), "project-general", title, "", "", "")
+	require.NoError(t, err)
+	return tk
+}
+
+// TestMerge_ByAnAgent_LeavesAProposalAPersonConfirms holds merging to a person: an agent's call leaves the duplicate
+// where it was with a proposal on it, an agent cannot un-merge, and the person's own call merges.
+func TestMerge_ByAnAgent_LeavesAProposalAPersonConfirms(t *testing.T) {
+	m := newMerges(t)
+
+	got, err := m.svc.Merge(agent(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+	assert.Equal(t, tickets.MergeProposed, got.State)
+	still, err := m.svc.Get(person(), m.dup.ID)
+	require.NoError(t, err)
+	assert.Equal(t, m.dup.Status, still.Status, "a proposal moves nothing")
+	links, err := m.svc.Links(person(), m.dup.ID)
+	require.NoError(t, err)
+	require.NotNil(t, links.MergeProposedInto)
+	assert.Equal(t, m.keep.ID, links.MergeProposedInto.ID)
+
+	got, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+	assert.Equal(t, tickets.MergeMerged, got.State)
+	assert.ErrorIs(t, m.svc.Unmerge(agent(), m.dup.ID), apperrs.ErrForbidden)
+	_, err = m.svc.Merge(agent(), m.dup.ID, m.keep.ID)
+	assert.ErrorIs(t, err, apperrs.ErrConflict, "a proposal never replaces a merge")
+}
+
+func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
+	m := newMerges(t)
+	m.exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 'WEB', 1, 'workspace-default', 1, 1)`)
+	elsewhere, err := m.svc.Create(person(), "p-web", "Login times out", "", "", "")
+	require.NoError(t, err)
+	third := m.ticket(t, "Login fails")
+
+	_, err = m.svc.Merge(person(), m.dup.ID, m.dup.ID)
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into itself")
+	_, err = m.svc.Merge(person(), m.dup.ID, elsewhere.ID)
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into another project")
+	assert.ErrorIs(t, m.svc.Unmerge(person(), m.dup.ID), apperrs.ErrInvalid, "un-merging a ticket never merged")
+	assert.ErrorIs(t, m.svc.DismissMerge(person(), m.dup.ID), apperrs.ErrNotFound, "dismissing no proposal")
+
+	_, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+	_, err = m.svc.Merge(person(), m.dup.ID, third.ID)
+	assert.ErrorIs(t, err, apperrs.ErrConflict, "a merged ticket again")
+	_, err = m.svc.Merge(person(), third.ID, m.dup.ID)
+	assert.ErrorIs(t, err, apperrs.ErrConflict, "into a merged ticket")
+
+	_, err = m.svc.Merge(person(), m.keep.ID, third.ID)
+	require.NoError(t, err)
+	assert.ErrorIs(t, m.svc.Unmerge(person(), m.dup.ID), apperrs.ErrConflict, "the survivor was merged since: un-merge it first")
+	require.NoError(t, m.svc.Unmerge(person(), m.keep.ID))
+	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
+}
+
+// TestMerge_ABlockerThatWouldCloseACycle_StaysOnTheDuplicate: release waits on dup, keep waits on release; release
+// waiting on keep instead would make the two wait on each other forever.
+func TestMerge_ABlockerThatWouldCloseACycle_StaysOnTheDuplicate(t *testing.T) {
+	m := newMerges(t)
+	release := m.ticket(t, "Release 2.1")
+	_, err := m.svc.AddBlocker(person(), release.ID, m.dup.ID)
+	require.NoError(t, err)
+	_, err = m.svc.AddBlocker(person(), m.keep.ID, release.ID)
+	require.NoError(t, err)
+
+	_, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+
+	links, err := m.svc.Links(person(), release.ID)
+	require.NoError(t, err)
+	require.Len(t, links.BlockedBy, 1)
+	assert.Equal(t, m.dup.ID, links.BlockedBy[0].ID)
+}
+
+// TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged: deleting the survivor would take every merged
+// duplicate's thread, files and links with it and leave the duplicate a done ticket with nothing to un-merge.
+func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *testing.T) {
+	m := newMerges(t)
+	_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+
+	err = m.svc.Delete(person(), m.keep.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "Login times out on 3G")
+	assert.Contains(t, err.Error(), "un-merge")
+
+	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
+	require.NoError(t, m.svc.Delete(person(), m.keep.ID))
+}

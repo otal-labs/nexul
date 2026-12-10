@@ -45,6 +45,7 @@ type Service struct {
 	views    ViewRepo
 	releases ReleaseRepo
 	notes    NotesDocs
+	merges   MergeRepo
 	now      func() time.Time
 
 	feedbackMu sync.Mutex
@@ -666,6 +667,7 @@ func (s *Service) PageTickets(ctx context.Context, f TicketFilter, w paging.Wind
 		return nil, 0, err
 	}
 	f.Query = strings.TrimSpace(f.Query)
+	f.SimilarTo = similarText(f.SimilarTo)
 	f.DueFrom, f.DueTo = strings.TrimSpace(f.DueFrom), strings.TrimSpace(f.DueTo)
 	if err := checkDueRange(f.DueFrom, f.DueTo); err != nil {
 		return nil, 0, err
@@ -1178,6 +1180,9 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	t, err := s.load(ctx, id, permissions.TicketsDelete)
 	if err != nil {
+		return fmt.Errorf("delete ticket %s: %w", id, err)
+	}
+	if err := s.noneMergedInto(ctx, t); err != nil {
 		return fmt.Errorf("delete ticket %s: %w", id, err)
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeleted, Payload: DeletedEvent{ID: t.ID, Title: t.Title, ProjectID: t.ProjectID}}

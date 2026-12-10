@@ -415,16 +415,29 @@ func (a playsFacts) Facts(ctx context.Context, targetType plays.TargetType, id s
 	if c, err := a.store.Categories.Get(ctx, t.CategoryID); t.CategoryID != "" && err == nil {
 		f.Category = c.Name
 	}
+	if err := a.linkFacts(ctx, id, &f); err != nil {
+		return plays.Facts{}, err
+	}
+	return f, nil
+}
+
+// linkFacts fills what a ticket's links say: a linked pull request, an open blocker, and a merge into another ticket.
+func (a playsFacts) linkFacts(ctx context.Context, id string, f *plays.Facts) error {
 	prs, err := a.store.Tickets.ListPRLinks(ctx, id)
 	if err != nil {
-		return plays.Facts{}, err
+		return err
 	}
 	blockers, err := a.store.Tickets.UnclearedBlockersOf(ctx, []string{id})
 	if err != nil {
-		return plays.Facts{}, err
+		return err
 	}
 	f.LinkedPR, f.Blocked = len(prs) > 0, len(blockers[id]) > 0
-	return f, nil
+	m, err := a.store.Tickets.GetMerge(ctx, id)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return err
+	}
+	f.Merged = err == nil && m.State == tickets.MergeMerged
+	return nil
 }
 
 // optional reads a lookup whose row may be gone as empty.

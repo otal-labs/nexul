@@ -306,3 +306,14 @@ func TestTicketsRepo_Page_BlockedOnlyCountsTheBlockersTheReaderSees(t *testing.T
 	assert.ElementsMatch(t, []string{"waits-on-open", "waits-on-hidden"}, pageTicketIDs(t, s, blocked, tickets.TicketScope{All: true}))
 	assert.ElementsMatch(t, []string{"waits-on-open"}, pageTicketIDs(t, s, blocked, tickets.TicketScope{ProjectIDs: []string{"project-general"}}))
 }
+
+// TestSimilarQuery_ALongText_IsHeldToTwelveDistinctTerms: a pasted paragraph repeating its words once took 29.5 s over
+// 50,000 tickets, since every repeat was another OR branch for FTS5 to rank.
+func TestSimilarQuery_ALongText_IsHeldToTwelveDistinctTerms(t *testing.T) {
+	text := strings.Repeat("Login times out on slow networks after the update ", 60) + "alpha beta gamma delta epsilon zeta eta theta iota kappa"
+	terms := strings.Split(similarQuery(text), " OR ")
+	assert.Len(t, terms, maxSimilarTerms)
+	assert.Equal(t, `"login"*`, terms[0])
+	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(terms))), len(terms), "no term twice")
+	assert.Equal(t, `"login"*`, similarQuery("login LOGIN Login"), "case does not make a new term")
+}

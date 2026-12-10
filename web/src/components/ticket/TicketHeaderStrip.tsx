@@ -1,4 +1,4 @@
-import { Ban } from "lucide-react";
+import { Ban, Merge } from "lucide-react";
 import { Link } from "react-router";
 
 import { personLabel } from "@nexul/client-core/person";
@@ -33,8 +33,8 @@ const FoldedCount = ({ keys, noun }: FoldedCountProps) =>
     <OverflowCount label={`${keys.length} more ${noun}${keys.length === 1 ? "" : "s"}`} items={keys} className="text-xs whitespace-nowrap text-muted-foreground" />
   );
 
-// The ticket's standing in the board card's marks, the same on every tab: key, status, who acts next, what still
-// blocks it, its pull requests. Read only; the rail edits.
+// The ticket's standing in the board card's marks, the same on every tab: key, status, the ticket it was merged into,
+// who acts next, what still blocks it, its pull requests. Read only; the rail edits.
 export const TicketHeaderStrip = ({ ticket, ticketLabel }: TicketHeaderStripProps) => {
   const { status } = useTicketStatus(ticket);
   const ref = cardPerson(ticket, status?.kind);
@@ -50,6 +50,15 @@ export const TicketHeaderStrip = ({ ticket, ticketLabel }: TicketHeaderStripProp
     <>
       <span className="font-mono text-xs whitespace-nowrap text-foreground">{ticketLabel}</span>
       <TicketStatusBadge ticket={ticket} />
+      {links?.merged_into && (
+        <Link
+          to={wsPath(`/tickets/${linkedTicketKey(links.merged_into)}`)}
+          className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-foreground underline-offset-4 hover:underline"
+        >
+          <Merge className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+          Merged into <span className="font-mono">{linkedTicketKey(links.merged_into)}</span>
+        </Link>
+      )}
       {ref.login && (
         <span className="inline-flex min-w-0 items-center gap-1.5 text-xs" title={role}>
           <PersonAvatar login={ref.login} name={personLabel(person)} src={person.avatar_url} className="size-4" label={role} />

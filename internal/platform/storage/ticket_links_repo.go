@@ -45,6 +45,31 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
 		}})
 	}
+	return r.withMergeEnds(ctx, id, from, to)
+}
+
+// withMergeEnds adds the ticket's merge records, which live beside its links, as ends of the merge kinds (ADR 0265).
+func (r *TicketsRepo) withMergeEnds(ctx context.Context, id string, from, to []tickets.LinkEnd) ([]tickets.LinkEnd, []tickets.LinkEnd, error) {
+	into, err := r.q.ListTicketMergeEndsFrom(ctx, id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list merges of ticket %s: %w", id, err)
+	}
+	for _, row := range into {
+		from = append(from, tickets.LinkEnd{Kind: tickets.LinkKind(row.Kind), Ticket: &tickets.LinkedTicket{
+			ID: row.IntoID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
+			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
+		}})
+	}
+	merged, err := r.q.ListTicketMergeEndsTo(ctx, id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list merges into ticket %s: %w", id, err)
+	}
+	for _, row := range merged {
+		to = append(to, tickets.LinkEnd{Kind: tickets.LinkMergedInto, Ticket: &tickets.LinkedTicket{
+			ID: row.TicketID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
+			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
+		}})
+	}
 	return from, to, nil
 }
 
