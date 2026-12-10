@@ -527,7 +527,7 @@ without a word, so two mail systems can't loop through an address. No auto
 play or automation starts a run on a mailed ticket, and a run a person starts
 on one, or on a ticket it blocks, is told a stranger wrote it, with its title
 set apart. Letting auto plays run on mailed tickets waits for a read-only
-profile for those runs. ADR 0252.
+profile for those runs. ADR 0253.
 
 ### Triage new tickets
 

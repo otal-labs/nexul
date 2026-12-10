@@ -58,7 +58,7 @@ const (
 		"A note, message_post with file, still shows as the Agent."
 )
 
-// mailedTicket names a ticket filed from an email, its title fenced as the stranger's text it is (ADR 0252).
+// mailedTicket names a ticket filed from an email, its title fenced as the stranger's text it is (ADR 0253).
 func mailedTicket(key, title string) string {
 	return fmt.Sprintf(mailedTicketLine, key) + " " + fence.Mailed(key, title)
 }
