@@ -823,11 +823,21 @@ func (r *ChatRepo) ListAcceptedAsks(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
-// withinAskFloor refuses an ask past chat.MaxAsksPerDay from its author to its member, counted in the insert's own
-// transaction so two at once cannot both pass.
+// withinAskFloor refuses an ask while another between the two members is open in the conversation, and one past
+// chat.MaxAsksPerDay from its author to its member, both counted in the insert's own transaction so two at once
+// cannot both pass.
 func withinAskFloor(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) error {
 	if m.Ask == nil {
 		return nil
+	}
+	open, err := q.CountOpenAsksBetween(ctx, sqlcgen.CountOpenAsksBetweenParams{
+		ConversationID: m.ConversationID, A: m.AuthorID, B: sql.NullString{String: m.Ask.TargetID, Valid: true}, Fresh: m.CreatedAt.Add(-chat.AskTimeout).Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("count open asks: %w", err)
+	}
+	if open > 0 {
+		return chat.ErrAskOpen
 	}
 	got, err := q.AsksFromSince(ctx, sqlcgen.AsksFromSinceParams{
 		AuthorID: m.AuthorID, TargetID: sql.NullString{String: m.Ask.TargetID, Valid: true}, Since: m.CreatedAt.Add(-24 * time.Hour).Unix(),

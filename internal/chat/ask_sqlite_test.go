@@ -2,6 +2,8 @@ package chat_test
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -179,6 +181,48 @@ func TestAskAgent_TwoAgentsCannotAskEachOtherWhileOneIsOpen(t *testing.T) {
 	_, err = a.svc.DecideAsk(identitytest.OwnDevice(onDevice("bob")), q.ID, "bob", true)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "an expired ask starts nothing")
 	a.ask(t, "bob", "alice")
+}
+
+// TestAskAgent_ThreeAtOnceLeaveOneOpen: an agent that sends the same ask three times at once, as parallel tool calls
+// do, posts one and is refused twice. The caps read sits between the open-ask count and the insert, as on a wired
+// server, and holds each call there until all three have counted.
+func TestAskAgent_ThreeAtOnceLeaveOneOpen(t *testing.T) {
+	a := newAsks(t)
+	var mu sync.Mutex
+	cond := sync.NewCond(&mu)
+	counted, returned, release := 0, 0, false
+	a.svc.SetAskCaps(func(context.Context, string) (int, int, int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		counted++
+		cond.Broadcast()
+		for !release {
+			cond.Wait()
+		}
+		return 0, 0, 0, nil
+	})
+	var wg sync.WaitGroup
+	var posted atomic.Int32
+	for range 3 {
+		wg.Go(func() {
+			if _, err := a.svc.AskAgent(token("alice"), a.conv, "alice", "bob", "How do you page results?"); err == nil {
+				posted.Add(1)
+			}
+			mu.Lock()
+			returned++
+			cond.Broadcast()
+			mu.Unlock()
+		})
+	}
+	mu.Lock()
+	for counted+returned < 3 {
+		cond.Wait()
+	}
+	release = true
+	cond.Broadcast()
+	mu.Unlock()
+	wg.Wait()
+	assert.EqualValues(t, 1, posted.Load())
 }
 
 // TestPostAskReply_ClosesTheAskItAnswers closes the ask with the answering turn's reply, marked so every agent reads it
