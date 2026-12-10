@@ -371,7 +371,7 @@ func (r ticketRepo) edit(id string, change func(*tickets.Ticket)) error {
 	return nil
 }
 
-func (r ticketRepo) UpdateTicket(_ context.Context, id, title, body string, changes []tickets.Change, credit *tickets.Credit, _ ...eventbus.OutboxEvent) error {
+func (r ticketRepo) UpdateTicket(_ context.Context, id, title, body string, _ time.Time, changes []tickets.Change, credit *tickets.Credit, _ ...eventbus.OutboxEvent) error {
 	if err := r.w.check("UpdateTicket"); err != nil {
 		return err
 	}

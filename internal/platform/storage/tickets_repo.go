@@ -824,9 +824,12 @@ func (r *TicketsRepo) ListDue(ctx context.Context, workspaceID, from, to string,
 
 // UpdateTicket edits a ticket's title and body in place, enqueueing the
 // given outbox events in the same transaction.
-func (r *TicketsRepo) UpdateTicket(ctx context.Context, id, title, body string, changes []tickets.Change, credit *tickets.Credit, evts ...eventbus.OutboxEvent) error {
+func (r *TicketsRepo) UpdateTicket(ctx context.Context, id, title, body string, readAt time.Time, changes []tickets.Change, credit *tickets.Credit, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if err := savedSince(ctx, q, id, readAt); err != nil {
+			return err
+		}
 		now := time.Now()
 		n, err := q.UpdateTicketTitleBody(ctx, sqlcgen.UpdateTicketTitleBodyParams{
 			Title: title, Body: body, UpdatedAt: now.Unix(), ID: id,
@@ -847,6 +850,24 @@ func (r *TicketsRepo) UpdateTicket(ctx context.Context, id, title, body string, 
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
+}
+
+// savedSince refuses a write that started from readAt once the ticket was saved later; read inside the write's
+// transaction, so two saves from one read cannot both pass before either writes.
+// shortcut: updated_at is whole seconds, so a save that follows another made in the read's own second passes; a revision counter closes it.
+func savedSince(ctx context.Context, q *sqlcgen.Queries, id string, readAt time.Time) error {
+	if readAt.IsZero() {
+		return nil
+	}
+	cur, err := q.GetTicket(ctx, id)
+	if err != nil {
+		return fmt.Errorf("update ticket %s: %w", id, notFoundIfNoRows(err))
+	}
+	if cur.Ticket.UpdatedAt <= readAt.Unix() {
+		return nil
+	}
+	return fmt.Errorf("%w: saved at %s, after the %s you read; read it again and reapply your change",
+		apperrs.ErrConflict, time.Unix(cur.Ticket.UpdatedAt, 0).UTC().Format(time.RFC3339), readAt.UTC().Format(time.RFC3339))
 }
 
 // UpdateDoc sets or clears a ticket's source doc, enqueueing the events in the same transaction.

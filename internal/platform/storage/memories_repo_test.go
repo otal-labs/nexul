@@ -112,7 +112,7 @@ func TestMemoriesRepo_Update_PersistsFieldsAndAppendsVersion(t *testing.T) {
 	m.Version = 2
 	m.UpdatedBy = "user-2"
 	m.UpdatedAt = m.UpdatedAt.Add(time.Hour)
-	require.NoError(t, s.Memories.Update(context.Background(), m, ""))
+	require.NoError(t, s.Memories.Update(context.Background(), m, "", 0))
 
 	got, err := s.Memories.GetByID(context.Background(), "mem-1")
 	require.NoError(t, err)
@@ -140,8 +140,8 @@ func TestMemoriesRepo_Update_TwoWritersFromTheSameRead_BothLand(t *testing.T) {
 	first, second := newTestMemory("mem-1", "project-general"), newTestMemory("mem-1", "project-general")
 	first.Version, second.Version = 2, 2
 	second.AlwaysIncluded = true
-	require.NoError(t, s.Memories.Update(t.Context(), first, ""))
-	require.NoError(t, s.Memories.Update(t.Context(), second, ""))
+	require.NoError(t, s.Memories.Update(t.Context(), first, "", 0))
+	require.NoError(t, s.Memories.Update(t.Context(), second, "", 0))
 
 	got, err := s.Memories.GetByID(t.Context(), "mem-1")
 	require.NoError(t, err)

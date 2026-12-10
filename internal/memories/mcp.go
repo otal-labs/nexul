@@ -44,6 +44,7 @@ type memoryUpdateIn struct {
 	AlwaysIncluded  *bool   `json:"always_included,omitempty" jsonschema:"Whether every agent turn in its project names the memory to read first."`
 	Footer          *bool   `json:"footer,omitempty" jsonschema:"Whether the memory sits in the Footer folder: a play run names it last, to read once its work is done and conclude the run. Ordinary memories only."`
 	RevertToVersion *int    `json:"revert_to_version,omitempty" jsonschema:"Restore this version as a new version. Send it alone."`
+	ExpectedVersion int     `json:"expected_version,omitzero" jsonschema:"The version you read; a newer save refuses the change."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 
@@ -326,7 +327,7 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 		return m, nil
 	}
 	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, m.Title), deref(in.WhenToUse, m.WhenToUse), deref(in.Body, m.Body),
-		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP)
+		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
 }
 
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.

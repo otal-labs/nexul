@@ -8,6 +8,7 @@ import { CollabRichTextEditor } from "@/components/doc/collab/CollabRichTextEdit
 import { useCollabCommit } from "@/components/doc/collab/useCollabCommit";
 import { useCollabSession } from "@/components/doc/collab/useCollabSession";
 import { ClampedTitle, PageHeader, pageTitleClassFor } from "@/components/PageHeader";
+import { ActiveRunLine } from "@/components/play/ActiveRunLine";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { TicketHeaderStrip } from "@/components/ticket/TicketHeaderStrip";
 import { TicketHistoryDialog } from "@/components/ticket/TicketHistoryDialog";
@@ -74,7 +75,8 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
   const article = (
     <article className={layout?.article}>
       {/* Open on the panel like a page, held to a reading measure; a card around it only framed empty space. */}
-      <div className="max-w-[68ch]">
+      <div className="max-w-[68ch] space-y-4">
+        <ActiveRunLine targetType="ticket" targetId={ticket.id} claim={ticket.claim} />
         <CalendarTitleContext value={ticket.title}>
           {session && (
             <CollabRichTextEditor

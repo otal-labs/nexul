@@ -1,0 +1,45 @@
+import { personLabel } from "@nexul/client-core/person";
+import { useState } from "react";
+
+import { InlineNotice } from "@/components/InlineNotice";
+import { TrailDetail } from "@/components/play/TrailDetail";
+import { Button } from "@/components/ui/button";
+import { useActiveTrail } from "@/hooks/TrailHooks";
+import { usePerson } from "@/hooks/PeopleHooks";
+import type { PlayType } from "@/models/Play";
+import { claimTitle, type TicketClaim } from "@/models/Ticket";
+import { usePlayRunStore } from "@/stores/playRunStore";
+import { formatRelativeTime } from "@/utils/TimeUtility";
+
+interface ActiveRunLineProps {
+  targetType: Extract<PlayType, "ticket" | "doc">;
+  targetId: string;
+  // A ticket's live claim, shown when no run is on it: an agent on a paired computer holds a ticket without a run.
+  claim?: TicketClaim | undefined;
+}
+
+// Sits where the person types: a run's save replaces the body, so who runs it and since when belongs beside the text.
+export const ActiveRunLine = ({ targetType, targetId, claim }: ActiveRunLineProps) => {
+  const trail = useActiveTrail(targetType, targetId);
+  const waiting = usePlayRunStore((s) => trail !== undefined && (s.frames[trail.id]?.state ?? trail.state) === "waiting");
+  const starter = usePerson(trail?.starter_id ?? "");
+  const [open, setOpen] = useState(false);
+  if (!trail && claim?.until) return <InlineNotice tone="info" title={claimTitle(claim)} />;
+  if (!trail) return null;
+  const doing = waiting ? "is waiting for an answer" : `is working on this ${targetType}`;
+  return (
+    <>
+      <InlineNotice tone="info" title={`${trail.play_label} ${doing}`}>
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span>
+            Run started by {personLabel(starter)} {formatRelativeTime(trail.started_at)}
+          </span>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>
+            Open the run
+          </Button>
+        </span>
+      </InlineNotice>
+      <TrailDetail trailId={open ? trail.id : null} onClose={() => setOpen(false)} />
+    </>
+  );
+};

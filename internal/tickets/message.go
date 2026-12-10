@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -210,7 +211,7 @@ func (s *Service) copyFiles(ctx context.Context, t *Ticket, m SourceMessage) err
 		}
 		return ref
 	})
-	if err := s.repo.UpdateTicket(ctx, t.ID, t.Title, body, nil, nil); err != nil {
+	if err := s.repo.UpdateTicket(ctx, t.ID, t.Title, body, time.Time{}, nil, nil); err != nil {
 		return err
 	}
 	t.Body = body

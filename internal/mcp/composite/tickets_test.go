@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -271,6 +272,17 @@ func TestTicketUpdate_ClaimReturnsItsIdOnlyBesideTheTicket(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.(ticketUpdateResult).Ticket.Claim)
 	assert.Empty(t, got.(ticketUpdateResult).ClaimID)
+}
+
+// TestTicketUpdate_StaleRead_TakesNoClaim: a stale expected_updated_at refuses the whole call, the claim step included.
+func TestTicketUpdate_StaleRead_TakesNoClaim(t *testing.T) {
+	f := newFixture(t)
+	f.w.tickets["t-1"].UpdatedAt = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	_, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_update",
+		`{"id":"t-1","claim_minutes":30,"title":"Renamed","expected_updated_at":"2026-12-10T11:00:00Z"}`)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Nil(t, f.w.tickets["t-1"].Claim)
+	assert.Equal(t, "Login times out", f.w.tickets["t-1"].Title)
 }
 
 func TestTicketUpdate_Errors(t *testing.T) {

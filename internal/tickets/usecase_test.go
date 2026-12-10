@@ -502,7 +502,7 @@ func (f *fakeRepo) UpdatePerson(_ context.Context, id string, role Role, p Perso
 	return nil
 }
 
-func (f *fakeRepo) UpdateTicket(_ context.Context, id, title, body string, _ []Change, _ *Credit, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) UpdateTicket(_ context.Context, id, title, body string, _ time.Time, _ []Change, _ *Credit, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {

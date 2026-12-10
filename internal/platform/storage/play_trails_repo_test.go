@@ -374,7 +374,7 @@ func TestPlayTrailsRepo_MemoryReads_KeepTheFirstReadOfEachMemoryOfTheRunsProject
 	assert.Equal(t, at, *last.LastReadAt, "the first read is the one kept")
 
 	review.Title = "Reviewing a pull request"
-	require.NoError(t, s.Memories.Update(ctx, review, ""))
+	require.NoError(t, s.Memories.Update(ctx, review, "", 0))
 	require.NoError(t, s.Memories.Delete(ctx, "m-build"))
 	reads, err = s.PlayTrails.ListMemoryReads(ctx, "tr-1")
 	require.NoError(t, err)

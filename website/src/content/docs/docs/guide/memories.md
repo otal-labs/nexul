@@ -18,6 +18,8 @@ Open **Memories** under the project in the sidebar. Every memory belongs to one 
 
 To edit one, open it, change the title, **When to use** line, or body, and press **Save** at the top right. A memory isn't edited live like a doc: every save that changes the title, **When to use** line, body or **Always included** adds a version under **Versions**, beside the body on a wide window and under it on a narrow one.
 
+If someone else saves the memory while you have unsaved changes, a notice above the body names them, the version they saved and when, and the version your edits started from. **Load theirs** drops your changes and shows their version; **Save mine** saves yours over the version the notice names. If someone saves yet again before yours lands, Save mine is refused too and the notice moves to the newest version. **Save** at the top stays careful: it is refused while a newer version exists, so nothing is overwritten by accident. With no unsaved changes, the page just shows the newer version. Agents and scripts get the same check with `expected_version` on `memory_update` and `PUT /api/memories/{id}`: when the memory has moved past that version, the save is refused with a conflict and changes nothing.
+
 The line under an open memory's title holds its two settings, which save as soon as you change them: its folder (**Main** or **Footer**, see below) and **Always included**. The same switch sits on each row of the list.
 
 ### History

@@ -845,6 +845,16 @@ credential, never from what the caller sends, and the audit stream carries it
 too. A full play run on its starter's own computer still reads as that
 computer. ADR 0263.
 
+### Saves that don't cross
+
+A memory page keeps its unsaved edits when someone else saves a newer version,
+says who and when, and lets the person load theirs or save over it; its Save
+names the version it started from and is refused once that is stale. Agents and
+scripts get the same check with an expected version on `memory_update` and an
+expected `updated_at` on `ticket_update`. A ticket or doc says which play run is
+working on it and since when, above the text. Merging two edits comes later.
+ADR 0269.
+
 ---
 
 ## Now — improving what's built

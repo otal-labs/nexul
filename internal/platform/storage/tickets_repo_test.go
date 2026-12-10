@@ -171,7 +171,7 @@ func TestTicketsRepo_UpdateTicket_Persists(t *testing.T) {
 	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
 	require.NoError(t, s.Tickets.Create(context.Background(), newTestTicket("t-1", "doc-1")))
 
-	require.NoError(t, s.Tickets.UpdateTicket(context.Background(), "t-1", "New title", "New body", nil, nil))
+	require.NoError(t, s.Tickets.UpdateTicket(context.Background(), "t-1", "New title", "New body", time.Time{}, nil, nil))
 	got, err := s.Tickets.GetByID(context.Background(), "t-1")
 	require.NoError(t, err)
 	assert.Equal(t, "New title", got.Title)

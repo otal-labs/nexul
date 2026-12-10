@@ -835,11 +835,17 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 
 // UpdateTicket keeps title non-empty like Create; body may be cleared.
 func (s *Service) UpdateTicket(ctx context.Context, id, title, body string) (*Ticket, error) {
-	return s.updateTicket(ctx, id, title, body, 0)
+	return s.updateTicket(ctx, id, title, body, 0, time.Time{})
+}
+
+// UpdateTicketFrom is UpdateTicket refused with a conflict when the ticket was saved after readAt, the updated_at the
+// caller read; a zero readAt skips the check (ADR 0269).
+func (s *Service) UpdateTicketFrom(ctx context.Context, id, title, body string, readAt time.Time) (*Ticket, error) {
+	return s.updateTicket(ctx, id, title, body, 0, readAt)
 }
 
 // updateTicket is UpdateTicket that records the version a restore copied the body from, zero for an ordinary save.
-func (s *Service) updateTicket(ctx context.Context, id, title, body string, restoredFrom int) (*Ticket, error) {
+func (s *Service) updateTicket(ctx context.Context, id, title, body string, restoredFrom int, readAt time.Time) (*Ticket, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -866,7 +872,7 @@ func (s *Service) updateTicket(ctx context.Context, id, title, body string, rest
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, title)
 	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
 	write := func(ctx context.Context) error {
-		return s.repo.UpdateTicket(ctx, id, title, body, changes, credit, evts...)
+		return s.repo.UpdateTicket(ctx, id, title, body, readAt, changes, credit, evts...)
 	}
 	if err := s.fence(ctx, id, body != current.Body, write); err != nil {
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
@@ -900,7 +906,7 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	}}
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, updated.Title)
 	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
-	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, changes, nil, evts...); err != nil {
+	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, time.Time{}, changes, nil, evts...); err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
 	return nil

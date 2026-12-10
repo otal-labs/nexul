@@ -123,7 +123,8 @@ type Repo interface {
 	ListDue(ctx context.Context, workspaceID, from, to string, scope TicketScope) ([]*Ticket, error)
 	// UpdateTicket edits a ticket's title and body in place, keeping its identity; the ticket must exist. A non-nil credit
 	// also writes a description version, unless the newest holds the body, and prunes past KeptDescriptionVersions.
-	UpdateTicket(ctx context.Context, id, title, body string, changes []Change, credit *Credit, evts ...eventbus.OutboxEvent) error
+	// UpdateTicket refuses with ErrConflict, inside its write, when readAt is set and the ticket was saved after it.
+	UpdateTicket(ctx context.Context, id, title, body string, readAt time.Time, changes []Change, credit *Credit, evts ...eventbus.OutboxEvent) error
 	// UpdateDoc sets the ticket's source doc; empty clears it. The ticket must exist.
 	UpdateDoc(ctx context.Context, id, docID string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// SetPosition orders a ticket within its current (status, category) pair (ADR 0002).

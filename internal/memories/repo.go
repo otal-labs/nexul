@@ -24,7 +24,8 @@ type Repo interface {
 	ListByProject(ctx context.Context, projectID string) ([]*Memory, error)
 	// PageByProject reads one window of a project's memories, oldest first, and how many it has.
 	PageByProject(ctx context.Context, projectID string, w paging.Window) ([]*Memory, int, error)
-	Update(ctx context.Context, m *Memory, authorVia string, evts ...eventbus.OutboxEvent) error
+	// Update refuses with ErrConflict, inside its write, when expectedVersion is set and the stored version differs.
+	Update(ctx context.Context, m *Memory, authorVia string, expectedVersion int, evts ...eventbus.OutboxEvent) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	// ListVersionSummaries returns a memory's kept versions without their bodies, newest first.
 	ListVersionSummaries(ctx context.Context, memoryID string) ([]VersionSummary, error)
