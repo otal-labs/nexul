@@ -34,7 +34,7 @@ const (
 	TopicClarificationAnythingElseSaved = "doc.clarification.anything_else_saved"
 	TopicClarificationClosed            = "doc.clarification.closed"
 
-	// Change request topics carry ids and the doc's title, never the proposed edits (ADR 0268).
+	// Change request topics carry ids and the doc's title, never the proposed edits (ADR 0269).
 	TopicChangeProposed = "doc.change_proposed"
 	TopicChangeAccepted = "doc.change_accepted"
 	TopicChangeDeclined = "doc.change_declined"

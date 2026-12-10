@@ -17,7 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 
-// Change request states: open until a person accepts or declines it (ADR 0268).
+// Change request states: open until a person accepts or declines it (ADR 0269).
 const (
 	ChangeOpen     = "open"
 	ChangeAccepted = "accepted"
