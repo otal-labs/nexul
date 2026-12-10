@@ -201,6 +201,7 @@ var liveRules = map[string]liveRule{
 	calendar.TopicMeetingCancelled:       recipientFrame,
 	calendar.TopicMeetingRestored:        recipientFrame,
 	calendar.TopicMeetingReplied:         recipientFrame,
+	calendar.TopicCallNotesSaved:         recipientFrame,
 
 	deploy.TopicStackCreated:           stackFrame,
 	deploy.TopicStackUpdated:           stackFrame,

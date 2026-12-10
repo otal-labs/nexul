@@ -68,3 +68,16 @@ ORDER BY t.due_on, t.id;
 -- name: MeetingTicketReminded :exec
 INSERT INTO ticket_due_reminders (ticket_id, due_on, sent_at) VALUES (?, ?, ?)
 ON CONFLICT(ticket_id) DO UPDATE SET due_on = excluded.due_on, sent_at = excluded.sent_at;
+
+-- name: MeetingCallNotesSave :execrows
+UPDATE meetings SET call_notes = ?, call_note_links = ?, call_notes_by = ?, call_notes_at = ? WHERE id = ?;
+
+-- name: MeetingCallNotesSaveIf :execrows
+UPDATE meetings SET call_notes = ?, call_note_links = ?, call_notes_by = ?, call_notes_at = ?
+WHERE id = sqlc.arg(id) AND call_notes_at IS sqlc.arg(base);
+
+-- name: MeetingExists :one
+SELECT COUNT(*) FROM meetings WHERE id = ?;
+
+-- name: MeetingSlotTaken :one
+SELECT COUNT(*) FROM meetings WHERE series_id = ? AND replaces_at = ?;

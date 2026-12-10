@@ -22,6 +22,7 @@ var credentialField = regexp.MustCompile(`(^|_)(token|secret|password|passphrase
 // covers it in every tool, "tool path" covers one tool's field.
 var notCredentials = map[string]string{
 	"avatar_url":               "a profile picture's address",
+	"call_note_links":          "the tickets and docs a meeting's call notes name",
 	"booking_page_get url":     "a booking page's public address",
 	"booking_page_get link":    "the video call address booked calls take place at",
 	"booking_page_update url":  "a booking page's public address",

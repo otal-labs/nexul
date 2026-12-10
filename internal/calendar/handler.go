@@ -27,6 +27,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/meetings/{id}", h.get)
 	mux.HandleFunc("PATCH /api/meetings/{id}", h.update)
 	mux.HandleFunc("PUT /api/meetings/{id}/reply", h.reply)
+	mux.HandleFunc("PUT /api/meetings/{id}/call-notes", h.callNotes)
 	return mux
 }
 
@@ -79,6 +80,15 @@ type changeRequest struct {
 	Cancelled *bool      `json:"cancelled"`
 	Slot      *time.Time `json:"slot"`
 	Scope     Scope      `json:"scope"`
+}
+
+// callNotesRequest patches a meeting's call notes; an omitted field keeps its value, slot names the occurrence of a
+// repeating meeting they go on, and call_notes_at is that of the notes the form opened with, absent when there were none.
+type callNotesRequest struct {
+	Slot          *time.Time  `json:"slot"`
+	CallNotesAt   *time.Time  `json:"call_notes_at"`
+	CallNotes     *string     `json:"call_notes"`
+	CallNoteLinks *[]NoteLink `json:"call_note_links"`
 }
 
 type replyRequest struct {
@@ -172,6 +182,20 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Reply(r.Context(), r.PathValue("id"), req.Reply)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) callNotes(w http.ResponseWriter, r *http.Request) {
+	var req callNotesRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	m, err := h.svc.SaveCallNotes(r.Context(), r.PathValue("id"), req.Slot, req.CallNotesAt, req.CallNotes, req.CallNoteLinks)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

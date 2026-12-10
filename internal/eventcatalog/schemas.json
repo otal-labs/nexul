@@ -6536,6 +6536,91 @@
       "kind"
     ]
   },
+  "meeting.call_notes_saved": {
+    "type": "object",
+    "properties": {
+      "meeting": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "organiser_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "repeats": {
+            "type": "string",
+            "enum": [
+              "none",
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          },
+          "series_id": {
+            "type": "string",
+            "description": "The series this meeting is one changed occurrence of."
+          },
+          "voice_channel_id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "organiser_id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "timezone",
+          "repeats"
+        ]
+      },
+      "actor_id": {
+        "type": "string"
+      },
+      "user_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "cleared": {
+        "type": "boolean",
+        "description": "Set when the save left the meeting with no call notes."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "meeting",
+      "actor_id",
+      "user_ids"
+    ]
+  },
   "meeting.cancelled": {
     "type": "object",
     "properties": {

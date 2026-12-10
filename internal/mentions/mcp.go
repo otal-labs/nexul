@@ -19,7 +19,7 @@ type mentionRef struct {
 type mentionSearchIn struct {
 	Query       string       `json:"query,omitempty" jsonschema:"Text to match against ticket and doc titles and bodies, ticket notes, and people's logins and display names, or a ticket key such as REF-102, which sorts first."`
 	WorkspaceID string       `json:"workspace_id,omitempty" jsonschema:"Only find people, tickets, and docs in this workspace, the ticket a key such as REF-102 names included; omit to search every workspace you share. Required with kind. With refs, a ticket ref given as a key resolves in this workspace."`
-	Kind        string       `json:"kind,omitempty" jsonschema:"Search like the app's search box instead of for mention targets: all for every kind, or one of ticket, doc, pull_request, stack, automation, channel, memory for more of that kind. Omit to find people, tickets, and docs to mention."`
+	Kind        string       `json:"kind,omitempty" jsonschema:"Search like the app's search box instead of for mention targets: all for every kind, or one of ticket, doc, pull_request, stack, automation, channel, memory, meeting for more of that kind. Omit to find people, tickets, and docs to mention."`
 	Refs        []mentionRef `json:"refs,omitempty" jsonschema:"References to resolve to live chips instead of searching."`
 	mcptool.PageArgs
 }
@@ -41,7 +41,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				"A search returns at most 50 matches, each with its type, id, title, and status; "+
 				"a person's title is their display name and carries their login. "+
 				"refs return the current title, status, project key parts, and whether you can open it, and leave out targets that no longer exist. "+
-				"With kind it searches like the app's search box over one workspace: tickets, docs, pull requests (which open their ticket), stacks, automations, channels, and memories, "+
+				"With kind it searches like the app's search box over one workspace: tickets, docs, pull requests (which open their ticket), stacks, automations, channels, memories, and meetings, "+
 				"each hit marked in_body when only its body or notes matched; kind all returns up to 10 title and 10 body hits per kind and names the kinds cut short in more, "+
 				"and a single kind returns up to 50 of each. "+
 				"To mention a person in a doc or ticket body, write [@login](/people/<id>). "+

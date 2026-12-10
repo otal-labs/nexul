@@ -98,6 +98,7 @@
   "machine.metrics_sampled",
   "machine.threshold_crossed",
   "machine.threshold_recovered",
+  "meeting.call_notes_saved",
   "meeting.cancelled",
   "meeting.created",
   "meeting.replied",

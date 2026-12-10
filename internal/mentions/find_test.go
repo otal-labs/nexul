@@ -108,13 +108,20 @@ func TestFind_NamedSources(t *testing.T) {
 			{ID: "s-redeploy", Title: "redeploy", UpdatedAt: now},
 		}},
 		KindAutomation: fakeNamedSource{err: apperrs.ErrForbidden},
+		KindMeeting: fakeNamedSource{named: []Named{
+			{ID: "m-notes", Title: "Standup", Body: "We will deploy on Friday", UpdatedAt: now},
+			{ID: "m-other", Title: "Standup", Body: "redeployed nothing", UpdatedAt: now},
+		}},
 	})
 
 	found, err := svc.Find(actorCtx("u-1"), "deploy", "ws-1", "", 5)
 	require.NoError(t, err)
-	require.Len(t, found.Hits, 2, "a refused kind and a word inside another word find nothing")
+	require.Len(t, found.Hits, 3, "a refused kind and a word inside another word find nothing")
 	assert.Equal(t, "s-new", found.Hits[0].ID, "the title equal to the query leads")
 	assert.Equal(t, "s-old", found.Hits[1].ID)
+	assert.Equal(t, "m-notes", found.Hits[2].ID)
+	assert.True(t, found.Hits[2].InBody, "a meeting found only through its call notes is a body hit")
+	assert.False(t, found.Hits[0].InBody)
 	assert.Empty(t, found.More)
 
 	found, err = svc.Find(actorCtx("u-1"), "deploy", "ws-1", "stack", 1)

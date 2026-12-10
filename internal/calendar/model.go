@@ -52,6 +52,8 @@ const (
 	maxRemind      = 7 * 24 * 60
 	DefaultRemind  = 10
 	maxRangeLength = 62 * 24 * time.Hour
+	maxNoteLinks   = 50
+	maxNoteLinkID  = 100
 )
 
 // Invitee is one person invited to a meeting besides its organiser.
@@ -82,8 +84,14 @@ type Meeting struct {
 	ReplacesAt     *time.Time `json:"replaces_at,omitempty"`
 	CancelledAt    *time.Time `json:"cancelled_at,omitempty"`
 	Invitees       []Invitee  `json:"invitees"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// CallNotes are what the meeting's call decided, as markdown, and CallNoteLinks the tickets and docs it links
+	// (ADR 0232); only a meeting that takes place once holds them.
+	CallNotes     string     `json:"call_notes"`
+	CallNoteLinks []NoteLink `json:"call_note_links"`
+	CallNotesBy   string     `json:"call_notes_by,omitempty"`
+	CallNotesAt   *time.Time `json:"call_notes_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 	// NextRemindAt and NextOccurrence are the reminder the loop sends next and the occurrence it is for.
 	NextRemindAt   *time.Time `json:"-"`
 	NextOccurrence *time.Time `json:"-"`
@@ -130,6 +138,12 @@ func (m *Meeting) InviteeIDs() []string {
 		out[i] = inv.UserID
 	}
 	return out
+}
+
+// NoteLink is a ticket or doc a meeting's call notes link, as a mention names it: a ticket by id or key, a doc by id.
+type NoteLink struct {
+	Type string `json:"type" jsonschema:"ticket or doc."`
+	ID   string `json:"id" jsonschema:"A ticket id or key, or a doc id."`
 }
 
 // Occurrence is one time a meeting takes place: Slot is where its series put it, which names it in a change.
@@ -332,4 +346,30 @@ func ValidRange(from, to time.Time) error {
 		return fmt.Errorf("%w: a range spans at most 62 days", apperrs.ErrInvalid)
 	}
 	return nil
+}
+
+// cleanCallNotes trims the notes and drops empty and repeated links, then checks what is left.
+func cleanCallNotes(body string, links []NoteLink) (string, []NoteLink, error) {
+	body = strings.TrimSpace(body)
+	if len([]rune(body)) > maxNotes {
+		return "", nil, fmt.Errorf("%w: call notes are at most %d characters", apperrs.ErrInvalid, maxNotes)
+	}
+	out := make([]NoteLink, 0, len(links))
+	for _, l := range links {
+		l.ID = strings.TrimSpace(l.ID)
+		if l.ID == "" || slices.Contains(out, l) {
+			continue
+		}
+		if l.Type != "ticket" && l.Type != "doc" {
+			return "", nil, fmt.Errorf("%w: a call notes link is a ticket or a doc", apperrs.ErrInvalid)
+		}
+		if len(l.ID) > maxNoteLinkID {
+			return "", nil, fmt.Errorf("%w: a call notes link names a ticket or doc by its id or key", apperrs.ErrInvalid)
+		}
+		out = append(out, l)
+	}
+	if len(out) > maxNoteLinks {
+		return "", nil, fmt.Errorf("%w: call notes link at most %d tickets and docs", apperrs.ErrInvalid, maxNoteLinks)
+	}
+	return body, out, nil
 }

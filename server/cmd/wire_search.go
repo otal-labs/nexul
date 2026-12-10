@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/memories"
@@ -19,13 +20,14 @@ import (
 const searchPRScan = 200
 
 // searchSources lists each kind the search box finds beside tickets and docs through its own domain's access checks.
-func searchSources(deploySvc *deploy.Service, automationsSvc *automations.Service, chatSvc *chat.Service, memoriesSvc *memories.Service, store *storage.Store, gate projectGate) map[mentions.Kind]mentions.NamedSource {
+func searchSources(deploySvc *deploy.Service, automationsSvc *automations.Service, chatSvc *chat.Service, memoriesSvc *memories.Service, calendarSvc *calendar.Service, store *storage.Store, gate projectGate) map[mentions.Kind]mentions.NamedSource {
 	return map[mentions.Kind]mentions.NamedSource{
 		mentions.KindPullRequest: searchPullRequests{repo: store.Tickets, gate: gate},
 		mentions.KindStack:       searchStacks{svc: deploySvc},
 		mentions.KindAutomation:  searchAutomations{svc: automationsSvc},
 		mentions.KindChannel:     searchChannels{svc: chatSvc},
 		mentions.KindMemory:      searchMemories{svc: memoriesSvc},
+		mentions.KindMeeting:     searchMeetings{svc: calendarSvc},
 	}
 }
 
@@ -117,6 +119,21 @@ func (a searchMemories) Find(ctx context.Context, workspaceID string, _ []string
 	out := make([]mentions.Named, 0, len(list))
 	for _, m := range list {
 		out = append(out, mentions.Named{ID: m.ID, Title: m.Title, ProjectID: m.ProjectID, UpdatedAt: m.UpdatedAt})
+	}
+	return out, nil
+}
+
+type searchMeetings struct{ svc *calendar.Service }
+
+// Find offers each meeting's call notes as its body, so a word said in the call finds it.
+func (a searchMeetings) Find(ctx context.Context, workspaceID string, words []string) ([]mentions.Named, error) {
+	ms, err := a.svc.Find(ctx, workspaceID, words)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]mentions.Named, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, mentions.Named{ID: m.ID, Title: m.Title, Hint: m.StartsAt.Format("2006-01-02"), Body: m.CallNotes, UpdatedAt: m.UpdatedAt})
 	}
 	return out, nil
 }

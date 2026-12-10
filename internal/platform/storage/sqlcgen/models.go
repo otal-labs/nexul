@@ -977,6 +977,10 @@ type Meeting struct {
 	NextOccurrence sql.NullInt64
 	CreatedAt      int64
 	UpdatedAt      int64
+	CallNotes      string
+	CallNoteLinks  string
+	CallNotesBy    string
+	CallNotesAt    sql.NullInt64
 }
 
 type MeetingInvitee struct {

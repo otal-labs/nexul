@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
 import type { CalendarRange, Meeting, Reply } from "@nexul/client-core/calendar";
+import type { MentionRef } from "@nexul/client-core/mention";
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api, errorMessage, type ApiErrorBody } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { MeetingBody, MeetingScope } from "@/models/Meeting";
 import type { Ticket } from "@/models/Ticket";
@@ -95,8 +97,35 @@ export const useReplyToMeeting = () => {
   });
 };
 
+export interface CallNotesChange {
+  call_notes?: string;
+  call_note_links?: MentionRef[];
+  // The started occurrence of a repeating meeting the notes go on.
+  slot?: string;
+  // When the notes the form opened with were saved; absent when there were none, so a save never lands over newer ones.
+  call_notes_at?: string;
+}
+
+// A save refused because someone saved after the form opened carries the meeting as it is now.
+export const callNotesConflict = (error: unknown): Meeting | undefined => {
+  const response = (error as AxiosError<ApiErrorBody>)?.response;
+  if (response?.status !== 409) return undefined;
+  const details = response.data?.details as Meeting | undefined;
+  return details?.id ? details : undefined;
+};
+
+// Any invitee writes them; on an occurrence of a series the server answers with that occurrence as a meeting of its own.
+export const useSaveCallNotes = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async ({ id, change }: { id: string; change: CallNotesChange }) =>
+      (await api.put<Meeting>(`/api/meetings/${id}/call-notes`, change)).data),
+    onSuccess: (meeting) => meetingSaved(client, meeting),
+  });
+};
+
 interface MeetingPayload {
-  meeting: { id: string; workspace_id: string };
+  meeting: { id: string; workspace_id: string; series_id?: string };
 }
 
 interface ReplyPayload {
@@ -123,6 +152,12 @@ export const calendarFollower: LiveFollower = {
     ({ meeting }: MeetingPayload, { client }) => refreshMeeting(client, meeting.workspace_id, meeting.id),
   ),
   "meeting.replied": ({ meeting_id: id, workspace_id: workspaceId }: ReplyPayload, { client }) => refreshMeeting(client, workspaceId, id),
+  // Notes on an occurrence of a series make it a meeting of its own, so a panel still open on the series refreshes too.
+  "meeting.call_notes_saved": ({ meeting }: MeetingPayload, { client }) =>
+    Promise.all([
+      refreshMeeting(client, meeting.workspace_id, meeting.id),
+      meeting.series_id && client.invalidateQueries({ queryKey: [getMeetingKey, meeting.series_id], exact: true }),
+    ]),
   // The frame names a ticket, not a workspace, so the due queries of every workspace are asked about the two days.
   "ticket.due_date_changed": ({ ticket, previous_due_on: previous }: DueDatePayload, { client }) =>
     client.invalidateQueries({ queryKey: [getDueTicketsKey], predicate: reaches([ticket.due_on, previous]) }),

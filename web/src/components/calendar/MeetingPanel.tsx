@@ -1,5 +1,6 @@
 import { isCancelled, occurrenceTimes } from "@nexul/client-core/calendar";
 
+import { CallNotesSection } from "@/components/calendar/CallNotesSection";
 import { MeetingActions } from "@/components/calendar/MeetingActions";
 import { MeetingFacts } from "@/components/calendar/MeetingFacts";
 import { MeetingNotes } from "@/components/calendar/MeetingNotes";
@@ -15,7 +16,7 @@ interface MeetingPanelProps {
   slot: string;
 }
 
-// The open meeting: its title and time, then where, the people and the notes, with what the viewer can do at the foot.
+// The open meeting: its title and time, then where, the people, the notes and the call notes, with what the viewer can do at the foot.
 export const MeetingPanel = ({ meetingId, slot }: MeetingPanelProps) => {
   const { data: meeting, error, isPending } = useFetchMeeting(meetingId);
   const times = meeting && occurrenceTimes(meeting, slot);
@@ -40,6 +41,7 @@ export const MeetingPanel = ({ meetingId, slot }: MeetingPanelProps) => {
         {meeting && <MeetingFacts meeting={meeting} />}
         {meeting && <MeetingPeople meeting={meeting} />}
         {meeting && meeting.notes !== "" && <MeetingNotes notes={meeting.notes} />}
+        {meeting && <CallNotesSection meeting={meeting} slot={slot} />}
       </DialogBody>
       {meeting && (
         <div className="border-t border-border pt-4">

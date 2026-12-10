@@ -1,3 +1,5 @@
+import type { MentionRef } from "@nexul/client-core/mention";
+
 // Mirrors internal/calendar: a meeting as the calendar routes return it, and the occurrences a range expands it to.
 export type Repeat = "none" | "daily" | "weekly" | "monthly";
 
@@ -28,6 +30,11 @@ export interface Meeting {
   replaces_at?: string;
   cancelled_at?: string;
   invitees: Invitee[];
+  // What the call decided and the tickets and docs it links; only a meeting that takes place once holds them.
+  call_notes?: string;
+  call_note_links?: MentionRef[];
+  call_notes_by?: string;
+  call_notes_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -138,6 +145,10 @@ export const asksScope = (meeting: Meeting): boolean => meeting.repeats !== "non
 // Whether the app should tell the server the timezone it runs in: only when it knows one the server doesn't have.
 export const shouldReportTimezone = (stored: string | undefined, device: string | undefined): device is string =>
   Boolean(device) && device !== stored;
+
+// Call notes go on a meeting that takes place once, or on an occurrence of a repeating one once it has started.
+export const takesCallNotes = (meeting: Meeting, slot: string | undefined, now: number): boolean =>
+  meeting.repeats === "none" || (!!slot && Date.parse(slot) <= now);
 
 // A slot is an occurrence's start and every occurrence is as long as the meeting; no usable slot is the meeting's own run.
 export const occurrenceTimes = (meeting: Meeting, slot?: string): { starts_at: string; ends_at: string } => {

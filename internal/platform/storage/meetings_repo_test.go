@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,4 +216,107 @@ func TestUsersRepo_SetTimezone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Asia/Tokyo", got.Timezone)
 	require.ErrorIs(t, s.Users.SetTimezone(t.Context(), "u-gone", "Asia/Tokyo"), apperrs.ErrNotFound)
+}
+
+// TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave saves call notes, then the meeting again as an
+// organiser's edit read before them: the notes and links survive. A save based on notes saved since is refused, as is
+// splitting an occurrence twice, and a gone meeting is not found.
+func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	m := newTestMeeting("m-1", "2026-11-02T10:00:00Z")
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{m}))
+	stale := *m
+
+	at := meetingAt("2026-11-02T10:40:00Z")
+	noted := *m
+	noted.CallNotes, noted.CallNoteLinks, noted.CallNotesBy, noted.CallNotesAt = "Ship the Acme release", []calendar.NoteLink{{Type: "ticket", ID: "REF-7"}}, "u-bob", &at
+	write := []calendar.NotesWrite{{Meeting: &noted, Checked: true}}
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, nil, write, eventbus.OutboxEvent{ID: "evt-notes", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}))
+	assert.Equal(t, 1, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-notes'`))
+
+	stale.Title = "Sync"
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{&stale}))
+	got, err := s.Meetings.Get(ctx, "m-1")
+	require.NoError(t, err)
+	assert.Equal(t, "Sync", got.Title)
+	assert.Equal(t, "Ship the Acme release", got.CallNotes, "an edit of the meeting never overwrites its call notes")
+	assert.Equal(t, []calendar.NoteLink{{Type: "ticket", ID: "REF-7"}}, got.CallNoteLinks)
+	assert.Equal(t, "u-bob", got.CallNotesBy)
+	assert.Equal(t, at, *got.CallNotesAt)
+
+	over := noted
+	over.CallNotes = "Bob owns the release"
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, nil, []calendar.NotesWrite{{Meeting: &over, Checked: true}}, eventbus.OutboxEvent{ID: "evt-stale", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}),
+		apperrs.ErrConflict, "the save read no notes, but some were saved")
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-stale'`), "a refused save sends nothing")
+	got, err = s.Meetings.Get(ctx, "m-1")
+	require.NoError(t, err)
+	assert.Equal(t, "Ship the Acme release", got.CallNotes)
+
+	slot := meetingAt("2026-11-09T10:00:00Z")
+	split := func(id string) *calendar.Meeting {
+		return newTestMeeting(id, "2026-11-09T10:00:00Z", func(o *calendar.Meeting) { o.SeriesID, o.ReplacesAt = "m-1", &slot })
+	}
+	first := split("m-first")
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{first}, first, []calendar.NotesWrite{{Meeting: first, Checked: true}}))
+	second := split("m-second")
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{second}, second, []calendar.NotesWrite{{Meeting: second, Checked: true}}), apperrs.ErrConflict)
+	_, err = s.Meetings.Get(ctx, "m-second")
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "an occurrence splits off once")
+
+	gone := *m
+	gone.ID = "m-gone"
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, nil, []calendar.NotesWrite{{Meeting: &gone, Checked: true}}), apperrs.ErrNotFound)
+}
+
+// TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings: in a workspace of 300 meetings, all holding the word,
+// a person in 3 of them gets those 3 back, every word matched in SQL, and the query starts from their organiser and
+// invitee rows instead of scanning the workspace's meetings and notes.
+func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	var all []*calendar.Meeting
+	for i := range 300 {
+		all = append(all, newTestMeeting(fmt.Sprintf("m-%03d", i), "2026-11-02T10:00:00Z", func(m *calendar.Meeting) {
+			m.OrganiserID, m.Invitees = "u-zed", []calendar.Invitee{}
+		}))
+	}
+	all[7].OrganiserID = "u-alice"
+	all[8].Invitees = []calendar.Invitee{{UserID: "u-alice", Reply: calendar.ReplyPending}}
+	all[9].Invitees = []calendar.Invitee{{UserID: "u-alice", Reply: calendar.ReplyPending}}
+	all[9].Title = "Acme pricing"
+	require.NoError(t, s.Meetings.Save(ctx, all))
+	notes := make([]calendar.NotesWrite, len(all))
+	for i, m := range all {
+		m.CallNotes = "Decided: ship the release on Friday"
+		notes[i] = calendar.NotesWrite{Meeting: m}
+	}
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, nil, notes))
+
+	found, err := s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"friday"}, 200)
+	require.NoError(t, err)
+	assert.Len(t, found, 3)
+	found, err = s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"friday", "acme"}, 200)
+	require.NoError(t, err)
+	require.Len(t, found, 1, "every word is matched in SQL, a later one in the title")
+	assert.Equal(t, "m-009", found[0].ID)
+
+	stmt, args := meetingFindQuery("workspace-default", "u-alice", []string{"friday"}, 200)
+	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+stmt, args...)
+	require.NoError(t, err)
+	var plan []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		require.NoError(t, rows.Scan(&id, &parent, &notused, &detail))
+		plan = append(plan, detail)
+	}
+	require.NoError(t, rows.Close())
+	joined := strings.Join(plan, "\n")
+	assert.Contains(t, joined, "idx_meetings_organiser_start")
+	assert.Contains(t, joined, "idx_meeting_invitees_user")
+	assert.NotContains(t, joined, "SCAN m", "no pass over the workspace's meetings: %s", joined)
 }

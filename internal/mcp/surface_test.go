@@ -22,8 +22,8 @@ import (
 // The rules below are practices/mcp.md sections 4 to 6, checked so they cannot drift.
 // advertisedBudget caps the characters tools/list sends, which every session pays for; it sits just above today's
 // size, so new text has to earn its place (ADR 0171, raised by ADR 0174, ADR 0179, ADR 0185, ADR 0186, which branding raised
-// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0228 for mail, and ADR 0226 for error tracking, ADR 0227 for notification destinations, and ADR 0228 for a play's toolset, ADR 0229 for the backups block, and ADR 0230 for runbooks, and ADR 0231 for sub-tickets).
-const advertisedBudget = 212_600
+// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0228 for mail, and ADR 0226 for error tracking, ADR 0227 for notification destinations, and ADR 0228 for a play's toolset, ADR 0229 for the backups block, and ADR 0230 for runbooks, and ADR 0231 for sub-tickets, and ADR 0232 for shared notes on a meeting).
+const advertisedBudget = 213_380
 
 var (
 	toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,51}$`)

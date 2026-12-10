@@ -641,6 +641,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/meetings/{id}", "One meeting the caller organises or is invited to, with its invitees and their replies", "calendar")
 	spec.Register("PATCH", "/api/meetings/{id}", "Change, cancel or restore a meeting, or with slot and scope one occurrence or it and every later one (the organiser with calendar:write, or calendar:delete)", "calendar")
 	spec.Register("PUT", "/api/meetings/{id}/reply", "Accept or decline a meeting the caller is invited to", "calendar")
+	spec.Register("PUT", "/api/meetings/{id}/call-notes", "Write a meeting's call notes and the tickets and docs they link, as its organiser or an invitee; slot names a started occurrence of a repeating meeting", "calendar")
 	spec.Register("GET", "/api/conversations/{id}/botwebhooks", "List a conversation's bots (botwebhook:read); URLs only with botwebhook:write; ?deleted=true lists the deleted ones (botwebhook:write)", "botwebhooks")
 	spec.Register("POST", "/api/conversations/{id}/botwebhooks", "Create a bot with a name and an avatar (botwebhook:write); ten live bots per conversation", "botwebhooks")
 	spec.Register("PATCH", "/api/botwebhooks/{id}", "Rename a bot, change or clear its avatar, regenerate its URL, or restore it with a new URL via deleted false (botwebhook:write)", "botwebhooks")

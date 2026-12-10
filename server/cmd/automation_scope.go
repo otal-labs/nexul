@@ -121,6 +121,7 @@ var scopeRules = map[string]scopeRule{
 
 	"meeting.created": inviteesOnly, "meeting.updated": inviteesOnly, "meeting.cancelled": inviteesOnly,
 	"meeting.restored": inviteesOnly, "meeting.replied": inviteesOnly, "meeting.reminder_due": inviteesOnly,
+	"meeting.call_notes_saved":         inviteesOnly,
 	"due_date.reminder_due":            projectScope,
 	"repository.installation.assigned": workspaceScope, "repository.installation.unassigned": workspaceScope,
 }

@@ -270,7 +270,8 @@ func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheS
 	for _, v := range []string{"95", "96", "97", "98", "99"} {
 		require.NoError(t, os.WriteFile(filepath.Join(backupDir, "nexul-v0.3."+v+"-20260301T020000.db"), []byte("snapshot"), 0o600))
 	}
-	behind := placeDB(t, "one migration behind", `DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)`)
+	// A migration that can run twice, so the newest one adding a column never breaks this test.
+	behind := placeDB(t, "one migration behind", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`)
 	stageUnchecked(t, live, behind)
 
 	out, err := ApplyPendingRestore(t.Context(), live, backupDir)

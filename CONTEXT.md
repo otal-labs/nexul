@@ -120,6 +120,15 @@ repeating meeting's are worked out from its start and its repeat, and its slot
 names one when a change covers it alone or it and the following ones.
 _Avoid_: Instance (that is the install), recurrence
 
+**Call notes**:
+Shared notes on a meeting: what its call decided, as markdown, and the tickets
+and docs it links, kept on the meeting and read and written only by its
+organiser and invitees. On a repeating meeting they go on one occurrence once
+it has started, which then stands on its own. People and agents write them;
+nothing is recorded, transcribed or summarised from the call.
+_Avoid_: Minutes, transcript (a transcript is recorded; call notes are written),
+summary
+
 **Booking page**:
 A member's public page at `/book/<slug>` where someone without an account books
 a call with them: a free slot from the member's weekly hours, less their

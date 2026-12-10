@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -199,6 +200,57 @@ func (f *fakeRepo) Save(_ context.Context, ms []*Meeting, evts ...eventbus.Outbo
 	}
 	f.events = append(f.events, evts...)
 	return nil
+}
+
+func (f *fakeRepo) SaveCallNotes(_ context.Context, ms []*Meeting, split *Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saveCalls++
+	if split != nil {
+		for _, m := range f.meetings {
+			if m.SeriesID == split.SeriesID && m.ReplacesAt != nil && m.ReplacesAt.Equal(*split.ReplacesAt) {
+				return apperrs.ErrConflict
+			}
+		}
+	}
+	for _, w := range writes {
+		stored, ok := f.meetings[w.Meeting.ID]
+		if w.Checked && ok && !sameTime(stored.CallNotesAt, w.Base) {
+			return apperrs.ErrConflict
+		}
+		if !ok && !slices.Contains(ms, w.Meeting) {
+			return apperrs.ErrNotFound
+		}
+	}
+	for _, m := range ms {
+		f.meetings[m.ID] = m.clone()
+	}
+	for _, w := range writes {
+		stored := f.meetings[w.Meeting.ID]
+		stored.CallNotes, stored.CallNoteLinks, stored.CallNotesBy, stored.CallNotesAt = w.Meeting.CallNotes, w.Meeting.CallNoteLinks, w.Meeting.CallNotesBy, w.Meeting.CallNotesAt
+	}
+	f.events = append(f.events, evts...)
+	return nil
+}
+
+func sameTime(a, b *time.Time) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && a.Equal(*b))
+}
+
+func (f *fakeRepo) FindVisible(_ context.Context, workspaceID, userID string, words []string, _ int) ([]*Meeting, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sorted(func(m *Meeting) bool {
+		if m.WorkspaceID != workspaceID || !m.Sees(userID) {
+			return false
+		}
+		for _, w := range words {
+			if !strings.Contains(strings.ToLower(m.Title), w) && !strings.Contains(strings.ToLower(m.CallNotes), w) {
+				return false
+			}
+		}
+		return true
+	}), nil
 }
 
 func (f *fakeRepo) SaveReply(_ context.Context, meetingID, userID string, reply Reply, at time.Time, evts ...eventbus.OutboxEvent) error {
