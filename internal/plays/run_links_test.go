@@ -23,6 +23,10 @@ type fakeLinks struct {
 	failingErr error
 }
 
+func (f *fakeLinks) HealHeads(ctx context.Context, id string) ([]PullRequestHead, error) {
+	return f.PullRequestHeads(ctx, id)
+}
+
 func (f *fakeLinks) FailingTests(context.Context, string) ([]FailingSuite, error) {
 	return f.failing, f.failingErr
 }
@@ -156,24 +160,42 @@ func TestRun_HealPlay_IsHandedItsHeadsAndItsFailedTestsAndTicketTextFenced(t *te
 	assert.Contains(t, blocks[2], "to judge its failing tests against")
 }
 
-func TestRun_HealPlay_RefusesWithNoTrail_WithoutAPullRequestOrItsFailures(t *testing.T) {
-	for name, links := range map[string]*fakeLinks{
-		"no open pull request": {},
-		"failures unreadable":  {heads: []PullRequestHead{{Owner: "acme", Repo: "shop", Number: 12, Head: "abc1234"}}, failingErr: errors.New("evidence store down")},
-		"git host down":        {headsErr: errors.New("git host unreachable")},
+func TestRun_HealPlay_RefusesWithNoTrail_AnUnsafeHeadOrNoPullRequestOrItsFailures(t *testing.T) {
+	own := PullRequestHead{Owner: "acme", Repo: "shop", Number: 12, Head: "abc1234"}
+	for name, tc := range map[string]struct {
+		links *fakeLinks
+		want  string
+	}{
+		"no open pull request": {&fakeLinks{}, "no open linked pull request"},
+		"failures unreadable":  {&fakeLinks{heads: []PullRequestHead{own}, failingErr: errors.New("evidence store down")}, "evidence store down"},
+		"a fork's head": {&fakeLinks{heads: []PullRequestHead{own, {Owner: "acme", Repo: "shop", Number: 13, Head: "f0f0f0f", Fork: true}}},
+			"acme/shop#13 comes from a fork"},
+		"another repository's head": {&fakeLinks{heads: []PullRequestHead{{Owner: "outsider", Repo: "not-this-project", Number: 1, Head: "0badc0d", OutsideProject: true}}},
+			"outsider/not-this-project#1 is not in one of this project's repositories"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newRunnerFixture()
 			f.mems.byProject[projectID] = nil
 			f.plays.byID[fixPlayID].BuiltinKey = HealKey
-			runnerWithLinks(f, links)
+			runnerWithLinks(f, tc.links)
 
 			_, err := f.runner.Run(ctxAs(starter), ticketRun())
 
-			require.Error(t, err)
-			assert.Empty(t, f.trails.all(), "no run spends an agent without a pull request to heal and its failures")
+			require.ErrorContains(t, err, tc.want)
+			assert.Empty(t, f.trails.all(), "no run spends an agent, or runs a stranger's head, before it is refused")
 		})
 	}
+}
+
+func TestRun_ReviewPlay_StillReadsAForksHead(t *testing.T) {
+	f := newRunnerFixture()
+	f.mems.byProject[projectID] = nil
+	f.plays.byID[fixPlayID].BuiltinKey = ReviewKey
+	runnerWithLinks(f, &fakeLinks{heads: []PullRequestHead{{Owner: "acme", Repo: "shop", Number: 13, Head: "f0f0f0f", Fork: true}}})
+
+	_, err := f.runner.Run(ctxAs(starter), ticketRun())
+	require.NoError(t, err, "only a heal run, which runs and pushes from the head, refuses a fork")
+	<-f.turns.done
 }
 
 func TestRun_HealPlay_NoFailingReport_IsToldSoToFallBackToTheTicketsTestResults(t *testing.T) {

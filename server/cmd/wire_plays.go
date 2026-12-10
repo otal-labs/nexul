@@ -367,13 +367,20 @@ func (a playsLinkReader) TicketLinks(ctx context.Context, id string) (plays.Tick
 }
 
 func (a playsLinkReader) PullRequestHeads(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
-	heads, err := a.tickets.PRHeads(ctx, id)
+	return playsHeads(a.tickets.PRHeads(ctx, id))
+}
+
+func (a playsLinkReader) HealHeads(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
+	return playsHeads(a.tickets.HealHeads(ctx, id))
+}
+
+func playsHeads(heads []tickets.PRHead, err error) ([]plays.PullRequestHead, error) {
 	if err != nil {
 		return nil, err
 	}
 	out := make([]plays.PullRequestHead, 0, len(heads))
 	for _, h := range heads {
-		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head})
+		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head, Fork: h.Fork, OutsideProject: h.OutsideProject})
 	}
 	return out, nil
 }

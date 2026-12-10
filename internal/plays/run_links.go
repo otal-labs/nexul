@@ -40,6 +40,8 @@ type LinkReader interface {
 	BugsFoundSince(ctx context.Context, ticketID string, since time.Time) ([]LinkedTicket, error)
 	// PullRequestHeads reads the ticket's open linked pull requests from their git host, as the caller may read the ticket.
 	PullRequestHeads(ctx context.Context, ticketID string) ([]PullRequestHead, error)
+	// HealHeads reads the ticket's open linked pull requests strictly, marking each fork's head and each outside the project.
+	HealHeads(ctx context.Context, ticketID string) ([]PullRequestHead, error)
 	// FailingTests reads the suites of the ticket's current CI reports that have failed tests, as the caller may read the ticket.
 	FailingTests(ctx context.Context, ticketID string) ([]FailingSuite, error)
 }

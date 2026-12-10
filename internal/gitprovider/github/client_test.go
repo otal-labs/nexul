@@ -169,6 +169,19 @@ func TestGetPR(t *testing.T) {
 		assert.Equal(t, gitprovider.PRStateClosed, pr.State)
 		assert.True(t, pr.Merged)
 	})
+	t.Run("a fork's head reads as a fork, the repository's own does not", func(t *testing.T) {
+		for _, tc := range []struct {
+			head string
+			fork bool
+		}{{`{"id": 2, "fork": true}`, true}, {`{"id": 2}`, true}, {`{"id": 1}`, false}} {
+			c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"number": 7, "state": "open", "head": {"sha": "abc123", "repo": %s}, "base": {"ref": "main", "repo": {"id": 1}}}`, tc.head) // test server: write errors are irrelevant
+			}))
+			pr, err := c.GetPR(context.Background(), "acme", "app", 7)
+			require.NoError(t, err)
+			assert.Equal(t, tc.fork, pr.Fork, tc.head)
+		}
+	})
 	t.Run("not found maps to ErrNotFound", func(t *testing.T) {
 		c := newTestClient(t, errorHandler(http.StatusNotFound))
 		_, err := c.GetPR(context.Background(), "acme", "app", 7)

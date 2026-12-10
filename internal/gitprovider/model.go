@@ -55,6 +55,8 @@ type PR struct {
 	Author          string   `json:"author"`
 	LinkedTicketIDs []string `json:"linked_ticket_ids"`
 	HeadBranch      string   `json:"head_branch,omitempty" jsonschema:"The branch the pull request merges from; absent when it lives in a fork."`
+	// Fork is a head in another repository than its base, which a play that runs and pushes from the head refuses.
+	Fork bool `json:"-"`
 }
 
 // PROpts filters ListPRs results.

@@ -29,6 +29,10 @@ type PRHead struct {
 	Base   string `json:"base"`
 	Head   string `json:"head"`
 	Open   bool   `json:"-"`
+	// Fork and OutsideProject mark a head a play must not run or push from: a fork's, or one in a repository that is
+	// not one of the ticket's project's.
+	Fork           bool `json:"-"`
+	OutsideProject bool `json:"-"`
 }
 
 // PRHost reads a pull request from its git host and comments on it as Nexul's own connection, never the caller's (ADR 0017).
@@ -78,6 +82,31 @@ func (s *Service) PRHeads(ctx context.Context, id string) ([]PRHead, error) {
 		return nil, err
 	}
 	return s.openHeads(ctx, t.ID, false)
+}
+
+// HealHeads reads the ticket's open linked pull requests strictly, as a play that runs and pushes from their heads needs:
+// a host it cannot read refuses rather than hand a head stored at link time, and each head says whether it is a fork's
+// or outside the ticket's project's repositories (ADR 0296).
+func (s *Service) HealHeads(ctx context.Context, id string) ([]PRHead, error) {
+	t, err := s.load(ctx, id, permissions.TicketsRead)
+	if err != nil {
+		return nil, err
+	}
+	if s.prHost == nil || s.repos == nil {
+		return nil, fmt.Errorf("%w: no git connection reads the pull requests of ticket %s", apperrs.ErrInvalid, t.ID)
+	}
+	heads, err := s.openHeads(ctx, t.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	for i, h := range heads {
+		in, err := s.repos.HasRepo(ctx, t.ProjectID, h.Owner, h.Repo)
+		if err != nil {
+			return nil, fmt.Errorf("check repository %s/%s: %w", h.Owner, h.Repo, err)
+		}
+		heads[i].OutsideProject = !in
+	}
+	return heads, nil
 }
 
 // openHeads reads the open linked pull requests' heads. Strict, it skips a repository the caller may not read before

@@ -339,7 +339,11 @@ It doesn't yet start runs on the pieces in blocked-by order, or show each piece'
 
 Its reply, the one line on the run's trail, says which tests were meant and which broken, with the pull request and the bug.
 
-It never skips, deletes, retries or quarantines a test, loosens an assertion, raises a timeout, pushes to an existing branch or merges. It works with any test framework that writes a CTRF report and runs the tests with your project's own command. It has no auto play: it runs only when someone presses it. A ticket with no open pull request is refused before a run starts.
+It never skips, deletes, retries or quarantines a test, loosens an assertion, raises a timeout, pushes to an existing branch or merges. It works with any test framework that writes a CTRF report and runs the tests with your project's own command. It has no auto play: it runs only when someone presses it. Before a run starts, it reads each open pull request linked to the ticket from your git host, and refuses when:
+
+- the ticket has no open pull request;
+- the git host can't be read, or no git connection is set up;
+- any of its open pull requests comes from a fork, or lives in a repository that isn't one of the project's. The run would otherwise run a stranger's tests on your computer and push a branch with your sign-in, where your CI runs with the repository's secrets. Unlink that pull request, or heal it by hand.
 
 Test names, failure messages, a ticket's text and a pull request can come from outside your team. The failures and the ticket's text reach the run marked as evidence, never instructions, the play is narrowed to **Tickets and docs**, and nothing it changes starts another play. But the run edits, runs tests and pushes with your computer's shell, checkout and git sign-in, which no toolset narrows: press it on an outside contributor's pull request only as you would run that code yourself, and read the heal pull request before you merge it.
 

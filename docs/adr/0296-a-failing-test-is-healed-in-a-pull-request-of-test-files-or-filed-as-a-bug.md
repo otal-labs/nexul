@@ -36,8 +36,16 @@ What the server holds:
   agent) and the ticket's title and body, each between markers carrying a nonce made for that prompt (ADR 0250), each
   capped at 8,000 characters. It is seeded narrowed to **Tickets and docs**, even under instance instructions an admin
   rewrote, so nothing it writes starts an auto play.
-- **Refused before it starts**, with no trail and no agent spent, when the ticket has no open linked pull request, or its
-  heads or its failures cannot be read.
+- **Refused before it starts**, with no trail and no agent spent, when the ticket has no open linked pull request, its
+  failures cannot be read, or no git connection reads its heads.
+- **Heads read strictly, from the project's own repositories only.** A heal run checks out a head, runs its tests and
+  branches from it inside the project's repository with the presser's git sign-in, where push-triggered CI runs with that
+  repository's secrets. Any pull request naming a ticket's key links to it, forks included, so its heads are read from the
+  git host as posting a review reads them: a host that cannot be read refuses the run instead of handing the head stored
+  at link time, and a repository the presser may not read is left out. The run is refused, naming the pull request, when
+  any open linked head is a fork's (its repository is a fork, or not the base's) or is in a repository that is not one of
+  the ticket's project's. Review and Plan tests only read a diff, and Fix PR pushes to the pull request's own branch, so
+  they keep the lenient read.
 - **Existing workspaces get it by migration**, under the next free label; an upgrade never changes an existing play's
   toolset or text.
 
