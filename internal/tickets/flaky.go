@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -144,6 +145,10 @@ func stepRuns(r CIReport, at time.Time) RunsStep {
 func (s *Service) withFlakiness(ctx context.Context, projectID string, reports []CIReport) error {
 	var keys [][4]string
 	for _, r := range reports {
+		// Rows kept before branchless reports stopped tracking pool every branch's results.
+		if r.Branch == "" {
+			continue
+		}
 		for _, t := range r.FailedTests {
 			keys = append(keys, [4]string{r.Repository, r.Branch, r.Suite, t.Name})
 		}
@@ -178,8 +183,8 @@ func (s *Service) CITestHistory(ctx context.Context, projectID string, q url.Val
 		return nil, fmt.Errorf("ci test history of project %s: %w", projectID, err)
 	}
 	key := [4]string{strings.ToLower(strings.TrimSpace(q.Get("repository"))), q.Get("branch"), q.Get("suite"), q.Get("name")}
-	if key[0] == "" || key[2] == "" || key[3] == "" {
-		return nil, fmt.Errorf("%w: name the test by repository, suite and name, and branch when its reports name one", apperrs.ErrInvalid)
+	if slices.Contains(key[:], "") {
+		return nil, fmt.Errorf("%w: name the test by repository, branch, suite and name; a report without a branch keeps no results", apperrs.ErrInvalid)
 	}
 	if s.ci == nil {
 		return nil, fmt.Errorf("%w: no CI results for that test", apperrs.ErrNotFound)

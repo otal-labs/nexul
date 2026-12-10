@@ -66,7 +66,7 @@ A report only shows. It never makes a ticket **proven**, never moves it and noti
 
 ## Flaky tests
 
-Nexul tracks every test that has failed in a project's reports, on each branch apart. Each later report of its suite on that branch adds a result: failed when the report lists it as failed, passed when it lists it as passed. A test the report doesn't list, skipped, or left out past its 50 kept failures gets no result. A rerun on the same commit counts too. Because branches are kept apart, a test that fails on every run of a feature branch is a real failure there, whatever main reports in between.
+Nexul tracks every test that has failed in a project's reports, on each branch apart. Each later report of its suite on that branch adds a result: failed when the report lists it as failed, passed when it lists it as passed. A test the report doesn't list, skipped, or left out past its 50 kept failures gets no result. A rerun on the same commit counts too. Because branches are kept apart, a test that fails on every run of a feature branch is a real failure there, whatever main reports in between. A report sent without `branch` keeps no flake record.
 
 A failed test on the ticket then shows how often it flipped between pass and fail over its last 30 results, such as **33% flips over 7 runs**. It's marked **Flaky** when it passed and failed on the same commit, or flipped three times or more. The mark only shows: nothing is skipped, the ticket doesn't move, and Nexul publishes `ticket.test_flaky_marked` once when a test becomes flaky, for an automation to act on. History starts from the first report after your instance updates.
 
