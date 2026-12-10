@@ -549,6 +549,7 @@ var consentRoutes = []string{
 	"PUT /api/chat/messages/{id}/ask",
 	"PUT /api/docs/folders/{id}/review",
 	"PUT /api/docs/mirror",
+	"PUT /api/instance/private-network-targets",
 	"PUT /api/memories/review",
 	"PUT /api/projects/{id}/ci-reports",
 	"PUT /api/projects/{id}/feedback-board",

@@ -407,6 +407,7 @@
   "PUT /api/instance/license": ["instance:write"],
   "PUT /api/instance/license/auto-refresh": ["instance:write"],
   "PUT /api/instance/play-traces": ["instance:write"],
+  "PUT /api/instance/private-network-targets": ["instance:write"],
   "PUT /api/instance/saml": ["instance:write"],
   "PUT /api/instance/sso": ["instance:write"],
   "PUT /api/instance/sso/expected/{account_id}": ["sign_ins:move"],
