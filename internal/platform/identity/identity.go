@@ -67,9 +67,9 @@ func (a Actor) OnOwnDevice() bool {
 type OwnDevice struct{ ctx context.Context }
 
 // OwnDeviceFrom narrows ctx to its person on their own device; false for a token, a grant, an automation, a view-as,
-// a call over MCP and the server's own work. Only httpx.OwnDevice calls it, for an HTTP handler.
+// a call over MCP, a credential held to projects and the server's own work. Only httpx.OwnDevice calls it, for a handler.
 func OwnDeviceFrom(ctx context.Context) (OwnDevice, bool) {
-	if a, _ := ActorFromCtx(ctx); a.ID == "" || !a.OnOwnDevice() {
+	if a, _ := ActorFromCtx(ctx); a.ID == "" || len(a.Projects) > 0 || !a.OnOwnDevice() {
 		return OwnDevice{}, false
 	}
 	return OwnDevice{ctx: ctx}, true

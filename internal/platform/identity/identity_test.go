@@ -57,6 +57,7 @@ func TestOwnDeviceFrom_OnlyAPersonOnTheirOwnDevice(t *testing.T) {
 		"a project-held token":        {ID: "u-alice", Projects: []string{"p-1"}},
 		"an integration's token":      {ID: "u-alice", Scopes: []string{"docs:publish"}},
 		"a session with nobody":       {Session: true},
+		"a session held to projects":  {ID: "u-alice", Session: true, Projects: []string{"p-1"}},
 	}
 	for name, actor := range refused {
 		_, ok := OwnDeviceFrom(WithActor(t.Context(), actor))

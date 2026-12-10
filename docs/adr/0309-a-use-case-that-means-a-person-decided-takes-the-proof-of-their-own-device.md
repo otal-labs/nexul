@@ -88,8 +88,9 @@ Each refuses at its handler with the words it had.
 - plays and agent: `Runner.Answer`, `AnswerFromChat`.
 - chat: `DecideAsk`.
 - pairing: `AddComputer`, `EnrollComputer`.
-- calendar: `Feed`, `MakeFeed`, `DeleteFeed`. Their gate also refused a token held to projects, which has no session
-  and so no proof.
+- calendar: `Feed`, `MakeFeed`, `DeleteFeed`. Their gate also refused a credential held to projects. Only a token is
+  ever held to projects and it has no session, but `OwnDeviceFrom` refuses one all the same, and a session that names
+  nobody, so no gate that tested either lost a test.
 - auth: `SetAskTools`, `SetProjects`, `DecideApproval`, `DenyWaitingApprovals`. These read auth's own session from the
   context and did not test a grant; a grant is a token and carries no session, so the proof refuses the same callers.
 
