@@ -236,10 +236,25 @@ func (sh shape) find(s string, spans []span) []span {
 				g++
 			}
 		}
+		if masked(s, at+m[2*g], at+m[2*g+1]) {
+			at = max(end, start+1)
+			continue
+		}
 		spans = append(spans, span{at + m[2*g], at + m[2*g+1], sh.placeholder, sh.kind})
 		at = max(end, start+1)
 	}
 	return spans
+}
+
+// masked reports whether s[start:end] lies inside a placeholder that starts there, so masking saved text again changes
+// nothing: ?token=[redacted token] would otherwise mask its own "[redacted".
+func masked(s string, start, end int) bool {
+	for _, p := range []string{Placeholder, Masked} {
+		if strings.HasPrefix(s[start:], p) && end-start <= len(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // next is the first place at or after from where the literal stands and at holds, -1 when there is none.
