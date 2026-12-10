@@ -8,8 +8,15 @@ const readerIsInFrame = (frame: HTMLIFrameElement) =>
   document.activeElement === frame && navigator.userActivation?.isActive !== false;
 
 // Never allow-same-origin: the page runs on an opaque origin, out of reach of the reader's session and the doc around it.
-// maxHeight caps the frame below what the page asks for; past it the page scrolls inside.
-export const HtmlPageFrame = ({ code, maxHeight }: { code: string; maxHeight?: number | undefined }) => {
+interface HtmlPageFrameProps {
+  code: string;
+  // maxHeight caps the frame below what the page asks for; past it the page scrolls inside.
+  maxHeight?: number | undefined;
+  // fullscreen lets a page take the whole screen; chat leaves it off, so a stranger's page can't pose as the app.
+  fullscreen?: boolean;
+}
+
+export const HtmlPageFrame = ({ code, maxHeight, fullscreen = true }: HtmlPageFrameProps) => {
   const { data } = useHtmlPageDocument(code);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(HTML_PAGE_MIN_HEIGHT);
@@ -34,7 +41,7 @@ export const HtmlPageFrame = ({ code, maxHeight }: { code: string; maxHeight?: n
       srcDoc={data.html}
       title="HTML page"
       sandbox="allow-scripts"
-      allow="fullscreen"
+      allow={fullscreen ? "fullscreen" : undefined}
       loading="lazy"
       className="block w-full border-0"
       style={{ height: Math.min(height, maxHeight ?? height), colorScheme: data.appearance }}

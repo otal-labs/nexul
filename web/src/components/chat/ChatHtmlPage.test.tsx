@@ -12,7 +12,7 @@ const renderBody = (pages: boolean) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <MessageBody body={body} mentionHandles={[]} pages={pages} />
+        <MessageBody body={body} mentionHandles={[]} pageAuthor={pages ? "alice" : undefined} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -25,14 +25,16 @@ describe("ChatHtmlPage", () => {
     expect(screen.getByText("<h1>Q3</h1>")).toBeInTheDocument();
   });
 
-  it("runs a member's page only once the reader presses Run, on an opaque origin", async () => {
+  it("runs a member's page only once the reader presses Run, on an opaque origin that can't go fullscreen", async () => {
     renderBody(true);
+    expect(screen.getByText("Page from alice")).toBeInTheDocument();
     expect(screen.queryByTitle("HTML page")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Run" }));
 
     const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.hasAttribute("allow")).toBe(false);
     expect(frame.getAttribute("srcdoc")).toContain("<h1>Q3</h1>");
   });
 });

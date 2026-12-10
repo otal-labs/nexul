@@ -40,8 +40,22 @@ const IconAction = ({ label, onClick, children }: IconActionProps) => (
   </Tooltip>
 );
 
+// Who posted the page and what it may not ask for, outside the frame, where the page can't redraw it.
+const PageLabel = ({ author }: { author: string }) => (
+  <div className="min-w-0">
+    <p className="truncate text-xs font-medium text-foreground">Page from {author}</p>
+    <p className="text-xs text-muted-foreground">Runs their code in a sealed frame. Nexul never asks for a password or a code inside a page.</p>
+  </div>
+);
+
+interface ChatHtmlPageProps {
+  code: string;
+  // author names who posted it: a person's name, or "the Agent".
+  author: string;
+}
+
 // Runs only on the reader's click: a page may load from anywhere, and chat otherwise never tells an outside server who read it.
-export const ChatHtmlPage = ({ code }: { code: string }) => {
+export const ChatHtmlPage = ({ code, author }: ChatHtmlPageProps) => {
   const [running, setRunning] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [wide, setWide] = useState(false);
@@ -58,9 +72,11 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
 
   return (
     <div className="w-[40rem] max-w-full overflow-hidden rounded-md border border-border bg-card" data-slot="chat-html-page">
-      <div className="flex items-center gap-1 py-1 pr-1 pl-2.5">
-        <AppWindowIcon className="size-3.5 text-muted-foreground" aria-hidden />
-        <span className="mr-auto text-xs text-muted-foreground">HTML page</span>
+      <div className="flex items-start gap-1.5 py-1.5 pr-1 pl-2.5">
+        <AppWindowIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="mr-auto min-w-0">
+          <PageLabel author={author} />
+        </div>
         {!running && (
           <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-xs" onClick={() => setRunning(true)}>
             <PlayIcon className="size-3" aria-hidden />
@@ -80,7 +96,7 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
       {running && (
         <Suspense fallback={null}>
           <div className="border-t border-border px-2.5 py-2">
-            <HtmlPageFrame code={code} maxHeight={STREAM_MAX_HEIGHT} />
+            <HtmlPageFrame code={code} maxHeight={STREAM_MAX_HEIGHT} fullscreen={false} />
           </div>
         </Suspense>
       )}
@@ -92,12 +108,12 @@ export const ChatHtmlPage = ({ code }: { code: string }) => {
       <Dialog open={wide} onOpenChange={setWide}>
         <DialogContent className="bg-popover sm:max-w-[min(72rem,calc(100%-2rem))]">
           <DialogHeader>
-            <DialogTitle>HTML page</DialogTitle>
-            <DialogDescription className="sr-only">The message's page at full width.</DialogDescription>
+            <DialogTitle>Page from {author}</DialogTitle>
+            <DialogDescription>Runs their code in a sealed frame. Nexul never asks for a password or a code inside a page.</DialogDescription>
           </DialogHeader>
           <Suspense fallback={null}>
             <div className="overflow-hidden rounded-md border border-border px-2.5 py-2">
-              <HtmlPageFrame code={code} />
+              <HtmlPageFrame code={code} fullscreen={false} />
             </div>
           </Suspense>
         </DialogContent>

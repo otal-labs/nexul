@@ -2,7 +2,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { applyReaction, conversationLabel, externalAuthor, isContinuation, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
 
 // Read from disk with the compiler's file system, as routePermissions.test.ts does: vitest runs from web/.
@@ -131,6 +131,12 @@ describe("splitMessageBody", () => {
     ]);
   });
 
+  it("never marks a page quoted inside a tilde fence or an indented block", () => {
+    const tilde = "~~~\n```html-page\n<h1>no</h1>\n```\n~~~";
+    expect(splitMessageBody(tilde)).toEqual([{ kind: "text", text: tilde }]);
+    expect(splitMessageBody("    ```html-page\n    <h1>no</h1>\n    ```")).toEqual([{ kind: "code", code: "    <h1>no</h1>" }]);
+  });
+
   it("turns a one-line fence into a code block", () => {
     expect(splitMessageBody("```Hello World```")).toEqual([{ kind: "code", code: "Hello World" }]);
   });
@@ -246,6 +252,21 @@ describe("upsertMessage", () => {
   });
 });
 
+describe("mayOfferPages", () => {
+  it.each([
+    ["user", "", true],
+    ["user", "T3", true],
+    ["agent", "", true],
+    ["user", "email", false],
+    ["bot", "", false],
+    ["bot", "email", false],
+    ["external", "", false],
+    ["system", "", false],
+  ] as const)("a %s message via %j offers pages: %s", (author_kind, via, offers) => {
+    expect(mayOfferPages({ author_kind, via })).toBe(offers);
+  });
+});
+
 describe("splitHtmlPages", () => {
   it("lifts a page out of the prose and leaves one quoted inside another fence as prose", () => {
     const quoted = "````md\n```html-page\n<h1>no</h1>\n```\n````";
@@ -254,5 +275,10 @@ describe("splitHtmlPages", () => {
       { kind: "page", code: "<h1>Q3</h1>" },
       { kind: "text", text: `The raw form:\n${quoted}` },
     ]);
+  });
+
+  it("leaves a page quoted inside a tilde fence or an indented block as prose", () => {
+    const body = "~~~md\n```html-page\n<h1>no</h1>\n```\n~~~\nand\n    ```html-page\n    <h1>no</h1>\n    ```";
+    expect(splitHtmlPages(body)).toEqual([{ kind: "text", text: body }]);
   });
 });

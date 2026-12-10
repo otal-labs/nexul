@@ -304,3 +304,34 @@ describe("MessageRow on a touch screen", () => {
     for (const el of hidden) expect(el.className).toContain("[@media(hover:none)]:group-focus:opacity-100");
   });
 });
+
+describe("an html-page fence in a message", () => {
+  const body = "Chart:\n```html-page\n<h1>Q3</h1>\n```";
+
+  it.each([
+    ["a member's", {}, "Page from alice"],
+    ["the Agent's", { author_kind: "agent" as AuthorKind }, "Page from the Agent"],
+  ])("offers %s page to run, naming who posted it", (_, overrides, label) => {
+    renderRow(
+      <MemoryRouter>
+        <MessageRow message={message({ body, ...overrides })} author={unknownPerson("alice")} isOwn={false} onEdit={noop} onDelete={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["mailed", { via: "email" }],
+    ["bot", { author_kind: "bot" as AuthorKind, author_name: "Acme Alerts" }],
+  ])("keeps a %s message's page as code with nothing to run", (_, overrides) => {
+    renderRow(
+      <MemoryRouter>
+        <MessageRow message={message({ body, ...overrides })} author={unknownPerson("alice")} isOwn={false} onEdit={noop} onDelete={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  });
+});

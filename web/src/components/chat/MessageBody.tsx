@@ -49,15 +49,15 @@ const copyPillUrls = (event: ClipboardEvent<HTMLParagraphElement>) => {
 interface MessageSegmentProps {
   segment: MessageBodySegment;
   mentionHandles: string[];
-  pages: boolean;
+  pageAuthor: string | undefined;
 }
 
-const MessageSegment = ({ segment, mentionHandles, pages }: MessageSegmentProps) => (
+const MessageSegment = ({ segment, mentionHandles, pageAuthor }: MessageSegmentProps) => (
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
     {segment.kind === "file" && <MessageFile src={segment.src} name={segment.name} />}
-    {segment.kind === "code" && pages && segment.page && <ChatHtmlPage code={segment.code} />}
-    {segment.kind === "code" && !(pages && segment.page) && (
+    {segment.kind === "code" && pageAuthor !== undefined && segment.page && <ChatHtmlPage code={segment.code} author={pageAuthor} />}
+    {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && (
       <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 px-2.5 py-1.5 font-mono text-xs leading-relaxed">
         <code>{segment.code}</code>
       </pre>
@@ -75,9 +75,9 @@ const MessageSegment = ({ segment, mentionHandles, pages }: MessageSegmentProps)
 interface MessageBodyProps {
   body: string;
   mentionHandles: string[];
-  // pages offers html-page fences as runnable pages; only a member's message does, never mail, a bot or a stranger.
-  pages?: boolean;
+  // pageAuthor, the poster's name, offers html-page fences as runnable pages; left out where mayOfferPages says no.
+  pageAuthor?: string | undefined;
 }
 
-export const MessageBody = ({ body, mentionHandles, pages = false }: MessageBodyProps) =>
-  splitMessageBody(body).map((segment, i) => <MessageSegment key={i} segment={segment} mentionHandles={mentionHandles} pages={pages} />);
+export const MessageBody = ({ body, mentionHandles, pageAuthor }: MessageBodyProps) =>
+  splitMessageBody(body).map((segment, i) => <MessageSegment key={i} segment={segment} mentionHandles={mentionHandles} pageAuthor={pageAuthor} />);

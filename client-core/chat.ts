@@ -203,12 +203,25 @@ const readCodeBlock = (lines: string[], start: number): { code: string; end: num
     }
     const last = line.trimEnd().slice(0, -close);
     if (last.trim() !== "") body.push(last);
-    return { code: body.join("\n"), end: i, language: hint ? rest : "" };
+    return { code: body.join("\n"), end: i, language: hint && !INDENTED.test(lines[start] ?? "") ? rest : "" };
   }
   return null;
 };
 
 const isHtmlPage = (block: { code: string; language: string }) => block.language === HTML_PAGE_LANGUAGE && block.code.trim() !== "";
+
+// Four spaces or a tab make a markdown code block, so a fence written there is quoted text.
+const INDENTED = /^(?: {4}|\t)/;
+
+// The closing line of a ~~~ fence opening at start, or null when unclosed; what it holds is quoted text, never a page.
+const tildeBlockEnd = (lines: string[], start: number): number | null => {
+  const open = /^ {0,3}(~{3,})[^~]*$/.exec(lines[start] ?? "")?.[1];
+  if (!open) return null;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (new RegExp(`^ {0,3}~{${open.length},}\\s*$`).test(lines[i] ?? "")) return i;
+  }
+  return null;
+};
 
 const flushTextLines = (lines: string[]): string | null => {
   let start = 0;
@@ -230,6 +243,12 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
   const lines = body.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
+    const tilde = tildeBlockEnd(lines, i);
+    if (tilde !== null) {
+      buffer.push(...lines.slice(i, tilde + 1));
+      i = tilde;
+      continue;
+    }
     const block = readCodeBlock(lines, i);
     if (block) {
       flush();
@@ -255,6 +274,10 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
   return segments;
 };
 
+// Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger.
+export const mayOfferPages = (message: Pick<ChatMessage, "author_kind" | "via">): boolean =>
+  message.author_kind === "agent" || (message.author_kind === "user" && message.via !== "email");
+
 export type HtmlPagePart = { kind: "text"; text: string } | { kind: "page"; code: string };
 
 // Lifts only html-page fences out of markdown, so everything around them renders as it did.
@@ -267,6 +290,11 @@ export const splitHtmlPages = (body: string): HtmlPagePart[] => {
     if (text !== null) parts.push({ kind: "text", text });
   };
   for (let i = 0; i < lines.length; i++) {
+    const tilde = tildeBlockEnd(lines, i);
+    if (tilde !== null) {
+      i = tilde;
+      continue;
+    }
     const block = readCodeBlock(lines, i);
     if (!block) continue;
     if (isHtmlPage(block)) {
