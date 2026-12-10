@@ -10,19 +10,21 @@ import { useFetchComputerContainers } from "@/hooks/ComputerContainerHooks";
 
 interface ComputerContainersProps {
   computerId: string;
+  runnerConnected: boolean;
   dockerVersion: string | undefined;
 }
 
 // The computer's own Docker containers, each opening its logs; they are not Nexul services and only the owner sees them.
-export const ComputerContainers = ({ computerId, dockerVersion }: ComputerContainersProps) => {
-  const { data: containers, isPending, error } = useFetchComputerContainers(computerId);
+export const ComputerContainers = ({ computerId, runnerConnected, dockerVersion }: ComputerContainersProps) => {
+  const { data: containers, isPending, error } = useFetchComputerContainers(computerId, runnerConnected);
   const [shown, setShown] = useState({ name: "", open: false });
 
   return (
     <ComputerFact label="Containers">
       <div className="space-y-1">
         {dockerVersion && <p className="font-mono text-muted-foreground">Docker {dockerVersion}</p>}
-        {isPending && <LoadingDisplay label="Loading containers" className="justify-start p-0" />}
+        {!runnerConnected && <p className="text-muted-foreground">Listed while the computer's runner is connected.</p>}
+        {runnerConnected && isPending && <LoadingDisplay label="Loading containers" className="justify-start p-0" />}
         {error && <ErrorDisplay error={error} title="Couldn't list the containers." className="p-3" />}
         {containers && containers.length === 0 && <EmptyRow flush className="text-xs">No containers on this computer.</EmptyRow>}
         {containers && containers.length > 0 && (
