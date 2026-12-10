@@ -23,6 +23,8 @@ interface VoiceCallSectionProps {
   conversation: Conversation;
   /** True once this voice channel is the call the user intends to join; false while just browsing text chat. */
   active: boolean;
+  /** A thread's huddle, which has no hidden lobby listener (ADR 0289). */
+  huddle?: boolean;
 }
 
 type CallPhase = "leftAlone" | "joinPrompt" | "connecting" | "notConfigured" | "error" | "connected" | "hidden";
@@ -44,7 +46,7 @@ const callCount = (n: number) => (
 );
 
 // States read from voiceCallStore, which owns the connection; the call survives this panel closing.
-export const VoiceCallSection = ({ conversation, active }: VoiceCallSectionProps) => {
+export const VoiceCallSection = ({ conversation, active, huddle = false }: VoiceCallSectionProps) => {
   const canConfigure = useCanOpenSection("connectors");
   const occupants = useVoiceOccupancy()[conversation.id] ?? [];
   const { leftAlone, status, room, error, otherCall, join, leave, retry, clearLeftAlone } = useVoiceCallStore(
@@ -63,7 +65,7 @@ export const VoiceCallSection = ({ conversation, active }: VoiceCallSectionProps
   const phase = deriveCallPhase(active, leftAlone !== undefined, status, room);
   const joinThis = () => void join(conversation.id, channelMention(conversation) || "the huddle");
   const empty = occupants.length === 0;
-  const speaking = useVoiceLobbySpeakers(conversation.id, phase === "joinPrompt" && !empty);
+  const speaking = useVoiceLobbySpeakers(conversation.id, phase === "joinPrompt" && !empty && !huddle);
   // The reason stays only while this channel stays open; moving to another one drops it.
   useEffect(() => () => clearLeftAlone(conversation.id), [clearLeftAlone, conversation.id]);
 

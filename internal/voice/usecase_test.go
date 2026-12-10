@@ -21,7 +21,7 @@ import (
 // fakeConversations is a test double for ConversationChecker.
 type fakeConversations struct {
 	voiceChannels, private map[string]bool
-	readers, posters       map[string]bool
+	readers, posters, gone map[string]bool
 	err, readsErr          error
 }
 
@@ -32,6 +32,9 @@ func (f *fakeConversations) Posts(_ context.Context, _, userID string) (bool, er
 func (f *fakeConversations) IsVoiceChannel(_ context.Context, conversationID string) (bool, error) {
 	if f.err != nil {
 		return false, f.err
+	}
+	if f.gone[conversationID] {
+		return false, apperrs.ErrNotFound
 	}
 	return f.voiceChannels[conversationID], nil
 }

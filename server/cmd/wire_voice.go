@@ -87,7 +87,7 @@ func voiceRoomCloseHandler(svc *voice.Service) eventbus.Handler {
 		if err := json.Unmarshal(ev.Payload, &e); err != nil {
 			return apperrs.Fatal(fmt.Errorf("parse %s: %w", chat.TopicConversationDeleted, err))
 		}
-		if e.Kind != chat.KindVoiceChannel && !svc.HasHuddle(e.ConversationID) {
+		if e.Kind != chat.KindVoiceChannel && !svc.InCall(e.ConversationID) {
 			return nil
 		}
 		return svc.CloseRoom(ctx, e.ConversationID)
@@ -102,11 +102,18 @@ func huddleLineHandler(chatSvc *chat.Service) eventbus.Handler {
 			return apperrs.Fatal(fmt.Errorf("parse %s: %w", voice.TopicHuddleEnded, err))
 		}
 		key := "huddle\x00" + e.StartedAt.Format(time.RFC3339Nano)
-		err := chatSvc.PostSystemNotice(ctx, e.ConversationID, e.StartedBy, key, e.Line())
+		err := chatSvc.PostNamesNotice(ctx, e.ConversationID, e.StartedBy, key, e.Line())
 		if errors.Is(err, apperrs.ErrNotFound) {
 			return nil
 		}
 		return err
+	}
+}
+
+// voiceGoneRoomsHandler ends the huddle of a ticket's or doc's thread deleted with it, which publishes no conversation event.
+func voiceGoneRoomsHandler(svc *voice.Service) eventbus.Handler {
+	return func(ctx context.Context, _ eventbus.Event) error {
+		return svc.CloseGoneRooms(ctx)
 	}
 }
 

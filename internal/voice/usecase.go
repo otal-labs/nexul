@@ -62,6 +62,10 @@ func (s *Service) Join(ctx context.Context, conversationID, userID string) (Join
 	if err != nil {
 		return JoinToken{}, err
 	}
+	// Being in a huddle is a person present, so only their own web or phone session joins one (ADR 0289).
+	if a, _ := identity.ActorFromCtx(ctx); t.huddle && !a.OnOwnDevice() {
+		return JoinToken{}, fmt.Errorf("%w: joining a huddle takes your own signed-in web or phone session; a token, a bot or an automation is never present in a call", apperrs.ErrForbidden)
+	}
 	name, err := s.users.DisplayName(ctx, t.userID)
 	if err != nil {
 		return JoinToken{}, fmt.Errorf("resolve display name for user %s: %w", t.userID, err)
@@ -70,16 +74,8 @@ func (s *Service) Join(ctx context.Context, conversationID, userID string) (Join
 	if err != nil {
 		return JoinToken{}, fmt.Errorf("mint livekit token for conversation %s: %w", t.conversationID, err)
 	}
-	if t.huddle {
-		if h, started := s.huddles.start(t.conversationID, t.userID, name, s.now().UTC()); started {
-			membersOnly, err := s.conversations.MembersOnly(ctx, t.conversationID)
-			_ = s.publishTo(ctx, TopicHuddleStarted, HuddleStartedEvent{
-				ConversationID: t.conversationID, StartedBy: h.startedBy, StartedAt: h.startedAt, MembersOnly: membersOnly || err != nil,
-			})
-		}
-	}
 	// Optimistic presence: register now, don't wait on the webhook/poll; a publish failure must not fail the join.
-	occupants, changed := s.occupancy.join(t.conversationID, Occupant{Identity: t.userID, Name: name})
+	occupants, changed := s.occupancy.joinConnecting(t.conversationID, Occupant{Identity: t.userID, Name: name}, s.now())
 	_ = s.publishIfChanged(ctx, t.conversationID, occupants, changed)
 	return JoinToken{WSURL: t.client.WSURL, Token: token}, nil
 }
@@ -89,6 +85,10 @@ func (s *Service) Listen(ctx context.Context, conversationID, userID string) (Jo
 	t, err := s.voiceTarget(ctx, conversationID, userID)
 	if err != nil {
 		return JoinToken{}, err
+	}
+	// A hidden listener hears a call without showing in it; a huddle's people are only those its row shows (ADR 0289).
+	if t.huddle {
+		return JoinToken{}, fmt.Errorf("%w: a huddle has no lobby listener; join it to hear it", apperrs.ErrInvalid)
 	}
 	token, err := t.client.MintListenToken(t.userID, t.conversationID)
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) RemoveFromCall(ctx context.Context, conversationID string, use
 	if err != nil {
 		return fmt.Errorf("check voice channel %s: %w", conversationID, err)
 	}
-	if !ok && !s.HasHuddle(conversationID) {
+	if !ok && !s.InCall(conversationID) {
 		return nil
 	}
 	var gone []string
@@ -267,11 +267,4 @@ func (s *Service) publish(ctx context.Context, room string, occupants []Occupant
 		return err
 	}
 	return s.huddleChanged(ctx, room, occupants, membersOnly)
-}
-
-func (s *Service) publishTo(ctx context.Context, topic string, payload any) error {
-	if s.bus == nil {
-		return nil
-	}
-	return s.bus.Publish(ctx, topic, payload)
 }

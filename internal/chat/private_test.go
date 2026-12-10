@@ -639,3 +639,12 @@ func TestPosts_IsTheHuddleJoinRule(t *testing.T) {
 	_, err = f.s.Posts(as("u-1"), "missing", "u-1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
+
+func TestPostNamesNotice_MentionsNobody(t *testing.T) {
+	f := newPrivateFixture(t)
+	require.NoError(t, f.s.PostNamesNotice(t.Context(), f.eng.ID, "u-1", "k-1", "Huddle ended · 1 min · Ada @bob, @Agent"))
+	ms, err := f.s.ListMessagesSince(t.Context(), f.eng.ID, time.Time{})
+	require.NoError(t, err)
+	require.Len(t, ms, 1)
+	assert.Empty(t, ms[0].Mentions, "a display name holding @bob pages nobody and starts no turn")
+}

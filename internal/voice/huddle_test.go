@@ -1,6 +1,7 @@
 package voice
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/livekit"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func huddleEvents(bus *fakePublisher) (started []HuddleStartedEvent, ended []HuddleEndedEvent) {
@@ -24,6 +27,11 @@ func huddleEvents(bus *fakePublisher) (started []HuddleStartedEvent, ended []Hud
 	return started, ended
 }
 
+// onDevice is a person signed in to the web or phone app as themselves.
+func onDevice(ctx context.Context, userID string) context.Context {
+	return identity.WithActor(ctx, identity.Actor{ID: userID, Session: true})
+}
+
 func TestHuddle_RunsFromFirstJoinToLastLeave(t *testing.T) {
 	clock := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	bus := &fakePublisher{}
@@ -32,15 +40,15 @@ func TestHuddle_RunsFromFirstJoinToLastLeave(t *testing.T) {
 	s := newTestService(t, conv, nil, users, bus)
 	s.now = func() time.Time { return clock }
 
-	tok, err := s.Join(t.Context(), "thread-1", "u-1")
+	tok, err := s.Join(onDevice(t.Context(), "u-1"), "thread-1", "u-1")
 	require.NoError(t, err)
 	claims, err := parseTestJWT(tok.Token, "secret1")
 	require.NoError(t, err)
 	video, _ := claims["video"].(map[string]any)
 	assert.Equal(t, "thread-1", video["room"], "the thread's own id is the room")
-	_, err = s.Join(t.Context(), "thread-1", "u-2")
+	_, err = s.Join(onDevice(t.Context(), "u-2"), "thread-1", "u-2")
 	require.NoError(t, err)
-	_, err = s.Join(t.Context(), "vc", "u-1")
+	_, err = s.Join(onDevice(t.Context(), "u-1"), "vc", "u-1")
 	require.NoError(t, err)
 
 	started, ended := huddleEvents(bus)
@@ -59,11 +67,81 @@ func TestHuddle_RunsFromFirstJoinToLastLeave(t *testing.T) {
 	assert.False(t, s.HasHuddle("thread-1"))
 }
 
+func TestHuddle_APollDuringAConnectNeitherEndsNorForgetsIt(t *testing.T) {
+	cred, calls := fakeLiveKit(t, 200)
+	bus := &fakePublisher{}
+	conv := &fakeConversations{posters: map[string]bool{"u-1": true, "u-2": true}, readers: map[string]bool{}}
+	s := newTestService(t, conv, cred, &fakeUserNames{names: map[string]string{"u-1": "Ada", "u-2": "Bob"}}, bus)
+
+	_, err := s.Join(onDevice(t.Context(), "u-1"), "thread-1", "u-1")
+	require.NoError(t, err)
+	s.reconcileOnce(t.Context(), nil) // LiveKit has not seen u-1 connect yet
+	require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "thread-1", ParticipantIdentity: "u-1", ParticipantName: "Ada"}))
+	require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "thread-1", ParticipantIdentity: "u-2", ParticipantName: "Bob"}))
+	assert.True(t, s.HasHuddle("thread-1"))
+	started, ended := huddleEvents(bus)
+	assert.Len(t, started, 1)
+	assert.Empty(t, ended, "no closing line while someone is connecting")
+
+	*calls = nil
+	require.NoError(t, s.RemoveFromCall(t.Context(), "thread-1", []string{"u-2"}))
+	assert.Contains(t, *calls, "RemoveParticipant thread-1 u-2", "u-2 lost read and must leave the call")
+}
+
+func TestHuddle_ARoomLiveKitReportsAfterARestartIsAHuddle(t *testing.T) {
+	cred, calls := fakeLiveKit(t, 200)
+	bus := &fakePublisher{}
+	conv := &fakeConversations{voiceChannels: map[string]bool{"vc": true}, readers: map[string]bool{}}
+	s := newTestService(t, conv, cred, nil, bus)
+
+	require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "thread-1", ParticipantIdentity: "u-2", ParticipantName: "Bob"}))
+	require.NoError(t, s.HandleWebhook(t.Context(), livekit.Event{Type: "participant_joined", Room: "vc", ParticipantIdentity: "u-2", ParticipantName: "Bob"}))
+	started, _ := huddleEvents(bus)
+	require.Len(t, started, 1)
+	assert.Equal(t, "thread-1", started[0].ConversationID)
+	require.NoError(t, s.RemoveFromCall(t.Context(), "thread-1", []string{"u-2"}))
+	assert.Contains(t, *calls, "RemoveParticipant thread-1 u-2")
+}
+
+func TestCloseGoneRooms_EndsTheCallOfAThreadDeletedWithItsTicket(t *testing.T) {
+	cred, calls := fakeLiveKit(t, 200)
+	conv := &fakeConversations{gone: map[string]bool{"thread-gone": true}}
+	s := newTestService(t, conv, cred, nil, nil)
+	s.occupancy.join("thread-gone", Occupant{Identity: "u-1", Name: "Ada"})
+	s.occupancy.join("thread-live", Occupant{Identity: "u-2", Name: "Bob"})
+
+	require.NoError(t, s.CloseGoneRooms(t.Context()))
+	assert.Equal(t, []string{"DeleteRoom thread-gone "}, *calls)
+	assert.Empty(t, s.occupancy.room("thread-gone"))
+	assert.Len(t, s.occupancy.room("thread-live"), 1)
+}
+
+func TestHuddle_HasNoHiddenListener(t *testing.T) {
+	conv := &fakeConversations{posters: map[string]bool{"u-9": true}}
+	s := newTestService(t, conv, nil, nil, nil)
+	_, err := s.Listen(onDevice(t.Context(), "u-9"), "dm-1", "u-9")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+func TestHuddle_JoiningTakesTheirOwnDevice(t *testing.T) {
+	conv := &fakeConversations{voiceChannels: map[string]bool{"vc": true}, posters: map[string]bool{"u-1": true}}
+	s := newTestService(t, conv, nil, &fakeUserNames{names: map[string]string{"u-1": "Ada"}}, nil)
+	for name, a := range map[string]identity.Actor{
+		"a personal token": {ID: "u-1"},
+		"an automation":    {ID: "u-1", Session: true, Automation: &identity.AutomationRef{}},
+	} {
+		_, err := s.Join(identity.WithActor(t.Context(), a), "thread-1", "u-1")
+		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
+	}
+	_, err := s.Join(identity.WithActor(t.Context(), identity.Actor{ID: "u-1"}), "vc", "u-1")
+	require.NoError(t, err, "a voice channel's token is as it was")
+}
+
 func TestRemoveFromCall_TakesARemovedMemberOutOfTheThreadsHuddle(t *testing.T) {
 	cred, calls := fakeLiveKit(t, 200)
 	conv := &fakeConversations{posters: map[string]bool{"u-1": true}, readers: map[string]bool{}}
 	s := newTestService(t, conv, cred, nil, nil)
-	_, err := s.Join(t.Context(), "thread-1", "u-1")
+	_, err := s.Join(onDevice(t.Context(), "u-1"), "thread-1", "u-1")
 	require.NoError(t, err)
 
 	require.NoError(t, s.RemoveFromCall(t.Context(), "thread-1", []string{"u-1"}))

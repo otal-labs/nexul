@@ -2,15 +2,18 @@ package voice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// huddle is one call running in a thread's own room (ADR 0289); kept in memory like occupancy, so a restart mid-call
-// loses its closing line.
+// huddle is one call running in a thread's own room (ADR 0289); what runs is read from occupancy, which LiveKit
+// reconciles, so this only remembers its start and its people for the closing line.
 type huddle struct {
 	startedBy string
 	startedAt time.Time
@@ -22,38 +25,33 @@ type huddleStore struct {
 	running map[string]*huddle // conversationID -> huddle
 }
 
-// start records userID in conversationID's huddle, reporting whether this join started it.
-func (s *huddleStore) start(conversationID, userID, name string, now time.Time) (huddle, bool) {
+// attend adds occupants to conversationID's huddle, reporting whether one runs there.
+func (s *huddleStore) attend(conversationID string, occupants []Occupant) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h, ok := s.running[conversationID]
 	if !ok {
-		h = &huddle{startedBy: userID, startedAt: now, people: map[string]string{}}
-		s.running[conversationID] = h
-	}
-	h.people[userID] = name
-	return *h, !ok
-}
-
-// attend adds whoever is in a running huddle's room to its people; a room that is no huddle is left alone.
-func (s *huddleStore) attend(conversationID string, occupants []Occupant) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	h, ok := s.running[conversationID]
-	if !ok {
-		return
+		return false
 	}
 	for _, o := range occupants {
 		h.people[o.Identity] = o.Name
 	}
+	return true
 }
 
-// HasHuddle reports whether a call runs in conversationID's thread, so deleting it or leaving it ends that part too.
-func (s *Service) HasHuddle(conversationID string) bool {
-	s.huddles.mu.Lock()
-	defer s.huddles.mu.Unlock()
-	_, ok := s.huddles.running[conversationID]
-	return ok
+// start records a huddle with occupants as its first people, unless one already runs.
+func (s *huddleStore) start(conversationID string, occupants []Occupant, now time.Time) (huddle, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.running[conversationID]; ok {
+		return huddle{}, false
+	}
+	h := &huddle{startedBy: occupants[0].Identity, startedAt: now, people: map[string]string{}}
+	for _, o := range occupants {
+		h.people[o.Identity] = o.Name
+	}
+	s.running[conversationID] = h
+	return *h, true
 }
 
 // end removes conversationID's huddle, if one runs.
@@ -68,11 +66,58 @@ func (s *huddleStore) end(conversationID string) (huddle, bool) {
 	return *h, true
 }
 
-// huddleChanged follows every occupancy publish: people in the room join its huddle, and an empty room ends it.
+// HasHuddle reports whether a huddle runs in conversationID's thread.
+func (s *Service) HasHuddle(conversationID string) bool {
+	s.huddles.mu.Lock()
+	defer s.huddles.mu.Unlock()
+	_, ok := s.huddles.running[conversationID]
+	return ok
+}
+
+// InCall reports whether anyone is in conversationID's room, by occupancy, which survives a poll or a restart.
+func (s *Service) InCall(conversationID string) bool {
+	return len(s.occupancy.room(conversationID)) > 0
+}
+
+// CloseGoneRooms ends the call of every occupied room whose conversation is gone, such as the thread of a deleted
+// ticket or doc, which goes by cascade without a conversation event.
+func (s *Service) CloseGoneRooms(ctx context.Context) error {
+	for room := range s.occupancy.snapshot() {
+		_, err := s.conversations.IsVoiceChannel(ctx, room)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("check room %s still has its conversation: %w", room, err)
+		}
+		if err := s.CloseRoom(ctx, room); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// huddleChanged follows every occupancy publish: a room that is no voice channel starts a huddle with its first
+// occupants, and an empty room ends it.
 func (s *Service) huddleChanged(ctx context.Context, room string, occupants []Occupant, membersOnly bool) error {
 	if len(occupants) > 0 {
-		s.huddles.attend(room, occupants)
-		return nil
+		if s.huddles.attend(room, occupants) {
+			return nil
+		}
+		voiceChannel, err := s.conversations.IsVoiceChannel(ctx, room)
+		if errors.Is(err, apperrs.ErrNotFound) || voiceChannel {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("check room %s is a voice channel: %w", room, err)
+		}
+		h, started := s.huddles.start(room, occupants, s.now().UTC())
+		if !started {
+			return nil
+		}
+		return s.bus.Publish(ctx, TopicHuddleStarted, HuddleStartedEvent{
+			ConversationID: room, StartedBy: h.startedBy, StartedAt: h.startedAt, MembersOnly: membersOnly,
+		})
 	}
 	h, ok := s.huddles.end(room)
 	if !ok {

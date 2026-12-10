@@ -369,8 +369,22 @@ func (s *Service) PostSystemNotice(ctx context.Context, conversationID, viaUserI
 	if err != nil {
 		return err
 	}
+	return s.postNotice(ctx, m, key)
+}
+
+// PostNamesNotice is PostSystemNotice for a body holding names people chose: like a mailed post's, it mentions nobody.
+func (s *Service) PostNamesNotice(ctx context.Context, conversationID, viaUserID, key, body string) error {
+	m, err := s.newMessage(conversationID, viaUserID, body, AuthorSystem)
+	if err != nil {
+		return err
+	}
+	m.Mentions = allowedMentions(body, nil)
+	return s.postNotice(ctx, m, key)
+}
+
+func (s *Service) postNotice(ctx context.Context, m *Message, key string) error {
 	m.ID = ids.From("system-notice\x00" + m.ConversationID + "\x00" + key)
-	_, err = s.create(ctx, m)
+	_, err := s.create(ctx, m)
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil
 	}

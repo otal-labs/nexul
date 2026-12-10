@@ -124,7 +124,7 @@ export const ConversationThread = ({ workspaceId, conversation, showHeader = tru
         <div className={cn("flex min-h-0 flex-1 flex-col", stageBeside && "@[1000px]/thread:flex-row")}>
         {showCall && (
           <Suspense fallback={<VoiceLobbySlot />}>
-            <LazyVoiceCallSection conversation={conversation} active={isCallActive} />
+            <LazyVoiceCallSection conversation={conversation} active={isCallActive} huddle={!isVoiceChannel} />
           </Suspense>
         )}
         <div className={cn("flex min-h-0 flex-1 flex-col", stageBeside && "@[1000px]/thread:w-95 @[1000px]/thread:flex-none @[1000px]/thread:border-l @[1000px]/thread:border-border")}>
