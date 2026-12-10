@@ -11,7 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// DefaultStaleDays matches a monthly review: anything unused since the last one is flagged (ADR 0274).
+// DefaultStaleDays matches a monthly review: anything unused since the last one is flagged (ADR 0282).
 const DefaultStaleDays = 30
 
 // AccessReviewStore reads every account's grants and credentials in a fixed number of statements, stale first; an MCP
