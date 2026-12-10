@@ -367,7 +367,8 @@ func (s *Service) PostExternalMessage(ctx context.Context, p ExternalPost) (*Mes
 		return nil, fmt.Errorf("%w: an external message needs its id and the name it shows", apperrs.ErrInvalid)
 	}
 	m.ID, m.Mentions, m.AuthorName, m.AuthorAvatarURL, m.Via = p.ID, []Mention{}, strings.TrimSpace(p.Name), strings.TrimSpace(p.AvatarURL), p.Via
-	if !p.At.IsZero() {
+	// A time past year 9999 marshals to no JSON, which would fail every read of the conversation.
+	if y := p.At.Year(); !p.At.IsZero() && y >= 1 && y <= 9999 {
 		m.CreatedAt, m.UpdatedAt = p.At.UTC(), p.At.UTC()
 	}
 	return s.create(ctx, m)
