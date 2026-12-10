@@ -22,7 +22,8 @@ export type MarkdownLine =
 const INLINE = new RegExp(
   [
     "`([^`\\n]+)`",
-    "\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)",
+    // A label holds no "[": the search for its "]" stops at the next "[", so a line of them reads once, not once per "[".
+    "\\[([^[\\]\\n]+)\\]\\(([^)\\s]+)\\)",
     DISCORD_TIME_SOURCE,
     '(https?:\\/\\/[^\\s<>"]+)',
     "\\*\\*(.+?)\\*\\*",
