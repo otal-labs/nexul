@@ -23,17 +23,37 @@ type AutomationRunsRepo struct {
 
 func (r *AutomationRunsRepo) Create(ctx context.Context, run *automations.Run) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).CreateAutomationRun(ctx, sqlcgen.CreateAutomationRunParams{
-			ID: run.ID, AutomationID: run.AutomationID, EventTopic: run.EventTopic, EventID: run.EventID,
-			Outcome: string(run.Outcome), Error: run.Error,
-			StartedAt: run.StartedAt.Unix(), FinishedAt: run.FinishedAt.Unix(), DurationMs: int64(run.DurationMS),
-			Logs: run.Logs, CreatedAt: run.CreatedAt.Unix(),
+		return createAutomationRun(ctx, r.q.WithTx(tx), run)
+	})
+}
+
+func (r *AutomationRunsRepo) Settle(ctx context.Context, run *automations.Run, cursor automations.Cursor) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := createAutomationRun(ctx, q, run); err != nil {
+			return err
+		}
+		err := q.SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
+			AutomationID: run.AutomationID, LastCreatedAt: cursor.CreatedAt.Unix(), LastEventID: cursor.ID, UpdatedAt: time.Now().Unix(),
 		})
 		if err != nil {
-			return classifyWriteErr(err)
+			return fmt.Errorf("set automation cursor %s: %w", run.AutomationID, err)
 		}
 		return nil
 	})
+}
+
+func createAutomationRun(ctx context.Context, q *sqlcgen.Queries, run *automations.Run) error {
+	err := q.CreateAutomationRun(ctx, sqlcgen.CreateAutomationRunParams{
+		ID: run.ID, AutomationID: run.AutomationID, EventTopic: run.EventTopic, EventID: run.EventID,
+		Outcome: string(run.Outcome), Error: run.Error,
+		StartedAt: run.StartedAt.Unix(), FinishedAt: run.FinishedAt.Unix(), DurationMs: int64(run.DurationMS),
+		Logs: run.Logs, CreatedAt: run.CreatedAt.Unix(),
+	})
+	if err != nil {
+		return classifyWriteErr(err)
+	}
+	return nil
 }
 
 func (r *AutomationRunsRepo) Get(ctx context.Context, id string) (*automations.Run, error) {

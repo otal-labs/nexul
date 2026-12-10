@@ -168,3 +168,22 @@ func TestAutomationRunsRepo_SaveStep_RefusesPastTheCapButRetriesAKeptName(t *tes
 	require.NoError(t, err)
 	assert.Len(t, steps, automations.MaxStepsPerEvent)
 }
+
+func TestAutomationRunsRepo_Settle_StoresTheRunAndMovesTheCursorTogetherOrNotAtAll(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	first := automations.Cursor{CreatedAt: now, ID: "ev-r1"}
+	require.NoError(t, s.AutomationRuns.Settle(ctx, newTestRun("r1", "a1", now), first))
+	cur, ok, err := s.AutomationCursors.Get(ctx, "a1")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "ev-r1", cur.ID, "the cursor moved in the write that stored the run")
+
+	later := automations.Cursor{CreatedAt: now.Add(time.Minute), ID: "ev-r2"}
+	require.ErrorIs(t, s.AutomationRuns.Settle(ctx, newTestRun("r1", "a1", now), later), apperrs.ErrConflict)
+	cur, _, err = s.AutomationCursors.Get(ctx, "a1")
+	require.NoError(t, err)
+	assert.Equal(t, "ev-r1", cur.ID, "a run that was not stored moves nothing: a restart cannot find one without the other")
+}
