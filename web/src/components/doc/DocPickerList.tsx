@@ -9,22 +9,23 @@ const MAX_RESULTS = 50;
 
 interface DocPickerListProps {
   projectId: string;
-  excludeId: string;
+  // Docs already picked, which the list leaves out.
+  excludeIds: string[];
   onSelect: (docId: string) => void;
 }
 
 // Searchable list of a project's open docs for a popover body; callers own the Popover and trigger around it.
-export const DocPickerList = ({ projectId, excludeId, onSelect }: DocPickerListProps) => {
+export const DocPickerList = ({ projectId, excludeIds, onSelect }: DocPickerListProps) => {
   const { data: docs } = useFetchDocsByProject(projectId);
   const [search, setSearch] = useState("");
 
   const options = useMemo(() => {
     const query = search.trim().toLowerCase();
     return (docs ?? [])
-      .filter((d) => d.can_open && !d.archived && d.id !== excludeId)
+      .filter((d) => d.can_open && !d.archived && !excludeIds.includes(d.id))
       .filter((d) => d.title.toLowerCase().includes(query))
       .slice(0, MAX_RESULTS);
-  }, [docs, excludeId, search]);
+  }, [docs, excludeIds, search]);
 
   return (
     <>

@@ -154,6 +154,15 @@ export interface StackWithBranches extends Stack {
   error_rate_recovered_at?: string | null;
   // Whether the viewer gets the stack's notices; everyone who reads a stack does until they turn it off.
   watching?: boolean;
+  // The stack's runbook docs the viewer may open; one they can't is left out, not marked.
+  runbooks?: Runbook[];
+}
+
+// A doc of the stack's project that holds the team's steps for it; snippet is its first lines.
+export interface Runbook {
+  doc_id: string;
+  title: string;
+  snippet: string;
 }
 
 // A stack's last hour of requests, one slot a minute from `from`; null is a minute nobody could count, which is not zero

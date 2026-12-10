@@ -92,6 +92,9 @@ type Service struct {
 	recoveries map[string]*recovery
 	// containerMarks holds the oom, kill and stop events a following die is read against, by kind, stack and container.
 	containerMarks map[string]time.Time
+	// runbooks are the docs linked as each stack's steps, and runbookAccess who may read them.
+	runbooks      RunbookRepo
+	runbookAccess RunbookAccess
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

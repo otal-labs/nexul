@@ -337,6 +337,23 @@ func (s *Service) CanInProject(ctx context.Context, userID, projectID string, ac
 	return held
 }
 
+// InProject answers what CanInProject does, but a read it needed that failed is an error rather than a no, for a caller
+// that must fail closed when it cannot tell who is in the project.
+func (s *Service) InProject(ctx context.Context, userID, projectID string, action permissions.Action) (bool, error) {
+	workspaceID, err := s.projectWorkspace(ctx, projectID)
+	if err != nil {
+		return false, err
+	}
+	ws, err := remember(ctx, layersKey{userID, workspaceID, projectID}, func() (workspaceLayers, error) {
+		return s.readLayers(ctx, userID, workspaceID, projectID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("read the access of %s in project %s: %w", userID, projectID, err)
+	}
+	held, _ := decide(ws, action, func() []*Rules { return nil })
+	return held, nil
+}
+
 // CanStack reports whether userID holds action on stackID: a branch deployment answers through its base stack's rules,
 // and a stack outside every project, which no workspace's members read, answers no (ADR 0148).
 func (s *Service) CanStack(ctx context.Context, userID, stackID string, action permissions.Action) bool {
