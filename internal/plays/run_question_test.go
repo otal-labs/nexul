@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // heldFixture keeps the fake turn live until the test ends, as a real turn parked on a question would be.
@@ -338,6 +339,20 @@ func TestAnswer_InterviewRun_RecordsEachRoundInOrder(t *testing.T) {
 		}},
 		{projectID: projectID, answeredBy: starter, followUps: []FollowUp{{Question: "Keep the 80 floor?", Selected: []string{}, Text: "Raise it to 85"}}},
 	}, f.answers.snapshot(), "a live answer and one that resumes the run each land as the next round, the why split off the text and never taken from the header, picks named by label, an empty answer left for the store to skip")
+}
+
+func TestAnswer_InterviewRun_RecordsTheRoundMasked(t *testing.T) {
+	redact.Learn(learnedSecret)
+	f := heldFixture(t)
+	trail, obs := driveTurn(t, f, interviewRun())
+	obs.OnStarted("sess-1")
+	obs.OnQuestion(harness.Question{RequestID: "req-1", Questions: []harness.QuestionItem{{ID: "key", Text: "Is " + awsKey + " the deploy key?"}}})
+
+	_, err := f.runner.Answer(ctxAs(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"key": {Text: "No, use " + learnedSecret}}})
+	require.NoError(t, err)
+	assert.Equal(t, []fakeRound{{projectID: projectID, answeredBy: starter, followUps: []FollowUp{
+		{Question: "Is " + redact.Masked + " the deploy key?", Selected: []string{}, Text: "No, use " + redact.Masked},
+	}}}, f.answers.snapshot(), "the round is saved like the trail it came from")
 }
 
 func TestAnswer_InterviewRun_RecordsTheSkipTextAsASkip(t *testing.T) {

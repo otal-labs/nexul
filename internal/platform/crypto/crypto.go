@@ -35,6 +35,8 @@ func Encrypt(key, plaintext []byte) (string, error) {
 		return "", fmt.Errorf("generate nonce: %w", err)
 	}
 	sealed := gcm.Seal(nonce, nonce, plaintext, nil)
+	// A secret is sealed as it is created, which can be before anything opens it again.
+	redact.Learn(string(plaintext))
 	return base64.RawStdEncoding.EncodeToString(sealed), nil
 }
 
@@ -61,7 +63,7 @@ func Decrypt(key []byte, encoded string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrDecrypt, err)
 	}
-	// Every secret at rest is opened here, so this is where a trail learns what to mask.
+	// Every secret at rest is opened here, so a value learned before a restart is learned again on its first read.
 	redact.Learn(string(plaintext))
 	return plaintext, nil
 }

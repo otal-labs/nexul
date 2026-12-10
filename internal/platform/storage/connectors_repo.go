@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -60,6 +61,9 @@ func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string)
 		}
 		if err := json.Unmarshal(manual, &c.ManualFields); err != nil {
 			return connectors.Credentials{}, fmt.Errorf("decode manual fields %s: %w", connectorID, err)
+		}
+		for _, v := range c.ManualFields {
+			redact.Learn(v)
 		}
 	}
 

@@ -32,12 +32,18 @@ How a play's runs went shows on the web under **Agent**: open a play's row and i
 
 ### Secrets in a trail
 
-Before a trail is saved or pushed to anyone's screen, Nexul replaces any secret in it with `[masked secret]` (a token Nexul made, such as an MCP token, becomes `[redacted token]`). It looks for two kinds:
+Before a trail is saved or pushed to anyone's screen, Nexul replaces secrets it finds in it with `[masked secret]` (a token Nexul made, such as an MCP token, becomes `[redacted token]`). The same goes for a run's messages in the thread, an interview round saved from your answer, and the output a crash investigation is handed. It looks for two kinds:
 
-- **Values your instance holds.** A connector's or sign-in provider's credentials, a bot's webhook token, a computer's pairing token, an automation secret, a value read from a secret reference such as 1Password, and each stack environment value whose name ends in `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `API_KEY`, `APIKEY`, `PRIVATE_KEY` or `ACCESS_KEY`. Nexul learns a value when it opens it, so after a restart a stack's values are masked once the stack has been read again. A value shorter than 8 characters, or one with spaces, quotes or non-ASCII characters in it, isn't masked this way.
-- **Well-known key shapes.** Private key blocks, the credential after `Bearer`, the password in a URL such as `postgres://app:password@db`, a `NAME=value` line whose name ends in one of the words above, JWTs, and GitHub, GitLab, AWS, Slack, Stripe, `sk-` and Google API keys.
+- **Values your instance holds.** A connector's or sign-in provider's credentials, a bot's webhook token, a computer's pairing token, an automation secret, the secret of a notification destination or an invitation, a value read from a secret reference such as 1Password, and each stack environment value whose name ends in `SECRET`, `SECRET_KEY`, `TOKEN`, `PASSWORD`, `PASSWD`, `PASS`, `API_KEY`, `APIKEY`, `PRIVATE_KEY` or `ACCESS_KEY`. For a webhook or other URL, the part after the host is masked. A value is masked only where it stands as a word of its own.
+- **Well-known key shapes.** Private key blocks, the credential after `Bearer`, the password in a URL such as `postgres://app:password@db`, a `NAME=value` line whose name ends in one of the words above, `password=` flags, `"password": "…"` fields in printed JSON, JWTs, and GitHub, GitLab, AWS, Slack, Stripe, `sk-` and Google API keys.
 
-When in doubt it masks: a hidden line is better than a leaked key. A run that hid something shows **Masked** with the count beside its other facts, and `trail_list` returns it as `masked`. Masking can't be undone or turned off, and nobody can reveal a masked value. It applies to what is saved from now on: trails saved before this release keep what they hold. A secret that has no known shape and that Nexul never held, or an encoded one such as base64, isn't caught, so keep real keys out of what agents print.
+When in doubt it masks: a hidden line is better than a leaked key. A run that hid something shows **Masked** with a count beside its other facts, and `trail_list` returns it as `masked`. The count is per occurrence, so one key printed three times counts three, and it includes a placeholder someone typed. Masking can't be undone or turned off, and nobody can reveal a masked value. It applies to what is saved from now on: trails saved before this release keep what they hold.
+
+What it doesn't catch, so keep real keys out of what agents print:
+
+- A secret with no known shape that Nexul hasn't opened since it last started. Nexul learns a value when it opens, reads or makes it, so after a restart a stack's values are masked once the stack has been read again.
+- A short or plain-word secret, such as `postgres`: a value is learned only when it is 16 characters or longer, or 8 or longer with three of lower case, upper case, digits and symbols, so an ordinary word is never blanked from everyone's trails. On a `NAME=value` line the shape still masks it.
+- An encoded form of a secret, such as base64 or a URL-encoded string, and YAML `key: value` lines.
 
 While a run is going:
 

@@ -3,6 +3,7 @@ package redact
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -47,6 +48,13 @@ func TestSecrets(t *testing.T) {
 		{"env file lines", "GITHUB_TOKEN=abcd1234efgh\nexport STRIPE_API_KEY='abcd1234efgh'", "GITHUB_TOKEN=" + Masked + "\nexport STRIPE_API_KEY='" + Masked + "'"},
 		{"env line inside a json string", `"out":"a\nNPM_TOKEN=abcd1234efgh\n"`, `"out":"a\nNPM_TOKEN=` + Masked + `\n"`},
 
+		{"private key header quoted in prose", "Paste the -----BEGIN " + "RSA PRIVATE KEY----- block here, then save.\nNext step: deploy.", "Paste the " + Masked + " block here, then save.\nNext step: deploy."},
+		{"secret key and short pass names", "SECRET_KEY=abcd1234efgh DB_PASS=abcd1234efgh", "SECRET_KEY=" + Masked + " DB_PASS=" + Masked},
+		{"a password flag", "mysql --password=hunter2hunter2", "mysql --password=" + Masked},
+		{"a quoted env line", `export DB_PASSWORD="hunter2hunter2"`, `export DB_PASSWORD="` + Masked + `"`},
+		{"a password field in printed json", `{"user":"acme","password":"hunter2 hunter2"}`, `{"password":"` + Masked + `","user":"acme"}`},
+		{"a key after a hyphenated word", "task-" + fakeAI, "task-" + Masked},
+
 		{"prose about bearer tokens", "the bearer token expired", "the bearer token expired"},
 		{"sk- inside a word", "disk-usage-monitoring-for-the-cluster", "disk-usage-monitoring-for-the-cluster"},
 		{"a count named tokens", "MAX_TOKENS=4096", "MAX_TOKENS=4096"},
@@ -54,6 +62,9 @@ func TestSecrets(t *testing.T) {
 		{"code reading an env var", "const apiKey = process.env.API_KEY", "const apiKey = process.env.API_KEY"},
 		{"env line pointing at another var", "PASSWORD=$DB_PASSWORD", "PASSWORD=$DB_PASSWORD"},
 		{"public key block", "-----BEGIN PUBLIC KEY-----", "-----BEGIN PUBLIC KEY-----"},
+		{"a branch named sk-", "git checkout sk-fix-login-redirect-on-mobile", "git checkout sk-fix-login-redirect-on-mobile"},
+		{"an unset key", "API_KEY=undefined", "API_KEY=undefined"},
+		{"a json field left null", `{"token":"undefined"}`, `{"token":"undefined"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -67,30 +78,101 @@ func TestSecrets(t *testing.T) {
 
 func TestLearn_MasksAValueTheInstanceOpened(t *testing.T) {
 	t.Parallel()
-	Learn("acme-cf-0a1b2c3d4e5f", "short", "two words-acme-x1", "pa&ss<acme>x1")
-	LearnEnv(map[string]string{"STRIPE_SECRET": "acme-env-9z8y7x", "NODE_ENV": "production-acme", "API_TOKEN": "op://Acme/item/field"})
+	random := "q7Zr2LmX9vKp4TnW8sYc"
+	Learn(random, "Acme-9z8y", "short", "two words-acme-x1", "https://hooks.example.com/services/T0ACME/B0ACME/acme7SecretPath")
+	LearnEnv(map[string]string{"STRIPE_SECRET": "acme-env-9z8y7x6w5v", "NODE_ENV": "production-acme-env", "API_TOKEN": "op://Acme/item/field"})
 
-	got, n := Secrets("cf=acme-cf-0a1b2c3d4e5f; env=acme-env-9z8y7x production-acme op://Acme/item/field short two words-acme-x1")
-	assert.Equal(t, "cf="+Masked+"; env="+Masked+" production-acme op://Acme/item/field short two words-acme-x1", got)
-	assert.Equal(t, 2, n)
+	tests := []struct{ name, in, want string }{
+		{"a random value", "cf=" + random + ";", "cf=" + Masked + ";"},
+		{"a short value with three kinds of character", "id Acme-9z8y.", "id " + Masked + "."},
+		{"a stack secret", "env=acme-env-9z8y7x6w5v", "env=" + Masked},
+		{"a value inside a longer word", "x" + random + "y", "x" + random + "y"},
+		{"a webhook's path, its host left", "post https://hooks.example.com/services/T0ACME/B0ACME/acme7SecretPath now", "post https://hooks.example.com" + Masked + " now"},
+		{"the same host with another path", "post https://hooks.example.com/services/other", "post https://hooks.example.com/services/other"},
+		{"values never learned", "production-acme-env op://Acme/item/field short two words-acme-x1", "production-acme-env op://Acme/item/field short two words-acme-x1"},
+	}
+	for _, tt := range tests {
+		got, _ := Secrets(tt.in)
+		assert.Equal(t, tt.want, got, tt.name)
+	}
+}
 
-	raw, found, err := JSON(map[string]string{"detail": "printed pa&ss<acme>x1\n"})
-	require.NoError(t, err)
-	assert.True(t, found, "the escaped spelling JSON writes is masked too")
-	assert.JSONEq(t, `{"detail":"printed `+Masked+`\n"}`, string(raw))
+// A secret that is an ordinary word would blank that word from every trail and log line of the instance.
+func TestLearn_APlainWordSecretIsNotLearned(t *testing.T) {
+	t.Parallel()
+	LearnEnv(map[string]string{"POSTGRES_PASSWORD": "postgres", "ADMIN_PASSWORD": "password"})
+	for _, line := range []string{"image: postgres:16-alpine", "psql postgres://app@db.example.com/app, see postgresql.conf"} {
+		got, n := Secrets(line)
+		assert.Equal(t, line, got)
+		assert.Zero(t, n)
+	}
+	got, _ := Secrets("mysql --password=hunter2hunter2")
+	assert.Equal(t, "mysql --password="+Masked, got, "the flag's value goes by its shape, the word stays")
 }
 
 func TestJSON_StaysValidWhateverItMasks(t *testing.T) {
 	t.Parallel()
-	Learn("acme-json-value-01")
-	in := map[string]string{"a": fakePEM + "\n" + fakeGitHub, "b": "acme-json-value-01\"quoted\"", "c": "GITHUB_TOKEN=abcd1234efgh\n", "d": fakePEM[:30]}
+	Learn("acme-json-value-01", "pa&ss<acme>x1")
+	minted := "nxr_" + strings.Repeat("A1b2-", 9)
+	in := map[string]string{
+		"pem":     fakePEM + "\n" + fakeGitHub,
+		"quoted":  "acme-json-value-01 \"quoted\"",
+		"cut":     fakePEM[:30],
+		"escape":  "first line\n" + minted[1:],
+		"stripe":  `STRIPE_API_KEY="abcd1234efgh5678"`,
+		"export":  `export DB_PASSWORD="hunter2hunter2"`,
+		"amp":     "GITHUB_TOKEN=ab&cd1234efgh",
+		"url":     "postgres://acme:hunter2&pass@db.example.com/app",
+		"html":    "printed pa&ss<acme>x1\n",
+		"nested":  `{"output":"STRIPE_API_KEY=\"abcd1234efgh5678\"\n` + minted + `"}`,
+		"unknown": "plain text",
+	}
 	raw, found, err := JSON(in)
 	require.NoError(t, err)
 	assert.True(t, found)
 	var out map[string]string
 	require.NoError(t, json.Unmarshal(raw, &out), string(raw))
-	assert.Equal(t, Masked+"\n"+Masked, out["a"])
-	assert.Equal(t, Masked+"\"quoted\"", out["b"])
+	assert.Equal(t, map[string]string{
+		"pem":     Masked + "\n" + Masked,
+		"quoted":  Masked + " \"quoted\"",
+		"cut":     fakePEM[:30],
+		"escape":  "first line\n" + minted[1:],
+		"stripe":  `STRIPE_API_KEY="` + Masked + `"`,
+		"export":  `export DB_PASSWORD="` + Masked + `"`,
+		"amp":     "GITHUB_TOKEN=" + Masked,
+		"url":     "postgres://acme:" + Masked + "@db.example.com/app",
+		"html":    "printed " + Masked + "\n",
+		"nested":  `{"output":"STRIPE_API_KEY=\"` + Masked + `\"\n` + Placeholder + `"}`,
+		"unknown": "plain text",
+	}, out)
+}
+
+// Every prefix a shape starts with, after every character JSON escapes, must come back as valid JSON.
+func TestJSON_StaysValidAfterEveryEscape(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(1, 2))
+	body := func(n int) string {
+		const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = alphabet[rng.IntN(len(alphabet))]
+		}
+		return string(b)
+	}
+	escapes := []string{"\n", "\r", "\t", "\b", "\f", `"`, `\`, "/", "<", ">", "&", "\u2028", "\x01"}
+	prefixes := []string{"dep_", "depr_", "ses_", "dat_", "dit_", "nxa_", "nxe_", "nxr_", "nxs_", "nxsp_", "sk_live_", "rk_test_", "sk-", "ghp_", "xoxb-", "AKIA", "eyJ", "TOKEN=", "?token="}
+	for _, esc := range escapes {
+		for _, whole := range prefixes {
+			// Without its first byte, a prefix can be completed by the letter of the escape before it, as \n + xr_.
+			for _, p := range []string{whole, whole[1:]} {
+				v := body(rng.IntN(6)) + esc + p + body(43+rng.IntN(20))
+				raw, _, err := JSON(map[string]any{"detail": v, "n": json.Number("12345678901234567890")})
+				require.NoError(t, err)
+				require.True(t, json.Valid(raw), "%q gave %s", v, raw)
+				assert.Contains(t, string(raw), "12345678901234567890", "numbers stay exact")
+			}
+		}
+	}
 }
 
 // bigToolResult is a megabyte of what a tool call prints, with no secret in it.
@@ -108,18 +190,61 @@ func learnMany(prefix string) {
 	}
 }
 
-// A per-window hash of the whole value, or a copy per candidate, allocates per byte of the text: a megabyte is a
-// million allocations where the rolling scan makes almost none. A shape that starts with a class instead of a literal
-// runs the regexp engine at every byte, about thirty times slower.
-func TestSecrets_ScanningAMegabyteStaysCheap(t *testing.T) {
-	learnMany("acme-alloc")
+func BenchmarkJSON_MegabyteTrail(b *testing.B) {
+	learnMany("acme-bench-json")
 	big := bigToolResult()
+	steps := make([]map[string]string, 0, 200)
+	for i := range 200 {
+		steps = append(steps, map[string]string{"kind": "tool_result", "summary": "go test", "detail": big[i*5000 : (i+1)*5000]})
+	}
+	b.SetBytes(int64(len(big)))
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _, _ = JSON(map[string]any{"activity": steps})
+	}
+}
+
+// A scan must stay one multiply per byte: the filter keeps head lookups to the windows that share a learned value's
+// head, the tail check keeps HMACs to near misses, and nothing allocates. Values sharing a head, as https:// did when
+// whole URLs were learned, are the worst case. A shape that starts with a class instead of a literal runs the regexp
+// engine at every byte, about thirty times slower.
+func TestSecrets_ScanningAMegabyteStaysCheap(t *testing.T) {
+	for i := range 200 {
+		Learn(fmt.Sprintf("acme-shared-head-%04d-0a1b2c3d", i))
+	}
+	var b strings.Builder
+	b.WriteString(bigToolResult())
+	const decoys = 2000
+	for range decoys {
+		b.WriteString("fetched acme-shared-head-9999-zzzzzzzz https://registry.example.com/acme/pkg/-/pkg-1.0.0.tgz\n")
+	}
+	big := b.String()
+
+	known.probes.Store(0)
+	known.confirms.Store(0)
+	Secrets(big)
+	assert.LessOrEqual(t, known.probes.Load(), int64(decoys+500), "head lookups beyond the windows sharing a head")
+	assert.Zero(t, known.confirms.Load(), "a near miss is dropped by its tail before any HMAC")
+
+	// About 0 without the race detector, which empties regexp's sync.Pool; a per-byte cost is a million.
 	allocs := testing.AllocsPerRun(3, func() { Secrets(big) })
-	assert.LessOrEqual(t, allocs, 64.0)
+	assert.LessOrEqual(t, allocs, 256.0)
 	for _, sh := range shapes {
 		prefix, _ := sh.re.LiteralPrefix()
 		assert.NotEmpty(t, prefix, sh.re.String())
 	}
+}
+
+func TestLearn_ForgetsTheOldestWhenFull(t *testing.T) {
+	k := newKnownSet()
+	for i := range maxKnown + 1 {
+		k.learn(fmt.Sprintf("acme-evict-%06d-0a1b2c3d", i))
+	}
+	first := k.find("acme-evict-000000-0a1b2c3d", nil)
+	last := k.find(fmt.Sprintf("acme-evict-%06d-0a1b2c3d", maxKnown), nil)
+	assert.Empty(t, first, "the oldest is forgotten")
+	assert.Len(t, last, 1, "the newest is learned")
+	assert.Len(t, k.order, maxKnown)
 }
 
 func BenchmarkSecrets_MegabyteToolResult(b *testing.B) {

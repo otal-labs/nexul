@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 const (
@@ -103,6 +104,7 @@ func newConnectCode() (string, error) {
 	for i := range b {
 		b[i] = connectAlphabet[int(b[i])%len(connectAlphabet)]
 	}
+	redact.Learn(string(b))
 	return string(b), nil
 }
 

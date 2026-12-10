@@ -635,7 +635,7 @@ holds (connector credentials, webhook and pairing tokens, values read from a
 secret manager, stack variables named as secrets) and well-known key shapes
 such as private key blocks, bearer headers and cloud provider keys. A run shows
 how many it hid. It is always on and nothing can be revealed; older trails are
-left as they are. ADR 0254.
+left as they are. ADR 0256.
 
 ### Change history
 

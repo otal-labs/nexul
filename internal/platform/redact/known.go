@@ -5,38 +5,48 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
+	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 const (
-	// window is how many leading bytes of a learned value the scan hashes at every position; shorter values are not learned.
+	// window is how many bytes at each end of a learned value the scan hashes; shorter values are never learned.
 	window = 8
-	// shortcut: learning stops at maxKnown values until a restart, enough for every secret a single instance holds.
+	// maxLearned bounds a value's length: a longer secret is a key block or a blob, which a shape or nothing catches.
+	maxLearned = 512
+	// maxKnown bounds the set; past it the oldest value is forgotten so a newer one is learned.
 	maxKnown = 20_000
 )
 
 // secretEnv is a stack environment name that marks its value secret.
 var secretEnv = regexp.MustCompile(`(?i)(?:` + strings.Join(secretWords, "|") + `)$`)
 
-// learned is a value kept only as its length and an HMAC under a key that lives and dies with the process.
+// learned is a value kept only as its length, 32 bits of a keyed hash of its last 8 bytes, and an HMAC of all of it.
 type learned struct {
-	n   int
-	sum [sha256.Size]byte
+	n    int
+	tail uint32
+	sum  [sha256.Size]byte
+}
+
+type learnedRef struct {
+	head uint32
+	sum  [sha256.Size]byte
 }
 
 // knownSet finds learned values in a text without holding any of them: a rolling hash of every 8-byte window picks
-// candidates by a 32-bit head, which says too little to rebuild a value, and the HMAC of the whole value confirms one.
+// candidates by a 32-bit head, the tail's 32 bits drop most of them, and the HMAC of the whole value confirms one.
 type knownSet struct {
 	key       []byte
 	base, pow uint64
 	mu        sync.RWMutex
 	filter    [1 << 16 / 64]uint64
 	heads     map[uint32][]learned
-	size      int
+	order     []learnedRef
+	// probes and confirms count head lookups and HMACs, the two costs a scan must keep rare.
+	probes, confirms atomic.Int64
 }
 
 var known = newKnownSet()
@@ -53,8 +63,8 @@ func newKnownSet() *knownSet {
 	return k
 }
 
-// Learn makes every later Secrets call mask each value; the moment the server opens or resolves a secret is when it
-// calls this, so nothing is stored for matching beyond what memory already held.
+// Learn makes every later Secrets call mask each value; the moment the server opens, resolves or mints a secret is
+// when it calls this, so nothing is stored for matching beyond what memory already held.
 func Learn(values ...string) {
 	for _, v := range values {
 		known.learn(v)
@@ -71,47 +81,93 @@ func LearnEnv(env map[string]string) {
 }
 
 func (k *knownSet) learn(v string) {
-	if len(v) < window || strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' || r == '"' || r == '\\' }) {
+	// A URL's scheme and host are public and shared by many; the secret is what follows the host.
+	if u, err := url.Parse(v); err == nil && u.Scheme != "" && u.Host != "" {
+		v = v[strings.Index(v, u.Host)+len(u.Host):]
+	}
+	// A token a shape already hides whole needs no entry, so a session per sign-in never fills the set.
+	if !learnable(v) || plainWhole(v) {
 		return
 	}
 	k.add(v)
-	// JSON escapes < > and & as \u00XX, so the trail's saved form of such a value is its escaped spelling.
-	if escaped, _ := json.Marshal(v); string(escaped[1:len(escaped)-1]) != v {
-		k.add(string(escaped[1 : len(escaped)-1]))
+}
+
+func plainWhole(v string) bool {
+	out, n := plain(v)
+	return n == 1 && (out == Placeholder || out == Masked)
+}
+
+// learnable keeps plain words out: an ordinary word learned as a secret would vanish from every trail and log line.
+func learnable(v string) bool {
+	if len(v) < window || len(v) > maxLearned || v[0] == '{' || v[0] == '[' || strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return false
 	}
+	if len(v) >= 16 {
+		return true
+	}
+	var lower, upper, digit, symbol int
+	for i := range len(v) {
+		switch c := v[i]; {
+		case 'a' <= c && c <= 'z':
+			lower = 1
+		case 'A' <= c && c <= 'Z':
+			upper = 1
+		case '0' <= c && c <= '9':
+			digit = 1
+		default:
+			symbol = 1
+		}
+	}
+	return lower+upper+digit+symbol >= 3
 }
 
 func (k *knownSet) add(v string) {
-	sum, key := k.mac(v), uint32(k.head(v)>>32)
+	sum, head := k.mac(v), uint32(k.hash(v)>>32)
+	l := learned{len(v), uint32(k.hash(v[len(v)-window:]) >> 32), sum}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.size >= maxKnown || slices.ContainsFunc(k.heads[key], func(l learned) bool { return l.sum == sum }) {
-		return
+	for _, x := range k.heads[head] {
+		if x.sum == sum {
+			return
+		}
 	}
-	k.heads[key] = append(k.heads[key], learned{len(v), sum})
-	k.filter[(key&0xffff)>>6] |= 1 << (key & 63)
-	k.size++
+	if len(k.order) >= maxKnown {
+		k.forget(k.order[0])
+		k.order = k.order[1:]
+	}
+	k.heads[head] = append(k.heads[head], l)
+	k.order = append(k.order, learnedRef{head, sum})
+	k.filter[(head&0xffff)>>6] |= 1 << (head & 63)
 }
 
-// find appends a span for every learned value in s: one multiply per byte, a map read only where the filter says maybe.
+// forget drops one value; its filter bit stays, which costs a lookup now and then and never a wrong mask.
+func (k *knownSet) forget(r learnedRef) {
+	kept := k.heads[r.head][:0]
+	for _, x := range k.heads[r.head] {
+		if x.sum != r.sum {
+			kept = append(kept, x)
+		}
+	}
+	if len(kept) == 0 {
+		delete(k.heads, r.head)
+		return
+	}
+	k.heads[r.head] = kept
+}
+
+// find appends a span for every learned value in s that stands as its own word: one multiply per byte, a map read
+// only where the filter says maybe, and an HMAC only where the tail matches too.
 func (k *knownSet) find(s string, spans []span) []span {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
-	if k.size == 0 || len(s) < window {
+	if len(k.order) == 0 || len(s) < window {
 		return spans
 	}
-	h := k.head(s)
+	h := k.hash(s[:window])
 	for i := 0; ; i++ {
 		key := uint32(h >> 32)
 		if k.filter[(key&0xffff)>>6]&(1<<(key&63)) != 0 {
-			for _, l := range k.heads[key] {
-				if i+l.n > len(s) {
-					continue
-				}
-				if sum := k.mac(s[i : i+l.n]); hmac.Equal(sum[:], l.sum[:]) {
-					spans = append(spans, span{i, i + l.n, Masked})
-				}
-			}
+			spans = k.match(s, i, key, spans)
 		}
 		if i+window >= len(s) {
 			return spans
@@ -120,7 +176,30 @@ func (k *knownSet) find(s string, spans []span) []span {
 	}
 }
 
-func (k *knownSet) head(s string) uint64 {
+func (k *knownSet) match(s string, i int, key uint32, spans []span) []span {
+	k.probes.Add(1)
+	for _, l := range k.heads[key] {
+		end := i + l.n
+		if end > len(s) || !standsAlone(s, i, end) || uint32(k.hash(s[end-window:end])>>32) != l.tail {
+			continue
+		}
+		k.confirms.Add(1)
+		if sum := k.mac(s[i:end]); hmac.Equal(sum[:], l.sum[:]) {
+			spans = append(spans, span{i, end, Masked})
+		}
+	}
+	return spans
+}
+
+// standsAlone reports whether s[i:end] is not part of a longer word, so a learned value never cuts into one.
+func standsAlone(s string, i, end int) bool {
+	if i > 0 && isWordByte(s[i]) && isWordByte(s[i-1]) {
+		return false
+	}
+	return end == len(s) || !isWordByte(s[end-1]) || !isWordByte(s[end])
+}
+
+func (k *knownSet) hash(s string) uint64 {
 	var h uint64
 	for i := range window {
 		h = h*k.base + uint64(s[i])

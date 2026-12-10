@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -129,6 +130,7 @@ func loadOrCreateSecret(path string) (string, error) {
 		return "", fmt.Errorf("read auth secret %s: %w", path, err)
 	}
 	if s := strings.TrimSpace(string(b)); s != "" {
+		redact.Learn(s)
 		return s, nil
 	}
 	buf := make([]byte, 32)
@@ -142,6 +144,7 @@ func loadOrCreateSecret(path string) (string, error) {
 	if err := os.WriteFile(path, []byte(secret+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("write auth secret %s: %w", path, err)
 	}
+	redact.Learn(secret)
 	return secret, nil
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 func TestConnectorsRepo_SaveGetDelete_RoundTrip(t *testing.T) {
@@ -108,6 +109,19 @@ func TestConnectorsRepo_SaveCredentials_NoRefreshToken(t *testing.T) {
 	require.NoError(t, s.db.QueryRowContext(ctx,
 		`SELECT refresh_token FROM connector_credentials WHERE connector_id = ?`, "tally").Scan(&rawRefresh))
 	assert.Equal(t, "", rawRefresh)
+}
+
+func TestConnectorsRepo_GetCredentials_LearnsEachManualField(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	token := "acme-pasted-api-token-7f3a9c"
+	require.NoError(t, s.Connectors.SaveCredentials(context.Background(), connectors.Credentials{
+		ConnectorID: "acme-manual", ManualFields: map[string]string{"api_token": token}, ConnectedBy: "user-1",
+	}))
+
+	_, err := s.Connectors.GetCredentials(context.Background(), "acme-manual")
+	require.NoError(t, err)
+	assert.Equal(t, "printed "+redact.Masked, redact.Tokens("printed "+token))
 }
 
 // TestConnectorsRepo_ManualFields_RoundTripEncrypted proves ticket 10's

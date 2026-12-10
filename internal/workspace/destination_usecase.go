@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // destinations is the outbound half of notifications (ADR 0227): what a workspace's chosen events post outside Nexul.
@@ -313,7 +314,9 @@ func newSigningSecret() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate signing secret: %w", err)
 	}
-	return hex.EncodeToString(b), nil
+	secret := hex.EncodeToString(b)
+	redact.Learn(secret)
+	return secret, nil
 }
 
 func actorID(ctx context.Context) string {

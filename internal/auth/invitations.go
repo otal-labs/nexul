@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // StartInvitationOAuth validates a bearer invitation and creates a state-bound OAuth handoff.
@@ -186,7 +187,9 @@ func newCredential() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate credential: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	credential := base64.RawURLEncoding.EncodeToString(b)
+	redact.Learn(credential)
+	return credential, nil
 }
 
 func hashCredential(raw string) string {

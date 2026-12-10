@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -305,7 +306,9 @@ func newSecret() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generate stream secret: %w", err)
 	}
-	return hex.EncodeToString(b), nil
+	secret := hex.EncodeToString(b)
+	redact.Learn(secret)
+	return secret, nil
 }
 
 func trim(p *string) string {
