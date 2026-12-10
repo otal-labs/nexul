@@ -24,7 +24,7 @@ var (
 // migratedTemplate migrates one database per test binary; replaying every
 // migration per test costs ~2s under -race, which pushed this package past
 // Go's 10-minute test timeout in CI.
-func migratedTemplate(t *testing.T) string {
+func migratedTemplate(t testing.TB) string {
 	t.Helper()
 	templateOnce.Do(func() {
 		f, err := os.CreateTemp("", "nexul-storage-template-*.db")
@@ -118,7 +118,7 @@ var (
 	})
 )
 
-func newTestDB(t *testing.T) *sql.DB {
+func newTestDB(t testing.TB) *sql.DB {
 	t.Helper()
 	data, err := os.ReadFile(migratedTemplate(t))
 	require.NoError(t, err, "read template db")
