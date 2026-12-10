@@ -13,7 +13,7 @@ export interface SidebarNavEntry {
 }
 
 // Sentence case in the sans, quieter than the rows: a label names the group, it is not a row to read.
-export const sectionLabelClass = "px-2.5 pt-5 pb-1 text-xs font-medium text-muted-foreground/80";
+export const sectionLabelClass = "px-2.5 pt-5 pb-1 text-xs font-medium text-muted-foreground";
 
 export const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(

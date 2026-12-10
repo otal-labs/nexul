@@ -219,7 +219,7 @@ export const RichTextEditor = ({
       {isEmpty && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 select-none text-muted-foreground/70"
+          className="pointer-events-none absolute left-0 top-0 select-none text-muted-foreground"
         >
           {placeholder}
         </span>

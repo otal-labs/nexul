@@ -39,9 +39,9 @@ const AreaCell = ({ domain, permissions }: { domain: PermissionDomain; permissio
   const none = level === 0 && extras.length === 0;
   return (
     <td className={cellClass}>
-      {none && <span aria-label="None" className="text-xs text-muted-foreground/70">&mdash;</span>}
+      {none && <span aria-label="None" className="text-xs text-muted-foreground">&mdash;</span>}
       {!none && (
-        <span className={cn("flex items-center gap-1.5 text-xs whitespace-nowrap", level === 0 ? "text-muted-foreground/70" : "text-foreground")}>
+        <span className={cn("flex items-center gap-1.5 text-xs whitespace-nowrap", level === 0 ? "text-muted-foreground" : "text-foreground")}>
           <LevelGlyph level={level} rungs={domain.levels.length} />
           <span>
             {rungName(domain.domain, level)}
@@ -62,7 +62,7 @@ const AreaCell = ({ domain, permissions }: { domain: PermissionDomain; permissio
 const AbilityCell = ({ ability, permissions }: { ability: PermissionInfo; permissions: string[] }) => (
   <td className={cellClass}>
     {permissions.includes(ability.value) && <Check className="size-3.5 text-foreground" strokeWidth={2.5} aria-label="Yes" />}
-    {!permissions.includes(ability.value) && <span aria-label="No" className="text-xs text-muted-foreground/70">&mdash;</span>}
+    {!permissions.includes(ability.value) && <span aria-label="No" className="text-xs text-muted-foreground">&mdash;</span>}
   </td>
 );
 
