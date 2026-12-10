@@ -1,9 +1,11 @@
+import { InlineNotice } from "@/components/InlineNotice";
 import { CopyButton } from "@/components/settings/CopyButton";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsRow, SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useFetchIntakeForm, useSaveIntakeForm } from "@/hooks/IntakeFormHooks";
 import { useActionState } from "@/hooks/useActionState";
 
@@ -19,6 +21,7 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
   const publish = useActionState({ permission: "tickets:publish", projectId, verb: "publish the intake form" });
   const { data } = useFetchIntakeForm(projectId, read.state === "live");
   const save = useSaveIntakeForm(projectId);
+  const reach = useFetchPublishing();
   if (read.state === "hidden") return null;
   const locked = publish.state !== "live" || !data || save.isPending;
   const title = data?.title || DEFAULT_TITLE;
@@ -30,6 +33,11 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
       description="A public form anyone with its address can send: title, description, an optional email and up to three images. Each report lands in the backlog as a ticket labelled intake-form."
       aside={<SettingsStatus tone={data?.public ? "success" : "muted"}>{data?.public ? "Public" : "Off"}</SettingsStatus>}
     >
+      {reach.data?.proxy_untrusted && (
+        <InlineNotice tone="warning" title="Set the trusted proxies first">
+          This instance sits behind a proxy whose forwarded addresses it doesn't trust, so every visitor shares one address and the form's limits. Set NEXUL_TRUSTED_PROXIES to its address before you switch it on.
+        </InlineNotice>
+      )}
       <SettingsRows>
         <SettingsRow label="Take reports" description={publish.state === "locked" ? publish.reason : undefined} htmlFor="intake-public">
           <Switch id="intake-public" checked={data?.public ?? false} disabled={locked} onCheckedChange={(on) => save.mutate({ title, public: on })} />
