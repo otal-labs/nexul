@@ -72,7 +72,10 @@ func (q *Queries) ClearTicketFinishedAt(ctx context.Context, id string) (int64, 
 const countProjectTicketsByCategory = `-- name: CountProjectTicketsByCategory :many
 SELECT CAST(t.category_id AS TEXT) AS name, COUNT(*) AS n, CAST(COALESCE(SUM(s.kind = 'done'), 0) AS INTEGER) AS done
 FROM tickets t LEFT JOIN statuses s ON s.id = t.status
-WHERE t.project_id = ? AND t.category_id IS NOT NULL AND t.category_id != '' GROUP BY t.category_id
+WHERE t.project_id = ? AND t.category_id IS NOT NULL AND t.category_id != ''
+  -- A merged duplicate is no work of its cycle, open or done (ADR 0265).
+  AND t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
+GROUP BY t.category_id
 `
 
 type CountProjectTicketsByCategoryRow struct {
