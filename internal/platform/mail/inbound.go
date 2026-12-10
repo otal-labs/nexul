@@ -300,8 +300,15 @@ func decodeWords(s string) string {
 	return out
 }
 
-// oneLine drops control characters, so a value can never start a new line, and cuts it to limit runes.
+// oneLine drops control characters, so a value can never start a new line, and format characters (direction overrides,
+// zero-width spaces), so a subject or a file's name reads as what it is, and cuts it to limit runes.
 func oneLine(s string, limit int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if r := []rune(s); len(r) > limit {
 		return string(r[:limit])

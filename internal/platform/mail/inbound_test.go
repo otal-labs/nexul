@@ -56,6 +56,22 @@ func TestParseInbound_HostileMailBecomesPlainText(t *testing.T) {
 	assert.Equal(t, in.MessageID, again.MessageID)
 }
 
+// TestParseInbound_HeadersLoseHiddenCharacters reads a subject, a sender and a file name that a direction override and
+// zero-width spaces would make read as something else once they become a ticket's title or a post.
+func TestParseInbound_HeadersLoseHiddenCharacters(t *testing.T) {
+	raw := "From: \"Pay\u200broll\" <a@example.com>\r\nSubject: Invoice \u202egnp.exe\u2066\r\n" +
+		"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhi\r\n" +
+		"--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"invoice\u202efdp.exe\"\r\n\r\nx\r\n--b--\r\n"
+
+	in, err := ParseInbound([]byte(raw))
+	require.NoError(t, err)
+
+	assert.Equal(t, "Invoice gnp.exe", in.Subject)
+	assert.Equal(t, "\"Payroll\" <a@example.com>", in.FromHeader)
+	require.Len(t, in.Attachments, 1)
+	assert.Equal(t, "invoicefdp.exe", in.Attachments[0].Name)
+}
+
 func TestParseInbound_PrefersThePlainPartAndCutsLongText(t *testing.T) {
 	raw := "From: a@example.com\r\nMessage-ID: <m1@example.com>\r\nContent-Type: multipart/alternative; boundary=x\r\n\r\n" +
 		"--x\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\ncaf\xe9 " + strings.Repeat("a", MaxText) + "\r\n" +
