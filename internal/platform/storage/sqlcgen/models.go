@@ -1132,6 +1132,7 @@ type Message struct {
 	AuthorName      sql.NullString
 	AuthorAvatarUrl sql.NullString
 	Embeds          sql.NullString
+	TicketID        sql.NullString
 }
 
 type MessageReaction struct {

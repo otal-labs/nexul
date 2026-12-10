@@ -331,6 +331,7 @@
   "POST /api/tickets": ["tickets:write"],
   "POST /api/tickets/dev-status": ["tickets:read"],
   "POST /api/tickets/doc-feedback": ["tickets:write"],
+  "POST /api/tickets/from-message": ["tickets:write"],
   "POST /api/tickets/labels/colors": ["tickets:read"],
   "POST /api/tickets/{id}/blocked-by": ["tickets:write"],
   "POST /api/tickets/{id}/branches": ["tickets:write"],

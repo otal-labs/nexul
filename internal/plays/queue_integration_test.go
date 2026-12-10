@@ -285,14 +285,14 @@ func TestQueue_AMailedTicket_StartsNoAutoPlayAtAnyMoment(t *testing.T) {
 			r.SetStatus("st-progress", plays.StageProgress)
 			r.SetStatus("st-review", plays.StageReview)
 			r.autoPlay(t, r.play(t, "Fix it").ID, tt.moment, func(a *plays.AutoPlay) { a.MomentStage, a.RunOn = &stage, plays.RunOnCauser })
-			r.ticket("t-1", func(f *plays.Facts) { f.Reporter = "email" })
+			r.ticket("t-1", func(f *plays.Facts) { f.Stranger = true })
 
 			r.moment(t, tt.topic, tt.payload)
 
 			items := r.queued(t, "t-1")
 			require.Len(t, items, 1)
 			assert.Equal(t, plays.QueueSkipped, items[0].Status)
-			assert.Contains(t, items[0].Reason, "filed from an email")
+			assert.Contains(t, items[0].Reason, "a stranger wrote its text")
 		})
 	}
 }

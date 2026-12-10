@@ -100,6 +100,9 @@ SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND crea
 -- name: UpdateMessage :execrows
 UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ?;
 
+-- name: SetMessageTicket :execrows
+UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
+
 -- name: DeleteMessage :execrows
 UPDATE messages SET body = '', mentions = '[]', attachment_id = NULL, handoffs = NULL, embeds = NULL, deleted_at = ?, updated_at = ? WHERE id = ?;
 

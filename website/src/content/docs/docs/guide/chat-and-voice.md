@@ -35,6 +35,14 @@ Messages are markdown. **Enter** sends, **Shift+Enter** starts a new line. Paste
 
 Hover a message to react, or to edit or delete your own; on a touch screen, tap the message to show those buttons and its time. A deleted message leaves its place in the conversation.
 
+### Turn a message into a ticket
+
+A bug report that arrives in chat can go straight to the board. Hover the message (or tap it on a touch screen) and select the ticket button, pick a project and a title, and select **Create ticket**. The title starts as the message's first line. The ticket's description quotes the message, names who wrote it, and links back to the conversation; a person who wrote it is mentioned, so they hear about it if they can see the ticket. The first ten files attached to the message are copied onto the ticket; any more stay links that only the conversation's readers can open. People the message mentions are not told; only its author is.
+
+The message then shows a link to its ticket, for everyone who can see that ticket. A message makes one ticket: once it has one, the same button opens it. Delete the ticket and the message stays, without the link, and can be turned into a ticket again.
+
+You need to be able to read the message and create tickets in the project you pick. The dialog says who will see it: everyone who can see that project's board reads the message and its files on the ticket, even when it came from a private channel or a direct message. A ticket made from a message no person wrote, such as a bot's alert, is treated like a mailed ticket: no auto play, sweep or automation starts a play on it, and an agent's prompt marks its title as a stranger's text. You can still run a play on it yourself. The project must be in the message's workspace. Agents do the same with `ticket_create` and a `message_id`; an agent can only file messages its token can read.
+
 ### Schedule a message
 
 Write the message, then click the calendar clock beside the emoji button and pick a day and time. Choose **Daily**, **Weekly** or **Monthly** to post it again on that schedule, such as a standup prompt every Monday at 09:00; a repeat keeps its clock time across daylight saving, and a monthly one on the 31st skips months without that day. It posts as you, and only you see it until it does.

@@ -398,9 +398,13 @@ func (a playsFacts) Facts(ctx context.Context, targetType plays.TargetType, id s
 	if err != nil {
 		return plays.Facts{}, err
 	}
+	stranger, err := a.store.Tickets.StrangerWritten(ctx, []string{id})
+	if err != nil {
+		return plays.Facts{}, err
+	}
 	f := plays.Facts{
 		ProjectID: t.ProjectID, Status: string(t.Status), Labels: t.Labels, SourceDoc: t.DocID != "", Developer: t.DeveloperID, Tester: t.TesterID,
-		Reporter: t.Reporter.Kind,
+		Reporter: t.Reporter.Kind, Stranger: stranger[id],
 	}
 	if f.Type, err = optional(a.store.TicketTypes.TypeName(ctx, t.TypeID)); err != nil {
 		return plays.Facts{}, err
@@ -478,6 +482,10 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string
 	if err != nil {
 		return nil, err
 	}
+	strangers, err := a.store.Tickets.StrangerWritten(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	status := map[string]*workspace.Status{}
 	for _, s := range statuses {
 		status[s.ID] = s
@@ -496,7 +504,7 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string
 		f := plays.Facts{
 			ProjectID: t.ProjectID, Status: string(t.Status), Labels: t.Labels, SourceDoc: t.DocID != "", Developer: t.DeveloperID,
 			Tester: t.TesterID, Type: typeName[t.TypeID], Category: categoryName[t.CategoryID], LinkedPR: len(prs[t.ID]) > 0,
-			Blocked: len(blockers[t.ID]) > 0, Reporter: t.Reporter.Kind,
+			Blocked: len(blockers[t.ID]) > 0, Reporter: t.Reporter.Kind, Stranger: strangers[t.ID],
 		}
 		if s := status[string(t.Status)]; s != nil {
 			f.Stage = plays.Stage(s.Kind)

@@ -534,6 +534,7 @@ type ticketCreateIn struct {
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
 	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project. Ignores other fields."`
 	Quote         string        `json:"quote,omitempty" jsonschema:"With feedback: the passage it is about."`
+	MessageID     string        `json:"message_id,omitempty" jsonschema:"A chat message to file, quoted; title defaults to its first line. If filed, answers joined."`
 	Priority      string        `json:"priority,omitempty" jsonschema:"urgent, high, normal or low."`
 }
 
@@ -554,15 +555,17 @@ type createdTicket struct {
 
 func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_create", "Create ticket",
-		"Creates a ticket in a project and returns it with its key. The reporter is "+
-			"Nexul on behalf of you. "+
-			"A bug (the type named bug) needs origin_id or origin_unknown; never guess an origin. It starts in the project's first backlog column; set its "+
-			"status, labels, and blockers afterwards with ticket_update. With tickets it creates each in order, stops at the first "+
+		"Creates a ticket in a project, returning its key; the reporter is Nexul on behalf of you. "+
+			"A bug (the type named bug) needs origin_id or origin_unknown; never guess an origin. It lands in the project's first column; set "+
+			"status, labels and blockers later with ticket_update. With tickets it creates each in order, stops at the first "+
 			"that fails, and returns their keys.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in ticketCreateIn) (any, error) {
 			if in.Feedback {
 				return reportDoc(ctx, t, w, in)
+			}
+			if in.MessageID != "" {
+				return fileMessage(ctx, t, w, in)
 			}
 			if err := meToLogin(ctx, t, &in.Developer, &in.Tester); err != nil {
 				return nil, err
@@ -596,6 +599,15 @@ type feedbackResult struct {
 
 func reportDoc(ctx context.Context, t *tickets.Service, w *workspace.Service, in ticketCreateIn) (feedbackResult, error) {
 	res, err := t.ReportDoc(ctx, tickets.DocReport{DocID: in.DocID, Text: in.Body, Quote: in.Quote, ViaMCP: true})
+	if err != nil {
+		return feedbackResult{}, err
+	}
+	view, err := newNames(w).ticket(ctx, res.Ticket)
+	return feedbackResult{ticketResult: view, Joined: res.Joined}, err
+}
+
+func fileMessage(ctx context.Context, t *tickets.Service, w *workspace.Service, in ticketCreateIn) (feedbackResult, error) {
+	res, err := t.CreateFromMessage(ctx, tickets.MessageTicket{MessageID: in.MessageID, ProjectID: in.ProjectID, Title: in.Title, ViaMCP: true})
 	if err != nil {
 		return feedbackResult{}, err
 	}
@@ -738,22 +750,22 @@ func (in ticketUpdateIn) revertsAlone() bool {
 }
 
 type prLinkIn struct {
-	Owner  string `json:"owner" jsonschema:"The repository owner."`
-	Repo   string `json:"repo" jsonschema:"The repository name."`
+	Owner  string `json:"owner" jsonschema:"Repo owner."`
+	Repo   string `json:"repo" jsonschema:"Repo name."`
 	Number int    `json:"number" jsonschema:"The pull request number."`
 	Title  string `json:"title,omitempty" jsonschema:"The pull request's title."`
 	SHA    string `json:"sha,omitempty" jsonschema:"The pull request's head commit."`
 }
 
 type prRefIn struct {
-	Owner  string `json:"owner" jsonschema:"The repository owner."`
-	Repo   string `json:"repo" jsonschema:"The repository name."`
+	Owner  string `json:"owner" jsonschema:"Repo owner."`
+	Repo   string `json:"repo" jsonschema:"Repo name."`
 	Number int    `json:"number" jsonschema:"The pull request number."`
 }
 
 type branchLinkIn struct {
-	Owner  string `json:"owner" jsonschema:"The repository owner."`
-	Repo   string `json:"repo" jsonschema:"The repository name."`
+	Owner  string `json:"owner" jsonschema:"Repo owner."`
+	Repo   string `json:"repo" jsonschema:"Repo name."`
 	Branch string `json:"branch" jsonschema:"The branch name."`
 }
 

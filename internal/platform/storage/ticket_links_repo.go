@@ -30,10 +30,13 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 			end.Ticket = &tickets.LinkedTicket{
 				ID: row.TargetID.String, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
 				Number: int(row.Number.Int64), Title: row.Title.String, Status: tickets.Status(row.Status.String), Done: isDoneStage(row.Stage),
-				Finished: row.FinishedAt.Valid, Mailed: row.ReporterKind.String == tickets.ReporterKindEmail,
+				Finished: row.FinishedAt.Valid,
 			}
 		}
 		from = append(from, end)
+	}
+	if err := r.markStrangers(ctx, from); err != nil {
+		return nil, nil, err
 	}
 	to := make([]tickets.LinkEnd, 0, len(toRows))
 	for _, row := range toRows {
@@ -214,6 +217,42 @@ func (r *TicketsRepo) UnclearedBlockers(ctx context.Context) (map[string][]ticke
 		})
 	}
 	return out, nil
+}
+
+// StrangerWritten names which of the tickets a stranger wrote: mailed in, or filed from a chat message no person wrote.
+func (r *TicketsRepo) StrangerWritten(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	found, err := r.q.ListStrangerWrittenTickets(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list stranger-written tickets: %w", err)
+	}
+	for _, id := range found {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// markStrangers marks the linked tickets a stranger wrote, whose titles every prompt fences.
+func (r *TicketsRepo) markStrangers(ctx context.Context, ends []tickets.LinkEnd) error {
+	var ids []string
+	for _, e := range ends {
+		if e.Ticket != nil {
+			ids = append(ids, e.Ticket.ID)
+		}
+	}
+	stranger, err := r.StrangerWritten(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, e := range ends {
+		if e.Ticket != nil {
+			e.Ticket.Mailed = stranger[e.Ticket.ID]
+		}
+	}
+	return nil
 }
 
 // UnclearedBlockersOf is UnclearedBlockers for the given tickets only.

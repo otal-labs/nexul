@@ -64,7 +64,7 @@ func TestQueuePlay_QueuesByLabelOnTheDeveloperThroughTheQueue(t *testing.T) {
 func TestQueuePlay_OnAMailedTicket_IsSkippedAndNeverStarts(t *testing.T) {
 	r := newRig(t, openStore(t))
 	r.play(t, "Fix it")
-	r.ticket("t-1", func(f *plays.Facts) { f.Reporter = "email" })
+	r.ticket("t-1", func(f *plays.Facts) { f.Stranger = true })
 
 	it, err := r.Runner.QueuePlay(asAutomation(t.Context(), dev), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-1"})
 	require.NoError(t, err)
@@ -73,7 +73,7 @@ func TestQueuePlay_OnAMailedTicket_IsSkippedAndNeverStarts(t *testing.T) {
 	got := r.only(t, "t-1")
 	assert.Equal(t, it.ID, got.ID)
 	assert.Equal(t, plays.QueueSkipped, got.Status)
-	assert.Contains(t, got.Reason, "filed from an email")
+	assert.Contains(t, got.Reason, "a stranger wrote its text")
 	assert.Empty(t, got.TrailID)
 }
 

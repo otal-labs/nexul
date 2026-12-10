@@ -133,6 +133,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/tickets/labels/colors/{label}", h.deleteLabel)
 	mux.HandleFunc("POST /api/tickets/dev-status", h.devStatus)
 	mux.HandleFunc("POST /api/tickets/doc-feedback", h.reportDoc)
+	mux.HandleFunc("POST /api/tickets/from-message", h.fromMessage)
 	mux.HandleFunc("GET /api/tickets/blockers", h.unclearedBlockers)
 	mux.HandleFunc("GET /api/tickets/sub-progress", h.subProgress)
 	mux.HandleFunc("GET /api/tickets/due", h.due)
@@ -239,6 +240,31 @@ func (h *Handler) reportDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.ReportDoc(r.Context(), DocReport{DocID: req.DocID, Text: req.Text, Quote: req.Quote})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if res.Joined {
+		httpx.WriteJSON(w, http.StatusOK, res)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, res)
+}
+
+type fromMessageRequest struct {
+	MessageID string `json:"message_id"`
+	ProjectID string `json:"project_id"`
+	Title     string `json:"title"`
+}
+
+// fromMessage answers 201 when it made the message's ticket and 200 when the message already had one.
+func (h *Handler) fromMessage(w http.ResponseWriter, r *http.Request) {
+	var req fromMessageRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	res, err := h.svc.CreateFromMessage(r.Context(), MessageTicket{MessageID: req.MessageID, ProjectID: req.ProjectID, Title: req.Title})
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

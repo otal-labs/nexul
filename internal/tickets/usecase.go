@@ -34,6 +34,7 @@ type Service struct {
 	evidence EvidenceSources
 	gate     Gate
 	docs     SourceDocs
+	messages SourceMessages
 	people   ProjectPeople
 	live     LiveSessions
 	prStates PRStates
@@ -217,6 +218,8 @@ type CreateOptions struct {
 	Mirrored bool
 	// Quiet marks one of a bulk filing, such as an issue sync's backfill, that no ticket.created auto play starts on.
 	Quiet bool
+	// Mentioned, when not nil, are the people ticket.created tells instead of everyone the body mentions.
+	Mentioned []string
 }
 
 // ImportedTicket is what an import fixes about a ticket it files (ADR 0201).
@@ -408,7 +411,11 @@ func normalizeLabels(labels []string) []string {
 
 // persist writes the ticket, and its found-in and parent links in the same transaction when it was filed with them.
 func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) error {
-	created := CreatedEvent{Ticket: *t, MentionedUserIDs: richtext.PersonMentions(t.Body), Quiet: opt.Quiet}
+	mentioned := opt.Mentioned
+	if mentioned == nil {
+		mentioned = richtext.PersonMentions(t.Body)
+	}
+	created := CreatedEvent{Ticket: *t, MentionedUserIDs: mentioned, Quiet: opt.Quiet}
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCreated, Payload: created}}
 	var links []TicketLink
 	if opt.OriginID != "" || opt.OriginUnknown {

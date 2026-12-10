@@ -178,6 +178,14 @@ export const LinkBranchFormSchema = z.object({
 
 export type LinkBranchFormData = z.infer<typeof LinkBranchFormSchema>;
 
+// A chat message filed as a ticket: where it goes and what it's called; the message itself is its body.
+export const MessageTicketFormSchema = z.object({
+  project_id: z.string().min(1, "Pick a project"),
+  title: z.string().trim().min(1, "Title is required"),
+});
+
+export type MessageTicketFormData = z.infer<typeof MessageTicketFormSchema>;
+
 export const SaveTicketFormSchema = z.object({
   title: z.string().min(1, "Title is required"),
   body: z.string(),

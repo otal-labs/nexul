@@ -22,6 +22,18 @@ func (f *fakeRepo) linkedLocked(id string) *LinkedTicket {
 	return &LinkedTicket{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, Done: f.doneStatuses[t.Status], Finished: t.FinishedAt != nil}
 }
 
+func (f *fakeRepo) StrangerWritten(_ context.Context, ids []string) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]bool{}
+	for _, id := range ids {
+		if t, ok := f.tickets[id]; ok && t.Reporter.Kind == ReporterKindEmail {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) ListLinkEnds(_ context.Context, id string) ([]LinkEnd, []LinkEnd, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

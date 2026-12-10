@@ -91,8 +91,8 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 	if in.RunOn == RunOnTester {
 		it.PersonID = f.Tester
 	}
-	if f.Reporter == mailedReporter {
-		return it, r.recordSkip(ctx, it, mailedSkip)
+	if f.Stranger {
+		return it, r.recordSkip(ctx, it, strangerSkip)
 	}
 	if reason := r.whyNobody(ctx, it); reason != "" {
 		r.failedTrail(ctx, it, reason)
