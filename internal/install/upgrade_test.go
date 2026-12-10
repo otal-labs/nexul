@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,6 +77,26 @@ func TestUpgrade_ThisVersion_ReplacesEveryUnitsBinaryAndRestartsIt(t *testing.T)
 	assert.Equal(t, "0.2.1", after["NEXUL_VERSION"])
 	assert.Contains(t, th.out.String(), "Nexul v0.2.1 is running.")
 	assert.Nil(t, th.reexec)
+}
+
+func TestUpgrade_ServerNeverAnswers_FailsNamingTheWayBack(t *testing.T) {
+	th := newTestHost(t)
+	dir := th.installed(t)
+	u, err := th.loadUnit("nexul-server")
+	require.NoError(t, err)
+	u.Version = "v0.2.0"
+	require.NoError(t, th.saveUnit(*u))
+	th.instance.get["/"] = ""
+	th.instance.status["/"] = http.StatusBadGateway
+	th.HealthTimeout = 20 * time.Millisecond
+
+	err = th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "did not answer")
+	require.ErrorContains(t, err, filepath.Join(dir, "data", "backups"))
+	require.ErrorContains(t, err, "nexul upgrade --version v0.2.0")
+	assert.NotContains(t, th.out.String(), "is running.")
+	assert.Empty(t, th.exec.callsTo("systemctl restart nexul-runner"), "the other units wait for a server that answers")
 }
 
 func TestUpgrade_ServerUnit_GetsTheLogsLoginAndKeepsItsOtherVariables(t *testing.T) {

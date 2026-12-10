@@ -106,6 +106,7 @@ func (h *Host) upgradeUnit(ctx context.Context, u Unit, tag string, fetched map[
 	if err := h.refreshServerEnv(&u); err != nil {
 		return "", err
 	}
+	from := u.Version
 	u.Version = want
 	if err := h.saveUnit(u); err != nil {
 		return "", err
@@ -113,7 +114,24 @@ func (h *Host) upgradeUnit(ctx context.Context, u Unit, tag string, fetched map[
 	if err := h.services().install(ctx, u); err != nil {
 		return "", err
 	}
+	if u.Kind == kindServer {
+		return u.Version, h.serverAnswers(ctx, u, from)
+	}
 	return u.Version, nil
+}
+
+// serverAnswers waits for the restarted server, which migrates its database before it serves; one that never
+// answers most likely failed a migration, and the way back is the snapshot it took plus the release it ran before.
+func (h *Host) serverAnswers(ctx context.Context, u Unit, from string) error {
+	prev, err := h.loadInstall()
+	if err != nil || prev == nil {
+		return err
+	}
+	if err := h.waitHealthy(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u); err != nil {
+		return fmt.Errorf("%w. To go back, copy the newest snapshot in %s over the database and run nexul upgrade --version %s (see the Upgrade guide)",
+			err, filepath.Join(prev.Dir, "data", "backups"), from)
+	}
+	return nil
 }
 
 // refreshServerEnv gives the server unit what serverEnv sets today, so an install made before a setting existed

@@ -55,15 +55,20 @@ func MigrateWithBackup(db *sql.DB, dir, version string) error {
 	if err != nil {
 		return err
 	}
-	if len(pending) > 0 {
-		if _, err := Backup(db, dir, version); err != nil {
-			return fmt.Errorf("backup before migrate: %w", err)
-		}
-		if err := PruneBackups(dir, 5); err != nil {
-			return fmt.Errorf("prune backups: %w", err)
-		}
+	if len(pending) == 0 {
+		return nil
 	}
-	return applyPending(db, pending)
+	snapshot, err := Backup(db, dir, version)
+	if err != nil {
+		return fmt.Errorf("backup before migrate: %w", err)
+	}
+	if err := PruneBackups(dir, 5); err != nil {
+		return fmt.Errorf("prune backups: %w", err)
+	}
+	if err := applyPending(db, pending); err != nil {
+		return fmt.Errorf("%w; the database as it was before this start is %s: restore it and run the release you ran before", err, snapshot)
+	}
+	return nil
 }
 
 // Pending returns the embedded migration versions not yet recorded in schema_migrations, in apply order.
