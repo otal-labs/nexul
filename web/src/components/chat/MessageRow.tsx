@@ -3,6 +3,7 @@ import { memo, useState, type ReactNode } from "react";
 import { externalAuthor, isNote, mayOfferPages, splitHtmlPages } from "@nexul/client-core/chat";
 import { personLabel, type Person } from "@nexul/client-core/person";
 
+import { AgentAskLine } from "@/components/chat/AgentAskLine";
 import { AgentQueuedLine } from "@/components/chat/AgentQueuedLine";
 import { BotMessageRow } from "@/components/chat/BotMessageRow";
 import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
@@ -185,6 +186,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
             )}
             {!editing && align === "end" && <AgentQueuedLine conversationId={message.conversation_id} messageId={message.id} />}
             {!editing && isAgent && <AgentMessageBody message={message} trailBlock={trailBlock} questionAnswered={questionAnswered} />}
+            {!editing && message.ask && <AgentAskLine messageId={message.id} ask={message.ask} />}
             {!editing && isNote(message) && <NoteMessage message={message} ticketId={ticketId} />}
             {!editing && message.handoffs && message.handoffs.length > 0 && <HandoffGroup handoffs={message.handoffs} />}
             {!editing && message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}

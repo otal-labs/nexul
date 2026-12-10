@@ -81,6 +81,16 @@ type Repo interface {
 	SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error
 	// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
 	ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error)
+	// DecideAsk moves an asked ask to status and returns the message, enqueueing evt in the same transaction; ErrConflict
+	// when it is no longer asked.
+	DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (*Message, error)
+	// CreateAgentReply stores an Agent reply and, in the same transaction, closes the accepted ask to its author in its
+	// conversation with it, marking it ViaAskReply; askEvt is the closed ask's event, createdEvt the reply's.
+	CreateAgentReply(ctx context.Context, m *Message, askEvt, createdEvt func(*Message) eventbus.OutboxEvent) error
+	// CountOpenAsks counts the asks between a and b, either way, in the conversation still open since fresh.
+	CountOpenAsks(ctx context.Context, conversationID, a, b string, fresh time.Time) (int, error)
+	// CountAsksSince counts every ask between a and b, either way, asked since.
+	CountAsksSince(ctx context.Context, a, b string, since time.Time) (int, error)
 	// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
 	SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// UpdateMessage enqueues the given outbox events in the same transaction; the message must exist.

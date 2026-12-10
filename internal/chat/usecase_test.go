@@ -1912,3 +1912,20 @@ func TestQuestionAsker_NoRequestIdNamesNobody(t *testing.T) {
 	_, err = s.QuestionAsker(t.Context(), "conv-1", "req-1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
+
+// Asks live on the real database (ask_sqlite_test.go); the fake holds none.
+func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*Message) eventbus.OutboxEvent) (*Message, error) {
+	return nil, apperrs.ErrConflict
+}
+
+func (f *fakeRepo) CreateAgentReply(ctx context.Context, m *Message, _, created func(*Message) eventbus.OutboxEvent) error {
+	return f.CreateMessage(ctx, m, created(m))
+}
+
+func (f *fakeRepo) CountOpenAsks(context.Context, string, string, string, time.Time) (int, error) {
+	return 0, nil
+}
+
+func (f *fakeRepo) CountAsksSince(context.Context, string, string, time.Time) (int, error) {
+	return 0, nil
+}

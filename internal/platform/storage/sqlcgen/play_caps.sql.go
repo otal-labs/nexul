@@ -11,19 +11,21 @@ import (
 )
 
 const countPlayQueueStartedInWorkspace = `-- name: CountPlayQueueStartedInWorkspace :one
-SELECT COUNT(*) FROM play_queue WHERE workspace_id = ? AND status = 'started' AND decided_at >= ?
+SELECT (SELECT COUNT(*) FROM play_queue WHERE play_queue.workspace_id = ?1 AND status = 'started' AND decided_at >= ?2)
+  + (SELECT COUNT(*) FROM messages m JOIN conversations c ON c.id = m.conversation_id
+     WHERE c.workspace_id = ?1 AND m.ask_status IN ('accepted', 'replied') AND m.ask_decided_at >= ?2)
 `
 
 type CountPlayQueueStartedInWorkspaceParams struct {
 	WorkspaceID string
-	DecidedAt   sql.NullInt64
+	Since       sql.NullInt64
 }
 
 func (q *Queries) CountPlayQueueStartedInWorkspace(ctx context.Context, arg CountPlayQueueStartedInWorkspaceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPlayQueueStartedInWorkspace, arg.WorkspaceID, arg.DecidedAt)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	row := q.db.QueryRowContext(ctx, countPlayQueueStartedInWorkspace, arg.WorkspaceID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const countPlayQueueStartedOnTarget = `-- name: CountPlayQueueStartedOnTarget :one

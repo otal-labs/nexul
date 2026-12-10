@@ -72,6 +72,8 @@ type postMessageRequest struct {
 	// Anchor makes the post a doc comment on that quoted text, ReplyTo a reply to one (ADR 0286).
 	Anchor  string `json:"anchor,omitempty"`
 	ReplyTo string `json:"reply_to,omitempty"`
+	// Ask is a member's user id: the body is posted as the poster's agent's question to that member's agent (ADR 0302).
+	Ask string `json:"ask,omitempty"`
 }
 
 type resolveRequest struct {
@@ -123,6 +125,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/chat/messages/{id}/reactions", h.react)
 	mux.HandleFunc("PUT /api/chat/messages/{id}/resolved", h.resolve)
 	mux.HandleFunc("GET /api/chat/docs/{docID}/comments", h.docComments)
+	mux.HandleFunc("PUT /api/chat/messages/{id}/ask", h.decideAsk)
 	mux.HandleFunc("GET /api/chat/conversations/{id}/scheduled-messages", h.listScheduled)
 	mux.HandleFunc("POST /api/chat/conversations/{id}/scheduled-messages", h.schedule)
 	mux.HandleFunc("PATCH /api/chat/scheduled-messages/{id}", h.updateScheduled)
@@ -341,6 +344,9 @@ func (h *Handler) postMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) post(ctx context.Context, conversationID string, req postMessageRequest) (*Message, error) {
+	if req.Ask != "" {
+		return h.svc.AskAgent(ctx, conversationID, identity.UserID(ctx), req.Ask, req.Body)
+	}
 	if req.Anchor != "" || req.ReplyTo != "" {
 		return h.svc.PostComment(ctx, Comment{ConversationID: conversationID, AuthorID: identity.UserID(ctx), Body: req.Body, Anchor: req.Anchor, ReplyTo: req.ReplyTo})
 	}
@@ -504,4 +510,20 @@ func valueOf[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+func (h *Handler) decideAsk(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Accept bool `json:"accept"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	m, err := h.svc.DecideAsk(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Accept)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, m)
 }

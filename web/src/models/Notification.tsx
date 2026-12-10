@@ -41,6 +41,8 @@ export const NotificationKind = {
   ShippedDigest: "shipped.digest",
   // A push added secrets to a repository; told to who may change the project and see its findings.
   SecretsFound: "secret_scan.found",
+  // Another member's agent asked the viewer's Agent a question that waits on their agreement (ADR 0302).
+  AgentAsked: "chat.agent_asked",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -79,6 +81,8 @@ export const SubjectType = {
   Shipped: "shipped",
   // Opens the project's repositories, where each lists its secret findings; the id is the project's.
   SecretFindings: "secret_findings",
+  // Opens a chat conversation; the id is the conversation's.
+  Conversation: "conversation",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

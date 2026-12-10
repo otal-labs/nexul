@@ -99,6 +99,7 @@ type MessageCreatedEvent struct {
 	WorkspaceID string  `json:"workspace_id" jsonschema:"The workspace of the message's conversation."`
 	Queue       bool    `json:"queue,omitempty" jsonschema:"Set when the author sent it to wait behind the Agent's turn under way instead of steering into that turn."`
 	ComputerID  string  `json:"computer_id,omitempty" jsonschema:"The author's computer the @Agent turn the message starts runs on, when they picked one."`
+	AskID       string  `json:"ask_id,omitempty" jsonschema:"Set on the request a member posts by agreeing to another member's agent's question: that question's message id."`
 }
 
 // MessageUpdatedEvent is the payload for chat.message.updated: Message reflects the post-edit state.

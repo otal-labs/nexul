@@ -46,6 +46,7 @@ type messagePostIn struct {
 	Reaction    *reactionIn `json:"reaction,omitempty" jsonschema:"Reacts to an existing message with an emoji instead of posting, and leaves out the target, body, and file."`
 	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn the post starts wait behind the one under way instead of steering into it."`
 	ComputerID  string      `json:"computer_id,omitempty" jsonschema:"Runs that turn on this computer, from computer_list."`
+	Ask         string      `json:"ask,omitempty" jsonschema:"A member's user id: asks their agent body, answered here once they agree; see ask in message_list."`
 	Schedule    *scheduleIn `json:"schedule,omitempty" jsonschema:"Posts the body later instead, once or on a repeat; with id changes one of yours."`
 	Anchor      string      `json:"anchor,omitempty" jsonschema:"Comments on this quoted doc text."`
 	ReplyTo     string      `json:"reply_to,omitempty" jsonschema:"Replies to this doc comment."`
@@ -121,6 +122,7 @@ type messageResult struct {
 	Anchor     string     `json:"anchor,omitempty"`
 	ReplyTo    string     `json:"reply_to,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	Ask        *Ask       `json:"ask,omitempty"`
 }
 
 // maxSummaryReply keeps the 20 hand-off summaries of one reply under 10,000 tokens.
@@ -274,7 +276,7 @@ func messageListTool(s *Service) mcptool.Tool {
 			}
 			out := make([]messageResult, 0, len(ms))
 			for _, m := range ms {
-				out = append(out, toMessageResult(m, files[m.AttachmentID]))
+				out = append(out, toMessageResult(m, files[m.AttachmentID], caller))
 			}
 			return mcptool.PageOf(out, total, in.Window()), nil
 		})
@@ -313,26 +315,38 @@ func messagePostTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			if in.Anchor != "" || in.ReplyTo != "" {
-				m, err := s.PostComment(ctx, Comment{ConversationID: id, AuthorID: caller, Body: in.Body, Anchor: in.Anchor, ReplyTo: in.ReplyTo})
-				if err != nil {
-					return nil, err
-				}
-				return toMessageResult(m, nil), nil
-			}
-			if in.File == nil {
-				m, err := s.PostMessageFor(ctx, id, caller, in.Body, AgentTurn{Queue: in.Queue, ComputerID: in.ComputerID})
-				if err != nil {
-					return nil, err
-				}
-				return toMessageResult(m, nil), nil
-			}
-			m, file, err := s.PostNote(ctx, id, caller, in.Body, NoteFileInput{Name: in.File.Name, Markdown: in.File.Markdown})
-			if err != nil {
-				return nil, err
-			}
-			return toMessageResult(m, file), nil
+			return postTo(ctx, s, id, in, caller)
 		})
+}
+
+// postTo is message_post's post into conversation id: an ask, a doc comment, a note, or a plain message.
+func postTo(ctx context.Context, s *Service, id string, in messagePostIn, caller string) (any, error) {
+	if in.Ask != "" {
+		m, err := s.AskAgent(ctx, id, caller, in.Ask, in.Body)
+		if err != nil {
+			return nil, err
+		}
+		return toMessageResult(m, nil, caller), nil
+	}
+	if in.Anchor != "" || in.ReplyTo != "" {
+		m, err := s.PostComment(ctx, Comment{ConversationID: id, AuthorID: caller, Body: in.Body, Anchor: in.Anchor, ReplyTo: in.ReplyTo})
+		if err != nil {
+			return nil, err
+		}
+		return toMessageResult(m, nil, caller), nil
+	}
+	if in.File == nil {
+		m, err := s.PostMessageFor(ctx, id, caller, in.Body, AgentTurn{Queue: in.Queue, ComputerID: in.ComputerID})
+		if err != nil {
+			return nil, err
+		}
+		return toMessageResult(m, nil, caller), nil
+	}
+	m, file, err := s.PostNote(ctx, id, caller, in.Body, NoteFileInput{Name: in.File.Name, Markdown: in.File.Markdown})
+	if err != nil {
+		return nil, err
+	}
+	return toMessageResult(m, file, caller), nil
 }
 
 // replaceNote is message_post with file.note_id: the note's file changes, its message does not.
@@ -344,7 +358,7 @@ func replaceNote(ctx context.Context, s *Service, in messagePostIn, caller strin
 	if err != nil {
 		return nil, err
 	}
-	return toMessageResult(m, file), nil
+	return toMessageResult(m, file, caller), nil
 }
 
 // react is message_post with reaction: the message gains or loses the caller's emoji, and nothing is posted.
@@ -356,7 +370,7 @@ func react(ctx context.Context, s *Service, in messagePostIn, caller string) (an
 	if err != nil {
 		return nil, err
 	}
-	return toMessageResult(m, nil), nil
+	return toMessageResult(m, nil, caller), nil
 }
 
 // resolve is message_post with resolve: the comment is resolved or reopened, and nothing is posted.
@@ -368,7 +382,7 @@ func resolve(ctx context.Context, s *Service, in messagePostIn, caller string) (
 	if err != nil {
 		return nil, err
 	}
-	return toMessageResult(m, nil), nil
+	return toMessageResult(m, nil, caller), nil
 }
 
 // listComments is message_list with comments: one page of a doc thread's comments with their anchors, oldest first.
@@ -382,7 +396,7 @@ func listComments(ctx context.Context, s *Service, in messageListIn, id, caller 
 	}
 	out := make([]messageResult, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, toMessageResult(m, nil))
+		out = append(out, toMessageResult(m, nil, caller))
 	}
 	return mcptool.PageOf(out, total, in.Window()), nil
 }
@@ -457,14 +471,20 @@ func conversationByID(ctx context.Context, s *Service, id string) (string, error
 	return c.ID, nil
 }
 
-func toMessageResult(m *Message, file *NoteFile) messageResult {
+// toMessageResult is m as reader, the caller, reads it.
+func toMessageResult(m *Message, file *NoteFile, reader string) messageResult {
 	out := messageResult{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
 		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
 		Anchor: m.Anchor, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt,
 	}
-	// Mail and imported text reach an agent the way a mailed ticket's title does: fenced as a stranger's text (ADR 0253).
+	// Mail, imported text and another member's agent's ask reach an agent fenced as a stranger's text (ADR 0253, 0302);
+	// the reader's own agent's reply to an ask is named as theirs.
 	out.Body = fence.MessageText(string(m.AuthorKind), m.Via, m.Body)
+	out.Ask = m.Ask
+	if m.Via == ViaAskReply && m.AuthorID == reader {
+		out.Body = fence.Asked(fence.AskedOwnReply, m.Body)
+	}
 	if file != nil {
 		out.File = &noteFileResult{ID: file.ID, Name: file.Name, Markdown: file.Markdown}
 	}

@@ -56,6 +56,10 @@ func (a agentConversations) projectName(ctx context.Context, c *chat.Conversatio
 	return p.Name
 }
 
+func (a agentConversations) AskLive(ctx context.Context, messageID string) (bool, error) {
+	return a.svc.AskLive(ctx, messageID)
+}
+
 func (a agentConversations) MessagesSince(ctx context.Context, conversationID string, since time.Time) ([]agent.ConversationMessage, error) {
 	ms, err := a.svc.ListMessagesSince(ctx, conversationID, since)
 	if err != nil {

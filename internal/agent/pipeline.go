@@ -100,6 +100,8 @@ type Conversations interface {
 	// PostAgentReply stores the reply and the work it handed off, nil for none, and returns the posted message's id.
 	PostAgentReply(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (string, error)
 	PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error
+	// AskLive reports whether an ask's question is still there, not deleted.
+	AskLive(ctx context.Context, messageID string) (bool, error)
 	// PostUserMessage posts as userID themselves: the answer to an Agent question is the user's own message.
 	PostUserMessage(ctx context.Context, conversationID, userID, body string) error
 	// PostHarnessMessage relays a message userID wrote in the harness itself, at the time written; once per key.
@@ -306,6 +308,7 @@ type messageCreatedPayload struct {
 	} `json:"message"`
 	Queue      bool   `json:"queue"`
 	ComputerID string `json:"computer_id"`
+	AskID      string `json:"ask_id"`
 }
 
 // mentionAgentKind mirrors chat.MentionAgent's wire value.
@@ -313,6 +316,12 @@ const mentionAgentKind = "agent"
 
 // mailVia is the via chat stores on a comment that arrived as a reply by email.
 const mailVia = "email"
+
+// askVia and askReplyVia mirror chat.ViaAsk and chat.ViaAskReply: an agent's question to another member's agent, and its reply.
+const (
+	askVia      = "ask"
+	askReplyVia = "ask_reply"
+)
 
 // leftRunningLine closes a reply whose turn stopped waiting for work it handed off (ADR 0116).
 const leftRunningLine = "Part of this work is still running in T3 Code."
@@ -332,7 +341,7 @@ func (s *Service) HandleMessageCreated(ctx context.Context, ev eventbus.Event) e
 	}
 	// ponytail: fire-and-forget, a turn runs minutes and must not block the bus handler.
 	req := TurnRequest{ConversationID: p.Message.ConversationID, ViaUserID: p.Message.AuthorID, RequestBody: p.Message.Body,
-		RequestMessageID: p.Message.ID, Queue: p.Queue}
+		RequestMessageID: p.Message.ID, Queue: p.Queue, AskID: p.AskID}
 	if p.ComputerID != "" {
 		req.Target = &TargetOverride{ComputerID: p.ComputerID}
 	}
@@ -392,6 +401,8 @@ type TurnRequest struct {
 	RequestBody string
 	// RequestMessageID is that message's id, which the thread marks while the harness queues the turn; "" for none.
 	RequestMessageID string
+	// AskID is the question another member's agent asked that this turn answers; the turn runs only while it is live.
+	AskID string
 	// Queue keeps such a turn waiting behind the turn under way; without it the harness's queue steers it into that turn.
 	Queue bool
 	// Play is set for a play run: it names the run's memories and replaces the conversation history (ADR 0111).
@@ -437,6 +448,11 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
+	if s.askWithdrawn(ctx, req) {
+		failed("the agent's question was withdrawn")
+		return
+	}
+
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
 	defer takeBack()
 
@@ -461,16 +477,11 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		failed(reason)
 		return
 	}
-	var prompts harness.TurnPrompts
-	var sentThrough time.Time
-	if !req.Watch {
-		s.warnVersionIfChanged(setupCtx, conversationID, viaUserID, client, target.Computer)
-		prompts, sentThrough, err = s.buildTurnPrompts(ctx, client, conv, thread, projectID, req)
-		if err != nil {
-			s.log.Error("agent: list context messages failed", "conversation", conversationID, "error", err)
-			failed(fmt.Sprintf("list context messages: %v", err))
-			return
-		}
+	prompts, sentThrough, err := s.turnPrompts(ctx, setupCtx, client, target.Computer, conv, thread, projectID, req)
+	if err != nil {
+		s.log.Error("agent: list context messages failed", "conversation", conversationID, "error", err)
+		failed(fmt.Sprintf("list context messages: %v", err))
+		return
 	}
 	if lacksThread(conv.ThreadID, req) {
 		obs.OnFinished(noThread(req), "")
@@ -749,28 +760,50 @@ func (s *Service) contextMessages(ctx context.Context, history []ConversationMes
 		if i == skip || m.AuthorKind == "system" {
 			continue
 		}
-		author := s.authorLabel(ctx, m.AuthorID, m.AuthorKind)
-		if m.AuthorKind == "bot" {
-			author = m.AuthorName + " (bot)"
-		}
-		if m.AuthorKind == "external" {
-			author = m.AuthorName + " (" + m.Via + ")"
-		}
-		cm := ContextMessage{Author: author, Body: noteBody(m), At: m.CreatedAt}
-		if fence.StrangerMessage(m.AuthorKind, m.Via) {
-			cm.Body, cm.Mailed = fence.MessageText(m.AuthorKind, m.Via, m.Body), true
-		}
-		if m.Via == mailVia {
-			cm.Author = author + " (by email)"
-		}
+		cm := s.contextMessage(ctx, m, req.ViaUserID)
+		asked := m.Via == askVia || m.Via == askReplyVia
 		all = append(all, cm)
-		// A reply by email reached no live session, so unlike a message relayed from the harness it is sent on.
-		relayed := m.Via != "" && m.Via != mailVia && m.AuthorKind != "bot" && m.AuthorKind != "external"
-		if !relayed && (m.AuthorKind != "agent" || m.Note != nil) {
+		// A reply by email reached no live session, so unlike a message relayed from the harness it is sent on; so does
+		// another member's agent's question or reply (ADR 0302).
+		relayed := m.Via != "" && m.Via != mailVia && !asked && m.AuthorKind != "bot" && m.AuthorKind != "external"
+		if !relayed && (m.AuthorKind != "agent" || m.Note != nil || asked) {
 			others = append(others, cm)
 		}
 	}
 	return all, others, newest
+}
+
+// contextMessage labels one history line by who wrote it, with a stranger's or another agent's text already fenced.
+func (s *Service) contextMessage(ctx context.Context, m ConversationMessage, readerID string) ContextMessage {
+	author := s.authorLabel(ctx, m.AuthorID, m.AuthorKind)
+	if m.AuthorKind == "bot" {
+		author = m.AuthorName + " (bot)"
+	}
+	if m.AuthorKind == "external" {
+		author = m.AuthorName + " (" + m.Via + ")"
+	}
+	cm := ContextMessage{Author: author, Body: noteBody(m), At: m.CreatedAt}
+	if fence.StrangerMessage(m.AuthorKind, m.Via) {
+		cm.Body, cm.Mailed = fence.MessageText(m.AuthorKind, m.Via, m.Body), true
+	}
+	switch m.Via {
+	case mailVia:
+		cm.Author = author + " (by email)"
+	case askVia, askReplyVia:
+		cm.Author, cm.Body = author+" (agent, asked)", fence.Asked(askedKind(m, readerID), m.Body)
+	}
+	return cm
+}
+
+// askedKind says whose agent wrote an ask or its reply, as the turn's own person reads it.
+func askedKind(m ConversationMessage, readerID string) fence.AskedKind {
+	switch {
+	case m.Via == askVia:
+		return fence.AskedQuestion
+	case m.AuthorID == readerID:
+		return fence.AskedOwnReply
+	}
+	return fence.AskedReply
 }
 
 // requestMessageIndex finds the newest message that is the request itself, or -1 when the request was never posted.
@@ -976,6 +1009,32 @@ func (s *Service) clearStream(ctx context.Context, conversationID string) {
 func cancelledWithCause(ctx context.Context) bool {
 	cause := context.Cause(ctx)
 	return cause != nil && !errors.Is(cause, context.Canceled) && !errors.Is(cause, context.DeadlineExceeded)
+}
+
+// turnPrompts warns of a changed harness version and builds the turn's prompts; a watch sends none.
+func (s *Service) turnPrompts(ctx, setupCtx context.Context, client harness.Client, computer pairing.Computer, conv Conversation, thread *threadTarget, projectID string, req TurnRequest) (harness.TurnPrompts, time.Time, error) {
+	if req.Watch {
+		return harness.TurnPrompts{}, time.Time{}, nil
+	}
+	s.warnVersionIfChanged(setupCtx, conv.ID, req.ViaUserID, client, computer)
+	return s.buildTurnPrompts(ctx, client, conv, thread, projectID, req)
+}
+
+// askWithdrawn checks the question an answering turn is for is still there, and says so in the thread when the asker
+// withdrew it, so the turn never answers some other question above; a failed read fails closed.
+func (s *Service) askWithdrawn(ctx context.Context, req TurnRequest) bool {
+	if req.AskID == "" {
+		return false
+	}
+	live, err := s.conversations.AskLive(ctx, req.AskID)
+	if err != nil {
+		s.log.Error("agent: read ask failed", "ask", req.AskID, "error", err)
+	}
+	if err == nil && live {
+		return false
+	}
+	s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, "The agent's question was withdrawn before the Agent read it, so there is nothing to answer.")
+	return true
 }
 
 // replyNotConfigured turns a ResolveTarget failure into a specific, never-silent system reply.

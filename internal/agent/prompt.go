@@ -107,7 +107,7 @@ type PlayContext struct {
 type ContextMessage struct {
 	Author string
 	Body   string
-	// Mailed marks a comment that arrived as a reply by email; its Body is already fenced.
+	// Mailed marks a comment that arrived as a reply by email, or an agent's ask or its reply; its Body is already fenced.
 	Mailed bool
 	// At is rendered on every line so a reused thread's model can tell new lines from seen ones.
 	At time.Time

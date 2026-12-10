@@ -1419,3 +1419,29 @@ func TestHandleDocChange_WatchersHearOfANewRequestAndTheProposerOfItsOutcome(t *
 		assert.Empty(t, repo.notifsFor("u1"))
 	})
 }
+
+// TestHandleAgentAsked_TellsOnlyTheMemberAsked: a new ask alerts its member once however often it is delivered, while
+// an ordinary message, an ask's later states and its reply tell nobody (ADR 0302).
+func TestHandleAgentAsked_TellsOnlyTheMemberAsked(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newTestNotifService(repo, newFakeNotifUsers())
+	msg := func(via, status string) map[string]any {
+		m := map[string]any{"id": "m-" + via + status, "conversation_id": "c-1", "author_id": "u1", "author_kind": "agent", "via": via}
+		if status != "" {
+			m["ask"] = map[string]any{"target_id": "u2", "status": status}
+		}
+		return map[string]any{"workspace_id": "ws-1", "message": m}
+	}
+	ask := notifEvFor(t, "chat.message.created", msg("ask", "asked"))
+	require.NoError(t, HandleAgentAsked(t.Context(), s, ask))
+	require.NoError(t, HandleAgentAsked(t.Context(), s, ask))
+	for _, quiet := range []map[string]any{msg("", ""), msg("ask", "accepted"), msg("ask_reply", "")} {
+		require.NoError(t, HandleAgentAsked(t.Context(), s, notifEvFor(t, "chat.message.created", quiet)))
+	}
+
+	got := repo.notifsFor("u2")
+	require.Len(t, got, 1)
+	assert.Equal(t, []any{KindAgentAsked, SubjectConversation, "c-1", "ws-1"}, []any{got[0].Kind, got[0].SubjectType, got[0].SubjectID, got[0].WorkspaceID})
+	assert.Empty(t, repo.notifsFor("u1"), "the asker is not told of their own ask")
+	require.ErrorIs(t, HandleAgentAsked(t.Context(), s, eventbus.Event{ID: "e1", Payload: []byte(`{`)}), apperrs.ErrFatal)
+}

@@ -15,7 +15,9 @@ WHERE workspace_id = sqlc.arg(workspace_id) AND NOT (noticed_at >= sqlc.arg(mont
 UPDATE play_breakers SET tripped = 0, reset_by = ?, reset_at = ? WHERE workspace_id = ? AND tripped = 1;
 
 -- name: CountPlayQueueStartedInWorkspace :one
-SELECT COUNT(*) FROM play_queue WHERE workspace_id = ? AND status = 'started' AND decided_at >= ?;
+SELECT (SELECT COUNT(*) FROM play_queue WHERE play_queue.workspace_id = @workspace_id AND status = 'started' AND decided_at >= @since)
+  + (SELECT COUNT(*) FROM messages m JOIN conversations c ON c.id = m.conversation_id
+     WHERE c.workspace_id = @workspace_id AND m.ask_status IN ('accepted', 'replied') AND m.ask_decided_at >= @since);
 
 -- name: CountPlayQueueStartedOnTarget :one
 SELECT COUNT(*) FROM play_queue

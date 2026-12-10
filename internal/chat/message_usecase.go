@@ -37,7 +37,7 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if err != nil {
 		return nil, fmt.Errorf("list messages for conversation %s: %w", conversationID, err)
 	}
-	return ms, nil
+	return s.settleAsks(ms), nil
 }
 
 // PageMessages returns one window of a conversation's messages that are not deleted, newest first, and how many there
@@ -54,7 +54,7 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	if err != nil {
 		return nil, 0, fmt.Errorf("page messages for conversation %s: %w", conversationID, err)
 	}
-	return ms, total, nil
+	return s.settleAsks(ms), total, nil
 }
 
 // QuestionAsker is who the Agent question requestID on the conversation was asked for; ErrNotFound when no card names it.
@@ -92,6 +92,8 @@ type AgentTurn struct {
 	ComputerID string
 	// None starts no @Agent turn: the message is already on its way to the run it steers (ADR 0278).
 	None bool
+	// AskID is the question the turn answers, set when a member agrees to it (ADR 0302).
+	AskID string
 }
 
 // PostMessageFor posts like PostMessage, with turn saying how an Agent turn it starts runs.
@@ -127,7 +129,18 @@ func (s *Service) PostAgentMessage(ctx context.Context, conversationID, viaUserI
 	if m.Handoffs, err = storedHandoffs(handoffs); err != nil {
 		return nil, err
 	}
-	return s.createAs(ctx, m, viaUserID)
+	c, err := s.repo.GetConversation(ctx, m.ConversationID)
+	if err != nil {
+		return nil, fmt.Errorf("post agent reply to conversation %s: %w", conversationID, err)
+	}
+	if err := s.requirePost(ctx, c, viaUserID); err != nil {
+		return nil, err
+	}
+	created := func(m *Message) eventbus.OutboxEvent { return messageCreated(m, c, AgentTurn{}) }
+	if err := s.repo.CreateAgentReply(ctx, m, s.askUpdated(c), created); err != nil {
+		return nil, fmt.Errorf("post agent reply to conversation %s: %w", conversationID, err)
+	}
+	return m, nil
 }
 
 // PostHarnessMessage relays a message userID wrote in their harness itself into the conversation, at the time they wrote
@@ -452,7 +465,7 @@ func (s *Service) newMessage(conversationID, authorID, body string, kind AuthorK
 
 func messageCreated(m *Message, c *Conversation, turn AgentTurn) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMessageCreated, Payload: MessageCreatedEvent{
-		Message: *m, MembersOnly: c.MembersOnly(), WorkspaceID: c.WorkspaceID, Queue: turn.Queue, ComputerID: turn.ComputerID,
+		Message: *m, MembersOnly: c.MembersOnly(), WorkspaceID: c.WorkspaceID, Queue: turn.Queue, ComputerID: turn.ComputerID, AskID: turn.AskID,
 	}}
 }
 
@@ -511,6 +524,10 @@ func (s *Service) EditMessage(ctx context.Context, messageID, authorID, body str
 	}
 	if current.DeletedAt != nil {
 		return nil, fmt.Errorf("%w: cannot edit a deleted message", apperrs.ErrInvalid)
+	}
+	// The member agreed to the question as they saw it; an asker who wants another deletes this one and asks again.
+	if current.Ask != nil {
+		return nil, fmt.Errorf("%w: an ask is fixed once posted; delete it and ask again", apperrs.ErrInvalid)
 	}
 	if current.AuthorID != authorID {
 		return nil, fmt.Errorf("%w: only the author may edit this message", apperrs.ErrForbidden)

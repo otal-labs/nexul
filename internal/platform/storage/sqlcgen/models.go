@@ -1298,6 +1298,10 @@ type Message struct {
 	ReplyTo         sql.NullString
 	ResolvedAt      sql.NullInt64
 	ResolvedBy      sql.NullString
+	AskTargetID     sql.NullString
+	AskStatus       sql.NullString
+	AskDecidedAt    sql.NullInt64
+	AskReplyID      sql.NullString
 }
 
 type MessageReaction struct {

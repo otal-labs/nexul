@@ -379,3 +379,10 @@ func (r *Runner) warnTripped(ctx context.Context, trail *Trail) string {
 	}
 	return text
 }
+
+// AskCaps is the server's seam for chat's agent-to-agent asks (ADR 0302): the caps and this month's count, which
+// includes the asks people agreed to, unchecked since the ask's own use-case checks its caller.
+func (r *Runner) AskCaps(ctx context.Context, workspaceID string) (monthly, breaker, used int, err error) {
+	caps, err := r.readCaps(ctx, workspaceID)
+	return caps.MonthlyRuns, caps.BreakerRuns, caps.UsedThisMonth, err
+}

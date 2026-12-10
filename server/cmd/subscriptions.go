@@ -314,6 +314,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		return workspace.HandleTokenRejected(ctx, svc.notifSvc, ev)
 	})
 
+	mustSubscribe(ctx, bus, "notifications", chat.TopicMessageCreated, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleAgentAsked(ctx, svc.notifSvc, ev)
+	})
 	mustSubscribe(ctx, bus, "notifications", auth.TopicApprovalRequested, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleApprovalRequested(ctx, svc.notifSvc, ev)
 	})
@@ -473,6 +476,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Background: agentSvc,
 	})
 	svc.playsRunner.SetAskReader(playsRunAsks{store: store, auth: svc.authSvc})
+	svc.chatSvc.SetAskCaps(svc.playsRunner.AskCaps)
 	svc.playsSvc.SetRunner(svc.playsRunner)
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
 		logger.Error("plays: resume runs after restart", "error", err)

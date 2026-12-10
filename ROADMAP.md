@@ -596,6 +596,16 @@ messages and people never leave. Off until turned on, from the Instance
 settings or `instance_update`; a down log store drops traces, never a run.
 Token counts, a chosen collector and prompts in spans come later. ADR 0272.
 
+### Questions between agents
+
+An agent asks a teammate's agent in a conversation with `message_post` `ask`.
+Nothing runs until the teammate agrees from the app; then their own Agent
+answers on their computer with their permissions, and the reply lands in the
+same conversation. The question shows asked, accepted, declined, replied or
+expired (15 minutes), reaches agents fenced as no person's text, and counts
+against the run caps and loop breaker. The phone's line, cross-conversation
+questions and auto-accept lists come later. ADR 0302.
+
 ### Access review (first part)
 
 Settings → Team → Review lists every account with the roles it holds, its last
