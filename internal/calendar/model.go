@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -323,7 +324,7 @@ func validLink(link string) error {
 		return nil
 	}
 	u, err := url.Parse(link)
-	if len(link) > maxLink || err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	if len(link) > maxLink || err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.ContainsFunc(link, unicode.IsControl) {
 		return fmt.Errorf("%w: a meeting's link is an http or https address such as https://meet.example.com/standup", apperrs.ErrInvalid)
 	}
 	return nil

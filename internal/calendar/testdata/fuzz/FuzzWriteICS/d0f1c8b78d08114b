@@ -1,0 +1,6 @@
+go test fuzz v1
+string("x\r\nATTENDE0:mailto:eve@example.com\r\nEND:VEVENT")
+string("\a[\xdbu\n2")
+string("https://e#0000000000000\n000")
+int64(-1)
+bool(false)
