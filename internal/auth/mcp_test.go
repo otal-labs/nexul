@@ -70,6 +70,29 @@ func TestAccountTools_ErrorPaths(t *testing.T) {
 	}
 }
 
+// A run held to Tickets and docs gets account_get as its opening check only: its own account, never another's, even
+// when the person it runs as could read that one.
+func TestAccountGet_ATicketsAndDocsRunReadsOnlyItsOwnAccount(t *testing.T) {
+	t.Parallel()
+	s, _ := newAccountsHarness(t)
+	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "owner", Toolset: string(mcptool.ToolsetTicketsDocs)})
+	call := func(args string) (any, error) {
+		for _, tool := range MCPTools(s) {
+			if tool.Name == "account_get" {
+				return tool.Call(ctx, json.RawMessage(args))
+			}
+		}
+		return nil, errors.New("account_get is not registered")
+	}
+	for _, own := range []string{`{}`, `{"id": "owner"}`} {
+		got, err := call(own)
+		require.NoError(t, err, own)
+		assert.Equal(t, "owner", got.(accountResult).ID)
+	}
+	_, err := call(`{"id": "member"}`)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "the owner reads a member's account on a full token, not on this one")
+}
+
 func TestAccountGet_WithoutIDIsTheCaller(t *testing.T) {
 	t.Parallel()
 	s, _ := newAccountsHarness(t)
