@@ -248,7 +248,7 @@ play's question, a ticket to test, a requested change, a failing check),
 Working, In review and Ready to merge, each row saying why and linking the
 ticket and its pull request. The board filters by the same lanes and agents
 ask with `ticket_list`'s `lane`. Lanes are read from the runs, pull requests,
-checks and reviews every time, never stored. ADR 0239.
+checks and reviews every time, never stored. ADR 0241.
 
 ### Sub-tickets
 

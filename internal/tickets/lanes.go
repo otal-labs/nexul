@@ -10,7 +10,7 @@ import (
 )
 
 // Lane is where one of a person's open tickets stands, derived on read from its runs, pull requests, checks, reviews
-// and stage, never stored (ADR 0239).
+// and stage, never stored (ADR 0241).
 type Lane string
 
 const (

@@ -10,7 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// The lanes are expressions over the records that already hold the work's state (ADR 0239): a ticket's play trails,
+// The lanes are expressions over the records that already hold the work's state (ADR 0241): a ticket's play trails,
 // its open linked pull requests with their mirrored review and checks (ADR 0218), and its column's stage.
 
 // personIn matches a ticket person field, which holds a user id or a login (ADR 0170), against one login bound twice.

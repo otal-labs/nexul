@@ -225,7 +225,7 @@ type TicketFilter struct {
 	ParentID string
 	// WorkspaceID keeps the tickets of one workspace's projects.
 	WorkspaceID string
-	// Lane keeps the tickets in this lane for the person WaitingOn names, in place of WaitingOn's own rule (ADR 0239).
+	// Lane keeps the tickets in this lane for the person WaitingOn names, in place of WaitingOn's own rule (ADR 0241).
 	Lane Lane
 }
 
