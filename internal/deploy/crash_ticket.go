@@ -124,9 +124,9 @@ func (s *Service) alertStack(ctx context.Context, stackID string) (*Stack, error
 
 func (s *Service) ticketsOn(stack *Stack) bool { return s.desk != nil && stack.CrashTickets }
 
-// FileOrComment opens a ticket in the stack's project for subject unless its earlier ticket is still open, in which
-// case repeat is added to that one, and returns the ticket; "" while the stack's crash tickets are off. A subject is a
-// service name, or errorRateSubject for a stack's error-rate episodes.
+// FileOrComment opens a ticket in the stack's project for subject, naming the stack's runbooks, unless its earlier
+// ticket is still open, in which case repeat is added to that one, and returns the ticket; "" while the stack's crash
+// tickets are off. A subject is a service name, or errorRateSubject for a stack's error-rate episodes.
 func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, title, body, repeat string) (string, error) {
 	if !s.ticketsOn(stack) {
 		return "", nil
@@ -138,7 +138,7 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 	if id != "" {
 		return id, s.desk.Comment(ctx, id, repeat)
 	}
-	id, err = s.desk.File(ctx, stack.ProjectID, title, body)
+	id, err = s.desk.File(ctx, stack.ProjectID, title, body+s.runbookSection(ctx, stack))
 	if err != nil {
 		return "", fmt.Errorf("open ticket for %s on stack %s: %w", subject, stack.ID, err)
 	}

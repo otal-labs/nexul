@@ -1627,6 +1627,12 @@ type StackRequestMinute struct {
 	Errors5xx sql.NullInt64
 }
 
+type StackRunbook struct {
+	StackID   string
+	DocID     string
+	CreatedAt int64
+}
+
 type StackUnwatcher struct {
 	StackID   string
 	UserID    string

@@ -43,6 +43,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/requests", h.requests)
 	mux.HandleFunc("PUT /api/stacks/{id}/watchers/me", h.watch)
 	mux.HandleFunc("DELETE /api/stacks/{id}/watchers/me", h.unwatch)
+	mux.HandleFunc("PUT /api/stacks/{id}/runbooks/{doc_id}", h.addRunbook)
+	mux.HandleFunc("DELETE /api/stacks/{id}/runbooks/{doc_id}", h.removeRunbook)
 	mux.HandleFunc("POST /api/machines/{id}/import", h.importMachine)
 	mux.HandleFunc("GET /api/machines/deployable", h.deployableMachines)
 	return mux
@@ -217,6 +219,13 @@ type stackResponse struct {
 	ErrorRateRecoveredAt *time.Time        `json:"error_rate_recovered_at"`
 	// Watching is whether the viewer gets the stack's notices.
 	Watching bool `json:"watching"`
+	// Runbooks are the stack's runbook docs the viewer may open.
+	Runbooks []Runbook `json:"runbooks"`
+}
+
+// runbooksResponse is the runbooks the viewer may open after a PUT or DELETE on one.
+type runbooksResponse struct {
+	Runbooks []Runbook `json:"runbooks"`
 }
 
 // watchingResponse is the viewer's watching state after a PUT or DELETE on watchers/me.
@@ -241,6 +250,10 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resp.Watching, err = h.svc.Watching(r.Context(), stack.ID); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if resp.Runbooks, err = h.svc.Runbooks(r.Context(), stack.ID, false); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -317,6 +330,24 @@ func (h *Handler) setWatching(w http.ResponseWriter, r *http.Request, watching b
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, watchingResponse{Watching: watching})
+}
+
+func (h *Handler) addRunbook(w http.ResponseWriter, r *http.Request) {
+	runbooks, err := h.svc.AddRunbook(r.Context(), r.PathValue("id"), r.PathValue("doc_id"))
+	writeRunbooks(w, runbooks, err)
+}
+
+func (h *Handler) removeRunbook(w http.ResponseWriter, r *http.Request) {
+	runbooks, err := h.svc.RemoveRunbook(r.Context(), r.PathValue("id"), r.PathValue("doc_id"))
+	writeRunbooks(w, runbooks, err)
+}
+
+func writeRunbooks(w http.ResponseWriter, runbooks []Runbook, err error) {
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, runbooksResponse{Runbooks: runbooks})
 }
 
 func (h *Handler) listStackDeploys(w http.ResponseWriter, r *http.Request) {

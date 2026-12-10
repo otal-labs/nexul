@@ -1009,6 +1009,14 @@ open: a repeat crash or a recovery adds a comment to its thread and never closes
 stage the next crash opens a new one. A stack's error-rate episode has its own ticket the same way, titled by the 5xx share.
 _Avoid_: Incident ticket, alert ticket
 
+**Runbook**:
+A doc of a stack's project that holds the team's steps for that stack, linked from the stack's Settings → Alerts (at most
+five). It is still the doc: its editor, versions and access rules are the doc's, and a reader who can't open the doc
+sees no trace of it on the stack. The stack's Overview and `stack_get` list the ones the reader may open, a new crash
+ticket names the ones all its readers may open, and an agent reads them first. A step in it is text: whoever runs it
+runs it through that action's own path (ADR 0230).
+_Avoid_: Playbook, procedure, ops doc
+
 **Crash notice**:
 A post a stack makes in the channel it names under Alerts when a service's outage starts, when it ends, and when an
 error-rate episode opens and ends: one per outage, however often the container restarts, with a link to the crash

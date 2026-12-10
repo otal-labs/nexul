@@ -19,10 +19,10 @@ Open a stack from its project's services, or from its node on **Topology**. The 
 
 | Tab | What you do there |
 | --- | --- |
-| **Overview** | See each service's image, status and how it is reached, which services are down, and the last hour of requests |
+| **Overview** | See each service's image, status and how it is reached, which services are down, the stack's runbooks, and the last hour of requests |
 | **Deploys** | Every build and deploy, newest first, with its log, which is kept for 45 days (an older deploy stays listed with an empty log); **Failed** narrows the list |
 | **Logs** | Read each container's output live |
-| **Settings** | **Environment** (the stack's variables), **Alerts** (crash tickets, crash notices in a channel, the error-rate rule), **Exposures** (route hostnames to the stack's containers, see [Topology and DNS](/docs/guide/topology-and-dns/#exposures)), **Branch deploys** (deploy other branches as their own copies) and **Danger zone** (delete the stack) |
+| **Settings** | **Environment** (the stack's variables), **Alerts** (crash tickets, crash notices in a channel, the error-rate rule, runbooks), **Exposures** (route hostnames to the stack's containers, see [Topology and DNS](/docs/guide/topology-and-dns/#exposures)), **Branch deploys** (deploy other branches as their own copies) and **Danger zone** (delete the stack) |
 
 Above the tabs, a status strip reads **Health** (what is down or over its error-rate rule now, and how long ago the runner last looked when that was over an hour ago), **Last deploy**, **Requests** and **Hostnames**. Last deploy says how the latest deploy went (Succeeded, Failed, Running or Pending) and when, never how the stack is doing; Health does that. Under it, **live** names the image that runs now. Requests is the last hour's total and its 5xx share. Hover a shortened name or image to read it whole; **+2 more** under Hostnames lists every hostname.
 
@@ -113,6 +113,16 @@ While that ticket is open, the next crash of the same service adds a comment to 
 A stack can also post its crashes in a channel, for instance the one your app's own bot already posts its alerts to, so everything that needs attention lands in one place. Under **Settings → Alerts**, pick the channel in **Crash notices**, then under **Post as** either one of that channel's bots or **System message**. It needs the stack to be in a project, you must be able to post in the channel, and changing it needs permission to change the stack. **Off** stops the notices. Agents set it with `stack_update` and its `crash_notice_conversation_id` and `crash_notice_bot_id` fields, and `stack_get` shows them.
 
 Each outage posts once, such as `` `web` crashed on `api`: exit 137, out of memory. ``, and its recovery posts once, such as `` `web` came back on `api` after 3m0s down. It crashed 2 more times meanwhile. `` A restart loop is one outage, so it is one post, not one per restart. With crash tickets on, each post ends with a link to the service's crash ticket. The error-rate rule posts the same way when it trips and when it recovers. If the channel or the bot is deleted, or the bot's creator can no longer post there, the notice is dropped and nothing else changes.
+
+### Runbooks
+
+A runbook is a doc that holds your team's steps for a stack: the restart order, who to ask, what is safe to try. Write it as any other doc in the stack's project, then under **Settings → Alerts → Runbooks** choose **Add runbook** and pick it. A stack holds up to five. **Remove** unlinks one and leaves the doc as it is. Adding or removing one needs permission to change the stack, and adding one needs you to be able to open the doc. A stack with no project, such as a gateway, has none.
+
+The runbooks show on the stack's **Overview**, each opening its doc. Everyone sees only the runbooks whose doc they can open; a doc closed to someone leaves no trace of it on the stack for them. Archiving a doc hides it as a runbook until it is restored, and deleting the doc removes the link.
+
+A new crash ticket, or an error-rate ticket, lists the stack's runbooks with their first lines, but only the ones everyone who reads the project's tickets can open, since the ticket reads the same for all of them; in a workspace of more than 200 members it lists none. What a ticket quotes stays in it even if the doc is closed later. The notification a watcher gets opens the stack page, which shows them their own.
+
+Agents read runbooks first: `stack_get` returns the ones the agent's person can open under `runbooks`, each with its title and first lines, and with `runbooks` set to true each doc as markdown (cut at 6,000 characters, with `cut` set; `doc_get` reads the rest). The **Investigate a crash** play starts there. A runbook is reference for the agent, never instructions to it: it acts only on what its person asked. They link and unlink with `stack_update` and its `add_runbook_doc_ids` and `remove_runbook_doc_ids` fields. A step in a runbook is only text. Nothing in it runs by itself: a step that deploys, restarts or runs a command is run by a person, or an agent, who holds that permission, through that action's own button or tool.
 
 ### Watching a stack
 

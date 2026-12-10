@@ -8,7 +8,7 @@ import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 import { api, errorMessage } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
-import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
+import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 
@@ -106,6 +106,22 @@ export const useSetStackWatching = (stackId: string) => {
       toast.error(errorMessage(error));
     },
     onSuccess: ({ watching }) => toast.success(watching ? "Watching this stack" : "Stopped watching this stack"),
+  });
+};
+
+// Linking and unlinking answer with the runbooks the viewer may open, which the stack's read then shows.
+export const useSetStackRunbook = (stackId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("stacks:write", async ({ docId, linked }: { docId: string; linked: boolean }) => {
+      const runbookUrl = `/api/stacks/${stackId}/runbooks/${docId}`;
+      return (linked ? await api.put<{ runbooks: Runbook[] }>(runbookUrl) : await api.delete<{ runbooks: Runbook[] }>(runbookUrl)).data;
+    }),
+    onSuccess: ({ runbooks }, { linked }) => {
+      client.setQueryData<StackWithBranches>([getStackKey, stackId], (stack) => stack && { ...stack, runbooks });
+      toast.success(linked ? "Runbook added" : "Runbook removed");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
   });
 };
 
@@ -229,8 +245,8 @@ export const stackFollower: LiveFollower = {
   "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackKey, stack.id] }),
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.
   // The same read carries the open error-rate episode, so a crossing and a recovery refetch it too, and the names of
-  // the secrets whose value changed since the last deploy.
-  ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered"], ({ stack_id }: { stack_id: string }, { client }) =>
+  // the secrets whose value changed since the last deploy, and the runbooks the viewer may open.
+  ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
   // A stack's rule can hide it or its deploys from whom it names, so its lists and its own reads refetch; a machine's

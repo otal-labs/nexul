@@ -9930,6 +9930,24 @@
       "started_at"
     ]
   },
+  "stack.runbooks_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose runbooks changed; stack_get lists the ones you can open."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "stack_id"
+    ]
+  },
   "status.created": {
     "type": "object",
     "properties": {

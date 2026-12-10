@@ -599,6 +599,7 @@ func TestRun_StackPlay_ReportsInTheStacksThreadAndNamesTheStackForTheAgent(t *te
 	blocks := strings.Join(f.turns.last().Play.Blocks, "\n")
 	assert.Contains(t, blocks, `Stack "acme-web" (stack id st-1)`)
 	assert.Contains(t, blocks, "`stack_get`")
+	assert.Contains(t, blocks, "`runbooks` true", "a stack run asks for the runbooks' text, which stack_get leaves out by default")
 	assert.NotContains(t, blocks, "Service:", "a press names no service")
 
 	_, err = f.runner.Run(ctxAs(starter), RunInput{PlayID: fixPlayID, TargetType: TargetStack, TargetID: "st-1"})

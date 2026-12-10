@@ -13,6 +13,7 @@ import { StackBranchDeploySection } from "@/components/stack/StackBranchDeploySe
 import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSection";
 import { ServicesSection } from "@/components/stack/ServicesSection";
 import { StackEnvironmentSection } from "@/components/stack/StackEnvironmentSection";
+import { StackRunbooksSection } from "@/components/stack/StackRunbooksSection";
 import { StackSecretsChangedNotice } from "@/components/stack/StackSecretsChangedNotice";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import { StackHeaderSection } from "@/components/stack/StackHeaderSection";
@@ -81,6 +82,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {/* Under the tabs, so switching to Settings, which leaves the strip out, never moves the tab row. */}
           {tab !== "settings" && <StackLiveHero stack={stack} latest={latest} lastHealthy={lastHealthy} hostnames={hostnames} />}
           {tab === "overview" && <ServicesSection stackId={stack.id} />}
+          {tab === "overview" && <StackRunbooksSection stack={stack} />}
           {tab === "overview" && <RequestsSection stack={stack} />}
           {tab === "deploys" && <DeployHistorySection deploys={deploys} lastHealthy={lastHealthy} isLoading={deploysPending} error={deploysError} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}

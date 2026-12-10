@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -218,6 +219,39 @@ func TestCanDocs_ReadsEachLayerOnceForTheLot(t *testing.T) {
 	assert.False(t, got["d-46"])
 	assert.Equal(t, 1, roles.calls, "membership once for the lot")
 	assert.Equal(t, 3, repo.readCounts(), "their rules on the workspace and both projects, the roles' there, then every doc's")
+}
+
+// failingRoles fails every membership read of one person, as a busy database would.
+type failingRoles struct {
+	*fakeRoles
+	userID string
+}
+
+func (f failingRoles) MemberRole(ctx context.Context, workspaceID, userID string) (RoleInfo, error) {
+	if userID == f.userID {
+		return RoleInfo{}, errors.New("database is locked")
+	}
+	return f.fakeRoles.MemberRole(ctx, workspaceID, userID)
+}
+
+// A read that failed is never an answer: CanInProject reads it as a no, InProject says it failed.
+func TestInProject_AFailedReadIsAnErrorNotANo(t *testing.T) {
+	s, _ := projectsFixture(t)
+	roles := newFakeRoles()
+	roles.set("ws", "team", RolesHeld(HeldRole{ID: "role-team", Permissions: fixtureRoleSet}))
+	roles.set("ws", "client", RolesHeld(HeldRole{ID: "role-client", Permissions: fixtureRoleSet}))
+	s.SetRoles(failingRoles{fakeRoles: roles, userID: "team"})
+
+	_, err := s.InProject(t.Context(), "team", "p-open", permissions.TicketsRead)
+	require.Error(t, err)
+	assert.False(t, s.CanInProject(t.Context(), "team", "p-open", permissions.TicketsRead), "the bool reads the same failure as a no")
+
+	held, err := s.InProject(t.Context(), "client", "p-open", permissions.TicketsRead)
+	require.NoError(t, err)
+	assert.Equal(t, s.CanInProject(t.Context(), "client", "p-open", permissions.TicketsRead), held)
+	held, err = s.InProject(t.Context(), "client", "p-hidden", permissions.TicketsRead)
+	require.NoError(t, err)
+	assert.False(t, held, "a project they are not in")
 }
 
 // fakeRoleWorkspaces resolves the fixture's roles to their workspace.

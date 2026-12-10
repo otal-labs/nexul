@@ -31,6 +31,8 @@ const (
 	TopicErrorRateCrossed = "stack.error_rate_crossed"
 	// TopicErrorRateRecovered closes it once every minute of a window has stayed under the limit.
 	TopicErrorRateRecovered = "stack.error_rate_recovered"
+	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
+	TopicRunbooksChanged = "stack.runbooks_changed"
 	// TopicDeployLog is consumed, not published: the runner domain streams output batches on it.
 	TopicDeployLog = "deploy.log"
 )
@@ -50,6 +52,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicContainerRecovered, Payload: OutageEvent{}},
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
+		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
 	}
 }
 
@@ -197,6 +200,13 @@ type SecretsChangedEvent struct {
 	StackID   string   `json:"stack_id" jsonschema:"The stack whose secrets changed."`
 	StackName string   `json:"stack_name" jsonschema:"The stack's name."`
 	Variables []string `json:"variables" jsonschema:"The names of every variable of the stack whose secret changed since its last deploy, sorted; a redeploy picks the new values up and clears them."`
+}
+
+// RunbooksChangedEvent is the stack.runbooks_changed payload: which stack to read again, never which doc, since a doc
+// may be closed to some who read the stack.
+type RunbooksChangedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
+	StackID   string `json:"stack_id" jsonschema:"The stack whose runbooks changed; stack_get lists the ones you can open."`
 }
 
 // PushTrigger mirrors gitprovider's PushEvent wire shape so deploy never imports gitprovider (ADR 0017).

@@ -1308,7 +1308,8 @@ below it explains it, so no incident list or banner sits between them.
 The tabs: Overview, Deploys (with its mono
 count), Logs (for whoever holds `stacks:logs`) and Settings, each its own path
 (`/stacks/:id`, `/deploys`, `/logs/:service?`, `/settings/:section?`).
-Overview is Services, then Requests (a stack with a hostname: the mono totals
+Overview is Services, then Runbooks (only while the viewer can open one: one row per doc, a muted file mark, the title over its
+first lines clamped to two, the whole row a link with the hover lift), then Requests (a stack with a hostname: the mono totals
 for the last hour with the 5xx share behind its hue, per-minute bars straight
 on the card over a hairline floor, the 5xx part in the status hue, a quiet minute leaving the
 floor bare and a minute nobody counted a dash on the floor, never a bar, so an uncounted stretch never reads as traffic, and the error-rate rule
@@ -1345,7 +1346,9 @@ switch row), a Crash notices card (a Channel select row, Off first, then a Post 
 after System message while a channel is named, both applying on pick) and an Error rate card (one switch row stating the rule, its
 recovery in the footer, greyed with the reason when the stack has no hostname
 or the instance can't read analytics), and under the switch row the rule's three numbers as small number fields saved from the
-footer, whose hint states how it recovers. A stack whose rule is off still shows the Requests card, with one line saying nothing
+footer, whose hint states how it recovers. Last comes a Runbooks card: the Overview's rows, each with a quiet Remove that
+arms before it unlinks, an empty line while there are none, and an outline Add runbook in the footer opening the doc
+picker of the stack's project. A stack whose rule is off still shows the Requests card, with one line saying nothing
 is counted and a link to Alerts, and no footer. The settings nav
 is a scrolling top row below 1024px and a side column from it, on every
 settings-style page (Your settings, Configuration, Project settings, a stack's Settings);

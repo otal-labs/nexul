@@ -5,16 +5,17 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { StackCrashNoticesCard } from "@/components/stack/StackCrashNoticesCard";
 import { StackErrorRateCard } from "@/components/stack/StackErrorRateCard";
+import { StackRunbooksCard } from "@/components/stack/StackRunbooksCard";
 import { useUpdateStack } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
-import type { Stack } from "@/models/Stack";
+import type { StackWithBranches } from "@/models/Stack";
 
 interface StackAlertsSectionProps {
-  stack: Stack;
+  stack: StackWithBranches;
 }
 
 // Saving sends the whole stack, so a reader whose env values were withheld must not flip it and blank them.
-const reasonOff = (stack: Stack): string | undefined => {
+const reasonOff = (stack: StackWithBranches): string | undefined => {
   if (!stack.project_id) return "Needs a project";
   if (stack.env_masked) return "Your role can't see this stack's variables";
   return undefined;
@@ -53,6 +54,7 @@ export const StackAlertsSection = ({ stack }: StackAlertsSectionProps) => {
       </SettingsCard>
       <StackCrashNoticesCard stack={stack} off={off} />
       <StackErrorRateCard stack={stack} />
+      <StackRunbooksCard stack={stack} />
     </>
   );
 };
