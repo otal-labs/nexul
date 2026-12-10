@@ -47,7 +47,7 @@ without calling `fn`.
 - **No bus events or live push for steps.** Run reports publish none today, and an automation subscribed to its own
   step events would feed the log it consumes; the run dialog reads steps when it opens.
 - **MCP text.** `automation_list` gains `run_id`, and its last run carries its `id` to pass there; the advertised
-  budget rose by 120 characters for it (220,615 to 220,735 measured after the rebase).
+  text grew by 120 characters for it, which fit under the advertised budget once master had cut its own text, so the budget did not rise.
 
 Left for later: waiting for an event, fan-out of parallel steps, replaying a finished run from a step, and durable
 timers past an hour.
