@@ -152,8 +152,10 @@ func (r *FeedbackBoardsRepo) VoteRequest(ctx context.Context, p tickets.NewBoard
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO feedback_votes (request_id, project_id, client, created_at)
-SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback_votes WHERE project_id = ? AND client = ? AND created_at > ?) < ?`,
-			p.RequestID, p.ProjectID, p.Client, p.At.Unix(), p.ProjectID, p.Client, p.At.Unix()-boardDay, tickets.VotesPerClientDay)
+SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feedback_votes WHERE project_id = ? AND client = ? AND created_at > ?) < ?
+  AND (SELECT COUNT(*) FROM feedback_votes WHERE project_id = ? AND created_at > ?) < ?`,
+			p.RequestID, p.ProjectID, p.Client, p.At.Unix(), p.ProjectID, p.Client, p.At.Unix()-boardDay, tickets.VotesPerClientDay,
+			p.ProjectID, p.At.Unix()-boardDay, tickets.VotesPerBoardDay)
 		if err := capped(res, err); err != nil {
 			return err
 		}

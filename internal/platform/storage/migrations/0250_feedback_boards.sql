@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS feedback_votes (
     PRIMARY KEY (request_id, client)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_feedback_votes_client ON feedback_votes(project_id, client, created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_votes_board ON feedback_votes(project_id, created_at);
 
 CREATE TABLE IF NOT EXISTS feedback_comments (
     id         TEXT    PRIMARY KEY,

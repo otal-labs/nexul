@@ -141,3 +141,42 @@ func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *tes
 	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
 	require.NoError(t, m.svc.Delete(person(), m.keep.ID))
 }
+
+// TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged holds ADR 0265 for every kind of stranger's ticket: merged into
+// a member's ticket it marks the survivor, so prompts fence it and ready passes it by, and un-merging takes the mark off.
+func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
+	for name, file := range map[string]func(m merges, t *testing.T) *tickets.Ticket{
+		"promoted from a feedback board": func(m merges, t *testing.T) *tickets.Ticket {
+			tk, err := m.svc.Create(person(), "project-general", "Export to CSV", "", "", "",
+				tickets.CreateOptions{Reporter: &tickets.Reporter{Kind: tickets.ReporterKindPublic, Source: "feedback board"}})
+			require.NoError(t, err)
+			return tk
+		},
+		"filed from a bot's message": func(m merges, t *testing.T) *tickets.Ticket {
+			tk := m.ticket(t, "Deploy failed on main")
+			m.exec(`INSERT INTO conversations (id, kind, workspace_id, created_by, created_at, updated_at) VALUES ('c-bot', 'channel', 'workspace-default', 'alice', 1, 1)`)
+			m.exec(`INSERT INTO messages (id, conversation_id, author_id, author_kind, body, ticket_id, created_at, updated_at)
+				VALUES ('m-bot', 'c-bot', 'b-1', 'bot', 'Deploy failed on main', ?, 1, 1)`, tk.ID)
+			return tk
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMerges(t)
+			stranger := file(m, t)
+			marked, err := m.svc.StrangerWrote(t.Context(), stranger.ID)
+			require.NoError(t, err)
+			require.True(t, marked)
+
+			_, err = m.svc.Merge(person(), stranger.ID, m.keep.ID)
+			require.NoError(t, err)
+			marked, err = m.svc.StrangerWrote(t.Context(), m.keep.ID)
+			require.NoError(t, err)
+			assert.True(t, marked, "the survivor takes the mark")
+
+			require.NoError(t, m.svc.Unmerge(person(), stranger.ID))
+			marked, err = m.svc.StrangerWrote(t.Context(), m.keep.ID)
+			require.NoError(t, err)
+			assert.False(t, marked, "un-merging takes it off")
+		})
+	}
+}

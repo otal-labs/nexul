@@ -11,9 +11,14 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
   (an IPv6 client by its /64, behind `NEXUL_TRUSTED_PROXIES` the forwarded one), stored only as an HMAC of the project
   and that address under the instance key, so the table names nobody and one visitor cannot be matched across boards.
   Each address gets one vote per request; per day it may post 3 requests, cast 50 votes and write 10 comments, and a
-  board takes at most 100 requests and 300 comments a day. Every bound is counted in the same statement as the insert
+  board takes at most 100 requests, 1,000 votes and 300 comments a day. Every bound is counted in the same statement as the insert
   (`INSERT … SELECT … WHERE count < bound`) inside the serialized write, so parallel posts cannot pass it. A honeypot
-  field drops naive bots as if they had posted. A visitor's posts spend the same per-address budget and the same
+  field drops naive bots as if they had posted. A post whose `Sec-Fetch-Site` is present and not `same-origin`, or
+  whose `Origin` is present and not the board's own host, is refused, so one page cannot make each of its visitors
+  post or vote; a client that sends neither header (a script, an old browser) is held by the caps alone. Titles,
+  details and comments holding a format character (zero-width, bidirectional override, tag) are refused, as a
+  memory's text is, since a reader would not see what an agent reading a promoted ticket is told. The settings card
+  warns when the instance sits behind a proxy it does not trust, where every visitor shares one address. A visitor's posts spend the same per-address budget and the same
   ceiling of public requests as doc sites and status pages, behind the shared gate (ADR 0270), with a 16 KB form cap.
 - **Only what the board holds.** Strangers read the board's title and its requests' titles, details, votes, comment
   counts and a state: open, then planned, in progress or shipped from the promoted ticket's stage (ADR 0022). Never the
@@ -24,7 +29,9 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
   changes or reads the board: what strangers read is a person's choice, and a request's text is a stranger's. Reading
   the requests in the web app takes `tickets:read`.
 - **A stranger's text.** A promoted request becomes a ticket with a `public` reporter. The one predicate that decides
-  stranger-written tickets (`ListStrangerWrittenTickets`, and `strangerWrote` beside it) now counts that reporter, so
+  stranger-written tickets (`strangerWrote` in the tickets repo, which `StrangerWritten` and `ticket_list`'s ready both
+  read; the sqlc copy of it is gone) now counts that reporter, and marks a survivor while any stranger's ticket stays
+  merged into it (ADR 0265), whatever kind made it a stranger's, so
   prompts fence its title with a per-prompt marker and auto plays and `ticket_list`'s ready pass it by; the ticket is
   filed quiet as well. A request is promoted once; deleting its ticket sends it back to open.
 - **Off at once.** Every request reads the board's row by address, joined to its workspace; a board switched off or in

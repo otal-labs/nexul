@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -83,6 +84,8 @@ func (h *BoardHandler) Routes() http.Handler {
 	mux.HandleFunc("GET /pub/feedback/{site}/r/{id}", h.gate.Wrap(h.request))
 	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/vote", h.gate.Wrap(h.vote))
 	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/comments", h.gate.Wrap(h.comment))
+	// Any other path under the board answers inside the gate too, with its headers and its budget.
+	mux.HandleFunc("/pub/feedback/", h.gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Not found.", http.StatusNotFound) }))
 	return mux
 }
 
@@ -126,6 +129,10 @@ func (h *BoardHandler) write(w http.ResponseWriter, r *http.Request, back string
 		http.Error(w, "That form is too large.", http.StatusRequestEntityTooLarge)
 		return
 	}
+	if !sameSite(r) {
+		http.Error(w, "Post from the board's own page.", http.StatusForbidden)
+		return
+	}
 	if r.PostFormValue("website") != "" {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
@@ -136,6 +143,20 @@ func (h *BoardHandler) write(w http.ResponseWriter, r *http.Request, back string
 		return
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// sameSite refuses a post another site's page made a visitor's browser send, so one page cannot make each of its
+// visitors vote; a client that sends neither header is held by the caps alone.
+func sameSite(r *http.Request) bool {
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
 }
 
 func (h *BoardHandler) render(w http.ResponseWriter, r *http.Request, name string, data any, err error) {

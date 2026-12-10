@@ -255,8 +255,3 @@ SELECT CAST(type_id AS TEXT) AS name, COUNT(*) AS n FROM tickets WHERE project_i
 -- name: CountProjectTicketsByLabel :many
 SELECT ticket_labels.label AS name, COUNT(*) AS n FROM ticket_labels JOIN tickets ON tickets.id = ticket_labels.ticket_id WHERE tickets.project_id = ? GROUP BY ticket_labels.label;
 
--- name: ListStrangerWrittenTickets :many
--- A stranger wrote a ticket's text when it was mailed in, promoted from a feedback board, or filed from a chat message no person wrote (ADR 0253, ADR 0262, ADR 0287).
--- ticket_list's ready repeats this test as strangerWrote in tickets_repo.go: change both.
-SELECT t.id FROM tickets t WHERE t.id IN (sqlc.slice('ids'))
-  AND (t.reporter_kind IN ('email', 'public') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.author_kind <> 'user'));

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -35,6 +36,7 @@ const (
 	PostsPerClientDay    = 3
 	PostsPerBoardDay     = 100
 	VotesPerClientDay    = 50
+	VotesPerBoardDay     = 1000
 	CommentsPerClientDay = 10
 	CommentsPerBoardDay  = 300
 	// publicRequests and staffRequests bound one read of a board's list; commentsShown bounds one request's page.
@@ -288,6 +290,9 @@ func (s *Service) PostFeedbackRequest(ctx context.Context, site, addr, title, bo
 	if utf8.RuneCountInString(body) > MaxRequestBody {
 		return "", fmt.Errorf("%w: the details are longer than %d characters", apperrs.ErrInvalid, MaxRequestBody)
 	}
+	if err := checkVisible("details", body); err != nil {
+		return "", err
+	}
 	p := NewBoardPost{ID: ids.New(), ProjectID: b.ProjectID, Title: title, Body: body, Client: s.client(b.ProjectID, addr), At: s.now().UTC()}
 	if err := s.boards.PostRequest(ctx, p, s.boardEvent(b.ProjectID, p.ID, "posted")); err != nil {
 		return "", err
@@ -390,7 +395,16 @@ func boardText(raw, what string, maxRunes int) (string, error) {
 	if utf8.RuneCountInString(v) > maxRunes {
 		return "", fmt.Errorf("%w: the %s is longer than %d characters", apperrs.ErrInvalid, what, maxRunes)
 	}
-	return v, nil
+	return v, checkVisible(what, v)
+}
+
+// checkVisible refuses format characters (zero-width, bidirectional overrides, tags): a page draws them as nothing or
+// reorders the text around them, so a reader would not see what an agent reading a promoted ticket is told.
+func checkVisible(what, text string) error {
+	if strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) >= 0 {
+		return fmt.Errorf("%w: the %s holds an invisible character; remove it and try again", apperrs.ErrInvalid, what)
+	}
+	return nil
 }
 
 func newBoardSite() (string, error) {

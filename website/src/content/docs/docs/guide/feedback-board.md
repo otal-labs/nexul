@@ -32,10 +32,10 @@ Nobody signs in, so the board counts visitors by their network address. Each add
 | What | Per address | Per board |
 | --- | --- | --- |
 | Requests | 3 | 100 |
-| Votes | 50 | none |
+| Votes | 50 | 1,000 |
 | Comments | 10 | 300 |
 
-Past a bound the visitor is told to try again tomorrow. The board's pages also share the same per-address rate limit as your public doc sites and status page. Nexul stores a keyed hash of the address, never the address itself. If your instance sits behind a proxy, set `NEXUL_TRUSTED_PROXIES` so visitors aren't all counted as the proxy.
+Past a bound the visitor is told to try again tomorrow. A post sent from another website's page is refused, so a page elsewhere can't make its visitors vote. Titles, details and comments with invisible characters are refused. The board's pages also share the same per-address rate limit as your public doc sites and status page. Nexul stores a keyed hash of the address, never the address itself. If your instance sits behind a proxy, set `NEXUL_TRUSTED_PROXIES` so visitors aren't all counted as the proxy; the settings card warns you when it isn't set.
 
 ## Moderate requests
 

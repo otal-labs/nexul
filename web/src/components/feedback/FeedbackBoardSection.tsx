@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { errorMessage } from "@/api/client";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { CopyButton } from "@/components/settings/CopyButton";
 import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
@@ -15,6 +16,7 @@ import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useArchiveFeedbackRequest, useFetchFeedbackBoard, usePromoteFeedbackRequest, useSaveFeedbackBoard } from "@/hooks/FeedbackBoardHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
@@ -58,6 +60,7 @@ export const FeedbackBoardSection = ({ projectId }: FeedbackBoardSectionProps) =
 
 const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: FeedbackBoardView }) => {
   const save = useSaveFeedbackBoard(projectId);
+  const reach = useFetchPublishing();
   const [saved, flash] = useFlash();
   const disabled = useActionState({ permission: "tickets:publish", projectId }).state !== "live";
   const form = useForm<FeedbackBoardFormData>({
@@ -99,6 +102,11 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
       }
     >
       <form id={FORM_ID} onSubmit={onSubmit} className="@container">
+        {reach.data?.proxy_untrusted && (
+          <InlineNotice tone="warning" title="Set the trusted proxies first">
+            This instance sits behind a proxy whose forwarded addresses it doesn't trust, so every visitor shares one address and the board's daily limits. Set NEXUL_TRUSTED_PROXIES to its address before you switch it on.
+          </InlineNotice>
+        )}
         <SettingsRows>
           <SettingsRow
             label="Public"
