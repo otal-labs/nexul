@@ -365,7 +365,9 @@ that comes back after a later deploy reopens its ticket, naming that deploy's
 commit as the suspect, and crash tickets name the last deploy before the crash.
 A stack links docs of its project as runbooks, the team's own steps, which its
 crash tickets name and the investigating agent reads first, each reader seeing
-only the ones they can open. A bug in Nexul itself becomes a diagnosed issue
+only the ones they can open. When the investigation finds a cause a later run
+should know, it proposes a memory with the log lines quoted beside it, which no
+agent reads until a person accepts it. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 
