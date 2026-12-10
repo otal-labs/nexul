@@ -245,6 +245,9 @@ type Frame struct {
 	Counts []RouterCount `json:"counts,omitempty"`
 	// Metrics carries a machine_metrics frame's sample.
 	Metrics *HostSample `json:"metrics,omitempty"`
+	// StatsWanted on a metrics_wanted asks for Stats, each container's CPU and memory, beside every machine_metrics.
+	StatsWanted bool            `json:"stats_wanted,omitempty"`
+	Stats       []ContainerStat `json:"stats,omitempty"`
 	// SecretChanges carries a secrets_changed frame's stacks.
 	SecretChanges []SecretChange `json:"secret_changes,omitempty"`
 	// Shell, Script, Cwd and TimeoutSeconds carry a shell_run: the shell (empty for the computer's default), the command
@@ -264,6 +267,24 @@ const (
 	maxSecretChangeNames  = 500
 	maxSecretNameLen      = 256
 )
+
+// The bounds a machine_metrics frame's container stats are held to: the containers one frame may carry, a name's
+// length, a CPU reading (1,024 cores) and a memory limit (1 PiB), so 64 of them never overflow a sum.
+const (
+	MaxContainerStats      = 64
+	maxContainerNameLen    = 128
+	maxContainerMillicores = 1024 * 1000
+	maxContainerMemory     = 1 << 50
+)
+
+// ContainerStat is one container's CPU, in thousandths of a core, and its memory in use and the most it may use, in
+// bytes; the limit is the host's memory for a container with none of its own.
+type ContainerStat struct {
+	Name          string `json:"name"`
+	CPUMillicores int64  `json:"cpu_millicores"`
+	MemoryUsed    int64  `json:"memory_used"`
+	MemoryLimit   int64  `json:"memory_limit"`
+}
 
 // SecretChange is one stack whose variables changed in the secrets manager: its slug on the machine and their names.
 type SecretChange struct {
@@ -640,7 +661,19 @@ func (f *Frame) validateMachineMetrics() error {
 	if m == nil || m.DiskTotal <= 0 || m.DiskUsed < 0 || m.DiskUsed > m.DiskTotal || m.MemoryUsed < 0 || m.MemoryUsed > m.MemoryTotal {
 		return fmt.Errorf("%w: machine_metrics needs a disk total above 0 and each used amount within its total", apperrs.ErrInvalid)
 	}
+	if len(f.Stats) > MaxContainerStats {
+		return fmt.Errorf("%w: machine_metrics carries at most %d containers", apperrs.ErrInvalid, MaxContainerStats)
+	}
+	if slices.ContainsFunc(f.Stats, outOfBounds) {
+		return fmt.Errorf("%w: a container stat needs a name of 1 to %d bytes, CPU within %d millicores and memory within a limit of 1 byte to 1 PiB",
+			apperrs.ErrInvalid, maxContainerNameLen, maxContainerMillicores)
+	}
 	return nil
+}
+
+func outOfBounds(c ContainerStat) bool {
+	return c.Name == "" || len(c.Name) > maxContainerNameLen || c.CPUMillicores < 0 || c.CPUMillicores > maxContainerMillicores ||
+		c.MemoryLimit <= 0 || c.MemoryLimit > maxContainerMemory || c.MemoryUsed < 0 || c.MemoryUsed > c.MemoryLimit
 }
 
 func (f *Frame) validateSecretsChanged() error {

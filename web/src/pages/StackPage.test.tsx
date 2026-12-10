@@ -18,6 +18,9 @@ beforeEach(() => {
   access.areas = ["projects", "topology", "editProjects", "editStacks", "editDeploys", "dns"];
 });
 
+// The Resources card has its own test; these page fixtures answer its stats read with no shape at all.
+vi.mock("@/components/stack/ResourcesSection", () => ({ ResourcesSection: () => null }));
+
 const manage = vi.hoisted(() => ({ stack: false }));
 vi.mock("@/hooks/useCanManageAccess", () => ({ useCanManageAccess: (entity?: { type: string }) => entity?.type === "stack" && manage.stack }));
 

@@ -626,6 +626,16 @@ commit that was tested beside the pull request's head. A pull request that
 links itself to a ticket links its branch too, so the ticket finds its preview.
 ADR 0234.
 
+### Resource history per service
+
+A machine's runner adds each container's CPU and memory to its once-a-minute
+sample, and the server keeps them per stack service: minutes for two hours,
+15-minute worst-of slots for a week. A stack's Overview charts CPU and memory
+for all its services or one, over the last hour, day or week, with a tick at
+each deploy, and `stack_get` returns each service's latest and peak. A machine
+reports at most 64 containers, and all of them land in one write a minute.
+ADR 0244.
+
 ---
 
 ## Now — improving what's built

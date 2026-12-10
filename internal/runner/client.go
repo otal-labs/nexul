@@ -245,7 +245,7 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 			return true, errRemoved
 		}
 		if frame.Type == FrameMetricsWanted {
-			sampling = c.startMetrics(ctx, conn, &loops, sampling)
+			sampling = c.startMetrics(ctx, conn, &loops, sampling, *frame)
 			continue
 		}
 		c.handleFrame(streamCtx, ctx, conn, *frame)

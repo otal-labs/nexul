@@ -111,7 +111,8 @@ var scopeRules = map[string]scopeRule{
 	"stack.error_rate_crossed": stackScope, "stack.error_rate_recovered": stackScope, "stack.runbooks_changed": stackScope,
 	"stack.check_failed": stackScope, "stack.check_recovered": stackScope, "stack.check_certificate_expiring": stackScope, "stack.checks_changed": stackScope, "stack.check_switched_off": stackScope,
 	"error.group_created": stackScope, "error.group_updated": stackScope, "error.regressed": stackScope,
-	"deploy.requested": deployScope, "deploy.status_changed": deployScope, "deploy.cancel_requested": deployScope,
+	"stack.stats_sampled": liveTickOnly,
+	"deploy.requested":    deployScope, "deploy.status_changed": deployScope, "deploy.cancel_requested": deployScope,
 	"deploy.retried": deployScope,
 	"deploy.updated": deployScope, "deploy.build_started": deployScope, "deploy.build_progress": deployScope,
 	"deploy.build_completed": deployScope, "deploy.deploy_progress": deployScope, "deploy.log": deployScope,
@@ -148,6 +149,11 @@ func one(id string, err error) ([]string, bool, error) {
 
 // inviteesOnly reaches no automation: a meeting shows only to its organiser and the people invited (ADR 0168).
 func inviteesOnly(context.Context, *storage.EventWorkspacesRepo, json.RawMessage) ([]string, bool, error) {
+	return nil, false, nil
+}
+
+// liveTickOnly reaches no automation: the frame only tells open charts to refetch, once a minute per machine.
+func liveTickOnly(context.Context, *storage.EventWorkspacesRepo, json.RawMessage) ([]string, bool, error) {
 	return nil, false, nil
 }
 

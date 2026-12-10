@@ -11061,6 +11061,33 @@
       "stack_id"
     ]
   },
+  "stack.stats_sampled": {
+    "type": "object",
+    "properties": {
+      "machine": {
+        "type": "string",
+        "description": "The machine whose runner sent the minute."
+      },
+      "stack_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The stacks with a new minute; the frame reaches whoever reads one of them."
+      },
+      "minute": {
+        "type": "string",
+        "description": "The minute the stats are stored under.",
+        "format": "date-time"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "machine",
+      "stack_ids",
+      "minute"
+    ]
+  },
   "status.created": {
     "type": "object",
     "properties": {

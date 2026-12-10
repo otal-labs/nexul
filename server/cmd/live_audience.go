@@ -232,6 +232,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicCertificateExpiring:    outageFrame,
 	deploy.TopicChecksChanged:          outageFrame,
 	deploy.TopicCheckSwitchedOff:       outageFrame,
+	deploy.TopicStatsSampled:           statsFrame,
 	deploy.TopicDeployUpdated:          deployFrame,
 	runner.TopicDeployBuildStarted:     deployFrame,
 	runner.TopicDeployBuildProgress:    deployFrame,
@@ -710,6 +711,17 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
 	return err == nil
+})
+
+// statsFrame reaches whoever reads one of the machine's stacks it names, checked through the stack's own read and
+// stopping at the first, so one frame a machine a minute costs about one read per person.
+var statsFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	StackIDs []string `json:"stack_ids"`
+}) bool {
+	return slices.ContainsFunc(p.StackIDs, func(id string) bool {
+		_, err := a.deploy.GetStack(ctx, id)
+		return err == nil
+	})
 })
 
 // errorGroupFrame reaches whoever reads the stack's errors, which takes stacks:logs as its container logs do.

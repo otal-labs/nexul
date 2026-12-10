@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +30,7 @@ type fakeHostDocker struct {
 	// up, when set, is closed as the first run that stays up starts.
 	up         chan struct{}
 	ps         string
+	stats      string
 	inspect    func(ids []string) string
 	psErr      error
 	inspectErr error
@@ -64,6 +68,9 @@ func (d *fakeHostDocker) output(_ context.Context, args ...string) (string, erro
 	d.mu.Unlock()
 	if args[0] == "ps" {
 		return d.ps, d.psErr
+	}
+	if args[0] == "stats" {
+		return d.stats, nil
 	}
 	return d.inspect(args[3:]), d.inspectErr
 }
@@ -378,4 +385,28 @@ func TestHost_AContainerFramePublishFailureIsLoggedNotFatal(t *testing.T) {
 	require.NoError(t, wsjson.Write(t.Context(), deploy, Frame{Type: FrameContainerEvent, Container: "web", Action: ContainerActionStart}))
 	require.NoError(t, wsjson.Write(t.Context(), deploy, Frame{Type: FrameHeartbeat, TS: time.Now().Unix()}))
 	eventually(t, 2*time.Second, func() bool { return f.repo.heartbeatCount() == 1 })
+}
+
+// TestHostDockerOutput_AChildHoldingStdoutDoesNotOutliveTheKill: a docker wrapper whose child keeps stdout open after
+// the wrapper is killed must not hold the read until that child exits.
+func TestHostDockerOutput_AChildHoldingStdoutDoesNotOutliveTheKill(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake docker is a shell script")
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\nsleep 30 &\nexec sleep 30\n"), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := hostDockerOutput(ctx, "stats")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		assert.Error(t, err, "the killed command reports why it ended")
+	case <-time.After(15 * time.Second):
+		t.Fatal("the read waited on the child that held stdout")
+	}
 }

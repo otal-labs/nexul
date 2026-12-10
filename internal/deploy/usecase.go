@@ -86,6 +86,7 @@ type Service struct {
 	notices     NoticeDesk
 	watchers    StackWatchRepo
 	requests    *requestState
+	stats       *statsState
 	errorRates  ErrorRateRepo
 	checks      CheckRepo
 	probe       Prober

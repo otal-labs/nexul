@@ -68,6 +68,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
 		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
 		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
+		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
 	}
 }
 

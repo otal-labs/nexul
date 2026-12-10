@@ -1633,6 +1633,16 @@ type ServiceOutage struct {
 	EndedAt      sql.NullInt64
 }
 
+type ServiceStat struct {
+	StackID       string
+	Grain         int64
+	Minute        int64
+	Service       string
+	CpuMillicores int64
+	MemoryUsed    int64
+	MemoryLimit   int64
+}
+
 type Session struct {
 	ID           string
 	UserID       string

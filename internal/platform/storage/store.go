@@ -38,6 +38,7 @@ type Store struct {
 	Runners               *RunnersRepo
 	Machines              *MachinesRepo
 	MachineMetrics        *MachineMetricsRepo
+	ServiceStats          *ServiceStatsRepo
 	InstanceUpgrades      *InstanceUpgradesRepo
 	Teardowns             *TeardownsRepo
 	Outbox                *OutboxRepo
@@ -144,6 +145,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Runners:               &RunnersRepo{db: db, w: w, q: q},
 		Machines:              &MachinesRepo{db: db, w: w, q: q},
 		MachineMetrics:        &MachineMetricsRepo{db: db, w: w, q: q},
+		ServiceStats:          &ServiceStatsRepo{db: db, w: w, q: q},
 		InstanceUpgrades:      &InstanceUpgradesRepo{db: db, w: w, q: q},
 		Teardowns:             &TeardownsRepo{db: db, w: w, q: q},
 		Outbox:                &OutboxRepo{db: db, w: w, q: q},

@@ -149,6 +149,16 @@ Where the counts come from depends on the gateway carrying the hostname:
 
 A minute nobody could count, because the runner was offline or Cloudflare did not answer, is a gap in the chart and never a zero. After five such minutes the card says `No request data since 10:42`. A stack that has a hostname but no counts yet says so. `stack_get` returns the same hour under `requests`, as per-minute arrays with `null` for a gap, and `GET /api/stacks/{id}/requests` serves the card.
 
+## Resources
+
+The **Resources** card on a stack's **Overview** charts its services' CPU and memory, side by side, over the last hour, **24h** or **7d**. Pick **All services** for the stack's total or one service to see its own; a dashed tick marks each deploy that started in the range, and hovering it names the ref and how it went, so a change lines up with what it did to the machine. CPU reads as docker reads it, in percent of one core, so a service busy on two cores shows 200%. Memory reads against the service's own limit; a container with no limit reports the machine's memory, and a stack's total never reads past the machine.
+
+The machine's runner reads every running container once a minute and sends the readings with its [machine metrics](/docs/guide/runners/); they have no switch of their own. Nexul adds a service's replicas together and keeps nothing for a container no stack holds. It keeps one reading a minute for two hours, which the hour view draws, and one per 15 minutes for a week, each holding the busiest minute of the fifteen, which the day and week views draw. Older readings are deleted as new ones arrive, and deleting a stack deletes its readings. A machine reports at most its 64 biggest containers by memory. A runner older than this feature sends none, and the card says no samples arrived.
+
+Containers on a Windows container host are not charted yet: docker prints their memory without a limit, and the card stays empty. The reading of `docker stats` output has so far been checked against its recorded formats only, not on a real machine; if the card stays empty while a Linux stack runs, report it with the runner's log.
+
+Anyone who can open the stack sees the card. `GET /api/stacks/{id}/stats?hours=1..168` serves it, with the machine's memory as `host_memory`, and `stack_get` with `stats_hours` returns each service's latest and peak CPU (in thousandths of a core) and memory (in bytes) over that many hours.
+
 ## Error rate
 
 A stack can watch its own 5xx answers. Open **Settings → Alerts**, find the **Error rate** card and turn on **Alert when 5xx errors stay high**. It is off until someone does, and changing it takes permission to change the stack. By default it trips when more than **5%** of the requests in the last **5 minutes** answered 5xx, with at least **20** requests in those minutes, so one failed request at 3am wakes nobody. The three numbers are fields under the switch: the limit from 0.1% to 100%, the minutes from 1 to 60, and the request floor from 1 up, saved with **Save**. The rule counts all of the stack's hostnames together. Agents set it with `stack_update` and its `error_rate` field (`enabled`, `percent`, `minutes`, `min_requests`; numbers left out keep their values), and `stack_get` shows the rule as `error_rate`.

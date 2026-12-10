@@ -2,6 +2,8 @@ package runner
 
 import (
 	"errors"
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -275,6 +277,11 @@ func TestFrame_Encode_Invalid(t *testing.T) {
 		{name: "machine_metrics with no disk total", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{}}},
 		{name: "machine_metrics using more disk than it has", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskUsed: 2, DiskTotal: 1}}},
 		{name: "machine_metrics using more memory than it has", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1, MemoryUsed: 1}}},
+		{name: "machine_metrics with more containers than the cap", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1}, Stats: make([]ContainerStat, MaxContainerStats+1)}},
+		{name: "machine_metrics with a container named past the bound", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1}, Stats: []ContainerStat{{Name: strings.Repeat("a", 129), MemoryLimit: 1}}}},
+		{name: "machine_metrics with a container over its memory limit", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1}, Stats: []ContainerStat{{Name: "web", MemoryUsed: 2, MemoryLimit: 1}}}},
+		{name: "machine_metrics with a container limit past 1 PiB", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1}, Stats: []ContainerStat{{Name: "web", MemoryUsed: 1, MemoryLimit: math.MaxInt64}}}},
+		{name: "machine_metrics with a container past the CPU bound", f: Frame{Type: FrameMachineMetrics, Metrics: &HostSample{DiskTotal: 1}, Stats: []ContainerStat{{Name: "web", CPUMillicores: 1024*1000 + 1, MemoryLimit: 1}}}},
 		{name: "secrets_changed without stacks", f: Frame{Type: FrameSecretsChanged}},
 		{name: "secrets_changed entry without a slug", f: Frame{Type: FrameSecretsChanged, SecretChanges: []SecretChange{{Variables: []string{"A"}}}}},
 		{name: "secrets_changed entry without variables", f: Frame{Type: FrameSecretsChanged, SecretChanges: []SecretChange{{Slug: "api"}}}},

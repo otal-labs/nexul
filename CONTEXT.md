@@ -1209,6 +1209,12 @@ ping opens a heartbeat's, the next ping closes it); opening and closing publish 
 `stack.check_recovered`. Off until someone turns it on.
 _Avoid_: Monitor, probe (the act, not the thing), uptime monitor
 
+**Service stats**:
+A stack service's CPU and memory, summed over its containers, from the machine sample its runner sends once a minute:
+one row a minute kept two hours, and one per 15 minutes holding each measure's worst minute kept a week (ADR 0244).
+A container no stack holds is not kept.
+_Avoid_: Container metrics, resource usage
+
 **Disk episode**:
 One stretch of a machine's disk staying over its disk alert: ten minutes in a row over 85% open it, ten at or under end
 it, and a window with a minute missing does neither. Off on every machine until someone with Manage turns it on. Opening

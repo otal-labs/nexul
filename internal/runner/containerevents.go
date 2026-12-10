@@ -23,6 +23,7 @@ const (
 	// containerStreamSteady is how long a docker events stream must have run for its restart to start the backoff over.
 	containerStreamSteady = time.Minute
 	containerCommandWait  = 30 * time.Second
+	containerKillWait     = 2 * time.Second
 )
 
 // containerEventsArgs is the one Docker event stream a machine runner keeps open; kill and stop mark a requested stop.
@@ -52,7 +53,10 @@ func HostContainerWatch() *ContainerWatch {
 func hostDockerOutput(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, containerCommandWait)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", args...).Output()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	// A child that keeps stdout open past the kill would otherwise hold Output until it exits.
+	cmd.WaitDelay = containerKillWait
+	out, err := cmd.Output()
 	if err != nil {
 		return string(out), fmt.Errorf("docker %s: %w", args[0], err)
 	}
