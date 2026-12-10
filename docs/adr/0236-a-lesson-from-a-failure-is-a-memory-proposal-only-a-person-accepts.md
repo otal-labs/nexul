@@ -44,7 +44,7 @@ only when a person accepts it.
   many wait to the same people. `memory.proposed`, `memory_proposal.accepted` and `memory_proposal.dismissed` carry the
   ids, project and title, never the lesson or the evidence, and push live only to the project's memory writers.
 
-The MCP text budget rises by 228 characters for the two `memory_create` fields, after cutting a sentence the `kind`
+The MCP text budget rises by 231 characters for the two `memory_create` fields, after cutting a sentence the `kind`
 field already said.
 
 Rejected: a draft state on `memories` (every reader of memories would need to learn to skip it, and one that forgot
