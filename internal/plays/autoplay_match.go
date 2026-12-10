@@ -337,11 +337,7 @@ func (r *Runner) momentOf(ctx context.Context, topic string, p momentPayload) (m
 	case "ticket.developer_changed", "ticket.tester_changed":
 		return r.personSet(ctx, ticket, topic, p)
 	case "ticket.test_failed":
-		if p.Classification != "" && p.Classification != "product_bug" {
-			return moment{}, false, nil
-		}
-		ticket.name = MomentTicketTestFailed
-		return r.withLogin(ctx, ticket, p.Tester)
+		return r.testFailed(ctx, ticket, p)
 	case "doc.settled":
 		doc := moment{name: MomentDocChanged, targetType: TargetDoc, targetID: p.Doc.ID, projectID: p.Doc.ProjectID, causerID: p.ActorID, via: ViaWeb}
 		if p.First {
@@ -402,6 +398,15 @@ func (m *moment) actor(kind, userID string) {
 	if strings.HasSuffix(kind, ":mcp") {
 		m.via = ViaMCP
 	}
+}
+
+// testFailed is a failed test's moment; a fail labelled other than a product bug leaves the ticket be and carries none.
+func (r *Runner) testFailed(ctx context.Context, ticket moment, p momentPayload) (moment, bool, error) {
+	if p.Classification != "" && p.Classification != "product_bug" {
+		return moment{}, false, nil
+	}
+	ticket.name = MomentTicketTestFailed
+	return r.withLogin(ctx, ticket, p.Tester)
 }
 
 // withLogin sets the causer from a login, as ticket.created and ticket.test_failed name people.
