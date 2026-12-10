@@ -52,6 +52,28 @@ func (r *PlayQueueRepo) EnqueueRun(ctx context.Context, it *plays.QueueItem, evt
 	return inserted, err
 }
 
+// EnqueueAssigned queues an assigned run unless a run waits or goes on its ticket or a claim is held there; false when it
+// did not go in (ADR 0281).
+func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem, evts ...eventbus.OutboxEvent) (bool, error) {
+	inserted := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
+			ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
+			PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
+			QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","),
+		})
+		if err != nil {
+			return fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return nil
+		}
+		inserted = true
+		return enqueuePlaysOutbox(ctx, tx, evts)
+	})
+	return inserted, err
+}
+
 func (r *PlayQueueRepo) GetQueueItem(ctx context.Context, id string) (*plays.QueueItem, error) {
 	row, err := r.q.GetPlayQueueItem(ctx, id)
 	if err != nil {

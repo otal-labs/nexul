@@ -8699,7 +8699,8 @@
           "stack.error_rate_crossed",
           "stack.deploy_failed",
           "schedule",
-          "automation"
+          "automation",
+          "ticket.assigned"
         ]
       },
       "priority": {
@@ -8950,7 +8951,8 @@
           "stack.error_rate_crossed",
           "stack.deploy_failed",
           "schedule",
-          "automation"
+          "automation",
+          "ticket.assigned"
         ]
       },
       "priority": {

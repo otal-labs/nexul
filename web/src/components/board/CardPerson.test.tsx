@@ -85,6 +85,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url.endsWith("/people")) return { data: { people } };
     if (url === "/api/statuses") return { data: statuses };
+    if (url === "/api/plays/queue") return { data: { items: [], breakers: [] } };
     return { data: [] };
   });
 });

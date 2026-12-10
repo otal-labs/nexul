@@ -23,6 +23,11 @@ const starterIn = "tr.starter_id IN (SELECT id FROM users WHERE login = ?)"
 const activeRun = `SELECT 1 FROM play_trails tr WHERE tr.target_type = 'ticket' AND tr.target_id = t.id
 	AND tr.state IN ('starting', 'running', 'waiting')`
 
+// waitingRun matches a run assigned to ticket t and waiting, or any run being dispatched there; an auto play's run held
+// for an offline computer is no deliberate hold, so it leaves the ticket free (ADR 0281).
+const waitingRun = `SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = t.id
+	AND (pq.status = 'dispatching' OR pq.status = 'queued' AND pq.moment = 'ticket.assigned')`
+
 // openPRs are the ticket's open linked pull requests, each beside its review record when one was mirrored (rv).
 const openPRs = `SELECT 1 FROM ticket_pr_links l
 	LEFT JOIN code_reviews rv ON rv.repo = l.pr_owner || '/' || l.pr_repo AND rv.pr_number = l.pr_number

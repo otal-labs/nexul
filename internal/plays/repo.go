@@ -51,6 +51,8 @@ type AutoPlayRepo interface {
 type QueueRepo interface {
 	// EnqueueRun inserts it with evts, or writes nothing and reports false while the same auto play already waits on the target.
 	EnqueueRun(ctx context.Context, it *QueueItem, evts ...eventbus.OutboxEvent) (bool, error)
+	// EnqueueAssigned queues it unless a run waits or goes on its ticket or a claim is held there, in one statement.
+	EnqueueAssigned(ctx context.Context, it *QueueItem, evts ...eventbus.OutboxEvent) (bool, error)
 	GetQueueItem(ctx context.Context, id string) (*QueueItem, error)
 	// MoveQueueItem saves it's status, reason, trail, and times if the row is still in status from, reading its pick back.
 	MoveQueueItem(ctx context.Context, it *QueueItem, from QueueStatus, evts ...eventbus.OutboxEvent) error

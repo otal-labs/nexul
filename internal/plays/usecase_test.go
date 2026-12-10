@@ -341,6 +341,11 @@ func TestListApplicable_WrongStage_NeverListsForATicketPlay(t *testing.T) {
 	list, err = s.ListApplicable(context.Background(), workspaceID, "alice", "proj-1", TypeTicket, nil)
 	require.NoError(t, err)
 	assert.Empty(t, list, "no stage at all never matches a ticket play")
+
+	anyStage := AnyStage
+	list, err = s.ListApplicable(context.Background(), workspaceID, "alice", "proj-1", TypeTicket, &anyStage)
+	require.NoError(t, err)
+	assert.Len(t, list, 1, "any stage lists the plays a ticket may be assigned, whatever their stage")
 }
 
 func TestListApplicable_OmitsWhatThePersonCannotRun(t *testing.T) {

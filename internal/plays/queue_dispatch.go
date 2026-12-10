@@ -350,7 +350,7 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		TargetID: it.TargetID, ProjectID: it.ProjectID, StarterID: it.PersonID, Via: it.Via, SelectedMemoryIDs: normalizeIDs(tgt.memoryIDs),
 		State: TrailStarting, StartedAt: now,
 	}
-	_, err := r.launch(runCtx, play, trail, tgt, HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != ""}, launchQueued)
+	_, err := r.launch(runCtx, play, trail, tgt, HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "", Assigned: it.Moment == MomentTicketAssigned}, launchQueued)
 	if err == nil {
 		r.logDecide(ctx, it, QueueDispatching, QueueStarted, "")
 		r.noticeCap(ctx, it.WorkspaceID, caps.caps, caps.used+1, now)

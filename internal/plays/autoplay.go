@@ -36,6 +36,8 @@ const (
 	MomentSchedule Moment = "schedule"
 	// MomentAutomation marks a queued run an automation's runPlay asked for; no auto play waits for it.
 	MomentAutomation Moment = "automation"
+	// MomentTicketAssigned marks a run a person queued as themselves by assigning the play to a ticket (ADR 0281).
+	MomentTicketAssigned Moment = "ticket.assigned"
 )
 
 var momentPlayType = map[Moment]Type{

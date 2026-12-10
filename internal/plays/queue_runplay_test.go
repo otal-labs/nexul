@@ -26,13 +26,14 @@ func asAutomation(ctx context.Context, creatorID string) context.Context {
 	})
 }
 
-func (r *rig) docPlay(t *testing.T, label string) {
+func (r *rig) docPlay(t *testing.T, label string) string {
 	t.Helper()
 	p := &plays.Play{
 		ID: ids.New(), WorkspaceID: ws, Label: label, Type: plays.TypeDoc, Enabled: true, ExcludedProjectIDs: []string{},
 		CreatedAt: r.clock, UpdatedAt: r.clock,
 	}
 	require.NoError(t, r.store.Plays.Create(t.Context(), p, plays.Revision{}))
+	return p.ID
 }
 
 func TestQueuePlay_QueuesByLabelOnTheDeveloperThroughTheQueue(t *testing.T) {

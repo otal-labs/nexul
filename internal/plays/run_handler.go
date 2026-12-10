@@ -48,6 +48,7 @@ type runRequest struct {
 func (h *RunHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/plays/{id}/run", h.run)
+	mux.HandleFunc("POST /api/plays/{id}/assign", h.assign)
 	mux.HandleFunc("GET /api/plays/runs", h.list)
 	mux.HandleFunc("GET /api/plays/runs/active", h.active)
 	mux.HandleFunc("GET /api/plays/runs/running", h.running)
@@ -122,6 +123,25 @@ func (h *RunHandler) queuePlay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusAccepted, queuedRun{ID: it.ID, State: it.Status, Reason: it.Reason})
+}
+
+type assignRequest struct {
+	TicketID string `json:"ticket_id"`
+}
+
+// assign queues the play on a ticket as the caller; unassigning is cancelling the queued run.
+func (h *RunHandler) assign(w http.ResponseWriter, r *http.Request) {
+	var req assignRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	it, err := h.runner.AssignPlay(r.Context(), r.PathValue("id"), req.TicketID, ViaWeb)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusAccepted, it)
 }
 
 func (h *RunHandler) cancelQueued(w http.ResponseWriter, r *http.Request) {
@@ -415,8 +435,11 @@ func (h *RunHandler) active(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	active, waiting, started := map[string]string{}, map[string]string{}, map[string]time.Time{}
+	// The play acting on each target, its run's or else its first queued one's, for the card to name.
+	labels := map[string]string{}
 	for target, t := range trails {
 		active[target] = t.ID
+		labels[target] = t.PlayLabel
 		started[target] = t.StartedAt
 		if t.State == TrailWaiting {
 			waiting[target] = t.ID
@@ -430,13 +453,16 @@ func (h *RunHandler) active(w http.ResponseWriter, r *http.Request) {
 	queued := map[string]string{}
 	for target, it := range items {
 		queued[target] = it.ID
+		if _, ok := labels[target]; !ok {
+			labels[target] = it.PlayLabel
+		}
 	}
 	since := h.runner.backgroundTargets(targetType, listed)
 	background := make(map[string]bool, len(since))
 	for target := range since {
 		background[target] = true
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"active": active, "waiting": waiting, "started": started, "queued": queued, "background": background, "background_since": since})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"active": active, "waiting": waiting, "started": started, "queued": queued, "background": background, "background_since": since, "play_labels": labels})
 }
 
 // running answers how many runs are going in each workspace the caller can see, for the workspace switcher.

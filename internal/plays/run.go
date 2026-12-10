@@ -38,6 +38,8 @@ type TicketTarget struct {
 	Stage     Stage
 	// Body is handed only to a triage run, fenced as text to classify (ADR 0250).
 	Body string
+	// ClaimedBy is the login holding a claim on the ticket, live or lapsed; an assignment waits for it to go (ADR 0281).
+	ClaimedBy string
 }
 
 // DocTarget is the slice of a doc the runner needs.
@@ -107,6 +109,8 @@ type HarnessChoice struct {
 	Worktree     bool
 	// Auto is a run an auto play started, which a computer switched off for auto plays does not take (ADR 0213).
 	Auto bool
+	// Assigned is a run its person queued by assigning the play; a shared computer refusing auto plays does not take it.
+	Assigned bool
 	// HarnessProjectID is the T3 project a person picked beside ComputerID, remembered for the project as the run starts.
 	HarnessProjectID string
 	// Repository is the repository the run works on, as owner/name; empty takes the play's (ADR 0204).
@@ -414,6 +418,7 @@ type target struct {
 	wake string
 	// ticketTitle and ticketBody are a ticket's text, which only a triage, test plan or split run is handed.
 	ticketTitle, ticketBody string
+	claimedBy               string
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.
 	memoryIDs    []string
 	computerRule labels.ComputerRule

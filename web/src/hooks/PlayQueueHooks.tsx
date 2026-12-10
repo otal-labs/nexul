@@ -60,6 +60,20 @@ export const useCancelQueuedRun = () => {
   });
 };
 
+// Queues the play on the ticket as the caller; the queue frame then names it on the card.
+export const useAssignPlay = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:run", async ({ playId, ticketId }: { playId: string; ticketId: string }) =>
+      (await api.post<PlayQueueItem>(`/api/plays/${playId}/assign`, { ticket_id: ticketId })).data),
+    onSuccess: async (item) => {
+      await Promise.all([refreshQueues(client, item), client.invalidateQueries({ queryKey: [getActiveTrailsKey, item.target_type, item.project_id], exact: true })]);
+      toast.success(`${item.play_label} queued on your computer`);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 // The ticket's developer may reset too, so the server holds the check.
 export const useResetBreaker = () => {
   const client = useQueryClient();

@@ -699,6 +699,18 @@ narrowed run may leave at most 20 sub-tickets under one ticket. Queuing runs
 on the pieces in blocked-by order and a goal view with each piece's run state
 are not built yet. ADR 0274.
 
+### Assign a ticket to an agent
+
+A board card's face, and the ticket's Developer, list plays under **Agent**
+next to people. Picking one queues that play on the ticket as the person who
+picked it, on their own computers, where the queue decides when it starts;
+the card names the play while it waits or runs. **No agent** cancels the
+waiting run, and agents do the same with `play_run` `queue`. A claim and an
+assignment never sit on one ticket: each refuses the other, and `ready` skips a
+ticket a run waits on. Assigning
+another person's agent, a chosen computer, and the agent handing the ticket
+back wait. ADR 0281.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

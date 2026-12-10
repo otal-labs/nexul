@@ -982,6 +982,14 @@ func TestQueueSurfaces_HTTP(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &q))
 	require.Len(t, q.Items, 1)
 
+	rec = call(http.MethodGet, "/api/plays/runs/active?target_type=ticket&target_ids=t-1", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var active struct {
+		PlayLabels map[string]string `json:"play_labels"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &active))
+	assert.Equal(t, map[string]string{"t-1": "Fix it"}, active.PlayLabels, "a waiting run names its play on the card before it starts")
+
 	assert.Equal(t, http.StatusBadRequest, call(http.MethodGet, "/api/plays/queue?target_type=interview&target_id=p-1", "").Code)
 	assert.Equal(t, http.StatusForbidden, call(http.MethodGet, "/api/plays/queued?play_id="+fix.ID, "").Code)
 	r.GrantRead(dev)

@@ -593,6 +593,12 @@ progress, and on a backlog ticket becoming unblocked, one at a time, both on the
 entering testing with no tester, on whoever moved it (ADR 0195).
 _Avoid_: Rule, trigger, workflow, automation (that is event-driven code)
 
+**Assigned play**:
+A ticket play a person assigned to a ticket from a card's or the Developer's picker, or `play_run` `queue`: its run
+waits in that person's own queue (moment `ticket.assigned`) and starts on their computers when the queue lets it. It is
+the queued run itself, never a field, and one ticket takes one at a time; cancelling the run unassigns it (ADR 0281).
+_Avoid_: Agent assignee, bot user
+
 **Schedule**:
 An auto play's moment that fires on a cron expression read in a timezone, at most once an hour, such as every day at
 23:00 in London, with an optional stop time and a cap on tickets per firing (ADR 0179). Offered on ticket plays only.

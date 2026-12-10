@@ -206,9 +206,11 @@ UPDATE tickets SET due_on = ?, updated_at = ? WHERE id = ?;
 UPDATE tickets SET priority = ?, updated_at = ? WHERE id = ?;
 
 -- name: TakeTicketClaim :execrows
--- Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260).
+-- Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260); an assigned run
+-- waiting there, or any run being dispatched, is an agent already on it, so it refuses too (ADR 0281).
 UPDATE tickets SET claim_id = sqlc.arg(claim_id), claimed_by = sqlc.arg(claimed_by), claimed_until = sqlc.arg(claimed_until)
-WHERE id = sqlc.arg(id) AND (claimed_until IS NULL OR claimed_until <= sqlc.arg(now));
+WHERE tickets.id = sqlc.arg(id) AND (claimed_until IS NULL OR claimed_until <= sqlc.arg(now))
+  AND NOT EXISTS (SELECT 1 FROM play_queue pq WHERE pq.target_type = 'ticket' AND pq.target_id = tickets.id AND (pq.status = 'dispatching' OR pq.status = 'queued' AND pq.moment = 'ticket.assigned'));
 
 -- name: RenewTicketClaim :execrows
 -- Moves the lease on only for the id the ticket's claim holds and its own holder, so an id is never adopted.

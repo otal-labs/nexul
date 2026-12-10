@@ -210,12 +210,15 @@ func TestRunHandler_Active(t *testing.T) {
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket&target_ids=t-1,t-2,", "", starter)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var body struct {
-		Active  map[string]string    `json:"active"`
-		Waiting map[string]string    `json:"waiting"`
-		Started map[string]time.Time `json:"started"`
+		Active     map[string]string    `json:"active"`
+		Waiting    map[string]string    `json:"waiting"`
+		Started    map[string]time.Time `json:"started"`
+		PlayLabels map[string]string    `json:"play_labels"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, map[string]string{"t-1": tr.ID}, body.Active)
+	require.NotEmpty(t, tr.PlayLabel)
+	assert.Equal(t, map[string]string{"t-1": tr.PlayLabel}, body.PlayLabels, "the card names the play acting on its ticket")
 	assert.Empty(t, body.Waiting)
 	assert.True(t, tr.StartedAt.Equal(body.Started["t-1"]), "the board times the run from its start")
 
@@ -231,19 +234,19 @@ func TestRunHandler_Active(t *testing.T) {
 
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?ticket_ids=", "", starter)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{}}`, rec.Body.String())
+	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{},"play_labels":{}}`, rec.Body.String())
 
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket&target_ids=t-1", "", "stranger")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{}}`, rec.Body.String(), "a caller without plays:read sees no trail rather than an error")
+	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{},"play_labels":{}}`, rec.Body.String(), "a caller without plays:read sees no trail rather than an error")
 
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket", "", starter)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{}}`, rec.Body.String())
+	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{},"play_labels":{}}`, rec.Body.String())
 
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=doc&target_ids=t-1", "", starter)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{}}`, rec.Body.String(), "a ticket's run is not reported for a doc with the same id")
+	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{},"play_labels":{}}`, rec.Body.String(), "a ticket's run is not reported for a doc with the same id")
 
 	assert.Equal(t, http.StatusBadRequest, do(t, h, http.MethodGet, "/api/plays/runs/active?target_ids=t-1", "", starter).Code)
 }
@@ -362,7 +365,7 @@ func TestRunHandler_Active_ByProject(t *testing.T) {
 
 	rec = do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket&project_id="+projectID, "", "stranger")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{}}`, rec.Body.String(), "each run is still checked against plays:read")
+	assert.JSONEq(t, `{"active":{},"waiting":{},"started":{},"queued":{},"background":{},"background_since":{},"play_labels":{}}`, rec.Body.String(), "each run is still checked against plays:read")
 
 	assert.Equal(t, http.StatusForbidden, do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket&project_id=proj-other", "", starter).Code)
 }

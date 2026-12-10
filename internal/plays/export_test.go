@@ -106,6 +106,15 @@ func (q *QueueRig) SetTicket(id string, f Facts) {
 	q.targets.tickets[id] = TicketTarget{ProjectID: f.ProjectID, Key: id, Stage: f.Stage}
 }
 
+// SetClaim marks a ticket held by a claim of login's.
+func (q *QueueRig) SetClaim(id, login string) {
+	q.targets.mu.Lock()
+	defer q.targets.mu.Unlock()
+	t := q.targets.tickets[id]
+	t.ClaimedBy = login
+	q.targets.tickets[id] = t
+}
+
 // SetTicketText gives a ticket the title and body a triage run is handed.
 func (q *QueueRig) SetTicketText(id, title, body string) {
 	q.targets.mu.Lock()

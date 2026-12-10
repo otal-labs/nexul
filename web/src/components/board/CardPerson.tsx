@@ -6,6 +6,7 @@ import type { TicketPersonRef } from "@nexul/client-core/ticketPeople";
 import { Microheader } from "@/components/Microheader";
 import { NoPersonAvatar } from "@/components/NoPersonAvatar";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { AgentPickerList } from "@/components/ticket/AgentPickerList";
 import { PersonPickerList } from "@/components/ticket/PersonPickerList";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSetTicketPerson } from "@/hooks/TicketHooks";
@@ -87,6 +88,7 @@ export const CardPerson = ({ ticket, person, shown, assignable }: CardPersonProp
           <PopoverContent align="end" className="w-56 p-1.5" {...cardIsolation}>
             <Microheader className="px-1 pb-1.5">{role}</Microheader>
             <CardPersonPicker ticket={ticket} person={person} onPicked={() => setOpen(false)} />
+            <AgentPickerList ticket={ticket} onPicked={() => setOpen(false)} />
           </PopoverContent>
         </Popover>
       )}

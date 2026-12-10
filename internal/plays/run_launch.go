@@ -43,6 +43,11 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 	if err != nil {
 		return nil, err
 	}
+	if in.TargetType == TargetTicket {
+		if err := r.refuseStrangerTicket(ctx, strings.TrimSpace(in.TargetID)); err != nil {
+			return nil, err
+		}
+	}
 	if in.TargetType == TargetStack {
 		tgt.deployID = strings.TrimSpace(in.DeployID)
 		if err := r.readStack(ctx, starter, strings.TrimSpace(in.TargetID), &tgt); err != nil {
@@ -671,6 +676,23 @@ func optionLabels(options []harness.QuestionOption, selected []string) []string 
 
 // checkPlayAndTarget is the run's first gate: the play, its type against the target, the workspace, enabled,
 // exclusion, the caller's plays:run on this play, and a ticket play's stage.
+// refuseStrangerTicket keeps a token or an agent from starting or queuing a run on a ticket a stranger wrote: an agent
+// that has just read the stranger's text is who should not press, so only a person on their own device does (ADR 0281).
+func (r *Runner) refuseStrangerTicket(ctx context.Context, ticketID string) error {
+	if actor, _ := identity.ActorFromCtx(ctx); actor.OnOwnDevice() || r.facts == nil {
+		return nil
+	}
+	f, err := r.facts.Facts(ctx, TargetTicket, ticketID)
+	if err != nil {
+		return fmt.Errorf("get ticket %s: %w", ticketID, err)
+	}
+	if !f.Stranger {
+		return nil
+	}
+	return fmt.Errorf("%w: a stranger wrote this ticket (mailed in, or filed from a chat message no person wrote), so only a person "+
+		"signed in to Nexul's web or phone app starts a play on it; open the ticket and run the play yourself", apperrs.ErrForbidden)
+}
+
 func (r *Runner) checkPlayAndTarget(ctx context.Context, starter string, in RunInput) (*Play, target, error) {
 	if !in.TargetType.valid() {
 		return nil, target{}, fmt.Errorf("%w: target type must be ticket, doc, interview, or stack", apperrs.ErrInvalid)
@@ -752,7 +774,7 @@ func (r *Runner) readTarget(ctx context.Context, targetType TargetType, targetID
 	if err != nil {
 		return target{}, fmt.Errorf("get ticket %s: %w", targetID, err)
 	}
-	return target{projectID: t.ProjectID, stage: t.Stage, title: t.Key, ticketTitle: t.Title, ticketBody: t.Body}, nil
+	return target{projectID: t.ProjectID, stage: t.Stage, title: t.Key, ticketTitle: t.Title, ticketBody: t.Body, claimedBy: t.ClaimedBy}, nil
 }
 
 func (r *Runner) refuseIfActive(ctx context.Context, targetType TargetType, targetID string) error {

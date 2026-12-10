@@ -290,7 +290,7 @@ func priorityRanks(priorities []tickets.Priority) string {
 }
 
 // ready narrows the page to the tickets free to pick up (ADR 0260): open, waiting on no blocker the caller can read,
-// held by no live claim and built by no running play, and filed by a person or an automation rather than from outside
+// held by no live claim and built or waited on by no play run, and filed by a person or an automation rather than from outside
 // input; ordered, it reads them highest priority first, then oldest, so the first is the next.
 func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 	q.where(ticketStage + " != 'done'")
@@ -299,6 +299,7 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 	q.where("t.id NOT IN ("+blockedTickets+")", all, readable)
 	q.where("COALESCE(t.claimed_until, 0) <= ?", time.Now().Unix())
 	q.where("NOT EXISTS (" + activeRun + ")")
+	q.where("NOT EXISTS (" + waitingRun + ")")
 	q.where(outsideInput)
 	if ordered {
 		q.order = "t.priority DESC, t.created_at, t.id"
