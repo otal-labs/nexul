@@ -140,6 +140,27 @@ func TestPruneBackups_KeepsTheNewestFive(t *testing.T) {
 	assert.Equal(t, "nexul-v0.2.0-20260917T000000.db", names[len(names)-1], "newest name survives")
 }
 
+// "v0.3.110" sorts before "v0.3.99" as text, so ordered by whole name the snapshot just taken was the first one
+// pruned and the downgrade guard named an old one as newest.
+func TestPruneBackups_AcrossReleases_KeepsTheNewestByTheTimeInTheName(t *testing.T) {
+	dir := t.TempDir()
+	older := []string{
+		"nexul-v0.3.95-20260301T020000.db", "nexul-v0.3.96-20260302T020000.db", "nexul-v0.3.97-20260303T020000.db",
+		"nexul-v0.3.98-20260304T020000.db", "nexul-v0.3.99-20260305T020000.db",
+	}
+	const newest = "nexul-v0.3.110-20260306T020000.db"
+	for _, name := range append(older, newest) {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("snapshot"), 0o600))
+	}
+
+	assert.Equal(t, filepath.Join(dir, newest), newestBackupPath(dir))
+	require.NoError(t, PruneBackups(dir, 5))
+
+	names, err := backupNames(dir)
+	require.NoError(t, err)
+	assert.Equal(t, append(older[1:], newest), names, "the oldest by time goes, whatever its version sorts as")
+}
+
 func TestPruneBackups_MissingDir_NoError(t *testing.T) {
 	require.NoError(t, PruneBackups(filepath.Join(t.TempDir(), "missing"), 5))
 }
