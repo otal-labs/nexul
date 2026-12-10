@@ -94,6 +94,14 @@ SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND deleted_at IS NULL;
 SELECT * FROM messages WHERE conversation_id = ? AND author_kind = 'agent' AND attachment_id IS NOT NULL AND deleted_at IS NULL
 ORDER BY created_at DESC, id DESC;
 
+-- name: ChatQuestionAsker :one
+-- The person an Agent question card was posted for, read from the card whose body carries the request id (ADR 0273);
+-- idx_messages_conversation holds the scan to the one conversation.
+SELECT author_id FROM messages
+WHERE conversation_id = sqlc.arg(conversation_id) AND author_kind = 'agent' AND deleted_at IS NULL
+  AND body LIKE '```nexul-question%' AND instr(body, '"request_id":' || json_quote(CAST(sqlc.arg(request_id) AS TEXT))) > 0
+ORDER BY created_at DESC LIMIT 1;
+
 -- name: ListMessagesSince :many
 SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at;
 

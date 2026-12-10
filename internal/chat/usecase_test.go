@@ -364,6 +364,10 @@ func (f *fakeRepo) PageLiveMessages(_ context.Context, conversationID string, w 
 	return out[min(w.Offset, len(out)):min(w.Offset+w.Limit, len(out))], len(out), nil
 }
 
+func (f *fakeRepo) QuestionAsker(context.Context, string, string) (string, error) {
+	return "", apperrs.ErrNotFound
+}
+
 func (f *fakeRepo) ListMessagesSince(_ context.Context, conversationID string, since time.Time) ([]*Message, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1295,6 +1299,14 @@ func TestPostMessage(t *testing.T) {
 		require.Len(t, evts, 1)
 		assert.True(t, evts[0].Payload.(MessageCreatedEvent).Queue)
 	})
+	t.Run("a steer's post starts no second @Agent turn of its author's", func(t *testing.T) {
+		s := newTestService(newFakeRepo())
+		c, err := s.CreateChannel(t.Context(), "w-1", "u-1", "eng")
+		require.NoError(t, err)
+		m, err := s.PostMessageFor(t.Context(), c.ID, "u-1", "@Agent use the staging database, @alice knows", AgentTurn{None: true})
+		require.NoError(t, err)
+		assert.Equal(t, []Mention{{Kind: MentionUser, Handle: "alice"}}, m.Mentions, "people are still told")
+	})
 }
 
 func TestEditMessage(t *testing.T) {
@@ -1834,4 +1846,14 @@ func TestPostExternalMessage_KeepsWhenItWasWrittenThere(t *testing.T) {
 	live, err := s.PostExternalMessage(t.Context(), ExternalPost{ID: "m-live", ConversationID: dm.ID, AuthorID: "github:alice", Name: "alice", Body: "again", Via: "github"})
 	require.NoError(t, err)
 	assert.Equal(t, fixedNow, repo.messages[live.ID].CreatedAt)
+}
+
+// TestQuestionAsker_NoRequestIdNamesNobody: the answer route asks whom a question was for; without an id it names nobody
+// rather than whichever card comes first.
+func TestQuestionAsker_NoRequestIdNamesNobody(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	_, err := s.QuestionAsker(t.Context(), "conv-1", " ")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = s.QuestionAsker(t.Context(), "conv-1", "req-1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }

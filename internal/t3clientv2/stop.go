@@ -114,13 +114,16 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) (err err
 	found, _ := h.turns.Load(turnKey{target.SessionID, target.TurnID})
 	l, ok := found.(*runningTurn)
 	if !ok {
-		return stopRun(ctx, c, target.SessionID, p.Runs, "")
+		if target.OnlyTurn {
+			return errNothingToStop
+		}
+		return stopRun(ctx, c, target.SessionID, p.Runs, "", false)
 	}
 	runs, handedOff, err := l.stopHandoffs(ctx, c, target.SessionID, p.Runs, h.log())
 	if err != nil {
 		return err
 	}
-	err = stopRun(ctx, c, target.SessionID, runs, l.messageID)
+	err = stopRun(ctx, c, target.SessionID, runs, l.messageID, target.OnlyTurn)
 	if errors.Is(err, errNothingToStop) {
 		err = handedOff
 	}
@@ -223,8 +226,8 @@ type movedOn struct{ error }
 func (m movedOn) Unwrap() error { return m.error }
 
 // stopRun stops the run Stop is for, reading the thread once more when that run moved on before the command landed.
-func stopRun(ctx context.Context, c *t3rpc.Conn, threadID string, runs []run, messageID string) error {
-	err := stopRunIn(ctx, c, threadID, runs, messageID)
+func stopRun(ctx context.Context, c *t3rpc.Conn, threadID string, runs []run, messageID string, only bool) error {
+	err := stopRunIn(ctx, c, threadID, runs, messageID, only)
 	if !errors.As(err, new(movedOn)) {
 		return err
 	}
@@ -232,11 +235,11 @@ func stopRun(ctx context.Context, c *t3rpc.Conn, threadID string, runs []run, me
 	if err != nil {
 		return err
 	}
-	return stopRunIn(ctx, c, threadID, p.Runs, messageID)
+	return stopRunIn(ctx, c, threadID, p.Runs, messageID, only)
 }
 
-func stopRunIn(ctx context.Context, c *t3rpc.Conn, threadID string, runs []run, messageID string) error {
-	r, ok := toStop(runs, messageID)
+func stopRunIn(ctx context.Context, c *t3rpc.Conn, threadID string, runs []run, messageID string, only bool) error {
+	r, ok := toStop(runs, messageID, only)
 	if !ok {
 		return errNothingToStop
 	}
@@ -264,12 +267,15 @@ func halt(ctx context.Context, c *t3rpc.Conn, threadID string, r run, latest boo
 	return nil
 }
 
-// toStop is the run messageID started, else the thread's newest unfinished run.
-func toStop(runs []run, messageID string) (run, bool) {
+// toStop is the run messageID started, else, unless only, the thread's newest unfinished run.
+func toStop(runs []run, messageID string, only bool) (run, bool) {
 	for i := len(runs) - 1; i >= 0 && messageID != ""; i-- {
 		if runs[i].UserMessageID == messageID {
 			return runs[i], true
 		}
+	}
+	if only {
+		return run{}, false
 	}
 	for i := len(runs) - 1; i >= 0; i-- {
 		if slices.Contains(liveRuns, runs[i].Status) {

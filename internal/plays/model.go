@@ -285,6 +285,9 @@ type Trail struct {
 	Notice string `json:"notice,omitempty"`
 	// Masked is how many secrets its saved steps had hidden, counted from their placeholders on read (ADR 0267).
 	Masked int `json:"masked,omitempty"`
+	// TeammatesSteer is whether its starter lets teammates steer the run while it runs; off until they turn it on, and
+	// again once it ends (ADR 0273).
+	TeammatesSteer bool `json:"teammates_steer"`
 }
 
 // AppendActivity replaces the step sharing e's call id, else appends, keeping the newest MaxTrailActivityLines.

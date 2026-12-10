@@ -15,6 +15,7 @@ const (
 	TopicRunWaiting  = "play.run_waiting"
 	TopicRunFinished = "play.run_finished"
 	TopicRunResumed  = "play.run_resumed"
+	TopicRunSteered  = "play.run_steered"
 
 	TopicAutoPlayCreated = "auto_play.created"
 	TopicAutoPlayUpdated = "auto_play.updated"
@@ -42,6 +43,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicRunWaiting, Payload: RunWaitingEvent{}},
 		{Name: TopicRunFinished, Payload: RunFinishedEvent{}},
 		{Name: TopicRunResumed, Payload: RunResumedEvent{}, Description: "A run that had failed or been interrupted is going again: new activity on its thread in T3 Code reopened it."},
+		{Name: TopicRunSteered, Payload: RunSteeredEvent{}, Description: "Someone handed a running run a message between its steps: its starter, or a teammate the starter let steer it (ADR 0273)."},
 		{Name: TopicAutoPlayCreated, Payload: AutoPlayEvent{}},
 		{Name: TopicAutoPlayUpdated, Payload: AutoPlayEvent{}},
 		{Name: TopicAutoPlayDeleted, Payload: AutoPlayDeletedEvent{}},
@@ -126,6 +128,13 @@ type RunResumedEvent struct {
 	Was TrailState `json:"was" enum:"failed,interrupted"`
 }
 
+// RunSteeredEvent is the play.run_steered payload; the message itself stays in the thread and on the trail.
+type RunSteeredEvent struct {
+	RunRef
+	SteererID string `json:"steerer_id" jsonschema:"Who sent the message."`
+	Teammate  bool   `json:"teammate" jsonschema:"true when the sender is not the run's starter."`
+}
+
 // RunFinishedEvent is the play.run_finished payload; Outcome is done, failed, or interrupted.
 type RunFinishedEvent struct {
 	RunRef
@@ -148,6 +157,8 @@ type RunFrame struct {
 	LastError  string         `json:"last_error"`
 	// StarterID is who the frame always reaches, as a starter always reads their run.
 	StarterID string `json:"starter_id"`
+	// TeammatesSteer is whether the run's starter lets teammates steer it (ADR 0273).
+	TeammatesSteer bool `json:"teammates_steer"`
 	// ProjectID and WorkspaceID place the run, so a client refetches only that project's and workspace's views.
 	ProjectID   string `json:"project_id"`
 	WorkspaceID string `json:"workspace_id"`
@@ -169,6 +180,6 @@ func runFrame(t *Trail) RunFrame {
 	return RunFrame{
 		TrailID: t.ID, PlayID: t.PlayID, TargetType: t.TargetType, TargetID: t.TargetID,
 		State: t.State, Activity: activity, Question: t.Question, EndedAt: t.EndedAt, LastError: t.LastError,
-		StarterID: t.StarterID, ProjectID: t.ProjectID, WorkspaceID: t.WorkspaceID,
+		StarterID: t.StarterID, ProjectID: t.ProjectID, WorkspaceID: t.WorkspaceID, TeammatesSteer: t.TeammatesSteer,
 	}
 }

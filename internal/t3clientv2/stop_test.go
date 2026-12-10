@@ -76,6 +76,8 @@ func TestInterrupt_StopsTheRunTheTurnIsFor(t *testing.T) {
 		want    map[string]any // the command sent, commandId aside; nil for none
 		wantErr string
 		errIs   error
+		// only is a dropped steer's stop, which names its own message alone; gone has its turn already unregistered.
+		only, gone bool
 	}{
 		{name: "the turn's own live run is interrupted without holding the queue behind it", watching: "msg-1",
 			runs: []any{runAt(1, "msg-1", "running"), runAt(2, "msg-x", runQueued)},
@@ -114,6 +116,12 @@ func TestInterrupt_StopsTheRunTheTurnIsFor(t *testing.T) {
 		{name: "the turn's own run finished, and another run on the thread is left alone", watching: "msg-1",
 			runs:    []any{runAt(1, "msg-1", runCompleted), runAt(2, "msg-x", "running")},
 			wantErr: "conflict: nothing is running on this T3 thread", errIs: apperrs.ErrConflict},
+		{name: "a dropped steer whose message has no run stops nothing, never the run under way", watching: "msg-steer", only: true,
+			runs:    []any{runAt(1, "msg-run", "running")},
+			wantErr: "conflict: nothing is running on this T3 thread", errIs: apperrs.ErrConflict},
+		{name: "a dropped steer whose turn already ended stops nothing", watching: "msg-steer", only: true, gone: true,
+			runs:    []any{runAt(1, "msg-run", "running")},
+			wantErr: "conflict: nothing is running on this T3 thread", errIs: apperrs.ErrConflict},
 		{name: "an idle thread has nothing to stop",
 			runs:    []any{runAt(1, "msg-1", runCompleted)},
 			wantErr: "conflict: nothing is running on this T3 thread", errIs: apperrs.ErrConflict},
@@ -128,11 +136,11 @@ func TestInterrupt_StopsTheRunTheTurnIsFor(t *testing.T) {
 			for command, runs := range tt.after {
 				f.AfterCommand[command] = map[string]any{"th-1": projectionWith(t, runs)}
 			}
-			if tt.watching != "" {
+			if tt.watching != "" && !tt.gone {
 				h.turns.Store(turnKey{"th-1", tt.watching}, newRunningTurn(t.Context(), tt.watching))
 			}
 
-			err := h.Interrupt(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: tt.watching})
+			err := h.Interrupt(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: tt.watching, OnlyTurn: tt.only})
 			if tt.wantErr != "" {
 				require.ErrorIs(t, err, tt.errIs)
 				assert.EqualError(t, err, tt.wantErr)

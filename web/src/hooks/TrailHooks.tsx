@@ -223,6 +223,35 @@ export const useContinueTrail = () => {
   });
 };
 
+// A steer goes into the running run between its steps; the trail shows it once the frame or refetch lands.
+export const useSteerTrail = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async ({ trailId, message }: { trailId: string; message: string }) =>
+      (await api.post<Trail>(`/api/plays/runs/${trailId}/steer`, { message })).data),
+    onSuccess: (trail) => {
+      client.setQueryData<Trail>([getTrailKey, trail.id], trail);
+      toast.success("Sent to the run");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// Its starter lets teammates steer a live run, or stops; the starter or a plays:write holder may turn it off.
+export const useSetTeammatesSteer = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:write", async ({ trailId, on }: { trailId: string; on: boolean }) =>
+      (await api.patch<Trail>(`/api/plays/runs/${trailId}`, { teammates_steer: on })).data),
+    onSuccess: (trail) => client.setQueryData<Trail>([getTrailKey, trail.id], trail),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+// Whether a run takes teammates' steers, the live frame winning over the fetched row as for its state.
+export const useLiveTeammatesSteer = (trail: Trail) =>
+  usePlayRunStore((s) => s.frames[trail.id]?.teammates_steer ?? trail.teammates_steer ?? false);
+
 // A trail's state as the page should show it: the live frame wins over the fetched row until the refetch lands.
 export const useLiveTrailState = (trail: Trail) =>
   usePlayRunStore((s) => s.frames[trail.id]?.state ?? trail.state);

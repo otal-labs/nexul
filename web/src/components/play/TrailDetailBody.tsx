@@ -11,6 +11,7 @@ import { microheaderClass } from "@/components/Microheader";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { TrailContinueForm } from "@/components/play/TrailContinueForm";
 import { TrailFacts } from "@/components/play/TrailFacts";
+import { TrailSteerForm } from "@/components/play/TrailSteerForm";
 import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { TranscriptScrollButton } from "@/components/TranscriptScrollButton";
 import { useLiveTrailQuestion, useLiveTrailState, useLiveTrailSteps } from "@/hooks/TrailHooks";
@@ -22,7 +23,8 @@ interface TrailDetailBodyProps {
 }
 
 // The run's facts above a hairline, then the transcript filling the rest of the dialog; the scroller follows the live
-// edge while the run grows and offers "Scroll to end" once the reader has scrolled away. An ended run can be continued.
+// edge while the run grows and offers "Scroll to end" once the reader has scrolled away. An ended run can be continued,
+// a running one steered.
 export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
   const state = useLiveTrailState(trail);
   const question = useLiveTrailQuestion(trail);
@@ -54,6 +56,7 @@ export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
         </MessageScrollerProvider>
       </section>
       {!isTrailActive(state) && <TrailContinueForm trail={trail} />}
+      {state === "running" && <TrailSteerForm trail={trail} />}
     </div>
   );
 };

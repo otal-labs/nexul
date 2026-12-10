@@ -202,6 +202,8 @@ type Target struct {
 	SessionID string
 	// TurnID is the StartResult.TurnID of the turn Interrupt stops; empty means whatever runs on SessionID.
 	TurnID string
+	// OnlyTurn makes Interrupt stop TurnID's own run or nothing, never the newest run instead (a dropped steer).
+	OnlyTurn bool
 	// Worktree creates a new thread in a fresh git worktree of the project rather than in its folder.
 	Worktree bool
 	// Since is a TurnResult.Marker: Watch follows from the first turn after it, so a catch-up misses none; empty follows the newest.

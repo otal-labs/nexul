@@ -149,6 +149,18 @@ func (f *fakeConversations) PostAgentReply(_ context.Context, conversationID, vi
 	return fmt.Sprintf("reply-%d", len(f.replies)), nil
 }
 
+// QuestionAsker reads the question cards posted so far, as chat reads them from the stored messages.
+func (f *fakeConversations) QuestionAsker(_ context.Context, conversationID, requestID string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range slices.Backward(f.replies) {
+		if r.conversationID == conversationID && strings.HasPrefix(r.body, questionFence) && strings.Contains(r.body, `"request_id":"`+requestID+`"`) {
+			return r.viaUserID, nil
+		}
+	}
+	return "", apperrs.ErrNotFound
+}
+
 func (f *fakeConversations) PostSystemMessage(_ context.Context, conversationID, viaUserID, body string) error {
 	if f.postSystemErr != nil {
 		return f.postSystemErr
@@ -195,12 +207,14 @@ type fakeTargets struct {
 	guestInstance string
 	guestErr      error
 	guestClosed   atomic.Int32
-	// heldTo is the ask-first list the last OpenGuestRun was called under.
-	heldTo atomic.Value
+	// heldTo is the ask-first list the last OpenGuestRun was called under; guestOpens counts its calls.
+	heldTo     atomic.Value
+	guestOpens atomic.Int32
 }
 
 func (f *fakeTargets) OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, _ harness.Client, target *harness.Target, _ mcptool.Toolset) (func(context.Context), error) {
 	f.heldTo.Store(eventbus.HeldTo(ctx))
+	f.guestOpens.Add(1)
 	if computer.UserID == userID || computer.UserID == "" {
 		return func(context.Context) {}, nil
 	}

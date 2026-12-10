@@ -111,7 +111,7 @@ func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts .
 		n, err := r.q.WithTx(tx).UpdatePlayTrail(ctx, sqlcgen.UpdatePlayTrailParams{
 			ConversationID: t.ConversationID, HarnessSessionID: t.HarnessSessionID, State: string(t.State),
 			EndedAt: nullUnixPtr(t.EndedAt), LastError: t.LastError, ReplyMessageID: t.ReplyMessageID, Activity: activity,
-			Question: question, ID: t.ID,
+			Question: question, TeammatesSteer: boolToInt(t.TeammatesSteer), ID: t.ID,
 		})
 		if err != nil {
 			return fmt.Errorf("update trail %s: %w", t.ID, classifyWriteErr(err))
@@ -304,7 +304,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		HarnessSessionID: row.HarnessSessionID, State: plays.TrailState(row.State),
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
-		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity),
+		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
 	}, nil
 }
 

@@ -77,6 +77,8 @@ export interface Trail {
   toolset?: PlayToolset;
   // How many secrets its saved steps hide, counted from their placeholders; absent when none.
   masked?: number;
+  // Whether its starter lets teammates steer it while it runs (ADR 0273); absent from an older server.
+  teammates_steer?: boolean;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on (a ticket's key and title, or a doc's,
@@ -103,6 +105,7 @@ export interface RunFrame {
   question?: TrailQuestion | null;
   ended_at: string | null;
   last_error: string;
+  teammates_steer?: boolean;
 }
 
 // Where a run frame's run sits, for the followers whose views are keyed by project or workspace.
@@ -143,6 +146,13 @@ export const ContinueTrailFormSchema = z.object({
 });
 
 export type ContinueTrailFormData = z.infer<typeof ContinueTrailFormSchema>;
+
+// Mirrors plays.maxSteerRunes: a steer reaches the run's prompt whole.
+export const SteerTrailFormSchema = z.object({
+  message: z.string().trim().min(1, "Write what the agent should know").max(4000, "Keep it under 4,000 characters"),
+});
+
+export type SteerTrailFormData = z.infer<typeof SteerTrailFormSchema>;
 
 // Mirrors plays.MemoryReadOf without the id: a finished, unfailed memory_get step under any harness's prefix for the tool.
 export const isMemoryRead = (step: ActivityEntry): boolean =>

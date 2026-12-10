@@ -313,13 +313,15 @@ func TestAnswerFromChat_TurnGone_PostsTheAnswerAndResumesAFreshTurn(t *testing.T
 			harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}},
 		)}}
 		svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+		_, err := conv.PostAgentReply(t.Context(), "conv-1", "u-1", QuestionMessageBody(harness.Question{RequestID: "req-1"}), nil)
+		require.NoError(t, err)
 
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer))
+		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-1"), "conv-1", "u-1", "req-1", answer))
 
 		conv.mu.Lock()
 		require.Len(t, conv.userPosts, 1)
-		assert.Equal(t, fakePost{conversationID: "conv-1", viaUserID: "u-2", body: "Answered: Yes"}, conv.userPosts[0])
+		assert.Equal(t, fakePost{conversationID: "conv-1", viaUserID: "u-1", body: "Answered: Yes"}, conv.userPosts[0])
 		conv.mu.Unlock()
 		synctest.Wait()
 		assert.Contains(t, client.snapshotPrompt(), "Answered: Yes", "the fresh turn carries the answer as its request")
@@ -347,8 +349,10 @@ func TestAnswerFromChat_HarnessAlreadyAnswered_LeavesTheLiveTurnAlone(t *testing
 		}()
 		synctest.Wait()
 
+		_, err := conv.PostAgentReply(t.Context(), "conv-1", "u-1", QuestionMessageBody(harness.Question{RequestID: "req-1"}), nil)
+		require.NoError(t, err)
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer))
+		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-1"), "conv-1", "u-1", "req-1", answer))
 		synctest.Wait()
 		assert.NotContains(t, client.snapshotPrompt(), "Answered: Yes", "no fresh turn; the live one already has its answer")
 
@@ -374,8 +378,10 @@ func TestAnswerFromChat_HarnessRefuses_PostsNoAnswer(t *testing.T) {
 		}()
 		synctest.Wait()
 
+		_, err := conv.PostAgentReply(t.Context(), "conv-1", "u-1", QuestionMessageBody(harness.Question{RequestID: "req-1"}), nil)
+		require.NoError(t, err)
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"Yes"}}}}
-		require.ErrorIs(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer), apperrs.ErrInvalid)
+		require.ErrorIs(t, svc.AnswerFromChat(onDevice(t, "u-1"), "conv-1", "u-1", "req-1", answer), apperrs.ErrInvalid)
 		conv.mu.Lock()
 		assert.Empty(t, conv.userPosts, "a refused answer leaves no Answered message to pile up on retry")
 		conv.mu.Unlock()

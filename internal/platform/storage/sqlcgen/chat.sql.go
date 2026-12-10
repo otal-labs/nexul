@@ -11,6 +11,27 @@ import (
 	"strings"
 )
 
+const chatQuestionAsker = `-- name: ChatQuestionAsker :one
+SELECT author_id FROM messages
+WHERE conversation_id = ?1 AND author_kind = 'agent' AND deleted_at IS NULL
+  AND body LIKE '` + "`" + `` + "`" + `` + "`" + `nexul-question%' AND instr(body, '"request_id":' || json_quote(CAST(?2 AS TEXT))) > 0
+ORDER BY created_at DESC LIMIT 1
+`
+
+type ChatQuestionAskerParams struct {
+	ConversationID string
+	RequestID      string
+}
+
+// The person an Agent question card was posted for, read from the card whose body carries the request id (ADR 0273);
+// idx_messages_conversation holds the scan to the one conversation.
+func (q *Queries) ChatQuestionAsker(ctx context.Context, arg ChatQuestionAskerParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, chatQuestionAsker, arg.ConversationID, arg.RequestID)
+	var author_id string
+	err := row.Scan(&author_id)
+	return author_id, err
+}
+
 const countLiveMessages = `-- name: CountLiveMessages :one
 SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND deleted_at IS NULL
 `

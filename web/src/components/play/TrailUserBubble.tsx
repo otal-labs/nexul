@@ -6,7 +6,7 @@ interface TrailUserBubbleProps {
   body: string;
   // at is null for an answer: the trail keeps when it was asked, not when it was answered.
   at: string | null;
-  // via names the harness the message was written in, null for one written in Nexul.
+  // via names the harness the message was written in, or the @teammate who steered the run; null for the starter in Nexul.
   via: string | null;
 }
 
@@ -17,7 +17,7 @@ export const TrailUserBubble = ({ body, at, via }: TrailUserBubbleProps) => (
       {at !== null && (
         <MessageHeader className="justify-end gap-2 px-1">
           <span className="shrink-0 font-mono text-xs">{formatRelativeTime(at)}</span>
-          {via !== null && <span className="shrink-0 text-xs">via {via}</span>}
+          {via !== null && <span className="shrink-0 text-xs">{via.startsWith("@") ? via : `via ${via}`}</span>}
         </MessageHeader>
       )}
       <div

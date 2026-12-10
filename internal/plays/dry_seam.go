@@ -368,6 +368,11 @@ func (t dryThreads) PostMessage(context.Context, string, string, string) (string
 	return "", nil
 }
 
+func (t dryThreads) PostSteerMessage(context.Context, string, string, string) error {
+	t.rec.wrote("PostSteerMessage")
+	return nil
+}
+
 func (t dryThreads) PostSystemMessage(context.Context, string, string, string) error {
 	t.rec.wrote("PostSystemMessage")
 	return nil

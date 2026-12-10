@@ -57,6 +57,15 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	return ms, total, nil
 }
 
+// QuestionAsker is who the Agent question requestID on the conversation was asked for; ErrNotFound when no card names it.
+func (s *Service) QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error) {
+	// An empty id would match any card's request_id prefix of nothing; asking for no question names nobody.
+	if strings.TrimSpace(requestID) == "" {
+		return "", fmt.Errorf("%w: request id is required", apperrs.ErrInvalid)
+	}
+	return s.repo.QuestionAsker(ctx, conversationID, requestID)
+}
+
 // ListMessagesSince returns non-deleted messages created strictly after since, oldest-first.
 func (s *Service) ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*Message, error) {
 	conversationID = strings.TrimSpace(conversationID)
@@ -81,6 +90,8 @@ func (s *Service) PostMessage(ctx context.Context, conversationID, authorID, bod
 type AgentTurn struct {
 	Queue      bool
 	ComputerID string
+	// None starts no @Agent turn: the message is already on its way to the run it steers (ADR 0273).
+	None bool
 }
 
 // PostMessageFor posts like PostMessage, with turn saying how an Agent turn it starts runs.
@@ -96,7 +107,7 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 	}
 	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
 	// automation, whose turns would pass the caps on automatic runs (ADR 0242).
-	if actor, _ := identity.ActorFromCtx(ctx); mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil {
+	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil {
 		m.Mentions = slices.DeleteFunc(m.Mentions, func(x Mention) bool { return x.Kind == MentionAgent })
 	}
 	// A token held to projects starts no agent: the turn would run on a computer holding its own unscoped token (ADR 0249).

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -118,6 +119,8 @@ type PromptInput struct {
 	ContextMessages []ContextMessage
 	// RequestAuthor is whoever mentioned the Agent or started the run; RequestBody is "" for a play run's start.
 	RequestAuthor string
+	// RequestSender heads the request instead when another person wrote it: a teammate's steer (ADR 0273).
+	RequestSender string
 	RequestBody   string
 	RequestAt     time.Time
 }
@@ -244,7 +247,7 @@ func requestBlock(in PromptInput) string {
 	if in.RequestBody == "" {
 		return ""
 	}
-	return fmt.Sprintf("New message from %s%s:\n%s", in.RequestAuthor, requestStamp(in.RequestAt), in.RequestBody)
+	return fmt.Sprintf("New message from %s%s:\n%s", cmp.Or(in.RequestSender, in.RequestAuthor), requestStamp(in.RequestAt), in.RequestBody)
 }
 
 func requestStamp(at time.Time) string {

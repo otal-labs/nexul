@@ -93,7 +93,7 @@ func (q *Queries) CreatePlayTrail(ctx context.Context, arg CreatePlayTrailParams
 }
 
 const getPlayTrail = `-- name: GetPlayTrail :one
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE id = ?
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE id = ?
 `
 
 func (q *Queries) GetPlayTrail(ctx context.Context, id string) (PlayTrail, error) {
@@ -132,12 +132,13 @@ func (q *Queries) GetPlayTrail(ctx context.Context, id string) (PlayTrail, error
 		&i.Toolset,
 		&i.HeldTo,
 		&i.QuestionRemindedAt,
+		&i.TeammatesSteer,
 	)
 	return i, err
 }
 
 const latestPlayTrailForChoices = `-- name: LatestPlayTrailForChoices :one
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE starter_id = ? AND play_id = ? AND project_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE starter_id = ? AND play_id = ? AND project_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
 `
 
 type LatestPlayTrailForChoicesParams struct {
@@ -182,12 +183,13 @@ func (q *Queries) LatestPlayTrailForChoices(ctx context.Context, arg LatestPlayT
 		&i.Toolset,
 		&i.HeldTo,
 		&i.QuestionRemindedAt,
+		&i.TeammatesSteer,
 	)
 	return i, err
 }
 
 const latestPlayTrailInConversation = `-- name: LatestPlayTrailInConversation :one
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) LatestPlayTrailInConversation(ctx context.Context, conversationID string) (PlayTrail, error) {
@@ -226,6 +228,7 @@ func (q *Queries) LatestPlayTrailInConversation(ctx context.Context, conversatio
 		&i.Toolset,
 		&i.HeldTo,
 		&i.QuestionRemindedAt,
+		&i.TeammatesSteer,
 	)
 	return i, err
 }
@@ -256,7 +259,7 @@ func (q *Queries) LatestRunningPlayTrailOn(ctx context.Context, arg LatestRunnin
 }
 
 const listActivePlayTrailsByTargets = `-- name: ListActivePlayTrailsByTargets :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE target_type = ? AND target_id IN (/*SLICE:ids*/?) AND state IN ('starting', 'running', 'waiting')
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE target_type = ? AND target_id IN (/*SLICE:ids*/?) AND state IN ('starting', 'running', 'waiting')
 `
 
 type ListActivePlayTrailsByTargetsParams struct {
@@ -317,6 +320,7 @@ func (q *Queries) ListActivePlayTrailsByTargets(ctx context.Context, arg ListAct
 			&i.Toolset,
 			&i.HeldTo,
 			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
 		); err != nil {
 			return nil, err
 		}
@@ -332,7 +336,7 @@ func (q *Queries) ListActivePlayTrailsByTargets(ctx context.Context, arg ListAct
 }
 
 const listPlayRunsByIDs = `-- name: ListPlayRunsByIDs :many
-SELECT play_trails.id, play_trails.workspace_id, play_trails.play_id, play_trails.play_label, play_trails.target_type, play_trails.target_id, play_trails.project_id, play_trails.conversation_id, play_trails.starter_id, play_trails.via, play_trails.selected_memory_ids, play_trails.custom_instructions, play_trails.harness_session_id, play_trails.state, play_trails.started_at, play_trails.ended_at, play_trails.last_error, play_trails.reply_message_id, play_trails.activity, play_trails.computer_id, play_trails.provider, play_trails.model, play_trails.question, play_trails.failure_reason, play_trails.model_options, play_trails.harness_project_id, play_trails.worktree, play_trails.passed_over, play_trails.instructions_version, play_trails.toolset, play_trails.held_to, play_trails.question_reminded_at,
+SELECT play_trails.id, play_trails.workspace_id, play_trails.play_id, play_trails.play_label, play_trails.target_type, play_trails.target_id, play_trails.project_id, play_trails.conversation_id, play_trails.starter_id, play_trails.via, play_trails.selected_memory_ids, play_trails.custom_instructions, play_trails.harness_session_id, play_trails.state, play_trails.started_at, play_trails.ended_at, play_trails.last_error, play_trails.reply_message_id, play_trails.activity, play_trails.computer_id, play_trails.provider, play_trails.model, play_trails.question, play_trails.failure_reason, play_trails.model_options, play_trails.harness_project_id, play_trails.worktree, play_trails.passed_over, play_trails.instructions_version, play_trails.toolset, play_trails.held_to, play_trails.question_reminded_at, play_trails.teammates_steer,
        CAST(COALESCE(tp.prefix || '-' || t.number, '') AS TEXT) AS target_key,
        COALESCE(t.title, d.title, s.name, ip.name, '') AS target_title,
        CAST(COALESCE((SELECT q.auto_play_id FROM play_queue q WHERE q.trail_id = play_trails.id AND q.trail_id <> '' LIMIT 1), '') AS TEXT) AS auto_play_id
@@ -394,6 +398,7 @@ func (q *Queries) ListPlayRunsByIDs(ctx context.Context, ids interface{}) ([]Lis
 			&i.PlayTrail.Toolset,
 			&i.PlayTrail.HeldTo,
 			&i.PlayTrail.QuestionRemindedAt,
+			&i.PlayTrail.TeammatesSteer,
 			&i.TargetKey,
 			&i.TargetTitle,
 			&i.AutoPlayID,
@@ -412,7 +417,7 @@ func (q *Queries) ListPlayRunsByIDs(ctx context.Context, ids interface{}) ([]Lis
 }
 
 const listPlayTrailsByTarget = `-- name: ListPlayTrailsByTarget :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE target_type = ? AND target_id = ? ORDER BY started_at DESC, id DESC
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE target_type = ? AND target_id = ? ORDER BY started_at DESC, id DESC
 `
 
 type ListPlayTrailsByTargetParams struct {
@@ -462,6 +467,7 @@ func (q *Queries) ListPlayTrailsByTarget(ctx context.Context, arg ListPlayTrails
 			&i.Toolset,
 			&i.HeldTo,
 			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
 		); err != nil {
 			return nil, err
 		}
@@ -477,7 +483,7 @@ func (q *Queries) ListPlayTrailsByTarget(ctx context.Context, arg ListPlayTrails
 }
 
 const listRunningPlayTrails = `-- name: ListRunningPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at FROM play_trails WHERE state IN ('starting', 'running')
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer FROM play_trails WHERE state IN ('starting', 'running')
 `
 
 func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error) {
@@ -522,6 +528,7 @@ func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error
 			&i.Toolset,
 			&i.HeldTo,
 			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
 		); err != nil {
 			return nil, err
 		}
@@ -652,7 +659,7 @@ func (q *Queries) RecordTrailMemoryRead(ctx context.Context, arg RecordTrailMemo
 }
 
 const updatePlayTrail = `-- name: UpdatePlayTrail :execrows
-UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, ended_at = ?, last_error = ?, reply_message_id = ?, activity = ?, question = ?
+UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, ended_at = ?, last_error = ?, reply_message_id = ?, activity = ?, question = ?, teammates_steer = ?
 WHERE id = ?
 `
 
@@ -665,6 +672,7 @@ type UpdatePlayTrailParams struct {
 	ReplyMessageID   string
 	Activity         string
 	Question         sql.NullString
+	TeammatesSteer   int64
 	ID               string
 }
 
@@ -678,6 +686,7 @@ func (q *Queries) UpdatePlayTrail(ctx context.Context, arg UpdatePlayTrailParams
 		arg.ReplyMessageID,
 		arg.Activity,
 		arg.Question,
+		arg.TeammatesSteer,
 		arg.ID,
 	)
 	if err != nil {

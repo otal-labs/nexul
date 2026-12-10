@@ -36,6 +36,8 @@ type activeTurn struct {
 	computerID, ownerID, viaUserID string
 	// heldTo is the held-to list the turn was opened under (ADR 0236, ADR 0249); a mention steers only into a turn held alike.
 	heldTo []string
+	// steer is a steer-only turn, which never runs on its own (ADR 0273).
+	steer bool
 }
 
 // setQueued marks or unmarks the turn's request message as waiting in the harness's queue, once per change; a mention
@@ -86,14 +88,24 @@ func (s *Service) underWayBeside(conversationID string, turn *activeTurn) bool {
 	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool { return t != turn && !t.queued })
 }
 
-// steerableBeside is underWayBeside for a turn opened under the same held-to list: steering into one held to less would
-// answer a held mention on a wider token.
+// steerableBeside is underWayBeside for a turn of the same person opened under the same held-to list: steering into one
+// held to less would answer a held mention on a wider token, and into another person's would make their run take a
+// second person's words unfenced (ADR 0273).
 func (s *Service) steerableBeside(conversationID string, turn *activeTurn) bool {
+	_, ok := s.steerTarget(conversationID, turn)
+	return ok
+}
+
+// steerTarget is the target of the turn turn may be steered into, false for none.
+func (s *Service) steerTarget(conversationID string, turn *activeTurn) (harness.Target, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.active[conversationID], func(t *activeTurn) bool {
-		return t != turn && !t.queued && slices.Equal(t.heldTo, turn.heldTo)
-	})
+	for _, t := range s.active[conversationID] {
+		if t != turn && !t.queued && t.viaUserID == turn.viaUserID && slices.Equal(t.heldTo, turn.heldTo) {
+			return t.target, true
+		}
+	}
+	return harness.Target{}, false
 }
 
 func (s *Service) setActive(conversationID string, t *activeTurn) {
@@ -207,6 +219,10 @@ func (s *Service) AnswerSecret(ctx context.Context, conversationID, userID, requ
 // Answer resolves a question through the turn that asked it, else another live turn, newest first; ErrNotFound for none.
 func (s *Service) Answer(ctx context.Context, conversationID, requestID string, answer harness.QuestionAnswer) error {
 	asking, others := s.answerers(conversationID, requestID)
+	return s.answerThrough(ctx, conversationID, asking, others, answer, requestID)
+}
+
+func (s *Service) answerThrough(ctx context.Context, conversationID string, asking, others []activeTurn, answer harness.QuestionAnswer, requestID string) error {
 	if len(asking)+len(others) == 0 {
 		return fmt.Errorf("%w: no active agent turn on conversation %s", apperrs.ErrNotFound, conversationID)
 	}
@@ -225,6 +241,28 @@ func (s *Service) Answer(ctx context.Context, conversationID, requestID string, 
 		}
 	}
 	return first
+}
+
+// mayAnswer refuses an answer from anyone but the person the question was asked for, read from the live turn that asked
+// it, else from its card: the harness takes an answer by thread and request id alone, so anyone else's free text, sent
+// through a turn of their own or a fresh one, would steer that person's run unfenced (ADR 0273). A run's manager
+// answers from its trail.
+func (s *Service) mayAnswer(ctx context.Context, conversationID, requestID, userID string, asking []activeTurn) error {
+	refused := fmt.Errorf("%w: only the person the agent asked answers it here; whoever manages the run's play answers from its trail", apperrs.ErrForbidden)
+	if len(asking) > 0 {
+		if slices.ContainsFunc(asking, func(t activeTurn) bool { return t.viaUserID != userID }) {
+			return refused
+		}
+		return nil
+	}
+	asker, err := s.conversations.QuestionAsker(ctx, conversationID, requestID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("find whom the agent asked: %w", err)
+	}
+	if asker != userID {
+		return refused
+	}
+	return nil
 }
 
 // wake restarts the silence windows of the turns that asked; any other turn stays paused on its own question.
@@ -251,9 +289,17 @@ func (s *Service) AnswerFromChat(ctx context.Context, conversationID, userID, re
 	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
 		return fmt.Errorf("%w: answer in Nexul's web or phone app, signed in as yourself", apperrs.ErrForbidden)
 	}
+	if _, err := s.conversations.GetConversation(ctx, conversationID); err != nil {
+		return fmt.Errorf("answer agent question: %w", err)
+	}
+	asking, others := s.answerers(conversationID, requestID)
+	if err := s.mayAnswer(ctx, conversationID, requestID, userID, asking); err != nil {
+		return err
+	}
+	others = slices.DeleteFunc(others, func(t activeTurn) bool { return t.viaUserID != userID })
 	body := answer.Summary(nil)
 	// The answer is posted only once a turn has it, so a refused answer leaves no message behind to retry over.
-	err := s.Answer(ctx, conversationID, requestID, answer)
+	err := s.answerThrough(ctx, conversationID, asking, others, answer, requestID)
 	gone := errors.Is(err, apperrs.ErrNotFound)
 	if err != nil && !gone && !errors.Is(err, apperrs.ErrConflict) {
 		return err
