@@ -325,6 +325,8 @@ describe("an html-page fence in a message", () => {
   it.each([
     ["mailed", { via: "email" }],
     ["bot", { author_kind: "bot" as AuthorKind, author_name: "Acme Alerts" }],
+    ["stranger agent's ask", { author_kind: "agent" as AuthorKind, via: "ask" }],
+    ["stranger agent's ask reply", { author_kind: "agent" as AuthorKind, via: "ask_reply" }],
   ])("keeps a %s message's page as code with nothing to run", (_, overrides) => {
     renderRow(
       <MemoryRouter>
