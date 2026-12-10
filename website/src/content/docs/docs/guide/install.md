@@ -136,4 +136,4 @@ To run only the server, download `nexul-server-<os>-<arch>` from the [releases](
 ./nexul-server
 ```
 
-It serves the web app and the API on port 8080 (`NEXUL_HTTP_ADDR` changes it). There is no runner and no OpenObserve: add runners from the **Runners** page, and send logs elsewhere with `NEXUL_OTLP_ENDPOINT` (see [Logs](/docs/guide/logs/#a-server-run-by-hand)).
+It serves the web app and the API on port 8080 (`NEXUL_HTTP_ADDR` changes it). There is no runner and no OpenObserve: add runners from the **Runners** page, and send logs elsewhere with `NEXUL_OTLP_ENDPOINT` (see [Logs](/docs/guide/logs/#a-server-run-by-hand)). Its database goes in `./data` (`NEXUL_DB_PATH` changes it), and the [setup code](/docs/guide/setup-wizard/#1-enter-the-setup-code) is in `data/enroll/setup` until the first person signs in.

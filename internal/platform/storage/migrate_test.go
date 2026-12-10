@@ -89,6 +89,22 @@ func TestMigrateWithBackup_WritesABackupOnlyWhenMigrationsArePending(t *testing.
 	assert.Len(t, names, 1, "nothing pending on the second run, so no new backup")
 }
 
+func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) {
+	db := freshDB(t)
+	require.NoError(t, Migrate(db))
+	_, err := db.Exec(`DELETE FROM schema_migrations WHERE version = '0001_schema'`)
+	require.NoError(t, err)
+	dir := t.TempDir()
+
+	err = MigrateWithBackup(db, dir, "v0.2.0")
+
+	require.ErrorContains(t, err, "apply migration 0001_schema")
+	names, nerr := backupNames(dir)
+	require.NoError(t, nerr)
+	require.Len(t, names, 1)
+	assert.Contains(t, err.Error(), filepath.Join(dir, names[0]))
+}
+
 func TestBackup_FileOpensWithTheSameTables(t *testing.T) {
 	db := newTestDB(t)
 	dir := t.TempDir()
