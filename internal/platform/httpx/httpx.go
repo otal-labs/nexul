@@ -22,6 +22,8 @@ type Envelope struct {
 	Errors map[string][]string `json:"errors,omitempty"`
 	// Details is the error's structured side when it has one (DetailedError), so a client never parses the message.
 	Details any `json:"details,omitempty"`
+	// RequestID names the request's one log line, so a person reporting a failure can quote it.
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // DetailedError is a domain error that carries structured fields for the envelope's details.
@@ -33,6 +35,7 @@ type DetailedError interface {
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	b, err := jsonx.Marshal(v)
 	if err != nil {
+		noteCause(w, http.StatusInternalServerError, fmt.Errorf("encode response: %w", err))
 		http.Error(w, "encode response", http.StatusInternalServerError)
 		return
 	}
@@ -44,7 +47,7 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 // WriteError maps a domain error to its status + envelope and writes it.
 func WriteError(w http.ResponseWriter, err error) {
 	status, code, message := mapError(err)
-	WriteJSON(w, status, Envelope{Message: message, Code: code, Details: details(status, err)})
+	WriteJSON(w, status, Envelope{Message: message, Code: code, Details: details(status, err), RequestID: noteCause(w, status, err)})
 }
 
 // OwnDevice narrows the request to its person on their own device, or writes refusal and reports false (ADR 0309).
@@ -59,7 +62,23 @@ func OwnDevice(w http.ResponseWriter, r *http.Request, refusal error) (identity.
 // WriteFieldError is WriteError with the message also keyed under the input field that caused it.
 func WriteFieldError(w http.ResponseWriter, err error, field string) {
 	status, code, message := mapError(err)
-	WriteJSON(w, status, Envelope{Message: message, Code: code, Errors: map[string][]string{field: {message}}, Details: details(status, err)})
+	WriteJSON(w, status, Envelope{Message: message, Code: code, Errors: map[string][]string{field: {message}}, Details: details(status, err), RequestID: noteCause(w, status, err)})
+}
+
+// noteCause leaves a 5xx's err with the server's observer (logging.Observe) for its one log line, and returns the
+// request's id for the body; a 4xx carries it in the header alone, so two refusals stay byte for byte the same.
+func noteCause(w http.ResponseWriter, status int, err error) string {
+	for status >= http.StatusInternalServerError && w != nil {
+		if o, ok := w.(interface{ NoteCause(error) string }); ok {
+			return o.NoteCause(err)
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return ""
+		}
+		w = u.Unwrap()
+	}
+	return ""
 }
 
 // details stays empty on a 500, whose message is hidden too.

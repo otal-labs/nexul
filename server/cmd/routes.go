@@ -450,10 +450,14 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/openapi.json", spec.Handler())
 	httpMux.Handle("/swagger", spec.Handler())
 	httpMux.Handle("/", webui.Handler(webui.Assets(), svc.brandingSvc.Index))
-	bounded := httpx.BodyDeadline(httpx.BodyGrace, httpMux)
-	return &http.Server{Addr: cfg.HTTPAddr, Handler: httpx.TrustProxies(cfg.TrustedProxies, bounded), ReadHeaderTimeout: 10 * time.Second,
+	bounded := httpx.BodyDeadline(httpx.BodyGrace, logging.Observe(logger, httpMux))
+	return &http.Server{
+		Addr: cfg.HTTPAddr, Handler: httpx.TrustProxies(cfg.TrustedProxies, bounded), ReadHeaderTimeout: 10 * time.Second,
 		// A kept-alive connection with no next request is closed; a socket or a streamed answer is never idle by this.
-		IdleTimeout: 2 * time.Minute}
+		IdleTimeout: 2 * time.Minute,
+		// What net/http itself reports, such as a superfluous WriteHeader, reaches the instance's logs, not stderr alone.
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
 }
 
 // shutdownServer gives the HTTP server a bounded window to drain (graceful shutdown).
