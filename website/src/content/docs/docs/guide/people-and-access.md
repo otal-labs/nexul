@@ -13,7 +13,7 @@ Your instance is private: nobody signs in without an invitation. Each person the
 2. Under **Link expires in**, choose **1 day** or **7 days**.
 3. Under **Workspace access**, choose a workspace, then tick the roles the link gives there under **Roles in** that workspace. Each role shows its description under its name, and under that how far it reaches in each section, as the role's own page says it. Nothing is ticked at first, and each workspace needs at least one role: **Create link** stays off until it has one. **Add workspace** adds another, and **Remove** takes one away once there are two.
 4. Press **Create link**. The new link shows above the role's people (on Team, the **Invitations** tab opens with it on top); press **Copy link**. It's shown once.
-5. Send the link yourself, by email, chat, or however you like. Nexul sends nothing.
+5. Send the link yourself, by chat or however you like, or type an address under it and press **Send** to [mail it](/docs/guide/email/#mail-an-invitation) once mail is on.
 
 A link works once and gives nothing but its roles. The Owner role is never offered, and a role holding more than you hold sits under **Can't give** with what it holds that you don't; ownership doesn't move through an invitation. A role lists its links not used yet under **Invited**, below its people. Team's **Invitations** tab lists the links not used yet under **Active invitation links**; **Revoke invitation** kills one.
 

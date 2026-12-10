@@ -29,6 +29,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/dns/cloudflare"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/imports"
@@ -127,6 +128,7 @@ type coreServices struct {
 	ssoHandler   *sso.Handler
 	brandingSvc  *branding.Service
 	auditlogSvc  *auditlog.Service
+	emailSvc     *email.Service
 
 	gitRouter         gitProviderRouter
 	repoHooks         repoWebhooks
@@ -186,6 +188,10 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Secrets:        secretCache,
 	})
 	connectorsHandler := connectors.NewHandler(connectorsSvc)
+	emailSvc := email.NewService(email.Config{
+		Repo: store.Email, Connector: emailConnectorFields{svc: connectorsSvc}, Gate: accessSvc, Access: accessSvc,
+		InstanceURL: instanceURLString(dnsSettingsAdapter{store.Settings}.GetInstanceURL), Logger: logger,
+	})
 	// One App for both routers, so an installation token minted for a webhook serves the next scan too.
 	githubApps := &github.AppCache{Reresolve: secretCache.Refresh}
 	githubScope := &githubInstallationScope{appConfigs: appConfigs, projects: store.Projects}
@@ -245,6 +251,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	})
 	authHandler := auth.NewHandler(authSvc)
 	invitationSvc := tenancy.NewInvitationService(store.Invitations, authSvc)
+	invitationSvc.SetMailer(emailSvc)
 	invitationHandler := tenancy.NewInvitationHandler(invitationSvc)
 	authSvc.SetInvitationGate(invitationAuthGate{svc: invitationSvc})
 	dnsSvc := dns.NewService(dns.Config{
@@ -368,7 +375,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	})
 	calendarSvc := calendar.NewService(calendar.Config{
 		Repo: store.Meetings, Gate: accessSvc, Channels: calendarChannels{svc: chatSvc}, Members: workspaceMembersStore{members: store.WorkspaceMembers},
-		People: bookingPeople{users: store.Users}, Mailer: bookingMailer{svc: connectorsSvc},
+		People: bookingPeople{users: store.Users}, Mailer: bookingMailer{svc: emailSvc},
 		BotCheck: bookingBotCheck{svc: connectorsSvc}, InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, BookingKey: crypto.DeriveKey("nexul booking key:" + cfg.AuthSecret),
 	})
 	// A note's file is its only stored state, so its live rooms keep theirs in memory; readers never join (ADR 0110).
@@ -435,7 +442,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	notifSvc := workspace.NewNotificationService(store.Notifications, workspaceUserStore{users: store.Users}, workspaceMembersStore{members: store.WorkspaceMembers}, notificationPermissionGate{svc: accessSvc}, store.Projects).
 		WithDocWatchers(docWatchersAdapter{repo: store.Docs}).
 		WithStackUnwatchers(store.StackWatchers).
-		WithTokenAudience(accessSvc)
+		WithTokenAudience(accessSvc).
+		WithMailPreferences(mailPreferences{svc: emailSvc})
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)
 	brandingSvc := branding.NewService(store.Branding, licenseSvc).WithGate(accessSvc)
@@ -493,6 +501,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		secretCache:       secretCache,
 		connectorsSvc:     connectorsSvc,
 		connectorsHandler: connectorsHandler,
+		emailSvc:          emailSvc,
 
 		dnsSvc:     dnsSvc,
 		machines:   store.Machines,

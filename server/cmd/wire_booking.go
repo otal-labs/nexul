@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/connectors"
+	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -14,8 +15,8 @@ import (
 )
 
 const (
-	// emailConnector is the connector whose SMTP server booking invites are sent through.
-	emailConnector = "email"
+	// emailConnector is the connector whose SMTP server every mail is sent through.
+	emailConnector = email.ConnectorID
 	// turnstileConnector is the Cloudflare Turnstile widget booking forms pass before they send.
 	turnstileConnector = "turnstile"
 )
@@ -73,29 +74,21 @@ func (b bookingBotCheck) Verify(ctx context.Context, token string) error {
 	return err
 }
 
-// bookingMailer sends through the email connector, read fresh per mail so a changed server applies at once.
+// bookingMailer sends through the instance's mail, so booking invites stop when mail is turned off.
 type bookingMailer struct {
-	svc *connectors.Service
+	svc *email.Service
 }
 
 func (b bookingMailer) Ready(ctx context.Context) bool {
-	_, err := b.svc.ManualCredentials(ctx, emailConnector)
-	return err == nil
+	return b.svc.Ready(ctx)
 }
 
 func (b bookingMailer) Send(ctx context.Context, m calendar.Mail) error {
-	fields, err := b.svc.ManualCredentials(ctx, emailConnector)
-	if errors.Is(err, apperrs.ErrNotFound) {
+	err := b.svc.Send(ctx, mail.Message{To: m.To, Kind: "booking", Subject: m.Subject, Text: m.Text, Invite: m.Invite, Method: m.Method})
+	if errors.Is(err, mail.ErrOff) {
 		return calendar.ErrMailOff
 	}
-	if err != nil {
-		return err
-	}
-	s, err := mail.ParseServer(fields)
-	if err != nil {
-		return err
-	}
-	return s.Send(ctx, mail.Message{To: m.To, Subject: m.Subject, Text: m.Text, Invite: m.Invite, Method: m.Method})
+	return err
 }
 
 // bookingPeople reads a booking page's member as their profile shows them.

@@ -136,7 +136,7 @@ describe("TeamSection", () => {
 
   it("opens the Invitations tab with the new link on top once a link is created, and copies it", async () => {
     dialog.open.mockImplementation(async (options: { form: { props: { onCreated: (value: unknown) => void } } }) => {
-      options.form.props.onCreated({ id: "inv-1", invited_by: "owner", created_at: "2026-09-20T00:00:00Z", expires_at: "2026-09-27T00:00:00Z", grants: [], url: "https://nexul.example.com/invite#secret" });
+      options.form.props.onCreated({ invitation: { id: "inv-1", invited_by: "owner", created_at: "2026-09-20T00:00:00Z", expires_at: "2026-09-27T00:00:00Z", grants: [] }, url: "https://nexul.example.com/invite#secret" });
       return { success: true, data: null };
     });
     const user = userEvent.setup();

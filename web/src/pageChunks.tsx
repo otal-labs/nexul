@@ -38,6 +38,7 @@ export const HomePage = page(() => import("@/pages/HomePage"), (m) => m.HomePage
 export const InboxPage = page(() => import("@/pages/InboxPage"), (m) => m.InboxPage);
 export const InterviewPage = page(() => import("@/pages/InterviewPage"), (m) => m.InterviewPage);
 export const InvitePreviewPage = page(() => import("@/pages/InvitePreviewPage"), (m) => m.InvitePreviewPage);
+export const UnsubscribePage = page(() => import("@/pages/UnsubscribePage"), (m) => m.UnsubscribePage);
 export const LoginPage = page(() => import("@/pages/LoginPage"), (m) => m.LoginPage);
 export const MemoriesPage = page(() => import("@/pages/MemoriesPage"), (m) => m.MemoriesPage);
 export const OAuthAuthorizePage = page(() => import("@/pages/OAuthAuthorizePage"), (m) => m.OAuthAuthorizePage);

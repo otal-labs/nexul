@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -36,6 +39,9 @@ type invitationRepoFake struct {
 	projects     []InvitationProject
 	projectsErr  error
 	projectReads [][]string
+	// listCreated keeps a created invitation by its token and lists it only to its creator.
+	listCreated bool
+	mails       map[string]int
 }
 
 func (f *invitationRepoFake) Create(_ context.Context, invitation *Invitation, tokenHash string, events ...eventbus.OutboxEvent) error {
@@ -45,7 +51,10 @@ func (f *invitationRepoFake) Create(_ context.Context, invitation *Invitation, t
 	copy := *invitation
 	f.created = append(f.created, &copy)
 	f.events = append(f.events, events...)
-	_ = tokenHash
+	if f.listCreated {
+		f.byToken[tokenHash] = &copy
+		f.listed = append(f.listed, &copy)
+	}
 	return nil
 }
 
@@ -68,9 +77,12 @@ func (f *invitationRepoFake) GetByAcceptanceHash(_ context.Context, acceptanceHa
 	return invitation, nil
 }
 
-func (f *invitationRepoFake) List(_ context.Context, _ string, _ time.Time) ([]*Invitation, error) {
+func (f *invitationRepoFake) List(_ context.Context, actorID string, _ time.Time) ([]*Invitation, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
+	}
+	if f.listCreated {
+		return slices.DeleteFunc(slices.Clone(f.listed), func(i *Invitation) bool { return i.InvitedBy != actorID }), nil
 	}
 	return f.listed, nil
 }
@@ -95,6 +107,17 @@ func (f *invitationRepoFake) Redeem(_ context.Context, _ string, identity Invita
 	f.redeemed = append(f.redeemed, identity)
 	f.events = append(f.events, events...)
 	return &InvitationAdmission{UserID: identity.ID, Created: true}, nil
+}
+
+func (f *invitationRepoFake) ClaimMail(_ context.Context, invitationID string, limit int) error {
+	if f.mails == nil {
+		f.mails = map[string]int{}
+	}
+	if f.mails[invitationID] >= limit {
+		return apperrs.ErrConflict
+	}
+	f.mails[invitationID]++
+	return nil
 }
 
 func (f *invitationRepoFake) ProjectsListingRoles(_ context.Context, roleIDs []string) ([]InvitationProject, error) {
@@ -133,6 +156,51 @@ func TestInvitationService_Create_OneTimeURLAndLifetime(t *testing.T) {
 	assert.Equal(t, uuid.Version(4), parsed.Version())
 	assert.Equal(t, 7*24*time.Hour, repo.created[0].ExpiresAt.Sub(repo.created[0].CreatedAt))
 	assert.NotContains(t, created.URL, repo.created[0].ID)
+}
+
+type mailerFake struct {
+	sent []mail.Message
+	err  error
+}
+
+func (m *mailerFake) Send(_ context.Context, msg mail.Message) error {
+	m.sent = append(m.sent, msg)
+	return m.err
+}
+
+func TestInvitationService_Send_MailsTheLinkOnlyToWhoHoldsItAndMayManageIt(t *testing.T) {
+	t.Parallel()
+	svc, repo := newInvitationServiceFixture()
+	repo.listCreated = true
+	mailer := &mailerFake{}
+	svc.SetMailer(mailer)
+	ctx := t.Context()
+	grants := []*InvitationGrant{{WorkspaceID: "ws-1", RoleID: "role-editor"}}
+	first, err := svc.Create(ctx, "alice", CreateInvitationInput{Grants: grants})
+	require.NoError(t, err)
+	second, err := svc.Create(ctx, "alice", CreateInvitationInput{Grants: grants})
+	require.NoError(t, err)
+	token := strings.TrimPrefix(first.URL, "https://nexul.example/invite#")
+
+	_, err = svc.Create(ctx, "alice", CreateInvitationInput{Grants: grants, Email: "bob"})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a bad address creates no link")
+	require.ErrorIs(t, svc.Send(ctx, "alice", first.Invitation.ID, uuid.NewString(), "bob@example.com"), apperrs.ErrNotFound, "a token that is not the link's")
+	require.ErrorIs(t, svc.Send(ctx, "alice", second.Invitation.ID, token, "bob@example.com"), apperrs.ErrNotFound, "another invitation's token")
+	require.ErrorIs(t, svc.Send(ctx, "mallory", first.Invitation.ID, token, "bob@example.com"), apperrs.ErrNotFound, "someone who may not manage it")
+	assert.Empty(t, mailer.sent)
+
+	require.NoError(t, svc.Send(ctx, "alice", first.Invitation.ID, token, "Bob <bob@example.com>"))
+	require.Len(t, mailer.sent, 1)
+	assert.Equal(t, "bob@example.com", mailer.sent[0].To)
+	assert.Equal(t, "invitation."+first.Invitation.ID, mailer.sent[0].ID)
+	assert.Contains(t, mailer.sent[0].Text, first.URL)
+
+	mailer.err = fmt.Errorf("%w: email is off", apperrs.ErrInvalid)
+	created, err := svc.Create(ctx, "alice", CreateInvitationInput{Grants: grants, Email: "bob@example.com"})
+	require.NoError(t, err, "a failed send keeps the invitation")
+	assert.NotEmpty(t, created.URL)
+	assert.Equal(t, "email is off", created.EmailError)
+	assert.Empty(t, created.EmailedTo)
 }
 
 func TestInvitationService_Create_OmittedLifetimeDefaultsToSevenDays(t *testing.T) {

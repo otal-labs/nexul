@@ -31,6 +31,7 @@ import {
   InboxPage,
   InterviewPage,
   InvitePreviewPage,
+  UnsubscribePage,
   LoginPage,
   MemoriesPage,
   OAuthAuthorizePage,
@@ -133,6 +134,7 @@ const buildRoutes = (loggedIn: boolean): RouteObject[] => [
     children: [
       { path: "/login", element: <LoginPage /> },
       { path: "/invite", element: <InvitePreviewPage /> },
+      { path: "/unsubscribe", element: <UnsubscribePage /> },
       { path: "/oauth/authorize", element: <OAuthAuthorizePage /> },
       // Visitors book without an account, so the booking pages sit beside sign-in, signed in or not.
       { path: "/book/:slug", element: <BookingPage /> },

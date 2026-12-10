@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
@@ -117,6 +118,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("GET /api/projects/{id}/issue-sync", issueSyncRoutes)
 	apiMux.Handle("PUT /api/projects/{id}/issue-sync", issueSyncRoutes)
 	mountGateway(apiMux, "/api/invitations", requireUserID(svc.invitationHandler.Routes()))
+	mountGateway(apiMux, "/api/email", requireUserID(email.NewHandler(svc.emailSvc).Routes()))
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/roles", requireUserID(roles.NewHandler(svc.rolesSvc).Routes()))
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/access", access.NewHandler(svc.accessSvc).GridRoutes())
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/plays", plays.NewHandler(svc.playsSvc).Routes())
@@ -235,6 +237,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		SSO:           svc.ssoSvc,
 		Branding:      svc.brandingSvc,
 		AuditLog:      svc.auditlogSvc,
+		Email:         svc.emailSvc,
 		Hosts: map[string]composite.HostKind{
 			"runner":      runnerHostKind{svc: runnerSvc},
 			"automations": automationsHostKind{svc: svc.automationHostsSvc},
@@ -309,6 +312,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/auth/bootstrap", userAuth(svc.authHandler.Routes()))
 	httpMux.Handle("POST /api/auth/bootstrap/verify", userAuth(svc.authHandler.Routes()))
 	httpMux.Handle("POST /api/invitations/preview", svc.invitationHandler.PublicRoutes())
+	// Whoever a missed-item mail reached turns it off from its link, signed in or not.
+	httpMux.Handle("POST /api/email/unsubscribe", email.NewHandler(svc.emailSvc).PublicRoutes())
 	httpMux.Handle("POST /api/invitations/oauth", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/acceptance", svc.authHandler.Routes())
 	httpMux.Handle("POST /api/invitations/redeem", svc.authHandler.Routes())

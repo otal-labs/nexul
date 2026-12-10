@@ -45,6 +45,10 @@ func TestCompose(t *testing.T) {
 	to := &netmail.Address{Address: "bob@example.com"}
 	_, err := Compose(from, to, Message{Subject: "Hi\r\nBcc: x@example.com"}, time.Now())
 	require.Error(t, err, "a subject can't add a header")
+	_, err = Compose(from, to, Message{Subject: "Hi", Unsubscribe: "https://example.com/u>\r\nBcc: x@example.com"}, time.Now())
+	require.Error(t, err, "an unsubscribe link can't add a header")
+	_, err = Compose(from, to, Message{Subject: "Hi", ID: "a>\r\nBcc: x@example.com"}, time.Now())
+	require.Error(t, err, "a message id can't add a header")
 
 	raw, err := Compose(from, to, Message{Subject: "Your call with Zoë", Text: "Line one\nLine two", Invite: []byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"), Method: "REQUEST"}, time.Now())
 	require.NoError(t, err)

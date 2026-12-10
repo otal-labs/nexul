@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -75,6 +77,13 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		WithSAML(func(ctx context.Context) (any, error) { return svc.ssoSvc.SAMLView(ctx) }).
 		WithBranding(func(ctx context.Context) (any, error) { return svc.brandingSvc.Get(ctx) }).
 		WithAudit(func(ctx context.Context) (any, error) { return svc.auditlogSvc.View(ctx) }).
+		WithEmail(func(ctx context.Context) (any, error) {
+			st, err := svc.emailSvc.Settings(ctx)
+			if errors.Is(err, apperrs.ErrForbidden) {
+				return nil, nil
+			}
+			return st, err
+		}).
 		WithStylingGuide(branding.StylingGuide()).
 		WithShells(store.ShellJobs, wsHandler).
 		WithMetrics(store.MachineMetrics)
@@ -122,6 +131,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.pairingSvc.RunShellUpkeep(ctx, logger)
 	go docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
 	go svc.calendarSvc.RunReminderLoop(ctx, store.CommitsTo(storage.ReminderWrites...).Next, logger)
+	go svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, logger)
 	go svc.chatSvc.RunScheduleLoop(ctx, store.CommitsTo(storage.ScheduleWrites...).Next, logger)
 	go svc.issueSyncSvc.RunSweepLoop(ctx, store.CommitsTo(storage.IssueSweepWrites...).Next, logger)
 	go svc.importsSvc.Run(ctx, store.CommitsTo(storage.ImportWrites...).Next)

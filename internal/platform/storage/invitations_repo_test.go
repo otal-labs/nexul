@@ -583,3 +583,18 @@ func TestInvitationsRepo_Joins_IsTheFirstLinkEachPersonAccepted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]*tenancy.Joined{"user-bob": {InvitedBy: "alice", AcceptedAt: now.Add(-48 * time.Hour)}}, joins)
 }
+
+func TestInvitationsRepo_ClaimMail_StopsAtTheLimitAndSaysWhy(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1);
+		INSERT INTO invitations (id, token_hash, invited_by, created_at, expires_at) VALUES ('inv-1', 'hash-1', 'alice', 1, 99999999999)`)
+	require.NoError(t, err)
+
+	for range 3 {
+		require.NoError(t, s.Invitations.ClaimMail(ctx, "inv-1", 3))
+	}
+	err = s.Invitations.ClaimMail(ctx, "inv-1", 3)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "already mailed 3 times")
+}

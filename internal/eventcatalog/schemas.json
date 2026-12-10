@@ -6132,6 +6132,58 @@
       "started_at"
     ]
   },
+  "mail.failed": {
+    "type": "object",
+    "properties": {
+      "message_id": {
+        "type": "string",
+        "description": "The mail's Message-ID header, without the angle brackets."
+      },
+      "kind": {
+        "type": "string",
+        "description": "What the mail was for: test, invitation, missed or booking."
+      },
+      "user_id": {
+        "type": "string",
+        "description": "The person a missed-item mail went to."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why the server refused it or could not be reached, on mail.failed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "message_id",
+      "kind"
+    ]
+  },
+  "mail.sent": {
+    "type": "object",
+    "properties": {
+      "message_id": {
+        "type": "string",
+        "description": "The mail's Message-ID header, without the angle brackets."
+      },
+      "kind": {
+        "type": "string",
+        "description": "What the mail was for: test, invitation, missed or booking."
+      },
+      "user_id": {
+        "type": "string",
+        "description": "The person a missed-item mail went to."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why the server refused it or could not be reached, on mail.failed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "message_id",
+      "kind"
+    ]
+  },
   "meeting.cancelled": {
     "type": "object",
     "properties": {

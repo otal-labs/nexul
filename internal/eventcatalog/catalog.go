@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
@@ -85,6 +86,7 @@ func declared() []eventbus.Topic {
 		templates.Topics(),
 		repository.Topics(),
 		welcome.Topics(),
+		email.Topics(),
 	} {
 		all = append(all, topics...)
 	}

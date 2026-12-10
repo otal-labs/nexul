@@ -72,8 +72,12 @@ export const invitationLinkLabel = (invitation: ActiveInvitation): string =>
 export const invitationGrantsLabel = (invitation: ActiveInvitation): string =>
   invitation.grants.map((grant) => `${grant.roles.map((role) => role.name).join(", ")} in ${grant.workspace_name}`).join(", ");
 
-export interface CreatedInvitation extends ActiveInvitation {
+// The link is in url, the only copy of its secret; email_error says why a mail asked for at creation did not go.
+export interface CreatedInvitation {
+  invitation: ActiveInvitation;
   url: string;
+  emailed_to?: string;
+  email_error?: string;
 }
 
 export interface RedeemedInvitation {

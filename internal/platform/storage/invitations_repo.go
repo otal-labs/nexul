@@ -626,3 +626,22 @@ const maxInvitationList = 100
 func invalidInvitation() error {
 	return fmt.Errorf("%w: invitation is invalid or expired", apperrs.ErrNotFound)
 }
+
+// ClaimMail counts one more mail of the invitation's link, or refuses once it has had limit; one transaction, so two
+// sends at once cannot both take the last.
+func (r *InvitationsRepo) ClaimMail(ctx context.Context, invitationID string, limit int) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		sent, err := q.CountInvitationMails(ctx, invitationID)
+		if err != nil {
+			return fmt.Errorf("count invitation mails %s: %w", invitationID, err)
+		}
+		if sent >= int64(limit) {
+			return fmt.Errorf("%w: this invitation's link was already mailed %d times; copy the link instead, or make a new one", apperrs.ErrConflict, limit)
+		}
+		if err := q.AddInvitationMail(ctx, invitationID); err != nil {
+			return fmt.Errorf("count invitation mail %s: %w", invitationID, classifyWriteErr(err))
+		}
+		return nil
+	})
+}

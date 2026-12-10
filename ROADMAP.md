@@ -248,7 +248,7 @@ exact head commit it was started on, without pushing or moving anything, and
 posts one advisory comment through Nexul's own GitHub connection. The comment
 is refused once the pull request moved on or that commit was already reviewed,
 so each commit gets one review. Its auto play, switched off, reviews a ticket
-that enters Review with a linked pull request. ADR 0220.
+that enters Review with a linked pull request. ADR 0224.
 
 ### Saved views on the board
 
@@ -319,8 +319,8 @@ names the instance, each workspace and the roles it gives with what they mean,
 and no project. After sign-in each workspace lists the projects its roles reach
 now, with Decline beside Accept. A link that expired or was deleted says only
 that, and someone who already has an account is turned away without using up
-the link meant for someone new. Nexul sends no email: the admin copies the
-link and sends it.
+the link meant for someone new. The admin copies the link, or has Nexul mail
+it once mail is on.
 
 ### Projects before code
 
@@ -417,6 +417,17 @@ request's own branch, and is skipped when the pull request merged, closed or
 moved on before it started. One failure wakes one run per commit, and bot
 reviews wake nothing. A built-in **Fix PR with AI** play comes with both auto
 plays switched off. ADR 0223.
+
+### Email
+
+Nexul mails through the instance's own SMTP server, stored on the Email
+connector, once an admin turns mail on and checks it with Send test. An
+invitation's link can be mailed from where it is shown, and each person can
+have inbox items still unread after 15 minutes mailed to them in one batch,
+mentions only or everything, with titles and links and never the text. Every
+mail is marked auto-generated and carries a stable Message-ID; missed-item
+mails carry an unsubscribe link that works without signing in. Agents set it
+all over MCP. ADR 0224.
 
 ### Change history
 

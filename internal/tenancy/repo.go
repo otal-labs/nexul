@@ -66,6 +66,8 @@ type InvitationRepo interface {
 	Redeem(ctx context.Context, acceptanceHash string, identity InvitationIdentity, now time.Time, events ...eventbus.OutboxEvent) (*InvitationAdmission, error)
 	// ProjectsListingRoles is the projects whose rules let any of roleIDs in, each once, in their list order.
 	ProjectsListingRoles(ctx context.Context, roleIDs []string) ([]InvitationProject, error)
+	// ClaimMail counts one more mail of the invitation's link, apperrs.ErrConflict once it has had limit.
+	ClaimMail(ctx context.Context, invitationID string, limit int) error
 }
 
 // RoleGate creates a new workspace's Owner role without tenancy importing roles (ADR 0017).

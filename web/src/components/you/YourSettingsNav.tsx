@@ -5,7 +5,7 @@ import { useSkillsOutdated } from "@/hooks/ComputerSetupHooks";
 import { computersSearch } from "@/models/Agent";
 import { SKILLS_OUTDATED } from "@/models/Pairing";
 
-export const YOUR_SETTINGS_SECTIONS = ["profile", "appearance", "security", "booking"] as const;
+export const YOUR_SETTINGS_SECTIONS = ["profile", "appearance", "notifications", "security", "booking"] as const;
 
 export type YourSettingsSection = (typeof YOUR_SETTINGS_SECTIONS)[number];
 
@@ -19,6 +19,7 @@ const YOUR_GROUP = "You";
 export const sectionLabels: Record<YourSettingsSection, string> = {
   profile: "Profile",
   appearance: "Appearance",
+  notifications: "Notifications",
   security: "Security",
   booking: "Booking page",
 };

@@ -147,3 +147,10 @@ WHERE po.role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids)))
   AND po.resource_type = 'project' AND po.target = 'role'
   AND EXISTS (SELECT 1 FROM json_each(po.allow) a WHERE a.value = 'projects:open')
 ORDER BY p.workspace_id, p.position, p.id;
+
+-- name: CountInvitationMails :one
+SELECT CAST(COALESCE((SELECT sent FROM invitation_mails WHERE invitation_id = ?), 0) AS INTEGER);
+
+-- name: AddInvitationMail :exec
+INSERT INTO invitation_mails (invitation_id, sent) VALUES (?, 1)
+ON CONFLICT (invitation_id) DO UPDATE SET sent = sent + 1;

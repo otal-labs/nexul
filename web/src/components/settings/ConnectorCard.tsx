@@ -6,6 +6,7 @@ import { secretManagerName } from "@nexul/client-core/secretReference";
 
 import { GithubMark } from "@/components/ProviderMarks";
 import { ConnectorAppConfigDialog } from "@/components/settings/ConnectorAppConfigDialog";
+import { EmailConnectorControls } from "@/components/settings/EmailConnectorControls";
 import { ManualConnectorDialog } from "@/components/settings/ManualConnectorDialog";
 import { destroyActionClass, destroyActionLiveClass } from "@/components/settings/ConfirmDestroyButton";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
@@ -85,6 +86,7 @@ export const ConnectorCard = ({ entry }: ConnectorCardProps) => {
             {status.secret.state ? `${secretManagerName(status.secret.manager)} ${status.secret.state}` : "Secret not resolved"}
           </SettingsStatus>
         )}
+        {connector.id === "email" && status.configured && <EmailConnectorControls />}
       </div>
       {unconfigured && isManual && <ManualConnectorDialog connector={connector} />}
       {needsApp && <ConnectorAppConfigDialog connector={connector} />}
