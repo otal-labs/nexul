@@ -19,7 +19,7 @@ export function openNewDrawing(editor: Editor, range?: Range) {
     editor,
     props: {
       owner,
-      scenePath: null,
+      sceneId: null,
       onClose: () => renderer.destroy(),
       onSaved: (image: DrawingImage) => {
         editor.chain().focus().insertContentAt(at, { type: "image", attrs: { ...image, alt: "Drawing" } }).run();

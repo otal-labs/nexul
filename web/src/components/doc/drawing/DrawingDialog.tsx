@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { toast } from "sonner";
 
@@ -6,16 +6,16 @@ import { errorMessage } from "@/api/client";
 import { uploadDrawing, type DrawingExport, type DrawingImage } from "@/components/doc/drawing/drawing";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useAttachmentText } from "@/hooks/AttachmentHooks";
-import type { AttachmentOwner } from "@/models/Attachment";
+import { getAttachmentsKey, useAttachmentText } from "@/hooks/AttachmentHooks";
+import { attachmentPath, type AttachmentOwner } from "@/models/Attachment";
 
 // Lazy: the whiteboard library downloads only when someone opens a drawing to edit it.
 const DrawingCanvas = lazy(() => import("@/components/doc/drawing/DrawingCanvas").then((m) => ({ default: m.DrawingCanvas })));
 
 export interface DrawingDialogProps {
   owner: AttachmentOwner;
-  /** The scene file of the drawing being edited; null starts an empty one. */
-  scenePath: string | null;
+  /** The scene attachment of the drawing being edited, already checked to be the owner's; null starts an empty one. */
+  sceneId: string | null;
   onClose: () => void;
   onSaved: (image: DrawingImage) => void;
 }
@@ -23,17 +23,20 @@ export interface DrawingDialogProps {
 // Escape and outside clicks belong to the whiteboard here; closing means Cancel, so a stray key never drops a drawing.
 const keepOpen = (event: Event) => event.preventDefault();
 
-export const DrawingDialog = ({ owner, scenePath, onClose, onSaved }: DrawingDialogProps) => {
-  const scene = useAttachmentText(scenePath);
+export const DrawingDialog = ({ owner, sceneId, onClose, onSaved }: DrawingDialogProps) => {
+  const client = useQueryClient();
+  const scene = useAttachmentText(sceneId ? attachmentPath(sceneId) : null);
   const save = useMutation({
     mutationFn: (drawing: DrawingExport) => uploadDrawing(owner, drawing),
-    onSuccess: (image) => {
+    onSuccess: async (image) => {
+      // The new files must be in the owner's list before Edit drawing shows on them.
+      await client.invalidateQueries({ queryKey: [getAttachmentsKey] });
       onSaved(image);
       onClose();
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const ready = !scenePath || scene.data !== undefined;
+  const ready = !sceneId || scene.data !== undefined;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -45,7 +48,7 @@ export const DrawingDialog = ({ owner, scenePath, onClose, onSaved }: DrawingDia
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">Drawing</DialogTitle>
         </DialogHeader>
-        {scenePath && scene.isPending && <LoadingDisplay label="Opening drawing" />}
+        {sceneId && scene.isPending && <LoadingDisplay label="Opening drawing" />}
         {scene.error && (
           <p role="alert" className="text-xs text-destructive">
             Can't open this drawing: {errorMessage(scene.error)}

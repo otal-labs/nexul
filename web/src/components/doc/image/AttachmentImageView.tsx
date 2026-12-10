@@ -5,11 +5,11 @@ import { lazy, Suspense, useState } from "react";
 import { isAttachmentPath } from "@nexul/client-core/chat";
 
 import { ImageDialog } from "@/components/attachment/ImageDialog";
-import { drawingSceneOf } from "@/components/doc/drawing/drawing";
+import { attachmentIdOf, drawingSceneIdOf } from "@/components/doc/drawing/drawing";
 import { attachmentOwnerOf } from "@/components/doc/image/attachmentUpload";
 import { Button } from "@/components/ui/button";
 
-import { useAttachmentBlob } from "@/hooks/AttachmentHooks";
+import { useAttachmentBlob, useOwnsMemberFiles } from "@/hooks/AttachmentHooks";
 import { cn } from "@/lib/utils";
 
 const attachmentSrcOf = (rawSrc: string) => (isAttachmentPath(rawSrc) ? rawSrc : null);
@@ -26,8 +26,11 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes }
   const { data: blobUrl, error } = useAttachmentBlob(attachmentSrc);
   const resolved = resolvedSrcOf(attachmentSrc, blobUrl, rawSrc);
   const alt = (node.attrs.alt as string | null) ?? "";
-  const scenePath = drawingSceneOf(node.attrs.title as string | null);
-  const drawingOwner = scenePath && editor.isEditable ? attachmentOwnerOf(editor) : null;
+  const sceneId = drawingSceneIdOf(node.attrs.title as string | null);
+  const imageId = attachmentIdOf(rawSrc);
+  const owner = sceneId && imageId && editor.isEditable ? attachmentOwnerOf(editor) : null;
+  const { data: ownDrawing } = useOwnsMemberFiles(owner, [imageId ?? "", sceneId ?? ""]);
+  const drawingOwner = ownDrawing ? owner : null;
   const [editing, setEditing] = useState(false);
   // Focus goes back to the editor, not the image button, so Backspace still deletes the selected image.
   const refocusEditor = (event: Event) => {
@@ -52,7 +55,7 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes }
       )}
       {drawingOwner && editing && (
         <Suspense fallback={null}>
-          <DrawingDialog owner={drawingOwner} scenePath={scenePath} onClose={() => setEditing(false)} onSaved={updateAttributes} />
+          <DrawingDialog owner={drawingOwner} sceneId={sceneId} onClose={() => setEditing(false)} onSaved={updateAttributes} />
         </Suspense>
       )}
     </NodeViewWrapper>

@@ -18,7 +18,14 @@ scene: `![Drawing](/api/attachments/<png> "drawing:/api/attachments/<scene>")`.
   versions keep each earlier drawing and a restore brings it back. Permissions, trash and deletion are the doc's or
   ticket's own, through its attachments.
 - **Size** is the attachment cap, 10 MB a file; a scene with pasted photos past it is refused on Save and the board stays
-  open.
+  open. Each save adds two such files as database blobs, with no per-doc total, removed only when the doc is deleted
+  for good.
+- **The title is never a URL.** The editor accepts a scene only as an exact `/api/attachments/<id>` path and fetches it
+  by that id, and offers Edit drawing only when the image and the scene are both files of this doc that a member
+  uploaded, so a planted or mailed title opens nothing. The shared API client refuses absolute URLs, so no request it
+  makes can carry the session off the instance.
+- **A scene is cleaned on open and on save.** Frames and embeds are dropped (they run or load outside pages), embeds
+  are refused outright, and only inline raster images are kept; a scene past 20,000 shapes is refused with a message.
 - **The library is loaded only to draw.** Excalidraw (MIT, no key, no watermark) sits in its own chunk behind the
   dialog, so a page that only shows a drawing never downloads it; a test counts its loads. Its fonts are copied into
   the build and served by the instance, so drawing makes no request to a CDN. Its text-to-diagram feature, file open and export

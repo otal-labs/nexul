@@ -1,8 +1,13 @@
+import { isAttachmentPath } from "@nexul/client-core/chat";
+
 import { uploadAttachment } from "@/hooks/AttachmentHooks";
 import { attachmentPath, type AttachmentOwner } from "@/models/Attachment";
 
 // A drawing is an image whose title names its scene file, so every reader of the markdown sees the PNG (ADR 0288).
 const DRAWING_TITLE_PREFIX = "drawing:";
+
+/** Past this a scene is refused rather than opened, so a hostile file can't hang the editor's tab. */
+export const MAX_SCENE_ELEMENTS = 20_000;
 
 export interface DrawingImage {
   src: string;
@@ -14,9 +19,54 @@ export interface DrawingExport {
   scene: string;
 }
 
-/** The scene file's path when the image is a drawing, null for any other image. */
-export const drawingSceneOf = (title: string | null | undefined): string | null =>
-  title?.startsWith(DRAWING_TITLE_PREFIX) ? title.slice(DRAWING_TITLE_PREFIX.length) : null;
+/** The id in an exact `/api/attachments/<id>` path, null for anything else (another host, another route, a suffix). */
+export const attachmentIdOf = (path: string | null | undefined): string | null => {
+  if (!path || !isAttachmentPath(path)) return null;
+  const id = path.slice(attachmentPath("").length);
+  return /^[A-Za-z0-9-]+$/.test(id) ? id : null;
+};
+
+/** The scene attachment's id when the image is a drawing; the title's text is never used as a URL. */
+export const drawingSceneIdOf = (title: string | null | undefined): string | null =>
+  title?.startsWith(DRAWING_TITLE_PREFIX) ? attachmentIdOf(title.slice(DRAWING_TITLE_PREFIX.length)) : null;
+
+// Frames and embeds run or load outside pages, so a scene keeps neither, on open or on save.
+export const withoutFrames = <E extends { type: string }>(elements: readonly E[]): E[] =>
+  elements.filter((element) => element.type !== "iframe" && element.type !== "embeddable");
+
+// Only inline raster images: a remote URL would be a request on open, and an SVG can carry script.
+export const inlineRasterFiles = <F extends { dataURL?: unknown }>(files: Record<string, F>): Record<string, F> =>
+  Object.fromEntries(
+    Object.entries(files).filter(
+      ([, file]) => typeof file?.dataURL === "string" && file.dataURL.startsWith("data:image/") && !file.dataURL.startsWith("data:image/svg"),
+    ),
+  );
+
+export interface CleanScene {
+  elements: { type: string }[];
+  files: Record<string, { dataURL?: unknown }>;
+  appState: { viewBackgroundColor?: string };
+}
+
+/** A saved scene made safe to open: null when it doesn't parse, "too-large" past the element cap. */
+export function readScene(text: string | null): CleanScene | "too-large" | null {
+  let raw: { elements?: unknown; files?: unknown; appState?: { viewBackgroundColor?: unknown } };
+  try {
+    raw = text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object") return null;
+  const elements = Array.isArray(raw.elements) ? raw.elements.filter((e): e is { type: string } => typeof e?.type === "string") : [];
+  if (elements.length > MAX_SCENE_ELEMENTS) return "too-large";
+  const files = raw.files && typeof raw.files === "object" ? (raw.files as Record<string, { dataURL?: unknown }>) : {};
+  const background = raw.appState?.viewBackgroundColor;
+  return {
+    elements: withoutFrames(elements),
+    files: inlineRasterFiles(files),
+    appState: typeof background === "string" ? { viewBackgroundColor: background } : {},
+  };
+}
 
 // The scene uploads first: a PNG in the body always has its source beside it.
 export async function uploadDrawing(owner: AttachmentOwner, { png, scene }: DrawingExport): Promise<DrawingImage> {

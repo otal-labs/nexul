@@ -1,9 +1,9 @@
 import { Excalidraw, exportToBlob, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import type { DrawingExport } from "@/components/doc/drawing/drawing";
+import { inlineRasterFiles, MAX_SCENE_ELEMENTS, readScene, withoutFrames, type DrawingExport } from "@/components/doc/drawing/drawing";
 import { Button } from "@/components/ui/button";
 import { ThemeName } from "@/enums/Theme";
 import { useThemeStore } from "@/stores/themeStore";
@@ -27,9 +27,9 @@ interface DrawingCanvasProps {
 
 // A light, padded PNG reads the same on either theme and to an agent.
 async function exportDrawing(api: ExcalidrawImperativeAPI): Promise<DrawingExport> {
-  const elements = api.getSceneElements();
+  const elements = withoutFrames(api.getSceneElements());
   const appState = api.getAppState();
-  const files = api.getFiles();
+  const files = inlineRasterFiles(api.getFiles());
   const png = await exportToBlob({
     elements,
     files,
@@ -40,29 +40,37 @@ async function exportDrawing(api: ExcalidrawImperativeAPI): Promise<DrawingExpor
   return { png, scene: serializeAsJSON(elements, appState, files, "local") };
 }
 
-// A scene an agent wrote by hand may not parse; the board then opens empty rather than failing the dialog.
-const parseScene = (scene: string | null) => {
-  try {
-    return scene ? (JSON.parse(scene) as ExcalidrawInitialDataState) : null;
-  } catch {
-    return null;
-  }
-};
-
 export const DrawingCanvas = ({ scene, saving, onSave, onCancel }: DrawingCanvasProps) => {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [empty, setEmpty] = useState(!scene);
   const dark = useThemeStore((s) => s.theme) === ThemeName.Dark;
+  const opened = useMemo(() => readScene(scene), [scene]);
   const save = async () => {
     if (!api) return;
     onSave(await exportDrawing(api));
   };
+  const cancel = (
+    <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+      Cancel
+    </Button>
+  );
+  if (opened === "too-large") {
+    return (
+      <>
+        <p role="alert" className="text-sm text-muted-foreground">
+          This drawing has over {MAX_SCENE_ELEMENTS.toLocaleString()} shapes, too many to open here.
+        </p>
+        <div className="flex justify-end">{cancel}</div>
+      </>
+    );
+  }
   return (
     <>
       <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border" data-testid="drawing-canvas">
         <Excalidraw
           excalidrawAPI={setApi}
-          initialData={parseScene(scene)}
+          initialData={opened as ExcalidrawInitialDataState | null}
+          validateEmbeddable={false}
           onChange={(elements) => setEmpty(elements.every((el) => el.isDeleted))}
           theme={dark ? "dark" : "light"}
           autoFocus
@@ -71,9 +79,7 @@ export const DrawingCanvas = ({ scene, saving, onSave, onCancel }: DrawingCanvas
         />
       </div>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-          Cancel
-        </Button>
+        {cancel}
         <Button type="button" size="sm" disabled={!api || empty || saving} onClick={() => void save()}>
           {saving ? "Saving" : "Save"}
         </Button>

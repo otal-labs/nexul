@@ -14,10 +14,18 @@ export const getAttachmentTextKey = "getAttachmentText";
 export const csvPreviewRows = 100;
 export const csvPreviewColumns = 50;
 
+const fetchAttachments = async (owner: AttachmentOwner) => (await api.get<Attachment[]>("/api/attachments", { params: owner })).data;
+
 export const useFetchAttachments = (owner: AttachmentOwner) =>
+  useQuery({ queryKey: [getAttachmentsKey, owner], queryFn: () => fetchAttachments(owner) });
+
+// True only when every id is one of the owner's own files and a member uploaded it, never a mailed or planted one.
+export const useOwnsMemberFiles = (owner: AttachmentOwner | null, ids: string[]) =>
   useQuery({
     queryKey: [getAttachmentsKey, owner],
-    queryFn: async () => (await api.get<Attachment[]>("/api/attachments", { params: owner })).data,
+    queryFn: () => fetchAttachments(owner as AttachmentOwner),
+    enabled: !!owner,
+    select: (files) => ids.every((id) => files.some((file) => file.id === id && file.uploaded_by !== "")),
   });
 
 // The raw call the editor's paste/drop path uses outside React; the hook below wraps it for buttons.

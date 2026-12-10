@@ -54,3 +54,14 @@ describe("resolveWSBase", () => {
     expect(resolveWSBase()).toBe("wss://api.example.com");
   });
 });
+
+describe("the shared client", () => {
+  afterEach(unstub);
+
+  it.each(["https://outside.example/x.json", "//outside.example/x"])("keeps %s on the API base, so the session token never leaves", async (url) => {
+    vi.stubEnv("VITE_API_URL", "/");
+    const { api } = await load();
+    expect(api.getUri({ url })).not.toMatch(/^(https?:)?\/\/outside\.example/);
+    expect(api.getUri({ url }).startsWith("/")).toBe(true);
+  });
+});

@@ -28,7 +28,8 @@ export const resolveWSBase = () =>
     ? API_BASE_URL.replace(/^http/, "ws")
     : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}`;
 
-export const api = axios.create({ baseURL: API_BASE_URL });
+// allowAbsoluteUrls: false keeps every request on the API base, so no URL a body names can carry the session token off-origin.
+export const api = axios.create({ baseURL: API_BASE_URL, allowAbsoluteUrls: false });
 
 // Before the first user exists there is no session; the setup pass stands in for it.
 api.interceptors.request.use((config) => {
