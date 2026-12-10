@@ -60,9 +60,10 @@ func parseDockerStat(line string) (ContainerStat, bool) {
 	if !ok || !okUsed || !okLimit || limit <= 0 || limit > maxContainerMemory {
 		return ContainerStat{}, false
 	}
+	// CPU is capped as a float: an infinite or huge percentage converts to a negative int64.
 	return ContainerStat{
 		Name:          in.Name,
-		CPUMillicores: min(int64(math.Round(cpu*10)), maxContainerMillicores),
+		CPUMillicores: int64(math.Min(math.Round(cpu*10), maxContainerMillicores)),
 		MemoryUsed:    min(used, limit),
 		MemoryLimit:   limit,
 	}, true
