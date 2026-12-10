@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/issuesync"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -379,7 +380,7 @@ func (s issueSource) Message(ctx context.Context, messageID string) (issuesync.M
 	if err != nil {
 		return issuesync.Mirror{}, err
 	}
-	out := issuesync.Mirror{Person: m.AuthorKind == chat.AuthorUser, Deleted: m.DeletedAt != nil}
+	out := issuesync.Mirror{Person: m.AuthorKind == chat.AuthorUser && !fence.StrangerMessage(string(m.AuthorKind), m.Via), Deleted: m.DeletedAt != nil}
 	if !out.Person || out.Deleted {
 		return out, nil
 	}

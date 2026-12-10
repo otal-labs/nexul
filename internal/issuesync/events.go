@@ -7,6 +7,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // The topics the sync consumes, published by gitprovider, tickets and chat; named here so the domain stays apart from
@@ -110,8 +111,9 @@ func (s *Service) HandleMessageEvent(ctx context.Context, ev eventbus.Event) err
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	// A reply by email stays on the instance: nothing verified its sender, so it is not posted to GitHub in a person's name.
-	if e.Message.AuthorKind != authorPerson || e.Message.Via == "email" {
+	// A stranger's text (a reply by email, an agent's ask or its reply) stays on the instance: it is never posted to
+	// GitHub in a person's name.
+	if e.Message.AuthorKind != authorPerson || fence.StrangerMessage(e.Message.AuthorKind, e.Message.Via) {
 		return nil
 	}
 	return s.MessageChanged(ctx, e.Message.ConversationID, e.Message.ID)
