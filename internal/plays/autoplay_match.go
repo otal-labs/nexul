@@ -581,18 +581,11 @@ func (r *Runner) matchOne(ctx context.Context, workspaceID string, a *AutoPlay, 
 		Priority: a.Priority.level(f), Status: QueueQueued, Via: m.via, QueuedAt: now, NotBefore: now,
 		HeldTo: eventbus.HeldTo(ctx),
 	}
-	// A token held to projects is trusted less than the computer an auto play runs on, which holds its own unscoped token
-	// and would read what the token wrote, so its changes start none (ADR 0249).
-	if eventbus.HeldToProjects(ctx) {
-		it.Status, it.Reason, it.DecidedAt = QueueSkipped, "a token held to projects made this change, and its changes start no auto play", &now
-		_, err := r.queue.EnqueueRun(ctx, it, r.queueEvent(TopicQueued, it))
-		return false, err
+	if reason := skipReason(ctx, f); reason != "" {
+		return false, r.recordSkip(ctx, it, reason)
 	}
 	if m.refused != "" {
 		return false, r.didntRun(ctx, it, m.refused)
-	}
-	if f.Reporter == mailedReporter {
-		return false, r.recordSkip(ctx, it, mailedSkip)
 	}
 	if m.targetType == TargetTicket {
 		swept, err := r.queue.SweepWorkingOn(ctx, m.targetType, m.targetID)
@@ -633,6 +626,19 @@ func (r *Runner) offerPullRequest(ctx context.Context, a *AutoPlay, it *QueueIte
 		return false, r.recordSkip(ctx, it, fmt.Sprintf("a run for %s already waits on this ticket", waiting))
 	}
 	return r.offer(ctx, a, it)
+}
+
+// skipReason is why a matched auto play records a skipped line instead of a run, "" for none.
+func skipReason(ctx context.Context, f Facts) string {
+	// A token held to projects is trusted less than the computer an auto play runs on, which holds its own unscoped token
+	// and would read what the token wrote, so its changes start none (ADR 0249).
+	if eventbus.HeldToProjects(ctx) {
+		return "a token held to projects made this change, and its changes start no auto play"
+	}
+	if f.Reporter == mailedReporter {
+		return mailedSkip
+	}
+	return ""
 }
 
 // recordSkip records it skipped with reason, so the ticket's thread says why the moment started nothing.
