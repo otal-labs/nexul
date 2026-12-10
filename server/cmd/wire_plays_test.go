@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/harness"
@@ -242,4 +243,39 @@ func TestIntegration_PlaysHarnessResolver_AQueuedRunNamingNoComputerGoesToTheFir
 			}
 		})
 	}
+}
+
+// TestIntegration_PlaysPullRequests_ReadsLinksHeadAndState reads a pull request moment's tickets from their links and
+// its head and checks from its review record: an unknown pull request is open with no checks, a merged one is not open.
+func TestIntegration_PlaysPullRequests_ReadsLinksHeadAndState(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
+	now := time.Now().UTC()
+	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{ID: "t-1", ProjectID: "project-general", Number: 1, Title: "a", Status: "open", TypeID: "ticket-type-task", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, s.Tickets.LinkPR(ctx, "t-1", tickets.PRRef{Owner: "acme", Repo: "app", Number: 7}, tickets.PRStateOpen))
+	prs := playsPullRequests{store: s}
+
+	unknown, err := prs.PullRequest(ctx, "acme/app", 7)
+	require.NoError(t, err)
+	assert.Equal(t, plays.PullRequest{Open: true}, unknown)
+	none, err := prs.TicketsOnPR(ctx, "app", 7)
+	require.NoError(t, err)
+	assert.Empty(t, none, "a repository without its owner names nothing")
+
+	require.NoError(t, s.CodeReviews.Create(ctx, &codereview.CodeReview{ID: "rev-7", Repo: "acme/app", PRNumber: 7, Status: codereview.StatusPending, CreatedAt: now}))
+	require.NoError(t, s.CodeReviews.SetChecks(ctx, "rev-7", []codereview.CheckRun{
+		{ID: 2, Name: "lint", HeadSHA: "aaa", Status: "completed", Conclusion: "failure", URL: "https://example.com/runs/2"},
+	}))
+	linked, err := prs.TicketsOnPR(ctx, "acme/app", 7)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t-1"}, linked)
+	open, err := prs.PullRequest(ctx, "acme/app", 7)
+	require.NoError(t, err)
+	assert.Equal(t, plays.PullRequest{Open: true, HeadSHA: "aaa", Checks: []plays.PullRequestCheck{{Name: "lint", Conclusion: "failure", URL: "https://example.com/runs/2"}}}, open)
+
+	require.NoError(t, s.CodeReviews.UpdateStatus(ctx, "rev-7", codereview.StatusMerged, ""))
+	merged, err := prs.PullRequest(ctx, "acme/app", 7)
+	require.NoError(t, err)
+	assert.False(t, merged.Open)
 }

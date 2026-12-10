@@ -408,6 +408,16 @@ connector, and the visitor cancels or moves the call from their own link. A
 challenge the browser solves and rate limits keep scripts out. Agents read and
 change availability over MCP. ADR 0217.
 
+### Plays that answer their pull request
+
+A ticket play can wait for its linked pull request: a check failing on the
+newest commit, or a person's review asking for changes. The run is told the
+failing checks with their links, or the review's text, works on the pull
+request's own branch, and is skipped when the pull request merged, closed or
+moved on before it started. One failure wakes one run per commit, and bot
+reviews wake nothing. A built-in **Fix PR with AI** play comes with both auto
+plays switched off. ADR 0223.
+
 ### Change history
 
 Docs, ticket descriptions, play instructions and memories keep their last ten

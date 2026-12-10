@@ -420,11 +420,18 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	if slices.ContainsFunc(trails, func(t *Trail) bool { return t.PlayID == it.PlayID && !t.StartedAt.Before(it.QueuedAt) }) {
 		return nil, target{}, skip("already ran"), nil
 	}
+	gone, err := r.pullRequestGone(ctx, it)
+	if err != nil {
+		return nil, target{}, goAhead, err
+	}
+	if gone != "" {
+		return nil, target{}, skip(gone), nil
+	}
 	tgt, err := r.readTarget(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.TargetType, it.TargetID)
 	if err != nil {
 		return nil, target{}, verdict{status: QueueDidntRun, reason: err.Error()}, nil
 	}
-	tgt.service, tgt.outageID = it.Service, it.OutageID
+	tgt.service, tgt.outageID, tgt.wake = it.Service, it.OutageID, it.Wake
 	if a != nil {
 		tgt.memoryIDs, tgt.computerRule = a.MemoryIDs, a.ComputerRule
 	}

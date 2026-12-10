@@ -424,6 +424,8 @@ func Builtins() []Builtin {
 			Description: reviewDescription, Instructions: reviewInstructions, AutoPlays: []AutoPlayInput{reviewAutoPlay()}},
 		{Key: InvestigateCrashKey, Label: investigateCrashLabel, Type: TypeStack,
 			Description: investigateCrashDescription, Instructions: investigateCrashInstructions, AutoPlays: []AutoPlayInput{investigateCrashAutoPlay()}},
+		{Key: FixPRKey, Label: fixPRLabel, Type: TypeTicket, ShowWhenStage: &review,
+			Description: fixPRDescription, Instructions: fixPRInstructions, AutoPlays: fixPRAutoPlays()},
 	}
 }
 

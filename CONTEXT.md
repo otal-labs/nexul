@@ -530,7 +530,7 @@ _Avoid_: Agent action, button, automation (that is event-driven code)
 A play starting by itself when a moment matches, set up under Starts by itself
 on the play's page on the Agent page; a play can have several. Each names one moment (a ticket
 becomes unblocked, enters a stage, is created, gets a developer or tester,
-fails a test; a doc is created, or changed once edits have settled and not
+fails a test, has a linked pull request whose checks fail or that a person's review asks to change; a doc is created, or changed once edits have settled and not
 by an agent; a stack's service crashes, or recovers), conditions on the
 ticket's, doc's or stack's existing fields in all/any groups (a stack's are
 its project, the stack and the service by name), a priority, limits, and whom

@@ -276,10 +276,12 @@ type RunnerConfig struct {
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
 	Background BackgroundReader
 	// Queue and Facts are optional; without both no auto play matches and the queue never runs.
-	Queue  QueueRepo
-	Facts  FactReader
-	Logger *slog.Logger
-	Now    func() time.Time
+	Queue QueueRepo
+	Facts FactReader
+	// PullRequests is optional; nil means no auto play wakes on a failed check or a review.
+	PullRequests PullRequestReader
+	Logger       *slog.Logger
+	Now          func() time.Time
 	// SilenceTimeout defaults to HarnessSilenceTimeout; tests shorten it.
 	SilenceTimeout time.Duration
 }
@@ -309,6 +311,7 @@ type Runner struct {
 	checkouts Checkouts
 	queue     QueueRepo
 	facts     FactReader
+	pulls     PullRequestReader
 	log       *slog.Logger
 	now       func() time.Time
 	silence   time.Duration
@@ -345,7 +348,8 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
-		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1),
+		pulls: cfg.PullRequests,
+		log:   cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1),
 		runs: map[string]*trailObserver{},
 	}
 }
@@ -386,6 +390,8 @@ type target struct {
 	testsLocation string
 	service       string
 	outageID      string
+	// wake is what a pull request moment hands its run: the failing checks or the review's text.
+	wake string
 	// memoryIDs are an auto run's picks from its auto play; the run reads those in its project and drops the rest.
 	memoryIDs    []string
 	computerRule labels.ComputerRule

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { usePerson } from "@/hooks/PeopleHooks";
-import { runOnLabel, SUBJECT_RUN_ON, type AutoPlayDraft } from "@/models/AutoPlay";
+import { runOnChoices, runOnLabel, type AutoPlayDraft } from "@/models/AutoPlay";
 
 // Whose computers a person auto play lands on once saved, and the way to make that you.
 const RunsAsLine = () => {
@@ -55,7 +55,7 @@ export const RunOnSection = () => {
         placeholder="Pick who it runs as"
         options={[
           ...(nobody ? [{ value: ME, label: "Run as me" }] : []),
-          ...SUBJECT_RUN_ON[subject].map((value) => ({ value, label: runOnLabel(value, subject, moment) })),
+          ...runOnChoices(subject, moment).map((value) => ({ value, label: runOnLabel(value, subject, moment) })),
         ]}
         onChange={(value) => {
           if (value === ME) {

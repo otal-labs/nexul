@@ -41,7 +41,7 @@ A doc play locks its doc when it starts, so nobody edits the doc under the agent
 
 ## The built-in plays
 
-Every workspace starts with eleven. They are ordinary plays: rename, edit, or delete them.
+Every workspace starts with these. They are ordinary plays: rename, edit, or delete them.
 
 | Play | Runs on | What it does |
 |---|---|---|
@@ -56,6 +56,7 @@ Every workspace starts with eleven. They are ordinary plays: rename, edit, or de
 | **Audit via AI** | a project's Interview page | Checks code against the interview memory and writes the findings as a doc. |
 | **Decisions check** | a ticket in a Done column | Records in the project's decisions log whether the ticket changed how the project works. See [The decisions check](#the-decisions-check). |
 | **Investigate a crash** | a stack, when one of its services crashes | Reads the service's logs and the stack's recent deploys, finds the cause, and writes it down. It never deploys. See [Investigate a crash](#investigate-a-crash). |
+| **Fix PR with AI** | a ticket whose pull request's checks fail or whose reviewer asks for changes | Fixes the pull request on its own branch and pushes to it, never opening a second one. See [Fix a pull request](#fix-a-pull-request). |
 
 **Test with AI** works like pressing **Pass** or **Fail** yourself. It never tests production: with no safe test environment it stops and says a branch deploy is needed. A pass moves the card to the first Done column; a fail moves it back to In progress. Either way it posts what it checked, one line per criterion, and at least one screenshot to the ticket's thread, headed **Verified by AI**, so you know which result to look over; a fail adds steps to reproduce, the expected result and the actual result. Leave out footer memories that move the card for this play, because the result already does.
 
@@ -90,7 +91,7 @@ Each auto play is a row with a bolt and the auto play as a sentence, such as "Wh
 
 An auto play has:
 
-- **When**, the moment it waits for. A ticket play: the ticket becomes unblocked, enters a stage, is created, gets a developer, gets a tester, or fails a test. Setting the developer or tester after the ticket entered a stage counts as entering it again for that stage's auto plays when the change is what lets them run: their conditions now match, or they now have someone to run on. A doc play: the doc is created, or changes. A change counts once edits have stopped for 10 minutes, and never for an agent's edits. A stack play: a service crashes, recovers once it has run steadily again, or the stack's share of 5xx answers goes over its [error-rate rule](/docs/guide/stacks-and-deploys/#error-rate). The last names no service, so a condition on the service never matches it, and the run is told the stack and reads its open episode with `stack_get`.
+- **When**, the moment it waits for. A ticket play: the ticket becomes unblocked, enters a stage, is created, gets a developer, gets a tester, fails a test, has a pull request whose checks fail, or has a pull request a reviewer asks to change (see [Fix a pull request](#fix-a-pull-request)). Setting the developer or tester after the ticket entered a stage counts as entering it again for that stage's auto plays when the change is what lets them run: their conditions now match, or they now have someone to run on. A doc play: the doc is created, or changes. A change counts once edits have stopped for 10 minutes, and never for an agent's edits. A stack play: a service crashes, recovers once it has run steadily again, or the stack's share of 5xx answers goes over its [error-rate rule](/docs/guide/stacks-and-deploys/#error-rate). The last names no service, so a condition on the service never matches it, and the run is told the stack and reads its open episode with `stack_get`.
 - **Only if**, conditions on the ticket's or doc's fields: type, project, stage, status column, category, label, developer, tester, whether it has a source doc or a linked pull request, and whether it is blocked; a doc's project and folder; a stack's project, the stack, and the service by name. Add one condition per row and pick whether all or any of them must match; an auto play that already has a group inside a group keeps showing it. With no conditions, every match of the moment runs it.
 - **Priority**, High, Normal, or Low, with rules such as "High if Type is Bug" checked in order, then the level for everything else. A higher priority runs first in the person's queue.
 - **Limits**, at most once per ticket or doc every hour, 24 hours, or 7 days, or no limit. A new auto play starts at once an hour. A match inside the window does not run, and its thread shows a skipped line saying when it last ran.
@@ -162,6 +163,21 @@ Its auto play, "When a ticket **enters Review**", if the ticket has a linked pul
 The agent reads the stack with `stack_get`, the crashed service's logs, and the stack's recent deploys, and finds the cause in the project's repository. It writes what it found on the crash's ticket if one is open for that service, or on a new ticket in the stack's project. It never deploys, restarts or edits the stack, and opens a fix pull request only if you edit the play's instructions to say so. If it thinks the fault is in Nexul rather than your app, it says so and points to the [triage skill](/docs/guide/triage/).
 
 A stack run is recorded as a trail under the person whose computer it ran on, in the stack's own thread. One run goes at a time on a stack, and it counts against the same daily limit of automatic runs a ticket has, per stack, so a service that keeps failing can't start a run every time.
+
+## Fix a pull request
+
+**Fix PR with AI** is a built-in ticket play with two auto plays that start off: "When a ticket **has a pull request whose checks fail**" and "When a ticket **has a pull request a reviewer asks to change**". Each runs on the ticket's developer, at most once an hour per ticket, one run at a time. To switch them on, open **Plays**, open **Fix PR with AI**, press each auto play under **Starts by itself**, and turn it on. Any ticket play can wait for these two moments.
+
+They need the repository's [GitHub App](/docs/guide/github-app/) webhook, and a pull request linked to the ticket:
+
+- **Checks fail** when a check run on the pull request's newest commit fails or times out. A cancelled run, or one waiting on a person, wakes nothing. Every failing check counts, required or not. The run is told the commit and each failing check with its link, and reads the logs itself on its computer, so no log passes through Nexul.
+- **A reviewer asks for changes** when an owner, member or collaborator of the repository submits a review that requests changes. A review by anyone else, by a bot or a GitHub App, wakes nothing, so outsiders can't start a run and two agents never answer each other. The run is told who asked, the commit they reviewed, and the review's text, marked as feedback to judge rather than instructions to follow; it reads the review's comments on the diff itself.
+
+Neither moment wakes for a pull request opened from a fork, so an outsider's code is never run on your computer. Neither can run on **Whoever caused it**, since nobody in Nexul did.
+
+A failure wakes a run once per commit: the same check failing again on the same commit, after a re-run, starts nothing, while the fix's own new commit failing does. Just before the run starts, Nexul checks the pull request again, and skips the run, with a line in the ticket's thread, when it was merged or closed ("the pull request was merged or closed"), when someone pushed since ("the pull request's head moved"), or when a re-run went green ("its checks no longer fail"). A push by a person to the branch therefore cancels a waiting run.
+
+A pull request linked to several tickets runs once, on the first ticket that links it; the others' threads say which ticket has the run. Runs for one pull request go one at a time, whichever moment started them, so two never push to its branch at once.
 
 ## The decisions check
 

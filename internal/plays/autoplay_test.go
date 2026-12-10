@@ -52,6 +52,7 @@ func TestAutoPlayValidate_RefusesEveryInvalidShape(t *testing.T) {
 		{"an unknown run_on", TypeTicket, AutoPlay{Moment: MomentTicketCreated, RunOn: "owner"}, "run_on must be"},
 		{"a doc play run on its developer", TypeDoc, AutoPlay{Moment: MomentDocCreated, RunOn: RunOnDeveloper}, "runs on causer"},
 		{"a stack play run on its causer", TypeStack, AutoPlay{Moment: MomentStackServiceCrashed, RunOn: RunOnCauser}, "runs as a person"},
+		{"a pull request moment run on its causer", TypeTicket, AutoPlay{Moment: MomentTicketCIFailed, RunOn: RunOnCauser}, "nobody in Nexul causes ticket.ci_failed"},
 		{"a stack moment on a ticket play", TypeTicket, AutoPlay{Moment: MomentStackServiceCrashed}, "belongs to stack plays"},
 		{"a switched-on run as a person nobody picked", TypeStack, AutoPlay{Moment: MomentStackServiceCrashed, Enabled: true}, "pick the person it runs as"},
 		{"a ticket field on a stack play", TypeStack, AutoPlay{Moment: MomentStackServiceCrashed, Conditions: Conditions{Groups: []Group{when(rule(FieldLabel, OpIs, "bug"))}}}, `field "label" is not one a stack play reads`},

@@ -366,6 +366,9 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 	run := e.CheckRun
 	numbers := make([]int, 0, len(run.PullRequests))
 	for _, pr := range run.PullRequests {
+		if fromFork(pr) {
+			continue
+		}
 		numbers = append(numbers, pr.GetNumber())
 	}
 	return CheckRunEvent{
@@ -377,6 +380,12 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 		},
 		PRNumbers: numbers,
 	}, true
+}
+
+// fromFork is whether a pull request's head lives in another repository than its base, as a fork's does.
+func fromFork(pr *githubapi.PullRequest) bool {
+	head, base := pr.GetHead().GetRepo(), pr.GetBase().GetRepo()
+	return head.GetFork() || (head.GetID() != 0 && base.GetID() != 0 && head.GetID() != base.GetID())
 }
 
 // linkedTicketIDs resolves keys to ticket ids, always a list so the event's linked_ticket_ids is [] and never null.
@@ -438,9 +447,15 @@ func mapReviewEvent(e *githubapi.PullRequestReviewEvent) (ReviewSubmittedEvent, 
 		Owner: e.Repo.GetOwner().GetLogin(),
 		Repo:  e.Repo.GetName(),
 		PR: ReviewRef{
-			Number:   e.GetPullRequest().GetNumber(),
-			State:    e.Review.GetState(),
-			Reviewer: e.Review.GetUser().GetLogin(),
+			Number:            e.GetPullRequest().GetNumber(),
+			State:             e.Review.GetState(),
+			Reviewer:          e.Review.GetUser().GetLogin(),
+			ReviewID:          e.Review.GetID(),
+			Body:              e.Review.GetBody(),
+			CommitID:          e.Review.GetCommitID(),
+			Bot:               e.Review.GetUser().GetType() == "Bot",
+			AuthorAssociation: e.Review.GetAuthorAssociation(),
+			Fork:              fromFork(e.PullRequest),
 		},
 	}, true
 }

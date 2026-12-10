@@ -49,7 +49,7 @@ func Topics() []eventbus.Topic {
 }
 
 // CheckRunEvent is the git.check_run payload; PRNumbers are the pull requests GitHub matched to the run's commit,
-// none for a fork's or a branch's without one.
+// never one opened from a fork, so a fork's code never reaches a run.
 type CheckRunEvent struct {
 	Owner     string   `json:"owner"`
 	Repo      string   `json:"repo"`
@@ -81,11 +81,19 @@ type ReviewSubmittedEvent struct {
 	PR    ReviewRef `json:"pr"`
 }
 
-// ReviewRef identifies the pull request and the review outcome.
+// ReviewRef identifies the pull request and the review outcome; Bot marks a review a GitHub App or bot account wrote,
+// AuthorAssociation is the reviewer's standing on the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE...),
+// and Fork marks a pull request whose head is in another repository.
 type ReviewRef struct {
-	Number   int    `json:"number"`
-	State    string `json:"state"`
-	Reviewer string `json:"reviewer"`
+	Number            int    `json:"number"`
+	State             string `json:"state"`
+	Reviewer          string `json:"reviewer"`
+	ReviewID          int64  `json:"review_id,omitempty"`
+	Body              string `json:"body,omitempty"`
+	CommitID          string `json:"commit_id,omitempty"`
+	Bot               bool   `json:"bot,omitempty"`
+	AuthorAssociation string `json:"author_association,omitempty"`
+	Fork              bool   `json:"fork,omitempty"`
 }
 
 // PushEvent is the git.push payload; SHA is the branch's new HEAD, the ref a branch deployment builds from.

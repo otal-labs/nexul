@@ -118,7 +118,7 @@ func TestPlaysRepo_Migration_SeedsDefaultWorkspaceWithTheDefaultPlays(t *testing
 	s := newTestStore(t)
 	got, err := s.Plays.List(context.Background(), "workspace-default")
 	require.NoError(t, err)
-	require.Len(t, got, 11)
+	require.Len(t, got, len(plays.Builtins()))
 	byLabel := map[string]*plays.Play{}
 	for _, p := range got {
 		byLabel[p.Label] = p
@@ -140,6 +140,7 @@ func TestPlaysRepo_Migration_SeedsDefaultWorkspaceWithTheDefaultPlays(t *testing
 		{"Decisions check", plays.TypeTicket, &done, "`decisions_log`"},
 		{"Review with AI", plays.TypeTicket, &review, "ticket_review_report"},
 		{"Investigate a crash", plays.TypeStack, nil, "stack_get"},
+		{"Fix PR with AI", plays.TypeTicket, &review, "never open a second pull request"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.label, func(t *testing.T) {

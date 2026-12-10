@@ -404,6 +404,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Facts:     playsFacts{store: store},
 		Logger:    logger,
 
+		PullRequests: playsPullRequests{store: store},
+
 		Background: agentSvc,
 	})
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {

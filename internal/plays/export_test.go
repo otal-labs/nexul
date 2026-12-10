@@ -25,6 +25,7 @@ type QueueRig struct {
 	turns    *idleTurns
 	memories *fakeMemories
 	threads  *fakeThreads
+	pulls    *fakePulls
 }
 
 // NewQueueRig wires a runner whose plays, trails, and queue are the given stores; projectID is in workspaceID.
@@ -37,13 +38,45 @@ func NewQueueRig(playsRepo Repo, trails TrailRepo, queue QueueRepo, workspaceID,
 		turns:    &idleTurns{started: make(chan struct{})},
 		memories: &fakeMemories{byProject: map[string][]Memory{}},
 		threads:  &fakeThreads{},
+		pulls:    &fakePulls{prs: map[string]PullRequest{}, tickets: map[string][]string{}},
 	}
 	q.Runner = NewRunner(RunnerConfig{
 		Plays: playsRepo, Trails: trails, Queue: queue, Facts: q.facts, Perm: q.perm, Targets: q.targets,
 		Projects: &fakeProjects{workspaces: map[string]string{projectID: workspaceID}},
 		Harness:  q.harness, Checkouts: q.harness, Memories: q.memories, Threads: q.threads, Turns: q.turns, Users: fakeUsers{}, Now: now,
+		PullRequests: q.pulls,
 	})
 	return q
+}
+
+// SetPullRequest sets a pull request's state now, repo as owner/name, and the tickets linking it.
+func (q *QueueRig) SetPullRequest(repo string, number int, pr PullRequest, ticketIDs ...string) {
+	q.pulls.mu.Lock()
+	defer q.pulls.mu.Unlock()
+	key := fmt.Sprintf("%s#%d", repo, number)
+	q.pulls.prs[key], q.pulls.tickets[key] = pr, ticketIDs
+}
+
+type fakePulls struct {
+	mu      sync.Mutex
+	prs     map[string]PullRequest
+	tickets map[string][]string
+}
+
+func (f *fakePulls) TicketsOnPR(_ context.Context, repo string, number int) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tickets[fmt.Sprintf("%s#%d", repo, number)], nil
+}
+
+func (f *fakePulls) PullRequest(_ context.Context, repo string, number int) (PullRequest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pr, ok := f.prs[fmt.Sprintf("%s#%d", repo, number)]
+	if !ok {
+		return PullRequest{Open: true}, nil
+	}
+	return pr, nil
 }
 
 // SetMemories gives a project the memories with these ids, none always included.

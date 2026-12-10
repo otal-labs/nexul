@@ -71,6 +71,8 @@ export const SUBJECT_MOMENTS: Record<AutoPlaySubject, AutoPlayMoment[]> = {
     "ticket.developer_set",
     "ticket.tester_set",
     "ticket.test_failed",
+    "ticket.ci_failed",
+    "ticket.changes_requested",
     "schedule",
   ],
   doc: ["doc.created", "doc.changed"],
@@ -84,6 +86,8 @@ export const MOMENT_LABELS: Record<AutoPlayMoment, string> = {
   "ticket.developer_set": "Ticket gets a developer",
   "ticket.tester_set": "Ticket gets a tester",
   "ticket.test_failed": "Ticket fails a test",
+  "ticket.ci_failed": "Pull request checks fail",
+  "ticket.changes_requested": "Pull request review asks for changes",
   "doc.created": "Doc is created",
   "doc.changed": "Doc changes",
   "stack.service_crashed": "Service crashes",
@@ -113,11 +117,17 @@ export const runOnLabel = (runOn: AutoPlayRunOn, subject: AutoPlaySubject, momen
 };
 
 // Which choices a play's auto plays offer: a doc has no developer or tester, a stack has none of the three.
-export const SUBJECT_RUN_ON: Record<AutoPlaySubject, AutoPlayRunOn[]> = {
+const SUBJECT_RUN_ON: Record<AutoPlaySubject, AutoPlayRunOn[]> = {
   ticket: ["developer", "tester", "causer", "person"],
   doc: ["causer", "person"],
   stack: ["person"],
 };
+
+// Nobody in Nexul causes a pull request moment, so it offers no "whoever caused it".
+const NO_CAUSER: ReadonlySet<AutoPlayMoment> = new Set(["ticket.ci_failed", "ticket.changes_requested"]);
+
+export const runOnChoices = (subject: AutoPlaySubject, moment: AutoPlayMoment): AutoPlayRunOn[] =>
+  SUBJECT_RUN_ON[subject].filter((runOn) => runOn !== "causer" || !NO_CAUSER.has(moment));
 
 const FIRST_RUN_ON: Record<AutoPlaySubject, AutoPlayRunOn> = { ticket: "developer", doc: "causer", stack: "person" };
 

@@ -14,16 +14,20 @@ import (
 type Moment string
 
 const (
-	MomentTicketUnblocked       Moment = "ticket.unblocked"
-	MomentTicketEnteredStage    Moment = "ticket.entered_stage"
-	MomentTicketCreated         Moment = "ticket.created"
-	MomentTicketDeveloperSet    Moment = "ticket.developer_set"
-	MomentTicketTesterSet       Moment = "ticket.tester_set"
-	MomentTicketTestFailed      Moment = "ticket.test_failed"
-	MomentDocCreated            Moment = "doc.created"
-	MomentDocChanged            Moment = "doc.changed"
-	MomentStackServiceCrashed   Moment = "stack.service_crashed"
-	MomentStackServiceRecovered Moment = "stack.service_recovered"
+	MomentTicketUnblocked    Moment = "ticket.unblocked"
+	MomentTicketEnteredStage Moment = "ticket.entered_stage"
+	MomentTicketCreated      Moment = "ticket.created"
+	MomentTicketDeveloperSet Moment = "ticket.developer_set"
+	MomentTicketTesterSet    Moment = "ticket.tester_set"
+	MomentTicketTestFailed   Moment = "ticket.test_failed"
+	// MomentTicketCIFailed is a check failing on the head of a pull request linked to the ticket.
+	MomentTicketCIFailed Moment = "ticket.ci_failed"
+	// MomentTicketChangesRequested is a person's review asking for changes on a pull request linked to the ticket.
+	MomentTicketChangesRequested Moment = "ticket.changes_requested"
+	MomentDocCreated             Moment = "doc.created"
+	MomentDocChanged             Moment = "doc.changed"
+	MomentStackServiceCrashed    Moment = "stack.service_crashed"
+	MomentStackServiceRecovered  Moment = "stack.service_recovered"
 	// MomentStackErrorRateCrossed is a stack's share of 5xx answers going over its rule; it names no service.
 	MomentStackErrorRateCrossed Moment = "stack.error_rate_crossed"
 	// MomentSchedule fires on a cron schedule and sweeps every ticket its conditions hold for (ADR 0179).
@@ -35,6 +39,7 @@ const (
 var momentPlayType = map[Moment]Type{
 	MomentTicketUnblocked: TypeTicket, MomentTicketEnteredStage: TypeTicket, MomentTicketCreated: TypeTicket,
 	MomentTicketDeveloperSet: TypeTicket, MomentTicketTesterSet: TypeTicket, MomentTicketTestFailed: TypeTicket,
+	MomentTicketCIFailed: TypeTicket, MomentTicketChangesRequested: TypeTicket,
 	MomentSchedule: TypeTicket, MomentDocCreated: TypeDoc, MomentDocChanged: TypeDoc,
 	MomentStackServiceCrashed: TypeStack, MomentStackServiceRecovered: TypeStack, MomentStackErrorRateCrossed: TypeStack,
 }
@@ -172,7 +177,7 @@ type AutoPlay struct {
 	PlayID      string `json:"play_id"`
 	WorkspaceID string `json:"workspace_id"`
 	Enabled     bool   `json:"enabled"`
-	Moment      Moment `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule"`
+	Moment      Moment `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,schedule"`
 	// MomentStage is set only for ticket.entered_stage.
 	MomentStage *Stage `json:"moment_stage" enum:"backlog,progress,review,testing,done"`
 	// Schedule is set only for the schedule moment.
@@ -343,10 +348,13 @@ func (a *AutoPlay) Validate(playType Type) error {
 func (a *AutoPlay) validateMoment(playType Type) error {
 	want, ok := momentPlayType[a.Moment]
 	if !ok {
-		return fmt.Errorf("%w: moment must be one of ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, schedule, doc.created, doc.changed, stack.service_crashed, stack.service_recovered, stack.error_rate_crossed", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: moment must be one of ticket.unblocked, ticket.entered_stage, ticket.created, ticket.developer_set, ticket.tester_set, ticket.test_failed, ticket.ci_failed, ticket.changes_requested, schedule, doc.created, doc.changed, stack.service_crashed, stack.service_recovered, stack.error_rate_crossed", apperrs.ErrInvalid)
 	}
 	if want != playType {
 		return fmt.Errorf("%w: moment %s belongs to %s plays; this is a %s play", apperrs.ErrInvalid, a.Moment, want, playType)
+	}
+	if (a.Moment == MomentTicketCIFailed || a.Moment == MomentTicketChangesRequested) && a.RunOn == RunOnCauser {
+		return fmt.Errorf("%w: nobody in Nexul causes %s; run it on the developer, the tester, or a person", apperrs.ErrInvalid, a.Moment)
 	}
 	if a.Moment != MomentTicketEnteredStage {
 		return nil
