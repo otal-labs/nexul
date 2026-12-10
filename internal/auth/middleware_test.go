@@ -127,7 +127,7 @@ func TestRequireAuth_NoPATStoreConfigured(t *testing.T) {
 }
 
 // TestRequireMCPAuth_NamesHowEachCredentialCameIn: a request's audit row says how it came in from the credential alone,
-// so a run's own token names its computer and play run, and nothing the caller sends changes it (ADR 0256).
+// so a run's own token names its computer and play run, and nothing the caller sends changes it (ADR 0257).
 func TestRequireMCPAuth_NamesHowEachCredentialCameIn(t *testing.T) {
 	s, _, _, userID := newOAuthHarness(t)
 	ctx := t.Context()

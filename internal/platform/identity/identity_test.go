@@ -7,7 +7,7 @@ import (
 )
 
 // TestContext_KeepsEachValueApart: a context with no actor is the server's own work, and a play run's trail outlives
-// the actor and user each turn sets, so the token minted for the run still names it (ADR 0256).
+// the actor and user each turn sets, so the token minted for the run still names it (ADR 0257).
 func TestContext_KeepsEachValueApart(t *testing.T) {
 	ctx := t.Context()
 	assert.True(t, Internal(ctx), "no actor means no person asked")
