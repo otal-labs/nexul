@@ -368,12 +368,20 @@ func (q *Queries) ListTicketsWaitingOnlyOn(ctx context.Context, blockerID sql.Nu
 const listUnclearedTicketBlockers = `-- name: ListUnclearedTicketBlockers :many
 SELECT l.ticket_id AS blocked_id, t.id, t.project_id, t.number, t.title, t.status, p.prefix
 FROM ticket_links l
+JOIN tickets b ON b.id = l.ticket_id
 JOIN tickets t ON t.id = l.target_id
 LEFT JOIN projects p ON p.id = t.project_id
 LEFT JOIN statuses s ON s.id = t.status
 WHERE l.kind = 'blocked_by' AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL
+  AND (?1 OR (b.project_id IN (SELECT value FROM json_each(?2))
+    AND t.project_id IN (SELECT value FROM json_each(?2))))
 ORDER BY l.ticket_id, l.created_at, t.id
 `
+
+type ListUnclearedTicketBlockersParams struct {
+	AllProjects interface{}
+	Readable    interface{}
+}
 
 type ListUnclearedTicketBlockersRow struct {
 	BlockedID string
@@ -385,8 +393,9 @@ type ListUnclearedTicketBlockersRow struct {
 	Prefix    sql.NullString
 }
 
-func (q *Queries) ListUnclearedTicketBlockers(ctx context.Context) ([]ListUnclearedTicketBlockersRow, error) {
-	rows, err := q.db.QueryContext(ctx, listUnclearedTicketBlockers)
+// Both ends in projects the reader may read, so a list never loads a ticket to throw it away.
+func (q *Queries) ListUnclearedTicketBlockers(ctx context.Context, arg ListUnclearedTicketBlockersParams) ([]ListUnclearedTicketBlockersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnclearedTicketBlockers, arg.AllProjects, arg.Readable)
 	if err != nil {
 		return nil, err
 	}

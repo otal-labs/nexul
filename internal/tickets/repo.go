@@ -64,8 +64,9 @@ type LinkRepo interface {
 	PutLink(ctx context.Context, link TicketLink, changes []Change, evts ...eventbus.OutboxEvent) error
 	// DeleteLink returns false when no such link existed; a found_in link is matched by ticket alone.
 	DeleteLink(ctx context.Context, link TicketLink, unblocked UnblockedEvents, changes []Change, evts ...eventbus.OutboxEvent) (bool, error)
-	// UnclearedBlockers maps each blocked ticket id to its blockers neither finished nor in a done-stage status.
-	UnclearedBlockers(ctx context.Context) (map[string][]LinkedTicket, error)
+	// UnclearedBlockers maps each blocked ticket id to its blockers neither finished nor in a done-stage status, both
+	// ends in projects scope keeps.
+	UnclearedBlockers(ctx context.Context, scope TicketScope) (map[string][]LinkedTicket, error)
 	// UnclearedBlockersOf is UnclearedBlockers for the tickets ids names only.
 	UnclearedBlockersOf(ctx context.Context, ids []string) (map[string][]LinkedTicket, error)
 	// SubProgress maps each parent scope keeps to its sub-tickets' progress, counting only children in its own project.

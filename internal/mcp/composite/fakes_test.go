@@ -580,7 +580,7 @@ func (r ticketRepo) Page(ctx context.Context, f tickets.TicketFilter, _ tickets.
 	if err := r.w.check(map[bool]string{false: "List", true: "Search"}[f.Query != ""]); err != nil {
 		return nil, 0, err
 	}
-	blockers, err := r.UnclearedBlockers(ctx)
+	blockers, err := r.UnclearedBlockers(ctx, tickets.TicketScope{All: true})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -596,7 +596,7 @@ func (r ticketRepo) Page(ctx context.Context, f tickets.TicketFilter, _ tickets.
 }
 
 func (r ticketRepo) UnclearedBlockersOf(ctx context.Context, ids []string) (map[string][]tickets.LinkedTicket, error) {
-	all, err := r.UnclearedBlockers(ctx)
+	all, err := r.UnclearedBlockers(ctx, tickets.TicketScope{All: true})
 	if err != nil {
 		return nil, err
 	}
@@ -609,13 +609,13 @@ func (r ticketRepo) UnclearedBlockersOf(ctx context.Context, ids []string) (map[
 	return out, nil
 }
 
-func (r ticketRepo) UnclearedBlockers(context.Context) (map[string][]tickets.LinkedTicket, error) {
+func (r ticketRepo) UnclearedBlockers(_ context.Context, scope tickets.TicketScope) (map[string][]tickets.LinkedTicket, error) {
 	if err := r.w.check("UnclearedBlockers"); err != nil {
 		return nil, err
 	}
 	out := map[string][]tickets.LinkedTicket{}
 	for _, l := range r.w.links {
-		if b := r.w.linked(l.TargetID); l.Kind == tickets.LinkBlockedBy && b != nil && !b.Cleared() {
+		if b := r.w.linked(l.TargetID); l.Kind == tickets.LinkBlockedBy && b != nil && !b.Cleared() && (scope.All || slices.Contains(scope.ProjectIDs, b.ProjectID)) {
 			out[l.TicketID] = append(out[l.TicketID], *b)
 		}
 	}

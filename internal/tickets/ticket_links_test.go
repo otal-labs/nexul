@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -133,7 +134,7 @@ func (f *fakeRepo) dropLocked(link TicketLink) bool {
 	return removed
 }
 
-func (f *fakeRepo) UnclearedBlockers(_ context.Context) (map[string][]LinkedTicket, error) {
+func (f *fakeRepo) UnclearedBlockers(_ context.Context, scope TicketScope) (map[string][]LinkedTicket, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ticketLinkErr != nil {
@@ -145,13 +146,16 @@ func (f *fakeRepo) UnclearedBlockers(_ context.Context) (map[string][]LinkedTick
 		if l.Kind != LinkBlockedBy || blocker == nil || blocker.Cleared() {
 			continue
 		}
+		if blocked := f.linkedLocked(l.TicketID); !scope.All && (blocked == nil || !slices.Contains(scope.ProjectIDs, blocked.ProjectID) || !slices.Contains(scope.ProjectIDs, blocker.ProjectID)) {
+			continue
+		}
 		out[l.TicketID] = append(out[l.TicketID], *blocker)
 	}
 	return out, nil
 }
 
 func (f *fakeRepo) UnclearedBlockersOf(ctx context.Context, ids []string) (map[string][]LinkedTicket, error) {
-	all, err := f.UnclearedBlockers(ctx)
+	all, err := f.UnclearedBlockers(ctx, TicketScope{All: true})
 	if err != nil {
 		return nil, err
 	}
