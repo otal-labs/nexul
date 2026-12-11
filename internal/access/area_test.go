@@ -104,6 +104,19 @@ func TestInstanceAreas_TheInstanceOwnerIsNeverDenied(t *testing.T) {
 	assert.Equal(t, "Owner of (unknown)", s.namer(ctx).named(src).Sentence)
 }
 
+// TestInstanceAreas_AProjectScopedTokenHoldsNoArea: a token held to projects reaches nothing instance-wide (ADR 0249),
+// not even the instance Owner's.
+func TestInstanceAreas_AProjectScopedTokenHoldsNoArea(t *testing.T) {
+	s, _ := newAreaService(nil)
+	held, err := s.HoldsArea(context.Background(), "alice", "dns", permissions.DNSWrite)
+	require.NoError(t, err)
+	require.True(t, held)
+	scopedCtx := identity.WithActor(context.Background(), identity.Actor{ID: "alice", Projects: []string{"p-1"}})
+	held, err = s.HoldsArea(scopedCtx, "alice", "dns", permissions.DNSWrite)
+	require.NoError(t, err)
+	assert.False(t, held)
+}
+
 // TestInstanceAreas_AnotherWorkspacesOwnerHoldsNoArea: olga owns ws-b, which gives her no instance area; only a rule
 // does, and a rule denying her takes it back like anyone's.
 func TestInstanceAreas_AnotherWorkspacesOwnerHoldsNoArea(t *testing.T) {
