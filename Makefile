@@ -10,7 +10,7 @@ SQLC ?= go tool sqlc
 # golangci-lint type-checks the stdlib of whatever Go runs it; a newer local Go than the one it was built with panics, so lint uses go.mod's toolchain.
 LINT_TOOLCHAIN := $(shell awk '/^toolchain /{print $$2}' go.mod)
 
-.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage sqlc sqlc-check live-topics event-schemas permission-catalog clean
+.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage upgrade-check sqlc sqlc-check live-topics event-schemas permission-catalog clean
 
 build: build-cli build-server build-runner build-web
 
@@ -55,6 +55,10 @@ coverage:
 	LC_ALL=C awk 'BEGIN { print "mode: atomic" } /^mode:/ { next } $$1 ~ /\/cmd\/|\/testutil\/|\/sqlcgen\/|\/t3rpctest\// { next } { print }' coverage.out > coverage.filtered.out
 	LC_ALL=C awk '/^mode:/ { next } { total += $$2; if ($$3 > 0) covered += $$2 } END { c = total ? covered * 100 / total : 100; printf "Coverage (exempt paths excluded): %.1f%% (threshold 80%%)\n", c; exit !(c >= 80) }' coverage.filtered.out
 	go tool cover -html=coverage.filtered.out -o coverage.html
+
+# Upgrades a copy of a database a released server wrote and fails on a lost row, a broken reference or a slow migration: make upgrade-check UPGRADE_DB=/path/to/nexul.db
+upgrade-check:
+	NEXUL_UPGRADE_DB=$(UPGRADE_DB) go test ./internal/platform/storage -run TestUpgrade_ReleasedDatabase -count=1 -timeout 30m -v
 
 # Regenerates internal/platform/storage/sqlcgen from internal/platform/storage/queries/*.sql against the migrations.
 sqlc:
