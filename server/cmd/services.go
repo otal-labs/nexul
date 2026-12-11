@@ -124,6 +124,7 @@ type coreServices struct {
 	importsSvc          *imports.Service
 	exportsSvc          *exports.Service
 	voiceSvc            *voice.Service
+	voiceSweeps         voiceSweeps
 	voiceHandler        *voice.Handler
 	voiceWebhookHandler *voice.WebhookHandler
 
@@ -346,7 +347,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	chatSvc := chat.NewService(store.Chat)
 	// voice never imports chat or connectors directly (ADR 0017); ephemeral occupancy publishes onto bus, not the outbox.
 	voiceSvc := voice.NewService(voice.Config{
-		Conversations: voiceConversations{svc: chatSvc},
+		Conversations: voiceConversations{svc: chatSvc, repo: store.Chat, users: store.Users},
 		Credentials:   voiceCredentials{svc: connectorsSvc, reresolve: secretCache.Refresh},
 		Users:         voiceUserNames{users: store.Users},
 		Bus:           bus,
@@ -583,6 +584,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		issueSyncSvc:        issuesync.New(issueSyncDeps(store, ticketsSvc, chatSvc, workspaceSvc, accessSvc, gitRouter, appConfigs)),
 		secretScanSvc:       secretscan.New(secretScanDeps(store, accessSvc, workspaceSvc, gitRouter, crashDesk)),
 		voiceSvc:            voiceSvc,
+		voiceSweeps:         voiceSweeps{chat: store.Chat, projects: store.Projects, docs: store.Docs},
 		voiceHandler:        voiceHandler,
 		voiceWebhookHandler: voiceWebhookHandler,
 

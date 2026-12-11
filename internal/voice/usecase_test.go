@@ -25,8 +25,18 @@ type fakeConversations struct {
 	err, readsErr          error
 	// allRead has everyone read every conversation, for tests about something else.
 	allRead bool
-	// reads counts Reads calls.
-	reads int
+	// workspaces places each room; reads and placed count Reads and WorkspaceOf calls.
+	workspaces    map[string]string
+	reads, placed int
+}
+
+func (f *fakeConversations) WorkspaceOf(_ context.Context, conversationID string) (string, error) {
+	f.placed++
+	ws, ok := f.workspaces[conversationID]
+	if !ok {
+		return "", fmt.Errorf("place %s: %w", conversationID, errors.New("disk on fire"))
+	}
+	return ws, nil
 }
 
 func (f *fakeConversations) Posts(_ context.Context, _, userID string) (bool, error) {

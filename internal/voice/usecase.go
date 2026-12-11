@@ -30,6 +30,7 @@ type Service struct {
 	bus           Publisher
 	occupancy     *occupancyStore
 	huddles       *huddleStore
+	sweeps        sweepQueue
 	now           func() time.Time
 }
 
@@ -42,6 +43,7 @@ func NewService(cfg Config) *Service {
 		bus:           cfg.Bus,
 		occupancy:     newOccupancyStore(),
 		huddles:       &huddleStore{running: map[string]*huddle{}},
+		sweeps:        sweepQueue{pending: map[string]Sweep{}, wake: make(chan struct{}, 1)},
 		now:           time.Now,
 	}
 	if cfg.Now != nil {
