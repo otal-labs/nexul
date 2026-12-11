@@ -34,7 +34,7 @@ func (r *AutomationRunsRepo) Settle(ctx context.Context, run *automations.Run, c
 			return err
 		}
 		err := q.SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
-			AutomationID: run.AutomationID, LastCreatedAt: cursor.CreatedAt.Unix(), LastEventID: cursor.ID, UpdatedAt: time.Now().Unix(),
+			AutomationID: run.AutomationID, LastCreatedAt: secondsOrZero(cursor.CreatedAt), LastEventID: cursor.ID, UpdatedAt: time.Now().Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("set automation cursor %s: %w", run.AutomationID, err)
