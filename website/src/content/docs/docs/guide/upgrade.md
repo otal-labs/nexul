@@ -11,7 +11,7 @@ An upgrade swaps the binary of every Nexul service on the machine and restarts e
 
 - **Free disk.** An upgrade that changes the database first copies all of it (see [below](#what-happens-to-the-database)), so the disk needs at least the database's size free, and the five copies kept can take up to five times it. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory. If the copy can't be written, the server stops before it changes anything: free some space and start it again.
 - **Time.** The copy and the migrations take seconds per gigabyte. A 1.7 GB database took about 9 seconds to copy and 8 seconds to migrate across 65 changes, and served again 22 seconds after the restart.
-- **What changes.** Read the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
+- **What changes.** Read the [upgrade notes](#upgrade-notes) below and the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
 
 ## From the web app
 
@@ -83,3 +83,13 @@ With the default install directory, `/data/nexul`:
    ```
 
 Snapshot files are named `nexul-<version>-<time>.db`. The version is the release that took the snapshot just before migrating, so the file holds the database as your previous release left it.
+
+## Upgrade notes
+
+What changes for people and integrations when you upgrade, newest first. Each change applies as soon as the new server starts.
+
+### From v0.3.111-beta or earlier
+
+- **An action on a doc needs the right to read it.** Anyone with a Read Deny on a project, a doc folder or a doc loses Write, Lock, Delete, Threads, Publish and Clone there too, and a folder whose Read is denied to them leaves their folder list. Nothing is rewritten: lifting the Deny gives it all back. See [People and access](/docs/guide/people-and-access/).
+- **A play run's own token neither creates nor reads credentials.** During a run, the agent can no longer call a tool that makes or shows one, because it would outlive the run: `automation_create`, `automation_token_create`, `botwebhook_list`, `botwebhook_create`, `botwebhook_update`, `error_group_list`, `error_group_update`, `host_create`, `computer_mcp_token_create` and `invitation_create`. A person uses them in the web app or with their own token. A paired computer's token is unchanged.
+- **A body past its cap is answered 413.** A request body larger than its route takes now answers `413 Payload Too Large` before more of it is read, where some routes used to read it all and answer `400`. Routes that take no sign-in accept 64 KiB, JSON bodies elsewhere 32 MiB, the GitHub webhook 25 MiB and the LiveKit webhook 1 MiB. Mail, CI reports and the intake form keep their own caps. A script that sends larger bodies needs to split them.
