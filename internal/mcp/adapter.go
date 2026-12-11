@@ -270,6 +270,9 @@ func credentialRefusal(t mcptool.Tool, actor identity.Actor) string {
 	if t.Hints.MintsCredential && actor.Grant != "" {
 		return "A signed-in app cannot create credentials; revoking it must cut it off. Use a personal access token for this."
 	}
+	if t.Hints.MintsCredential && actor.Run {
+		return "A run's own token cannot create credentials; one would outlive the run. Ask the person to do it in Nexul."
+	}
 	if len(actor.Projects) > 0 && !inProject[t.Name] {
 		return t.Name + " reaches outside a project, and this token is held to some projects. Use a token with no projects for it."
 	}

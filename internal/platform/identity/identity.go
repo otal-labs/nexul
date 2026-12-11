@@ -22,6 +22,8 @@ type Actor struct {
 	// MCP is set when the request came in over the MCP endpoint: an agent's call whatever credential carries it, a
 	// session's bearer included, so never a person deciding on their own device.
 	MCP bool
+	// Run is set when the request came in on a play run's own token, whose access ends with the run (ADR 0257).
+	Run bool
 	// Scopes are the actions an integration or automation token was given, which narrow what its person may do; nil for
 	// any other credential. A use-case that guards more than one route's scope checks them itself.
 	Scopes []string

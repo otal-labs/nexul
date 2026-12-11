@@ -102,7 +102,7 @@ Ticking a tool also gates the calls that do its work under another name: `stack_
 
 If a run keeps asking, **Deny all waiting** on the notice clears every waiting call at once; revoking the token is the way to stop it asking.
 
-Only you decide, signed in to the web app: no token, signed-in app, or automation can approve a call or change a token's list, and nobody else sees it. A token with ask-first tools works only with MCP, and cannot create credentials or set up a computer. A computer set up again keeps its list, even after its token was revoked, and a run on someone else's computer asks before every tool any of your tokens asks before.
+Only you decide, signed in to the web app: no token, signed-in app, or automation can approve a call or change a token's list, and nobody else sees it. A token with ask-first tools works only with MCP, and cannot create credentials or set up a computer. A play run's own token cannot create credentials either (an automation, its token, a bot, an invitation, a host code or a computer's MCP token), since one would outlive the run. A computer set up again keeps its list, even after its token was revoked, and a run on someone else's computer asks before every tool any of your tokens asks before.
 
 ## What an agent can do
 
