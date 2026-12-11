@@ -58,7 +58,7 @@ If the server is stopped or killed part-way through its migrations, the next sta
 
 If a migration fails, the server stops without serving, and its error names the snapshot it took. `nexul upgrade` waits up to three minutes for the upgraded server to answer; when it doesn't, the upgrade fails with the snapshot folder and the `nexul upgrade --version` command that goes back, and the other services stay on their release.
 
-An older server refuses to start on a database a newer one has migrated. Its error names the snapshot to restore. There are no downgrade migrations: the snapshot is the way back.
+An older server refuses to start on a database a newer one has migrated. Its error names the snapshot to restore. There are no downgrade migrations: the snapshot is the way back. Everything written after the upgrade (tickets, messages, docs, settings) is not in the snapshot and is gone once you restore it, so roll back as soon as you know you need to.
 
 ## Restoring a database snapshot
 
@@ -70,11 +70,13 @@ With the default install directory, `/data/nexul`:
    sudo systemctl stop nexul-server
    ```
 
-2. Copy the snapshot over the database and delete the WAL files, so SQLite doesn't replay them onto the restored copy:
+2. Move the upgraded database aside, then copy the snapshot in its place. The WAL files go with the upgraded copy, so SQLite doesn't replay them onto the restored one:
 
    ```sh
-   sudo sh -c 'cd /data/nexul/data && cp backups/<snapshot-file> nexul.db && rm -f nexul.db-wal nexul.db-shm'
+   sudo sh -c 'cd /data/nexul/data && mkdir -p rolled-back && mv nexul.db nexul.db-wal nexul.db-shm rolled-back/ 2>/dev/null; cp backups/<snapshot-file> nexul.db'
    ```
+
+   `rolled-back/` keeps what was written after the upgrade, for when you upgrade again or need to look something up.
 
 3. Install the release you ran before the upgrade, which starts the server again:
 
