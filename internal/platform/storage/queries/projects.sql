@@ -53,6 +53,21 @@ SELECT owner, name, full_name, connector_id, role FROM project_repos ORDER BY fu
 -- name: GetProjectRepoByOwnerAndName :one
 SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE owner = ? AND name = ?;
 
+-- name: RehomeTicketBoard :execrows
+-- Columns, lanes and types are a project's own: a ticket joining another project takes its column of the same kind (its
+-- first column when it has none), no lane, and its type of the same name (its first type when none matches).
+UPDATE tickets SET
+  status = COALESCE(
+    (SELECT s.id FROM statuses s WHERE s.project_id = sqlc.arg(project_id)
+       AND s.kind = (SELECT o.kind FROM statuses o WHERE o.id = tickets.status) ORDER BY s.position, s.id LIMIT 1),
+    (SELECT s.id FROM statuses s WHERE s.project_id = sqlc.arg(project_id)
+       ORDER BY CASE s.kind WHEN 'backlog' THEN 0 WHEN 'progress' THEN 1 WHEN 'review' THEN 2 WHEN 'testing' THEN 3 ELSE 4 END, s.position, s.id LIMIT 1),
+    tickets.status),
+  category_id = NULL,
+  type_id = (SELECT y.id FROM ticket_types y WHERE y.project_id = sqlc.arg(project_id)
+    ORDER BY y.name = (SELECT o.name FROM ticket_types o WHERE o.id = tickets.type_id) DESC, y.position, y.id LIMIT 1)
+WHERE tickets.id = sqlc.arg(id) AND tickets.project_id IS NOT sqlc.arg(project_id);
+
 -- name: MoveTicketProject :execrows
 UPDATE tickets SET project_id = ? WHERE id = ?;
 

@@ -358,6 +358,35 @@ func (q *Queries) MoveTicketProject(ctx context.Context, arg MoveTicketProjectPa
 	return result.RowsAffected()
 }
 
+const rehomeTicketBoard = `-- name: RehomeTicketBoard :execrows
+UPDATE tickets SET
+  status = COALESCE(
+    (SELECT s.id FROM statuses s WHERE s.project_id = ?1
+       AND s.kind = (SELECT o.kind FROM statuses o WHERE o.id = tickets.status) ORDER BY s.position, s.id LIMIT 1),
+    (SELECT s.id FROM statuses s WHERE s.project_id = ?1
+       ORDER BY CASE s.kind WHEN 'backlog' THEN 0 WHEN 'progress' THEN 1 WHEN 'review' THEN 2 WHEN 'testing' THEN 3 ELSE 4 END, s.position, s.id LIMIT 1),
+    tickets.status),
+  category_id = NULL,
+  type_id = (SELECT y.id FROM ticket_types y WHERE y.project_id = ?1
+    ORDER BY y.name = (SELECT o.name FROM ticket_types o WHERE o.id = tickets.type_id) DESC, y.position, y.id LIMIT 1)
+WHERE tickets.id = ?2 AND tickets.project_id IS NOT ?1
+`
+
+type RehomeTicketBoardParams struct {
+	ProjectID string
+	ID        string
+}
+
+// Columns, lanes and types are a project's own: a ticket joining another project takes its column of the same kind (its
+// first column when it has none), no lane, and its type of the same name (its first type when none matches).
+func (q *Queries) RehomeTicketBoard(ctx context.Context, arg RehomeTicketBoardParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, rehomeTicketBoard, arg.ProjectID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const removeProjectRepo = `-- name: RemoveProjectRepo :execrows
 DELETE FROM project_repos WHERE owner = ? AND name = ?
 `
