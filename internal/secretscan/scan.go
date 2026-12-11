@@ -3,6 +3,7 @@ package secretscan
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -147,17 +148,37 @@ func hunkStart(header string) int {
 func findingsIn(file string, r run) []Finding {
 	var out []Finding
 	line, counted := r.line, 0
-	for _, m := range redact.Find(r.text) {
+	matches := redact.Find(r.text)
+	for _, m := range matches {
 		value := r.text[m.Start:m.End]
 		if looksFake(m, value) {
 			continue
 		}
 		line += strings.Count(r.text[counted:m.Start], "\n")
 		counted = m.Start
-		out = append(out, Finding{Path: file, Line: line, Kind: m.Kind, Held: m.Held, Excerpt: excerpt(r.text, m.Start, m.End)})
+		out = append(out, Finding{Path: file, Line: line, Kind: m.Kind, Held: m.Held, Excerpt: withoutValues(excerpt(r.text, m.Start, m.End), r.text, matches)})
 	}
 	return out
 }
+
+// withoutValues masks in an excerpt every value matched in the same text: a value repeated without its name, as in
+// PASS=x… x…, is no match there, so the excerpt of another secret on the line would otherwise store it.
+func withoutValues(ex, text string, matches []redact.Match) string {
+	values := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if v := text[m.Start:m.End]; len(v) >= minMaskedValue {
+			values = append(values, v)
+		}
+	}
+	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+	for _, v := range values {
+		ex = strings.ReplaceAll(ex, v, redact.Masked)
+	}
+	return ex
+}
+
+// minMaskedValue is the shortest value masked by text: the shapes and an env value need eight characters or more.
+const minMaskedValue = 8
 
 // looksFake spares what code carries that no issued key looks like: an example word, too few distinct characters, or,
 // for a value only its name or frame marks, an expression instead of a literal or no digit at all; a key header needs a body under it.
