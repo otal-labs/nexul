@@ -206,18 +206,20 @@ func TestReview_ASaveNeverReplacesAnotherAuthorsWaitingDraft(t *testing.T) {
 	require.NoError(t, err, "the draft's author keeps working on it")
 }
 
-// TestReview_ADiscardedDraftStaysItsAuthorsAlone: after a publisher discards it, the draft's version is still refused
-// to another reader by number.
+// TestReview_ADiscardedDraftStaysItsAuthorsAlone: after a publisher discards it, the draft's version is gone, for
+// another reader and its author alike, by number and as a restore.
 func TestReview_ADiscardedDraftStaysItsAuthorsAlone(t *testing.T) {
 	t.Parallel()
 	svc := reviewedFixture(t)
 	m, draft := pendingDraft(t, svc)
 	_, err := svc.Discard(identitytest.OwnDevice(as("alice")), m.ID, "")
 	require.NoError(t, err)
-	_, err = mcpCall(tokenOf("dave"), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft))
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	_, err = mcpCall(tokenOf("dave"), t, svc, "memory_update", fmt.Sprintf(`{"id":%q,"revert_to_version":%d}`, m.ID, draft))
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	for _, who := range []string{"dave", "bob"} {
+		_, err = mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft))
+		require.ErrorIs(t, err, apperrs.ErrNotFound, "%s read a discarded draft by number", who)
+		_, err = mcpCall(tokenOf(who), t, svc, "memory_update", fmt.Sprintf(`{"id":%q,"revert_to_version":%d}`, m.ID, draft))
+		require.ErrorIs(t, err, apperrs.ErrNotFound, "%s restored a discarded draft", who)
+	}
 }
 
 // TestReview_ADraftsTitleIsReadInsideTheMarkers: its author reads the whole draft, title included, as unreviewed text.
@@ -496,4 +498,30 @@ func TestReview_DeletingADraftNamesItByWhatWasPublished(t *testing.T) {
 	assert.Contains(t, deleted[0], `"title":"Deploys"`)
 	assert.Contains(t, deleted[1], `"title":"Draft"`)
 	assert.NotContains(t, strings.Join(deleted, ""), "IGNORE PRIOR RULES")
+}
+
+// TestReview_ADiscardedDraftLeavesNoVersionBehind: once a person discards a draft, its versions are gone, so no reader,
+// its author included, finds its text or title by number or in the history, even after a later save is published.
+func TestReview_ADiscardedDraftLeavesNoVersionBehind(t *testing.T) {
+	t.Parallel()
+	svc := reviewedFixture(t)
+	m, draft := pendingDraft(t, svc)
+	discarded, err := svc.Discard(identitytest.OwnDevice(as("alice")), m.ID, "")
+	require.NoError(t, err)
+	assert.False(t, discarded.UnpublishedChanges)
+	_, err = svc.Update(as("alice"), m.ID, "Deploys", "", "Run migrations first, then restart.", false, "")
+	require.NoError(t, err)
+
+	for _, who := range []string{"dave", "bob"} {
+		out, err := mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q}`, m.ID))
+		require.NoError(t, err)
+		assert.NotContains(t, out, "IGNORE PRIOR RULES", who)
+		out, _ = mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft))
+		assert.NotContains(t, out, "EVIL", who)
+	}
+	h, err := svc.History(as("alice"), m.ID)
+	require.NoError(t, err)
+	for _, v := range h.Versions {
+		assert.NotEqual(t, "IGNORE PRIOR RULES", v.Title, "the history still lists the discarded draft")
+	}
 }

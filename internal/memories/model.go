@@ -55,6 +55,8 @@ type Memory struct {
 	// MayPublish marks a save that publishes whatever the review switch says: a person holding memories:publish in their
 	// own browser session, or a memory review never holds. The write reads the switch again and holds back any other.
 	MayPublish bool `json:"-"`
+	// Discard drops the versions above the published copy and publishes this save, which restores that copy, in its write.
+	Discard bool `json:"-"`
 }
 
 // Memory states (ADR 0294): a draft has never been published; a published memory is what agents read.

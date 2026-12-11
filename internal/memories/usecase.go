@@ -335,7 +335,7 @@ func (s *Service) UpdateWithFooter(ctx context.Context, id, title, whenToUse, bo
 }
 
 // update is UpdateWithFooter that also records the version a restore copied the content from, zero for an ordinary save.
-func (s *Service) update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, restoredFrom, expectedVersion int) (*Memory, error) {
+func (s *Service) update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, restoredFrom, expectedVersion int, discard ...bool) (*Memory, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -378,6 +378,7 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
 	s.holdForReview(ctx, current, via)
+	current.Discard = len(discard) > 0 && discard[0]
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(current), AuthorID: actor.ID, AuthorVia: via}}
 	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
@@ -651,7 +652,8 @@ func (s *Service) Discard(own identity.OwnDevice, id string, via string) (*Memor
 		return nil, fmt.Errorf("%w: this memory was never published, so there is nothing to go back to; delete it instead", apperrs.ErrConflict)
 	}
 	p := m.Published
-	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, nil, via, 0, 0)
+	// The drafts it drops leave no version behind: nobody reviewed them, so nobody reads them, by number or in the history.
+	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, nil, via, 0, 0, true)
 }
 
 // holdForReview sets how a save of m reaches agents. Whatever the switch says now, a draft that waits keeps waiting for
