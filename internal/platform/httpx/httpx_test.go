@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func TestWriteError_MapsSentinelsToC2(t *testing.T) {
@@ -169,4 +170,26 @@ func BenchmarkWriteJSON_LargeList(b *testing.B) {
 	for b.Loop() {
 		WriteJSON(w, http.StatusOK, v)
 	}
+}
+
+// TestOwnDevice_WritesTheRefusalForAToken: the adapter is where a consent act refuses a token, with the act's own words.
+func TestOwnDevice_WritesTheRefusalForAToken(t *testing.T) {
+	refusal := fmt.Errorf("%w: publish it in the web app, signed in as yourself", apperrs.ErrForbidden)
+	request := func(a identity.Actor) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		return r.WithContext(identity.WithActor(r.Context(), a))
+	}
+
+	rec := httptest.NewRecorder()
+	_, ok := OwnDevice(rec, request(identity.Actor{ID: "u-alice"}), refusal)
+	assert.False(t, ok)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "publish it in the web app, signed in as yourself")
+
+	rec = httptest.NewRecorder()
+	r := request(identity.Actor{ID: "u-alice", Session: true})
+	own, ok := OwnDevice(rec, r, refusal)
+	require.True(t, ok)
+	assert.Equal(t, r.Context(), own.Context())
+	assert.Empty(t, rec.Body.String(), "nothing is written for a person on their own device")
 }

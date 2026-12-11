@@ -62,6 +62,27 @@ func (a Actor) OnOwnDevice() bool {
 	return a.Session && !a.MCP && a.Grant == "" && a.Viewer == nil && a.Automation == nil
 }
 
+// OwnDevice is a request from a person signed in to a device as themselves, and the proof of it: a use-case that means
+// that person decided takes it where others take a context, so no caller holding only a token reaches it (ADR 0309).
+type OwnDevice struct{ ctx context.Context }
+
+// OwnDeviceFrom narrows ctx to its person on their own device; false for a token, a grant, an automation, a view-as,
+// a call over MCP, a credential held to projects and the server's own work. Only httpx.OwnDevice calls it, for a handler.
+func OwnDeviceFrom(ctx context.Context) (OwnDevice, bool) {
+	if a, _ := ActorFromCtx(ctx); a.ID == "" || len(a.Projects) > 0 || !a.OnOwnDevice() {
+		return OwnDevice{}, false
+	}
+	return OwnDevice{ctx: ctx}, true
+}
+
+// Context is the request the proof was made from. The zero value has none and panics, so a proof nobody made does nothing.
+func (o OwnDevice) Context() context.Context {
+	if o.ctx == nil {
+		panic("identity: an OwnDevice that OwnDeviceFrom did not make")
+	}
+	return o.ctx
+}
+
 // Internal reports a call the server makes on its own behalf (event consumers, workers): every adapter attaches
 // an actor, so a context without one has no person asking.
 func Internal(ctx context.Context) bool {

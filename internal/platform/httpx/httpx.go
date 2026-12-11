@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 )
 
@@ -44,6 +45,15 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 func WriteError(w http.ResponseWriter, err error) {
 	status, code, message := mapError(err)
 	WriteJSON(w, status, Envelope{Message: message, Code: code, Details: details(status, err)})
+}
+
+// OwnDevice narrows the request to its person on their own device, or writes refusal and reports false (ADR 0309).
+func OwnDevice(w http.ResponseWriter, r *http.Request, refusal error) (identity.OwnDevice, bool) {
+	own, ok := identity.OwnDeviceFrom(r.Context())
+	if !ok {
+		WriteError(w, refusal)
+	}
+	return own, ok
 }
 
 // WriteFieldError is WriteError with the message also keyed under the input field that caused it.
