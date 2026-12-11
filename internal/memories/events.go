@@ -158,6 +158,14 @@ type ProposalEvent struct {
 	At          time.Time `json:"at"`
 }
 
+// publishedTitle is the title agents read: the published one, or "Draft" before a first publish.
+func publishedTitle(m *Memory) string {
+	if m.PublishedVersion == 0 {
+		return "Draft"
+	}
+	return m.Published.Title
+}
+
 // savedRef names a save in its event. While the save waits as a draft it carries the published title and when-to-use
 // line, since an event reaches inboxes and automations that agents read (ADR 0294).
 func savedRef(m *Memory) MemoryRef {
@@ -165,10 +173,7 @@ func savedRef(m *Memory) MemoryRef {
 	if m.Publish && (!m.PublishIfClean || !m.UnpublishedChanges) {
 		return ref
 	}
-	ref.Title, ref.WhenToUse = m.Published.Title, m.Published.WhenToUse
-	if m.PublishedVersion == 0 {
-		ref.Title = "Draft"
-	}
+	ref.Title, ref.WhenToUse = publishedTitle(m), m.Published.WhenToUse
 	return ref
 }
 
