@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -334,12 +335,14 @@ func toolErrorMessage(err error, traceID string) (message string, internal bool)
 		message, internal = toolErrorMessage(partial.Err, traceID)
 		return message + "; already applied: " + strings.Join(partial.Applied, ", "), internal
 	}
-	// A failure worth retrying later says so, as the HTTP gateway's 503 and 429 do.
-	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized,
-		apperrs.ErrRetryable, apperrs.ErrRateLimited} {
+	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized} {
 		if errors.Is(err, known) {
 			return err.Error(), false
 		}
+	}
+	// A failure worth retrying later reads as the HTTP gateway's 503 and 429 do, from the same mapping.
+	if _, _, message, ok := httpx.Retry(err); ok {
+		return message, false
 	}
 	return internalMessage(traceID), true
 }
