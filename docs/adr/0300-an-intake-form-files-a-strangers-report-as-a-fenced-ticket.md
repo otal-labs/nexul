@@ -32,7 +32,8 @@ at `/pub/intake/<address>/widget.js` that sends to it.
   shut no other public route (the doc sites' MCP route and the feedback board read theirs the same way). The gate
   gives it five seconds plus its declared length at 32 KB a second, 30 seconds at most, plus the bytes that have arrived
   at 16 KB a second, so a phone on a poor connection finishes and a stalled or trickling body is cut off; one
-  address holds at most four of the sixteen bodies arriving at once; and a refused or cut-off body's connection is
+  address holds at most four of the sixteen bodies arriving at once and one IPv6 /56 at most eight; the bodies arriving
+  hold at most 64 MB by their declared lengths, a /56 at most a quarter of that; and a refused or cut-off body's connection is
   closed with its answer, where the server would otherwise wait for the rest of it. A hidden field only a
   bot fills is thanked and files nothing. No captcha: it would send every reader's address to a third party.
 - **The widget runs only from its own script tag.** It reads where to send from `document.currentScript`, which a

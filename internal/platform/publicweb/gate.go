@@ -43,6 +43,13 @@ const (
 	Uploads = 16
 	// AddressUploads is how many of them one address may hold, so stalling its own shuts nobody else's.
 	AddressUploads = 4
+	// NetworkUploads is how many one IPv6 /56 may hold, the block one subscriber is given: its /64s together hold
+	// half the places, so they leave the other half to everyone else.
+	NetworkUploads = Uploads / 2
+	// UploadBytes bounds the bodies arriving at once by their declared lengths, which the gate holds in memory whole.
+	UploadBytes = 64 << 20
+	// NetworkUploadBytes is the share of those bytes one IPv6 /56 may hold.
+	NetworkUploadBytes = UploadBytes / 4
 )
 
 // Gate admits a stranger's request: one per server, shared by every public route, so a status page and a doc site
@@ -50,17 +57,21 @@ const (
 type Gate struct {
 	// busy holds a place for each public request running now.
 	busy chan struct{}
-	// uploads holds a place for each body arriving now, apart from busy so a slow sender holds none of the reads'.
-	uploads chan struct{}
-	mu      sync.Mutex
+	mu   sync.Mutex
 	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
 	limits map[string]*rate.Limiter
-	// arriving counts the bodies each address is sending now.
-	arriving map[string]int
+	// arriving counts the bodies each address is sending now, apart from busy so a slow sender holds none of the
+	// reads' places; nets and netBytes count them by IPv6 /56, arrivingAll and bytesAll across everyone.
+	arriving    map[string]int
+	nets        map[string]int
+	netBytes    map[string]int64
+	arrivingAll int
+	bytesAll    int64
 }
 
 func NewGate() *Gate {
-	return &Gate{limits: map[string]*rate.Limiter{}, arriving: map[string]int{}, busy: make(chan struct{}, Requests), uploads: make(chan struct{}, Uploads)}
+	return &Gate{limits: map[string]*rate.Limiter{}, arriving: map[string]int{}, nets: map[string]int{}, netBytes: map[string]int64{},
+		busy: make(chan struct{}, Requests)}
 }
 
 // Wrap limits the address and the requests reading at once (one more waits up to Wait for a place), bounds the request
@@ -119,20 +130,18 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, max
 		RefuseUnread(w, r, "The request is too large.", http.StatusRequestEntityTooLarge)
 		return false
 	}
-	if !g.arrive(addr, 1) {
+	net := networkKey(httpx.ClientAddr(r))
+	switch g.arrive(addr, net, r.ContentLength) {
+	case overShare:
 		w.Header().Set("Retry-After", "5")
 		RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 		return false
-	}
-	defer g.arrive(addr, -1)
-	select {
-	case g.uploads <- struct{}{}:
-		defer func() { <-g.uploads }()
-	default:
+	case overGate:
 		w.Header().Set("Retry-After", "5")
 		RefuseUnread(w, r, "Busy; try again in a moment.", http.StatusServiceUnavailable)
 		return false
 	}
+	defer g.leave(addr, net, r.ContentLength)
 	body, err := readWhole(w, r, maxBytes)
 	if err != nil {
 		RefuseUnread(w, r, "The request did not arrive whole in time.", http.StatusRequestTimeout)
@@ -186,18 +195,50 @@ func uploadWait(length int64) time.Duration {
 	return min(UploadWait, uploadGrace+time.Duration(length)*time.Second/uploadRate)
 }
 
-// arrive counts a body of addr starting (1) or done (-1), refusing one past AddressUploads.
-func (g *Gate) arrive(addr string, n int) bool {
+// Why a body may not start arriving: past its address's or network's share, or past the gate's.
+const (
+	admitted = iota
+	overShare
+	overGate
+)
+
+// arrive counts a body of size bytes from addr, in IPv6 network net ("" for IPv4), unless that passes a share.
+func (g *Gate) arrive(addr, net string, size int64) int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if n > 0 && g.arriving[addr] >= AddressUploads {
-		return false
+	if g.arriving[addr] >= AddressUploads || net != "" && (g.nets[net] >= NetworkUploads || g.netBytes[net]+size > NetworkUploadBytes) {
+		return overShare
 	}
-	g.arriving[addr] += n
-	if g.arriving[addr] <= 0 {
+	if g.arrivingAll >= Uploads || g.bytesAll+size > UploadBytes {
+		return overGate
+	}
+	g.arriving[addr]++
+	g.arrivingAll++
+	g.bytesAll += size
+	if net != "" {
+		g.nets[net]++
+		g.netBytes[net] += size
+	}
+	return admitted
+}
+
+// leave counts out a body arrive admitted.
+func (g *Gate) leave(addr, net string, size int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.arrivingAll--
+	g.bytesAll -= size
+	if g.arriving[addr]--; g.arriving[addr] <= 0 {
 		delete(g.arriving, addr)
 	}
-	return true
+	if net == "" {
+		return
+	}
+	g.netBytes[net] -= size
+	if g.nets[net]--; g.nets[net] <= 0 {
+		delete(g.nets, net)
+		delete(g.netBytes, net)
+	}
 }
 
 func (g *Gate) allow(addr string) bool {
@@ -242,6 +283,19 @@ func (p *placeWriter) Flush() {
 	if f, ok := p.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
+}
+
+// networkKey is the IPv6 /56 addr is in, the block one subscriber is given, or "" for an IPv4 address.
+func networkKey(addr string) string {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil || ip.Unmap().Is4() {
+		return ""
+	}
+	p, err := ip.Prefix(56)
+	if err != nil {
+		return ""
+	}
+	return p.String()
 }
 
 // LimitKey is whose budget a request spends: its IPv4 address, or its IPv6 /64, which one subscriber holds whole.
