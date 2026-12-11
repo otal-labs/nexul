@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/live"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -89,4 +91,36 @@ func TestSocketGate_ClosesEverySocketWhenTheSignInsCannotBeRead(t *testing.T) {
 	require.NoError(t, hub.Publish(t.Context(), "ticket.updated", nil))
 
 	assert.Empty(t, hub.Sockets(), "a sign-in that cannot be checked is not kept open")
+}
+
+// A removed account's sockets stay closed even when it is restored before any frame went out: restoring it revives
+// no session, so the gate's next read finds none and the person signs in again.
+func TestSocketGate_ARemovedAccountRestoredBeforeTheNextFrameKeepsNoSocket(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := migrated.Store(t)
+	_, _, err := store.Users.UpsertUser(ctx, &auth.Identity{UserID: "u-alice", Provider: auth.ProviderGitHub, ProviderUserID: "alice", Login: "alice"})
+	require.NoError(t, err)
+	now := time.Now()
+	require.NoError(t, store.Sessions.CreateSession(ctx, &auth.Session{ID: "ses-laptop", UserID: "u-alice", Client: auth.ClientBrowser,
+		CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(time.Hour), TokenHash: "hash-laptop"}))
+	hub := live.New(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	commits := &wake.Broadcast{}
+	hub.SetAudience(func(string, any) func(context.Context) bool { return func(context.Context) bool { return true } })
+	hub.SetBeforeFrame(newSocketGate(hub, store.Sessions, commits, slog.New(slog.NewTextHandler(io.Discard, nil))).beforeFrame)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hub.ServeHTTP(w, r.WithContext(live.WithCredential(identity.WithActor(r.Context(), identity.Actor{ID: "u-alice"}), "ses-laptop")))
+	}))
+	t.Cleanup(srv.Close)
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	require.Eventually(t, func() bool { return len(hub.Sockets()) == 1 }, 3*time.Second, 5*time.Millisecond)
+
+	require.NoError(t, store.Users.SetAccountStatus(ctx, "u-alice", auth.AccountRemoved))
+	require.NoError(t, store.Users.SetAccountStatus(ctx, "u-alice", auth.AccountActive))
+	commits.Notify()
+	require.NoError(t, hub.Publish(ctx, "ticket.updated", nil))
+
+	assert.Empty(t, hub.Sockets(), "the socket ended with the session the removal ended")
 }

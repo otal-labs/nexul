@@ -177,6 +177,26 @@ INSERT INTO member_roles (user_id, workspace_id, role_id, created_at) VALUES ('u
 	assert.True(t, found)
 }
 
+// Restoring a removed account restores none of the access its removal took: its browser sessions, connect codes and
+// calendar feed end with the removal, so the person signs in again.
+func TestUsersRepo_SetAccountStatus_RemovedEndsSessionsARestoreCannotRevive(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u2", "2", "member"))
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO sessions (id, user_id, token_hash, client, created_at, last_active_at, expires_at)
+VALUES ('ses-laptop', 'u2', 'hash-laptop', 'browser', 1, 1, 4102444800);
+INSERT INTO connect_codes (code_hash, user_id, created_at, expires_at) VALUES ('code-phone', 'u2', 1, 4102444800);
+INSERT INTO calendar_feeds (user_id, secret_hash, created_at) VALUES ('u2', 'feed-secret', 1)`)
+	require.NoError(t, err)
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u2", auth.AccountRemoved))
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u2", auth.AccountActive))
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM sessions WHERE user_id = 'u2'`), "a restored account signs in afresh")
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM connect_codes WHERE user_id = 'u2'`), "a code to connect a phone ends too")
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM calendar_feeds WHERE user_id = 'u2'`), "the calendar feed's secret link ends too")
+}
+
 func TestUsersRepo_SetProfileOverride_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

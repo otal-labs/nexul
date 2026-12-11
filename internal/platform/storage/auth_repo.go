@@ -298,6 +298,10 @@ func removeAccountAccess(ctx context.Context, q *sqlcgen.Queries, id string, now
 		{"tokens", func() error {
 			return q.RevokeAccountPATs(ctx, sqlcgen.RevokeAccountPATsParams{RevokedAt: sql.NullInt64{Int64: now, Valid: true}, UserID: id})
 		}},
+		// A restore revives none of these, so the person signs in afresh and any socket they held closes with them.
+		{"sessions", func() error { return q.DeleteAccountSessions(ctx, id) }},
+		{"connect codes", func() error { return q.DeleteConnectCodesByUser(ctx, id) }},
+		{"calendar feed", func() error { return q.CalendarFeedDelete(ctx, id) }},
 		{"pairing defaults", func() error { return q.DeleteAccountPairingDefaults(ctx, id) }},
 		{"pairing computers", func() error { return q.DeleteAccountPairingComputers(ctx, id) }},
 		{"invitations", func() error {

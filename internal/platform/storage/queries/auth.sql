@@ -59,6 +59,9 @@ DELETE FROM permission_overwrites WHERE user_id = ?;
 -- name: RevokeAccountPATs :exec
 UPDATE personal_access_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL;
 
+-- name: DeleteAccountSessions :exec
+DELETE FROM sessions WHERE user_id = ?;
+
 -- name: DeleteAccountPairingComputers :exec
 DELETE FROM pairing_computers WHERE user_id = ?;
 
