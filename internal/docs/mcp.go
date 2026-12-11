@@ -3,6 +3,7 @@ package docs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -97,7 +98,12 @@ type docUpdateIn struct {
 	AnythingElseReply   *string             `json:"anything_else_reply,omitempty" jsonschema:"One-line reply to the previous round's Anything else? text, when it had one; from the running Clarify round's run only."`
 	NoGaps              bool                `json:"no_gaps,omitzero" jsonschema:"true from the running Clarify round's run when no gaps are left, sent with body as the whole rewritten doc (it goes through the lock the run holds). Instead of questions; no title."`
 	ClarificationClosed *bool               `json:"clarification_closed,omitempty" jsonschema:"true closes the doc's clarification; a new round started with play_run reopens it."`
+	// basedOn is the version edits were applied to, so the save refuses once another lands in between.
+	basedOn int
 }
+
+// editAttempts bounds how often edits are applied again after another save landed between their read and their save.
+const editAttempts = 5
 
 type clarifyAnswerIn struct {
 	QuestionID string   `json:"question_id" jsonschema:"The question's id, from doc_get's clarification rounds."`
@@ -263,17 +269,9 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			if c, err := proposeDoc(ctx, s, in); c != nil || err != nil {
 				return proposed(ctx, s, in.ID, c, restoredStep(in), err)
 			}
-			in, err = overlayEdits(ctx, s, in)
+			d, err := saveDoc(ctx, s, in)
 			if err != nil {
-				return nil, stepErr(restoredStep(in), "edits", err)
-			}
-			apply := updateDoc
-			if in.RevertToVersion != nil {
-				apply = revertDoc
-			}
-			d, err := apply(s.withViaMCPOn(ctx, in.ID), s, in)
-			if err != nil {
-				return nil, stepErr(restoredStep(in), "update", err)
+				return nil, err
 			}
 			if in.RevokeShareLink != "" {
 				if err := s.RevokeShareLink(ctx, in.ID, in.RevokeShareLink); err != nil {
@@ -379,7 +377,7 @@ func updateDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 		applied = append(applied, "locked")
 	}
 	if edited := editedFields(in); len(edited) > 0 {
-		if d, err = s.Update(ctx, in.ID, deref(in.Title, d.Title), deref(in.Body, d.Body)); err != nil {
+		if d, err = s.UpdateEdited(ctx, in.ID, deref(in.Title, d.Title), deref(in.Body, d.Body), in.basedOn); err != nil {
 			return nil, stepErr(applied, "title and body", err)
 		}
 		applied = append(applied, edited...)
@@ -405,6 +403,28 @@ func updateDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 	return d, nil
 }
 
+// saveDoc applies edits to the current text and saves; a save landing between the two applies them again to its text.
+func saveDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
+	apply := updateDoc
+	if in.RevertToVersion != nil {
+		apply = revertDoc
+	}
+	for attempt := 1; ; attempt++ {
+		edited, err := overlayEdits(ctx, s, in)
+		if err != nil {
+			return nil, stepErr(restoredStep(in), "edits", err)
+		}
+		d, err := apply(s.withViaMCPOn(ctx, in.ID), s, edited)
+		if err != nil && edited.basedOn != 0 && errors.Is(err, apperrs.ErrConflict) && attempt < editAttempts {
+			continue
+		}
+		if err != nil {
+			return nil, stepErr(restoredStep(in), "update", err)
+		}
+		return d, nil
+	}
+}
+
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.
 func overlayEdits(ctx context.Context, s *Service, in docUpdateIn) (docUpdateIn, error) {
 	if len(in.Edits) == 0 {
@@ -413,8 +433,8 @@ func overlayEdits(ctx context.Context, s *Service, in docUpdateIn) (docUpdateIn,
 	if in.Body != nil {
 		return in, fmt.Errorf("%w: edits change the current body; send edits or body, not both", apperrs.ErrInvalid)
 	}
-	body, err := s.ApplyEdits(ctx, in.ID, in.Edits)
-	in.Body = &body
+	body, version, err := s.ApplyEdits(ctx, in.ID, in.Edits)
+	in.Body, in.basedOn = &body, version
 	return in, err
 }
 

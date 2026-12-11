@@ -134,6 +134,9 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if err != nil {
 			return fmt.Errorf("update doc %s: %w", d.ID, notFoundIfNoRows(err))
 		}
+		if d.BasedOn != 0 && d.BasedOn != int(cur.Version) {
+			return fmt.Errorf("doc %s changed while edits were applied to version %d: %w", d.ID, d.BasedOn, apperrs.ErrConflict)
+		}
 		d.Version = int(cur.Version) + 1
 		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
 			return err

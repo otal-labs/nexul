@@ -33,6 +33,8 @@ type Doc struct {
 	DeletedBy string     `json:"-"`
 	// Accepting is the change request a save applies, decided in the save's own transaction.
 	Accepting *ChangeAcceptance `json:"-"`
+	// BasedOn is the version a save's edits were applied to; the save refuses as a conflict once the doc moved past it.
+	BasedOn int `json:"-"`
 }
 
 // TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0248).

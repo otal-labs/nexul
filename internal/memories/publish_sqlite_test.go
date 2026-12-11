@@ -286,7 +286,7 @@ func TestReview_ASaveBuiltOnThePublishedCopyIsStaleOnceADraftWaits(t *testing.T)
 	require.Contains(t, view.Body, `"v1"`)
 	_, err = svc.UpdateWithFooter(tokenOf("bob"), m.ID, "Deploys", "", view.Body+" and agent two's fact", false, nil, "mcp", view.Version)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "agent two never saw agent one's draft")
-	_, err = svc.ApplyEdits(tokenOf("bob"), m.ID, []textedit.Edit{{Find: "v1", Replace: "v2"}})
+	_, _, err = svc.ApplyEdits(tokenOf("bob"), m.ID, []textedit.Edit{{Find: "v1", Replace: "v2"}})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
 
