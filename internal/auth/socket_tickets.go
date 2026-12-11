@@ -39,7 +39,7 @@ func (s *Service) MintSocketTicket(credential string) (string, error) {
 		return "", err
 	}
 	now := s.cfg.Now()
-	t := s.sockets
+	t := s.tickets
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for k, v := range t.m {
@@ -57,7 +57,7 @@ func (s *Service) MintSocketTicket(credential string) (string, error) {
 // redeemSocketTicket spends a ticket and returns the credential it stands for; false for an unknown, spent or
 // expired one alike.
 func (s *Service) redeemSocketTicket(raw string) (string, bool) {
-	t := s.sockets
+	t := s.tickets
 	key := hashToken(raw)
 	t.mu.Lock()
 	defer t.mu.Unlock()
