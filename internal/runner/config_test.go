@@ -115,3 +115,10 @@ func TestRunnerConfig_WSURL(t *testing.T) {
 		assert.Equal(t, tt.want, c.WSURL(), tt.server)
 	}
 }
+
+func TestLoadRunnerConfig_MisspeltLogLevel_FailsNamingTheSetting(t *testing.T) {
+	t.Setenv("NEXUL_CREDENTIAL_FILE", "")
+	t.Setenv("NEXUL_LOG_LEVEL", "loud")
+	_, err := LoadRunnerConfig()
+	require.EqualError(t, err, `NEXUL_LOG_LEVEL "loud": want debug, info, warn or error`)
+}

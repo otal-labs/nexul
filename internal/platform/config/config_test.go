@@ -179,3 +179,38 @@ func TestLoad_DatabaseFolderCannotBeMade_NamesTheSetting(t *testing.T) {
 
 	require.ErrorContains(t, err, "NEXUL_DB_PATH")
 }
+
+func TestLoad_LogSettings_RefuseABadValueNamingTheSetting(t *testing.T) {
+	tests := []struct {
+		name, key, raw, want string
+	}{
+		{"misspelt level", "NEXUL_LOG_LEVEL", "loud", `NEXUL_LOG_LEVEL "loud": want debug, info, warn or error`},
+		{"level in capitals", "NEXUL_LOG_LEVEL", "DEBUG", `NEXUL_LOG_LEVEL "DEBUG": want debug, info, warn or error`},
+		{"endpoint with no scheme", "NEXUL_OTLP_ENDPOINT", "not-a-url", `NEXUL_OTLP_ENDPOINT "not-a-url": want an http(s)://host URL`},
+		{"endpoint with no host", "NEXUL_OTLP_ENDPOINT", "http://", `NEXUL_OTLP_ENDPOINT "http://": want an http(s)://host URL`},
+		{"endpoint on another scheme", "NEXUL_OTLP_ENDPOINT", "ftp://logs.example.com", `NEXUL_OTLP_ENDPOINT "ftp://logs.example.com": want an http(s)://host URL`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("NEXUL_DB_PATH", filepath.Join(t.TempDir(), "d.db"))
+			t.Setenv("NEXUL_AUTH_SECRET", "s")
+			t.Setenv(tt.key, tt.raw)
+
+			_, err := Load()
+
+			require.EqualError(t, err, tt.want)
+		})
+	}
+}
+
+func TestLoad_LogSettings_TakeEveryGoodValue(t *testing.T) {
+	t.Setenv("NEXUL_DB_PATH", filepath.Join(t.TempDir(), "d.db"))
+	t.Setenv("NEXUL_AUTH_SECRET", "s")
+	t.Setenv("NEXUL_OTLP_ENDPOINT", "https://logs.example.com/api/default")
+	for _, level := range []string{"debug", "info", "warn", "error"} {
+		t.Setenv("NEXUL_LOG_LEVEL", level)
+		cfg, err := Load()
+		require.NoError(t, err, level)
+		assert.Equal(t, level, cfg.LogLevel)
+	}
+}

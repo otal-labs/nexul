@@ -2,6 +2,7 @@ package logging
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -40,6 +41,15 @@ func NewWithOTLP(ctx context.Context, level string, o OTLP) (*slog.Logger, *Rela
 
 func stderrHandler(level string) slog.Handler {
 	return slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: parseLevel(level)})
+}
+
+// CheckLevel refuses a level parseLevel would quietly read as info, so a misspelt NEXUL_LOG_LEVEL stops the start.
+func CheckLevel(level string) error {
+	switch level {
+	case "debug", "info", "warn", "error":
+		return nil
+	}
+	return fmt.Errorf("NEXUL_LOG_LEVEL %q: want debug, info, warn or error", level)
 }
 
 func parseLevel(level string) slog.Level {

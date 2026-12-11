@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -76,6 +77,12 @@ func Load() (*Config, error) {
 	if kind, _ := secretref.Parse(cfg.AuthSecret); kind != secretref.Literal {
 		return nil, errors.New("NEXUL_AUTH_SECRET is a secret reference, but the bootstrap secret must stay a local value: it signs sessions and derives the key every stored secret is sealed with, so the server cannot start waiting on a secrets manager (ADR 0183); set a literal value, or unset it and one is generated")
 	}
+	if err := logging.CheckLevel(cfg.LogLevel); err != nil {
+		return nil, err
+	}
+	if err := checkHTTPURL("NEXUL_OTLP_ENDPOINT", cfg.OTLPEndpoint); err != nil {
+		return nil, err
+	}
 	logsURL, err := parseLogsURL(os.Getenv("NEXUL_LOGS_URL"))
 	if err != nil {
 		return nil, err
@@ -113,6 +120,18 @@ func parseLogsURL(raw string) (*url.URL, error) {
 		return nil, fmt.Errorf("NEXUL_LOGS_URL %q: want an http(s)://host:port URL", raw)
 	}
 	return u, nil
+}
+
+// checkHTTPURL refuses a set value that is not an http(s) URL with a host; empty means the setting is off.
+func checkHTTPURL(key, raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%s %q: want an http(s)://host URL", key, raw)
+	}
+	return nil
 }
 
 func parseOptionalBool(key string) (bool, error) {

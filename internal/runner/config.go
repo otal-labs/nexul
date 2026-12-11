@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // RunnerConfig is the host binary's environment configuration, validated before the client dials.
@@ -82,6 +84,9 @@ func LoadRunnerConfig() (*RunnerConfig, error) {
 		T3Home:            envOrDefault("T3CODE_HOME", defaultT3Home()),
 		T3Supervised:      os.Getenv("NEXUL_T3_SUPERVISED") != "",
 		Shell:             os.Getenv("NEXUL_SHELL"),
+	}
+	if err := logging.CheckLevel(cfg.LogLevel); err != nil {
+		return nil, err
 	}
 	interval, err := ParseSecretCheckInterval(os.Getenv("NEXUL_SECRET_CHECK_INTERVAL"))
 	if err != nil {
