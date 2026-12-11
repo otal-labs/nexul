@@ -42,7 +42,7 @@ type messagePostIn struct {
 	messageTarget
 	WorkspaceID string      `json:"workspace_id,omitempty" jsonschema:"The workspace of the doc, ticket, or project; needed only when its thread does not exist yet."`
 	Body        string      `json:"body,omitempty" jsonschema:"The message as markdown, required for a post. @login mentions a member and @Agent starts an agent turn."`
-	File        *noteFileIn `json:"file,omitempty" jsonschema:"A markdown file to carry with the message, which makes the post a note; only a ticket's thread takes one. Lasting context on a ticket goes here, since the ticket body is the person's spec."`
+	File        *noteFileIn `json:"file,omitempty" jsonschema:"A markdown file to carry with the message, which makes the post a note, under the file's name when body is empty; only a ticket's thread takes one. Lasting context on a ticket goes here, since the ticket body is the person's spec."`
 	Reaction    *reactionIn `json:"reaction,omitempty" jsonschema:"Reacts to an existing message with an emoji instead of posting, and leaves out the target, body, and file."`
 	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn the post starts wait behind the one under way instead of steering into it."`
 	ComputerID  string      `json:"computer_id,omitempty" jsonschema:"Runs that turn on this computer, from computer_list."`

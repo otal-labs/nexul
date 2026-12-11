@@ -23,6 +23,10 @@ const maxNoteNameLen = 252
 // PostNote posts a note: an Agent message on a ticket's thread, on callerID's behalf, carrying a markdown file
 // (ADR 0108). It takes tickets:write on the ticket, and starts no turn, since only a person's message does.
 func (s *Service) PostNote(ctx context.Context, conversationID, callerID, body string, in NoteFileInput) (*Message, *NoteFile, error) {
+	// A note sent with only its file is posted under the file's name: instructions say "a note, message_post with file".
+	if strings.TrimSpace(body) == "" {
+		body = strings.TrimSpace(in.Name)
+	}
 	m, err := s.newMessage(conversationID, callerID, body, AuthorAgent)
 	if err != nil {
 		return nil, nil, err
