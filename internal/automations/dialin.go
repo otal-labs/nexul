@@ -101,6 +101,9 @@ type automationConn struct {
 
 	runMu  sync.Mutex
 	active *activeRun
+
+	// gone closes once this connection and every one it replaced have stored their last frame and recorded their run.
+	gone chan struct{}
 }
 
 // activeRun tracks the run in flight on a connection until a terminal frame or a dead connection resolves it.
@@ -160,14 +163,22 @@ func (h *DialinHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws *websocket.Conn) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c := &automationConn{id: automationID, ws: ws}
+	c := &automationConn{id: automationID, ws: ws, gone: make(chan struct{})}
 
 	h.mu.Lock()
-	if old, ok := h.conns[automationID]; ok {
-		_ = old.ws.CloseNow()
-	}
+	old := h.conns[automationID]
 	h.conns[automationID] = c
 	h.mu.Unlock()
+	replaced := make(chan struct{})
+	close(replaced)
+	if old != nil {
+		_ = old.ws.CloseNow()
+		replaced = old.gone
+	}
+	defer func() {
+		<-replaced
+		close(c.gone)
+	}()
 	defer h.removeConn(c)
 
 	h.log.Info("automation connected", "automation_id", automationID)
@@ -209,9 +220,20 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 
 	// Switching on or restoring drops this connection, so one that did not run at hello never delivers.
 	if automation.Runs() {
-		go h.deliverLoop(ctx, c)
+		go h.deliverAfter(ctx, c, replaced)
 	}
 	h.readLoop(ctx, c)
+}
+
+// deliverAfter starts delivery once the replaced connection is done: a step frame or a run report it was still storing
+// must be in the store before the event's steps and the cursor are read for this one, or a stored step runs again.
+func (h *DialinHandler) deliverAfter(ctx context.Context, c *automationConn, replaced <-chan struct{}) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-replaced:
+	}
+	h.deliverLoop(ctx, c)
 }
 
 // secretsFor withholds the workspace's secrets from an automation that does not run, which may only announce its code.
@@ -332,15 +354,25 @@ func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *a
 		Logs:         appendCappedLog(a.logs, finalLog),
 		CreatedAt:    now,
 	}
-	if err := h.cfg.Runs.Create(ctx, run); err != nil {
+	if outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure {
+		h.settleRun(ctx, run, a.cursor)
+	} else if err := h.cfg.Runs.Create(ctx, run); err != nil {
 		h.log.Warn("persist automation run failed", "automation_id", automationID, "run_id", a.id, "error", err)
 	}
-	if outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure {
-		if err := h.cfg.Cursors.Set(ctx, automationID, a.cursor); err != nil {
-			h.log.Warn("persist automation cursor failed", "automation_id", automationID, "error", err)
-		}
-	}
 	close(a.done)
+}
+
+// settleRun stores the run and moves the cursor past its event in one write: a restart between two writes would
+// deliver a settled event again. A run row that cannot be stored still moves the cursor, so the event is not stuck.
+func (h *DialinHandler) settleRun(ctx context.Context, run *Run, cursor Cursor) {
+	err := h.cfg.Runs.Settle(ctx, run, cursor)
+	if err == nil {
+		return
+	}
+	h.log.Warn("persist automation run failed", "automation_id", run.AutomationID, "run_id", run.ID, "error", err)
+	if err := h.cfg.Cursors.Set(ctx, run.AutomationID, cursor); err != nil {
+		h.log.Warn("persist automation cursor failed", "automation_id", run.AutomationID, "error", err)
+	}
 }
 
 // deliverLoop delivers matching events one at a time, waiting for each run's report before the next. It reads at

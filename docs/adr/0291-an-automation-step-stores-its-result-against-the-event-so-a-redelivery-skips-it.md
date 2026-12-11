@@ -33,6 +33,10 @@ without calling `fn`.
   restart, a network blip, another host connecting), the server records the run and may deliver the event again, so
   the SDK aborts the run: a wait rejects, no step starts, and nothing is sent on the dead socket. Without this a
   handler woke from a sleep after being switched off, or two copies of it ran the same later step.
+- **A new connection waits for the one it replaces.** The event goes to the new connection only after the old one
+  has stored the frame it was handling and recorded its run. Otherwise a step saved a moment later is missing from the
+  steps handed over and runs again, and a run that had just finished is delivered a second time. A finished run and
+  the cursor move past its event are one write, so a restart never finds one without the other.
 - **Same access and retention as runs.** Steps are read only through a single run's read (`GET
   /api/automations/{id}/runs/{runID}` and `automation_list` with `run_id`), behind automations:read on the automation,
   and the run retention pass deletes them after the same 30 days. A result may hold what the step fetched, so it is

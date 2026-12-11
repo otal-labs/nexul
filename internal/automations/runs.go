@@ -74,6 +74,8 @@ type Step struct {
 // RunsRepo persists run reports; implementation lives in internal/platform/storage.
 type RunsRepo interface {
 	Create(ctx context.Context, r *Run) error
+	// Settle stores the run that settled its event and moves the automation's cursor past it, in one transaction.
+	Settle(ctx context.Context, r *Run, cursor Cursor) error
 	Get(ctx context.Context, id string) (*Run, error)
 	ListByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
 	// ListFailedByAutomation is ListByAutomation narrowed to failure and crash.

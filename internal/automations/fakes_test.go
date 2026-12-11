@@ -533,6 +533,8 @@ func (f *fakeRunsRepo) Create(_ context.Context, r *Run) error {
 	return nil
 }
 
+func (f *fakeRunsRepo) Settle(ctx context.Context, r *Run, _ Cursor) error { return f.Create(ctx, r) }
+
 func (f *fakeRunsRepo) Get(_ context.Context, id string) (*Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

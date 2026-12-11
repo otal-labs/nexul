@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -691,4 +692,68 @@ func TestDialinHandler_ServeHTTP_UnknownOrMissingToken_Refuses(t *testing.T) {
 			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 		})
 	}
+}
+
+// heldSteps holds the first step save part-way, as a busy store does. Once released it still lets a read of the steps
+// that is already on its way go first, so a delivery that did not wait for the save shows.
+type heldSteps struct {
+	automations.RunsRepo
+	entered, release, listed chan struct{}
+	once, onceListed         sync.Once
+}
+
+func (h *heldSteps) SaveStep(ctx context.Context, automationID, eventID string, step automations.Step) error {
+	h.once.Do(func() {
+		close(h.entered)
+		<-h.release
+		select {
+		case <-h.listed:
+		case <-time.After(300 * time.Millisecond):
+		}
+	})
+	return h.RunsRepo.SaveStep(ctx, automationID, eventID, step)
+}
+
+func (h *heldSteps) ListSteps(ctx context.Context, automationID, eventID string) ([]automations.Step, error) {
+	steps, err := h.RunsRepo.ListSteps(ctx, automationID, eventID)
+	select {
+	case <-h.entered:
+		h.onceListed.Do(func() { close(h.listed) })
+	default:
+	}
+	return steps, err
+}
+
+// Replays a bug path of docs/verification/durable-steps: a step frame the server is still storing when a second host dials in.
+func TestDialinHandler_AStepStillBeingStoredIsHandedToTheConnectionThatReplacesIt(t *testing.T) {
+	db, store := newTestStore(t)
+	held := &heldSteps{RunsRepo: store.AutomationRuns, entered: make(chan struct{}), release: make(chan struct{}), listed: make(chan struct{})}
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: held,
+		Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
+	})
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	setup := &dialinSetup{db: db, svc: svc, dh: dh, srv: srv}
+	ctx := context.Background()
+	created, token, err := svc.Create(ctx, "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = svc.SetEnabled(ctx, "owner", created.ID, true)
+	require.NoError(t, err)
+
+	first := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	var ev1 automations.Frame
+	require.NoError(t, wsjson.Read(ctx, first, &ev1))
+	require.NoError(t, wsjson.Write(ctx, first, automations.Frame{Type: automations.FrameStepFinished, RunID: ev1.RunID, Name: "charge", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`{"id":7}`)}))
+	<-held.entered
+
+	second := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	close(held.release)
+	var ev2 automations.Frame
+	require.NoError(t, wsjson.Read(ctx, second, &ev2))
+	require.Equal(t, "ev-1", ev2.EventID)
+	assert.Equal(t, map[string]json.RawMessage{"charge": json.RawMessage(`{"id":7}`)}, ev2.Steps,
+		"the event waits for the replaced connection's last frame, so a stored step is handed back and not run again")
 }
