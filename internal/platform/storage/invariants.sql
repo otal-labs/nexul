@@ -107,9 +107,13 @@ SELECT id FROM docs WHERE (deleted_at IS NULL) <> (deleted_by = '');
 SELECT v.doc_id || '/' || v.version FROM doc_versions v JOIN docs d ON d.id = v.doc_id WHERE v.version > d.version;
 
 -- name: memory_versions_head
--- why: A memory's current version is in its history, or a revert to it reads nothing.
-SELECT m.id FROM memories m WHERE NOT EXISTS (SELECT 1 FROM memory_versions v WHERE v.memory_id = m.id AND v.version = m.version)
-   OR EXISTS (SELECT 1 FROM memory_versions v WHERE v.memory_id = m.id AND v.version > m.version);
+-- why: The newest version holds the memory as it reads (a save matching it adds none), and none is numbered past the counter.
+SELECT m.id FROM memories m
+WHERE NOT EXISTS (
+    SELECT 1 FROM memory_versions v WHERE v.memory_id = m.id
+      AND v.version = (SELECT MAX(l.version) FROM memory_versions l WHERE l.memory_id = m.id)
+      AND v.version <= m.version AND v.title = m.title AND v.when_to_use = m.when_to_use AND v.body = m.body
+      AND v.always_included = m.always_included);
 
 -- name: memory_versions_unique
 -- why: Two rows for one version number make a revert pick one at random.

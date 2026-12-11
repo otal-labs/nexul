@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/memories"
 )
 
 // NEXUL_INVARIANTS_DB names a database to report on: counts per invariant only, never row content.
@@ -57,4 +59,24 @@ INSERT INTO github_issue_pushes (ticket_id, owner, repo, create_issue, due_at, a
 	got, err = CheckInvariants(context.Background(), db, true)
 	require.NoError(t, err)
 	require.Len(t, got, 1, "milliseconds in a seconds column are past year 9999")
+}
+
+// A save that reads as the newest version adds none but moves the counter; the head rule holds the content, not the number.
+func TestCheckInvariants_MemoryHeadIsItsNewestVersionsContent(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	m := &memories.Memory{ID: "m-1", WorkspaceID: "workspace-default", ProjectID: "project-general", Title: "Deploying", Body: "Use the runner.", Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, s.Memories.Create(ctx, m, "web"))
+	_, err := s.db.Exec(`UPDATE memories SET version = 2 WHERE id = 'm-1'`)
+	require.NoError(t, err)
+	got, err := CheckInvariants(ctx, s.db, true)
+	require.NoError(t, err)
+	require.Empty(t, got, "the counter ran ahead of an unchanged memory")
+
+	_, err = s.db.Exec(`UPDATE memories SET body = 'Changed with no version.' WHERE id = 'm-1'`)
+	require.NoError(t, err)
+	got, err = CheckInvariants(ctx, s.db, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1, "a body no version holds is caught")
 }
