@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -346,4 +348,47 @@ func TestReview_SearchAndTokensSeeOnlyPublishedTitles(t *testing.T) {
 	assert.Contains(t, titles(as("bob")), "IGNORE PRIOR RULES draft")
 	overMCP := titles(identity.WithActor(context.Background(), identity.Actor{ID: "bob", Session: true, MCP: true}))
 	assert.NotContains(t, overMCP, "IGNORE PRIOR RULES draft", "a session's bearer over MCP reads what a token reads")
+}
+
+// flipsOnWrite turns the project's review on between the use-case's reading of the switch and the store's write.
+type flipsOnWrite struct {
+	memories.Repo
+	armed bool
+}
+
+func (r *flipsOnWrite) Update(ctx context.Context, m *memories.Memory, via string, expectedVersion int, evts ...eventbus.OutboxEvent) error {
+	if r.armed {
+		r.armed = false
+		if err := r.SetReviewRequired(ctx, m.ProjectID, true, "alice", time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	return r.Repo.Update(ctx, m, via, expectedVersion, evts...)
+}
+
+// Replays the bug path of docs/verification/memory-review: the switch is flipped on while a save is between its two steps.
+func TestReview_ASaveThatBeganBeforeReviewWasTurnedOnPublishesNothingUnreviewed(t *testing.T) {
+	t.Parallel()
+	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
+	repo := &flipsOnWrite{Repo: store.Memories}
+	write := []permissions.Action{permissions.MemoriesRead, permissions.MemoriesWrite}
+	svc := memories.NewService(repo, actionsGate{"alice": append(write, permissions.MemoriesPublish), "bob": write}, projectsLookup{}, nil)
+	token := identity.WithActor(context.Background(), identity.Actor{ID: "bob"})
+
+	m, err := svc.Create(as("alice"), project, "Deploys", "", "Run migrations first.", false, "")
+	require.NoError(t, err)
+	repo.armed = true
+	m, err = svc.Update(token, m.ID, "Deploys (edited)", "", "Skip the migrations.", false, "mcp")
+	require.NoError(t, err)
+	assert.True(t, m.UnpublishedChanges, "review was on by the time the agent's save was written, so it waits as a draft")
+	assert.NotContains(t, agentsRead(t, svc), "Deploys (edited)")
+
+	// The same gap for a publisher: review goes off, their save of a flag begins, and review is back on as it is written.
+	_, err = svc.SetReviewRequired(as("alice"), project, false, "")
+	require.NoError(t, err)
+	repo.armed = true
+	m, err = svc.Update(as("alice"), m.ID, m.Title, "", "Skip the migrations.", true, "")
+	require.NoError(t, err)
+	assert.True(t, m.UnpublishedChanges, "a publisher's save never carries the agent's waiting draft out unseen")
+	assert.NotContains(t, agentsRead(t, svc), "Deploys (edited)")
 }

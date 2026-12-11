@@ -55,7 +55,20 @@ func insertMemory(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, a
 	if err := insertMemoryVersion(ctx, q, m, authorVia); err != nil {
 		return err
 	}
+	holdForReview(ctx, q, m)
 	return publishOnSave(ctx, q, m)
+}
+
+// holdForReview turns a publishing save into a draft when the project's review is on as the write runs and the save
+// may not publish under it. The use-case read the switch before this write began; a flip in between must not send an agent's
+// text out (ADR 0294). A switch that can't be read counts as on.
+func holdForReview(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory) {
+	if !m.Publish || m.MayPublish {
+		return
+	}
+	if on, err := q.MemoryReviewRequired(ctx, m.ProjectID); err != nil || on {
+		m.Publish = false
+	}
 }
 
 // publishOnSave publishes the copy a save just wrote when the use-case asked it to (ADR 0294).
@@ -199,6 +212,7 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if m.PublishIfClean && pending {
 			m.Publish = false
 		}
+		holdForReview(ctx, q, m)
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{
 			Title: m.Title, WhenToUse: m.WhenToUse, Body: m.Body,

@@ -52,6 +52,9 @@ type Memory struct {
 	// KeepOthersDraft, set for a caller who reads no drafts, refuses the save inside the write when someone else's
 	// unpublished changes wait.
 	KeepOthersDraft bool `json:"-"`
+	// MayPublish marks a save that publishes whatever the review switch says: a person holding memories:publish in their
+	// own browser session, or a memory review never holds. The write reads the switch again and holds back any other.
+	MayPublish bool `json:"-"`
 }
 
 // Memory states (ADR 0294): a draft has never been published; a published memory is what agents read.
