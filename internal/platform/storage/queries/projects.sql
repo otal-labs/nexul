@@ -1,5 +1,8 @@
 -- name: CreateProject :exec
-INSERT INTO projects (id, name, prefix, position, workspace_id, icon, setup_finished, setup_steps, setup_stack_id, setup_env_keys, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
+INSERT INTO projects (id, name, prefix, position, workspace_id, icon, setup_finished, setup_steps, setup_stack_id, setup_env_keys, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(prefix), CASE WHEN EXISTS (SELECT 1 FROM projects o WHERE o.workspace_id = sqlc.arg(workspace_id) AND o.position = sqlc.arg(position))
+        THEN (SELECT MAX(o.position) + 1 FROM projects o WHERE o.workspace_id = sqlc.arg(workspace_id)) ELSE sqlc.arg(position) END, sqlc.arg(workspace_id), sqlc.arg(icon), sqlc.arg(setup_finished), sqlc.arg(setup_steps), sqlc.arg(setup_stack_id), sqlc.arg(setup_env_keys), sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: InsertProjectCreatorRoleRules :exec
 INSERT INTO permission_overwrites (resource_type, resource_id, target, role_id, allow, deny, created_at, updated_at)

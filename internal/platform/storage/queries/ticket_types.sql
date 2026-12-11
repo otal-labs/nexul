@@ -1,5 +1,8 @@
 -- name: CreateTicketType :exec
-INSERT INTO ticket_types (id, project_id, name, position, color, body_template, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+-- A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
+INSERT INTO ticket_types (id, project_id, name, position, color, body_template, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(name), CASE WHEN EXISTS (SELECT 1 FROM ticket_types o WHERE o.project_id = sqlc.arg(project_id) AND o.position = sqlc.arg(position))
+        THEN (SELECT MAX(o.position) + 1 FROM ticket_types o WHERE o.project_id = sqlc.arg(project_id)) ELSE sqlc.arg(position) END, sqlc.arg(color), sqlc.arg(body_template), sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: GetTicketType :one
 SELECT * FROM ticket_types WHERE id = ?;
