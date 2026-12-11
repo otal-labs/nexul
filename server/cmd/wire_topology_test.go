@@ -9,9 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/topology"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -49,36 +51,56 @@ func TestTopologyScope_AWorkspaceSeesItsServicesAndTheGatewaysRoutingToThem(t *t
 	assert.Equal(t, map[string]bool{"stack-other": true, "c-other": true}, other, "the gateway routes nothing here")
 }
 
-func TestTopologyLiveHandler_ARegistryChangePushesEachWorkspaceItsOwnCanvas(t *testing.T) {
+// TestTopology_ACanvasNamesOnlyTheStacksItsReaderMayRead: holding topology:read, a reader gets the service nodes of
+// the stacks they may read; a rule that denies stacks:read on one takes its node, its name and its address off their canvas.
+func TestTopology_ACanvasNamesOnlyTheStacksItsReaderMayRead(t *testing.T) {
 	t.Parallel()
 	f := topologyFixture(t)
 	topo := f.svc.topoSvc
-	for _, id := range []string{"c-web", "c-other"} {
-		_, err := topo.AddServiceNode(t.Context(), topology.Node{ID: id, Data: topology.NodeData{Name: id, Status: topology.ServiceRunning}})
+	_, err := topo.AddServiceNode(t.Context(), topology.Node{ID: "c-web", Data: topology.NodeData{Name: "storefront web", Status: topology.ServiceRunning, Address: "10.0.0.7:80"}})
+	require.NoError(t, err)
+	names := func(user string) []string {
+		c, err := topo.Get(as(user), wsDefault)
 		require.NoError(t, err)
-	}
-	pushed := map[string][]string{}
-	publish := func(_ context.Context, topic string, payload any) error {
-		frame := payload.(topologyFrame)
-		assert.Equal(t, topicTopologyCanvas, topic)
-		for _, n := range frame.Nodes {
-			pushed[frame.WorkspaceID] = append(pushed[frame.WorkspaceID], n.ID)
+		out := []string{}
+		for _, n := range c.Nodes {
+			out = append(out, n.Data.Name)
 		}
+		return out
+	}
+	require.Equal(t, []string{"storefront web"}, names(uReader), "a stack they read")
+
+	require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "stack", []string{f.stack}, access.Targets{UserIDs: []string{uReader}},
+		[]permissions.Action{permissions.StacksRead}, access.StateDeny))
+	assert.Empty(t, names(uReader), "its stacks:read denied to them")
+	assert.Equal(t, []string{"storefront web"}, names(uOwner))
+}
+
+// TestTopologyLiveHandler_AFrameNamesItsWorkspaceAndCarriesNoCanvas: a registry change tells every workspace, a
+// workspace's own change only it, and the frame holds no node, since each reader's canvas is their own.
+func TestTopologyLiveHandler_AFrameNamesItsWorkspaceAndCarriesNoCanvas(t *testing.T) {
+	t.Parallel()
+	f := topologyFixture(t)
+	var pushed []string
+	publish := func(_ context.Context, topic string, payload any) error {
+		assert.Equal(t, topicTopologyCanvas, topic)
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		pushed = append(pushed, string(raw))
 		return nil
 	}
-	handle := topologyLiveHandler(topo, f.store.Workspaces, publish)
+	handle := topologyLiveHandler(f.store.Workspaces, publish)
 
 	raw, err := json.Marshal(topology.UpdatedEvent{Environment: "default"})
 	require.NoError(t, err)
 	require.NoError(t, handle(t.Context(), eventbus.Event{Topic: topology.TopicUpdated, Payload: raw}))
-	assert.Equal(t, []string{"c-web"}, pushed["workspace-default"])
-	assert.Equal(t, []string{"c-other"}, pushed["workspace-other"])
+	assert.ElementsMatch(t, []string{`{"workspace_id":"workspace-default"}`, `{"workspace_id":"workspace-other"}`}, pushed)
 
-	clear(pushed)
+	pushed = nil
 	raw, err = json.Marshal(topology.UpdatedEvent{Environment: "workspace-other", WorkspaceID: "workspace-other", Canvas: topology.Canvas{Nodes: []topology.Node{{ID: "net"}}}})
 	require.NoError(t, err)
 	require.NoError(t, handle(t.Context(), eventbus.Event{Topic: topology.TopicUpdated, Payload: raw}))
-	assert.Equal(t, map[string][]string{"workspace-other": {"net"}}, pushed, "a workspace's own change reaches only it")
+	assert.Equal(t, []string{`{"workspace_id":"workspace-other"}`}, pushed, "a workspace's own change reaches only it")
 
 	assert.Error(t, handle(t.Context(), eventbus.Event{Topic: topology.TopicUpdated, Payload: []byte("{")}))
 }
