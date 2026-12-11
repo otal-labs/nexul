@@ -13,8 +13,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
 
-// TestChatRepo_AskReply_ClosesOnlyTheAcceptedAskToTheReplier: an agent reply by someone else, or to an ask nobody
-// agreed to, closes nothing and stays an ordinary reply, and a decision lands once.
+// TestChatRepo_AskReply_ClosesOnlyTheAcceptedAskItNames: an agent reply by someone else, to an ask nobody agreed to, or
+// naming no ask or another one, closes nothing and stays an ordinary reply, and a decision lands once.
 func TestChatRepo_AskReply_ClosesOnlyTheAcceptedAskToTheReplier(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
@@ -33,12 +33,12 @@ INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at,
 	open, err := s.Chat.CountOpenAsks(ctx, "c-1", "bob", "alice", at.Add(-time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, 1, open, "either way round")
-	reply := func(id, author string) *chat.Message {
+	reply := func(id, author, ask string) *chat.Message {
 		r := &chat.Message{ID: id, ConversationID: "c-1", AuthorID: author, AuthorKind: chat.AuthorAgent, Body: "Cursor.", Mentions: []chat.Mention{}, CreatedAt: at, UpdatedAt: at}
-		require.NoError(t, s.Chat.CreateAgentReply(ctx, r, evt, evt))
+		require.NoError(t, s.Chat.CreateAgentReply(ctx, r, ask, evt, evt))
 		return r
 	}
-	assert.Empty(t, reply("r-0", "bob").Via, "nobody agreed yet")
+	assert.Empty(t, reply("r-0", "bob", "q-1").Via, "nobody agreed yet")
 
 	got, err := s.Chat.DecideAsk(ctx, "q-1", string(chat.AskAccepted), at, evt)
 	require.NoError(t, err)
@@ -46,8 +46,13 @@ INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at,
 	_, err = s.Chat.DecideAsk(ctx, "q-1", string(chat.AskDeclined), at, evt)
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 
-	assert.Empty(t, reply("r-1", "alice").Via, "alice was not asked")
-	assert.Equal(t, chat.ViaAskReply, reply("r-2", "bob").Via)
+	assert.Empty(t, reply("r-1", "alice", "q-1").Via, "alice was not asked")
+	assert.Empty(t, reply("r-card", "bob", "").Via, "a question card or another turn's reply of bob's names no ask")
+	assert.Empty(t, reply("r-other", "bob", "q-other").Via, "the reply to another ask")
+	open, err = s.Chat.CountOpenAsks(ctx, "c-1", "bob", "alice", at.Add(-time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 1, open, "the ask is still waiting for its own answer")
+	assert.Equal(t, chat.ViaAskReply, reply("r-2", "bob", "q-1").Via)
 	m, err := s.Chat.GetMessage(ctx, "q-1")
 	require.NoError(t, err)
 	assert.Equal(t, []any{chat.AskReplied, "r-2"}, []any{m.Ask.Status, m.Ask.ReplyMessageID})

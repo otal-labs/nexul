@@ -124,6 +124,16 @@ func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID,
 // PostAgentMessage persists the Agent's final turn reply with the work it handed off; in-progress text only streams
 // live. The reply posts as the person who asked, so it takes what their own post would.
 func (s *Service) PostAgentMessage(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (*Message, error) {
+	return s.postAgentMessage(ctx, conversationID, viaUserID, "", body, handoffs)
+}
+
+// PostAskReply persists the final reply of the turn that answered ask askID and closes that ask with it, and no other:
+// a question card, another turn's reply or a second accepted ask in the conversation never close it (ADR 0302).
+func (s *Service) PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (*Message, error) {
+	return s.postAgentMessage(ctx, conversationID, viaUserID, askID, body, handoffs)
+}
+
+func (s *Service) postAgentMessage(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (*Message, error) {
 	m, err := s.newMessage(conversationID, viaUserID, body, AuthorAgent)
 	if err != nil {
 		return nil, err
@@ -139,7 +149,7 @@ func (s *Service) PostAgentMessage(ctx context.Context, conversationID, viaUserI
 		return nil, err
 	}
 	created := func(m *Message) eventbus.OutboxEvent { return messageCreated(m, c, AgentTurn{}) }
-	if err := s.repo.CreateAgentReply(ctx, m, s.askUpdated(c), created); err != nil {
+	if err := s.repo.CreateAgentReply(ctx, m, askID, s.askUpdated(c), created); err != nil {
 		return nil, fmt.Errorf("post agent reply to conversation %s: %w", conversationID, err)
 	}
 	return m, nil

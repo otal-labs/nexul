@@ -186,8 +186,8 @@ WHERE id = @id AND ask_status = 'asked' AND deleted_at IS NULL;
 
 -- name: ReplyToAsk :one
 UPDATE messages SET ask_status = 'replied', ask_reply_id = @reply_id, updated_at = @at
-WHERE id = (SELECT a.id FROM messages a WHERE a.conversation_id = @conversation_id AND a.ask_target_id = @target_id
-  AND a.ask_status = 'accepted' AND a.deleted_at IS NULL ORDER BY a.ask_decided_at DESC LIMIT 1)
+WHERE id = @ask_id AND conversation_id = @conversation_id AND ask_target_id = @target_id
+  AND ask_status = 'accepted' AND deleted_at IS NULL
 RETURNING id;
 
 -- name: CountOpenAsksBetween :one

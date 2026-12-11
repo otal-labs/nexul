@@ -1924,7 +1924,7 @@ func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*M
 	return nil, apperrs.ErrConflict
 }
 
-func (f *fakeRepo) CreateAgentReply(ctx context.Context, m *Message, _, created func(*Message) eventbus.OutboxEvent) error {
+func (f *fakeRepo) CreateAgentReply(ctx context.Context, m *Message, _ string, _, created func(*Message) eventbus.OutboxEvent) error {
 	return f.CreateMessage(ctx, m, created(m))
 }
 

@@ -29,6 +29,20 @@ func (r redactedConversations) PostAgentReply(ctx context.Context, conversationI
 	return r.Conversations.PostAgentReply(ctx, conversationID, viaUserID, redact.Tokens(body), handoffs)
 }
 
+func (r redactedConversations) PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error) {
+	raw, found, err := redact.JSON(handoffs)
+	if err != nil {
+		return "", err
+	}
+	if found {
+		handoffs = nil
+		if err := json.Unmarshal(raw, &handoffs); err != nil {
+			return "", fmt.Errorf("unmarshal redacted hand-offs: %w", err)
+		}
+	}
+	return r.Conversations.PostAskReply(ctx, conversationID, viaUserID, askID, redact.Tokens(body), handoffs)
+}
+
 func (r redactedConversations) PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error {
 	return r.Conversations.PostSystemMessage(ctx, conversationID, viaUserID, redact.Tokens(body))
 }

@@ -19,6 +19,8 @@ import (
 type activeTurn struct {
 	client harness.Client
 	target harness.Target
+	// askID is the agreed ask this turn answers, which only its final reply closes; "" for any other turn.
+	askID string
 	// asked are the request ids of the questions this turn raised, under Service.mu.
 	asked []string
 	// answered wakes the turn's silence window once an answer to its own question has reached the harness.

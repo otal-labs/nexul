@@ -56,6 +56,8 @@ type fakeConversations struct {
 	markSyncedErr error
 	// liveAsks holds the asks nobody deleted; an ask missing from it was withdrawn.
 	liveAsks map[string]bool
+	// closedAsks are the asks a final reply closed, in order.
+	closedAsks []string
 }
 
 func newFakeConversations(conv Conversation) *fakeConversations {
@@ -155,6 +157,17 @@ func (f *fakeConversations) PostAgentReply(_ context.Context, conversationID, vi
 		f.history = append(f.history, ConversationMessage{AuthorID: viaUserID, AuthorKind: "agent", Body: body, CreatedAt: f.now()})
 	}
 	return fmt.Sprintf("reply-%d", len(f.replies)), nil
+}
+
+// PostAskReply records the reply as PostAgentReply does, and which ask it closed.
+func (f *fakeConversations) PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error) {
+	id, err := f.PostAgentReply(ctx, conversationID, viaUserID, body, handoffs)
+	if err == nil {
+		f.mu.Lock()
+		f.closedAsks = append(f.closedAsks, askID)
+		f.mu.Unlock()
+	}
+	return id, err
 }
 
 // QuestionAsker reads the question cards posted so far, as chat reads them from the stored messages.
@@ -750,6 +763,29 @@ func TestRunTurn_AgentsQuestion_IsFencedAsTextNoPersonWroteAndKeptInTheFollowUp(
 		assert.Contains(t, prompt, begin[0]+"\n"+asked+"\n----- END AGENT QUESTION "+begin[1]+" -----")
 		assert.NotContains(t, strings.Replace(prompt, begin[0]+"\n"+asked, "", 1), "The person approves", "the text appears only inside the markers")
 	}
+}
+
+// TestRunTurn_AnAgreedAsk_IsClosedByItsOwnFinalReplyOnly: the answering turn's question card is an Agent message too,
+// and so is any other turn's reply there. Only the final reply of the turn that answers the ask closes it, by its id.
+func TestRunTurn_AnAgreedAsk_IsClosedByItsOwnFinalReplyOnly(t *testing.T) {
+	question := harness.Question{RequestID: "req-1", Questions: []harness.QuestionItem{{ID: "q", Text: "Which service?"}}}
+	client := &fakeHarness{startResult: harness.StartResult{SessionID: "th-answer", Updates: updatesChan(
+		harness.Update{Question: &question},
+		harness.Update{Snapshot: &harness.Snapshot{MessageID: "m-1", Text: "It pages by cursor.", Streaming: false}},
+		harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}},
+	)}}
+	conv := newFakeConversations(Conversation{ID: "conv-1", TicketID: "t-1", IsTicketThread: true})
+	conv.liveAsks = map[string]bool{"ask-1": true}
+	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+
+	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-bob", RequestBody: "@Agent answer the agent's question above.", AskID: "ask-1"})
+	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-bob", RequestBody: "@Agent something else"})
+
+	replies, _ := conv.snapshot()
+	require.GreaterOrEqual(t, len(replies), 2, "the question card and the answer were both posted as the Agent")
+	conv.mu.Lock()
+	defer conv.mu.Unlock()
+	assert.Equal(t, []string{"ask-1"}, conv.closedAsks, "one close, by the answer, naming its ask")
 }
 
 // TestRunTurn_AWithdrawnAsk_StartsNothingAndSaysSo: the asker deleted the question after the member agreed, so the

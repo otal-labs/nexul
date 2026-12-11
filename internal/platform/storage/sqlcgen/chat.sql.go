@@ -1227,14 +1227,15 @@ func (q *Queries) ReplaceNoteFileData(ctx context.Context, arg ReplaceNoteFileDa
 
 const replyToAsk = `-- name: ReplyToAsk :one
 UPDATE messages SET ask_status = 'replied', ask_reply_id = ?1, updated_at = ?2
-WHERE id = (SELECT a.id FROM messages a WHERE a.conversation_id = ?3 AND a.ask_target_id = ?4
-  AND a.ask_status = 'accepted' AND a.deleted_at IS NULL ORDER BY a.ask_decided_at DESC LIMIT 1)
+WHERE id = ?3 AND conversation_id = ?4 AND ask_target_id = ?5
+  AND ask_status = 'accepted' AND deleted_at IS NULL
 RETURNING id
 `
 
 type ReplyToAskParams struct {
 	ReplyID        sql.NullString
 	At             int64
+	AskID          string
 	ConversationID string
 	TargetID       sql.NullString
 }
@@ -1243,6 +1244,7 @@ func (q *Queries) ReplyToAsk(ctx context.Context, arg ReplyToAskParams) (string,
 	row := q.db.QueryRowContext(ctx, replyToAsk,
 		arg.ReplyID,
 		arg.At,
+		arg.AskID,
 		arg.ConversationID,
 		arg.TargetID,
 	)
