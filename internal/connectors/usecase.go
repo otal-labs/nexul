@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -215,7 +216,10 @@ func (s *Service) Disconnect(ctx context.Context, connectorID string) error {
 		return fmt.Errorf("get credentials %s: %w", connectorID, err)
 	}
 	if c.OAuth != nil {
-		_ = c.OAuth.Revoke(ctx, cred.AccessToken)
+		if err := c.OAuth.Revoke(ctx, cred.AccessToken); err != nil {
+			logging.FromCtx(ctx).Warn("connector disconnected, but its token still works at the provider until revoked there",
+				"connector", connectorID, "error", err)
+		}
 	}
 	if err := s.store.DeleteCredentials(ctx, connectorID); err != nil {
 		return fmt.Errorf("delete credentials %s: %w", connectorID, err)
