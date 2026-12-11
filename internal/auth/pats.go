@@ -37,12 +37,12 @@ func (s *Service) MintPAT(ctx context.Context, userID, name string, projectIDs .
 	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ProjectIDs: projects})
 }
 
+var errTokenProjectsOnOwnDevice = fmt.Errorf("%w: change a token's projects in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
+
 // SetProjects replaces the projects one of userID's tokens is held to; an empty list lifts its scope. Only a person
 // signed in to a device as themselves changes it, never a token, which could widen itself or another (ADR 0249).
-func (s *Service) SetProjects(ctx context.Context, userID, tokenID string, projectIDs []string) error {
-	if SessionFromCtx(ctx) == nil || ViewerFromCtx(ctx) != nil {
-		return fmt.Errorf("%w: change a token's projects in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
-	}
+func (s *Service) SetProjects(own identity.OwnDevice, userID, tokenID string, projectIDs []string) error {
+	ctx := own.Context()
 	projects, err := s.openedProjects(ctx, projectIDs)
 	if err != nil {
 		return err
