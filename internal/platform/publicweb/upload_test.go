@@ -130,12 +130,19 @@ func TestWrapUpload_AStalledBodyIsAnsweredAndItsConnectionClosed(t *testing.T) {
 // is refused at once and its connection closed, however slowly it would have arrived.
 func TestWrapUpload_ARefusedBodyIsAnsweredWithoutWaitingForIt(t *testing.T) {
 	t.Parallel()
-	srv := uploadServer(t, NewGate(), 1<<10)
+	gate := NewGate()
+	srv := uploadServer(t, gate, 1<<10)
 
 	assert.Contains(t, answer(t, send(t, srv, "203.0.113.5", 1<<20, "ab")), "413 Request Entity Too Large")
 	for range AddressUploads {
 		send(t, srv, "203.0.113.7", 1000, "ab")
 	}
+	// The next one is past the share only once the gate counts these as arriving.
+	require.Eventually(t, func() bool {
+		gate.mu.Lock()
+		defer gate.mu.Unlock()
+		return gate.arriving["203.0.113.7"] == AddressUploads
+	}, 5*time.Second, 5*time.Millisecond)
 	assert.Contains(t, answer(t, send(t, srv, "203.0.113.7", 1000, "ab")), "429 Too Many Requests")
 }
 
@@ -146,4 +153,45 @@ func TestAllowance_GrowsWhileABodyKeepsArriving(t *testing.T) {
 	assert.Equal(t, UploadWait+32*time.Second, allowance(6<<20, 512<<10), "one half a megabyte in")
 	assert.Equal(t, UploadWait+128*time.Second, allowance(6<<20, 2<<20), "one two megabytes in, on a poor connection")
 	assert.Equal(t, uploadGrace+500*time.Millisecond+time.Second, allowance(16<<10, 16<<10), "a feedback form, whole")
+}
+
+// TestBodyDeadline_CoversThePublicRoutesTheGateLeaves: behind the server's own deadline, a stalled body on a route the
+// gate wraps without reading the body, and on an upload route's refusal, is answered and its connection closed, and
+// an upload the gate reads keeps the gate's own, longer wait.
+func TestBodyDeadline_CoversThePublicRoutesTheGateLeaves(t *testing.T) {
+	t.Parallel()
+	gate := NewGate()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /page", gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	mux.HandleFunc("POST /up", gate.WrapUpload(1<<10, func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		_, _ = fmt.Fprintf(w, "got %d", n)
+	}))
+	srv := httptest.NewServer(httpx.BodyDeadline(100*time.Millisecond, mux))
+	t.Cleanup(srv.Close)
+
+	for path, want := range map[string]string{"/page": "200 OK", "/up": "413 Request Entity Too Large"} {
+		c, err := net.Dial("tcp", srv.Listener.Addr().String())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = c.Close() })
+		declared := 1000
+		if path == "/up" {
+			declared = 1 << 20
+		}
+		_, err = fmt.Fprintf(c, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\nab", path, declared)
+		require.NoError(t, err)
+		assert.Contains(t, answer(t, c), want, path)
+	}
+
+	slow := send(t, srv, "203.0.113.9", 600, "")
+	for range 3 {
+		time.Sleep(60 * time.Millisecond)
+		_, err := io.WriteString(slow, strings.Repeat("x", 200))
+		require.NoError(t, err)
+	}
+	require.NoError(t, slow.SetReadDeadline(time.Now().Add(10*time.Second)))
+	got := make([]byte, 1024)
+	n, err := slow.Read(got)
+	require.NoError(t, err)
+	assert.Contains(t, string(got[:n]), "got 600", "the gate's wait, not the server's 100 ms, held for the body it reads")
 }
