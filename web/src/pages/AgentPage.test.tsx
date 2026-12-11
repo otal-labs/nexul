@@ -353,8 +353,9 @@ describe("a row unfolded in place", () => {
     await user.click(within(editor).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/play-fix", expect.objectContaining({ label: "Fix it", excluded_project_ids: ["p-1"] })));
-    await waitFor(() => expect(router.state.location.search).toBe(""));
-    expect(screen.queryByRole("group", { name: "Edit Fix with AI" })).not.toBeInTheDocument();
+    // The router's state changes before React commits the fold, so wait on the page, not the URL.
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Edit Fix with AI" })).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("");
   });
 
   it("asks before a rename that breaks automations calling the old name: Cancel keeps the old name, Rename anyway saves", async () => {
