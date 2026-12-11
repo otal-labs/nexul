@@ -106,7 +106,8 @@ ORDER BY created_at DESC LIMIT 1;
 SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at;
 
 -- name: UpdateMessage :execrows
-UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ?;
+-- A deleted message takes no edit, so one sent beside its delete never writes the text back.
+UPDATE messages SET body = ?, mentions = ?, edited_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
 
 -- name: SetMessageResolved :execrows
 UPDATE messages SET resolved_at = ?, resolved_by = ?, updated_at = ? WHERE id = ? AND anchor IS NOT NULL AND deleted_at IS NULL;
