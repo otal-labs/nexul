@@ -171,6 +171,12 @@ func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, marked)
 
+			_, err = m.svc.Merge(agent(), stranger.ID, m.keep.ID)
+			require.NoError(t, err)
+			marked, err = m.svc.StrangerWrote(t.Context(), m.keep.ID)
+			require.NoError(t, err)
+			assert.False(t, marked, "an agent's proposal alone marks nothing")
+
 			_, err = m.svc.Merge(person(), stranger.ID, m.keep.ID)
 			require.NoError(t, err)
 			marked, err = m.svc.StrangerWrote(t.Context(), m.keep.ID)
