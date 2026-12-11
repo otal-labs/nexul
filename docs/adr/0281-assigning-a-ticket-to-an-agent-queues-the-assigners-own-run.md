@@ -42,6 +42,11 @@ assignment is the queued run, not a field.
   their own device (`identity.Actor.OnOwnDevice`), with the way out: open the ticket and run the play yourself. This was
   open before assigning existed and is closed for pressing too. A person's assignment there is that press made ahead
   of time, and its prompt fences the ticket's text as for any run.
+- **The question is asked again at the front of the queue.** A run waits, sometimes for hours, and a person may merge
+  a stranger's ticket into its ticket meanwhile, which makes the survivor a stranger's (ADR 0265). The dispatcher
+  therefore skips a waiting run whose ticket is a stranger's when it reaches the front, for an auto play's run, an
+  automation's and a token's assignment alike. The one run that still starts is an assignment a person made from their
+  own browser session, marked on its queue row (`own_device`, migration 0273): they chose to run it there.
 - **Nothing on its own.** An assignment starts nothing a person did not ask for, so there is no switch to ship off.
   Moving a ticket to In progress does what it did.
 - **A claim and an assignment are one notion** (ADR 0260): an agent on the ticket. Assigning is refused while the

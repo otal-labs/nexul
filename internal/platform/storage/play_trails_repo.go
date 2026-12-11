@@ -60,6 +60,9 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 		if err := r.requireRoom(ctx, tx, t); err != nil {
 			return err
 		}
+		if err := refuseStranger(ctx, tx, t); err != nil {
+			return err
+		}
 		version, err := r.q.WithTx(tx).CreatePlayTrail(ctx, sqlcgen.CreatePlayTrailParams{
 			ID: t.ID, WorkspaceID: t.WorkspaceID, PlayID: t.PlayID, PlayLabel: t.PlayLabel,
 			TargetType: string(t.TargetType), TargetID: t.TargetID, ProjectID: t.ProjectID, ConversationID: t.ConversationID,
@@ -92,6 +95,23 @@ func (r *PlayTrailsRepo) requireRoom(ctx context.Context, tx *sql.Tx, t *plays.T
 		if row.Running >= int64(t.RoomFor) {
 			return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrComputerFull)
 		}
+	}
+	return nil
+}
+
+// refuseStranger refuses a trail held to RefuseStranger once its ticket's text is a stranger's, read in the insert's
+// own transaction with the one predicate ready and prompts use, so a merge landing during the start cannot slip past.
+func refuseStranger(ctx context.Context, tx *sql.Tx, t *plays.Trail) error {
+	if !t.RefuseStranger || t.TargetType != plays.TargetTicket {
+		return nil
+	}
+	var stranger bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tickets t WHERE t.id = ? AND `+strangerWrote+`)`, t.TargetID).Scan(&stranger)
+	if err != nil {
+		return fmt.Errorf("check ticket %s for a stranger's text: %w", t.TargetID, err)
+	}
+	if stranger {
+		return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrStrangerTicket)
 	}
 	return nil
 }

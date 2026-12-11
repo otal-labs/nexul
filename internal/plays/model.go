@@ -260,9 +260,11 @@ type Trail struct {
 	HarnessProjectID string `json:"-"`
 	Worktree         bool   `json:"-"`
 	// RoomFor holds a queued run's insert to its computer having fewer runs going than this; 0 for no limit.
-	RoomFor  int    `json:"-"`
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
+	RoomFor int `json:"-"`
+	// RefuseStranger refuses the insert, inside its own write, when the ticket's text is a stranger's by then.
+	RefuseStranger bool   `json:"-"`
+	Provider       string `json:"provider"`
+	Model          string `json:"model"`
 	// ModelOptions are the options Model ran with; unset ones were the harness's defaults.
 	ModelOptions     []harness.OptionSetting `json:"model_options"`
 	HarnessSessionID string                  `json:"harness_session_id"`

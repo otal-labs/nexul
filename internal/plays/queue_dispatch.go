@@ -349,6 +349,8 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		ID: it.TrailID, WorkspaceID: it.WorkspaceID, PlayID: play.ID, PlayLabel: play.Label, TargetType: it.TargetType,
 		TargetID: it.TargetID, ProjectID: it.ProjectID, StarterID: it.PersonID, Via: it.Via, SelectedMemoryIDs: normalizeIDs(tgt.memoryIDs),
 		State: TrailStarting, StartedAt: now,
+		// The front of the queue asked already; a merge while the start picks a computer must still not start it.
+		RefuseStranger: it.TargetType == TargetTicket && !it.OwnDevice,
 	}
 	_, err := r.launch(runCtx, play, trail, tgt, HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "", Assigned: it.Moment == MomentTicketAssigned}, launchQueued)
 	if err == nil {
@@ -369,6 +371,11 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		r.requeue(ctx, it, ReasonTicketBusy, held, now)
+		return
+	}
+	if errors.Is(err, ErrStrangerTicket) {
+		it.TrailID = ""
+		r.logDecide(ctx, it, QueueDispatching, QueueSkipped, strangerSkip)
 		return
 	}
 	if _, gerr := r.trails.GetTrail(ctx, it.TrailID); gerr != nil {
@@ -512,6 +519,10 @@ func (r *Runner) recheckPlay(ctx context.Context, it *QueueItem) (*Play, verdict
 func stillMatches(a *AutoPlay, it *QueueItem, f Facts) verdict {
 	if f.Merged {
 		return skip("the ticket was merged into another")
+	}
+	// The gate asked this when the run was queued; a stranger's ticket merged in since must not start it unattended.
+	if f.Stranger && !it.OwnDevice {
+		return skip(strangerSkip)
 	}
 	if a == nil {
 		return samePerson(it.RunOn, it.PersonID, f)

@@ -78,6 +78,9 @@ func (r *Runner) startRun(ctx context.Context, in RunInput, mode launchMode) (*T
 // ErrComputerFull is a queued run's insert finding its computer filled by another start since placement counted it.
 var ErrComputerFull = fmt.Errorf("%w: the computer filled up as the run started", apperrs.ErrConflict)
 
+// ErrStrangerTicket is a queued run's insert finding a stranger's text on its ticket since the queue checked it.
+var ErrStrangerTicket = fmt.Errorf("%w: %s", apperrs.ErrForbidden, strangerSkip)
+
 // launchMode says which refusals launch keeps as a failed trail on the target.
 type launchMode int
 
