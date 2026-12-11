@@ -59,6 +59,9 @@ WHERE memory_versions.memory_id = sqlc.arg(for_memory)
     SELECT k.version FROM memory_versions k WHERE k.memory_id = sqlc.arg(for_memory) ORDER BY k.version DESC LIMIT sqlc.arg(keep)
   );
 
+-- name: DeleteMemoryVersionsBetween :exec
+DELETE FROM memory_versions WHERE memory_id = sqlc.arg(for_memory) AND version > sqlc.arg(after) AND version < sqlc.arg(before);
+
 -- name: GetMemoryByProjectKind :one
 SELECT * FROM memories WHERE project_id = ? AND kind = ?;
 

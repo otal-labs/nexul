@@ -84,6 +84,21 @@ func (q *Queries) DeleteMemory(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const deleteMemoryVersionsBetween = `-- name: DeleteMemoryVersionsBetween :exec
+DELETE FROM memory_versions WHERE memory_id = ?1 AND version > ?2 AND version < ?3
+`
+
+type DeleteMemoryVersionsBetweenParams struct {
+	ForMemory string
+	After     int64
+	Before    int64
+}
+
+func (q *Queries) DeleteMemoryVersionsBetween(ctx context.Context, arg DeleteMemoryVersionsBetweenParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMemoryVersionsBetween, arg.ForMemory, arg.After, arg.Before)
+	return err
+}
+
 const getInterviewTemplate = `-- name: GetInterviewTemplate :one
 SELECT workspace_id, body, updated_by, updated_at FROM interview_templates WHERE workspace_id = ?
 `

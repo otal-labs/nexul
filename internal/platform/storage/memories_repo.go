@@ -198,19 +198,8 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if err != nil {
 			return fmt.Errorf("update memory %s: %w", m.ID, notFoundIfNoRows(err))
 		}
-		pending := toMemory(cur.Memory).UnpublishedChanges
-		// Read here, in the write: a save by someone never shown another author's waiting draft must not replace it.
-		if m.KeepOthersDraft && pending && cur.Memory.UpdatedBy != m.UpdatedBy {
-			return fmt.Errorf("%w: version %d is someone else's unpublished draft, waiting for a person to publish or discard it; your save would replace text you were not shown, so try again once they have",
-				apperrs.ErrConflict, cur.Memory.Version)
-		}
-		// Compared here, not in the use-case, so two saves from one read cannot both pass before either writes.
-		if expectedVersion > 0 && int(cur.Memory.Version) != expectedVersion {
-			return staleSave(cur.Memory, expectedVersion, m.KeepOthersDraft && pending)
-		}
-		// A reviewed save that would carry a pending draft out stays a draft (ADR 0294).
-		if m.PublishIfClean && pending {
-			m.Publish = false
+		if err := admitSave(cur.Memory, m, expectedVersion); err != nil {
+			return err
 		}
 		holdForReview(ctx, q, m)
 		m.Version = int(cur.Memory.Version) + 1
@@ -230,6 +219,11 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if err := writeSaveMemoryVersion(ctx, q, m, authorVia); err != nil {
 			return err
 		}
+		if m.Discard {
+			if err := discardDrafts(ctx, q, m, int(cur.Memory.PublishedVersion)); err != nil {
+				return err
+			}
+		}
 		if err := publishOnSave(ctx, q, m); err != nil {
 			return err
 		}
@@ -247,6 +241,33 @@ func staleSave(cur sqlcgen.Memory, expectedVersion int, ownDraft bool) error {
 	}
 	return fmt.Errorf("%w: version %d was saved at %s, after the version %d you read; read it again and reapply your change",
 		apperrs.ErrConflict, cur.Version, saved, expectedVersion)
+}
+
+// admitSave holds a save to the stored row, read inside the write: it refuses one built on a version the memory has
+// moved past or one that would replace another author's draft its caller was not shown, and keeps a reviewed save that
+// would carry a pending draft out a draft (ADR 0294).
+func admitSave(cur sqlcgen.Memory, m *memories.Memory, expectedVersion int) error {
+	pending := toMemory(cur).UnpublishedChanges
+	if m.KeepOthersDraft && pending && cur.UpdatedBy != m.UpdatedBy {
+		return fmt.Errorf("%w: version %d is someone else's unpublished draft, waiting for a person to publish or discard it; your save would replace text you were not shown, so try again once they have",
+			apperrs.ErrConflict, cur.Version)
+	}
+	if expectedVersion > 0 && int(cur.Version) != expectedVersion {
+		return staleSave(cur, expectedVersion, m.KeepOthersDraft && pending)
+	}
+	if m.PublishIfClean && pending {
+		m.Publish = false
+	}
+	return nil
+}
+
+// discardDrafts deletes the versions saved after the published copy, the one this save restores, and publishes it.
+func discardDrafts(ctx context.Context, q *sqlcgen.Queries, m *memories.Memory, published int) error {
+	if err := q.DeleteMemoryVersionsBetween(ctx, sqlcgen.DeleteMemoryVersionsBetweenParams{ForMemory: m.ID, After: int64(published), Before: int64(m.Version)}); err != nil {
+		return fmt.Errorf("drop discarded drafts of memory %s: %w", m.ID, err)
+	}
+	m.Publish = true
+	return nil
 }
 
 func (r *MemoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
