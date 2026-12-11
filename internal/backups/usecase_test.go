@@ -218,8 +218,11 @@ func writePair(ctx context.Context, db *sql.DB, seq int) error {
 // The round trip the feature exists for: a backup taken while the database is being written to, restored into an
 // empty directory, holds a consistent view: every pair whole, no gap, and the same rows the live database has.
 func TestBackup_TakenWhileTheDatabaseIsWritten_RestoresIntoAnEmptyPlaceWithEveryCommittedPair(t *testing.T) {
+	// The writer runs only while the snapshot is taken: it writes beside the app's serializer, so left running it could
+	// hold the write lock through the backup's own row writes until their busy timeout ran out.
+	var during duringSnapshot
+	in := newInstance(t, withFiles(func(f backups.Files) backups.Files { return writtenFiles{Files: f, during: &during} }))
 	fake, patch := newBucket(t)
-	in := newInstance(t)
 	ctx := t.Context()
 	_, err := in.db.ExecContext(ctx, `CREATE TABLE ledger (seq INTEGER NOT NULL, half TEXT NOT NULL, note TEXT NOT NULL, PRIMARY KEY (seq, half))`)
 	require.NoError(t, err)
@@ -232,30 +235,38 @@ func TestBackup_TakenWhileTheDatabaseIsWritten_RestoresIntoAnEmptyPlaceWithEvery
 
 	var written atomic.Int64
 	written.Store(seeded)
-	stop := make(chan struct{})
-	var writer sync.WaitGroup
 	var writeErr error
-	writer.Go(func() {
-		for seq := seeded + 1; ; seq++ {
-			select {
-			case <-stop:
-				return
-			default:
+	during.start = func() (stop func()) {
+		stopped := make(chan struct{})
+		first := make(chan struct{})
+		var writer sync.WaitGroup
+		writer.Go(func() {
+			for seq := seeded + 1; ; seq++ {
+				writeErr = writePair(ctx, in.db, seq)
+				if writeErr == nil {
+					written.Store(int64(seq))
+				}
+				if seq == seeded+1 {
+					close(first)
+				}
+				if writeErr != nil {
+					return
+				}
+				select {
+				case <-stopped:
+					return
+				default:
+				}
 			}
-			if writeErr = writePair(ctx, in.db, seq); writeErr != nil {
-				return
-			}
-			written.Store(int64(seq))
-		}
-	})
+		})
+		<-first
+		return func() { close(stopped); writer.Wait() }
+	}
 	before := int(written.Load())
 	b := in.backUp(t)
-	during := int(written.Load()) - before
-	close(stop)
-	writer.Wait()
 	require.NoError(t, writeErr)
 	require.Equal(t, backups.StatusCompleted, b.Status, b.Error)
-	require.Positive(t, during, "the database was written to while the backup ran")
+	require.Greater(t, int(written.Load()), before, "the database was written to while the snapshot was taken")
 	require.NotNil(t, b.VerifiedAt)
 
 	object := fake.Body(folder + "/" + b.Name)
@@ -474,6 +485,20 @@ func TestRunNow_WhileOneRuns_IsRefusedAsAConflict(t *testing.T) {
 }
 
 // blockedFiles holds a snapshot until release closes, so a test can act while a backup runs.
+// writtenFiles starts a writer as the snapshot begins, once it has committed a pair, and stops it when the snapshot ends.
+type writtenFiles struct {
+	backups.Files
+	during *duringSnapshot
+}
+
+type duringSnapshot struct{ start func() (stop func()) }
+
+func (f writtenFiles) Snapshot(ctx context.Context) (backups.Copy, error) {
+	stop := f.during.start()
+	defer stop()
+	return f.Files.Snapshot(ctx)
+}
+
 type blockedFiles struct {
 	backups.Files
 	release chan struct{}
