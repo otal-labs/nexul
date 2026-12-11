@@ -221,7 +221,6 @@ func (h *IntakeHandler) fail(w http.ResponseWriter, r *http.Request, err error) 
 
 func (h *IntakeHandler) render(w http.ResponseWriter, r *http.Request, code int, v intakeView) {
 	v.MaxFiles, v.MaxM = MaxIntakeFiles, MaxIntakeFileBytes>>20
-	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	if err := intakeTemplate.Execute(w, v); err != nil {

@@ -356,8 +356,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	userAuth := func(h http.Handler) http.Handler { return svc.authSvc.RequireAuth(viewAs(withIdentity(h))) }
 	// Without this, these fall through to the /api/ catch-all below and 401 before reaching the handler.
 	httpMux.HandleFunc("GET /api/about", aboutHandler)
+	// Every route a stranger reaches with no credential shares one gate: one budget per address, one ceiling, uncached
+	// and unindexed answers, and a body capped and read whole before it holds a place (ADR 0255, ADR 0270).
+	publicGate := publicweb.NewGate()
 	// A browser uploads a crash report without the page's credentials, so the route checks none (ADR 0198).
-	httpMux.Handle("POST /api/browser-reports", logging.CrashReportHandler(logger))
+	httpMux.Handle("POST /api/browser-reports", publicGate.WrapUpload(logging.MaxBrowserBody, logging.CrashReportHandler(logger).ServeHTTP))
 	// An outside job pings its heartbeat check with only the token in the path (ADR 0240).
 	heartbeats := deploy.NewHeartbeatHandler(svc.deploySvc)
 	httpMux.Handle("GET /api/heartbeats/{token}", heartbeats)
@@ -366,14 +369,12 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("GET /api/calendar-feeds/{file}", calendar.NewFeedHandler(svc.calendarSvc))
 	// Visitors book without an account; a booking's own link carries its token in the body, never the path (ADR 0217).
 	bookingPublic := calendar.NewHandler(svc.calendarSvc).PublicBookingRoutes()
-	httpMux.Handle("GET /api/booking-pages/{slug}", bookingPublic)
-	httpMux.Handle("POST /api/booking-pages/{slug}/bookings", bookingPublic)
-	httpMux.Handle("POST /api/bookings/{id}/view", bookingPublic)
-	httpMux.Handle("POST /api/bookings/{id}/cancel", bookingPublic)
-	httpMux.Handle("POST /api/bookings/{id}/reschedule", bookingPublic)
-	// A doc site and a status page are for anyone: no session, cookie or audit of the signed-in API reaches them, and one
-	// gate gives both one budget per address and one ceiling (ADR 0255, ADR 0270).
-	publicGate := publicweb.NewGate()
+	httpMux.Handle("GET /api/booking-pages/{slug}", publicGate.Wrap(bookingPublic.ServeHTTP))
+	httpMux.Handle("POST /api/booking-pages/{slug}/bookings", publicGate.WrapUpload(calendar.PublicBody, bookingPublic.ServeHTTP))
+	httpMux.Handle("POST /api/bookings/{id}/view", publicGate.WrapUpload(calendar.PublicBody, bookingPublic.ServeHTTP))
+	httpMux.Handle("POST /api/bookings/{id}/cancel", publicGate.WrapUpload(calendar.PublicBody, bookingPublic.ServeHTTP))
+	httpMux.Handle("POST /api/bookings/{id}/reschedule", publicGate.WrapUpload(calendar.PublicBody, bookingPublic.ServeHTTP))
+	// A doc site and a status page are for anyone: no session, cookie or audit of the signed-in API reaches them.
 	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, publicGate, logger).Routes())
 	httpMux.Handle("GET /pub/status/{site}", deploy.NewStatusPageHandler(svc.deploySvc, publicGate, logger).Routes())
 	// An agent on a computer reads its install steps with only the one-time token in the path (ADR 0295).

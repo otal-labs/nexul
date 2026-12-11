@@ -72,8 +72,8 @@ func (h *PublicHandler) siteWith(wrap func(http.HandlerFunc) http.HandlerFunc, n
 			h.fail(w, r, err)
 			return
 		}
-		if !st.Indexable {
-			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		if st.Indexable {
+			w.Header().Del("X-Robots-Tag")
 		}
 		next(w, r, st)
 	})

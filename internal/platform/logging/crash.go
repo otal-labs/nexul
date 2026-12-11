@@ -42,7 +42,7 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBrowserBody)
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBrowserBody)
 		var reports []crashReport
 		if err := httpx.DecodeJSON(r, &reports); err != nil {
 			httpx.WriteError(w, err)

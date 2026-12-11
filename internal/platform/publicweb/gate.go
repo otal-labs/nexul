@@ -61,7 +61,7 @@ func NewGate() *Gate {
 }
 
 // Wrap limits the address and the requests reading at once (one more waits up to Wait for a place), bounds the request
-// by Timeout, and marks every answer uncached and unable to run anything. The place is given back at the answer's first
+// by Timeout, and marks every answer uncached, unindexed and unable to run anything. The place is given back at the answer's first
 // byte, so a slow reader's download holds none.
 func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
 	return g.wrap(0, next)
@@ -77,6 +77,7 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		hdr := w.Header()
 		hdr.Set("Cache-Control", "no-store")
+		hdr.Set("X-Robots-Tag", "noindex, nofollow")
 		hdr.Set("X-Content-Type-Options", "nosniff")
 		hdr.Set("Referrer-Policy", "no-referrer")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")

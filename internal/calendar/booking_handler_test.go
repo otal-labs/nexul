@@ -54,7 +54,7 @@ func TestBookingRoutes(t *testing.T) {
 	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
 	var receipt BookingReceipt
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &receipt))
-	assert.Equal(t, http.StatusBadRequest, serve(t, public, "POST", "/api/booking-pages/alice/bookings", strings.Repeat("x", publicBody+1), "").Code, "a body past 16 KiB is refused")
+	assert.Equal(t, http.StatusBadRequest, serve(t, public, "POST", "/api/booking-pages/alice/bookings", strings.Repeat("x", PublicBody+1), "").Code, "a body past 16 KiB is refused")
 
 	path := "/api/bookings/" + receipt.ID
 	assert.Equal(t, http.StatusNotFound, serve(t, public, "POST", path+"/view", `{"token":"wrong"}`, "").Code)

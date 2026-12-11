@@ -12,7 +12,8 @@ import (
 
 const (
 	maxBrowserBatch = 50
-	maxBrowserBody  = 64 << 10
+	// MaxBrowserBody caps one upload of browser log lines or crash reports.
+	MaxBrowserBody = 64 << 10
 )
 
 // BrowserRecord is one log line the web UI captured (console.error/warn, uncaught errors, unhandled rejections).
@@ -27,7 +28,7 @@ type BrowserRecord struct {
 // (stderr, OTLP) as server logs without exposing the ingest token to the browser.
 func BrowserHandler(logger *slog.Logger, userID func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBrowserBody)
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBrowserBody)
 		var body struct {
 			Records []BrowserRecord `json:"records"`
 		}
