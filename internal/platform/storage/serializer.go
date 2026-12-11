@@ -128,12 +128,21 @@ func opOf(op int32) writeOps {
 }
 
 func (s *Serializer) notify() {
-	s.committed.Notify()
+	for _, b := range s.woken() {
+		b.Notify()
+	}
+}
+
+// woken is what the commit just made wakes, in order: the table watches first, so a loop woken by any commit (the
+// outbox relay, which publishes the live frames) never runs before the access memo has heard of the same commit.
+func (s *Serializer) woken() []*wake.Broadcast {
+	out := make([]*wake.Broadcast, 0, len(s.watches)+1)
 	for _, w := range s.watches {
 		if s.unknown || w.wokenBy(s.wrote) {
-			w.b.Notify()
+			out = append(out, &w.b)
 		}
 	}
+	return append(out, &s.committed)
 }
 
 func (w *tableWatch) wokenBy(wrote map[string]writeOps) bool {

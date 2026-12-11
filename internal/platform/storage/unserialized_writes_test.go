@@ -94,13 +94,13 @@ func generatedQueries(t *testing.T) map[string][2]string {
 	return out
 }
 
-// peopleWriters is every write that changes a table of AccessPeopleWrites: a row written in one, and a row deleted
+// watchedWriters is every write that changes what watched names: a row written in one of its tables, and a row deleted
 // from or updated in a table whose foreign key carries the change into one.
-func peopleWriters(t *testing.T, db *sql.DB) map[string]writeOps {
+func watchedWriters(t *testing.T, db *sql.DB, watched []TableWrite) map[string]writeOps {
 	t.Helper()
 	out := map[string]writeOps{}
-	for _, w := range AccessPeopleWrites {
-		out[w.table] = w.ops
+	for _, w := range watched {
+		out[w.table] |= w.ops
 	}
 	for grew := true; grew; {
 		grew = false
@@ -129,11 +129,12 @@ func peopleWriters(t *testing.T, db *sql.DB) map[string]writeOps {
 	return out
 }
 
-// TestGeneratedQueries_AWriteToWhatAPersonHoldsNeverRunsAsAQuery: a generated statement run with ExecContext is
-// refused outside a transaction, but one that returns rows runs as a query, which the store's own Queries let through.
-// So no generated statement that returns rows may write a membership, a role or a rule, by itself, by a trigger or by
-// a foreign key's cascade; SQLite's own authorizer names what each one writes.
-func TestGeneratedQueries_AWriteToWhatAPersonHoldsNeverRunsAsAQuery(t *testing.T) {
+// TestGeneratedQueries_AWatchedWriteNeverRunsAsAQuery: a generated statement run with ExecContext is refused outside a
+// transaction, but one that returns rows runs as a query, which the store's own Queries let through. So no generated
+// statement that returns rows may make a write a commit watch must hear of (what a person holds, which the access memo
+// keeps; an account, session or token ending, which closes live sockets), by itself, by a trigger or by a foreign
+// key's cascade, unless every call to it runs in a transaction. SQLite's own authorizer names what each one writes.
+func TestGeneratedQueries_AWatchedWriteNeverRunsAsAQuery(t *testing.T) {
 	data, err := os.ReadFile(migratedTemplate(t))
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "test.db")
@@ -144,8 +145,14 @@ func TestGeneratedQueries_AWriteToWhatAPersonHoldsNeverRunsAsAQuery(t *testing.T
 	db := sql.OpenDB(writeAuthorizingConnector{inner, seen})
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	people := peopleWriters(t, db)
-	require.Contains(t, people, "users", "an account deleted takes its memberships with it")
+	watches := map[string][]TableWrite{"what a person holds": AccessPeopleWrites, "a live socket's sign-in": SocketHolderWrites}
+	watched := map[string]map[string]writeOps{}
+	for name, writes := range watches {
+		watched[name] = watchedWriters(t, db, writes)
+	}
+	require.Contains(t, watched["what a person holds"], "users", "an account deleted takes its memberships with it")
+	require.Contains(t, watched["a live socket's sign-in"], "users")
+	inTx := callsOnlyInATransaction(t)
 
 	writers := 0
 	for name, q := range generatedQueries(t) {
@@ -156,14 +163,45 @@ func TestGeneratedQueries_AWriteToWhatAPersonHoldsNeverRunsAsAQuery(t *testing.T
 		if len(seen.m) > 0 {
 			writers++
 		}
-		if strings.HasPrefix(q[0], "exec") {
+		if strings.HasPrefix(q[0], "exec") || inTx[name] {
 			continue
 		}
-		for table, ops := range seen.m {
-			assert.Zero(t, people[table]&ops, "%s returns rows and writes %s, which changes what a person holds: make it :exec, so it only runs in a transaction", name, table)
+		for what, tables := range watched {
+			for table, ops := range seen.m {
+				assert.Zero(t, tables[table]&ops, "%s returns rows and writes %s, which changes %s: make it :exec, or call it only through WithTx", name, table, what)
+			}
 		}
 	}
 	require.Greater(t, writers, 500, "the authorizer saw too few writes to have been asked")
+}
+
+// callsOnlyInATransaction is every generated query the storage code calls, each one only on a Queries bound to a
+// transaction (r.q.WithTx(tx).Name or q.Name inside a WithTx callback); a call on the store's own Queries is not one.
+func callsOnlyInATransaction(t *testing.T) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	call := regexp.MustCompile(`\b(r\.q|r\.hot|s\.q|q)(\.WithTx\(tx\))?\.([A-Z]\w+)\(`)
+	direct, viaTx := map[string]bool{}, map[string]bool{}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(file)
+		require.NoError(t, err)
+		for _, m := range call.FindAllStringSubmatch(string(src), -1) {
+			if m[1] == "q" || m[2] != "" {
+				viaTx[m[3]] = true
+				continue
+			}
+			direct[m[3]] = true
+		}
+	}
+	out := map[string]bool{}
+	for name := range viaTx {
+		out[name] = !direct[name]
+	}
+	return out
 }
 
 // TestStorage_NoHandWrittenStatementChangesRowsOutsideATransaction: outside the generated code, a statement run with

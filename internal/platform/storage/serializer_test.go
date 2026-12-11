@@ -152,3 +152,20 @@ func TestStore_Commits_WakeEveryWaiterAfterACommitNotARollback(t *testing.T) {
 	assert.True(t, woken(second), "a commit wakes the second waiter too")
 	assert.False(t, woken(s.Commits().Next()), "a waiter that arrives after the commit waits for the next one")
 }
+
+// TestSerializer_ACommitWakesItsTableWatchesBeforeEveryWaiter: the outbox relay wakes on any commit and publishes the
+// live frame the commit caused, which the access memo must then check against the new answer; so the watches a commit
+// wakes, the memo's among them, close before the broadcast every waiter shares.
+func TestSerializer_ACommitWakesItsTableWatchesBeforeEveryWaiter(t *testing.T) {
+	s := newTestStore(t)
+	people := s.CommitsTo(AccessPeopleWrites...)
+	elsewhere := s.CommitsTo(Writes("outbox"))
+	s.w.wrote = map[string]writeOps{"member_roles": opDelete}
+
+	got := s.w.woken()
+
+	require.Len(t, got, 2, "the people watch and every waiter's broadcast; never the outbox watch")
+	assert.Same(t, people, got[0], "the people watch first")
+	assert.Same(t, &s.w.committed, got[1], "every waiter last")
+	assert.NotSame(t, elsewhere, got[0])
+}
