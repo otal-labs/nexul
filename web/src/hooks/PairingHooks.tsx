@@ -23,6 +23,7 @@ import {
   type PairingDefaults,
   type PairingDefaultsFormData,
   type PassOver,
+  hasLiveSession,
   passOverLines,
 } from "@/models/Pairing";
 import { missingToolOf } from "@/models/ComputerTools";
@@ -250,14 +251,20 @@ export const useCreateEmptyHarnessProject = (computerId: string) =>
   useAddHarnessProject(computerId, (name: string) => ({ name }), (project) => `Added ${project.title} at ${project.path}`);
 
 // Same live-server caveat as useFetchHarnessProjects: falls back to manual provider/model entry on error.
-export const useFetchHarnessProviders = (computerId: string) =>
-  useQuery({
+export const useFetchHarnessProviders = (computerId: string) => {
+  const client = useQueryClient();
+  return useQuery({
     queryKey: [getHarnessProvidersKey, computerId],
-    queryFn: async () => (await api.get<{ providers: HarnessProvider[] }>(`/api/pairing/computers/${computerId}/providers`)).data.providers,
+    queryFn: async () => {
+      const computer = client.getQueryData(computersQuery.queryKey)?.find((c) => c.id === computerId);
+      if (computer && !hasLiveSession(computer)) throw new Error("This computer's session has expired. Re-pair it first.");
+      return (await api.get<{ providers: HarnessProvider[] }>(`/api/pairing/computers/${computerId}/providers`)).data.providers;
+    },
     enabled: !!computerId,
     retry: false,
     staleTime: 60_000,
   });
+};
 
 // The computer to list models from: the first of `ids`, or of the person's order, that is online, because an offline
 // one can't answer; the first of them when none is.
