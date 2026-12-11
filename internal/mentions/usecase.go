@@ -279,6 +279,10 @@ func (s *Service) resolveTicket(ctx context.Context, workspaceID, id string) (Ch
 	if err != nil {
 		return Chip{}, err
 	}
+	// A ticket the caller cannot open resolves as one that does not exist, so a reference never names it (ADR 0317).
+	if !s.canOpenTicket(ctx, t.ProjectID) {
+		return Chip{}, fmt.Errorf("%w: ticket %s", apperrs.ErrNotFound, id)
+	}
 	prefix := s.projectPrefix(ctx, t.ProjectID)
 	return Chip{
 		Type:           string(KindTicket),
@@ -286,7 +290,7 @@ func (s *Service) resolveTicket(ctx context.Context, workspaceID, id string) (Ch
 		Title:          t.Title,
 		Status:         t.Status,
 		StatusLabel:    s.statusLabel(ctx, t.Status),
-		CanOpen:        s.canOpenTicket(ctx, t.ProjectID),
+		CanOpen:        true,
 		ProjectPrefix:  prefix,
 		ProjectNumber:  t.Number,
 		TypeLabel:      s.typeLabel(ctx, t.TypeID),
@@ -319,11 +323,14 @@ func (s *Service) resolveDoc(ctx context.Context, actorID, id string) (Chip, err
 	if err != nil {
 		return Chip{}, err
 	}
+	if !s.canOpenDoc(ctx, actorID, d.ID) {
+		return Chip{}, fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, id)
+	}
 	return Chip{
 		Type:    string(KindDoc),
 		ID:      d.ID,
 		Title:   d.Title,
-		CanOpen: s.canOpenDoc(ctx, actorID, d.ID),
+		CanOpen: true,
 	}, nil
 }
 

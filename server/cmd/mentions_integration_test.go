@@ -48,8 +48,8 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	ownerCtx := identity.WithActor(ctx, identity.Actor{ID: "u-owner"})
 
 	// Two docs: one granted to alice, one she cannot open.
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", ProjectID: pGeneral, Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
 	require.NoError(t, s.Access.Set(ctx, "doc", "d-open", "u-alice", permissions.SetOf(permissions.DocsRead), nil))
 
 	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "onik97"}
@@ -81,7 +81,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 			{Type: "doc", ID: "d-locked"},
 		})
 		require.NoError(t, err)
-		require.Len(t, chips, 3)
+		require.Len(t, chips, 2, "the doc alice cannot open is left out, as one that does not exist is")
 
 		assert.Equal(t, "Fix the bug", chips[0].Title)
 		assert.Equal(t, "open", chips[0].Status)
@@ -96,9 +96,6 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 
 		assert.Equal(t, "Architecture notes", chips[1].Title)
 		assert.True(t, chips[1].CanOpen)
-
-		assert.Equal(t, "Secret vault", chips[2].Title, "inaccessible target still discloses title")
-		assert.False(t, chips[2].CanOpen, "inaccessible target is inert")
 	})
 
 	t.Run("granted user opens the doc", func(t *testing.T) {
@@ -108,6 +105,15 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, chips, 1)
 		assert.True(t, chips[0].CanOpen)
+	})
+
+	t.Run("an account outside the workspace resolves nothing", func(t *testing.T) {
+		seedMentionsUser(t, s, "u-outsider")
+		chips, err := svc.Resolve(identity.WithActor(ctx, identity.Actor{ID: "u-outsider"}), "", []mentions.Ref{
+			{Type: "ticket", ID: ticket.ID}, {Type: "doc", ID: "d-open"}, {Type: "doc", ID: "d-locked"},
+		})
+		require.NoError(t, err)
+		assert.Empty(t, chips, "nothing of a workspace they are not in")
 	})
 
 	t.Run("missing targets are omitted", func(t *testing.T) {

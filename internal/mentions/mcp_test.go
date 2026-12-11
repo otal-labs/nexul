@@ -79,11 +79,9 @@ func TestMentionSearch_Refs(t *testing.T) {
 	out, err := callSearch(asUser(), `{"refs":[{"type":"ticket","id":"t-1"},{"type":"doc","id":"d-2"},{"type":"ticket","id":"missing"}]}`)
 	require.NoError(t, err)
 	chips := out.(mcptool.Page[Chip]).Items
-	require.Len(t, chips, 2, "a missing target is left out")
+	require.Len(t, chips, 1, "a missing target and a doc the caller cannot open are both left out")
 	assert.Equal(t, "Fix the bug", chips[0].Title)
 	assert.Equal(t, "Open", chips[0].StatusLabel)
-	assert.Equal(t, "Secret plan", chips[1].Title)
-	assert.False(t, chips[1].CanOpen, "an unopenable doc resolves as an inert chip")
 }
 
 func TestMentionSearch_Kind(t *testing.T) {

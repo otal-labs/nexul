@@ -300,25 +300,16 @@ func TestIntegration_ProjectRules_GrantingAndCleanup(t *testing.T) {
 	})
 }
 
-// A mention chip of a ticket or doc in a project the reader is not in still shows what it points at, locked.
-func TestIntegration_NotInAProject_PillsShowTheirContentLocked(t *testing.T) {
+// A mention chip of a ticket or doc in a project the reader is not in resolves as one that does not exist (ADR 0317).
+func TestIntegration_NotInAProject_PillsResolveNothing(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
 	listedClient(t, f)
 	s := f.svc
-	_, err := s.ticketsSvc.SetPerson(as(uOwner), f.ticket.ID, tickets.RoleDeveloper, uWriter)
-	require.NoError(t, err)
 
 	chips, err := s.mentionsSvc.Resolve(as(uClient), wsDefault, []mentions.Ref{{Type: "ticket", ID: f.ticket.ID}, {Type: "doc", ID: f.doc}})
 	require.NoError(t, err)
-	require.Len(t, chips, 2)
-	ticket, doc := chips[0], chips[1]
-	assert.False(t, ticket.CanOpen)
-	assert.Equal(t, "Login times out", ticket.Title)
-	assert.NotEmpty(t, ticket.StatusLabel)
-	assert.Equal(t, uWriter, ticket.DeveloperLabel)
-	assert.False(t, doc.CanOpen)
-	assert.Equal(t, "Spec", doc.Title)
+	assert.Empty(t, chips, "neither the ticket's title, status and developer nor the doc's title")
 
 	chips, err = s.mentionsSvc.Resolve(as(uReader), wsDefault, []mentions.Ref{{Type: "ticket", ID: f.ticket.ID}})
 	require.NoError(t, err)
