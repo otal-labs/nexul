@@ -38,6 +38,12 @@ describe("errorMessage", () => {
     expect(errorMessage(new AxiosError("timeout of 15000ms exceeded", "ECONNABORTED"))).toBe("The server didn't answer in time, so this wasn't saved. Try again.");
   });
 
+  it("gives a 500's reference in place of its hidden message, and plain words for a proxy's page", () => {
+    const fault = { response: { status: 500, data: { message: "internal error", code: "INTERNAL", request_id: "r-1" } } };
+    expect(errorMessage(fault)).toContain("reference: r-1");
+    expect(errorMessage({ response: { status: 502, data: "<html>502 Bad Gateway</html>" } })).toBe("The server can't be reached right now. Try again in a moment.");
+  });
+
   it("returns the first field error even when a message exists", () => {
     const error = { response: { data: { message: "validation failed", code: "invalid", errors: { name: ["a"], title: ["b"] } } } };
     expect(errorMessage(error)).toBe("a");
