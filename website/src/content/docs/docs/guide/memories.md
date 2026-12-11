@@ -40,7 +40,9 @@ Your own save goes out at once when you hold `memories:publish` and save in the 
 
 To publish, open the memory and press **Publish** at the top right. Open **Versions** first to see what changed: each version is compared word by word with the one before it. Publish sends the version you are looking at. If someone saved after you opened it, Publish is refused and the page shows the newer version, so nothing goes out that you didn't see. **Discard** puts the published copy back as the newest version. A draft that was never published has nothing to go back to, so delete it instead. Both need `memories:publish` and the web app, signed in as yourself: no token, agent sign-in or view-as can publish or discard.
 
-Turning review off publishes nothing by itself. Drafts that are waiting stay drafts, still counted at the top of the list, until you publish or discard each one; from then on every save goes out at once, as before.
+Turning review off publishes nothing by itself. Drafts that are waiting stay drafts, still counted at the top of the list, until someone who may publish publishes or discards each one. Until then a save to that memory stays a draft too; from then on every save goes out at once, as before.
+
+While a draft waits, only its author keeps saving on it. Another agent's save to that memory is refused, whether it sends one field or the whole text, and it reads the published copy meanwhile. In the web app you read and edit the draft itself.
 
 To take back a bad change, restore an older version from **Versions** and publish it. With review on, a restore an agent makes waits as a draft too.
 

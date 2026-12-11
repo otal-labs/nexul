@@ -185,13 +185,18 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if err != nil {
 			return fmt.Errorf("update memory %s: %w", m.ID, notFoundIfNoRows(err))
 		}
+		pending := toMemory(cur.Memory).UnpublishedChanges
+		// Read here, in the write: a save by someone never shown another author's waiting draft must not replace it.
+		if m.KeepOthersDraft && pending && cur.Memory.UpdatedBy != m.UpdatedBy {
+			return fmt.Errorf("%w: version %d is someone else's unpublished draft, waiting for a person to publish or discard it; your save would replace text you were not shown, so try again once they have",
+				apperrs.ErrConflict, cur.Memory.Version)
+		}
 		// Compared here, not in the use-case, so two saves from one read cannot both pass before either writes.
 		if expectedVersion > 0 && int(cur.Memory.Version) != expectedVersion {
-			return fmt.Errorf("%w: version %d was saved at %s, after the version %d you read; read it again and reapply your change",
-				apperrs.ErrConflict, cur.Memory.Version, time.Unix(cur.Memory.UpdatedAt, 0).UTC().Format(time.RFC3339), expectedVersion)
+			return staleSave(cur.Memory, expectedVersion, m.KeepOthersDraft && pending)
 		}
-		// Read here, in the write: a reviewed save that would carry a pending draft out stays a draft (ADR 0294).
-		if m.PublishIfClean && toMemory(cur.Memory).UnpublishedChanges {
+		// A reviewed save that would carry a pending draft out stays a draft (ADR 0294).
+		if m.PublishIfClean && pending {
 			m.Publish = false
 		}
 		m.Version = int(cur.Memory.Version) + 1
@@ -216,6 +221,18 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})
+}
+
+// staleSave refuses a save built on a version the memory has moved past. ownDraft names the newest version, the
+// caller's own waiting draft: memory_get answers the published copy, so "read it again" alone would show the same one.
+func staleSave(cur sqlcgen.Memory, expectedVersion int, ownDraft bool) error {
+	saved := time.Unix(cur.UpdatedAt, 0).UTC().Format(time.RFC3339)
+	if ownDraft {
+		return fmt.Errorf("%w: version %d, your unpublished draft, was saved at %s, after the version %d you read; read it with memory_get and version %d, then reapply your change",
+			apperrs.ErrConflict, cur.Version, saved, expectedVersion, cur.Version)
+	}
+	return fmt.Errorf("%w: version %d was saved at %s, after the version %d you read; read it again and reapply your change",
+		apperrs.ErrConflict, cur.Version, saved, expectedVersion)
 }
 
 func (r *MemoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {

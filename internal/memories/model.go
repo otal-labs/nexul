@@ -46,9 +46,12 @@ type Memory struct {
 	Published PublishedCopy `json:"-"`
 	// Publish makes a save publish the copy it writes, in the same transaction.
 	Publish bool `json:"-"`
-	// PublishIfClean, set while review is on, publishes only when the stored row had no unpublished changes before
-	// the save, so a person's save never carries someone else's pending draft out unseen.
+	// PublishIfClean publishes only when the stored row had no unpublished changes before the save, so no save carries
+	// a waiting draft out unseen, a person's flag flip included.
 	PublishIfClean bool `json:"-"`
+	// KeepOthersDraft, set for a caller who reads no drafts, refuses the save inside the write when someone else's
+	// unpublished changes wait.
+	KeepOthersDraft bool `json:"-"`
 }
 
 // Memory states (ADR 0294): a draft has never been published; a published memory is what agents read.
@@ -94,9 +97,23 @@ func (m *Memory) AsPublished() (*Memory, bool) {
 	}
 	p := *m
 	p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, p.Footer = m.Published.Title, m.Published.WhenToUse, m.Published.Body, m.Published.AlwaysIncluded, m.Published.Footer
-	// The version the reader was shown, so a save built on it is refused once a newer draft waits (ADR 0269).
-	p.Version = m.PublishedVersion
+	// The version the reader was shown, so a save built on it is refused once a newer draft waits (ADR 0269); with no
+	// draft waiting the working copy is the same text, and its version is the one the next save is accepted on.
+	if m.UnpublishedChanges {
+		p.Version = m.PublishedVersion
+	}
 	return &p, true
+}
+
+// DraftVersion says version holds text no person published: one above the published copy, unless it is the working
+// copy and that reads the same as the published one.
+func (m *Memory) DraftVersion(version int) bool {
+	return version > m.PublishedVersion && (version != m.Version || m.UnpublishedChanges)
+}
+
+// Unreviewed says the copy in hand is text no person published: a draft, or a working copy ahead of the published one.
+func (m *Memory) Unreviewed() bool {
+	return m.PublishedVersion == 0 || m.working() != m.Published
 }
 
 // MemoryItem is one memory as an agent turn names it for the agent to read itself, never its body (ADR 0111).

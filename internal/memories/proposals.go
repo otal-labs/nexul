@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -203,6 +204,10 @@ func (s *Service) ListProposals(ctx context.Context, projectID string) ([]*Propo
 	if err != nil {
 		return nil, fmt.Errorf("list memory proposals for project %s: %w", projectID, err)
 	}
+	// A proposal is text no person accepted: beside the people who decide, only the one who proposed it reads it.
+	if !readsDrafts(ctx) {
+		ps = slices.DeleteFunc(ps, func(p *Proposal) bool { return !wrote(ctx, p.ProposedBy) })
+	}
 	return ps, nil
 }
 
@@ -258,7 +263,7 @@ func (s *Service) AcceptProposal(ctx context.Context, id string, edit ProposalTe
 	m.Publish = s.publishes(ctx, p.ProjectID, "", via)
 	p.MemoryID = m.ID
 	evts := []eventbus.OutboxEvent{
-		{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}},
+		{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(m), AuthorID: actor.ID}},
 		{ID: ids.New(), Topic: TopicProposalAccepted, Payload: toProposalEvent(p, actor.ID, "", now)},
 	}
 	if err := s.repo.AcceptProposal(ctx, p.ID, m, now, evts...); err != nil {

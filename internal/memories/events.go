@@ -158,6 +158,20 @@ type ProposalEvent struct {
 	At          time.Time `json:"at"`
 }
 
+// savedRef names a save in its event. While the save waits as a draft it carries the published title and when-to-use
+// line, since an event reaches inboxes and automations that agents read (ADR 0294).
+func savedRef(m *Memory) MemoryRef {
+	ref := toRef(m)
+	if m.Publish && (!m.PublishIfClean || !m.UnpublishedChanges) {
+		return ref
+	}
+	ref.Title, ref.WhenToUse = m.Published.Title, m.Published.WhenToUse
+	if m.PublishedVersion == 0 {
+		ref.Title = "Draft"
+	}
+	return ref
+}
+
 func toRef(m *Memory) MemoryRef {
 	return MemoryRef{
 		ID:             m.ID,

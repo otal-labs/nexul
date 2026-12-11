@@ -26,8 +26,8 @@ part of the copy, since it sets where in a run's order a memory is read. `publis
   holding `memories:publish` makes it in their own browser session. Anything over MCP, any token, and a member who may
   write but not publish saves a draft. A review setting that can't be read counts as on.
 - **Turning it off publishes nothing.** Drafts waiting stay drafts. The memory list counts them for whoever may publish,
-  who publishes each or discards it. The next save of a memory with review off publishes it, draft included, as any save
-  did before.
+  who publishes each or discards it. A waiting draft leaves only that way, whatever the switch says later: a save
+  onto it, anyone's, stays a draft.
 - **A save never carries someone else's draft out.** With review on, a publisher's own save publishes only when the
   stored row had no unpublished changes before it, read inside the write. Otherwise it stays a draft and the person
   presses Publish on what they reviewed, so flipping a flag or moving a memory between folders never sends an agent's
@@ -42,6 +42,21 @@ part of the copy, since it sets where in a run's order a memory is read. `publis
   changes exist, since they would land on text the caller never saw. A draft (a never-published memory, or a version
   above the published one) is answered only to its author, between the shared stranger-text markers with a fresh nonce,
   and refused to every other reader.
+- **One rule for every read, in the use-case.** Whoever is not a person in their own browser session reads the
+  published copy through every route and tool: a memory, a version, the history and its titles, a project's list and
+  page, the copy a clone is made from, the version a restore copies, and the label of a memory used as an interview
+  source. A call over MCP counts as an agent's whatever signed it in (`Actor.MCP`). A draft is read only by its author, and a tool's
+  reply that carries unpublished text has it, title included, between the markers. A version above the published one
+  stays a draft after a discard: only the working copy, once it reads the same as the published one, is shown again.
+- **A save never replaces a draft its caller was not shown.** A save by anyone who reads no drafts is refused inside
+  the write while someone else's unpublished changes wait, whether it sends one field, the published text again or a
+  restore: a person publishes or discards first. This holds whatever the switch says now, so a draft left from when
+  review was on is never published by an agent's next save. A draft's author keeps saving on it, and a refused save
+  names the waiting version. A clone of a
+  working copy with unpublished changes is a draft.
+- **Events name a waiting save by what is published.** `memory.created` and `memory.updated` for a save that waits as
+  a draft carry the published title and when-to-use line (`Draft` before a first publish), since they feed the inbox
+  and automations. An open proposal is listed to a token only when it proposed it.
 - **Publish and discard.** `POST /api/memories/{id}/publish` takes the `expected_version` the person reviewed, checked
   inside the write as ADR 0269's is, so a save between the review and the click is refused, not published unseen. It
   writes `memory.published`. `POST /api/memories/{id}/discard` saves the published copy again as the newest version;

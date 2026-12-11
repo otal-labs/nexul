@@ -3,6 +3,7 @@ package memories
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -124,7 +125,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 		UpdatedAt:      now,
 	}
 	m.Publish = s.publishes(ctx, projectID, "", via)
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
 		return nil, fmt.Errorf("create memory: %w", err)
 	}
@@ -136,7 +137,60 @@ func (s *Service) Get(ctx context.Context, id string) (*Memory, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	return s.getChecked(ctx, id, permissions.MemoriesRead)
+	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
+	if err != nil {
+		return nil, err
+	}
+	return asRead(ctx, m)
+}
+
+// errDraft refuses unreviewed text to a reader who neither wrote it nor reviews it.
+var errDraft = fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
+
+// readsDrafts says the caller reads working copies: a person in their own browser session, or the server itself.
+// A call over MCP, a token, an agent's sign-in, an automation and view-as read what was published (ADR 0294).
+func readsDrafts(ctx context.Context) bool {
+	actor, ok := identity.ActorFromCtx(ctx)
+	return !ok || actor.OnOwnDevice()
+}
+
+// wrote says the caller saved the text, the one other reader an unpublished draft has.
+func wrote(ctx context.Context, authorID string) bool {
+	actor, _ := identity.ActorFromCtx(ctx)
+	return actor.ID != "" && actor.ID == authorID
+}
+
+// asRead is m as the caller reads it: its published copy unless they read drafts, and a never-published draft for
+// its author alone.
+func asRead(ctx context.Context, m *Memory) (*Memory, error) {
+	if readsDrafts(ctx) {
+		return m, nil
+	}
+	if p, ok := m.AsPublished(); ok {
+		return p, nil
+	}
+	if !wrote(ctx, m.UpdatedBy) {
+		return nil, errDraft
+	}
+	return m, nil
+}
+
+// versionReadable refuses a version above the published copy to anyone who neither reads drafts nor wrote it.
+func versionReadable(ctx context.Context, m *Memory, v *MemoryVersion) error {
+	if readsDrafts(ctx) || !m.DraftVersion(v.Version) || wrote(ctx, v.AuthorID) {
+		return nil
+	}
+	return errDraft
+}
+
+// SaveBase is the copy a save that sends only some fields builds on: the working copy for whoever reads drafts and
+// for the author of its newest save, the copy they read for everyone else, so no save carries text its caller never saw.
+func (s *Service) SaveBase(ctx context.Context, id string) (*Memory, error) {
+	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
+	if err != nil || wrote(ctx, m.UpdatedBy) {
+		return m, err
+	}
+	return asRead(ctx, m)
 }
 
 // getChecked loads a memory and checks action on its project, so every per-memory use-case asks the same way.
@@ -188,6 +242,9 @@ func (s *Service) ListForProject(ctx context.Context, projectID string) ([]*Memo
 	if err != nil {
 		return nil, fmt.Errorf("list memories for project %s: %w", projectID, err)
 	}
+	if !readsDrafts(ctx) {
+		return PublishedOnly(ms), nil
+	}
 	return ms, nil
 }
 
@@ -205,7 +262,8 @@ func (s *Service) PageForProject(ctx context.Context, projectID string, w paging
 	if err != nil {
 		return nil, 0, fmt.Errorf("list memories for project %s: %w", projectID, err)
 	}
-	return ms, total, nil
+	// The page holds published memories only, filtered in SQL so the count agrees; each reads as its published copy.
+	return PublishedOnly(ms), total, nil
 }
 
 // ListMemoryItems returns the project's memories for an agent turn to name, none for a turn with no project
@@ -320,8 +378,11 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
 	current.Publish = s.publishes(ctx, current.ProjectID, current.Kind, via)
-	current.PublishIfClean = current.Kind == "" && s.reviewOn(ctx, current.ProjectID)
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: toRef(current), AuthorID: actor.ID, AuthorVia: via}}
+	// Whatever the switch says now, a draft that waits keeps waiting for a person: a save onto it stays a draft, and
+	// one by someone never shown it is refused. So turning review off publishes nothing, then or later.
+	current.PublishIfClean = current.Kind == ""
+	current.KeepOthersDraft = current.Kind == "" && !readsDrafts(ctx)
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(current), AuthorID: actor.ID, AuthorVia: via}}
 	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
 	}
@@ -333,7 +394,8 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	if _, err := s.getChecked(ctx, id, permissions.MemoriesRead); err != nil {
+	m, err := s.getChecked(ctx, id, permissions.MemoriesRead)
+	if err != nil {
 		return nil, err
 	}
 	vs, err := s.repo.ListVersionSummaries(ctx, id)
@@ -343,6 +405,10 @@ func (s *Service) History(ctx context.Context, id string) (*History, error) {
 	if len(vs) > 0 {
 		vs[0].Current = true
 	}
+	// A draft version's working title is unreviewed text too.
+	vs = slices.DeleteFunc(vs, func(v VersionSummary) bool {
+		return !readsDrafts(ctx) && m.DraftVersion(v.Version) && !slices.ContainsFunc(v.EditorIDs, func(id string) bool { return wrote(ctx, id) })
+	})
 	return &History{Versions: vs, Changes: []struct{}{}}, nil
 }
 
@@ -355,7 +421,7 @@ func (s *Service) GetVersion(ctx context.Context, id string, version int) (*Memo
 	if err := s.requireProject(ctx, m.ProjectID, permissions.MemoriesRead); err != nil {
 		return nil, err
 	}
-	return v, nil
+	return v, versionReadable(ctx, m, v)
 }
 
 // getVersion is the permission-free lookup Revert builds on: reverting only needs memories:write (checked by
@@ -382,8 +448,15 @@ func (s *Service) getVersion(ctx context.Context, id string, version int) (*Memo
 // from; it never deletes history. Requires memories:write on the memory's project. via is "mcp" for an MCP tool call.
 // Like any save, it reaches agents only when a person who may publish makes it in their own browser session (ADR 0294).
 func (s *Service) Revert(ctx context.Context, id string, version int, via string) (*Memory, error) {
-	_, target, err := s.getVersion(ctx, id, version)
+	m, target, err := s.getVersion(ctx, id, version)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireProject(ctx, m.ProjectID, permissions.MemoriesWrite); err != nil {
+		return nil, err
+	}
+	// Restoring a version copies its text into the reply and the working copy: only a version the caller may read.
+	if err := versionReadable(ctx, m, target); err != nil {
 		return nil, err
 	}
 	return s.update(ctx, id, target.Title, target.WhenToUse, target.Body, target.AlwaysIncluded, nil, via, version, 0)
@@ -438,7 +511,7 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
-	source, err := s.getChecked(ctx, id, permissions.MemoriesClone)
+	source, carriesDraft, err := s.cloneSource(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -470,8 +543,8 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		UpdatedBy:      actor.ID,
 		UpdatedAt:      now,
 	}
-	clone.Publish = s.publishes(ctx, destinationProjectID, "", "")
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(clone), AuthorID: actor.ID}}
+	clone.Publish = !carriesDraft && s.publishes(ctx, destinationProjectID, "", "")
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(clone), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, clone, "", evt); err != nil {
 		return nil, fmt.Errorf("clone memory %s: %w", id, err)
 	}
@@ -481,6 +554,18 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		}
 	}
 	return clone, nil
+}
+
+// cloneSource is what a copy of the memory holds, the copy its maker may read, and whether that is a working copy
+// nobody published, which stays a draft in the copy too.
+func (s *Service) cloneSource(ctx context.Context, id string) (*Memory, bool, error) {
+	m, err := s.getChecked(ctx, id, permissions.MemoriesClone)
+	if err != nil {
+		return nil, false, err
+	}
+	carriesDraft := readsDrafts(ctx) && m.UnpublishedChanges
+	m, err = asRead(ctx, m)
+	return m, carriesDraft, err
 }
 
 // Publish makes the working copy a person reviewed at expectedVersion the copy agents read (ADR 0294). Only a person

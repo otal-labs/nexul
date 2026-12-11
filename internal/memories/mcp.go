@@ -9,7 +9,6 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -202,7 +201,7 @@ func memoryListTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			items := make([]memoryListItem, 0, len(ms))
-			for _, m := range PublishedOnly(ms) {
+			for _, m := range ms {
 				items = append(items, memoryListItem{
 					ID: m.ID, ProjectID: m.ProjectID, Kind: m.Kind, Title: m.Title, WhenToUse: m.WhenToUse, AlwaysIncluded: m.AlwaysIncluded, Footer: m.Footer, LastReadAt: m.LastReadAt,
 				})
@@ -226,21 +225,11 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			view, published := m.AsPublished()
-			if !published {
-				view = m
-				if err := authorOnly(ctx, m.UpdatedBy); err != nil {
-					return nil, err
-				}
-			}
-			out, err := memoryOut(ctx, s, view)
+			out, err := memoryOut(ctx, s, m)
 			if err != nil {
 				return nil, err
 			}
-			out.Versions = versionInfos(h.Versions)
-			if !published {
-				out.Body = fence.Unreviewed(out.Body)
-			}
+			out.Versions = versionInfos(m, h.Versions)
 			if in.Version == 0 {
 				return out, nil
 			}
@@ -248,15 +237,9 @@ func memoryGetTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			draft := in.Version > m.PublishedVersion
-			if draft {
-				if err := authorOnly(ctx, v.AuthorID); err != nil {
-					return nil, err
-				}
-			}
 			out, err = withVersion(out, v)
-			if draft {
-				out.Body = fence.Unreviewed(out.Body)
+			if m.DraftVersion(in.Version) {
+				out = fenced(out)
 			}
 			return out, err
 		})
@@ -353,7 +336,7 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 		}
 		return s.Revert(ctx, in.ID, *in.RevertToVersion, viaMCP)
 	}
-	m, err := s.Get(ctx, in.ID)
+	m, err := s.SaveBase(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -367,13 +350,12 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
 }
 
-// authorOnly lets an agent read an unpublished draft only when the caller wrote it: no one reviewed that text.
-func authorOnly(ctx context.Context, authorID string) error {
-	actor, _ := identity.ActorFromCtx(ctx)
-	if actor.ID != "" && actor.ID == authorID {
-		return nil
-	}
-	return fmt.Errorf("%w: this is an unpublished draft; agents read a memory once a person publishes it, and only its author reads the draft before", apperrs.ErrForbidden)
+// fenced puts text no person published between the markers, title and when-to-use line included: it reaches only
+// its author, and an agent may have written it (ADR 0294).
+func fenced(out memoryResult) memoryResult {
+	out.Body = fence.Unreviewed("Title: " + out.Title + "\nWhen to use: " + out.WhenToUse + "\n\n" + out.Body)
+	out.Title, out.WhenToUse = "Unreviewed draft", ""
+	return out
 }
 
 // overlayEdits turns edits into the body they produce, so the save below sees an ordinary body field.
@@ -476,6 +458,9 @@ func saveAnswers(ctx context.Context, s *Service, m *Memory, answers []answerIn)
 // memoryOut shapes a memory for a tool result, with the questions and stored answers when it is the interview memory.
 func memoryOut(ctx context.Context, s *Service, m *Memory) (memoryResult, error) {
 	out, err := toMemoryResult(m)
+	if m.Unreviewed() {
+		out = fenced(out)
+	}
 	if err != nil || m.Kind != KindInterview {
 		return out, err
 	}
@@ -556,10 +541,14 @@ func withVersion(out memoryResult, v *MemoryVersion) (memoryResult, error) {
 }
 
 // versionInfos names each kept version, newest first as the history lists them; a version's author is its first editor.
-func versionInfos(vs []VersionSummary) []memoryVersionInfo {
+func versionInfos(m *Memory, vs []VersionSummary) []memoryVersionInfo {
 	out := make([]memoryVersionInfo, 0, len(vs))
 	for _, v := range vs {
 		info := memoryVersionInfo{Version: v.Version, Title: v.Title, AuthorVia: v.Via, CreatedAt: v.CreatedAt}
+		// A draft version's title is read inside the markers, with memory_get on that version.
+		if m.DraftVersion(v.Version) {
+			info.Title = "Unreviewed draft"
+		}
 		if len(v.EditorIDs) > 0 {
 			info.AuthorID = v.EditorIDs[0]
 		}
