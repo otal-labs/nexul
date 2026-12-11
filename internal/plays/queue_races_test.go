@@ -238,14 +238,14 @@ func TestDispatch_AStrangersTicketMergedInWhileTheRunStarts_StartsOnlyAPersonsOw
 			r := newRig(t, storage.New(db, []byte("0123456789abcdef0123456789abcdef")))
 			fix := r.play(t, "Fix it")
 			r.ticket("t-1", inProgress)
-			_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, created_at, updated_at, reporter_kind)
-				VALUES ('t-1', 'A member wrote this', '', 'open', 1, 1, 'user'), ('t-2', 'Mailed in', '', 'open', 1, 1, 'email')`)
+			_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at, reporter_kind)
+				VALUES ('t-1', 'A member wrote this', '', 'open', 'project-general', 20, 1, 1, 'user'), ('t-2', 'Mailed in', '', 'open', 'project-general', 21, 1, 1, 'email')`)
 			require.NoError(t, err)
 			_, err = r.Runner.AssignPlay(tt.ctx(t.Context()), fix.ID, "t-1", plays.ViaMCP)
 			require.NoError(t, err)
 
 			r.OnNextThread(func() {
-				_, err := db.Exec(`INSERT INTO ticket_merges (ticket_id, into_id, state, created_at) VALUES ('t-2', 't-1', 'merged', 1)`)
+				_, err := db.Exec(`INSERT INTO ticket_merges (ticket_id, into_id, state, created_at, merged_by, merged_at) VALUES ('t-2', 't-1', 'merged', 1, 'alice', 1)`)
 				require.NoError(t, err)
 			})
 			r.dispatch(t)

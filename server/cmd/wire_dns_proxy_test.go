@@ -50,7 +50,7 @@ func TestDNSProvisioner_RetryUpdatesTheStack(t *testing.T) {
 func TestDNSProvisioner_AProjectsStackOfTheSameNameIsRefused(t *testing.T) {
 	t.Parallel()
 	db := migrated.DB(t)
-	_, err := db.ExecContext(t.Context(), `INSERT INTO projects (id, name, position, workspace_id, created_at, updated_at) VALUES ('p-1', 'Shop', 0, 'workspace-default', 1, 1)`)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO projects (id, name, position, workspace_id, created_at, updated_at) VALUES ('p-1', 'Shop', 5, 'workspace-default', 1, 1)`)
 	require.NoError(t, err)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	deploySvc := deploy.NewService(s.Deploys, s.Stacks, s.Services, deployProjectStore{projects: s.Projects})

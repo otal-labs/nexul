@@ -216,7 +216,7 @@ func TestSetProjectAddress_TurningItOnAgainRetiresTheOldAddress(t *testing.T) {
 // addProject gives the fixture another project with its address on, for the instance cap.
 func (f *fixture) addProject(t *testing.T, id string) string {
 	t.Helper()
-	_, err := f.db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) SELECT ?, ?, ?, 9, workspace_id, 1, 1 FROM projects WHERE id = 'project-general'`,
+	_, err := f.db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) SELECT ?, ?, ?, (SELECT MAX(position) + 1 FROM projects), workspace_id, 1, 1 FROM projects WHERE id = 'project-general'`,
 		id, id, "X"+id[len(id)-1:])
 	require.NoError(t, err)
 	a, err := f.svc.SetProjectAddress(t.Context(), id, true)

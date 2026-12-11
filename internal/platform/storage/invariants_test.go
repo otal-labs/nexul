@@ -40,3 +40,21 @@ func TestCheckInvariants_FreshDatabasePasses(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
+
+// A millisecond column holding a real time is not past year 9999; a seconds column holding one is.
+func TestCheckInvariants_TimeUnitsPerColumn(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	now := time.Now()
+	_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at) VALUES ('t-1', 't', '', 'open', 'project-general', 0, 1, 1);
+INSERT INTO github_issue_pushes (ticket_id, owner, repo, create_issue, due_at, attempts) VALUES ('t-1', 'acme', 'app', 0, ?, 0)`, now.UnixMilli())
+	require.NoError(t, err)
+	got, err := CheckInvariants(context.Background(), db, true)
+	require.NoError(t, err)
+	require.Empty(t, got, "a due time in milliseconds is a time")
+	_, err = db.Exec(`UPDATE tickets SET created_at = ? WHERE id = 't-1'`, now.UnixMilli())
+	require.NoError(t, err)
+	got, err = CheckInvariants(context.Background(), db, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1, "milliseconds in a seconds column are past year 9999")
+}
