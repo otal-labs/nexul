@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -118,7 +117,7 @@ func serve() {
 
 	httpServer := buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger)
 
-	go serveHTTP(httpServer, logger, stop)
+	go serveHTTP(httpServer)
 
 	if err := wsHandler.Run(ctx); err != nil {
 		fail(fmt.Errorf("ws handler: %w", err))
@@ -176,10 +175,11 @@ func currentUserID(r *http.Request) string {
 	return ""
 }
 
-func serveHTTP(srv *http.Server, logger *slog.Logger, stop context.CancelFunc) {
+// serveHTTP exits non-zero when the server cannot serve, such as a port another program holds, so whatever started it
+// sees the start failed.
+func serveHTTP(srv *http.Server) {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Error("http server failed", "addr", srv.Addr, "error", err)
-		stop()
+		fail(fmt.Errorf("serve http on %s: %w", srv.Addr, err))
 	}
 }
 

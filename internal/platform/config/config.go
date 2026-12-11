@@ -87,6 +87,10 @@ func Load() (*Config, error) {
 	if cfg.Local, err = parseOptionalBool("NEXUL_LOCAL"); err != nil {
 		return nil, err
 	}
+	// The folder also holds the backups and enrollment codes, and SQLite will not create it.
+	if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o755); err != nil {
+		return nil, fmt.Errorf("NEXUL_DB_PATH %q: create its folder: %w", cfg.DBPath, err)
+	}
 	if cfg.AuthSecret == "" {
 		secret, err := loadOrCreateSecret(filepath.Join(filepath.Dir(cfg.DBPath), "auth-secret"))
 		if err != nil {
