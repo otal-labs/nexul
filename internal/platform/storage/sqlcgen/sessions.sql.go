@@ -135,6 +135,44 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash string) (Sessi
 	return i, err
 }
 
+const listLiveSocketHolders = `-- name: ListLiveSocketHolders :many
+SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id AND u.account_status = 'active'
+WHERE s.expires_at > ?1 AND s.id IN (SELECT value FROM json_each(?2))
+UNION ALL
+SELECT p.id FROM personal_access_tokens p JOIN users u ON u.id = p.user_id AND u.account_status = 'active'
+WHERE p.revoked_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?1)
+  AND p.oauth_client_id = '' AND p.ask_tools = '[]' AND p.project_ids = '[]' AND p.toolset IN ('', 'full')
+  AND p.id IN (SELECT value FROM json_each(?2))
+`
+
+type ListLiveSocketHoldersParams struct {
+	Now int64
+	Ids interface{}
+}
+
+func (q *Queries) ListLiveSocketHolders(ctx context.Context, arg ListLiveSocketHoldersParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveSocketHolders, arg.Now, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPushTargets = `-- name: ListPushTargets :many
 SELECT id, user_id, push_token FROM sessions
 WHERE client = 'phone' AND push_token IS NOT NULL AND expires_at > ?1 AND user_id IN (/*SLICE:user_ids*/?)

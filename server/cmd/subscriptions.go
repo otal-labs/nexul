@@ -407,19 +407,29 @@ func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *stora
 
 // wireLiveHubAndAgent builds the browser live-events hub and wires the @Agent chat pipeline that publishes to it.
 // memoizedAudience is the hub's audience over one memo shared across frames: an agent stream checks the same people
-// at token rate, and any commit clears the memo, so no frame is checked against an answer a write has changed (ADR 0135).
+// at token rate, and a commit that could change an answer drops it, so no frame is checked against an answer a write
+// has changed (ADR 0135, ADR 0304).
 func memoizedAudience(svc *coreServices) live.Audience {
+	audience, _ := liveAudienceMemo(svc)
+	return audience
+}
+
+// liveAudienceMemo is memoizedAudience with its memo, which the hub tells of each person whose last socket closed.
+func liveAudienceMemo(svc *coreServices) (live.Audience, *access.Memo) {
 	audience, memo := liveAudience{access: svc.accessSvc, tickets: svc.ticketsSvc, chat: svc.chatSvc, deploy: svc.deploySvc}, svc.accessSvc.NewMemo()
 	return func(topic string, payload any) func(context.Context) bool {
 		check := audience.frame(topic, payload)
 		return func(ctx context.Context) bool { return check(access.WithMemo(ctx, memo)) }
-	}
+	}, memo
 }
 
 func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage.Store, svc *coreServices, logger *slog.Logger) (*live.Hub, *agent.Handler) {
 	// The hub is generic; a topic reaches it by getting an audience rule.
 	liveHub := live.New(logger)
-	liveHub.SetAudience(memoizedAudience(svc))
+	audience, memo := liveAudienceMemo(svc)
+	liveHub.SetAudience(audience)
+	liveHub.SetGone(memo.Forget)
+	liveHub.SetBeforeFrame(newSocketGate(liveHub, store.Sessions, store.CommitsTo(storage.SocketHolderWrites...), logger).beforeFrame)
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
 			for _, frame := range liveFrames(ev.Topic, ev.Payload) {

@@ -3,20 +3,34 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 )
 
+// errWriteOutsideTx refuses a statement that changes rows on the store's own Queries.
+var errWriteOutsideTx = errors.New("storage: a write must run in one of the serializer's transactions")
+
+// reads is the pool as the store's own Queries see it: reads run on it, and a statement that changes rows is refused,
+// so every write commits through the serializer, whose commit is what drops the access memo (ADR 0304).
+type reads struct {
+	*sql.DB
+}
+
+func (reads) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errWriteOutsideTx
+}
+
 // preparedReads runs each query through a statement prepared once per text and kept, so SQLite parses a hot read once
 // per connection instead of on every call. Only static statements go through it, since every text it sees is kept.
 type preparedReads struct {
-	*sql.DB
+	reads
 	mu    sync.Mutex
 	stmts map[string]*sql.Stmt
 }
 
 func newPreparedReads(db *sql.DB) *preparedReads {
-	return &preparedReads{DB: db, stmts: map[string]*sql.Stmt{}}
+	return &preparedReads{reads: reads{db}, stmts: map[string]*sql.Stmt{}}
 }
 
 func (p *preparedReads) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {

@@ -35,8 +35,8 @@ func (e encodeCounted) MarshalJSON() ([]byte, error) {
 // liveFrameCost sends a ticket frame and a conversation frame to n readers, the way the hub does: each frame prepared
 // once, then checked for every reader. The first round fills the audience's memo with each reader's access, so the
 // second costs only what the audience reads for the frame itself; that is what it returns, with how often the typed
-// payload was encoded.
-func liveFrameCost(t *testing.T, n int) (statements, encodes int64) {
+// payload was encoded. between runs after the first round, as the write that causes the next frame does.
+func liveFrameCost(t *testing.T, n int, between ...func(permFixture)) (statements, encodes int64) {
 	t.Helper()
 	f, st, _ := newCountedFixtureDB(t)
 	ctx := context.Background()
@@ -62,10 +62,26 @@ func liveFrameCost(t *testing.T, n int) (statements, encodes int64) {
 		}
 	}
 	round()
+	for _, write := range between {
+		write(f)
+	}
 	st.Reset()
 	encoded.Store(0)
 	round()
 	return st.Count(), encoded.Load()
+}
+
+// TestStatements_LiveFrameAfterAWriteCostsTheSameAtAnyAudienceSize: every frame follows the commit that caused it, so
+// a ticket edited between two frames must not make the second read each connected person's roles and rules again.
+func TestStatements_LiveFrameAfterAWriteCostsTheSameAtAnyAudienceSize(t *testing.T) {
+	t.Parallel()
+	edit := func(f permFixture) {
+		_, err := f.svc.ticketsSvc.UpdateTicket(as(uOwner), f.ticket.ID, "Retitled between two frames", f.ticket.Body)
+		require.NoError(t, err)
+	}
+	one, _ := liveFrameCost(t, 1, edit)
+	many, _ := liveFrameCost(t, 20, edit)
+	assert.Equal(t, one, many, "twenty readers")
 }
 
 // TestStatements_LiveFrameCostsTheSameAtAnyAudienceSize: a frame naming a ticket and one naming a conversation load
@@ -92,4 +108,47 @@ func TestLiveFrame_ReadsTheRowAnewOnEachFrame(t *testing.T) {
 	assert.True(t, reads())
 	require.NoError(t, f.svc.ticketsSvc.Delete(as(uOwner), f.ticket.ID))
 	assert.False(t, reads(), "the ticket is gone")
+}
+
+// TestCount_TheLiveAudienceMemoHoldsOnlyThePeopleConnected: the hub's memo outlives every commit but one to a
+// membership, a role or a rule, so it must not keep an answer for everyone who ever connected. 5,000 accounts each
+// receive a ticket frame and a chat frame; once all but ten have closed their last socket, the memo holds ten people's
+// answers and the one set the role's rules share.
+func TestCount_TheLiveAudienceMemoHoldsOnlyThePeopleConnected(t *testing.T) {
+	t.Parallel()
+	const accounts = 5000
+	f := newPermFixture(t)
+	_, err := f.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+INSERT INTO users (id, login, created_at, updated_at) SELECT 'u-load-' || i, 'load' || i, 1, 1 FROM n`, accounts)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO workspace_members (user_id, workspace_id, created_at) SELECT id, ?, 1 FROM users WHERE id LIKE 'u-load-%'`, wsDefault)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO member_roles (user_id, workspace_id, role_id, created_at) SELECT id, ?, 'role-reader', 1 FROM users WHERE id LIKE 'u-load-%'`, wsDefault)
+	require.NoError(t, err)
+
+	audience, memo := liveAudienceMemo(f.svc)
+	ticket := json.RawMessage(fmt.Sprintf(`{"ticket_id":%q}`, f.ticket.ID))
+	message := json.RawMessage(fmt.Sprintf(`{"message":{"conversation_id":%q}}`, f.channel.ID))
+	receive := func(i int) {
+		viewer := identity.WithActor(context.Background(), identity.Actor{ID: fmt.Sprintf("u-load-%d", i)})
+		require.True(t, audience(workspace.TopicTicketCategoryChanged, ticket)(viewer))
+		require.True(t, audience(chat.TopicMessageCreated, message)(viewer))
+	}
+	receive(1)
+	first := memo.Held()
+	receive(2)
+	perPerson := memo.Held() - first
+	require.Positive(t, perPerson)
+	shared := first - perPerson
+
+	for i := 3; i <= accounts; i++ {
+		receive(i)
+	}
+	require.Equal(t, shared+accounts*perPerson, memo.Held(), "an answer per person connected")
+
+	for i := 11; i <= accounts; i++ {
+		memo.Forget(fmt.Sprintf("u-load-%d", i))
+	}
+
+	assert.Equal(t, shared+10*perPerson, memo.Held(), "ten people still connected")
 }

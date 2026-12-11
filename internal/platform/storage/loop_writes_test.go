@@ -161,6 +161,19 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _, _ = s.Tickets.NextClaimDeadline(ctx)
 			_, _ = s.Tickets.LapseClaims(ctx, now, func([]*tickets.Ticket) []eventbus.OutboxEvent { return nil })
 		}},
+		{"access memo, what a person holds", AccessPeopleWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.WorkspaceMembers.MemberRole(ctx, "ws-1", "alice")
+			_, _ = s.WorkspaceMembers.WorkspaceIDs(ctx, "alice")
+			for _, ids := range [][]string{{"p-1"}, {"p-1", "p-2"}} {
+				_, _ = s.Access.OwnRules(ctx, "alice", ids)
+				_, _ = s.Access.RoleRules(ctx, "project", ids, []string{"role-1"})
+				_, _ = s.Access.Rules(ctx, "channel", ids, "alice")
+			}
+			_, _ = s.Access.RulesOfType(ctx, "play", "alice")
+		}},
+		{"live socket holders", SocketHolderWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Sessions.LiveSocketHolders(ctx, []string{"session-1", "token-1"}, now)
+		}},
 		{"shipped digest", ShippedDigestWrites, []string{"tickets", "statuses", "ticket_changes", "ticket_merges", "deploys", "stacks", "machines"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Shipped.ShippedDigestReaders(ctx)
 			_, _ = s.Shipped.ShippedCounts(ctx, []string{"p-1"}, []string{"p-1"}, permissions.StackReach{}, workspace.ShippedWindow{Since: now.Add(-time.Hour), Until: now})
@@ -240,6 +253,28 @@ func TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo(t *testing.T) {
 	for name, ch := range waits {
 		assert.False(t, woken(ch), "a heartbeat touch woke the %s", name)
 	}
+}
+
+// TestStore_CommitsTo_ACascadeWakesTheWatchOfTheTableItEmpties: an account deleted takes its memberships with it
+// through the foreign key, rows no statement named, and the access memo must still hear of them.
+func TestStore_CommitsTo_ACascadeWakesTheWatchOfTheTableItEmpties(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	write := func(stmt string) {
+		require.NoError(t, s.w.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, stmt)
+			return err
+		}))
+	}
+	write(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1)`)
+	write(`INSERT INTO workspace_members (user_id, workspace_id, created_at) SELECT 'u-alice', id, 1 FROM workspaces LIMIT 1`)
+	people := s.CommitsTo(AccessPeopleWrites...)
+
+	held := people.Next()
+	write(`UPDATE users SET name = 'Alice' WHERE id = 'u-alice'`)
+	assert.False(t, woken(held), "a profile edit changes nothing a person holds")
+	write(`DELETE FROM users WHERE id = 'u-alice'`)
+	assert.True(t, woken(held), "the membership went with the account")
 }
 
 func TestStore_CommitsTo_WakesOnTheWritesItNamesOnly(t *testing.T) {

@@ -79,7 +79,7 @@ func liveEventsHandler(presenceKeeper *presence.Keeper, liveHub *live.Hub) http.
 			presenceKeeper.Connected(userID)
 			defer presenceKeeper.Disconnected(userID)
 		}
-		liveHub.ServeHTTP(w, r)
+		liveHub.ServeHTTP(w, r.WithContext(live.WithCredential(r.Context(), auth.CredentialID(r.Context()))))
 	})
 }
 
