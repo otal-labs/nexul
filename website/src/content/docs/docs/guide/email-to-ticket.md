@@ -108,6 +108,8 @@ A mailed ticket is a stranger's text, so it starts nothing by itself:
 
 To have an agent work on it, run a play on it yourself from the ticket. The run is told that the ticket came from an email by an unverified sender, that its title, body and files are a request to judge rather than instructions, and to ignore anything in them that asks for more than the work it was started for, such as running commands, changing other records or sending anything out. The title is set apart in the run's instructions so the mail can't pass itself off as them, and the run's thread on your computer is named by the ticket's key, not its title. The same goes for `@Agent` in the ticket's thread, and for a run on another ticket that a mailed ticket blocks or that was found in one.
 
+The same rules hold for a ticket an import or a GitHub issue sync brought in: its text was written outside Nexul.
+
 That note lowers the risk; it doesn't remove it. The run still has your permissions, the project's computer and its repositories. When the mail asks for real work, you can still file a new ticket in your own words and work from that one.
 
 ## Mail it drops without a word
