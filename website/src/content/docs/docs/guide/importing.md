@@ -92,7 +92,7 @@ If Linear asks Nexul to slow down, the import waits and carries on by itself, fr
 - **Comments and labels.** Comments land in the thread under their author's name on Jira, and labels carry over. Custom fields, sprints and history stay in Jira.
 - **Files.** Attachments stay links to Jira, since Jira serves them only to people signed in there.
 
-Importing tells nobody: no notification goes out and no [auto play](/docs/guide/plays/) starts for an imported ticket. Once it is in, it is an ordinary ticket.
+Importing tells nobody: no notification goes out and no [auto play](/docs/guide/plays/) starts for an imported ticket. Its text was written outside Nexul, so an agent reading it is told so, `ticket_list`'s ready tickets leave it out, and a play runs on it only when a person starts it in the app. Otherwise it is an ordinary ticket.
 
 ## From Notion
 

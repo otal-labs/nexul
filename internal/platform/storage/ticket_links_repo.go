@@ -256,7 +256,7 @@ func (r *TicketsRepo) UnclearedBlockers(ctx context.Context) (map[string][]ticke
 	return out, nil
 }
 
-// StrangerWritten names which of the tickets a stranger wrote: mailed in, or filed from a chat message no person wrote.
+// StrangerWritten names which of the tickets a stranger wrote: mailed in, sent through a public form, imported, synced from GitHub, or filed from a chat message no person wrote.
 func (r *TicketsRepo) StrangerWritten(ctx context.Context, ids []string) (out map[string]bool, err error) {
 	out = map[string]bool{}
 	if len(ids) == 0 {

@@ -245,6 +245,19 @@ func TestStrangerWritten_ATicketFromAMessageNoMemberWroteIsAStrangers(t *testing
 	}
 }
 
+// TestStrangerWritten_AnImportedOrSyncedTicketIsAStrangers: another tool's text is anyone's there. An import's or a
+// GitHub sync's ticket with a comment already counted, by its comment's external author; without one it did not.
+func TestStrangerWritten_AnImportedOrSyncedTicketIsAStrangers(t *testing.T) {
+	f := newMergeFixture(t)
+	for kind, want := range map[string]bool{"user": false, "automation": false, "import": true, "github": true} {
+		tk := f.ticket(t, "Reported by "+kind)
+		f.exec(t, `UPDATE tickets SET reporter_kind = ? WHERE id = ?`, kind, tk.ID)
+		got, err := f.s.Tickets.StrangerWritten(t.Context(), []string{tk.ID})
+		require.NoError(t, err)
+		assert.Equal(t, want, got[tk.ID], "reporter %q", kind)
+	}
+}
+
 // TestShipped_AMergedDuplicate_IsNotShipped: the merge closes the duplicate with no status change of its own, so its last
 // move this week (into In progress) would read as its move into done and list it as shipped.
 func TestShipped_AMergedDuplicate_IsNotShipped(t *testing.T) {
