@@ -42,7 +42,7 @@ func (r *PairingRepo) SaveComputer(ctx context.Context, c pairing.Computer, evts
 		}
 		err = q.SavePairingComputer(ctx, sqlcgen.SavePairingComputerParams{
 			ID: c.ID, UserID: c.UserID, Kind: string(c.Kind), Name: c.Name, ServerUrl: c.ServerURL, BearerToken: c.BearerToken,
-			TokenExpiresAt: c.TokenExpiresAt.Unix(), HarnessVersion: c.HarnessVersion,
+			TokenExpiresAt: secondsOrZero(c.TokenExpiresAt), HarnessVersion: c.HarnessVersion,
 			CreatedAt: c.CreatedAt.Unix(), UpdatedAt: c.UpdatedAt.Unix(),
 			TunnelID: t.TunnelID, TunnelHostname: t.Hostname, TunnelZoneID: t.ZoneID, TunnelRecordID: t.RecordID,
 			TunnelAccessAppID: t.AccessAppID, Position: next,
@@ -656,7 +656,7 @@ func toPairingComputer(row sqlcgen.PairingComputer) pairing.Computer {
 	facts := toFacts(row)
 	c := pairing.Computer{
 		ID: row.ID, UserID: row.UserID, Kind: harness.Kind(row.Kind), Name: row.Name, ServerURL: row.ServerUrl, BearerToken: row.BearerToken,
-		TokenExpiresAt: time.Unix(row.TokenExpiresAt, 0).UTC(), HarnessVersion: row.HarnessVersion,
+		TokenExpiresAt: timeOrZero(row.TokenExpiresAt), HarnessVersion: row.HarnessVersion,
 		SetupConfirmedAt: unixPtrFromNull(row.SetupConfirmedAt), SetupMCPToken: row.SetupMcpToken,
 		SetupChoices: pairing.SetupChoices{
 			Skipped: decodeJSON(row.SetupSkippedProviders, []string{}), Models: decodeJSON(row.SetupModels, map[string]string{}),

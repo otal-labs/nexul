@@ -28,14 +28,14 @@ func (r *AutomationCursorsRepo) Get(ctx context.Context, automationID string) (a
 		}
 		return automations.Cursor{}, false, fmt.Errorf("get automation cursor %s: %w", automationID, err)
 	}
-	return automations.Cursor{CreatedAt: time.Unix(row.LastCreatedAt, 0).UTC(), ID: row.LastEventID}, true, nil
+	return automations.Cursor{CreatedAt: timeOrZero(row.LastCreatedAt), ID: row.LastEventID}, true, nil
 }
 
 func (r *AutomationCursorsRepo) Set(ctx context.Context, automationID string, cursor automations.Cursor) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
 			AutomationID:  automationID,
-			LastCreatedAt: cursor.CreatedAt.Unix(),
+			LastCreatedAt: secondsOrZero(cursor.CreatedAt),
 			LastEventID:   cursor.ID,
 			UpdatedAt:     time.Now().Unix(),
 		})

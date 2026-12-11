@@ -26,7 +26,7 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 	}
 	rows, err := r.q.ListOutboxAfterCursor(ctx, sqlcgen.ListOutboxAfterCursorParams{
 		Topics:          idsJSON(topics),
-		CursorCreatedAt: cursor.CreatedAt.Unix(),
+		CursorCreatedAt: secondsOrZero(cursor.CreatedAt),
 		CursorID:        cursor.ID,
 		Limit:           int64(limit),
 	})

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -65,8 +64,8 @@ func (r *ConnectorsRepo) GetCredentials(ctx context.Context, connectorID string)
 		learnSecretFields(connectorID, c.ManualFields)
 	}
 
-	c.ExpiresAt = time.Unix(row.ExpiresAt, 0).UTC()
-	c.ConnectedAt = time.Unix(row.ConnectedAt, 0).UTC()
+	c.ExpiresAt = timeOrZero(row.ExpiresAt)
+	c.ConnectedAt = timeOrZero(row.ConnectedAt)
 	return c, nil
 }
 
@@ -99,9 +98,9 @@ func (r *ConnectorsRepo) SaveCredentials(ctx context.Context, c connectors.Crede
 			ConnectorID:  c.ConnectorID,
 			AccessToken:  encAccess,
 			RefreshToken: encRefresh,
-			ExpiresAt:    c.ExpiresAt.Unix(),
+			ExpiresAt:    secondsOrZero(c.ExpiresAt),
 			ConnectedBy:  c.ConnectedBy,
-			ConnectedAt:  c.ConnectedAt.Unix(),
+			ConnectedAt:  secondsOrZero(c.ConnectedAt),
 			ManualFields: encManual,
 		})
 		if err != nil {
