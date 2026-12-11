@@ -334,7 +334,9 @@ func toolErrorMessage(err error, traceID string) (message string, internal bool)
 		message, internal = toolErrorMessage(partial.Err, traceID)
 		return message + "; already applied: " + strings.Join(partial.Applied, ", "), internal
 	}
-	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized} {
+	// A failure worth retrying later says so, as the HTTP gateway's 503 and 429 do.
+	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized,
+		apperrs.ErrRetryable, apperrs.ErrRateLimited} {
 		if errors.Is(err, known) {
 			return err.Error(), false
 		}

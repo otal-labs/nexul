@@ -320,6 +320,20 @@ func TestToolErrorMessage_PartialUpdatesSayWhatApplied(t *testing.T) {
 	assert.Equal(t, "type_id: invalid: no such type; already applied: title", message)
 }
 
+// A git host or a computer that cannot be reached right now is worth retrying later, and the HTTP gateway says so with
+// a 503 and the reason. Over MCP it read as a bare internal error: a real Review with AI run whose host was down
+// retried three times, guessed its comment was too long, and never learned the host was the problem.
+func TestToolErrorMessage_AFailureWorthRetryingSaysSo(t *testing.T) {
+	for _, err := range []error{
+		fmt.Errorf("read acme/shop#7 from its git host: %w; nothing was posted", apperrs.Retryable(errors.New("dial tcp: connection refused"))),
+		fmt.Errorf("%w: at most 10 calls a second", apperrs.ErrRateLimited),
+	} {
+		message, internal := toolErrorMessage(err, "trace-1")
+		assert.False(t, internal, "the caller can act on it, so it is not logged as Nexul's own failure")
+		assert.Equal(t, err.Error(), message)
+	}
+}
+
 func TestResultText(t *testing.T) {
 	text, err := resultText("already text")
 	require.NoError(t, err)
