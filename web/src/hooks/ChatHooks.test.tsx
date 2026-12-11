@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { useFetchChatThreadIndicators, useFetchChatUnread, useFetchConversations, usePostMessage } from "@/hooks/ChatHooks";
+import { getChatUnreadKey, useFetchChatThreadIndicators, useFetchChatUnread, useFetchConversations, useMarkChatRead, usePostMessage } from "@/hooks/ChatHooks";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -117,5 +117,20 @@ describe("usePostMessage", () => {
     act(() => result.current.mutate({ body: "hello" }));
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(client.getQueryData(["getChatMessages", "c1", undefined])).toEqual([]);
+  });
+});
+
+describe("useMarkChatRead", () => {
+  it("zeroes the conversation's count in every cached list holding it, without asking for the counts again", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData([getChatUnreadKey, "ws-1"], { c1: 3, c2: 2 });
+    client.setQueryData([getChatUnreadKey, "ws-2"], { c1: 3 });
+    vi.mocked(api.post).mockResolvedValue({ data: undefined });
+    const { result } = renderHook(() => useMarkChatRead(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(() => result.current.mutateAsync("c1"));
+    expect([client.getQueryData([getChatUnreadKey, "ws-1"]), client.getQueryData([getChatUnreadKey, "ws-2"])]).toEqual([{ c1: 0, c2: 2 }, { c1: 0 }]);
+    expect(client.getQueryState([getChatUnreadKey, "ws-1"])?.isInvalidated).toBe(false);
   });
 });
