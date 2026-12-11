@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -141,22 +142,22 @@ func mapError(err error) (status int, code, message string) {
 func mapSentinel(err error) (status int, code, message string) {
 	switch {
 	case errors.Is(err, apperrs.ErrNotFound):
-		return http.StatusNotFound, "NOT_FOUND", withoutSentinel(err, apperrs.ErrNotFound)
+		return http.StatusNotFound, "NOT_FOUND", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrConflict):
-		return http.StatusConflict, "CONFLICT", withoutSentinel(err, apperrs.ErrConflict)
+		return http.StatusConflict, "CONFLICT", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrUnauthorized):
-		return http.StatusUnauthorized, "UNAUTHORIZED", withoutSentinel(err, apperrs.ErrUnauthorized)
+		return http.StatusUnauthorized, "UNAUTHORIZED", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrForbidden):
-		return http.StatusForbidden, "FORBIDDEN", withoutSentinel(err, apperrs.ErrForbidden)
+		return http.StatusForbidden, "FORBIDDEN", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrInvalid):
-		return http.StatusBadRequest, "INVALID", withoutSentinel(err, apperrs.ErrInvalid)
+		return http.StatusBadRequest, "INVALID", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrRateLimited), errors.Is(err, apperrs.ErrRetryable):
 		status, code, message, _ := Retry(err)
 		return status, code, message
 	case errors.Is(err, ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
 	case errors.Is(err, apperrs.ErrFatal):
-		return http.StatusUnprocessableEntity, "FATAL", withoutSentinel(err, apperrs.ErrFatal)
+		return http.StatusUnprocessableEntity, "FATAL", withoutClasses(err)
 	default:
 		return http.StatusInternalServerError, "INTERNAL", "internal error"
 	}
@@ -167,9 +168,9 @@ func mapSentinel(err error) (status int, code, message string) {
 func Retry(err error) (status int, code, message string, ok bool) {
 	switch {
 	case errors.Is(err, apperrs.ErrRateLimited):
-		return http.StatusTooManyRequests, "RATE_LIMITED", withoutSentinel(err, apperrs.ErrRateLimited), true
+		return http.StatusTooManyRequests, "RATE_LIMITED", withoutClasses(err), true
 	case errors.Is(err, apperrs.ErrRetryable):
-		return http.StatusServiceUnavailable, "RETRYABLE", withoutSentinel(err, apperrs.ErrRetryable), true
+		return http.StatusServiceUnavailable, "RETRYABLE", withoutClasses(err), true
 	}
 	return 0, "", "", false
 }
@@ -183,11 +184,18 @@ func ClientAddr(r *http.Request) string {
 	return host
 }
 
-// withoutSentinel drops the "invalid: " a wrapped sentinel leads the message with, since the code already names the class.
-func withoutSentinel(err, sentinel error) string {
+// classes are the sentinels' words a wrapped error leads its message with, such as "fatal: retryable: ".
+var classes = []error{apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrUnauthorized, apperrs.ErrForbidden,
+	apperrs.ErrInvalid, apperrs.ErrRetryable, apperrs.ErrFatal, apperrs.ErrRateLimited}
+
+// withoutClasses drops every class word leading the message, since the code already names the class.
+func withoutClasses(err error) string {
 	msg := err.Error()
-	if rest, ok := strings.CutPrefix(msg, sentinel.Error()+": "); ok {
-		return rest
+	for {
+		i := slices.IndexFunc(classes, func(c error) bool { return strings.HasPrefix(msg, c.Error()+": ") })
+		if i < 0 {
+			return msg
+		}
+		msg = msg[len(classes[i].Error())+2:]
 	}
-	return msg
 }

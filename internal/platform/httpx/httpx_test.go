@@ -56,6 +56,14 @@ func TestWriteFieldError_KeysTheMessageUnderTheField(t *testing.T) {
 	assert.JSONEq(t, `{"message":"token refused","code":"INVALID","errors":{"token":["token refused"]}}`, rec.Body.String())
 }
 
+func TestWriteError_AMessageCarriesNoneOfTheClassWordsItWasWrappedIn(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteError(rec, apperrs.Fatal(fmt.Errorf("%w: Cloudflare is not connected", apperrs.ErrRetryable)))
+	var env Envelope
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &env))
+	assert.Equal(t, "Cloudflare is not connected", env.Message)
+}
+
 type detailedErr struct{ err error }
 
 func (e detailedErr) Error() string     { return e.err.Error() }

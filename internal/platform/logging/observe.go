@@ -105,7 +105,12 @@ func (o *observed) logFailure(logger *slog.Logger, r *http.Request, mux *httpx.S
 	if o.cause != nil {
 		cause = o.cause.Error()
 	}
-	logger.Error("http request failed", "request_id", o.id, "route", route(r, mux), "status", o.status, "err", cause)
+	level := slog.LevelError
+	if o.status != http.StatusInternalServerError {
+		// A 502, 503 or 504 is a dependency away or busy, which the answer already says; a 500 is this server's own bug.
+		level = slog.LevelWarn
+	}
+	logger.Log(r.Context(), level, "http request failed", "request_id", o.id, "route", route(r, mux), "status", o.status, "err", cause)
 }
 
 // route is the pattern mux matches, or the path under a prefix pattern such as /api/ with tokens hidden: a pattern

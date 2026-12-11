@@ -105,6 +105,8 @@ func TestObserve_AServerFaultLogsItsCauseWithTheRequestIDAndKeepsItOutOfTheAnswe
 	assert.Equal(t, id, lines[0]["request_id"])
 	assert.Equal(t, fault.Error(), lines[0]["err"])
 	assert.Equal(t, "POST /fail", lines[0]["route"])
+	assert.Equal(t, "ERROR", lines[0]["level"])
+	assert.Equal(t, "WARN", lines[1]["level"], "a dependency's failure is no bug of this server")
 	assert.InDelta(t, http.StatusBadGateway, lines[1]["status"], 0)
 	assert.Contains(t, lines[1]["err"], "none recorded")
 }
