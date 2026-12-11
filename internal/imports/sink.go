@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // progressEvery is how many records go by between progress frames; counts are saved on every record.
@@ -458,7 +459,7 @@ func (k *sink) folder(ctx context.Context, name string) (string, error) {
 }
 
 func docTitle(d Doc) string {
-	if title := strings.TrimSpace(d.Title); title != "" {
+	if title := plainLine(d.Title); title != "" {
 		return title
 	}
 	return "Untitled"
@@ -477,8 +478,17 @@ func (k *sink) Checkpoint(ctx context.Context, cursor string) error {
 	return nil
 }
 
+// plainLine is a title or a name from the source as one line a reader sees as written: another tool's text may hold
+// line breaks, controls and format characters such as a direction override, which would make it read as another.
+func plainLine(s string) string {
+	return fence.Plain(strings.Join(strings.Fields(s), " "), maxImportedLine)
+}
+
+// maxImportedLine bounds a title or name copied in; another tool's limits are lower, so it cuts only a hostile one.
+const maxImportedLine = 1000
+
 func ticketTitle(t Ticket) string {
-	if title := strings.TrimSpace(t.Title); title != "" {
+	if title := plainLine(t.Title); title != "" {
 		return title
 	}
 	return "Untitled " + t.SourceID
