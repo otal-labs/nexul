@@ -803,6 +803,10 @@ func (a *agentConvs) PostAgentReply(_ context.Context, _, _, body string, _ []ha
 	return "reply-1", nil
 }
 
+func (a *agentConvs) PostAskReply(ctx context.Context, conversationID, viaUserID, _, body string, handoffs []harness.Handoff) (string, error) {
+	return a.PostAgentReply(ctx, conversationID, viaUserID, body, handoffs)
+}
+
 func (a *agentConvs) PostSystemMessage(_ context.Context, _, _, body string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
