@@ -141,6 +141,31 @@ func TestInstallHost_Automations_NoSudoOnTheHost_InstallsAndSaysHowToRemoveIt(t 
 	assert.False(t, th.exec.ran("visudo"))
 }
 
+func TestInstallHost_FailsAfterEnrolling_DropsTheHostSoARetryCanEnrollAgain(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	th.set("systemctl restart nexul-automations-jobs.service", "", errors.New("unit failed"))
+
+	err := th.runInstall(t.Context(), []string{"automations", "--server", th.web.URL, "--name", "jobs", "--code", "nxe_code"})
+
+	require.ErrorContains(t, err, "unit failed")
+	remove := th.instance.calls("/api/automation-hosts/self/remove")
+	require.Len(t, remove, 1, "the instance must forget the host this machine keeps no credential for")
+	assert.Equal(t, "Bearer cred-jobs", remove[0].auth)
+	assert.NoDirExists(t, filepath.Join(th.Paths.UnitRoot, "automations-jobs"))
+}
+
+func TestInstallHost_FailsBeforeEnrolling_TellsTheInstanceNothing(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	th.instance.status["/api/automation-hosts/enroll"] = http.StatusUnauthorized
+
+	err := th.runInstall(t.Context(), []string{"automations", "--server", th.web.URL, "--name", "jobs", "--code", "nxe_used"})
+
+	require.Error(t, err)
+	assert.Empty(t, th.instance.calls("/api/automation-hosts/self/remove"))
+}
+
 func TestInstallHost_Failures(t *testing.T) {
 	tests := []struct {
 		name    string

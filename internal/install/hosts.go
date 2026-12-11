@@ -131,6 +131,10 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 		return "", fmt.Errorf("a %s named %s is already installed here; remove it first with: nexul uninstall %s %s", o.Kind, o.Name, o.Kind, o.Name)
 	}
 	if err := h.setUpHost(ctx, &u, o, tag); err != nil {
+		// The code is spent once enrolled (u.Env set), so the instance drops the host and a retry can enroll again.
+		if u.Env != nil {
+			h.tellInstance(ctx, u)
+		}
 		return "", errors.Join(err, os.RemoveAll(u.Dir))
 	}
 	return u.Name, nil
