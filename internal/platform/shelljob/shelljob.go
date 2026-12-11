@@ -264,7 +264,10 @@ func (q *Queue) startDue(key string) {
 	}
 	q.mu.Unlock()
 	for _, l := range due {
-		q.runs.Go(func() { q.start(l) })
+		q.runs.Go(func() {
+			defer logging.Recover(nil, "shell job start")
+			q.start(l)
+		})
 	}
 }
 
@@ -304,6 +307,7 @@ func (q *Queue) start(l *live) {
 	l.mu.Lock()
 	if !l.ended {
 		l.timer = time.AfterFunc(run.Timeout+AnswerGrace, func() {
+			defer logging.Recover(nil, "shell job answer timer")
 			l.Done(End{Status: Failed, Error: q.cfg.Silent})
 		})
 	}

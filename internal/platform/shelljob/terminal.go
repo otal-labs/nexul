@@ -142,7 +142,10 @@ func (t *Terminals) Open(ctx context.Context, job Job, size TerminalSize, open T
 		return nil, err
 	}
 	term := &terminal{job: job, stream: stream, done: make(chan struct{})}
-	term.timer = time.AfterFunc(AttachWindow, func() { t.Cancel(job.ID, "nobody opened the terminal") })
+	term.timer = time.AfterFunc(AttachWindow, func() {
+		defer logging.Recover(nil, "terminal attach timer")
+		t.Cancel(job.ID, "nobody opened the terminal")
+	})
 	t.mu.Lock()
 	t.open[job.ID] = term
 	t.mu.Unlock()
@@ -165,7 +168,10 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 	term.cancel = cancel
 	t.mu.Unlock()
 	// The relay keeps its own context, but a request ended from outside, its sign-in revoked, takes the terminal with it.
-	defer context.AfterFunc(request, cancel)()
+	defer context.AfterFunc(request, func() {
+		defer logging.Recover(nil, "terminal request ended")
+		cancel()
+	})()
 	viewer, err := accept()
 	if err != nil {
 		t.Cancel(jobID, "the terminal could not be opened in the browser")
@@ -186,6 +192,7 @@ func (t *Terminals) relay(ctx context.Context, term *terminal, viewer TerminalSt
 		wg        sync.WaitGroup
 	)
 	wg.Go(func() {
+		defer logging.Recover(nil, "terminal viewer")
 		defer term.cancel()
 		for {
 			typ, p, err := term.stream.Read(ctx)

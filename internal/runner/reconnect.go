@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // graceHold is one dropped personal runner waiting out the reconnect grace; its timer reports it disconnected.
@@ -22,7 +24,10 @@ func (h *Handler) holdOffline(ctx context.Context, c *runnerConn) {
 		old.timer.Stop()
 	}
 	g := &graceHold{}
-	g.timer = time.AfterFunc(h.cfg.ReconnectGrace, func() { h.endGrace(c, g) })
+	g.timer = time.AfterFunc(h.cfg.ReconnectGrace, func() {
+		defer logging.Recover(h.log, "runner reconnect grace")
+		h.endGrace(c, g)
+	})
 	h.grace[c.id] = g
 	h.graceMu.Unlock()
 	h.publish(ctx, TopicPersonalChanged, personalChanged(c.record, PersonalReconnecting, ""))

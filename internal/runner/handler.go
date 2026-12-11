@@ -345,7 +345,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 	h.flushTeardowns(ctx, c)
 	h.dispatchPending(ctx, c)
 
-	go h.watchdog(c)
+	logging.Go(h.log, "runner watchdog", func() { h.watchdog(c) })
 	h.readLoop(ctx, c)
 }
 
@@ -1169,7 +1169,7 @@ func (h *Handler) Uninstall(ctx context.Context, runnerID string) {
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUninstall}); err != nil {
 		h.log.Warn("uninstall frame send failed", "runner_id", runnerID, "error", err)
 	}
-	go func() { _ = c.ws.Close(websocket.StatusNormalClosure, "runner removed") }() // the read loop sees the close either way
+	logging.Go(h.log, "runner close", func() { _ = c.ws.Close(websocket.StatusNormalClosure, "runner removed") }) // the read loop sees the close either way
 }
 
 // sendFrame writes one frame; safe for concurrent callers (writeMu serializes frames).

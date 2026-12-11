@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
@@ -352,7 +353,7 @@ func (s *Service) HandleMessageCreated(ctx context.Context, ev eventbus.Event) e
 		req.Target = &TargetOverride{ComputerID: p.ComputerID}
 	}
 	// The turn outlives the handler, but keeps the asks of the call that posted the mention (ADR 0236).
-	go s.answerMention(eventbus.WithHeldTo(context.Background(), eventbus.HeldTo(ctx)), req)
+	logging.Go(s.log, "agent answer mention", func() { s.answerMention(eventbus.WithHeldTo(context.Background(), eventbus.HeldTo(ctx)), req) })
 	return nil
 }
 
@@ -675,7 +676,10 @@ func setupWindow(ctx context.Context, d time.Duration) (context.Context, func() 
 		return ctx, func() bool { return false }
 	}
 	bounded, cancel := context.WithCancelCause(ctx)
-	t := time.AfterFunc(d, func() { cancel(fmt.Errorf("the harness did not answer within %s", d)) })
+	t := time.AfterFunc(d, func() {
+		defer logging.Recover(logging.FromCtx(ctx), "agent answer timer")
+		cancel(fmt.Errorf("the harness did not answer within %s", d))
+	})
 	return bounded, t.Stop
 }
 

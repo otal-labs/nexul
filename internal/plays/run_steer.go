@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
@@ -173,7 +174,7 @@ func (o *trailObserver) steer(ctx context.Context, fromID, from, message string)
 	before, done := o.lastSteer, make(chan struct{})
 	o.lastSteer = done
 	o.waitingSteers++
-	go func() {
+	logging.Go(o.r.log, "play run steer", func() {
 		defer close(done)
 		defer o.steerDone()
 		if before != nil {
@@ -185,7 +186,7 @@ func (o *trailObserver) steer(ctx context.Context, fromID, from, message string)
 			return
 		}
 		o.r.turns.RunTurn(ctx, req)
-	}()
+	})
 	return nil
 }
 

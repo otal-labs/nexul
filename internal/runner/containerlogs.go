@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Container log limits (ADR 0091); logLineMaxBytes keeps any chunk under the server's 64KiB frame read limit.
@@ -196,7 +197,10 @@ func (l *containerLogStream) appendSkippedLocked() {
 
 func (l *containerLogStream) armLocked(d time.Duration) {
 	if l.timer == nil {
-		l.timer = time.AfterFunc(d, l.flush)
+		l.timer = time.AfterFunc(d, func() {
+			defer logging.Recover(nil, "log flush")
+			l.flush()
+		})
 	}
 }
 

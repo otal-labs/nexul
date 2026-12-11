@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
@@ -66,11 +67,11 @@ func (h *Harness) WatchSessions(ctx context.Context, s harness.Session, onUpdate
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	w := &sessionsConn{conn: c, cancel: cancel, done: make(chan struct{})}
-	go func() {
+	logging.Go(h.log(), "t3 sessions", func() {
 		defer close(w.done)
 		defer stream.Close()
 		readShell(ctx, stream, h.log(), onUpdate)
-	}()
+	})
 	return w, nil
 }
 

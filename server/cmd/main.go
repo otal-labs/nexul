@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -63,6 +64,8 @@ func serve() {
 	if err != nil {
 		fail(err)
 	}
+	// A line written with no logger at hand (logging.FromCtx's fallback, a recovered panic) reaches the instance's logs.
+	slog.SetDefault(logger)
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -117,7 +120,7 @@ func serve() {
 
 	httpServer := buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger)
 
-	go serveHTTP(httpServer)
+	logging.Go(logger, "http server", func() { serveHTTP(httpServer) })
 
 	if err := wsHandler.Run(ctx); err != nil {
 		fail(fmt.Errorf("ws handler: %w", err))

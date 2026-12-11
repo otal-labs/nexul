@@ -24,6 +24,7 @@ func main() {
 		fail(err)
 	}
 	logger, runnerLog, logs := newLogger(cfg)
+	slog.SetDefault(logger)
 	if runnerLog != nil {
 		defer func() {
 			if err := runnerLog.Close(); err != nil {

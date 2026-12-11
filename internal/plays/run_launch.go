@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -959,18 +960,21 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	// token minted for it records the run (ADR 0257).
 	runCtx, cancel := context.WithCancelCause(identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
-	o.timer = time.AfterFunc(r.silence, o.onSilence)
+	o.timer = time.AfterFunc(r.silence, func() {
+		defer logging.Recover(r.log, "play run silence timer")
+		o.onSilence()
+	})
 	r.setRun(trail.ID, o)
 	req.Observer = o
 	// Every turn of a run, its first and each answer or follow, is held to the toolset it started with.
 	req.Toolset = trail.Toolset
 	done := make(chan struct{})
-	go func() {
+	logging.Go(r.log, "play run watch", func() {
 		defer close(done)
 		defer r.clearRun(trail.ID, o)
 		defer cancel(nil)
 		r.turns.RunTurn(runCtx, req)
-	}()
+	})
 	return done
 }
 

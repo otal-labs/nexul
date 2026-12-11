@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
@@ -294,11 +295,11 @@ func (t *turn) follow(ctx context.Context, src source, w *watch, first []harness
 		updates <- u
 	}
 	p := &pump{w: w, open: t.open, openChild: t.openThread, decline: t.decline, log: t.h.log(), live: l}
-	go func() {
+	logging.Go(p.log, "t3 turn pump", func() {
 		p.declineApprovals(ctx)
 		p.run(ctx, src, updates)
 		t.end(ctx, w, l)
-	}()
+	})
 	return updates
 }
 

@@ -152,13 +152,19 @@ func (c *Client) Run(ctx context.Context) error {
 	c.cleanupOldBinary()
 	c.log.Info("runner starting", "runner", c.cfg.Name, "server", c.cfg.URL)
 	if c.cfg.Personal {
-		c.streams.Go(func() { c.t3.run(ctx) })
+		c.streams.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.t3.run(ctx)
+		})
 	}
 	if c.managers() != nil {
 		c.cfg.Managers.Start(ctx, &c.streams)
 	}
 	if c.cfg.SecretCheck != nil && !c.cfg.Personal {
-		c.streams.Go(func() { c.cfg.SecretCheck.run(ctx) })
+		c.streams.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.cfg.SecretCheck.run(ctx)
+		})
 	}
 	backoff := NewBackoff(c.cfg.BackoffBase, c.cfg.BackoffMax,
 		rand.New(rand.NewSource(time.Now().UnixNano())))
@@ -216,6 +222,7 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 	defer c.cancelJob("")
 
 	loops.Go(func() {
+		defer logging.Recover(c.log, "runner loop")
 		select {
 		case <-managersChanged:
 			c.log.Info("secrets manager state changed; reconnecting to report it", "runner", c.cfg.Name)
@@ -223,10 +230,19 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 		case <-ctx.Done():
 		}
 	})
-	loops.Go(func() { c.heartbeatLoop(ctx, conn) })
-	loops.Go(func() { c.pingLoop(ctx, conn) })
+	loops.Go(func() {
+		defer logging.Recover(c.log, "runner loop")
+		c.heartbeatLoop(ctx, conn)
+	})
+	loops.Go(func() {
+		defer logging.Recover(c.log, "runner loop")
+		c.pingLoop(ctx, conn)
+	})
 	if c.cfg.Personal {
-		loops.Go(func() { c.factsLoop(ctx, conn) })
+		loops.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.factsLoop(ctx, conn)
+		})
 	}
 	c.startMachineLoops(ctx, conn, &loops)
 	sampling := false
@@ -259,16 +275,28 @@ func (c *Client) startMachineLoops(ctx context.Context, conn *websocket.Conn, lo
 		return
 	}
 	if c.cfg.Containers != nil {
-		loops.Go(func() { c.watchContainers(ctx, conn) })
+		loops.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.watchContainers(ctx, conn)
+		})
 		if c.cfg.Containers.Fetch != nil {
-			loops.Go(func() { c.watchRequests(ctx, conn) })
+			loops.Go(func() {
+				defer logging.Recover(c.log, "runner loop")
+				c.watchRequests(ctx, conn)
+			})
 		}
 	}
 	if c.cfg.Logs != nil {
-		loops.Go(func() { c.logLoop(ctx, conn) })
+		loops.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.logLoop(ctx, conn)
+		})
 	}
 	if c.cfg.SecretCheck != nil {
-		loops.Go(func() { c.reportSecrets(ctx, conn) })
+		loops.Go(func() {
+			defer logging.Recover(c.log, "runner loop")
+			c.reportSecrets(ctx, conn)
+		})
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -47,6 +48,7 @@ func (s *Service) Restore(ctx context.Context, id, confirm string) (RestoreState
 		return RestoreState{}, err
 	}
 	s.jobs.Go(func() {
+		defer logging.Recover(s.cfg.Log, "backup restore")
 		defer s.job.Unlock()
 		ctx, cancel := context.WithTimeout(s.base, runTimeout)
 		defer cancel()

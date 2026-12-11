@@ -4,6 +4,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // A batch goes out once its first line is logFlushAfter old, once logFlushBytes wait, or when a step ends; a
@@ -64,7 +66,10 @@ func (l *logStream) write(phase, s string) {
 		return
 	}
 	if l.timer == nil {
-		l.timer = time.AfterFunc(logFlushAfter, l.flush)
+		l.timer = time.AfterFunc(logFlushAfter, func() {
+			defer logging.Recover(nil, "log flush")
+			l.flush()
+		})
 	}
 }
 

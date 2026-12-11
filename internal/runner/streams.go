@@ -21,6 +21,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Reaching a computer through its runner (ADR 0146): one WebSocket stream per connection, opened by the runner.
@@ -326,7 +327,10 @@ func (c *Client) splice(id string, a, b net.Conn) {
 		_, _ = io.Copy(dst, src)
 	}
 	var wg sync.WaitGroup
-	wg.Go(func() { pipe(a, b) })
+	wg.Go(func() {
+		defer logging.Recover(c.log, "stream pipe")
+		pipe(a, b)
+	})
 	pipe(b, a)
 	wg.Wait()
 }

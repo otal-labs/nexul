@@ -15,6 +15,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
@@ -160,6 +161,7 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 			continue
 		}
 		wg.Go(func() {
+			defer logging.Recover(logging.FromCtx(ctx), "deploy check")
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			pctx, cancel := context.WithTimeout(ctx, probeTimeout)

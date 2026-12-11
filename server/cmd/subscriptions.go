@@ -403,11 +403,11 @@ func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *stora
 		Wake: store.CommitsTo(storage.WebhookRelayWrites...).Next, Logger: logger,
 		Client: integrations.NewDeliveryClient(netguard.Outbound(svc.privateTargets.Allowed)),
 	})
-	go func() {
+	logging.Loop(ctx, logger, "integration delivery relay", func(ctx context.Context) {
 		if err := deliveryRelay.Run(ctx); err != nil {
 			logger.Error("integration delivery relay stopped", "error", err)
 		}
-	}()
+	})
 	if err := svc.integrationsSvc.PublishCatalog(ctx, eventcatalog.Schemas()); err != nil {
 		fail(fmt.Errorf("publish event schema catalog: %w", err))
 	}
@@ -543,14 +543,14 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	// An edited auto play's computers and picker carry over to the runs it still has queued.
 	mustSubscribe(ctx, bus, "plays.queue_auto_play_computers", plays.TopicAutoPlayUpdated, " for the run queue", svc.playsRunner.HandleAutoPlayPersonChanged)
 	// After ResumeRunsAfterRestart, so the active trails each person's slot is counted against are accurate.
-	go svc.playsRunner.RunQueue(ctx)
+	logging.Loop(ctx, logger, "playsRunner.RunQueue", func(ctx context.Context) { svc.playsRunner.RunQueue(ctx) })
 	// A schedule auto play sweeps its tickets when its cron comes round (ADR 0179).
 	for _, topic := range plays.ScheduleTopics {
 		mustSubscribe(ctx, bus, "plays.schedules", topic, " for the scheduler", svc.playsRunner.HandleScheduleChanged)
 	}
-	go svc.playsRunner.RunSchedules(ctx)
+	logging.Loop(ctx, logger, "playsRunner.RunSchedules", func(ctx context.Context) { svc.playsRunner.RunSchedules(ctx) })
 	// A question left unanswered reminds its starter after an hour and stops its run after a day (ADR 0256).
-	go svc.playsRunner.RunQuestions(ctx)
+	logging.Loop(ctx, logger, "playsRunner.RunQuestions", func(ctx context.Context) { svc.playsRunner.RunQuestions(ctx) })
 
 	mustSubscribe(ctx, bus, "topology.live_canvas", topology.TopicUpdated, " for live push", topologyLiveHandler(store.Workspaces, liveHub.Publish))
 

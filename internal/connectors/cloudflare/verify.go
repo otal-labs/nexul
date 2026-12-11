@@ -15,6 +15,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // var so tests can point at a stub server.
@@ -85,6 +86,7 @@ func (v *TokenVerifier) dnsEdit(ctx context.Context, token string, zones []verif
 	var wg sync.WaitGroup
 	for i, z := range zones {
 		wg.Go(func() {
+			defer logging.Recover(logging.FromCtx(ctx), "cloudflare dns check")
 			errs[i] = v.requireWrite(ctx, token, "zones/"+url.PathEscape(z.ID)+"/dns_records", dnsEditPermission)
 		})
 	}
@@ -116,7 +118,10 @@ func (v *TokenVerifier) analyticsRead(ctx context.Context, token string, zones [
 	errs := make([]error, len(zones))
 	var wg sync.WaitGroup
 	for i, z := range zones {
-		wg.Go(func() { errs[i] = v.requireAnalytics(ctx, token, z.ID) })
+		wg.Go(func() {
+			defer logging.Recover(logging.FromCtx(ctx), "cloudflare analytics check")
+			errs[i] = v.requireAnalytics(ctx, token, z.ID)
+		})
 	}
 	wg.Wait()
 	var readable, denied []string

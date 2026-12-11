@@ -22,6 +22,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 const (
@@ -182,8 +183,8 @@ func Connect(ctx context.Context, s harness.Session, opts Options) (*Conn, error
 		ctx:     connCtx,
 		done:    make(chan struct{}),
 	}
-	go c.readLoop()
-	go c.keepalive(pingInterval(opts.PingEvery))
+	logging.Go(c.log, "t3rpc read loop", func() { c.readLoop() })
+	logging.Go(c.log, "t3rpc keepalive", func() { c.keepalive(pingInterval(opts.PingEvery)) })
 
 	config, err := c.Call(ctx, "server.getConfig", nil)
 	if err != nil {

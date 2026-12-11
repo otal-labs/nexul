@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
@@ -247,7 +248,7 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 	if target.Worktree && threadID != target.SessionID {
 		updates <- harness.Update{Activity: &harness.Activity{Kind: harness.ActivityNote, Summary: noWorktreeNote, At: time.Now().UTC()}}
 	}
-	go h.pump(ctx, target.Session, client, threadID, sub, updates)
+	logging.Go(logger(h.Options), "t3 pump", func() { h.pump(ctx, target.Session, client, threadID, sub, updates) })
 	return harness.StartResult{SessionID: threadID, Updates: updates, PromptSent: true}, nil
 }
 
@@ -466,7 +467,7 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", target.SessionID, err)
 	}
 	updates := make(chan harness.Update, 16)
-	go h.pump(ctx, target.Session, client, target.SessionID, sub, updates)
+	logging.Go(logger(h.Options), "t3 pump", func() { h.pump(ctx, target.Session, client, target.SessionID, sub, updates) })
 	return harness.StartResult{SessionID: target.SessionID, Updates: updates}, nil
 }
 
