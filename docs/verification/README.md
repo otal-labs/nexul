@@ -13,6 +13,8 @@ the same steps that break a rule: the checker tries every order, where a review 
 | `durable-steps/` | an automation's stored steps across redelivery, two hosts and a restart | `internal/automations`, `sdk/` |
 | `memory-review/` | a memory's published copy while the review switch flips under a save | `internal/memories` |
 | `dns-trial/` | a gateway or exposure on trial, its revert step by step, and other creates beside it | `internal/dns` |
+| `ticket-merge/` | merging a duplicate ticket and un-merging it, two people at once | `internal/tickets` |
+| `agent-ask/` | one member's agent asking another's, agreeing, replying, expiry and the loop bounds | `internal/chat` |
 | `merge-lock/` | one merge at a time across two machines through a lock held by an ssh session | not in this repository |
 
 Every folder has the model (`<Name>.tla`), `fixed.cfg` (the code as it is, every rule holds), `current.cfg` (the code

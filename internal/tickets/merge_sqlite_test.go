@@ -3,11 +3,13 @@ package tickets_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -25,6 +27,7 @@ func agent() context.Context {
 
 type merges struct {
 	svc       *tickets.Service
+	store     tickets.MergeRepo
 	exec      func(stmt string, args ...any)
 	dup, keep *tickets.Ticket
 }
@@ -39,7 +42,7 @@ func newMerges(t *testing.T) merges {
 	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	svc.SetGate(openGate{})
 	svc.SetMerges(s.Tickets)
-	m := merges{svc: svc, exec: func(stmt string, args ...any) {
+	m := merges{svc: svc, store: s.Tickets, exec: func(stmt string, args ...any) {
 		_, err := db.ExecContext(t.Context(), stmt, args...)
 		require.NoError(t, err)
 	}}
@@ -180,4 +183,39 @@ func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
 			assert.False(t, marked, "un-merging takes it off")
 		})
 	}
+}
+
+// mergesDuringUnmerge merges the survivor into another ticket after the un-merge read it free, before the un-merge writes.
+type mergesDuringUnmerge struct {
+	tickets.MergeRepo
+	between func()
+}
+
+func (r *mergesDuringUnmerge) Unmerge(ctx context.Context, id string, at time.Time, changes map[string][]tickets.Change, evts ...eventbus.OutboxEvent) error {
+	if between := r.between; between != nil {
+		r.between = nil
+		between()
+	}
+	return r.MergeRepo.Unmerge(ctx, id, at, changes, evts...)
+}
+
+// Replays the bug path of docs/verification/ticket-merge: un-merging a duplicate while its survivor is merged on.
+func TestUnmerge_ASurvivorMergedIntoAnotherDuringTheUnmerge_IsRefusedInTheWrite(t *testing.T) {
+	m := newMerges(t)
+	third := m.ticket(t, "Slow sign-in, all networks")
+	_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+
+	repo := &mergesDuringUnmerge{MergeRepo: m.store}
+	m.svc.SetMerges(repo)
+	repo.between = func() {
+		_, err := m.svc.Merge(person(), m.keep.ID, third.ID)
+		require.NoError(t, err)
+	}
+	err = m.svc.Unmerge(person(), m.dup.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict, "what the duplicate's merge moved now sits under the survivor's own merge record")
+
+	// Undone in order, everything comes back where it started.
+	require.NoError(t, m.svc.Unmerge(person(), m.keep.ID))
+	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
 }

@@ -345,6 +345,10 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 		if row.State != tickets.MergeMerged {
 			return fmt.Errorf("un-merge ticket %s: %w: it is not merged", ticketID, apperrs.ErrInvalid)
 		}
+		// Read in the write: a survivor merged on since holds what this merge moved under its own record.
+		if err := notMerged(ctx, q, row.IntoID); err != nil {
+			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
+		}
 		var mv mergeMoved
 		if err := json.Unmarshal([]byte(row.Moved), &mv); err != nil {
 			return fmt.Errorf("un-merge ticket %s: read what moved: %w", ticketID, err)
