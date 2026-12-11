@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,6 +104,14 @@ func TestDocReadDeny_TakesEveryOtherDocActionWithIt(t *testing.T) {
 		rec := callAPI(t, c.h, http.MethodPost, path, c.everyBits, body)
 		assert.Equal(t, http.StatusForbidden, rec.Code, "POST %s under a project Deny: %s", path, rec.Body.String())
 	}
+	// A list filtered by another doc action, such as the play runs on docs whose thread she sees, leaves out a doc in the
+	// project even when a rule on the doc itself allows her that action.
+	inDenied := toolJSON(t, c.h, c.owner, "doc_create", `{"project_id":"`+denied+`","title":"`+mark+` ledger"}`)["id"].(string)
+	callTool(t, c.h, c.owner, "permission_overwrite_update", `{"resource_type":"doc","resource_ids":["`+inDenied+`"],"user_ids":["u-carol"],"actions":["docs:thread"],"state":"allow"}`)
+	reach, err := c.svc.accessSvc.DocsWith(as("u-carol"), "u-carol", "", permissions.DocsThread)
+	require.NoError(t, err)
+	assert.NotContains(t, reach.Allowed, inDenied, "a doc's own Allow never lifts the project's docs:read Deny")
+	assert.True(t, !slices.Contains(reach.ProjectIDs, denied) || slices.Contains(reach.Denied, inDenied), "nor does the project's answer")
 
 	after := toolJSON(t, c.h, c.owner, "doc_get", `{"id":"`+doc+`"}`)
 	assert.Equal(t, mark+" pricing", after["title"])
