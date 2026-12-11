@@ -511,7 +511,7 @@ func (r *Runner) Answer(ctx context.Context, trailID string, answer harness.Ques
 }
 
 // Continue sends message to an ended run's own harness thread, as the next turn of the same trail, instead of pressing
-// the play again (ADR 0128). The starter or a plays:write holder may; it waits for the harness to take the turn, and when
+// the play again (ADR 0128). Only the starter may; it waits for the harness to take the turn, and when
 // the thread is gone it starts the play again as a new run carrying message, and returns that trail instead.
 func (r *Runner) Continue(ctx context.Context, trailID, message string, via Via) (*Trail, error) {
 	trailID, message = strings.TrimSpace(trailID), strings.TrimSpace(message)
@@ -566,10 +566,15 @@ func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
 	return true
 }
 
-// mayContinue refuses a continue the caller may not steer, or on a run still going or a target with another one going.
+// mayContinue refuses a continue by anyone but the run's starter, or on a run still going or a target with another one
+// going. A continue is the run's next request in its starter's name, on their computer, with their token, so nobody
+// else sends one: an ended run has no teammate steering left (ADR 0128).
 func (r *Runner) mayContinue(ctx context.Context, trail *Trail) error {
-	if err := r.requireSteer(ctx, trail, "continue a run"); err != nil {
-		return err
+	if actor := actorID(ctx); actor == "" || actor != trail.StarterID {
+		if len(r.readable(ctx, []*Trail{trail})) == 0 {
+			return fmt.Errorf("get trail %s: %w", trail.ID, apperrs.ErrNotFound)
+		}
+		return fmt.Errorf("%w: only its starter continues a run; mention @Agent in its thread for a turn of your own", apperrs.ErrForbidden)
 	}
 	if trail.State.Active() {
 		return fmt.Errorf("%w: the run is still going; answer or stop it instead", apperrs.ErrConflict)

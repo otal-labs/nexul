@@ -32,4 +32,11 @@ everything it had done.
 The trade-off: on a gone thread the message is posted twice in the target's thread, once as sent and once inside the
 new run's start.
 
+Only the run's starter continues it, from the trail, a mention or `trail_update`. A continue is the run's next request
+in its starter's name: it runs on their computer with their token, and the message reaches their agent as their own.
+Until 2026-12-10 anyone holding `plays:write` could send one, so a teammate's mention on an ended run put the
+teammate's words in the starter's mouth. Their mention now starts a turn of their own, as themselves. Stopping a run
+stays with its starter or a `plays:write` holder, and a teammate's words still reach a run its starter opened to
+steering while it runs, marked as theirs (ADR 0273).
+
 Builds on ADR 0055 and ADR 0127. Decided 2026-10-05.
