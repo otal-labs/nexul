@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -26,13 +29,15 @@ type destinations struct {
 	stacks StackPlaces
 	links  WorkspaceLinks
 	client *http.Client
+	// refuse is the dial's own rule (netguard.Outbound), asked again when a destination is saved; nil asks nothing.
+	refuse func(netip.AddrPort) string
 	sends  sends
 }
 
 // WithDestinations wires notification destinations; without it no event leaves the instance. client is
-// NewDestinationClient in production.
-func (s *NotificationService) WithDestinations(repo DestinationRepo, gate Gate, stacks StackPlaces, links WorkspaceLinks, client *http.Client) *NotificationService {
-	s.dest = &destinations{repo: repo, gate: gate, stacks: stacks, links: links, client: client, sends: sends{inflight: map[string]bool{}, log: slog.Default()}}
+// NewDestinationClient in production, and refuse the rule its dial checks, so saving a destination names the rule at once.
+func (s *NotificationService) WithDestinations(repo DestinationRepo, gate Gate, stacks StackPlaces, links WorkspaceLinks, client *http.Client, refuse func(netip.AddrPort) string) *NotificationService {
+	s.dest = &destinations{repo: repo, gate: gate, stacks: stacks, links: links, client: client, refuse: refuse, sends: sends{inflight: map[string]bool{}, log: slog.Default()}}
 	return s
 }
 
@@ -127,6 +132,9 @@ func (s *NotificationService) newDestination(ctx context.Context, workspaceID st
 	if err != nil {
 		return nil, err
 	}
+	if err := s.dest.reachable(ctx, host); err != nil {
+		return nil, err
+	}
 	secret := strings.TrimSpace(in.Secret)
 	if err := checkDestinationSecret(in.Kind, secret); err != nil {
 		return nil, err
@@ -192,6 +200,9 @@ func (s *NotificationService) applyDestination(ctx context.Context, dest *Destin
 	if p.URL != nil {
 		host, err := checkDestinationURL(*p.URL)
 		if err != nil {
+			return err
+		}
+		if err := s.dest.reachable(ctx, host); err != nil {
 			return err
 		}
 		dest.URL, dest.URLHost, dest.OwnerID = strings.TrimSpace(*p.URL), host, actorID(ctx)
@@ -322,4 +333,32 @@ func newSigningSecret() (string, error) {
 func actorID(ctx context.Context) string {
 	a, _ := identity.ActorFromCtx(ctx)
 	return a.ID
+}
+
+// reachable refuses a destination whose host is, or resolves to, an address the dial would refuse, naming the host and
+// the rule but not the address, which is the server's network's to know. A name that does not resolve now is left to
+// the send, whose dial checks again whatever it resolves to then.
+func (d *destinations) reachable(ctx context.Context, host string) error {
+	if d.refuse == nil {
+		return nil
+	}
+	addrs := []netip.Addr{}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		addrs = append(addrs, ip)
+	}
+	if len(addrs) == 0 {
+		lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		resolved, err := net.DefaultResolver.LookupNetIP(lookup, "ip", host)
+		if err != nil {
+			return nil
+		}
+		addrs = resolved
+	}
+	for _, a := range addrs {
+		if why := d.refuse(netip.AddrPortFrom(a, 443)); why != "" {
+			return fmt.Errorf("%w: %s is %s", apperrs.ErrInvalid, host, why)
+		}
+	}
+	return nil
 }

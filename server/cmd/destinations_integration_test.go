@@ -89,7 +89,7 @@ func destinationFixture(t *testing.T) (permFixture, *inprocess.Bus, *receiver) {
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	r := newReceiver(t)
 	svc.notifSvc.WithDestinations(store.Destinations, svc.accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects},
-		workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, r.srv.Client())
+		workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, r.srv.Client(), nil)
 	wireDomainEventSubscriptions(context.Background(), bus, svc)
 	return seedPermFixture(t, db, svc, store), bus, r
 }
@@ -327,7 +327,7 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 	client := r.srv.Client()
 	client.Timeout = 5 * time.Second
 	f.svc.notifSvc.WithDestinations(f.store.Destinations, f.svc.accessSvc, destinationPlaces{stacks: f.store.Stacks, projects: f.store.Projects},
-		workspaceLinks{workspaces: f.store.Workspaces, instance: dnsSettingsAdapter{f.store.Settings}}, client)
+		workspaceLinks{workspaces: f.store.Workspaces, instance: dnsSettingsAdapter{f.store.Settings}}, client, nil)
 	addDestination(t, f, r, "stuck", "/hang", workspace.DestinationDiscord, workspace.AlertServiceDown)
 	addDestination(t, f, r, "fine", "/ok", workspace.DestinationDiscord, workspace.AlertServiceDown)
 	t.Cleanup(func() {
@@ -390,7 +390,7 @@ func TestDestinations_ASendThatWentOutDuringShutdownIsRecorded(t *testing.T) {
 	client := r.srv.Client()
 	client.Transport = cancelAfter{inner: client.Transport, cancel: cancel}
 	f.svc.notifSvc.WithDestinations(f.store.Destinations, f.svc.accessSvc, destinationPlaces{stacks: f.store.Stacks, projects: f.store.Projects},
-		workspaceLinks{workspaces: f.store.Workspaces, instance: dnsSettingsAdapter{f.store.Settings}}, client)
+		workspaceLinks{workspaces: f.store.Workspaces, instance: dnsSettingsAdapter{f.store.Settings}}, client, nil)
 	d := addDestination(t, f, r, "ops", "/ok", workspace.DestinationDiscord, workspace.AlertServiceDown)
 	down := deploy.OutageEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", StackID: f.stack, StackName: "web", Service: "api", ExitCode: 1}
 	require.NoError(t, workspace.HandleDestinationAlert(context.Background(), f.svc.notifSvc, eventOf("down-1", deploy.TopicContainerStopped, down)))
