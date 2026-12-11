@@ -118,6 +118,9 @@ type requestState struct {
 	// reads and the poll run on different goroutines.
 	probeMu sync.Mutex
 	probes  map[string]analyticsProbe
+	// unreadable is the zones the last poll could not read, so a zone that stays so warns once, not every minute;
+	// only the poll touches it.
+	unreadable map[string]bool
 }
 
 type analyticsProbe struct {
@@ -292,11 +295,21 @@ func (s *Service) zoneSums(ctx context.Context, log *slog.Logger, byZone map[str
 	for zone, zoneRoutes := range byZone {
 		zoneSums, err := s.tunnelSums(ctx, zone, zoneRoutes, stackOf, from, end)
 		if err != nil {
-			log.Warn("request counts unavailable for a zone", "zone", zone, "error", err)
+			if !s.requests.unreadable[zone] {
+				log.Warn("request counts unavailable for a zone", "zone", zone, "error", err)
+			}
+			if s.requests.unreadable == nil {
+				s.requests.unreadable = map[string]bool{}
+			}
+			s.requests.unreadable[zone] = true
 			for _, r := range zoneRoutes {
 				unread[stackOf[r.ContainerID]] = true
 			}
 			continue
+		}
+		if s.requests.unreadable[zone] {
+			log.Info("request counts readable again for a zone", "zone", zone)
+			delete(s.requests.unreadable, zone)
 		}
 		for k, a := range zoneSums {
 			if sum := sums[k]; sum != nil {
