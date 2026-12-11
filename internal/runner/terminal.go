@@ -16,6 +16,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
@@ -198,7 +199,7 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	output := make(chan struct{})
-	go func() {
+	logging.Go(nil, "terminal output", func() {
 		defer close(output)
 		buf := make([]byte, 16<<10)
 		for {
@@ -210,9 +211,9 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 				return
 			}
 		}
-	}()
+	})
 	exited := make(chan int, 1)
-	go func() {
+	logging.Go(nil, "terminal wait", func() {
 		err := t.cmd.Wait()
 		code := 0
 		if t.cmd.ProcessState != nil {
@@ -222,8 +223,8 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 			code = -1
 		}
 		exited <- code
-	}()
-	go t.input(ctx, ws, cancel)
+	})
+	logging.Go(nil, "terminal input", func() { t.input(ctx, ws, cancel) })
 	select {
 	case code := <-exited:
 		select {

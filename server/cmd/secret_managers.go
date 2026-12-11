@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/config"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/secretref/onepassword"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -33,7 +34,7 @@ func serverManagerSetups(cfg *config.Config) []secretref.Setup {
 // rejected token or an outage must never keep the server from serving. Once they opened, and again whenever a manager's
 // state changes, warm resolves the stored references. Retries of an unreachable manager end with ctx.
 func startSecretManagers(ctx context.Context, managers *secretref.Managers, warm func(context.Context)) {
-	go func() {
+	logging.Go(logging.FromCtx(ctx), "secret managers", func() {
 		var wg sync.WaitGroup
 		defer wg.Wait()
 		managers.Start(ctx, &wg)
@@ -46,7 +47,7 @@ func startSecretManagers(ctx context.Context, managers *secretref.Managers, warm
 				return
 			}
 		}
-	}()
+	})
 }
 
 // signInSecrets is the sign-in client secrets the warm step reads along with the connectors'.

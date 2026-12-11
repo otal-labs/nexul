@@ -19,6 +19,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -279,8 +280,14 @@ func newCloudflareTrace() cloudflareTrace {
 func (c cloudflareTrace) PublicAddress(ctx context.Context) PublicAddress {
 	var out PublicAddress
 	var wg sync.WaitGroup
-	wg.Go(func() { out.IPv4 = c.fetch(ctx, c.v4URL, netip.Addr.Is4) })
-	wg.Go(func() { out.IPv6 = c.fetch(ctx, c.v6URL, netip.Addr.Is6) })
+	wg.Go(func() {
+		defer logging.Recover(logging.FromCtx(ctx), "public address v4")
+		out.IPv4 = c.fetch(ctx, c.v4URL, netip.Addr.Is4)
+	})
+	wg.Go(func() {
+		defer logging.Recover(logging.FromCtx(ctx), "public address v6")
+		out.IPv6 = c.fetch(ctx, c.v6URL, netip.Addr.Is6)
+	})
 	wg.Wait()
 	return out
 }

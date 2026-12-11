@@ -82,6 +82,7 @@ func (s *Service) UpdateSkills(ctx context.Context, userID, computerID string) (
 	prompt := setupPrompt{ComputerID: session.ID, ComputerName: session.Name, Driver: p.Driver, ProviderName: p.Name}
 	runCtx := context.WithoutCancel(ctx)
 	s.setupRuns.Go(func() {
+		defer logging.Recover(logging.FromCtx(runCtx), "setup run")
 		defer s.releaseSetup(session.ID, driver)
 		turn := s.runSkillsTurn(runCtx, userID, *run, p, pick, prompt)
 		s.saveSetupTurn(runCtx, turn, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSetupFinished, Payload: SetupFinishedEvent{
@@ -192,7 +193,10 @@ func (s *Service) startSetup(ctx context.Context, userID, computerID string, onl
 	}
 	prompt := setupPrompt{ComputerID: session.ID, ComputerName: session.Name, MCPURL: mcpURL, Token: token}
 	runCtx := context.WithoutCancel(ctx)
-	s.setupRuns.Go(func() { s.runSetup(runCtx, userID, *run, providers, prompt) })
+	s.setupRuns.Go(func() {
+		defer logging.Recover(logging.FromCtx(runCtx), "setup run")
+		s.runSetup(runCtx, userID, *run, providers, prompt)
+	})
 	return run, nil
 }
 
@@ -437,6 +441,7 @@ func (s *Service) runSetup(ctx context.Context, userID string, run SetupRun, pro
 		turnPrompt := prompt
 		turnPrompt.Driver, turnPrompt.ProviderName = p.Driver, p.Name
 		wg.Go(func() {
+			defer logging.Recover(logging.FromCtx(ctx), "setup turn")
 			turn := s.runSetupTurn(ctx, userID, run, p, run.Providers[i], turnPrompt)
 			mu.Lock()
 			outcomes[i] = SetupTurnOutcome{Provider: turn.Provider, State: turn.State, Status: turn.Status}

@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
@@ -350,7 +351,7 @@ func (c *conn) subscribe(ctx context.Context, threadID string, w *turnWatch) (*S
 		sub.projectID = w.projectID
 		sub.markReady(nil)
 	}
-	go c.runSubscription(subCtx, stream, sub, w)
+	logging.Go(c.log, "t3 subscription", func() { c.runSubscription(subCtx, stream, sub, w) })
 	return sub, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -520,6 +521,7 @@ func (h *Host) showElapsed(line string) (stop func()) {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
+		defer logging.Recover(nil, "install progress")
 		tick := time.NewTicker(time.Second)
 		defer tick.Stop()
 		for {

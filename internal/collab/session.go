@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // errPeerGone reports a send to a client whose write pump already exited.
@@ -153,7 +155,10 @@ func (s *session) noteEdit(userID string) {
 		s.sitting.Reset(SittingIdle)
 		return
 	}
-	s.sitting = time.AfterFunc(SittingIdle, s.sittingIdle)
+	s.sitting = time.AfterFunc(SittingIdle, func() {
+		defer logging.Recover(s.log, "collab sitting timer")
+		s.sittingIdle()
+	})
 }
 
 // sittingIdle ends the sitting from its timer, fenced like any stored write.

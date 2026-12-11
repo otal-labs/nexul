@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // metricsEvery is how often a machine runner samples its host; the server keeps one sample a minute per machine.
@@ -73,7 +75,10 @@ func (c *Client) startMetrics(ctx context.Context, conn *websocket.Conn, loops *
 		return running
 	}
 	stats := ask.StatsWanted && c.cfg.Containers != nil
-	loops.Go(func() { c.watchMetrics(ctx, conn, stats) })
+	loops.Go(func() {
+		defer logging.Recover(c.log, "host metrics")
+		c.watchMetrics(ctx, conn, stats)
+	})
 	return true
 }
 

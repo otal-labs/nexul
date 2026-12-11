@@ -26,15 +26,15 @@ import (
 // startBackgroundWorkers builds the runner handler and subscribes it, and starts the loops; startOutboxRelay comes after.
 func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *storage.Store, bus *inprocess.Bus, svc *coreServices, logger *slog.Logger, logRelay *logging.Relay) (wsHandler *runner.Handler, runnerSvc *runner.Service, runnerHTTP *runner.HTTPHandler, automationsDialin *automations.DialinHandler) {
 	// The sole occupancy feed on localhost/dev, where LiveKit's webhook can't reach back to this instance.
-	go svc.voiceSvc.RunReconciliation(ctx, logger)
-	go svc.voiceSvc.RunSweeps(ctx, logger)
-	go svc.repoHooks.ensureAll(ctx, store.Projects.ListAllRepos, logger)
+	logging.Loop(ctx, logger, "voiceSvc.RunReconciliation", func(ctx context.Context) { svc.voiceSvc.RunReconciliation(ctx, logger) })
+	logging.Loop(ctx, logger, "voiceSvc.RunSweeps", func(ctx context.Context) { svc.voiceSvc.RunSweeps(ctx, logger) })
+	logging.Loop(ctx, logger, "repoHooks.ensureAll", func(ctx context.Context) { svc.repoHooks.ensureAll(ctx, store.Projects.ListAllRepos, logger) })
 	// Pairing through a tunnel is retired: whatever tunnels are left go from Cloudflare, retried on every boot until none is.
-	go func() {
+	logging.Loop(ctx, logger, "retire computer tunnels", func(ctx context.Context) {
 		if err := svc.pairingSvc.RetireTunnels(ctx); err != nil {
 			logger.Warn("computer tunnels not retired", "error", err)
 		}
-	}()
+	})
 	// Each owner of a computer still on a tunnel or an address is told once to move it; its receipt keeps restarts quiet.
 	if err := svc.pairingSvc.AnnounceMoves(ctx); err != nil {
 		logger.Warn("move notices not sent", "error", err)
@@ -122,31 +122,59 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	if err := svc.automationHostsSvc.WriteInstanceEnrollment(ctx); err != nil {
 		fail(fmt.Errorf("write instance automations host enrollment: %w", err))
 	}
-	go automations.RunCleanupLoop(ctx, svc.automationRunsSvc, 30*24*time.Hour, time.Hour, logger)
-	go svc.notifSvc.RunCleanupLoop(ctx, logger)
-	go svc.ssoSvc.RunRecheckLoop(ctx, time.Hour, logger)
-	go svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger)
-	go svc.traceSvc.Run(ctx)
-	go svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger)
-	go svc.deploySvc.RunRequestCounts(ctx, logger)
-	go svc.deploySvc.RunChecks(ctx, logger)
-	go svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)
-	go svc.auditlogSvc.NewRelay(store.CommitsTo(storage.AuditStreamWrites...).Next, logger).Run(ctx)
-	go svc.notifSvc.RunDestinationRelay(ctx, store.CommitsTo(storage.DestinationRelayWrites...).Next, logger)
-	go svc.pairingSvc.RunShellUpkeep(ctx, logger)
-	go svc.secretScanSvc.Run(ctx, logger)
-	go docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
-	go svc.docsSvc.RunMirrorLoop(ctx, store.CommitsTo(storage.DocsMirrorWrites...).Next, logger)
-	go svc.dnsSvc.RunTrialLoop(ctx, store.CommitsTo(storage.TrialWrites...).Next, logger)
-	go svc.calendarSvc.RunReminderLoop(ctx, store.CommitsTo(storage.ReminderWrites...).Next, logger)
-	go svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, logger)
-	go svc.notifSvc.RunShippedDigestLoop(ctx, store.CommitsTo(storage.ShippedDigestWrites...).Next, logger)
-	go svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
-	go svc.chatSvc.RunScheduleLoop(ctx, store.CommitsTo(storage.ScheduleWrites...).Next, logger)
-	go svc.issueSyncSvc.RunSweepLoop(ctx, store.CommitsTo(storage.IssueSweepWrites...).Next, logger)
-	go svc.importsSvc.Run(ctx, store.CommitsTo(storage.ImportWrites...).Next)
-	go svc.exportsSvc.Run(ctx, store.CommitsTo(storage.ExportWrites...).Next)
-	go svc.issueSyncSvc.RunPushLoop(ctx, store.CommitsTo(storage.IssuePushWrites...).Next, logger)
+	logging.Loop(ctx, logger, "automations.RunCleanupLoop", func(ctx context.Context) {
+		automations.RunCleanupLoop(ctx, svc.automationRunsSvc, 30*24*time.Hour, time.Hour, logger)
+	})
+	logging.Loop(ctx, logger, "notifSvc.RunCleanupLoop", func(ctx context.Context) { svc.notifSvc.RunCleanupLoop(ctx, logger) })
+	logging.Loop(ctx, logger, "ssoSvc.RunRecheckLoop", func(ctx context.Context) { svc.ssoSvc.RunRecheckLoop(ctx, time.Hour, logger) })
+	logging.Loop(ctx, logger, "licenseSvc.RunRefreshLoop", func(ctx context.Context) { svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger) })
+	logging.Loop(ctx, logger, "traceSvc.Run", func(ctx context.Context) { svc.traceSvc.Run(ctx) })
+	logging.Loop(ctx, logger, "ssoSvc.RunSAMLRefreshLoop", func(ctx context.Context) { svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunRequestCounts", func(ctx context.Context) { svc.deploySvc.RunRequestCounts(ctx, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
+	logging.Loop(ctx, logger, "integrationsSvc.RunAuditRetention", func(ctx context.Context) {
+		svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)
+	})
+	logging.Loop(ctx, logger, "auditlogSvc.NewRelay", func(ctx context.Context) {
+		svc.auditlogSvc.NewRelay(store.CommitsTo(storage.AuditStreamWrites...).Next, logger).Run(ctx)
+	})
+	logging.Loop(ctx, logger, "notifSvc.RunDestinationRelay", func(ctx context.Context) {
+		svc.notifSvc.RunDestinationRelay(ctx, store.CommitsTo(storage.DestinationRelayWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "pairingSvc.RunShellUpkeep", func(ctx context.Context) { svc.pairingSvc.RunShellUpkeep(ctx, logger) })
+	logging.Loop(ctx, logger, "secretScanSvc.Run", func(ctx context.Context) { svc.secretScanSvc.Run(ctx, logger) })
+	logging.Loop(ctx, logger, "docs.RunSettleLoop", func(ctx context.Context) {
+		docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "docsSvc.RunMirrorLoop", func(ctx context.Context) {
+		svc.docsSvc.RunMirrorLoop(ctx, store.CommitsTo(storage.DocsMirrorWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "dnsSvc.RunTrialLoop", func(ctx context.Context) {
+		svc.dnsSvc.RunTrialLoop(ctx, store.CommitsTo(storage.TrialWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "calendarSvc.RunReminderLoop", func(ctx context.Context) {
+		svc.calendarSvc.RunReminderLoop(ctx, store.CommitsTo(storage.ReminderWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "emailSvc.RunMissedLoop", func(ctx context.Context) {
+		svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "notifSvc.RunShippedDigestLoop", func(ctx context.Context) {
+		svc.notifSvc.RunShippedDigestLoop(ctx, store.CommitsTo(storage.ShippedDigestWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "ticketsSvc.RunClaimExpiry", func(ctx context.Context) {
+		svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "chatSvc.RunScheduleLoop", func(ctx context.Context) {
+		svc.chatSvc.RunScheduleLoop(ctx, store.CommitsTo(storage.ScheduleWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "issueSyncSvc.RunSweepLoop", func(ctx context.Context) {
+		svc.issueSyncSvc.RunSweepLoop(ctx, store.CommitsTo(storage.IssueSweepWrites...).Next, logger)
+	})
+	logging.Loop(ctx, logger, "importsSvc.Run", func(ctx context.Context) { svc.importsSvc.Run(ctx, store.CommitsTo(storage.ImportWrites...).Next) })
+	logging.Loop(ctx, logger, "exportsSvc.Run", func(ctx context.Context) { svc.exportsSvc.Run(ctx, store.CommitsTo(storage.ExportWrites...).Next) })
+	logging.Loop(ctx, logger, "issueSyncSvc.RunPushLoop", func(ctx context.Context) {
+		svc.issueSyncSvc.RunPushLoop(ctx, store.CommitsTo(storage.IssuePushWrites...).Next, logger)
+	})
 
 	return wsHandler, runnerSvc, runnerHTTP, automationsDialin
 }
@@ -165,9 +193,9 @@ func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.
 		logger.Info("revoked run tokens the last process left", "count", revoked)
 	}
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger})
-	go func() {
+	logging.Loop(ctx, logger, "outbox relay", func(ctx context.Context) {
 		if err := relay.Run(ctx); err != nil {
 			logger.Error("outbox relay stopped", "error", err)
 		}
-	}()
+	})
 }

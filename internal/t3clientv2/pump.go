@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // source is one subscription's items; *t3rpc.Stream is the real one.
@@ -307,7 +308,10 @@ func (p *pump) follow(ctx context.Context) {
 			continue
 		}
 		p.feeds[id] = src
-		p.reading.Go(func() { p.read(ctx, id, src) })
+		p.reading.Go(func() {
+			defer logging.Recover(p.log, "t3 read")
+			p.read(ctx, id, src)
+		})
 	}
 }
 

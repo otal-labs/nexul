@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Secrets manager states a process reports (ADR 0181). The values are published, so a second manager adds none.
@@ -72,10 +74,14 @@ func (m *Managers) Start(ctx context.Context, wg *sync.WaitGroup) {
 	var first sync.WaitGroup
 	for _, s := range m.setups {
 		first.Go(func() {
+			defer logging.Recover(m.log, "secret manager first fetch")
 			if m.try(ctx, s) != ManagerUnreachable {
 				return
 			}
-			wg.Go(func() { m.retry(ctx, s) })
+			wg.Go(func() {
+				defer logging.Recover(m.log, "secret manager retry")
+				m.retry(ctx, s)
+			})
 		})
 	}
 	first.Wait()

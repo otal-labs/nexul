@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // serviceHost runs a unit under the SCM: it starts the unit's binary with its env and stops it when asked. It
@@ -55,7 +57,7 @@ func (s *supervisor) Execute(_ []string, req <-chan svc.ChangeRequest, status ch
 		return false, 1
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	logging.Go(nil, "service child wait", func() { exited <- cmd.Wait() })
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for {
 		select {

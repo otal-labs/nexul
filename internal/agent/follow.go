@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // lookupWithin bounds reading the conversation a session update is about, which runs on the harness's own stream.
@@ -93,7 +94,7 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 		s.releaseFollow(conv.ID)
 		return
 	}
-	go s.follow(conv.ID, u.SessionID, userID, computerID, since)
+	logging.Go(s.log, "agent follow", func() { s.follow(conv.ID, u.SessionID, userID, computerID, since) })
 }
 
 // follow runs the catch-up through the follower when it takes it, else as a plain turn, and frees the conversation after.

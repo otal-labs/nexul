@@ -215,7 +215,7 @@ func (b *Bus) subscribe(ctx context.Context, topic, consumer string, h eventbus.
 	}
 	s := b.addSubscriber(topic, consumer, h, cfg)
 	b.topics[topic] = append(b.topics[topic], s)
-	go s.run()
+	logging.Go(b.log, "subscriber", func() { s.run() })
 	return nil
 }
 
@@ -234,10 +234,10 @@ func (b *Bus) Close() error {
 	b.mu.Unlock()
 
 	done := make(chan struct{})
-	go func() {
+	logging.Go(b.log, "bus drain", func() {
 		b.wg.Wait()
 		close(done)
-	}()
+	})
 	select {
 	case <-done:
 		return nil

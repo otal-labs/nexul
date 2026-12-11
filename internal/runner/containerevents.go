@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Compose labels and the limits a machine runner's container watch works under.
@@ -90,7 +92,10 @@ func (c *Client) watchContainers(ctx context.Context, conn *websocket.Conn) {
 func (c *Client) streamContainerEvents(ctx context.Context, conn *websocket.Conn) error {
 	var snapshot sync.WaitGroup
 	defer snapshot.Wait()
-	snapshot.Go(func() { c.sendContainerStates(ctx, conn) })
+	snapshot.Go(func() {
+		defer logging.Recover(c.log, "container states")
+		c.sendContainerStates(ctx, conn)
+	})
 	var lastErr string
 	stdout := &lineSplitter{emit: func(raw string) { c.forwardContainerEvent(ctx, conn, raw) }}
 	stderr := &lineSplitter{emit: func(line string) { lastErr = line }}

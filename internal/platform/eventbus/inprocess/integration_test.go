@@ -1,8 +1,12 @@
 package inprocess
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,30 +22,45 @@ import (
 )
 
 // TestPublishPanic_DeadLetter_Replay is the ws-02 acceptance scenario:
-// publish -> handler panics -> dead letter written -> replay succeeds.
+// publish -> handler panics -> stack logged, dead letter written, the next event
+// still handled -> replay succeeds.
 func TestPublishPanic_DeadLetter_Replay(t *testing.T) {
 	ctx := context.Background()
 	st := testutil.NewStore(t)
 	pStore := st.ProcessedEvents
 	dlStore := st.DeadLetters
 
+	var logs syncBuffer
 	bus := New(Options{
-		Logger:           testutil.DiscardLogger(),
+		Logger:           slog.New(slog.NewJSONHandler(&logs, nil)),
 		RetryMaxAttempts: 2,
 		RetryBackoff:     NewBackoff(time.Millisecond, time.Millisecond, nil),
 		DedupeStore:      pStore,
 		DeadLetterStore:  dlStore,
 	})
+	after := make(chan struct{}, 1)
 	require.NoError(t, bus.Subscribe(ctx, "order.created", func(ctx context.Context, ev eventbus.Event) error {
-		panic("handler bug")
+		if strings.Contains(string(ev.Payload), `"order":7`) {
+			panic("handler bug")
+		}
+		after <- struct{}{}
+		return nil
 	}))
 	require.NoError(t, bus.Publish(ctx, "order.created", map[string]any{"order": 7}))
+	require.NoError(t, bus.Publish(ctx, "order.created", map[string]any{"order": 8}))
 
 	require.Eventually(t, func() bool {
 		rows, err := dlStore.List(ctx, 10, 0)
 		return err == nil && len(rows) == 1
 	}, 2*time.Second, 10*time.Millisecond)
+	select {
+	case <-after:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the subscriber stopped receiving after a panic")
+	}
 	require.NoError(t, bus.Close())
+	assert.Equal(t, 2, strings.Count(logs.String(), `"msg":"event handler panicked"`), "one line per attempt")
+	assert.Contains(t, logs.String(), "integration_test.go", "the line carries the stack")
 
 	rows, err := dlStore.List(ctx, 10, 0)
 	require.NoError(t, err)
@@ -332,4 +351,22 @@ func TestWithoutDedupe_WritesNoProcessedRow(t *testing.T) {
 	skipped, err = st.ProcessedEvents.Seen(ctx, "skips:e2")
 	require.NoError(t, err)
 	assert.False(t, skipped)
+}
+
+// syncBuffer is a log sink the bus's goroutines write while the test reads it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

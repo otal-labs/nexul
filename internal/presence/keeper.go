@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/pairing"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // DefaultLinger keeps connections up briefly after the last browser socket closes, so a page refresh doesn't flap.
@@ -158,7 +159,7 @@ func (k *Keeper) Connected(userID string) {
 	}
 	notify := k.onlineChanged
 	k.mu.Unlock()
-	go k.reconcile(userID)
+	logging.Go(k.log, "presence reconcile", func() { k.reconcile(userID) })
 	if cameOnline && notify != nil {
 		notify(userID)
 	}
@@ -183,6 +184,7 @@ func (k *Keeper) Disconnected(userID string) {
 		p.linger.Stop()
 	}
 	p.linger = time.AfterFunc(k.cfg.Linger, func() {
+		defer logging.Recover(k.log, "presence linger")
 		k.mu.Lock()
 		if cur := k.users[userID]; cur != p || p.refs > 0 {
 			k.mu.Unlock()
@@ -200,7 +202,7 @@ func (k *Keeper) Disconnected(userID string) {
 
 // Refresh reconciles held connections against current paired computers; a no-op with no live browser socket.
 func (k *Keeper) Refresh(userID string) {
-	go k.reconcile(userID)
+	logging.Go(k.log, "presence reconcile", func() { k.reconcile(userID) })
 }
 
 func (k *Keeper) reconcile(userID string) {
@@ -258,7 +260,7 @@ func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Compute
 		if !ok || held.state != StateConnecting {
 			changes[id] = StateConnecting
 		}
-		go k.maintain(ctx, userID, p, l, computer)
+		logging.Go(k.log, "presence maintain", func() { k.maintain(ctx, userID, p, l, computer) })
 	}
 	return changes
 }

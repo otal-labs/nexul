@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Frame is the wire shape pushed to browser clients. The SPA parses
@@ -127,7 +128,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := &client{ws: conn, userID: actor.ID, credential: credential, send: make(chan []byte, sendBuffer)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	go h.writeLoop(ctx, c)
+	logging.Go(h.log, "live write loop", func() { h.writeLoop(ctx, c) })
 	h.add(c)
 	h.log.Info("browser ws connected", "remote", r.RemoteAddr)
 

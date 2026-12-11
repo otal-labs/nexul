@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 const (
@@ -70,6 +72,7 @@ func (s *NotificationService) FlushDestinations(ctx context.Context, now time.Ti
 		}
 		q.inflight[row.DestinationID] = true
 		q.wg.Go(func() {
+			defer logging.Recover(q.log, "destination delivery")
 			if err := s.attempt(ctx, row, now.UTC()); err != nil {
 				q.log.Warn("notification destination send", "destination_id", row.DestinationID, "error", err)
 			}

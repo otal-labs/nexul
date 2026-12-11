@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Internal bus topics the runner domain feeds from Docker's event stream; consumed here, never part of the catalog.
@@ -361,7 +362,10 @@ func recoveryKey(stackID, service string) string { return stackID + "/" + servic
 func (s *Service) armRecovery(stack *Stack, open *Outage) {
 	s.cancelRecovery(stack.ID, open.Service)
 	key, r := recoveryKey(stack.ID, open.Service), &recovery{}
-	r.timer = time.AfterFunc(outageSteady, func() { s.recoverSteady(key, r, stack, open.Service) })
+	r.timer = time.AfterFunc(outageSteady, func() {
+		defer logging.Recover(nil, "outage recovery timer")
+		s.recoverSteady(key, r, stack, open.Service)
+	})
 	s.recoveries[key] = r
 }
 

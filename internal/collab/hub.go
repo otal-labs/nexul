@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -123,7 +124,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.removeSession(docID)
 	}()
 
-	go h.pump(r.Context(), c, conn, s)
+	logging.Go(h.log, "collab pump", func() { h.pump(r.Context(), c, conn, s) })
 
 	if err := s.sendInit(r.Context(), c); err != nil {
 		h.log.Warn("collab replay failed", "doc", docID, "user", actor.ID, "error", err)

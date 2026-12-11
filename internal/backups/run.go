@@ -9,6 +9,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -32,7 +33,10 @@ func (s *Service) Start(ctx context.Context, restart func()) {
 	if err := s.closeInterrupted(ctx); err != nil {
 		s.cfg.Log.Warn("close the backups a stopped server left running", "error", err)
 	}
-	s.nightly.Go(func() { s.loop(ctx) })
+	s.nightly.Go(func() {
+		defer logging.Recover(s.cfg.Log, "nightly backups")
+		s.loop(ctx)
+	})
 }
 
 // closeInterrupted fails every row still running, each with its event, so a backup a stop cut short reaches the
@@ -153,6 +157,7 @@ func (s *Service) begin(ctx context.Context, st Settings, origin Origin, by stri
 		return Backup{}, err
 	}
 	s.jobs.Go(func() {
+		defer logging.Recover(s.cfg.Log, "backup run")
 		defer s.job.Unlock()
 		ctx, cancel := context.WithTimeout(s.base, runTimeout)
 		defer cancel()

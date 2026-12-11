@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // childSpec is one process the supervisor keeps running.
@@ -44,6 +46,7 @@ func (s *childSupervisor) run(ctx context.Context, stop <-chan os.Signal) bool {
 	s.live = map[string]*os.Process{}
 	for _, c := range s.children {
 		wg.Go(func() {
+			defer logging.Recover(s.log, "supervised child")
 			if s.keep(ctx, c) {
 				ended.Store(true)
 				cancel()
@@ -59,10 +62,10 @@ func (s *childSupervisor) run(ctx context.Context, stop <-chan os.Signal) bool {
 		s.signalAll(syscall.SIGTERM)
 	}
 	done := make(chan struct{})
-	go func() {
+	logging.Go(s.log, "supervisor wait", func() {
 		wg.Wait()
 		close(done)
-	}()
+	})
 	select {
 	case <-done:
 	case <-time.After(s.grace):
