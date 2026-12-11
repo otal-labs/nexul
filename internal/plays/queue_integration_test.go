@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -39,6 +40,16 @@ type rig struct {
 }
 
 func openStore(t *testing.T) *storage.Store { return migrated.Store(t) }
+
+// storeMemories writes the memories an auto play names, which the rig's lookup only fakes, so the play names real ones.
+func (r *rig) storeMemories(t *testing.T, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		require.NoError(t, r.store.Memories.Create(t.Context(), &memories.Memory{
+			ID: id, WorkspaceID: "workspace-default", ProjectID: project, Title: id, Version: 1, CreatedAt: r.clock, UpdatedAt: r.clock,
+		}, "web"))
+	}
+}
 
 // newRig runs on a clock the test moves; newRigOn takes another, such as synctest's.
 func newRig(t *testing.T, store *storage.Store) *rig {
@@ -425,6 +436,7 @@ func TestDispatch_RunsAtOnce_LetsThatManyGoSideBySide(t *testing.T) {
 func TestDispatch_AutoPlayMemories_TheRunReadsThoseInItsProject(t *testing.T) {
 	r := newRig(t, openStore(t))
 	fix := r.play(t, "Fix it")
+	r.storeMemories(t, "m-elsewhere", "m-here")
 	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked, func(a *plays.AutoPlay) {
 		a.MemoryIDs = []string{"m-elsewhere", "m-here"}
 	})

@@ -86,6 +86,7 @@ func (f fixedAsks) RunAsks(context.Context, string, string, mcptool.Toolset) ([]
 func TestDryRun_ShowsThePromptAndAsksOnlyToTheRunsPerson(t *testing.T) {
 	r := newRig(t, openStore(t))
 	p := r.play(t, "Ship it")
+	r.storeMemories(t, "m-signing-key")
 	a := r.autoPlay(t, p.ID, plays.MomentTicketUnblocked, func(a *plays.AutoPlay) { a.Enabled, a.MemoryIDs = false, []string{"m-signing-key"} })
 	r.SetMemories(project, "m-signing-key")
 	r.SetTicket("t-1", plays.Facts{ProjectID: project, Developer: dev})
