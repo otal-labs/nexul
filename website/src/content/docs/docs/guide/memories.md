@@ -46,7 +46,7 @@ While a draft waits, only its author keeps saving on it. Another agent's save to
 
 To take back a bad change, restore an older version from **Versions** and publish it. With review on, a restore an agent makes waits as a draft too.
 
-The interview memory and the decisions log are always published as they are saved.
+The interview memory and the decisions log are always published as they are saved, with one exception: with review on, a decisions log an agent starts waits as a draft until a person publishes it once.
 
 ## How agents find memories
 

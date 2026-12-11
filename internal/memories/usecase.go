@@ -377,11 +377,7 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	current.RestoredFrom = restoredFrom
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
-	current.Publish = s.publishes(ctx, current.ProjectID, current.Kind, via)
-	// Whatever the switch says now, a draft that waits keeps waiting for a person: a save onto it stays a draft, and
-	// one by someone never shown it is refused. So turning review off publishes nothing, then or later.
-	current.PublishIfClean = current.Kind == ""
-	current.KeepOthersDraft = current.Kind == "" && !readsDrafts(ctx)
+	s.holdForReview(ctx, current, via)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(current), AuthorID: actor.ID, AuthorVia: via}}
 	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
@@ -655,6 +651,20 @@ func (s *Service) Discard(ctx context.Context, id string, via string) (*Memory, 
 	}
 	p := m.Published
 	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, nil, via, 0, 0)
+}
+
+// holdForReview sets how a save of m reaches agents. Whatever the switch says now, a draft that waits keeps waiting for
+// a person: a save onto it stays a draft, and one by someone never shown it is refused. So turning review off publishes
+// nothing, then or later. A decisions log nobody published yet is held as an ordinary memory is; once published, every
+// entry goes out.
+func (s *Service) holdForReview(ctx context.Context, m *Memory, via string) {
+	kind := m.Kind
+	if kind == KindDecisionsLog && m.PublishedVersion == 0 {
+		kind = ""
+	}
+	m.Publish = s.publishes(ctx, m.ProjectID, kind, via)
+	m.PublishIfClean = kind == ""
+	m.KeepOthersDraft = kind == "" && !readsDrafts(ctx)
 }
 
 // publishes says whether a save goes to agents at once: always while the project's review is off (the default), and

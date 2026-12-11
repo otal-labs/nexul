@@ -70,6 +70,9 @@ part of the copy, since it sets where in a run's order a memory is read. `publis
   every save, an agent's included, even with review on. That is accepted in this version because they already have
   their own guards and would otherwise stall the flows built on them: the interview is built from a person's answers on its own page with its own cap (ADR 0065), the log is an
   append-only record agents write, and the starting memories are the instance's own text.
+- **A decisions log nobody has published waits like any memory.** Its first text is whatever its creator wrote, so with
+  review on an agent's first log is a draft: no other agent reads it, cites it in a change's context or saves over
+  it, until a person publishes it. From then on every entry publishes on save, as above.
 
 Left for later: a revocation list that takes a memory off computers without deleting it, two-person approval, and
 scheduled expiry. One reviewer is enough for now. The MCP tools gained one sentence on drafts, paid for by trimming
