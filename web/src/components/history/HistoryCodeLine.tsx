@@ -7,7 +7,7 @@ const ROW: Record<CodeSign, string> = {
   remove: "bg-destructive/10 dark:bg-destructive/16",
 };
 const SIGN: Record<CodeSign, string> = { context: "", add: "+", remove: "-" };
-const numberClass = "px-2 text-right text-muted-foreground/70 tabular-nums select-none";
+const numberClass = "px-2 text-right text-muted-foreground tabular-nums select-none";
 
 interface HistoryCodeLineProps {
   line: CodeLine;

@@ -45,7 +45,7 @@ export const NoteFileView = ({ message, fileName, canEdit, inline = false }: Not
         <Description className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
           <FileText className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{fileName}</span>
-          {!canEdit && <span className="shrink-0 text-muted-foreground/70">· read only</span>}
+          {!canEdit && <span className="shrink-0 text-muted-foreground">· read only</span>}
         </Description>
         <Title className="text-lg leading-snug font-semibold tracking-tight">{message.body}</Title>
         <div className="flex flex-wrap items-center justify-between gap-3">
