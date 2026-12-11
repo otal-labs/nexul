@@ -61,21 +61,21 @@ Cancel(i) ==
   /\ item[i] = "queued" /\ item' = [item EXCEPT ![i] = "cancelled"]
   /\ UNCHANGED <<holder, live, active, stranger, overClaim, pastRefusal, ends>>
 
-\* The front of the queue: a busy ticket holds the run ("claimHold": so does a live claim); the row is marked before
-\* anything starts, so a restart finds it.
+\* The front of the queue: a busy ticket holds the run ("claimHold": so does a live claim); "recheck" asks the gate's
+\* stranger question again (stillMatches). The row is marked before anything starts, so a restart finds it.
 Dispatch(i) ==
   /\ item[i] = "queued" /\ active = {}
   /\ Fixed("claimHold") => ~live
-  /\ item' = [item EXCEPT ![i] = "dispatching"]
+  /\ item' = [item EXCEPT ![i] = IF Fixed("recheck") /\ stranger THEN "skipped" ELSE "dispatching"]
   /\ UNCHANGED <<holder, live, active, stranger, overClaim, pastRefusal, ends>>
 
-\* The start, under the ticket's start lock: the busy check and the run's row are one step. "recheck" asks the gate's
-\* stranger question again here, where as first built it was asked only when the run was queued.
+\* The start, a separate step: placement may wait on a computer between Dispatch and here. Under the ticket's start lock
+\* the busy check and the run's row are one write; "inInsert" asks the stranger question in that write too.
 Launch(i) ==
   /\ item[i] = "dispatching"
   /\ IF active # {}
        THEN item' = [item EXCEPT ![i] = "queued"] /\ UNCHANGED <<active, overClaim, pastRefusal>>
-       ELSE IF Fixed("recheck") /\ stranger
+       ELSE IF Fixed("inInsert") /\ stranger
          THEN item' = [item EXCEPT ![i] = "skipped"] /\ UNCHANGED <<active, overClaim, pastRefusal>>
          ELSE /\ item' = [item EXCEPT ![i] = "started"] /\ active' = {i}
               /\ overClaim' = (overClaim \/ live) /\ pastRefusal' = (pastRefusal \/ stranger)

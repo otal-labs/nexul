@@ -24,15 +24,21 @@ ticket.
 | `LapseFreesClaim`: a lease that is not renewed frees the ticket for another agent's claim | holds | holds |
 | `NoRefusalBypass`: nothing a token or an auto play queued starts on a stranger's text | broken (4 steps) | holds |
 
-With the fix every rule in `fixed.cfg` holds: 1,930 distinct states, depth 17.
+With both fixes every rule in `fixed.cfg` holds: 1,902 distinct states.
 
-## The bug and its fix
+## The bug and its fixes
 
-- **A run queued before the stranger's text arrived** (`recheck`). The refusal was asked only when the run was
-  queued. The run waits, a person merges a mailed ticket into its ticket, and the dispatcher starts it on text no
-  member wrote. Fix: the check at the front of the queue (`stillMatches`) asks again and skips the run, except an
-  assignment a person made from their own browser session, marked on its row (`play_queue.own_device`, migration
-  0273). Test: `TestDispatch_ATicketThatBecameAStrangersSinceItsRunWasQueued_StartsOnlyAPersonsOwnAssignment`.
+- **A run queued before the stranger's text arrived.** The refusal was asked only when the run was queued. The run
+  waits, a person merges a mailed ticket into its ticket, and the dispatcher starts it on text no member wrote.
+  - `recheck`: the check at the front of the queue (`stillMatches`) asks again and skips the run, except an assignment
+    a person made from their own browser session, marked on its row (`play_queue.own_device`, migration 0273). Test:
+    `TestDispatch_ATicketThatBecameAStrangersSinceItsRunWasQueued_StartsOnlyAPersonsOwnAssignment`.
+  - `inInsert`: that check runs before the start, which may wait on a computer for up to the dispatch timeout, and a
+    merge in that window still started the run (4 steps without it, found in review with this model). The trail's
+    insert now asks in its own transaction, with the predicate ready and prompts use. Test:
+    `TestDispatch_AStrangersTicketMergedInWhileTheRunStarts_StartsOnlyAPersonsOwnAssignment`.
+
+  `inInsert` alone holds the rule; `recheck` stays because it skips the run before a computer is picked for it.
 
 ## Found, decided rather than fixed
 
