@@ -21,6 +21,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -113,20 +114,20 @@ func (s *Service) GetMirror(ctx context.Context, projectID string) (*Mirror, err
 	return m, err
 }
 
+var errMirrorOnOwnDevice = fmt.Errorf("%w: set up the docs mirror in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // requireMirrorOwner is a person in their own browser session holding docs:publish: the mirror sends docs out of the
 // instance, which no token, agent or view-as may switch on.
 func (s *Service) requireMirrorOwner(ctx context.Context, projectID string) error {
 	if s.mirrors == nil {
 		return fmt.Errorf("%w: docs mirroring is not available", apperrs.ErrInvalid)
 	}
-	if !ownSession(ctx) {
-		return fmt.Errorf("%w: set up the docs mirror in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
-	}
 	return s.requireProject(ctx, projectID, permissions.DocsPublish)
 }
 
 // SaveMirror sets where the project's docs go and whether they go; any change pushes on the next pass.
-func (s *Service) SaveMirror(ctx context.Context, projectID, repository, dir string, enabled bool) (*Mirror, error) {
+func (s *Service) SaveMirror(own identity.OwnDevice, projectID, repository, dir string, enabled bool) (*Mirror, error) {
+	ctx := own.Context()
 	if err := s.requireMirrorOwner(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -154,7 +155,8 @@ func (s *Service) SaveMirror(ctx context.Context, projectID, repository, dir str
 }
 
 // SyncMirror asks for a push now, even when nothing changed since the last one.
-func (s *Service) SyncMirror(ctx context.Context, projectID string) (*Mirror, error) {
+func (s *Service) SyncMirror(own identity.OwnDevice, projectID string) (*Mirror, error) {
+	ctx := own.Context()
 	if err := s.requireMirrorOwner(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -172,7 +174,8 @@ func (s *Service) SyncMirror(ctx context.Context, projectID string) (*Mirror, er
 }
 
 // DeleteMirror stops mirroring the project; the files already pushed stay in the repository.
-func (s *Service) DeleteMirror(ctx context.Context, projectID string) error {
+func (s *Service) DeleteMirror(own identity.OwnDevice, projectID string) error {
+	ctx := own.Context()
 	if err := s.requireMirrorOwner(ctx, projectID); err != nil {
 		return err
 	}

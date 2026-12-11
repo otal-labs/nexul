@@ -40,7 +40,11 @@ func (h *Handler) proposeChange(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) acceptChange(w http.ResponseWriter, r *http.Request) {
-	d, err := h.svc.AcceptChange(r.Context(), r.PathValue("id"), r.PathValue("requestId"))
+	own, ok := httpx.OwnDevice(w, r, errDecideChangeOnOwnDevice)
+	if !ok {
+		return
+	}
+	d, err := h.svc.AcceptChange(own, r.PathValue("id"), r.PathValue("requestId"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -49,7 +53,11 @@ func (h *Handler) acceptChange(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) declineChange(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeclineChange(r.Context(), r.PathValue("id"), r.PathValue("requestId")); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errDecideChangeOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.DeclineChange(own, r.PathValue("id"), r.PathValue("requestId")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -62,7 +70,11 @@ func (h *Handler) setFolderReview(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	f, err := h.svc.SetFolderReview(r.Context(), r.PathValue("id"), req.Required)
+	own, ok := httpx.OwnDevice(w, r, errFolderReviewOnOwnDevice)
+	if !ok {
+		return
+	}
+	f, err := h.svc.SetFolderReview(own, r.PathValue("id"), req.Required)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

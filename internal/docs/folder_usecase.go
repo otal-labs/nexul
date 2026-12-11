@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -122,12 +123,12 @@ func (s *Service) RenameFolder(ctx context.Context, id, name string) (*Folder, e
 	return s.updateFolder(ctx, f, &renamed)
 }
 
+var errFolderReviewOnOwnDevice = fmt.Errorf("%w: turn a folder's review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
+
 // SetFolderReview turns a folder's review on or off (docs:write in its project): with it on, an agent's edit to one of
 // the folder's own docs becomes a change request. Only a person in the web app changes it, or a run could switch it off.
-func (s *Service) SetFolderReview(ctx context.Context, id string, on bool) (*Folder, error) {
-	if !ownSession(ctx) {
-		return nil, fmt.Errorf("%w: turn a folder's review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
-	}
+func (s *Service) SetFolderReview(own identity.OwnDevice, id string, on bool) (*Folder, error) {
+	ctx := own.Context()
 	f, err := s.writableFolder(ctx, id)
 	if err != nil {
 		return nil, err

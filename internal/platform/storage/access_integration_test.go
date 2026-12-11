@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -150,7 +151,7 @@ func TestIntegration_AccessEndToEnd(t *testing.T) {
 	require.NoError(t, docsSvc.Delete(actor("owner"), doc.ID))
 	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
 	require.NoError(t, err, "a trashed doc keeps its rules")
-	require.NoError(t, docsSvc.Purge(identity.WithActor(ctx, identity.Actor{ID: "owner", Session: true}), doc.ID))
+	require.NoError(t, docsSvc.Purge(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "owner", Session: true})), doc.ID))
 	_, err = s.Access.Get(ctx, "doc", doc.ID, "bob")
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound), "overwrites must be removed with the doc")
 }

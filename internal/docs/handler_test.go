@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
@@ -290,5 +291,30 @@ func TestDocsHandler_Refusals(t *testing.T) {
 			rec := serve(t, h, tt.method, strings.ReplaceAll(tt.path, "{id}", created.ID), tt.body)
 			assert.Equal(t, tt.want, rec.Code)
 		})
+	}
+}
+
+// TestConsentRoutes_RefuseATokenBeforeTheUseCase: an act that means a person decided answers its own refusal to a token in
+// the handler; the service is nil, so reaching the use-case, which takes that person's proof, would panic (ADR 0309).
+func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
+	api := NewHandler(nil).Routes()
+	for _, tc := range []struct {
+		method, path, body string
+		refusal            error
+	}{
+		{http.MethodDelete, "/api/docs/trash/d-1", "", errPurgeOnOwnDevice},
+		{http.MethodPost, "/api/docs/d-1/share-links", `{}`, errShareLinkOnOwnDevice},
+		{http.MethodPut, "/api/docs/folders/f-1/review", `{"required":false}`, errFolderReviewOnOwnDevice},
+		{http.MethodPost, "/api/docs/d-1/change-requests/c-1/accept", "", errDecideChangeOnOwnDevice},
+		{http.MethodPost, "/api/docs/d-1/change-requests/c-1/decline", "", errDecideChangeOnOwnDevice},
+		{http.MethodPut, "/api/docs/mirror", `{"project_id":"project-1"}`, errMirrorOnOwnDevice},
+		{http.MethodPost, "/api/docs/mirror/sync", `{"project_id":"project-1"}`, errMirrorOnOwnDevice},
+		{http.MethodDelete, "/api/docs/mirror?project_id=project-1", "", errMirrorOnOwnDevice},
+	} {
+		rec := serve(t, api, tc.method, tc.path, tc.body)
+		var refused httpx.Envelope
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused), tc.path)
+		assert.Equal(t, http.StatusForbidden, rec.Code, tc.path)
+		assert.Equal(t, httpx.Message(tc.refusal), refused.Message, tc.path)
 	}
 }

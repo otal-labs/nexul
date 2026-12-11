@@ -19,6 +19,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
@@ -115,47 +116,27 @@ func sharing(t *testing.T, allow ...permissions.Action) (*Service, *fakeRepo, *m
 	return s, repo, links
 }
 
-// Making a doc public by link is a person's own act on their own browser session, holding docs:publish: no token,
-// agent's grant, view-as or MCP call may, and every link expires within a year.
-func TestCreateShareLink_RefusesAnythingButAPublisherOnTheirOwnSession(t *testing.T) {
-	session := identity.Actor{ID: "user-1", Session: true}
-	refused := map[string]context.Context{
-		"a personal access or run token": testCtx(),
-		"an integration token's scopes":  identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Scopes: []string{"docs:read", "docs:publish"}}),
-		"an automation":                  identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Automation: &identity.AutomationRef{ID: "a-1"}}),
-		"an agent's sign-in grant":       identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"}),
-		"viewing as someone":             identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}}),
-		"an MCP call on a session":       withViaMCP(identity.WithActor(context.Background(), session)),
-		"no person at all":               context.Background(),
-	}
-	for name, ctx := range refused {
-		t.Run(name, func(t *testing.T) {
-			s, _, links := sharing(t)
-			_, err := s.CreateShareLink(ctx, "d-spec", 0)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, links.byHash)
-		})
-	}
-
+// Making a doc public by link takes docs:publish from the person on their own session, and every link expires within a year.
+func TestCreateShareLink_RefusesAPersonWithoutPublishAndALinkThatNeverEnds(t *testing.T) {
 	writer, _, links := sharing(t)
 	writer.access = fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}, projectAllow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}}
-	_, err := writer.CreateShareLink(sessionCtx(), "d-spec", 0)
+	_, err := writer.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "docs:write is not docs:publish")
 	assert.Empty(t, links.byHash)
 
 	s, repo, _ := sharing(t)
 	for _, days := range []int{-1, MaxShareDays + 1} {
-		_, err = s.CreateShareLink(sessionCtx(), "d-spec", days)
+		_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", days)
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	}
 	repo.docs["d-memo"].Archived = true
-	_, err = s.CreateShareLink(sessionCtx(), "d-memo", 0)
+	_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-memo", 0)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "an archived doc is restored first")
 	for range maxLiveLinks {
-		_, err = s.CreateShareLink(sessionCtx(), "d-upgrade", 1)
+		_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-upgrade", 1)
 		require.NoError(t, err)
 	}
-	_, err = s.CreateShareLink(sessionCtx(), "d-upgrade", 1)
+	_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-upgrade", 1)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a doc holds at most twenty live links")
 }
 
@@ -163,7 +144,7 @@ func TestCreateShareLink_RefusesAnythingButAPublisherOnTheirOwnSession(t *testin
 // it expires in 30 days unless chosen, and revoking it, or a link nobody made, answers exactly as a missing page.
 func TestShareLink_ShowsTheDocOnceAndOnlyTheDoc(t *testing.T) {
 	s, _, links := sharing(t)
-	l, err := s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	l, err := s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.NoError(t, err)
 	token := strings.TrimSuffix(strings.TrimPrefix(l.URL, "https://nexul.example.com/pub/"), "/")
 	require.Regexp(t, `^[A-Za-z0-9_-]{43}$`, token)
@@ -208,7 +189,7 @@ func TestShareLink_ShowsTheDocOnceAndOnlyTheDoc(t *testing.T) {
 // Revoking takes docs:publish, and so does bringing back a doc whose live link would open it again.
 func TestShareLink_RevokeAndRestoreTakeDocsPublish(t *testing.T) {
 	s, repo, links := sharing(t)
-	l, err := s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	l, err := s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.NoError(t, err)
 	repo.docs["d-spec"].Archived = true
 
@@ -235,14 +216,14 @@ func TestShareLink_RevokeAndRestoreTakeDocsPublish(t *testing.T) {
 // a revoke that looks done, a restore let through, or a stranger's 404 that hides the outage.
 func TestShareLinks_AFailingStoreIsAnError(t *testing.T) {
 	s, repo, links := sharing(t)
-	l, err := s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	l, err := s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.NoError(t, err)
 	token := strings.TrimSuffix(strings.TrimPrefix(l.URL, "https://nexul.example.com/pub/"), "/")
 	repo.docs["d-memo"].Archived = true
 	down := errors.New("database is locked")
 	links.fail = down
 
-	_, err = s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.ErrorIs(t, err, down)
 	_, err = s.ShareLinks(testCtx(), "d-spec")
 	require.ErrorIs(t, err, down)
@@ -254,7 +235,7 @@ func TestShareLinks_AFailingStoreIsAnError(t *testing.T) {
 	require.NotErrorIs(t, err, apperrs.ErrNotFound)
 
 	none := newTestService(newFakeRepo())
-	_, err = none.CreateShareLink(sessionCtx(), "d-spec", 0)
+	_, err = none.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "an instance without share links wired makes none")
 	_, err = none.PublicSite(context.Background(), token)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
@@ -263,7 +244,7 @@ func TestShareLinks_AFailingStoreIsAnError(t *testing.T) {
 // Agents see a doc's live links in doc_get, without the link, and revoke one with doc_update; none can mint one.
 func TestShareLinks_OverMCP(t *testing.T) {
 	s, _, links := sharing(t)
-	l, err := s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	l, err := s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.NoError(t, err)
 
 	out, err := callTool(testCtx(), t, s, "doc_get", `{"id":"d-spec"}`)
@@ -290,7 +271,7 @@ func TestShareLinks_OverMCP(t *testing.T) {
 // caller's role holds Publish in the project.
 func TestShareLink_ADenyOnTheDocRefusesPublish(t *testing.T) {
 	s, repo, links := sharing(t)
-	l, err := s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	l, err := s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.NoError(t, err)
 	repo.docs["d-spec"].Archived = true
 	denied := fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}}
@@ -300,7 +281,7 @@ func TestShareLink_ADenyOnTheDocRefusesPublish(t *testing.T) {
 	_, err = s.Restore(testCtx(), "d-spec")
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	repo.docs["d-spec"].Archived = false
-	_, err = s.CreateShareLink(sessionCtx(), "d-spec", 0)
+	_, err = s.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	require.ErrorIs(t, s.RevokeShareLink(testCtx(), "d-spec", l.ID), apperrs.ErrForbidden)
 	assert.Len(t, links.byHash, 1)

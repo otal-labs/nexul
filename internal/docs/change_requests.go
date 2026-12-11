@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -278,7 +279,8 @@ func (s *Service) OpenChangeCount(ctx context.Context, docID string) (int, error
 
 // AcceptChange applies an open change request's edits to the live text as an ordinary save, a version Restore undoes.
 // Only a person in the web app with docs:write on the doc accepts; a stale request is refused and nothing is saved.
-func (s *Service) AcceptChange(ctx context.Context, docID, id string) (*Doc, error) {
+func (s *Service) AcceptChange(own identity.OwnDevice, docID, id string) (*Doc, error) {
+	ctx := own.Context()
 	c, d, err := s.decidable(ctx, docID, id)
 	if err != nil {
 		return nil, err
@@ -299,7 +301,8 @@ func (s *Service) AcceptChange(ctx context.Context, docID, id string) (*Doc, err
 }
 
 // DeclineChange closes an open change request without touching the doc; the same person accepting could decline it.
-func (s *Service) DeclineChange(ctx context.Context, docID, id string) error {
+func (s *Service) DeclineChange(own identity.OwnDevice, docID, id string) error {
+	ctx := own.Context()
 	c, d, err := s.decidable(ctx, docID, id)
 	if err != nil {
 		return err
@@ -312,12 +315,11 @@ func (s *Service) DeclineChange(ctx context.Context, docID, id string) error {
 	return nil
 }
 
+var errDecideChangeOnOwnDevice = fmt.Errorf("%w: accept or decline a change request in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // decidable loads an open change request of docID that the caller may decide: a person in their own web session, never
 // a run or token, holding docs:write on that doc, a doc rule's deny included.
 func (s *Service) decidable(ctx context.Context, docID, id string) (*ChangeRequest, *Doc, error) {
-	if !ownSession(ctx) {
-		return nil, nil, fmt.Errorf("%w: accept or decline a change request in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
-	}
 	d, err := s.Get(ctx, docID)
 	if err != nil {
 		return nil, nil, err

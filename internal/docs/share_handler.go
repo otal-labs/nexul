@@ -27,7 +27,11 @@ func (h *Handler) createShareLink(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	l, err := h.svc.CreateShareLink(r.Context(), r.PathValue("id"), req.ExpiresInDays)
+	own, ok := httpx.OwnDevice(w, r, errShareLinkOnOwnDevice)
+	if !ok {
+		return
+	}
+	l, err := h.svc.CreateShareLink(own, r.PathValue("id"), req.ExpiresInDays)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

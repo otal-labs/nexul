@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -366,7 +367,7 @@ func TestIntegration_DeleteDocWithTicketsFiledFromIt_KeepsThemUntilPurged(t *tes
 	require.NoError(t, err)
 	assert.Equal(t, doc.ID, got.DocID, "a trashed doc stays the ticket's source")
 
-	require.NoError(t, docsSvc.Purge(identity.WithActor(ctx, identity.Actor{ID: "user-1", Session: true}), doc.ID))
+	require.NoError(t, docsSvc.Purge(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "user-1", Session: true})), doc.ID))
 	got, err = s.Tickets.GetByID(ctx, tk.ID)
 	require.NoError(t, err)
 	assert.Empty(t, got.DocID, "a purged doc is no ticket's source")

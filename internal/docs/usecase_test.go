@@ -16,6 +16,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -586,10 +587,10 @@ func TestDelete_MovesTheDocToTheTrash_UntilPurgedOrRestored(t *testing.T) {
 	assert.False(t, restored.FolderGone)
 	_, err = s.Get(testCtx(), created.ID)
 	require.NoError(t, err)
-	require.ErrorIs(t, s.Purge(sessionCtx(), created.ID), apperrs.ErrNotFound, "a live doc is never deleted for good in one step")
+	require.ErrorIs(t, s.Purge(identitytest.OwnDevice(sessionCtx()), created.ID), apperrs.ErrNotFound, "a live doc is never deleted for good in one step")
 
 	require.NoError(t, s.Delete(testCtx(), created.ID))
-	require.NoError(t, s.Purge(sessionCtx(), created.ID))
+	require.NoError(t, s.Purge(identitytest.OwnDevice(sessionCtx()), created.ID))
 	deleted := repo.eventsFor(TopicDeleted)
 	require.Len(t, deleted, 1)
 	assert.Equal(t, DeletedEvent{ID: created.ID, Title: "title", ProjectID: "project-1"}, deleted[0].Payload)
@@ -605,34 +606,7 @@ func TestTrash_WithoutTheDeleteBit_IsNotFound(t *testing.T) {
 
 	_, err = s.RestoreFromTrash(testCtx(), id)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	require.ErrorIs(t, s.Purge(sessionCtx(), id), apperrs.ErrNotFound)
-}
-
-// Deleting for good is a person's own act in the web app; nothing acting for them, or as them, may do it.
-func TestPurge_WithoutAPersonsOwnSession_IsForbidden(t *testing.T) {
-	session := identity.Actor{ID: "user-1", Session: true}
-	tests := []struct {
-		name string
-		ctx  context.Context
-	}{
-		{"a personal access or run token", testCtx()},
-		{"an agent's sign-in grant", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"})},
-		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
-		{"an MCP call on a session", withViaMCP(identity.WithActor(context.Background(), session))},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := newFakeRepo()
-			s := newTestService(repo)
-			d, err := s.Create(testCtx(), "project-1", "t", "b")
-			require.NoError(t, err)
-			require.NoError(t, s.Delete(testCtx(), d.ID))
-
-			require.ErrorIs(t, s.Purge(tt.ctx, d.ID), apperrs.ErrForbidden)
-			_, err = repo.GetTrashed(context.Background(), d.ID)
-			require.NoError(t, err, "the doc stays in the trash")
-		})
-	}
+	require.ErrorIs(t, s.Purge(identitytest.OwnDevice(sessionCtx()), id), apperrs.ErrNotFound)
 }
 
 func TestSearch(t *testing.T) {

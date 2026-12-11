@@ -32,7 +32,11 @@ func (h *Handler) saveMirror(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.SaveMirror(r.Context(), req.ProjectID, req.Repository, req.Path, req.Enabled)
+	own, ok := httpx.OwnDevice(w, r, errMirrorOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.SaveMirror(own, req.ProjectID, req.Repository, req.Path, req.Enabled)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -46,7 +50,11 @@ func (h *Handler) syncMirror(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.SyncMirror(r.Context(), req.ProjectID)
+	own, ok := httpx.OwnDevice(w, r, errMirrorOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.SyncMirror(own, req.ProjectID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -55,7 +63,11 @@ func (h *Handler) syncMirror(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteMirror(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteMirror(r.Context(), r.URL.Query().Get("project_id")); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errMirrorOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.DeleteMirror(own, r.URL.Query().Get("project_id")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
