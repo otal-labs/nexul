@@ -252,9 +252,12 @@ func (s *Service) DenyWaitingApprovals(own identity.OwnDevice, tokenID, reason s
 
 var errDecideOnOwnDevice = fmt.Errorf("%w: approve or deny in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
 
-// decider is the person deciding: signed in to a device as themselves, never a token, a grant, or someone viewing as them.
+// decider is the person deciding, whom the proof their use-case took says is signed in to a device as themselves.
 func (s *Service) decider(ctx context.Context) (*User, error) {
 	user := UserFromCtx(ctx)
+	if user == nil {
+		return nil, errDecideOnOwnDevice
+	}
 	return user, nil
 }
 
