@@ -18,7 +18,7 @@ jest.mock("expo-secure-store", () => {
   };
 });
 
-jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
+jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(() => Promise.resolve({ ticket: "wst_t" })) } }));
 
 const mockAccess: { current: boolean | undefined } = { current: true };
 jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => (mockAccess.current === undefined ? undefined : () => mockAccess.current) }));
@@ -85,17 +85,30 @@ class FakeSocket {
 }
 const last = () => FakeSocket.all.at(-1)!;
 
+// A socket opens once its ticket arrives, a few promise turns after the connect.
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
 const at = (n: number) => `2026-09-30T10:00:${String(n).padStart(2, "0")}.000000000Z`;
 const line = (n: number, text = `line ${n}`, stream: ContainerLogLine["stream"] = "stdout"): ContainerLogLine => ({ ts: at(n), stream, line: text });
 
-const openSocket = () => act(async () => last().onopen?.());
+const openSocket = () =>
+  act(async () => {
+    await settle();
+    last().onopen?.();
+  });
 const send = (lines: ContainerLogLine[]) => act(async () => last().onmessage?.({ data: JSON.stringify({ lines }) }));
 const nextFrame = () => act(async () => void jest.advanceTimersByTime(16));
 const emit = async (lines: ContainerLogLine[]) => {
   await send(lines);
   await nextFrame();
 };
-const dropSocket = (code: number, reason = "") => act(async () => last().onclose?.({ code, reason }));
+const dropSocket = (code: number, reason = "") =>
+  act(async () => {
+    await settle();
+    last().onclose?.({ code, reason });
+  });
 const scroll = (distanceFromEnd: number) =>
   act(async () =>
     (mockList.props.onScroll as (e: unknown) => void)({
@@ -126,7 +139,11 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const advance = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+const advance = (ms: number) =>
+  act(async () => {
+    jest.advanceTimersByTime(ms);
+    await settle();
+  });
 
 describe("ContainerLogsScreen", () => {
   test("a viewer without stacks:logs sees the refusal and never opens a socket", async () => {
@@ -173,7 +190,7 @@ describe("ContainerLogsScreen", () => {
     expect(screen.getByText("line 1")).toBeTruthy();
     expect(screen.getByText("boom")).toBeTruthy();
     expect(screen.getByText("Live")).toBeTruthy();
-    expect(last().url).toBe("wss://nexul.example.com/ws/stacks/s-1/services/web/logs?tail=200&token=tok");
+    expect(last().url).toBe("wss://nexul.example.com/ws/stacks/s-1/services/web/logs?tail=200&ticket=wst_t");
   });
 
   test("a dropped stream reconnects with a small tail and does not repeat lines it already has", async () => {

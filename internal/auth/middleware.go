@@ -196,8 +196,8 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		token := strings.TrimSpace(r.URL.Query().Get("token"))
-		if token == "" {
+		token, ok := s.socketCredential(r)
+		if !ok {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
@@ -220,6 +220,17 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// socketCredential is the credential a socket opens with: a ticket it spends, or, from a client older than tickets,
+// the credential itself in ?token= (kept for one release window).
+func (s *Service) socketCredential(r *http.Request) (string, bool) {
+	q := r.URL.Query()
+	if ticket := strings.TrimSpace(q.Get("ticket")); ticket != "" {
+		return s.redeemSocketTicket(ticket)
+	}
+	token := strings.TrimSpace(q.Get("token"))
+	return token, token != ""
 }
 
 // CredentialID is the id of the session or token the request came in on, for a holder that must end when it does,

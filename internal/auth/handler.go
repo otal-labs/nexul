@@ -239,6 +239,7 @@ func (h *Handler) ProtectedRoutes() http.Handler {
 	mux.HandleFunc("POST /api/auth/oauth/authorize", h.decideOAuth)
 	mux.HandleFunc("GET /api/auth/sessions", h.listSessions)
 	mux.HandleFunc("POST /api/auth/connect-codes", h.issueConnectCode)
+	mux.HandleFunc("POST /api/auth/socket-tickets", h.mintSocketTicket)
 	mux.HandleFunc("DELETE /api/auth/sessions/current", h.signOutCurrentSession)
 	mux.HandleFunc("PUT /api/auth/sessions/current/push-token", h.setPushToken)
 	mux.HandleFunc("DELETE /api/auth/sessions/others", h.signOutOtherSessions)
@@ -1048,6 +1049,23 @@ func (h *Handler) unlinkIdentity(w http.ResponseWriter, r *http.Request) {
 }
 
 // issueConnectCode needs a signed-in device, so no agent holding a personal access token can sign a phone in.
+// mintSocketTicket trades the credential this request authenticated with for a ticket one socket opens with, so the
+// credential never sits in a socket's address.
+func (h *Handler) mintSocketTicket(w http.ResponseWriter, r *http.Request) {
+	credential := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if currentUserID(r) == "" || credential == "" {
+		httpx.WriteError(w, apperrs.ErrUnauthorized)
+		return
+	}
+	ticket, err := h.svc.MintSocketTicket(credential)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"ticket": ticket})
+}
+
 func (h *Handler) issueConnectCode(w http.ResponseWriter, r *http.Request) {
 	if _, err := requireSession(r); err != nil {
 		httpx.WriteError(w, err)

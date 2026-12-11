@@ -7,7 +7,7 @@ import { avatarFillHex } from "@nexul/client-core/avatarFill";
 import type { LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { getDocKey } from "@/hooks/DocHooks";
-import { buildCollabURL } from "@/lib/collab/url";
+import { collabAddress } from "@/lib/collab/url";
 import { RelayCollabProvider } from "@/lib/collab/provider";
 import { useIsViewingAs } from "@/stores/viewAsStore";
 import type { Doc } from "@/models/Doc";
@@ -131,7 +131,7 @@ export const useCollabSession = (
       ...(opts.userId ? { id: opts.userId } : {}),
     };
     const provider = new RelayCollabProvider({
-      url: buildCollabURL(room, token, mode),
+      url: collabAddress(room, mode),
       doc,
       wsFactory: opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket),
       getState: () => getStateRef.current?.() ?? null,

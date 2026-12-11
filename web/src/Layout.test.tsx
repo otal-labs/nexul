@@ -125,7 +125,7 @@ describe("Layout", () => {
   it("opens the live socket as the signed-in member, and leaves it closed while viewing as someone else", () => {
     useSessionStore.setState({ token: "t", isLoggedIn: true });
     const { unmount } = renderLayout();
-    expect(useLiveEvents).toHaveBeenLastCalledWith(expect.stringContaining("token=t"));
+    expect(useLiveEvents).toHaveBeenLastCalledWith(expect.any(Function));
     unmount();
 
     useViewAsStore.getState().start({ workspaceId: "ws-1", workspaceName: "Acme", userId: "u-alice", name: "Alice", avatarUrl: "" });

@@ -368,6 +368,40 @@ func TestRequireWS(t *testing.T) {
 		assert.Equal(t, "onik97", inner.user.Login)
 	})
 
+	// A ticket stands in for the credential in the socket's address: it opens one socket, once, within its life.
+	t.Run("ticket opens one socket, once", func(t *testing.T) {
+		ticket, err := s.MintSocketTicket(token)
+		require.NoError(t, err)
+		assert.NotContains(t, ticket, token)
+		inner := &captureHandler{}
+		rec := doRequest(s.RequireWS(inner), "GET", "/ws/events?ticket="+ticket, "", "")
+		assert.Equal(t, 200, rec.Code)
+		require.NotNil(t, inner.user)
+		assert.Equal(t, "u1", inner.user.ID)
+
+		again := &captureHandler{}
+		assert.Equal(t, 401, doRequest(s.RequireWS(again), "GET", "/ws/events?ticket="+ticket, "", "").Code, "a spent ticket opens nothing")
+		assert.Nil(t, again.user)
+	})
+
+	t.Run("ticket past its life or unknown", func(t *testing.T) {
+		ticket, err := s.MintSocketTicket(token)
+		require.NoError(t, err)
+		now := s.cfg.Now
+		t.Cleanup(func() { s.cfg.Now = now })
+		s.cfg.Now = func() time.Time { return now().Add(SocketTicketTTL) }
+		assert.Equal(t, 401, doRequest(s.RequireWS(&captureHandler{}), "GET", "/ws/events?ticket="+ticket, "", "").Code)
+		assert.Equal(t, 401, doRequest(s.RequireWS(&captureHandler{}), "GET", "/ws/events?ticket=wst_unknown", "", "").Code)
+	})
+
+	t.Run("ticket of a credential no longer valid", func(t *testing.T) {
+		ghost, err := sign(s, "ghost")
+		require.NoError(t, err)
+		ticket, err := s.MintSocketTicket(ghost)
+		require.NoError(t, err)
+		assert.Equal(t, 401, doRequest(s.RequireWS(&captureHandler{}), "GET", "/ws/events?ticket="+ticket, "", "").Code)
+	})
+
 	t.Run("unknown user", func(t *testing.T) {
 		ghost, err := sign(s, "ghost")
 		require.NoError(t, err)

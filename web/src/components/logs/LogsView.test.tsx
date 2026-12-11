@@ -50,6 +50,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  api: { get: vi.fn(), post: () => Promise.resolve({ data: { ticket: "wst_t" } }) },
+}));
+
 describe("LogsView", () => {
   it("commits once for a burst of 100 socket frames within one animation frame", async () => {
     let commits = 0;
@@ -58,7 +63,10 @@ describe("LogsView", () => {
         <LogsView source={stackLogSource("s-1", "web")} />
       </Profiler>,
     );
-    await act(async () => socket().onopen?.());
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      socket().onopen?.();
+    });
     await emitFrame(0, 5);
     await runFrame();
     await runFrame();

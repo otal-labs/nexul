@@ -12,7 +12,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Message } from "@/models/Chat";
 
 vi.mock("@/api/client", () => ({
-  api: { get: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), delete: vi.fn(), post: vi.fn(() => Promise.resolve({ data: { ticket: "wst_t" } })) },
   resolveWSBase: vi.fn(() => "ws://test"),
   errorMessage: vi.fn(() => "error"),
 }));

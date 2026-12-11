@@ -21,6 +21,7 @@ var routePermissions = map[string][]string{
 	"POST /api/auth/bootstrap":                  none,
 	"POST /api/auth/bootstrap/verify":           none,
 	"POST /api/auth/connect-codes":              none,
+	"POST /api/auth/socket-tickets":             none,
 	"POST /api/auth/connect-codes/exchange":     none,
 	"POST /api/auth/oauth/authorize":            none,
 	"POST /api/auth/connection-token":           {"instance:read"},

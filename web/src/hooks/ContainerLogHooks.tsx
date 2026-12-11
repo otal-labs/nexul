@@ -25,7 +25,7 @@ export const useContainerLogs = (path: string): ContainerLogs => {
       requestFrame: requestAnimationFrame,
       cancelFrame: cancelAnimationFrame,
     });
-    const stream = new ContainerLogStream(path, token, {
+    const stream = new ContainerLogStream(path, {
       onLines: batch.push,
       onStatus: (status, reason) => {
         batch.flush();

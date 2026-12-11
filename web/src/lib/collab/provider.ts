@@ -1,3 +1,4 @@
+import type { SocketAddress } from "@nexul/client-core/socketAddress";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as Y from "yjs";
 
@@ -14,7 +15,8 @@ const BASE_BACKOFF_MS = 500;
 const JITTER_MS = 250;
 
 export interface CollabProviderOptions {
-  url: string;
+  // Fixed, or resolved anew on every connect (a ticket each time; see socketAddress).
+  url: string | SocketAddress;
   doc: Y.Doc;
   awareness?: Awareness;
   wsFactory?: (url: string) => LiveSocket;
@@ -78,10 +80,21 @@ export class RelayCollabProvider {
   connect() {
     if (this.destroyed) return;
     this.options.onStatus?.("connecting");
+    const address = this.options.url;
+    if (typeof address === "string") {
+      this.open(address);
+      return;
+    }
+    address().then(
+      (url) => this.open(url),
+      () => this.scheduleReconnect(),
+    );
+  }
+
+  private open(base: string) {
+    if (this.destroyed) return;
     // A rejoin names the last seq it saw, so the server can tell it about a reset it missed while away.
-    const url = this.inited
-      ? `${this.options.url}${this.options.url.includes("?") ? "&" : "?"}since=${this._lastSeq}`
-      : this.options.url;
+    const url = this.inited ? `${base}${base.includes("?") ? "&" : "?"}since=${this._lastSeq}` : base;
     const socket = (this.options.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket))(url);
     this.socket = socket;
     socket.onopen = () => this.handleOpen();

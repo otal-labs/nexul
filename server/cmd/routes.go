@@ -561,6 +561,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/auth/approvals/{id}/deny", "Deny a waiting tool call with an optional reason the agent is told", "auth")
 	spec.Register("GET", "/api/auth/github-link", "Whether the caller's own GitHub sign-in lists their repositories: connected, reconnect, or none", "auth")
 	spec.Register("DELETE", "/api/auth/github-link", "Forget the caller's GitHub token, so no repositories list for them; session only", "auth")
+	spec.Register("POST", "/api/auth/socket-tickets", "A ticket that opens one of the caller's live sockets in the next 30 seconds, sent as ?ticket= so the credential never sits in a socket's address; spent on use", "auth")
 	spec.Register("POST", "/api/auth/connect-codes", "Issue a two-minute connect code for the phone app; session only, a personal access token is refused", "auth")
 	spec.Register("POST", "/api/auth/connect-codes/exchange", "Public: trade a connect code and the phone's model for a phone session and the server version; 429 after five wrong codes from one address in ten minutes", "auth")
 	spec.Register("GET", "/api/auth/passkeys", "The caller's passkeys, and whether this address can make one (https or localhost only); session only", "auth")

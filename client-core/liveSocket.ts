@@ -1,3 +1,5 @@
+import type { SocketAddress } from "@nexul/client-core/socketAddress";
+
 // The reconnecting live-events socket both apps hold; each app decides when it is open and how it catches up.
 export interface ServerFrame {
   topic: string;
@@ -58,8 +60,9 @@ export class LiveEventsClient {
   private readonly wsFactory: (url: string) => LiveSocket;
   private readonly onReconnect: (() => void) | undefined;
 
+  // url is fixed, or resolved anew on every connect (a ticket each time; see socketAddress).
   constructor(
-    private readonly url: string,
+    private readonly url: string | SocketAddress,
     opts: LiveEventsClientOptions = {},
   ) {
     this.wsFactory = opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket);
@@ -68,7 +71,19 @@ export class LiveEventsClient {
 
   connect() {
     if (this.closed) return;
-    const socket = this.wsFactory(this.url);
+    if (typeof this.url === "string") {
+      this.open(this.url);
+      return;
+    }
+    this.url().then(
+      (url) => this.open(url),
+      () => this.scheduleReconnect(),
+    );
+  }
+
+  private open(url: string) {
+    if (this.closed) return;
+    const socket = this.wsFactory(url);
     this.socket = socket;
     socket.onopen = () => {
       this.attempt = 0;
@@ -76,7 +91,7 @@ export class LiveEventsClient {
       this.everOpened = true;
     };
     socket.onmessage = (ev) => this.handleMessage(ev.data);
-    // The URL carries the session token, so it stays out of the log; a drop is retried, so it warns.
+    // The URL may carry a ticket, so it stays out of the log; a drop is retried, so it warns.
     socket.onerror = () => console.warn("ws connection error");
     socket.onclose = () => this.scheduleReconnect();
   }

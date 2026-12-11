@@ -2,6 +2,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
+import type { SocketAddress } from "@nexul/client-core/socketAddress";
+
 // Live while the socket is open; ended once the shell exited; lost when the socket closed without an exit.
 export type TerminalStatus = "connecting" | "live" | "ended" | "lost";
 
@@ -44,9 +46,24 @@ export const mountTerminal = (host: HTMLElement, readOnly: boolean) => {
   };
 };
 
-// Carries term over the terminal socket at url: keys and sizes out, the shell's bytes in, its exit as a text frame.
+// Carries term over the terminal socket at address: keys and sizes out, the shell's bytes in, its exit as a text frame.
 // The returned function closes the socket, which ends the shell.
-export const connectTerminal = (term: Terminal, url: string, onState: (state: TerminalState) => void) => {
+export const connectTerminal = (term: Terminal, address: SocketAddress, onState: (state: TerminalState) => void) => {
+  let disconnect: (() => void) | null = null;
+  let stopped = false;
+  address().then(
+    (url) => {
+      if (!stopped) disconnect = openTerminal(term, url, onState);
+    },
+    () => !stopped && onState({ status: "lost" }),
+  );
+  return () => {
+    stopped = true;
+    disconnect?.();
+  };
+};
+
+const openTerminal = (term: Terminal, url: string, onState: (state: TerminalState) => void) => {
   const ws = new WebSocket(url);
   ws.binaryType = "arraybuffer";
   const encoder = new TextEncoder();

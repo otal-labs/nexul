@@ -15,7 +15,7 @@ import { useFetchDoc } from "@/hooks/DocHooks";
 import { useViewAsStore } from "@/stores/viewAsStore";
 
 vi.mock("@/api/client", () => ({
-  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(() => Promise.resolve({ data: { ticket: "wst_1" } })), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   resolveWSBase: vi.fn(() => "ws://test"),
   errorMessage: vi.fn(),
 }));
@@ -247,7 +247,7 @@ describe("useCollabSession", () => {
     );
     const first = result.current!;
     await flushConnect();
-    expect(urls[0]).toBe("ws://test/ws/collab/notes/m-1?mode=edit&token=token-1");
+    expect(urls[0]).toBe("ws://test/ws/collab/notes/m-1?mode=edit&ticket=wst_1");
     act(() => socket.onopen?.({}));
 
     act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
