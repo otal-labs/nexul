@@ -89,6 +89,9 @@ func DecodeJSON(r *http.Request, v any) error {
 	if errors.As(err, &tooLarge) {
 		return ErrTooLarge
 	}
+	if errors.Is(err, ErrBodyCut) {
+		return ErrBodyCut
+	}
 	if err != nil {
 		return fmt.Errorf("%w: invalid json body", apperrs.ErrInvalid)
 	}
@@ -136,6 +139,8 @@ func mapSentinel(err error) (status int, code, message string) {
 		return status, code, message
 	case errors.Is(err, ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
+	case errors.Is(err, ErrBodyCut):
+		return http.StatusRequestTimeout, "TIMEOUT", ErrBodyCut.Error()
 	case errors.Is(err, apperrs.ErrFatal):
 		return http.StatusUnprocessableEntity, "FATAL", withoutSentinel(err, apperrs.ErrFatal)
 	default:

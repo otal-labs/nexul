@@ -1,10 +1,18 @@
 package httpx
 
 import (
+	"cmp"
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 )
+
+// ErrBodyCut is a request body that stopped arriving before its deadline; it answers 408.
+var ErrBodyCut = errors.New("the request body stopped arriving; send it again")
 
 // What a request's body is given to arrive: BodyGrace of waiting, plus the time its bytes so far take at BodyRate a
 // second. An upload on a poor connection is faster; a body that stalls or trickles is not.
@@ -21,13 +29,14 @@ const (
 // a long upload, a handler that thinks before it reads and a streamed answer are all left alone, and a request with no
 // body (a socket's upgrade, a GET) is untouched. A handler with a tighter rule of its own takes over with OwnBodyDeadline.
 func BodyDeadline(grace time.Duration, next http.Handler) http.Handler {
-	return bodyDeadline{grace: grace, ceiling: BodyCeiling, next: next}
+	return bodyDeadline{grace: grace, ceiling: BodyCeiling, next: next, log: slog.Default()}
 }
 
 type bodyDeadline struct {
 	grace   time.Duration
 	ceiling time.Duration
 	next    http.Handler
+	log     *slog.Logger
 }
 
 // Routes keeps the wrapped router's routes listed.
@@ -38,7 +47,10 @@ func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.next.ServeHTTP(w, r)
 		return
 	}
-	body := &timedBody{ReadCloser: r.Body, conn: http.NewResponseController(w), grace: d.grace, ceiling: d.ceiling}
+	body := &timedBody{ReadCloser: r.Body, conn: http.NewResponseController(w), grace: d.grace, ceiling: d.ceiling,
+		cut: func(arrived int64, waited time.Duration) {
+			cmp.Or(d.log, slog.Default()).Warn("request body cut", "method", r.Method, "path", r.URL.Path, "client", ClientAddr(r), "arrived", arrived, "waited", waited.Round(time.Millisecond))
+		}}
 	// A handler that answers without reading leaves the server to wait for the body itself, under this deadline.
 	_ = body.conn.SetReadDeadline(time.Now().Add(d.grace))
 	r.Body = body
@@ -62,6 +74,8 @@ type timedBody struct {
 	arrived int64
 	waited  time.Duration
 	owned   bool
+	// cut is told once, when the deadline cuts the body.
+	cut func(arrived int64, waited time.Duration)
 }
 
 func (b *timedBody) Read(p []byte) (int, error) {
@@ -77,6 +91,13 @@ func (b *timedBody) Read(p []byte) (int, error) {
 	b.waited += time.Since(start)
 	if err == io.EOF {
 		_ = b.conn.SetReadDeadline(time.Time{})
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		if b.cut != nil {
+			b.cut(b.arrived, b.waited)
+			b.cut = nil
+		}
+		return n, fmt.Errorf("%w: %w", ErrBodyCut, err)
 	}
 	return n, err
 }
