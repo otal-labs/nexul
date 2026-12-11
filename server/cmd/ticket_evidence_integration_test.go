@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -76,7 +78,8 @@ func TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves(t *tes
 	skipped.Name = "deploy"
 	_, err := f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 7, skipped)
 	require.NoError(t, err)
-	_, err = f.svc.ticketsSvc.TestPass(as(uOwner), id, tickets.TestReport{Screenshots: []string{"shot-1"}, Checked: []string{"Sign in works"}}, true)
+	shot := screenshotOn(t, f, id)
+	_, err = f.svc.ticketsSvc.TestPass(as(uOwner), id, tickets.TestReport{Screenshots: []string{shot}, Checked: []string{"Sign in works"}}, true)
 	require.NoError(t, err)
 	thread, err := f.svc.chatSvc.GetOrCreateTicketThread(ctx, "workspace-default", id, uOwner)
 	require.NoError(t, err)
@@ -98,7 +101,7 @@ func TestIntegration_TicketEvidence_GoesGreenOnTheHeadAndStaleWhenItMoves(t *tes
 	assert.Equal(t, []tickets.PRCheck{{Owner: "acme", Repo: "app", Number: 7, State: "passing", HeadSHA: "aaa111"}}, e.Checks)
 	require.NotNil(t, e.Test)
 	assert.True(t, e.Test.Passed && e.Test.ByAgent, "an agent's pass")
-	assert.Equal(t, []string{"shot-1"}, e.Test.Attachments)
+	assert.Equal(t, []string{shot}, e.Test.Attachments)
 	assert.Equal(t, []string{"aaa111"}, e.Test.Heads)
 	require.NotNil(t, e.Note)
 	assert.Equal(t, note.ID, e.Note.MessageID)
@@ -188,7 +191,7 @@ func TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressio
 
 	test(false, tickets.TestReport{Actual: "Blank page"})
 	assert.Empty(t, regressions(), "a first fail has no pass to regress from")
-	test(true, tickets.TestReport{Screenshots: []string{"shot-1"}, Checked: []string{"Sign in works"}})
+	test(true, tickets.TestReport{Screenshots: []string{screenshotOn(t, f, id)}, Checked: []string{"Sign in works"}})
 	test(false, tickets.TestReport{Steps: "Open /login", Actual: "Blank again"})
 	test(false, tickets.TestReport{Actual: "Still blank"})
 
@@ -222,7 +225,7 @@ func TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressio
 	other, err := f.svc.ticketsSvc.Create(ctx, "project-general", "Signup", "", "", "")
 	require.NoError(t, err)
 	require.NoError(t, f.store.Tickets.LinkPR(ctx, other.ID, tickets.PRRef{Owner: "acme", Repo: "app", Number: 8, SHA: "ccc3333"}, tickets.PRStateOpen))
-	_, err = f.svc.ticketsSvc.TestPass(owner, other.ID, tickets.TestReport{Screenshots: []string{"shot-2"}}, true)
+	_, err = f.svc.ticketsSvc.TestPass(owner, other.ID, tickets.TestReport{Screenshots: []string{screenshotOn(t, f, other.ID)}}, true)
 	require.NoError(t, err)
 	_, err = f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 8, checkRun(9, "ddd4444", "queued", ""))
 	require.NoError(t, err)
@@ -380,13 +383,13 @@ func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t 
 	assert.Equal(t, tickets.TestTarget{URL: "https://login.example.com", Kind: "preview", Branch: "feature/login", DeployID: first, Commit: "aaa1111aaaa"}, target,
 		"a failed deploy leaves the preview on the last healthy one")
 
-	_, err = f.svc.ticketsSvc.TestFail(owner, id, tickets.TestReport{Actual: "Blank page", Screenshots: []string{"shot-1"}}, true)
+	_, err = f.svc.ticketsSvc.TestFail(owner, id, tickets.TestReport{Actual: "Blank page", Screenshots: []string{screenshotOn(t, f, id)}}, true)
 	require.NoError(t, err)
 	deployID, commit := testedOn(tickets.TopicTestFailed)
 	assert.Equal(t, []string{first, "aaa1111aaaa"}, []string{deployID, commit})
 
 	second := push("ccc3333cccc", "healthy")
-	_, err = f.svc.ticketsSvc.TestPass(owner, id, tickets.TestReport{Screenshots: []string{"shot-2"}}, true)
+	_, err = f.svc.ticketsSvc.TestPass(owner, id, tickets.TestReport{Screenshots: []string{screenshotOn(t, f, id)}}, true)
 	require.NoError(t, err)
 	deployID, commit = testedOn(tickets.TopicTestPassed)
 	assert.Equal(t, []string{second, "ccc3333cccc"}, []string{deployID, commit}, "the pass names the newer deploy, not the one the fail was made on")
@@ -402,4 +405,30 @@ func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t 
 	require.NoError(t, err)
 	require.NotNil(t, e.Test)
 	assert.Equal(t, []string{second, "ccc3333cccc"}, []string{e.Test.DeployID, e.Test.Commit})
+}
+
+// screenshotOn uploads a one-pixel image to the ticket as the Owner and returns its id: a result's screenshot is an
+// image attached to its ticket, never a bare name.
+func screenshotOn(t *testing.T, f permFixture, ticketID string) string {
+	t.Helper()
+	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+	require.NoError(t, err)
+	a, err := f.svc.attachmentsSvc.Upload(as(uOwner), attachments.Owner{TicketID: ticketID}, "shot.png", png)
+	require.NoError(t, err)
+	return a.ID
+}
+
+// TestIntegration_TicketEvidence_AMadeUpScreenshotPassesNothing: an agent's pass must show a screenshot, and an id that
+// names no image on that ticket, another ticket's included, is refused through the real attachments.
+func TestIntegration_TicketEvidence_AMadeUpScreenshotPassesNothing(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	other, err := f.svc.ticketsSvc.Create(as(uOwner), "project-general", "Signup", "", "", "")
+	require.NoError(t, err)
+	for name, id := range map[string]string{"a made-up id": "none", "another ticket's image": screenshotOn(t, f, other.ID)} {
+		_, err := f.svc.ticketsSvc.TestPass(as(uOwner), f.ticket.ID, tickets.TestReport{Screenshots: []string{id}}, true)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, name)
+	}
+	_, err = f.svc.ticketsSvc.TestPass(as(uOwner), f.ticket.ID, tickets.TestReport{Screenshots: []string{screenshotOn(t, f, f.ticket.ID)}}, true)
+	require.NoError(t, err)
 }

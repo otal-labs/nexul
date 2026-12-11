@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // Trace caps: a zip inflates far past its upload size and a trace is a file no member wrote, so reading is bounded in
@@ -229,4 +230,17 @@ func (s *Service) TraceName(ctx context.Context, ticketID, id string) (string, e
 		return "", fmt.Errorf("%w: %s is not a Playwright trace zip", apperrs.ErrInvalid, a.Name)
 	}
 	return a.Name, nil
+}
+
+// RequireImage refuses an attachment that is not an image attached to the ticket, for a test result that shows it as
+// its screenshot; one the caller may not read is answered the same way, so an id says nothing about another ticket.
+func (s *Service) RequireImage(ctx context.Context, ticketID, id string) error {
+	a, err := s.Get(ctx, id)
+	if err != nil && !permissions.Refused(err) {
+		return err
+	}
+	if err != nil || a.TicketID != ticketID || !strings.HasPrefix(a.ContentType, "image/") {
+		return fmt.Errorf("%w: screenshot %s is not an image attached to this ticket; upload it to the ticket first (attachment_create with ticket_id)", apperrs.ErrInvalid, id)
+	}
+	return nil
 }

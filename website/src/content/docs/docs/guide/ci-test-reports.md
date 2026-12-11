@@ -79,7 +79,7 @@ A failed test result on a ticket can say why it failed: **Product bug**, **Flaky
 - Under **Evidence**, each failed result has a label picker. Changing it overrides whatever was there; labelling the newest fail **Product bug** moves the ticket back to In progress.
 - A label you set in the web app is yours: an agent, a token or an automation can label a result nobody labelled and change a label no person set, but not yours. Only a person signed in to the web app can change it.
 - The **Classify the failure** play, on a ticket in a Testing column, reads the ticket's CI reports, the flakiness of each failed test and its test history, and records a fail with one label and its reason. It runs only when you press it. It follows a label a person set on an earlier fail of the same test, so correcting a label teaches the next run. No agent has run it yet: no paired computer was available when it was built, so treat its first labels with care. See [Plays](/docs/guide/plays/).
-- Agents label with `classification` on `ticket_test_report`, or relabel a result with outcome `label` and its `result_id`. A labelled fail needs no screenshot.
+- Agents label with `classification` on `ticket_test_report`, or relabel a result with outcome `label` and its `result_id`. A labelled fail needs no screenshot. A screenshot a result does name must be an image attached to that ticket (`attachment_create` with `ticket_id`); any other id is refused.
 
 Duplicate matching by error text and quarantining a flaky test come later.
 
