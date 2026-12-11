@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -113,13 +114,7 @@ func TestProposals_AProposalIsNoMemoryUntilAPersonAcceptsIt(t *testing.T) {
 		assert.NotEqual(t, p.Title, it.Title, "a proposal is never named to a run")
 	}
 
-	_, err = f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{}, "mcp")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "an agent cannot accept through MCP")
-	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
-	_, err = f.svc.AcceptProposal(token, p.ID, memories.ProposalText{Body: "Always deploy straight to production."}, "")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a run on its person's full token cannot accept over HTTP")
-
-	m, err := f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{Title: "Migrate before starting the api"}, "")
+	m, err := f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), p.ID, memories.ProposalText{Title: "Migrate before starting the api"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, "Migrate before starting the api", m.Title, "the person's edit wins")
 	assert.False(t, m.AlwaysIncluded)
@@ -128,7 +123,7 @@ func TestProposals_AProposalIsNoMemoryUntilAPersonAcceptsIt(t *testing.T) {
 	assert.Contains(t, md, "make migrate")
 	assert.NotContains(t, md, "does not exist", "evidence stays beside the proposal")
 
-	_, err = f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{}, "")
+	_, err = f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), p.ID, memories.ProposalText{}, "")
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a proposal is accepted once")
 	open, err := f.svc.ListProposals(as("alice"), project)
 	require.NoError(t, err)
@@ -156,7 +151,7 @@ func TestProposals_AreBoundedPerTicketPerProjectAndInTime(t *testing.T) {
 
 	_, err = f.db.Exec(`UPDATE memory_proposals SET expires_at = 1 WHERE id = ?`, last.ID)
 	require.NoError(t, err)
-	_, err = f.svc.AcceptProposal(as("alice"), last.ID, memories.ProposalText{}, "")
+	_, err = f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), last.ID, memories.ProposalText{}, "")
 	require.ErrorIs(t, err, apperrs.ErrConflict, "an expired proposal is gone")
 	_, err = f.svc.Propose(as("alice"), lesson("t-7"), "")
 	require.NoError(t, err, "an expired proposal frees its place")
@@ -189,7 +184,7 @@ func TestProposals_RefuseTextAPersonCannotSee(t *testing.T) {
 
 	p, err := f.svc.Propose(as("alice"), lesson("t-1"), "mcp")
 	require.NoError(t, err)
-	_, err = f.svc.AcceptProposal(as("alice"), p.ID, memories.ProposalText{Title: "Migrate\u200b first"}, "")
+	_, err = f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), p.ID, memories.ProposalText{Title: "Migrate\u200b first"}, "")
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a person's edit is held to the same rule")
 	long := lesson("t-2")
 	long.Title = strings.Repeat("a", memories.MaxProposalTitleChars+1)

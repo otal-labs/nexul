@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
@@ -220,5 +221,26 @@ func TestMemoriesHandler_Refusals(t *testing.T) {
 			assert.Equal(t, tt.want, rec.Code)
 			assert.Len(t, repo.memories, 1, "a refused request writes nothing")
 		})
+	}
+}
+
+// TestConsentRoutes_RefuseATokenBeforeTheUseCase: an act that means a person decided answers its own refusal to a token in
+// the handler; the service is nil, so reaching the use-case, which takes that person's proof, would panic (ADR 0309).
+func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
+	api := NewHandler(nil).Routes()
+	for _, tc := range []struct {
+		method, path, body string
+		refusal            error
+	}{
+		{http.MethodPost, "/api/memories/m-1/publish", `{"expected_version":1}`, errPublishOnOwnDevice},
+		{http.MethodPost, "/api/memories/m-1/discard", "", errDiscardOnOwnDevice},
+		{http.MethodPut, "/api/memories/review", `{"project_id":"project-1","review_required":true}`, errReviewSwitchOnOwnDevice},
+		{http.MethodPost, "/api/memories/proposals/p-1/accept", `{}`, errAcceptProposalOnOwnDevice},
+	} {
+		rec := serve(t, api, tc.method, tc.path, tc.body)
+		var refused httpx.Envelope
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused), tc.path)
+		assert.Equal(t, http.StatusForbidden, rec.Code, tc.path)
+		assert.Equal(t, httpx.Message(tc.refusal), refused.Message, tc.path)
 	}
 }
