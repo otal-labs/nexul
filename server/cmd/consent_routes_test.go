@@ -251,3 +251,17 @@ func TestCredentialTools_ARunsOwnTokenMintsNothing(t *testing.T) {
 		assert.True(t, failed && strings.Contains(text, "run's own token"), "%s with a run's own token: %s", call[0], text)
 	}
 }
+
+// TestRunAndComputerTokens_MintNoStandingTokenOverHTTP: a run's own token and a computer's are held to MCP, so neither
+// mints a personal token over the API that would outlive the run or the computer.
+func TestRunAndComputerTokens_MintNoStandingTokenOverHTTP(t *testing.T) {
+	t.Parallel()
+	c := newConsentCast(t)
+	for _, cred := range c.creds {
+		if cred.name != "run token" && cred.name != "computer token" {
+			continue
+		}
+		rec := c.doWith(t, cred.token, http.MethodPost, "/api/auth/tokens", `{"name":"standing"}`)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, "%s: %s", cred.name, rec.Body.String())
+	}
+}

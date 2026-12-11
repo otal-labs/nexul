@@ -59,6 +59,10 @@ func TestRequireAuth_Rejections(t *testing.T) {
 	raw, pat, err := s.MintPAT(context.Background(), u, "ci")
 	require.NoError(t, err)
 	require.NoError(t, s.RevokePAT(context.Background(), u, pat.ID))
+	run, _, err := s.MintRunPAT(context.Background(), u, "Run on Build box", "comp-1", time.Now().Add(time.Hour), "")
+	require.NoError(t, err)
+	computer, _, err := s.MintComputerPAT(context.Background(), u, "comp-1", "Build box")
+	require.NoError(t, err)
 
 	h := s.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -77,6 +81,8 @@ func TestRequireAuth_Rejections(t *testing.T) {
 		{"tampered session", valid + "x", http.StatusUnauthorized},
 		{"revoked pat", raw, http.StatusUnauthorized},
 		{"unknown pat", patPrefix + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", http.StatusUnauthorized},
+		{"run's own token, which would mint a standing token", run, http.StatusUnauthorized},
+		{"computer's token", computer, http.StatusUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

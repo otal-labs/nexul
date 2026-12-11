@@ -19,7 +19,7 @@ The web app runs on the same HTTP/JSON API under `/api` that you can call yourse
 
 The list shows each token as **Active** with when it was last used, or **Revoked**. A personal access token carries exactly your permissions, or fewer when you [hold it to projects](#holding-a-token-to-projects), and lasts until you revoke it. Revoking cuts access at once. Use one for scripts, personal integrations and an agent's MCP connection.
 
-Each paired computer also gets a token of its own, "Nexul MCP on <computer>", listed here and marked as the computer's. Un-confirming the computer's setup or removing the computer revokes it.
+Each paired computer also gets a token of its own, "Nexul MCP on <computer>", listed here and marked as the computer's. Un-confirming the computer's setup or removing the computer revokes it. It works only with MCP: the API answers it `401`, as it does a play run's own token, so a script that used it needs a personal access token instead.
 
 A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) works only with MCP; the API answers it `401`.
 
