@@ -284,78 +284,100 @@ func id(out map[string]any) string {
 	return s
 }
 
-// step sends one random write and journals what it should leave behind.
+// step sends one random write and journals what it should leave behind; a write needing a record makes one first.
 func (c *client) step(n int) {
-	switch op := c.rng.IntN(9); {
-	case op == 0 || len(c.tickets) == 0:
-		title := fmt.Sprintf("crash ticket %d", n)
-		out, body := c.json("POST", "/api/tickets", map[string]any{"project_id": c.project, "title": title, "body": "made by the crash harness"})
-		if out == acked {
-			status, _ := body["status"].(string)
-			c.tickets = append(c.tickets, id(body))
-			c.j.add(fact{key: "ticket:" + id(body), field: "title", value: title, out: acked})
-			c.j.add(fact{key: "ticket:" + id(body), field: "status", value: status, out: acked})
-		}
-	case op == 1:
-		t, st := c.pick(c.tickets), c.statuses[c.rng.IntN(len(c.statuses))]
-		out, _ := c.json("PATCH", "/api/tickets/"+t+"/status", map[string]any{"status": st})
-		c.j.add(fact{key: "ticket:" + t, field: "status", value: st, out: out})
-	case op == 2:
-		t := c.pick(c.tickets)
-		out, _ := c.json("PATCH", "/api/tickets/"+t+"/position", map[string]any{"position": c.rng.IntN(6)})
-		c.j.add(fact{key: "ticket:" + t, field: "position", out: out})
-	case op == 3:
-		t := c.pick(c.tickets)
-		out, conv := c.json("POST", "/api/chat/tickets/"+t+"/thread", map[string]any{})
-		if out != acked {
-			return
-		}
-		body := fmt.Sprintf("comment %d", n)
-		out, msg := c.json("POST", "/api/chat/conversations/"+id(conv)+"/messages", map[string]any{"body": body})
-		if out == acked {
-			c.j.add(fact{key: "message:" + id(msg), field: "body", value: body, out: acked})
-		}
-	case op == 4 && c.channel != "":
-		body := fmt.Sprintf("message %d", n)
-		out, msg := c.json("POST", "/api/chat/conversations/"+c.channel+"/messages", map[string]any{"body": body})
-		if out == acked {
-			c.j.add(fact{key: "message:" + id(msg), field: "body", value: body, out: acked})
-		}
-	case op == 5 || len(c.docs) == 0:
-		title := fmt.Sprintf("crash doc %d", n)
-		out, d := c.json("POST", "/api/docs", map[string]any{"project_id": c.project, "title": title, "body": "first"})
-		if out == acked {
-			c.docs = append(c.docs, id(d))
-			c.j.add(fact{key: "doc:" + id(d), field: "title", value: title, out: acked})
-			c.j.add(fact{key: "doc:" + id(d), field: "trashed", value: "0", out: acked})
-		}
-	case op == 6:
-		d, title := c.pick(c.docs), fmt.Sprintf("crash doc save %d", n)
-		out, _ := c.json("PUT", "/api/docs/"+d, map[string]any{"title": title, "body": fmt.Sprintf("saved %d", n)})
-		c.j.add(fact{key: "doc:" + d, field: "title", value: title, out: out})
-	case op == 7:
-		d := c.pick(c.docs)
-		if c.rng.IntN(2) == 0 {
-			out, _ := c.json("DELETE", "/api/docs/"+d, nil)
-			c.j.add(fact{key: "doc:" + d, field: "trashed", value: "1", out: out})
-			return
-		}
-		out, _ := c.json("POST", "/api/docs/trash/"+d+"/restore", map[string]any{})
-		c.j.add(fact{key: "doc:" + d, field: "trashed", value: "0", out: out})
-	default:
-		d := c.pick(c.docs)
-		var buf bytes.Buffer
-		w := multipart.NewWriter(&buf)
-		_ = w.WriteField("doc_id", d)
-		_ = w.WriteField("name", fmt.Sprintf("note-%d.txt", n))
-		fw, _ := w.CreateFormFile("file", fmt.Sprintf("note-%d.txt", n))
-		payload := bytes.Repeat([]byte{byte('a' + n%26)}, 1+c.rng.IntN(64<<10))
-		_, _ = fw.Write(payload)
-		_ = w.Close()
-		code, out, err := c.do("POST", "/api/attachments", w.FormDataContentType(), &buf)
-		if judge(code, err) == acked {
-			c.j.add(fact{key: "attachment:" + id(out), field: "size", value: strconv.Itoa(len(payload)), out: acked})
-		}
+	ops := []func(int){c.createTicket, c.moveTicket, c.reorderTicket, c.commentOnTicket, c.postInChannel,
+		c.createDoc, c.saveDoc, c.trashOrRestoreDoc, c.uploadAttachment}
+	i := c.rng.IntN(len(ops))
+	switch {
+	case len(c.tickets) == 0 && i < 5, i == 4 && c.channel == "":
+		i = 0
+	case len(c.docs) == 0 && i >= 5:
+		i = 5
+	}
+	ops[i](n)
+}
+
+func (c *client) createTicket(n int) {
+	title := fmt.Sprintf("crash ticket %d", n)
+	out, body := c.json("POST", "/api/tickets", map[string]any{"project_id": c.project, "title": title, "body": "made by the crash harness"})
+	if out != acked {
+		return
+	}
+	status, _ := body["status"].(string)
+	c.tickets = append(c.tickets, id(body))
+	c.j.add(fact{key: "ticket:" + id(body), field: "title", value: title, out: acked})
+	c.j.add(fact{key: "ticket:" + id(body), field: "status", value: status, out: acked})
+}
+
+func (c *client) moveTicket(int) {
+	t, st := c.pick(c.tickets), c.statuses[c.rng.IntN(len(c.statuses))]
+	out, _ := c.json("PATCH", "/api/tickets/"+t+"/status", map[string]any{"status": st})
+	c.j.add(fact{key: "ticket:" + t, field: "status", value: st, out: out})
+}
+
+func (c *client) reorderTicket(int) {
+	t := c.pick(c.tickets)
+	out, _ := c.json("PATCH", "/api/tickets/"+t+"/position", map[string]any{"position": c.rng.IntN(6)})
+	c.j.add(fact{key: "ticket:" + t, field: "position", out: out})
+}
+
+func (c *client) commentOnTicket(n int) {
+	out, conv := c.json("POST", "/api/chat/tickets/"+c.pick(c.tickets)+"/thread", map[string]any{})
+	if out == acked {
+		c.post(id(conv), fmt.Sprintf("comment %d", n))
+	}
+}
+
+func (c *client) postInChannel(n int) { c.post(c.channel, fmt.Sprintf("message %d", n)) }
+
+func (c *client) post(conversation, body string) {
+	out, msg := c.json("POST", "/api/chat/conversations/"+conversation+"/messages", map[string]any{"body": body})
+	if out == acked {
+		c.j.add(fact{key: "message:" + id(msg), field: "body", value: body, out: acked})
+	}
+}
+
+func (c *client) createDoc(n int) {
+	title := fmt.Sprintf("crash doc %d", n)
+	out, d := c.json("POST", "/api/docs", map[string]any{"project_id": c.project, "title": title, "body": "first"})
+	if out != acked {
+		return
+	}
+	c.docs = append(c.docs, id(d))
+	c.j.add(fact{key: "doc:" + id(d), field: "title", value: title, out: acked})
+	c.j.add(fact{key: "doc:" + id(d), field: "trashed", value: "0", out: acked})
+}
+
+func (c *client) saveDoc(n int) {
+	d, title := c.pick(c.docs), fmt.Sprintf("crash doc save %d", n)
+	out, _ := c.json("PUT", "/api/docs/"+d, map[string]any{"title": title, "body": fmt.Sprintf("saved %d", n)})
+	c.j.add(fact{key: "doc:" + d, field: "title", value: title, out: out})
+}
+
+func (c *client) trashOrRestoreDoc(int) {
+	d := c.pick(c.docs)
+	if c.rng.IntN(2) == 0 {
+		out, _ := c.json("DELETE", "/api/docs/"+d, nil)
+		c.j.add(fact{key: "doc:" + d, field: "trashed", value: "1", out: out})
+		return
+	}
+	out, _ := c.json("POST", "/api/docs/trash/"+d+"/restore", map[string]any{})
+	c.j.add(fact{key: "doc:" + d, field: "trashed", value: "0", out: out})
+}
+
+func (c *client) uploadAttachment(n int) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	_ = w.WriteField("doc_id", c.pick(c.docs))
+	_ = w.WriteField("name", fmt.Sprintf("note-%d.txt", n))
+	fw, _ := w.CreateFormFile("file", fmt.Sprintf("note-%d.txt", n))
+	payload := bytes.Repeat([]byte{byte('a' + n%26)}, 1+c.rng.IntN(64<<10))
+	_, _ = fw.Write(payload)
+	_ = w.Close()
+	code, out, err := c.do("POST", "/api/attachments", w.FormDataContentType(), &buf)
+	if judge(code, err) == acked {
+		c.j.add(fact{key: "attachment:" + id(out), field: "size", value: strconv.Itoa(len(payload)), out: acked})
 	}
 }
 
@@ -421,6 +443,7 @@ ORDER BY p.position, p.id LIMIT 1`).Scan(&project, &workspace))
 		require.NoError(t, rows.Scan(&s))
 		statuses = append(statuses, s)
 	}
+	require.NoError(t, rows.Err())
 	require.NotEmpty(t, statuses)
 	return project, workspace, statuses
 }
@@ -462,6 +485,7 @@ func checkHealthyBeside(t *testing.T, path string, baseline map[string]int) {
 	for rows.Next() {
 		broken++
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	require.Zero(t, broken, "foreign_key_check")
 	got, err := storage.CheckInvariants(context.Background(), db, false)
