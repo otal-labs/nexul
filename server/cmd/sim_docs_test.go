@@ -10,6 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -71,7 +74,7 @@ func (w *simWorld) seedDocs() {
 	w.m.rule("folder:"+restricted.ID, "user:"+simBob).deny = deny
 	reviewed, err := w.svc.docsSvc.CreateFolder(owner, pGeneral, "", "Reviewed")
 	require.NoError(t, err)
-	_, err = w.svc.docsSvc.SetFolderReview(owner, reviewed.ID, true)
+	_, err = w.svc.docsSvc.SetFolderReview(identitytest.OwnDevice(owner), reviewed.ID, true)
 	require.NoError(t, err)
 	w.m.folders = append(w.m.folders, &simFolder{id: restricted.ID}, &simFolder{id: reviewed.ID, review: true})
 }
@@ -148,11 +151,12 @@ var simDocOps = []simOpDef{
 			return
 		}
 		c, accept := d.open[op.B%len(d.open)], op.B%3 != 0
-		var err error
-		if accept {
-			_, err = w.svc.docsSvc.AcceptChange(w.as(a), d.id, c.id)
-		} else {
-			err = w.svc.docsSvc.DeclineChange(w.as(a), d.id, c.id)
+		own, err := w.own(a)
+		if err == nil && accept {
+			_, err = w.svc.docsSvc.AcceptChange(own, d.id, c.id)
+		}
+		if err == nil && !accept {
+			err = w.svc.docsSvc.DeclineChange(own, d.id, c.id)
 		}
 		w.classified("decide a change", err)
 		may := a.person() && w.mayDoc(a, d, permissions.DocsWrite)
@@ -205,7 +209,10 @@ var simDocOps = []simOpDef{
 		if d == nil {
 			return
 		}
-		err := w.svc.docsSvc.Purge(w.as(a), d.id)
+		own, err := w.own(a)
+		if err == nil {
+			err = w.svc.docsSvc.Purge(own, d.id)
+		}
 		w.classified("doc purge", err)
 		may := a.person() && d.trashed && w.m.can(a, permissions.DocsDelete, pGeneral, d.chain()...)
 		if may != (err == nil) {
@@ -238,7 +245,10 @@ var simDocOps = []simOpDef{
 	}},
 	{kind: "folder.review", weight: 3, run: func(w *simWorld, a simActor, op simOp) {
 		f, on := pick(w.m.folders, op.A), op.B%2 == 0
-		_, err := w.svc.docsSvc.SetFolderReview(w.as(a), f.id, on)
+		own, err := w.own(a)
+		if err == nil {
+			_, err = w.svc.docsSvc.SetFolderReview(own, f.id, on)
+		}
 		w.classified("folder review", err)
 		may := a.person() && w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+f.id)
 		if may != (err == nil) {
@@ -353,4 +363,17 @@ func simRuleDocs(w *simWorld) {
 			}
 		}
 	}
+}
+
+// own is a's request as the proof a person's decision takes: only a person in their own browser has one, and any other
+// caller meets the refusal the HTTP adapter gives before the use-case.
+func (w *simWorld) own(a simActor) (identity.OwnDevice, error) {
+	own, ok := identity.OwnDeviceFrom(w.as(a))
+	if ok != a.person() {
+		w.violate("only a person in their own browser decides", "%s: proof of a person's own device %v", a.name, ok)
+	}
+	if !ok {
+		return own, apperrs.ErrForbidden
+	}
+	return own, nil
 }
