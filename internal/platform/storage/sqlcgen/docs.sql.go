@@ -70,13 +70,17 @@ func (q *Queries) CommitDocBody(ctx context.Context, arg CommitDocBodyParams) (i
 }
 
 const createDoc = `-- name: CreateDoc :exec
-INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, archived, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, archived, created_by, created_at, updated_at)
+VALUES (?1, ?2,
+    COALESCE(NULLIF(?3, ''), (SELECT f.id FROM doc_folders f WHERE f.project_id = ?2 AND f.is_default = 1), ''),
+    ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+    ?11, ?12)
 `
 
 type CreateDocParams struct {
 	ID        string
 	ProjectID sql.NullString
-	FolderID  string
+	FolderID  interface{}
 	Title     string
 	Body      string
 	BodyMd    string
@@ -88,6 +92,7 @@ type CreateDocParams struct {
 	UpdatedAt int64
 }
 
+// A doc with no folder goes in its project's default folder, as the use-case files it, so no doc sits outside the tree.
 func (q *Queries) CreateDoc(ctx context.Context, arg CreateDocParams) error {
 	_, err := q.db.ExecContext(ctx, createDoc,
 		arg.ID,

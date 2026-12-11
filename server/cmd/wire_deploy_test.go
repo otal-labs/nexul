@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ func TestDeployProjectStore_LinkRepo(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
-	require.NoError(t, s.Projects.Create(ctx, &workspace.Project{ID: "p-other", WorkspaceID: "workspace-default", Name: "Other", Prefix: "OT"}))
+	require.NoError(t, s.Projects.Create(ctx, &workspace.Project{ID: "p-other", WorkspaceID: "workspace-default", Name: "Other", Prefix: "OT", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	store := deployProjectStore{projects: s.Projects}
 
 	require.NoError(t, store.LinkRepo(ctx, "project-general", "acme", "app"))

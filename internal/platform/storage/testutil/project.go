@@ -36,6 +36,9 @@ INSERT INTO memories (id, workspace_id, project_id, title, when_to_use, body, al
 VALUES ('memory-project-general-finishing', 'workspace-default', 'project-general', 'Finishing a ticket',
     'Use at the end of a run that built a ticket, to merge it and set its board column.', 'Move the ticket to its column.', 1, 1, 1, '', 0, '', 0,
     1, 'Finishing a ticket', 'Use at the end of a run that built a ticket, to merge it and set its board column.', 'Move the ticket to its column.', 1, 1);
+INSERT INTO memory_versions (id, memory_id, version, title, when_to_use, body, always_included, author_id, author_via, created_at)
+VALUES ('memory-version-general-finishing-1', 'memory-project-general-finishing', 1, 'Finishing a ticket',
+    'Use at the end of a run that built a ticket, to merge it and set its board column.', 'Move the ticket to its column.', 1, '', '', 0);
 `)
 	if err != nil {
 		return fmt.Errorf("seed general project: %w", err)

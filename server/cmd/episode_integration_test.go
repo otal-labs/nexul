@@ -54,8 +54,8 @@ func newEpisodeCase(t *testing.T, f permFixture, db *sql.DB) episodeCase {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)
-			VALUES ('trail-1', 'workspace-default', 'play-1', 'Investigate a crash', 'stack', ?, 'project-general', ?, 'auto', 'done', ?)`, []any{f.stack, uOwner, at(2)}},
+		{`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at)
+			VALUES ('trail-1', 'workspace-default', 'play-1', 'Investigate a crash', 'stack', ?, 'project-general', ?, 'auto', 'done', ?, ?)`, []any{f.stack, uOwner, at(2), at(2)}},
 		{`INSERT INTO error_groups (id, stack_id, fingerprint, title, culprit, first_seen, last_seen, noted_at)
 			VALUES ('group-1', ?, 'fp', 'KeyError: user', 'app.py in login', ?, ?, ?)`, []any{f.stack, at(3), at(4), at(4)}},
 		{`INSERT INTO notification_destinations (id, workspace_id, name, kind, url, owner_id, created_at, updated_at)

@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -122,6 +123,7 @@ func TestSubTickets_DeletingOrMovingAParentLeavesItsChildrenAsTheyWere(t *testin
 func TestSubTickets_NeitherEndRevealsATicketTheReaderCannotOpen(t *testing.T) {
 	parallel(t)
 	f, vault := subFixture(t)
+	migrated.PlantsBrokenRows(t)
 	svc := f.svc.ticketsSvc
 	epic := newTicket(t, f, pGeneral, "Checkout epic")
 	done := newTicket(t, f, pGeneral, "Card form", tickets.CreateOptions{ParentID: epic.ID, Status: "s-done"})

@@ -528,11 +528,11 @@ func TestTicketRows_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 	t.Parallel()
 	f := listParityFixture(t)
 	_, err := f.db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
-    ('t-alice-general', 'Checkout', '', 'in_progress', 'project-general', 'alice', '', 1, 30, 900, 0),
-    ('t-alice-client', 'Portal', '', 'in_progress', 'p-client', 'alice', '', 2, 20, 901, 0),
-    ('t-alice-backlog', 'Invoices', '', 'open', 'p-client', 'alice', '', 3, 40, 902, 0),
-    ('t-alice-done', 'Shipped', '', 'done', 'project-general', 'alice', '', 4, 50, 903, 0),
-    ('t-client-own', 'Portal copy', '', 'open', 'p-client', 'u-client', '', 5, 10, 904, 0);
+    ('t-alice-general', 'Checkout', '', 'in_progress', 'project-general', 'alice', '', 1, 30, 900, 10),
+    ('t-alice-client', 'Portal', '', (SELECT id FROM statuses WHERE project_id = 'p-client' AND kind = 'progress' ORDER BY position LIMIT 1), 'p-client', 'alice', '', 2, 20, 901, 11),
+    ('t-alice-backlog', 'Invoices', '', (SELECT id FROM statuses WHERE project_id = 'p-client' AND kind = 'backlog' ORDER BY position LIMIT 1), 'p-client', 'alice', '', 3, 40, 902, 12),
+    ('t-alice-done', 'Shipped', '', 'done', 'project-general', 'alice', '', 4, 50, 903, 13),
+    ('t-client-own', 'Portal copy', '', (SELECT id FROM statuses WHERE project_id = 'p-client' AND kind = 'backlog' ORDER BY position LIMIT 1), 'p-client', 'u-client', '', 5, 10, 904, 14);
 INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at, pr_state)
 SELECT id, 'acme', 'lanes', number, 1, 'open' FROM tickets WHERE id IN ('t-alice-general', 't-alice-client', 't-alice-done');
 INSERT INTO code_reviews (id, pr_number, repo, status, created_at)

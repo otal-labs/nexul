@@ -29,33 +29,33 @@ import (
 // cannot open; u-writer develops them unless a row says otherwise.
 const laneRows = `
 INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES
-    ('s-test', 'project-general', 'Testing', 3, 'testing', '', 1, 1),
-    ('s-review', 'project-general', 'Review', 4, 'review', '', 1, 1);
+    ('s-test', 'project-general', 'Testing', 30, 'testing', '', 1, 1),
+    ('s-review', 'project-general', 'Review', 31, 'review', '', 1, 1);
 INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
-    ('t-question', 'Question', '', 's-doing', 'project-general', 'u-writer', '', 1, 1, 801, 0),
-    ('t-asked-other', 'Asked another', '', 's-doing', 'project-general', 'u-writer', '', 1, 2, 802, 0),
-    ('t-run', 'Running', '', 's-doing', 'project-general', 'u-writer', '', 1, 3, 803, 0),
-    ('t-test', 'To test', '', 's-test', 'project-general', 'u-reader', 'u-writer', 1, 4, 804, 0),
-    ('t-changes', 'Changes', '', 's-doing', 'project-general', 'u-writer', '', 1, 5, 805, 0),
-    ('t-failing', 'Failing', '', 's-doing', 'project-general', 'u-writer', '', 1, 6, 806, 0),
-    ('t-pending', 'Pending', '', 's-doing', 'project-general', 'u-writer', '', 1, 7, 807, 0),
-    ('t-approved', 'Approved', '', 's-doing', 'project-general', 'u-writer', '', 1, 8, 808, 0),
-    ('t-open-pr', 'Open PR', '', 's-doing', 'project-general', 'u-writer', '', 1, 9, 809, 0),
-    ('t-review', 'Review', '', 's-review', 'project-general', 'u-writer', '', 1, 10, 810, 0),
-    ('t-idle', 'Idle', '', 's-doing', 'project-general', 'u-writer', '', 1, 11, 811, 0),
-    ('t-merged', 'Merged', '', 's-doing', 'project-general', 'u-writer', '', 1, 12, 812, 0),
-    ('t-done', 'Done', '', 's-done', 'project-general', 'u-writer', '', 1, 13, 813, 0),
-    ('t-vault', 'Vault', '', 's-doing', 'project-vault', 'u-writer', '', 1, 14, 814, 0),
-    ('t-skipped', 'Skipped checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 15, 815, 0),
-    ('t-no-checks', 'No checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 16, 816, 0),
-    ('t-closed-second', 'Closed second', '', 's-doing', 'project-general', 'u-writer', '', 1, 17, 817, 0);
-INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at) VALUES
-    ('run-question', 'workspace-default', 'p', 'Build', 'ticket', 't-question', 'project-general', 'u-writer', 'web', 'waiting', 1),
-    ('run-asked', 'workspace-default', 'p', 'Build', 'ticket', 't-asked-other', 'project-general', 'u-reader', 'web', 'waiting', 1),
-    ('run-going', 'workspace-default', 'p', 'Build', 'ticket', 't-run', 'project-general', 'u-owner', 'web', 'running', 1),
-    ('run-done-ticket', 'workspace-default', 'p', 'Build', 'ticket', 't-done', 'project-general', 'u-writer', 'web', 'waiting', 1),
-    ('run-vault', 'workspace-default', 'p', 'Build', 'ticket', 't-vault', 'project-vault', 'u-writer', 'web', 'waiting', 1),
-    ('run-old', 'workspace-default', 'p', 'Build', 'ticket', 't-idle', 'project-general', 'u-writer', 'web', 'done', 1);
+    ('t-question', 'Question', '', 's-doing', 'project-general', 'u-writer', '', 1, 1, 801, 1),
+    ('t-asked-other', 'Asked another', '', 's-doing', 'project-general', 'u-writer', '', 1, 2, 802, 2),
+    ('t-run', 'Running', '', 's-doing', 'project-general', 'u-writer', '', 1, 3, 803, 3),
+    ('t-test', 'To test', '', 's-test', 'project-general', 'u-reader', 'u-writer', 1, 4, 804, 4),
+    ('t-changes', 'Changes', '', 's-doing', 'project-general', 'u-writer', '', 1, 5, 805, 5),
+    ('t-failing', 'Failing', '', 's-doing', 'project-general', 'u-writer', '', 1, 6, 806, 6),
+    ('t-pending', 'Pending', '', 's-doing', 'project-general', 'u-writer', '', 1, 7, 807, 7),
+    ('t-approved', 'Approved', '', 's-doing', 'project-general', 'u-writer', '', 1, 8, 808, 8),
+    ('t-open-pr', 'Open PR', '', 's-doing', 'project-general', 'u-writer', '', 1, 9, 809, 9),
+    ('t-review', 'Review', '', 's-review', 'project-general', 'u-writer', '', 1, 10, 810, 10),
+    ('t-idle', 'Idle', '', 's-doing', 'project-general', 'u-writer', '', 1, 11, 811, 11),
+    ('t-merged', 'Merged', '', 's-doing', 'project-general', 'u-writer', '', 1, 12, 812, 12),
+    ('t-done', 'Done', '', 's-done', 'project-general', 'u-writer', '', 1, 13, 813, 13),
+    ('t-vault', 'Vault', '', (SELECT id FROM statuses WHERE project_id = 'project-vault' ORDER BY position LIMIT 1), 'project-vault', 'u-writer', '', 1, 14, 814, 14),
+    ('t-skipped', 'Skipped checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 15, 815, 15),
+    ('t-no-checks', 'No checks', '', 's-doing', 'project-general', 'u-writer', '', 1, 16, 816, 16),
+    ('t-closed-second', 'Closed second', '', 's-doing', 'project-general', 'u-writer', '', 1, 17, 817, 17);
+INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at) VALUES
+    ('run-question', 'workspace-default', 'p', 'Build', 'ticket', 't-question', 'project-general', 'u-writer', 'web', 'waiting', 1, NULL),
+    ('run-asked', 'workspace-default', 'p', 'Build', 'ticket', 't-asked-other', 'project-general', 'u-reader', 'web', 'waiting', 1, NULL),
+    ('run-going', 'workspace-default', 'p', 'Build', 'ticket', 't-run', 'project-general', 'u-owner', 'web', 'running', 1, NULL),
+    ('run-done-ticket', 'workspace-default', 'p', 'Build', 'ticket', 't-done', 'project-general', 'u-writer', 'web', 'waiting', 1, NULL),
+    ('run-vault', 'workspace-default', 'p', 'Build', 'ticket', 't-vault', 'project-vault', 'u-writer', 'web', 'waiting', 1, NULL),
+    ('run-old', 'workspace-default', 'p', 'Build', 'ticket', 't-idle', 'project-general', 'u-writer', 'web', 'done', 1, 1);
 INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, linked_at, pr_state) VALUES
     ('t-changes', 'acme', 'app', 1, 1, 'open'), ('t-failing', 'acme', 'app', 2, 1, 'open'), ('t-pending', 'acme', 'app', 3, 1, 'open'),
     ('t-approved', 'acme', 'app', 4, 1, 'open'), ('t-open-pr', 'acme', 'app', 5, 1, 'open'), ('t-merged', 'acme', 'app', 6, 1, 'merged'),
@@ -168,8 +168,8 @@ func TestViewAs_Lanes_AreTheViewedMembersNotTheViewers(t *testing.T) {
 	v := newViewAsFixture(t)
 	_, err := v.f.db.Exec(`
 INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position) VALUES
-    ('t-owners', 'Owner''s', '', 'in_progress', 'project-general', 'u-owner', '', 1, 1, 901, 0),
-    ('t-readers', 'Reader''s', '', 'in_progress', 'project-general', 'u-reader', '', 1, 2, 902, 0);
+    ('t-owners', 'Owner''s', '', 'in_progress', 'project-general', 'u-owner', '', 1, 1, 901, 1),
+    ('t-readers', 'Reader''s', '', 'in_progress', 'project-general', 'u-reader', '', 1, 2, 902, 2);
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at) VALUES
     ('run-owner', 'workspace-default', 'p', 'Build', 'ticket', 't-owners', 'project-general', 'u-owner', 'web', 'waiting', 1),
     ('run-reader', 'workspace-default', 'p', 'Build', 'ticket', 't-readers', 'project-general', 'u-reader', 'web', 'waiting', 1);`)
@@ -195,7 +195,7 @@ func TestStatements_LaneCostsTheSameAtAnyLength(t *testing.T) {
 		f, st, db := newCountedFixtureDB(t)
 		_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position)
-SELECT 'lane-' || i, 'Lane ' || i, '', 'in_progress', 'project-general', 'u-reader', '', 1, i, 700 + i, 0 FROM n;`, n)
+SELECT 'lane-' || i, 'Lane ' || i, '', 'in_progress', 'project-general', 'u-reader', '', 1, i, 700 + i, i FROM n;`, n)
 		require.NoError(t, err)
 		_, err = db.Exec(`
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)

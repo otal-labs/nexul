@@ -68,7 +68,8 @@ type proposalsFixture struct {
 
 func newProposalsFixture(t *testing.T) *proposalsFixture {
 	db := migrated.DB(t)
-	_, err := db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-ops', 'Ops', 'OPS', 1, 'workspace-default', 1, 1)`)
+	_, err := db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-ops', 'Ops', 'OPS', 1, 'workspace-default', 1, 1);
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES ('ops-open', 'p-ops', 'Open', 0, 'backlog', '', 1, 1)`)
 	require.NoError(t, err)
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	f := &proposalsFixture{db: db, tickets: ticketsLookup{}}
@@ -82,7 +83,8 @@ func newProposalsFixture(t *testing.T) *proposalsFixture {
 }
 
 func (f *proposalsFixture) addTicket(t *testing.T, id, projectID string) {
-	_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, created_at, updated_at) VALUES (?, ?, 'api crashed', '', 'open', 1, 1)`, id, projectID)
+	_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, position, created_at, updated_at)
+VALUES (?1, ?2, 'api crashed', '', (SELECT id FROM statuses WHERE project_id = ?2 ORDER BY position LIMIT 1), (SELECT COUNT(*) FROM tickets), 1, 1)`, id, projectID)
 	require.NoError(t, err)
 	f.tickets[id] = memories.TicketInfo{ID: id, Key: "GEN-" + id, ProjectID: projectID}
 }

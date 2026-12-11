@@ -89,7 +89,7 @@ func newEpisodeFixture(t *testing.T) episodeFixture {
 		{`INSERT INTO stack_crash_tickets (stack_id, subject, ticket_id) VALUES (?, 'api', 'ticket-1')`, []any{episodeStack}},
 		{`INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('conv-1', 'workspace-default', 'ticket_thread', 'ticket-1', 'alice', 1, 1)`, nil},
 		{`INSERT INTO messages (id, conversation_id, author_id, body, created_at, updated_at) VALUES ('m-1', 'conv-1', 'alice', 'Looking now.', ?, ?)`, []any{at(2), at(2)}},
-		{`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at) VALUES ('trail-1', 'workspace-default', 'play-1', 'Investigate a crash', 'stack', ?, 'project-general', 'alice', 'auto', 'done', ?)`, []any{episodeStack, at(3)}},
+		{`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at) VALUES ('trail-1', 'workspace-default', 'play-1', 'Investigate a crash', 'stack', ?, 'project-general', 'alice', 'auto', 'done', ?, ?)`, []any{episodeStack, at(3), at(3)}},
 		{`INSERT INTO error_groups (id, stack_id, fingerprint, title, first_seen, last_seen, noted_at) VALUES ('g-1', ?, 'fp', 'KeyError', ?, ?, ?)`, []any{episodeStack, at(4), at(4), at(4)}},
 		{`INSERT INTO notification_destinations (id, workspace_id, name, kind, url, owner_id, created_at, updated_at) VALUES ('dest-1', 'workspace-default', 'Ops room', 'slack', 'https://hooks.example.com/x', 'alice', 1, 1)`, nil},
 		{`INSERT INTO notification_deliveries (id, destination_id, event_key, event, title, subject_type, subject_id, status, next_attempt_at, created_at) VALUES ('send-1', 'dest-1', 'k', 'service_down', 't', 'stack', ?, 'sent', 0, ?)`, []any{episodeStack, at(1)}},
@@ -166,7 +166,8 @@ func TestEpisodeTimeline_EachSourceAnswersToItsOwnCheck(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a cursor that is not one")
 
 	_, err = f.db.Exec(`INSERT INTO projects (id, workspace_id, name, prefix, position, created_at, updated_at) VALUES ('project-ops', 'workspace-default', 'Ops', 'OPS', 9, 1, 1);
-		UPDATE tickets SET project_id = 'project-ops' WHERE id = 'ticket-1'`)
+		INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES ('ops-open', 'project-ops', 'Open', 0, 'backlog', '', 1, 1);
+		UPDATE tickets SET project_id = 'project-ops', status = 'ops-open' WHERE id = 'ticket-1'`)
 	require.NoError(t, err)
 	f.svc.SetGate(episodeGate{projects: []string{"project-ops"}})
 	tl, err := f.svc.EpisodeTimeline(signedIn(), episodeStack, "o-1", "")

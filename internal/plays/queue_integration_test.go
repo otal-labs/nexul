@@ -137,7 +137,8 @@ func (r *rig) endRuns(t *testing.T, ticketID string) {
 	require.NoError(t, err)
 	for _, tr := range trails {
 		if tr.State.Active() {
-			tr.State = plays.TrailDone
+			now := time.Now()
+			tr.State, tr.EndedAt = plays.TrailDone, &now
 			require.NoError(t, r.store.PlayTrails.UpdateTrail(t.Context(), tr))
 		}
 	}

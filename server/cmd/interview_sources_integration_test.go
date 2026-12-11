@@ -59,7 +59,7 @@ func TestIntegration_DraftingRunThroughTheWiredSeams(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
 	ctx, mem, owner := t.Context(), f.svc.memoriesSvc, as(uOwner)
-	require.NoError(t, f.store.Projects.Create(ctx, &workspace.Project{ID: "p-standards", WorkspaceID: wsDefault, Name: "Standards", Prefix: "STD"}))
+	require.NoError(t, f.store.Projects.Create(ctx, &workspace.Project{ID: "p-standards", WorkspaceID: wsDefault, Name: "Standards", Prefix: "STD", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	add := func(src memories.InterviewSource) string {
 		src.ProjectID = pGeneral
 		got, err := mem.AddSource(owner, src)

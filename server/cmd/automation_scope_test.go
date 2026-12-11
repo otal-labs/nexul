@@ -28,14 +28,16 @@ func TestAutomationScope_Workspaces(t *testing.T) {
 INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-b', 'B', 'b', 1, 1);
 INSERT INTO projects (id, name, position, workspace_id, created_at, updated_at) VALUES
     ('p-a', 'A', 1, 'workspace-default', 1, 1), ('p-b', 'B', 1, 'ws-b', 1, 1);
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES
+    ('s-a', 'p-a', 'Open', 0, 'backlog', '', 1, 1), ('s-b', 'p-b', 'Open', 0, 'backlog', '', 1, 1);
 INSERT INTO tickets (id, project_id, title, status, created_at, updated_at) VALUES
-    ('t-a', 'p-a', 'A', 's', 1, 1), ('t-b', 'p-b', 'B', 's', 1, 1);
+    ('t-a', 'p-a', 'A', 's-a', 1, 1), ('t-b', 'p-b', 'B', 's-b', 1, 1);
 INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('p-b', 'acme', 'web', 1);
 INSERT INTO doc_folders (id, project_id, name, is_default, created_at, updated_at) VALUES ('f-b', 'p-b', 'Sales', 0, 1, 1);
 INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES
     ('st-b', 'p-b', 'web', 'web', 'm', 'compose', 1, 1), ('st-instance', NULL, 'nexul', 'nexul', 'm', 'compose', 1, 1);
 INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, created_at, updated_at) VALUES
-    ('d-b', 'st-b', 'web', 'm', 'i', 'done', 'compose', 1, 1), ('d-instance', 'st-instance', 'nexul', 'm', 'i', 'done', 'compose', 1, 1);
+    ('d-b', 'st-b', 'web', 'm', 'i', 'healthy', 'compose', 1, 1), ('d-instance', 'st-instance', 'nexul', 'm', 'i', 'healthy', 'compose', 1, 1);
 `)
 	require.NoError(t, err)
 	scope := automationScope{lookup: storage.New(db, []byte("0123456789abcdef0123456789abcdef")).EventWorkspaces}

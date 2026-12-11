@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,7 @@ INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-1',
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES
     ('c-1', 'workspace-default', 'ticket_thread', 't-1', 'u-alice', 0, 0),
     ('c-dm', 'workspace-default', 'dm', NULL, 'u-bob', 0, 0);
+INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('c-dm', 'u-bob', 0);
 INSERT INTO messages (id, conversation_id, author_id, body, created_at, updated_at, deleted_at) VALUES
     ('m-1', 'c-1', 'u-bob', 'Reproduced it.', 30, 30, NULL),
     ('m-2', 'c-1', 'u-bob', 'SECRET-DELETED-COMMENT', 31, 31, 32),
@@ -90,7 +92,8 @@ INSERT INTO attachments (id, conversation_id, name, content_type, size, data, cr
     ('a-live', 'c-1', 'run.log', 'text/plain', 7, CAST('LOGDATA' AS BLOB), 0);
 INSERT INTO workspaces (id, name, created_at, updated_at) VALUES ('ws-other', 'Other', 0, 0);
 INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-other', 'Other', 'OTH', 0, 'ws-other', 0, 0);
-INSERT INTO tickets (id, title, status, project_id, number, created_at, updated_at) VALUES ('t-other', 'SECRET-OTHER-WORKSPACE', 'open', 'p-other', 1, 1, 1);
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES ('other-open', 'p-other', 'Open', 0, 'backlog', '', 0, 0);
+INSERT INTO tickets (id, title, status, project_id, number, created_at, updated_at) VALUES ('t-other', 'SECRET-OTHER-WORKSPACE', 'other-open', 'p-other', 1, 1, 1);
 INSERT INTO sessions (id, user_id, token_hash, client, created_at, last_active_at, expires_at) VALUES ('s-1', 'u-alice', 'SECRET-SESSION', 'web', 0, 0, 0);
 `)
 	require.NoError(t, err)
@@ -280,7 +283,7 @@ func TestExport_ReadsEveryTableInPagesNoLargerThanItsPageSize(t *testing.T) {
 	var b strings.Builder
 	for i := range 7 {
 		id := string(rune('a' + i))
-		b.WriteString(`INSERT INTO tickets (id, title, status, project_id, number, created_at, updated_at) VALUES ('t-` + id + `', 't', 'open', 'project-general', 1, 5, 5);
+		b.WriteString(`INSERT INTO tickets (id, title, status, position, project_id, number, created_at, updated_at) VALUES ('t-` + id + `', 't', 'open', ` + strconv.Itoa(10+i) + `, 'project-general', 1, 5, 5);
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('c-` + id + `', 'workspace-default', 'ticket_thread', 't-` + id + `', 'u-1', 0, 0);
 INSERT INTO messages (id, conversation_id, author_id, body, created_at, updated_at) VALUES ('m-` + id + `1', 'c-` + id + `', 'u-1', 'x', 1, 1), ('m-` + id + `2', 'c-` + id + `', 'u-1', 'x', 1, 1);
 INSERT INTO docs (id, title, body, body_md, project_id, folder_id, created_at, updated_at) VALUES ('d-` + id + `', 'd', '', 'x', 'project-general', 'folder-general-main', 5, 5);
