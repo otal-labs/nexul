@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -255,7 +256,8 @@ func TestInboundEmail_AMailedTicketsRepliesFollowItsMergeAndStayAStrangers(t *te
 		bodies = append(bodies, m.Body)
 	}
 	require.Len(t, bodies, 2, "both replies are on the survivor")
-	assert.Contains(t, bodies[1], "Fixed now")
+	// Two replies in the same second list in either order.
+	assert.True(t, slices.ContainsFunc(bodies, func(b string) bool { return strings.Contains(b, "Fixed now") }), "the reply after the merge: %q", bodies)
 	assert.Empty(t, threadOf(mailed.TicketID), "the merged duplicate's thread stays empty")
 	stranger, err := f.store.Tickets.StrangerWritten(context.Background(), []string{survivor.ID, fromReply.Ticket.ID})
 	require.NoError(t, err)
