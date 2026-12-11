@@ -212,6 +212,10 @@ func TestTicketCreate_ANarrowedRunsBatchPastTheSubTicketCapCreatesNothing(t *tes
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "send at most 2; nothing was created")
 	assert.Len(t, f.w.tickets, before)
+
+	_, err = call(t, run, f.ticketTools(), "ticket_create", `{"project_id":"p-1","parent_id":"REF-1","tickets":[{"title":"A"},{"title":"B"}]}`)
+	require.NoError(t, err, "a batch that fills the cap exactly")
+	assert.Len(t, f.w.tickets, before+2)
 }
 
 func TestTicketCreate_ABatchTakesOnePage(t *testing.T) {
