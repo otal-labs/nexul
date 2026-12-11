@@ -1,6 +1,7 @@
 package plays_test
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
@@ -175,7 +178,7 @@ func TestLaunch_ContinueDuringAQueuedStart_OneRunOnTheTicket(t *testing.T) {
 	})
 }
 
-// Replays the bug path of docs/verification/claims: a stranger's ticket is merged into one whose run is already queued.
+// A stranger's ticket is merged into one whose run is already queued, before the queue reaches it.
 func TestDispatch_ATicketThatBecameAStrangersSinceItsRunWasQueued_StartsOnlyAPersonsOwnAssignment(t *testing.T) {
 	strangers := func(f *plays.Facts) { f.Stranger = true }
 	tests := []struct {
@@ -212,6 +215,45 @@ func TestDispatch_ATicketThatBecameAStrangersSinceItsRunWasQueued_StartsOnlyAPer
 			if tt.status == plays.QueueSkipped {
 				assert.Contains(t, it.Reason, "a stranger wrote its text")
 				assert.Empty(t, r.activeOn(t, "t-1"), "nothing starts unattended on a stranger's text")
+			}
+		})
+	}
+}
+
+// A mailed ticket is merged into the run's ticket after the front of the queue asked, while the start picks a computer.
+func TestDispatch_AStrangersTicketMergedInWhileTheRunStarts_StartsOnlyAPersonsOwnAssignment(t *testing.T) {
+	tests := []struct {
+		name   string
+		ctx    func(context.Context) context.Context
+		status plays.QueueStatus
+	}{
+		{"a run a token assigned", func(ctx context.Context) context.Context { return as(ctx, tester) }, plays.QueueSkipped},
+		{"a run a person assigned in their own browser", func(ctx context.Context) context.Context {
+			return identity.WithActor(ctx, identity.Actor{ID: tester, Session: true})
+		}, plays.QueueStarted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := migrated.DB(t)
+			r := newRig(t, storage.New(db, []byte("0123456789abcdef0123456789abcdef")))
+			fix := r.play(t, "Fix it")
+			r.ticket("t-1", inProgress)
+			_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, created_at, updated_at, reporter_kind)
+				VALUES ('t-1', 'A member wrote this', '', 'open', 1, 1, 'user'), ('t-2', 'Mailed in', '', 'open', 1, 1, 'email')`)
+			require.NoError(t, err)
+			_, err = r.Runner.AssignPlay(tt.ctx(t.Context()), fix.ID, "t-1", plays.ViaMCP)
+			require.NoError(t, err)
+
+			r.OnNextThread(func() {
+				_, err := db.Exec(`INSERT INTO ticket_merges (ticket_id, into_id, state, created_at) VALUES ('t-2', 't-1', 'merged', 1)`)
+				require.NoError(t, err)
+			})
+			r.dispatch(t)
+			it := r.only(t, "t-1")
+			assert.Equal(t, tt.status, it.Status)
+			if tt.status == plays.QueueSkipped {
+				assert.Contains(t, it.Reason, "a stranger wrote its text")
+				assert.Empty(t, r.activeOn(t, "t-1"), "the trail's own write refuses it")
 			}
 		})
 	}
