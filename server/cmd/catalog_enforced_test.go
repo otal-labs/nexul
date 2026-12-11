@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -11,12 +12,16 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/roles"
+	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
 // catalogOnly are the files that list actions without checking any: this package, the role templates, the token
@@ -123,27 +128,62 @@ func TestCatalog_EveryActionIsEnforced(t *testing.T) {
 	}
 }
 
-// TestCatalog_DeletingAMemberOrRoleTakesDelete: the role editor's Delete boxes on members and roles hold: a role with
-// write and without delete removes no member, cancels no invite and deletes no role, and the Owner still does all three.
-func TestCatalog_DeletingAMemberOrRoleTakesDelete(t *testing.T) {
+// TestCatalog_RemovingAMemberOrRoleOnlyEverRefusesMore grids every shape a role can take over the two bits of members
+// and of roles, every shipped template and the Owner: removing a member, cancelling an invite and deleting a role now
+// take write and delete, where they took write alone, so a role does them only if it holds both, and none gains one.
+func TestCatalog_RemovingAMemberOrRoleOnlyEverRefusesMore(t *testing.T) {
 	t.Parallel()
 	v := newViewAsFixture(t)
-	owner := v.sessions[uOwner]
-	rec := v.do(t, uOwner, http.MethodPost, "/api/workspaces/"+wsDefault+"/roles", `{"name":"Spare"}`)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	spare := decodeBody[struct{ ID string }](t, rec).ID
-	require.NoError(t, v.f.store.Allowlist.Add(t.Context(), "carol"))
-	rec = v.do(t, uOwner, http.MethodPost, "/api/workspaces/"+wsDefault+"/members", `{"login":"carol","role_id":"role-plain"}`)
-	require.Less(t, rec.Code, 300, rec.Body.String())
-
-	for _, call := range []struct{ method, path string }{
-		{http.MethodDelete, "/api/workspaces/" + wsDefault + "/members/" + uReader},
-		{http.MethodDelete, "/api/workspaces/" + wsDefault + "/invites/carol"},
-		{http.MethodDelete, "/api/workspaces/" + wsDefault + "/roles/" + spare},
-	} {
-		rec := v.do(t, uManager, call.method, call.path, "")
-		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s by a role with write and without delete: %s", call.method, call.path, rec.Body.String())
-		rec = v.doWith(t, owner, call.method, call.path, "")
-		assert.Equal(t, http.StatusNoContent, rec.Code, "%s %s by the Owner: %s", call.method, call.path, rec.Body.String())
+	ctx := t.Context()
+	bits := []permissions.Action{permissions.MembersWrite, permissions.MembersDelete, permissions.RolesWrite, permissions.RolesDelete}
+	type shape struct {
+		name  string
+		perms permissions.Set
 	}
+	var shapes []shape
+	for mask := range 1 << len(bits) {
+		var held []permissions.Action
+		for i, b := range bits {
+			if mask&(1<<i) != 0 {
+				held = append(held, b)
+			}
+		}
+		shapes = append(shapes, shape{fmt.Sprintf("bits %v", held), permissions.SetOf(held...)})
+	}
+	for _, tpl := range roles.ShippedTemplates() {
+		shapes = append(shapes, shape{"template " + tpl.Body.Name, tpl.Body.Permissions})
+	}
+	now := time.Now()
+	for i, sh := range shapes {
+		actor, member, invitee := fmt.Sprintf("u-grid-%d", i), fmt.Sprintf("u-gone-%d", i), fmt.Sprintf("invitee-%d", i)
+		for _, id := range []string{actor, member} {
+			_, _, err := v.f.store.Users.UpsertUser(ctx, &auth.Identity{UserID: id, Provider: auth.ProviderGitHub, ProviderUserID: id, Login: id})
+			require.NoError(t, err)
+		}
+		role := &roles.Role{ID: fmt.Sprintf("role-grid-%d", i), WorkspaceID: wsDefault, Name: fmt.Sprintf("Grid %d", i), Permissions: sh.perms, CreatedAt: now, UpdatedAt: now}
+		spare := &roles.Role{ID: fmt.Sprintf("role-spare-%d", i), WorkspaceID: wsDefault, Name: fmt.Sprintf("Spare %d", i), CreatedAt: now, UpdatedAt: now}
+		require.NoError(t, v.f.store.Roles.Create(ctx, role))
+		require.NoError(t, v.f.store.Roles.Create(ctx, spare))
+		require.NoError(t, v.f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: actor, WorkspaceID: wsDefault, RoleID: role.ID, CreatedAt: now}))
+		require.NoError(t, v.f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: member, WorkspaceID: wsDefault, RoleID: "role-plain", CreatedAt: now}))
+		require.NoError(t, v.f.store.Allowlist.Add(ctx, invitee))
+		rec := v.do(t, uOwner, http.MethodPost, "/api/workspaces/"+wsDefault+"/members", `{"login":"`+invitee+`","role_id":"role-plain"}`)
+		require.Less(t, rec.Code, 300, rec.Body.String())
+		session, err := v.f.svc.authSvc.CreateSession(ctx, actor)
+		require.NoError(t, err)
+		for _, call := range []struct {
+			path         string
+			write, erase permissions.Action
+		}{
+			{"/api/workspaces/" + wsDefault + "/members/" + member, permissions.MembersWrite, permissions.MembersDelete},
+			{"/api/workspaces/" + wsDefault + "/invites/" + invitee, permissions.MembersWrite, permissions.MembersDelete},
+			{"/api/workspaces/" + wsDefault + "/roles/" + spare.ID, permissions.RolesWrite, permissions.RolesDelete},
+		} {
+			done := v.doWith(t, session, http.MethodDelete, call.path, "").Code == http.StatusNoContent
+			assert.False(t, done && !sh.perms.Has(call.write), "%s gained DELETE %s, which took %s before", sh.name, call.path, call.write)
+			assert.Equal(t, sh.perms.Has(call.write) && sh.perms.Has(call.erase), done, "%s: DELETE %s", sh.name, call.path)
+		}
+	}
+	rec := v.do(t, uOwner, http.MethodDelete, "/api/workspaces/"+wsDefault+"/members/"+uReader, "")
+	assert.Equal(t, http.StatusNoContent, rec.Code, "the Owner still removes a member: %s", rec.Body.String())
 }

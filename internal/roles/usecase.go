@@ -232,6 +232,10 @@ func (s *Service) Delete(ctx context.Context, workspaceID, roleID, actorUserID s
 	if r.IsOwnerRole {
 		return fmt.Errorf("%w: the Owner role can't be deleted", apperrs.ErrInvalid)
 	}
+	// Delete on top of the write deleting took before delete was checked, so no role gains it.
+	if err := s.requireManageRoles(ctx, workspaceID, actorUserID); err != nil {
+		return err
+	}
 	if err := s.requireAction(ctx, workspaceID, actorUserID, permissions.RolesDelete); err != nil {
 		return err
 	}
