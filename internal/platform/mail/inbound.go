@@ -239,10 +239,11 @@ func (w *walker) attach(name string, data []byte) {
 		w.in.Dropped++
 		return
 	}
-	if name == "" {
+	// Cleaned first: a name of only spaces or hidden characters is empty once cleaned.
+	if name = oneLine(name, 255); name == "" {
 		name = "attachment"
 	}
-	w.in.Attachments = append(w.in.Attachments, Attachment{Name: oneLine(name, 255), Data: data})
+	w.in.Attachments = append(w.in.Attachments, Attachment{Name: name, Data: data})
 }
 
 func decoded(encoding string, body io.Reader) io.Reader {
