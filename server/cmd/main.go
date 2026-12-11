@@ -36,6 +36,18 @@ func main() {
 		usage(os.Stdout)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "rehearse" {
+		if err := rehearseCommand(os.Args[2:], os.Stdout); err != nil {
+			fail(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "rollback" {
+		if err := rollbackCommand(os.Args[2:], os.Stdout); err != nil {
+			fail(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "restore" {
 		if err := restoreCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fail(err)
@@ -50,10 +62,12 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file>]
+	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file> | rehearse | rollback]
 
 Runs the Nexul server: the web UI, the API, both WebSockets and MCP on NEXUL_HTTP_ADDR.
 restore checks a backup file and stages it to replace the database at the next start.
+rehearse migrates a copy of the database as this release would at its start, and leaves the database as it was.
+rollback puts back the database from before an upgrade this release failed to finish; the server must be stopped.
 Installing, upgrading and removing it is the nexul command's job.
 `) // best-effort: a closed stdout has nowhere to report to
 }
@@ -75,7 +89,7 @@ func serve() {
 	}()
 	logger.Info("server starting", "version", version.Version, "http_addr", cfg.HTTPAddr, "otlp_endpoint", cfg.OTLPEndpoint)
 
-	store, encKey, restored := bootstrapStore(cfg)
+	store, encKey, restored := bootstrapStore(cfg, logger)
 	defer func() {
 		if err := store.Close(); err != nil {
 			logger.Error("close store", "error", err)

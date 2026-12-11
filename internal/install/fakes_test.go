@@ -306,6 +306,7 @@ func newTestHost(t *testing.T) *testHost {
 		Getuid:      func() int { return 0 },
 		Hostname:    func() (string, error) { return "box-1", nil },
 		PortFree:    func(int) bool { return true },
+		DiskFree:    func(string) (int64, error) { return 1 << 40, nil },
 		LookPath:    func(file string) (string, error) { return "/usr/bin/" + file, nil },
 		Executable:  func() (string, error) { return self, nil },
 		LookupUser: func(name string) (*user.User, error) {

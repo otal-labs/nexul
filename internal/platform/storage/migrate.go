@@ -45,32 +45,32 @@ func Migrate(db *sql.DB) error {
 
 // MigrateWithBackup refuses to run against a schema newer than this binary (see checkNotNewer), then — only when
 // a migration is actually pending — snapshots db into dir before applying anything, keeping the newest 5
-// snapshots. An upgrade cut short is finished from the snapshot it already took.
-func MigrateWithBackup(db *sql.DB, dir, version string) error {
+// snapshots, and returns how many it applied. An upgrade cut short is finished from the snapshot it already took.
+func MigrateWithBackup(db *sql.DB, dir, version string) (int, error) {
 	if err := ensureMigrationsTable(db); err != nil {
-		return err
+		return 0, err
 	}
 	if err := checkNotNewer(db, dir, version); err != nil {
-		return err
+		return 0, err
 	}
 	pending, err := Pending(db)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if len(pending) == 0 {
-		return nil
+		return 0, nil
 	}
 	snapshot, err := snapshotBeforeUpgrade(db, dir, version)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := applyPending(db, pending); err != nil {
-		return fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
+		return 0, fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
 	}
 	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("clear the upgrade marker: %w", err)
+		return 0, fmt.Errorf("clear the upgrade marker: %w", err)
 	}
-	return nil
+	return len(pending), nil
 }
 
 // upgradeMarker names the snapshot an upgrade started from and how many migrations it held, until the upgrade ends.

@@ -1,0 +1,186 @@
+package storage
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRehearse_MigratesACopyAndLeavesTheDatabaseAsItWas(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	path := dbFile(t, db)
+	before := appliedMigrations(t, db)
+	leftover := filepath.Join(filepath.Dir(path), "backups", rehearsalPrefix+"20260101T000000.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(leftover), 0o700))
+	require.NoError(t, os.WriteFile(leftover, []byte("a rehearsal a kill cut short"), 0o600))
+
+	r, err := Rehearse(t.Context(), path, "v9.9.9")
+
+	require.NoError(t, err)
+	assert.Equal(t, len(versions)-before, r.Applied)
+	assert.Equal(t, before, appliedMigrations(t, db), "the database itself is only read")
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(path), "backups", "*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "neither this copy nor an earlier one stays on the database's disk")
+}
+
+func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
+	db := freshDB(t)
+	require.NoError(t, Migrate(db))
+	_, err := db.Exec(`DELETE FROM schema_migrations WHERE version = '0001_schema'`)
+	require.NoError(t, err)
+	path := dbFile(t, db)
+
+	_, err = Rehearse(t.Context(), path, "v9.9.9")
+
+	require.ErrorContains(t, err, "apply migration 0001_schema")
+	pending, perr := Pending(db)
+	require.NoError(t, perr)
+	assert.Equal(t, []string{"0001_schema"}, pending, "the failure was the copy's")
+	left, gerr := filepath.Glob(filepath.Join(filepath.Dir(path), "backups", rehearsalPrefix+"*"))
+	require.NoError(t, gerr)
+	assert.Empty(t, left)
+}
+
+func TestRehearse_SchemaNewerThanTheBinary_Refused(t *testing.T) {
+	db := freshDB(t)
+	require.NoError(t, Migrate(db))
+	_, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES ('9999_from_the_future', ?)`, time.Now().Unix())
+	require.NoError(t, err)
+
+	_, err = Rehearse(t.Context(), dbFile(t, db), "v0.1.0")
+
+	require.ErrorContains(t, err, "is newer than this binary (v0.1.0)")
+}
+
+func TestRehearse_NoDatabase_Refused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nexul.db")
+
+	_, err := Rehearse(t.Context(), path, "v9.9.9")
+
+	require.ErrorContains(t, err, "no database at")
+	assert.NoFileExists(t, path, "a rehearsal never creates the database it was pointed at")
+}
+
+func TestCompact_GivesBackWhatAMigrationDeleted(t *testing.T) {
+	db := freshDB(t)
+	_, err := db.Exec(`CREATE TABLE blobs (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 80)
+		INSERT INTO blobs SELECT zeroblob(1048576) FROM n`)
+	require.NoError(t, err)
+	_, err = db.Exec(`DELETE FROM blobs`)
+	require.NoError(t, err)
+
+	freed, err := Compact(t.Context(), db)
+	require.NoError(t, err)
+	assert.Greater(t, freed, int64(64<<20))
+	info, err := os.Stat(dbFile(t, db))
+	require.NoError(t, err)
+	assert.Less(t, info.Size(), int64(16<<20), "the file itself shrank")
+
+	freed, err = Compact(t.Context(), db)
+	require.NoError(t, err)
+	assert.Zero(t, freed, "nothing left to give back")
+}
+
+func TestCompact_LittleFreeSpace_LeavesTheFileAlone(t *testing.T) {
+	db := freshDB(t)
+	_, err := db.Exec(`CREATE TABLE blobs (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8)
+		INSERT INTO blobs SELECT zeroblob(1048576) FROM n; DELETE FROM blobs`)
+	require.NoError(t, err)
+
+	freed, err := Compact(t.Context(), db)
+
+	require.NoError(t, err)
+	assert.Zero(t, freed, "8 MiB free is under the floor")
+}
+
+// dbFile is the file db was opened on.
+func dbFile(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	var seq int
+	var name, file string
+	require.NoError(t, db.QueryRowContext(t.Context(), `PRAGMA database_list`).Scan(&seq, &name, &file))
+	return file
+}
+
+// An upgrade whose migrations stopped part-way leaves a database no older release opens; the rollback puts the
+// snapshot from before it back and keeps the half-migrated one beside it.
+func TestRollBackUpgrade_CutShort_PutsTheSnapshotBack(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	path := dbFile(t, db)
+	dir := filepath.Join(filepath.Dir(path), "backups")
+	before := appliedMigrations(t, db)
+	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
+	require.NoError(t, err)
+	migrateUpTo(t, db, versions[len(versions)*3/4])
+	require.NoError(t, db.Close())
+
+	keptAs, err := RollBackUpgrade(path)
+
+	require.NoError(t, err)
+	require.NotEmpty(t, keptAs)
+	assert.Equal(t, before, snapshotMigrations(t, path), "the database is the one from before the upgrade")
+	assert.Greater(t, snapshotMigrations(t, filepath.Join(dir, keptAs)), before, "the half-migrated one is kept to look into")
+	assert.NoFileExists(t, filepath.Join(dir, upgradeMarker))
+	again, err := RollBackUpgrade(path)
+	require.NoError(t, err)
+	assert.Empty(t, again, "a second rollback finds nothing to undo")
+}
+
+// A new server that failed before its first migration left the database as it was: nothing is swapped, even under a
+// marker an earlier upgrade left.
+func TestRollBackUpgrade_NothingMigrated_LeavesTheDatabase(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	path := dbFile(t, db)
+	dir := filepath.Join(filepath.Dir(path), "backups")
+	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-kept', 'alice', 1, 1)`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	keptAs, err := RollBackUpgrade(path)
+
+	require.NoError(t, err)
+	assert.Empty(t, keptAs)
+	reopened, err := OpenDB(path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, reopened.Close()) }()
+	var n int
+	require.NoError(t, reopened.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM users WHERE id = 'u-kept'`).Scan(&n))
+	assert.Equal(t, 1, n, "a row written after the snapshot is still there")
+}
+
+func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nexul.db")
+	snapshot := freshDB(t)
+	require.NoError(t, Migrate(snapshot))
+	require.NoError(t, os.Rename(dbFile(t, snapshot), path+".rollback"))
+
+	_, err := RollBackUpgrade(path)
+
+	require.NoError(t, err)
+	assert.FileExists(t, path)
+	assert.NoFileExists(t, path+".rollback")
+}
+
+func TestRollBackUpgrade_NoDatabase_Refused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nexul.db")
+
+	_, err := RollBackUpgrade(path)
+
+	require.ErrorContains(t, err, "no database at")
+	assert.NoFileExists(t, path)
+}

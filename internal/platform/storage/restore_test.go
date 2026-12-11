@@ -279,7 +279,8 @@ func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheS
 	require.Empty(t, out.Error)
 	db, err := OpenDB(live)
 	require.NoError(t, err)
-	require.NoError(t, MigrateWithBackup(db, backupDir, "v0.3.110-beta"))
+	_, err = MigrateWithBackup(db, backupDir, "v0.3.110-beta")
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
 	require.NotEmpty(t, out.KeptAs)

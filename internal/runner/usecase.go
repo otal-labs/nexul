@@ -716,6 +716,14 @@ func (s *Service) ResolvePendingUpgrade(ctx context.Context) error {
 		return fmt.Errorf("list unresolved instance upgrades: %w", err)
 	}
 	for _, u := range pending {
+		if u.Status == UpgradeStatusStarted && u.FromVersion == version.Version && u.ToVersion != version.Version {
+			// Only a start sees this: the release the upgrade began from booting again means the upgrade went back.
+			msg := fmt.Sprintf("the upgrade to %s did not come up, and the instance is back on %s; the upgrade's output on the host says why", u.ToVersion, version.Version)
+			if _, err := s.transitionUpgrade(ctx, u, UpgradeStatusFailed, msg); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := s.resolveOne(ctx, u); err != nil {
 			return err
 		}

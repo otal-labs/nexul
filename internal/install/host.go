@@ -89,9 +89,11 @@ type Host struct {
 	Getuid      func() int
 	Hostname    func() (string, error)
 	PortFree    func(port int) bool
-	LookPath    func(file string) (string, error)
-	Executable  func() (string, error)
-	Reexec      func(path string, args []string) error
+	// DiskFree is the space left in the file system holding a path, in bytes.
+	DiskFree   func(path string) (int64, error)
+	LookPath   func(file string) (string, error)
+	Executable func() (string, error)
+	Reexec     func(path string, args []string) error
 	// LookupUser and Chown let a computer's install, run as root under sudo, hand its files to the person.
 	LookupUser func(name string) (*user.User, error)
 	Chown      func(path string, uid, gid int) error
@@ -151,6 +153,7 @@ func NewHost() *Host {
 		Chown:         os.Lchown,
 		Hostname:      os.Hostname,
 		PortFree:      portFree,
+		DiskFree:      diskFree,
 		LookPath:      exec.LookPath,
 		Executable:    os.Executable,
 		Reexec:        reexec,

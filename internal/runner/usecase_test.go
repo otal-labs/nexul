@@ -407,6 +407,23 @@ func TestService_ResolvePendingUpgrade(t *testing.T) {
 		assert.Equal(t, UpgradeStatusFailed, stuck.Status)
 	})
 
+	t.Run("a start on the release the upgrade began from fails it at once", func(t *testing.T) {
+		upgrades := newFakeUpgradeRepo()
+		withVersion(t, "v0.2.0")
+		now := time.Now().UTC()
+		require.NoError(t, upgrades.Create(context.Background(), &Upgrade{
+			ID: "u-back", FromVersion: "v0.2.0", ToVersion: "v0.2.1", Status: UpgradeStatusStarted, CreatedAt: now, UpdatedAt: now,
+		}))
+		svc := NewService(newFakeRunnerRepo(), &fakeDispatch{}).WithUpgrades(upgrades).WithBus(newFakeBus())
+
+		require.NoError(t, svc.ResolvePendingUpgrade(context.Background()))
+
+		back, err := upgrades.GetByID(context.Background(), "u-back")
+		require.NoError(t, err)
+		assert.Equal(t, UpgradeStatusFailed, back.Status, "not left waiting out the window")
+		assert.Contains(t, back.Error, "back on v0.2.0")
+	})
+
 	t.Run("no upgrade repo configured is a no-op", func(t *testing.T) {
 		svc := NewService(newFakeRunnerRepo(), &fakeDispatch{})
 		require.NoError(t, svc.ResolvePendingUpgrade(context.Background()))

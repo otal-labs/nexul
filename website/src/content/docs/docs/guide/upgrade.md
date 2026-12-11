@@ -9,7 +9,7 @@ An upgrade swaps the binary of every Nexul service on the machine and restarts e
 
 ## Before you upgrade
 
-- **Free disk.** An upgrade that changes the database first copies all of it (see [below](#what-happens-to-the-database)), so the disk needs at least the database's size free, and the five copies kept can take up to five times it. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory. If the copy can't be written, the server stops before it changes anything: free some space and start it again.
+- **Free disk.** An upgrade copies the database twice (see [below](#what-happens-to-the-database)), so it refuses to start unless twice the database's size plus 64 MB is free beside it, and says how much is missing. The five snapshots kept can take up to five times the database. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory.
 - **Time.** The copy and the migrations take seconds per gigabyte. A 1.7 GB database took about 9 seconds to copy and 8 seconds to migrate across 65 changes, and served again 22 seconds after the restart.
 - **What changes.** Read the [upgrade notes](#upgrade-notes) below and the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
 
@@ -24,7 +24,7 @@ The button is missing when the instance is a development build, is already on th
 
 When a newer release is out, a download icon beside the sidebar's collapse toggle opens **Instance version**. Hovering it lists what changed. It shows only for someone whose role can update instance settings, the permission an upgrade needs.
 
-Each download is retried a few times, so a release host's brief outage doesn't stop an upgrade. If the upgrade still stops before the restart, the section marks the install phase failed within seconds, shows the upgrade's error, and its button reads **Try again**. If the instance is still on the old version after fifteen minutes, the section reports the upgrade as failed too. Read the upgrade's output on the server:
+Each download is retried a few times, so a release host's brief outage doesn't stop an upgrade. If the upgrade still stops before the restart, the section marks the install phase failed within seconds, shows the upgrade's error, and its button reads **Try again**. If the new release never came up and the upgrade put the old one back, the section reports the upgrade as failed as soon as the old one is serving again. If the instance is still on the old version after fifteen minutes for any other reason, the section reports the upgrade as failed too. Read the upgrade's output on the server:
 
 ```sh
 journalctl -u 'nexul-upgrade-*'
@@ -60,7 +60,11 @@ Before the server applies a database migration, it copies the database to `data/
 
 If the server is stopped or killed part-way through its migrations, the next start carries on from where it stopped and keeps the snapshot it took first, so the newest snapshot is still the database from before the upgrade.
 
-If a migration fails, the server stops without serving, and its error names the snapshot it took. `nexul upgrade` waits up to three minutes for the upgraded server to answer; when it doesn't, the upgrade fails with the snapshot folder and the `nexul upgrade --version` command that goes back, and the other services stay on their release.
+Before it stops the running server, the upgrade has the new release migrate a copy of the database: it reports how many migrations ran and how long they took, and warns about any [database rule](https://github.com/otal-labs/nexul/blob/master/internal/platform/storage/invariants.sql) the migrated copy breaks. If a migration fails on the copy, the upgrade stops there with the migration's name, and the old release keeps serving as if nothing happened. The copy is deleted either way.
+
+`nexul upgrade` then waits up to three minutes for the upgraded server to answer. When it doesn't, the upgrade goes back by itself: it stops the new server, puts the snapshot back if a migration had changed the database, starts the release from before, and fails naming what went wrong. The database it replaced stays in `data/backups/` as `failed-upgrade-<time>.db` to look into. The other services stay on their release throughout. Only when going back fails too does the error give the snapshot folder and the `nexul upgrade --version` command to finish by hand.
+
+After the migrations, a server whose database is at least a quarter free space, and at least 64 MB of it, compacts the file before it serves. That gives the disk back after an upgrade that deleted much, and takes seconds per gigabyte.
 
 An older server refuses to start on a database a newer one has migrated. Its error names the snapshot to restore. There are no downgrade migrations: the snapshot is the way back. Everything written after the upgrade (tickets, messages, docs, settings) is not in the snapshot and is gone once you restore it, so roll back as soon as you know you need to.
 
@@ -102,5 +106,5 @@ What changes for people and integrations when you upgrade, newest first. Each ch
 - **A play run's own token neither creates nor reads credentials.** During a run, the agent can no longer call a tool that makes or shows one, because it would outlive the run: `automation_create`, `automation_token_create`, `botwebhook_list`, `botwebhook_create`, `botwebhook_update`, `error_group_list`, `error_group_update`, `host_create`, `computer_mcp_token_create` and `invitation_create`. A person uses them in the web app or with their own token. A paired computer's token is unchanged.
 - **Built with Go 1.26.12.** It fixes advisories in Go's HTTP server and multipart parsing that Nexul's code reaches, and sign-in through an identity provider moves to go-jose 4.1.6. Nothing to do on an installed instance. Building from source fetches Go 1.26.12 through `go.mod`'s `toolchain` line.
 - **An imported or synced ticket is a stranger's.** A ticket an import or a GitHub issue sync brought in counts as a stranger's text even with no comment: no auto play starts on it and no token runs a play on it. A person starts one from their own device, in the web or phone app.
-- **A collaborative doc keeps only its newest editor snapshot.** The upgrade deletes every older one, which nothing read (on one long-lived instance, 690 MB of a 1.7 GB database), and takes a few seconds. The space is freed inside the database file, which later writes reuse; the file itself shrinks only after a VACUUM, which Nexul does not run. To get the disk back, with the default install directory: `sudo systemctl stop nexul-server && sudo sqlite3 /data/nexul/data/nexul.db 'VACUUM' && sudo systemctl start nexul-server` (it needs free disk the size of the database while it runs).
+- **A collaborative doc keeps only its newest editor snapshot.** The upgrade deletes every older one, which nothing read (on one long-lived instance, 690 MB of a 1.7 GB database), and takes a few seconds. The server then compacts the file before it serves, so the disk gets the space back.
 - **A body past its cap is answered 413.** A request body larger than its route takes now answers `413 Payload Too Large` before more of it is read, where some routes used to read it all and answer `400`. Routes that take no sign-in accept 64 KiB, JSON bodies elsewhere 32 MiB, the GitHub webhook 25 MiB and the LiveKit webhook 1 MiB. Mail, CI reports and the intake form keep their own caps. A script that sends larger bodies needs to split them.
