@@ -82,17 +82,18 @@ LIMIT 1;
 SELECT * FROM messages WHERE id = ?;
 
 -- name: ListMessages :many
-SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT ?;
+-- Times keep whole seconds and a relayed message's id comes from its key, so rowid, the order rows were written, breaks a tie.
+SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?;
 
 -- name: ListLiveMessagesNewestFirst :many
-SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?;
+SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?;
 
 -- name: CountLiveMessages :one
 SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND deleted_at IS NULL;
 
 -- name: ListNotes :many
 SELECT * FROM messages WHERE conversation_id = ? AND author_kind = 'agent' AND attachment_id IS NOT NULL AND deleted_at IS NULL
-ORDER BY created_at DESC, id DESC;
+ORDER BY created_at DESC, rowid DESC;
 
 -- name: ChatQuestionAsker :one
 -- The person an Agent question card was posted for, read from the card whose body carries the request id (ADR 0273);
@@ -103,7 +104,7 @@ WHERE conversation_id = sqlc.arg(conversation_id) AND author_kind = 'agent' AND 
 ORDER BY created_at DESC LIMIT 1;
 
 -- name: ListMessagesSince :many
-SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at;
+SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at, rowid;
 
 -- name: UpdateMessage :execrows
 -- A deleted message takes no edit, so one sent beside its delete never writes the text back.
@@ -119,7 +120,7 @@ LEFT JOIN messages root ON root.id = m.reply_to
 WHERE m.conversation_id = sqlc.arg(conversation_id) AND m.deleted_at IS NULL
   AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
   AND (NOT sqlc.arg(open_only) OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
-ORDER BY m.created_at, m.id LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
+ORDER BY m.created_at, m.rowid LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
 
 -- name: CountDocComments :one
 SELECT COUNT(*) FROM messages m

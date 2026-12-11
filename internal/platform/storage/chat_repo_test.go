@@ -365,6 +365,29 @@ func TestChatRepo_ListMessages_NewestLimitedOldestFirst(t *testing.T) {
 	assert.Equal(t, "msg-3", got[1].ID)
 }
 
+// Times keep whole seconds and a relayed reply's id is derived from its key, so two posts in one second must still
+// read back in the order they were written, not in the order of their ids.
+func TestChatRepo_ListMessages_TwoInOneSecond_ReadBackInTheOrderWritten(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Chat.CreateConversation(ctx, newTestConversation("conv-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}))
+	for i, id := range []string{"msg-z", "msg-a"} {
+		at := chatFixedNow.Add(time.Duration(100+400*i) * time.Millisecond)
+		require.NoError(t, s.Chat.CreateMessage(ctx, &chat.Message{ID: id, ConversationID: "conv-1", AuthorID: "u-1", Body: id, CreatedAt: at, UpdatedAt: at}))
+	}
+
+	listed, err := s.Chat.ListMessages(ctx, "conv-1", 10)
+	require.NoError(t, err)
+	since, err := s.Chat.ListMessagesSince(ctx, "conv-1", chatFixedNow.Add(-time.Second))
+	require.NoError(t, err)
+	for _, got := range [][]*chat.Message{listed, since} {
+		require.Len(t, got, 2)
+		assert.Equal(t, []string{"msg-z", "msg-a"}, []string{got[0].ID, got[1].ID})
+	}
+}
+
 func TestChatRepo_PageLiveMessages_CoversTheLiveHistoryOnceNewestFirst(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

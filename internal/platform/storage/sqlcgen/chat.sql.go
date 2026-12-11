@@ -759,7 +759,7 @@ LEFT JOIN messages root ON root.id = m.reply_to
 WHERE m.conversation_id = ?1 AND m.deleted_at IS NULL
   AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
   AND (NOT ?2 OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
-ORDER BY m.created_at, m.id LIMIT ?4 OFFSET ?3
+ORDER BY m.created_at, m.rowid LIMIT ?4 OFFSET ?3
 `
 
 type ListDocCommentsParams struct {
@@ -825,7 +825,7 @@ func (q *Queries) ListDocComments(ctx context.Context, arg ListDocCommentsParams
 }
 
 const listLiveMessagesNewestFirst = `-- name: ListLiveMessagesNewestFirst :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?
 `
 
 type ListLiveMessagesNewestFirstParams struct {
@@ -927,7 +927,7 @@ func (q *Queries) ListMessageReactions(ctx context.Context, ids []string) ([]Lis
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
 `
 
 type ListMessagesParams struct {
@@ -935,6 +935,7 @@ type ListMessagesParams struct {
 	Limit          int64
 }
 
+// Times keep whole seconds and a relayed message's id comes from its key, so rowid, the order rows were written, breaks a tie.
 func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]Message, error) {
 	rows, err := q.db.QueryContext(ctx, listMessages, arg.ConversationID, arg.Limit)
 	if err != nil {
@@ -985,7 +986,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 }
 
 const listMessagesSince = `-- name: ListMessagesSince :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at, rowid
 `
 
 type ListMessagesSinceParams struct {
@@ -1087,7 +1088,7 @@ func (q *Queries) ListNoteFiles(ctx context.Context, ids []string) ([]ListNoteFi
 
 const listNotes = `-- name: ListNotes :many
 SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND author_kind = 'agent' AND attachment_id IS NOT NULL AND deleted_at IS NULL
-ORDER BY created_at DESC, id DESC
+ORDER BY created_at DESC, rowid DESC
 `
 
 func (q *Queries) ListNotes(ctx context.Context, conversationID string) ([]Message, error) {
