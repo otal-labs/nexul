@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // The sidebar's row grammar at settings scale: muted at rest, a hover lift, the sliding block marks the current one.
 const itemClass = (isActive: boolean) =>
   cn(
-    "nav-row inset-focus block rounded-md px-3 py-1.5 text-sm whitespace-nowrap",
+    "nav-row inset-focus block rounded-md px-3 py-1.5 text-sm whitespace-nowrap pointer-coarse:py-3",
     isActive ? "font-medium text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
   );
 

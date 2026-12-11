@@ -24,4 +24,4 @@ export const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   );
 
 // On the icon rail every badge is one dot clear of its icon's top-right corner: a canvas ring cutting into the icon showed dark on the current row's tint.
-export const railDotClass = "absolute top-0.5 left-[34px] size-2 rounded-full";
+export const railDotClass = "absolute top-[calc(50%-12px)] left-[34px] size-2 rounded-full";
