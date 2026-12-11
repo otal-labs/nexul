@@ -151,7 +151,7 @@ func observedNetworkNames(o deploy.ObservedService) []string {
 }
 
 // wireDomainEventSubscriptions must run before wireIntegrationFanout starts the outbox relay.
-func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreServices, logger *slog.Logger) {
+func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreServices) {
 	// These dedupe via processed_events; PR merge/close completion is owned by tickets, which evaluates ticket.finished.
 	linker := ticketLinker{svc: svc.ticketsSvc}
 	mustSubscribe(ctx, bus, "tickets.link_pr", gitprovider.TopicPROpened, "", func(ctx context.Context, ev eventbus.Event) error {

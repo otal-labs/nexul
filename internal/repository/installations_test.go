@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -118,7 +119,7 @@ func TestRequireAttach_LinksTheAccountOnlyForARepositoryTheAttacherCanOpen(t *te
 			store := &fakeStore{}
 			svc := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store})
 			caller := "alice"
-			if tt.want == errNotConnected {
+			if errors.Is(tt.want, errNotConnected) {
 				caller = "carol"
 			}
 			err := svc.RequireAttach(signedIn(t, caller), "ws-a", tt.owner, tt.repo)

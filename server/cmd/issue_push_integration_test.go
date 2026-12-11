@@ -144,7 +144,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	}
 	svc.issueSyncSvc = issuesync.New(deps)
 
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	seedPermFixture(t, db, svc, store)
 	runCtx, cancel := context.WithCancel(ctx)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})

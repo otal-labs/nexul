@@ -100,7 +100,7 @@ func serve() {
 		fail(fmt.Errorf("write setup code: %w", err))
 	}
 
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	recordRestore(ctx, svc.backupsSvc, restored, logger)
 	// stop ends the server as a signal would; its service manager starts it again, which swaps a staged restore in.
 	svc.backupsSvc.Start(ctx, stop)

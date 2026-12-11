@@ -76,5 +76,6 @@ INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, pl
 	rows, err := db.Query(`PRAGMA foreign_key_check`)
 	require.NoError(t, err)
 	assert.False(t, rows.Next(), "no row points at a missing parent")
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 }

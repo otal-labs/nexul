@@ -333,6 +333,7 @@ func TestApplyPendingRestore_ResumedAfterAStopBetweenTheRenames_LeavesNoOldLogBe
 		require.NoError(t, rows.Scan(&v))
 		marks = append(marks, v)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	assert.Equal(t, []string{"staged"}, marks)
 }

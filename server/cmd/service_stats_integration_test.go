@@ -34,7 +34,7 @@ func TestServiceStats_AMachineRunnersSampleReachesTheStacksStatsForItsReadersOnl
 		t.Cleanup(func() { _ = bus.Close() })
 		cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 		svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
-		wireDomainEventSubscriptions(context.Background(), bus, svc, logger)
+		wireDomainEventSubscriptions(context.Background(), bus, svc)
 		f := seedPermFixture(t, db, svc, store)
 		ctx := context.Background()
 		require.NoError(t, store.Services.Create(ctx, &deploy.Container{ID: "c-web", StackID: f.stack, Name: "web", ContainerName: "web"}))

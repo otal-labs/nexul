@@ -76,7 +76,7 @@ func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Han
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
 	adjust(cfg)
 	svc := wireCoreServices(cfg, store, key, bus, logger)
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	wireIntegrationFanout(ctx, bus, store, svc, logger)
 	wsHandler, runnerSvc, runnerHTTP, automationsDialin := startBackgroundWorkers(ctx, cfg, store, bus, svc, logger, nil)
 	svc.deploySvc.SetMachineLookup(deployMachineLookupAdapter{runner: runnerSvc, machines: store.Machines})

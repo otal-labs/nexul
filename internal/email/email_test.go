@@ -103,6 +103,7 @@ func (f *fixture) outbox(t *testing.T) []string {
 		require.NoError(t, rows.Scan(&s))
 		out = append(out, s)
 	}
+	require.NoError(t, rows.Err())
 	return out
 }
 

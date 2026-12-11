@@ -150,6 +150,7 @@ func TestLapseClaims_FreesTheTicketOnceAndStartsNothing(t *testing.T) {
 		require.NoError(t, rows.Scan(&topic))
 		written = append(written, topic)
 	}
+	require.NoError(t, rows.Err())
 	require.NoError(t, rows.Close())
 	assert.Equal(t, []string{tickets.TopicClaimExpired}, written, "one lapse, once, and nothing an auto play waits on")
 

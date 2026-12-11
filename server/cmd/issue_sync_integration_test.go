@@ -40,7 +40,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	ctx := t.Context()
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	seedPermFixture(t, db, svc, store)
 	runCtx, cancel := context.WithCancel(ctx)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})

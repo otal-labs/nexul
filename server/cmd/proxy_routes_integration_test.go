@@ -54,7 +54,7 @@ func TestProxyRoutes_ARunnerConnectingGetsItsMachinesProxyRoutes(t *testing.T) {
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	pushed := &routesPushed{}
 	svc.dnsSvc.SetRunnerJoin(pushed)
-	wireDomainEventSubscriptions(context.Background(), bus, svc, logger)
+	wireDomainEventSubscriptions(context.Background(), bus, svc)
 	f := seedPermFixture(t, db, svc, store)
 	ctx := context.Background()
 	now := time.Now().UTC()

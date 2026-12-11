@@ -305,6 +305,7 @@ func TestRestore_WithTheTypedName_SwapsTheBackupInAtTheNextStartAndKeepsTheOldDa
 			require.NoError(t, rows.Scan(&v))
 			out = append(out, v)
 		}
+		require.NoError(t, rows.Err())
 		return out
 	}
 	_, err := in.svc.Update(ctx, patch)

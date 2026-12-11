@@ -121,7 +121,7 @@ func (r *Runner) DryRunAutoPlay(ctx context.Context, workspaceID, playID, id str
 			out.Lines = append(out.Lines, line)
 			continue
 		}
-		out.Lines = append(out.Lines, d.dryLaunch(ctx, line, a, byTicket[t.ID], rec))
+		out.Lines = append(out.Lines, d.dryLaunch(ctx, line, byTicket[t.ID], rec))
 	}
 	out.Lines = append(out.Lines, outs...)
 	if len(out.Lines) > maxDryRunLines {
@@ -236,7 +236,7 @@ func (r *Runner) dryQueue(ctx context.Context, play *Play, a *AutoPlay, all, mat
 }
 
 // dryLaunch takes a matched ticket's item to the front of its queue as the dispatcher would, and reads off the line.
-func (r *Runner) dryLaunch(ctx context.Context, line DryRunLine, a *AutoPlay, it *QueueItem, rec *dryRecord) DryRunLine {
+func (r *Runner) dryLaunch(ctx context.Context, line DryRunLine, it *QueueItem, rec *dryRecord) DryRunLine {
 	if it == nil {
 		line.Outcome, line.Why = DrySkip, "a run of this auto play already waits on it, or a sweep's max_runs left it out"
 		return line

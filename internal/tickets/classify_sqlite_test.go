@@ -85,6 +85,7 @@ INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_
 			ev.Payload = json.RawMessage(payload)
 			require.NoError(t, svc.HandleTestResult(t.Context(), ev))
 		}
+		require.NoError(t, rows.Err())
 	}
 
 	_, err = svc.TestFail(person(), tk.ID, tickets.TestReport{Actual: "times out", Classification: "bad_luck"}, true)
