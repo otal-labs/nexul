@@ -2,8 +2,10 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
@@ -57,6 +59,9 @@ func accountGetTool(s *Service) mcptool.Tool {
 			"roles give them as done, skipped or left, and dot, whether one still waits on them.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in accountGetIn) (any, error) {
+			if err := ownAccountOnly(ctx, in.ID); err != nil {
+				return nil, err
+			}
 			u, err := s.GetAccount(ctx, actorID(ctx), in.ID)
 			if err != nil {
 				return nil, err
@@ -85,6 +90,16 @@ func accountDeleteTool(s *Service) mcptool.Tool {
 			}
 			return mcptool.Gone(in.ID), nil
 		})
+}
+
+// ownAccountOnly refuses another account's id to a run held to Tickets and docs: that toolset serves account_get
+// only as the check every prompt opens with, never as a way to read people (ADR 0228).
+func ownAccountOnly(ctx context.Context, id string) error {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if mcptool.Toolset(actor.Toolset) != mcptool.ToolsetTicketsDocs || id == "" || id == actor.ID {
+		return nil
+	}
+	return fmt.Errorf("%w: this run's Nexul tools read only its own account; call account_get with no id", apperrs.ErrForbidden)
 }
 
 func actorID(ctx context.Context) string {

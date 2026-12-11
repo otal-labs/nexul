@@ -22,7 +22,7 @@ import (
 // The rules below are practices/mcp.md sections 4 to 6, checked so they cannot drift.
 // advertisedBudget caps the characters tools/list sends, which every session pays for; it sits just above today's
 // size, so new text has to earn its place (ADR 0171, raised by ADR 0174, ADR 0179, ADR 0185, ADR 0186, which branding raised
-// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0224 for mail, and ADR 0226 for error tracking, ADR 0227 for notification destinations, and ADR 0228 for a play's toolset, ADR 0229 for the backups block, and ADR 0230 for runbooks, and ADR 0231 for sub-tickets, and ADR 0232 for shared notes on a meeting, and ADR 0233 for project exports, and ADR 0235 for doc feedback, and ADR 0238 for memory proposals, and ADR 0240 for stack checks, and ADR 0242 for caps on automatic runs, and ADR 0243 for inbound mail, and ADR 0247 for the what-shipped digest, and ADR 0252 for dry runs, and ADR 0254 for releases, and ADR 0255 for publishing doc folders, and ADR 0259 for the episode timeline, and ADR 0275 for cycles, and ADR 0276 for stack ownership, and ADR 0283 for secret scans, and ADR 0292 for scorecards, and ADR 0293 for play inputs, and ADR 0285 for trace steps, and ADR 0286 for doc comments, and ADR 0302 for an agent asking another member's agent, and ADR 0284 for failure labels and flakiness).
+// again, ADR 0189, ADR 0190, ADR 0191, ADR 0201, ADR 0207 and ADR 0209, which commands on machines raised again, ADR 0189 again for moving sign-ins, ADR 0217 for booking pages, ADR 0216 for the key auto-refresh switch, ADR 0220 for reviews, ADR 0221 for machine metrics, ADR 0228 for mail, and ADR 0226 for error tracking, ADR 0227 for notification destinations, and ADR 0228 for a play's toolset, ADR 0229 for the backups block, and ADR 0230 for runbooks, and ADR 0231 for sub-tickets, and ADR 0232 for shared notes on a meeting, and ADR 0233 for project exports, and ADR 0235 for doc feedback, and ADR 0238 for memory proposals, and ADR 0240 for stack checks, and ADR 0242 for caps on automatic runs, and ADR 0243 for inbound mail, and ADR 0247 for the what-shipped digest, and ADR 0252 for dry runs, and ADR 0254 for releases, and ADR 0255 for publishing doc folders, and ADR 0259 for the episode timeline, and ADR 0275 for cycles, and ADR 0276 for stack ownership, and ADR 0283 for secret scans, and ADR 0292 for scorecards, and ADR 0293 for play inputs, and ADR 0285 for trace steps, and ADR 0286 for doc comments, and ADR 0302 for an agent asking another member's agent, and ADR 0284 for failure labels and flakiness).
 const advertisedBudget = 222_653
 
 var (
@@ -185,6 +185,33 @@ func TestSurface_ANarrowedToolsetSendsAFractionOfTheToolList(t *testing.T) {
 		t.Logf("%s: %d tools, %d characters (full: %d tools, %d characters)", toolset, tools, chars, fullTools, fullChars)
 		assert.Less(t, tools*100, fullTools*40, "%s lists at most 40%% of the tools", toolset)
 		assert.Less(t, chars*100, fullChars*30, "%s sends at most 30%% of the characters", toolset)
+	}
+}
+
+// Every run's prompt opens by telling the agent to call a tool and stop if it fails, so a toolset that leaves that tool
+// out ends each of its runs at the first step: Triage did exactly that on its first run on a real computer.
+func TestSurface_EveryToolsetServesTheToolsThePromptOpensWith(t *testing.T) {
+	named := regexp.MustCompile(`[a-z]+(?:_[a-z]+)+`).FindAllString(agent.DefaultIntro, -1)
+	byName := map[string]mcptool.Tool{}
+	for _, tool := range surface() {
+		byName[tool.Name] = tool
+	}
+	checked := 0
+	for _, name := range named {
+		tool, ok := byName[name]
+		if !ok {
+			continue
+		}
+		checked++
+		for _, toolset := range mcptool.Toolsets {
+			assert.True(t, toolset.Allows(tool), "%s does not serve %s, which the intro tells every run to call first", toolset, name)
+		}
+	}
+	assert.Positive(t, checked, "the intro names no tool, so this test checks nothing")
+	for name, tool := range byName {
+		if strings.HasPrefix(name, "account_") && name != "account_get" {
+			assert.False(t, mcptool.ToolsetTicketsDocs.Allows(tool), "%s stays out of Tickets and docs", name)
+		}
 	}
 }
 

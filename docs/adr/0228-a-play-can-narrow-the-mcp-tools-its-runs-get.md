@@ -47,6 +47,12 @@ that the MCP server holds to that toolset.
 Measured with the guard test: `read_only` lists 43 tools in 53,348 characters and `tickets_docs` 29 in 49,456, against
 121 and 210,653 for `full`.
 
+`tickets_docs` also serves `account_get`, for the run's own account only: every prompt opens by calling it to check it
+reaches Nexul, and without it each Tickets and docs run stopped at that step. It is served because the toolset's
+definition serves it; no play's or token's stored toolset was rewritten, and another account's id, `account_list`,
+`account_update` and `account_delete` stay refused. The opening check itself now tells a refused tool from an
+unreachable Nexul.
+
 Rejected: pruning the list only, which leaves every tool callable by name; per-tool lists per play, which a person must
 keep in step with every new tool; and a toolset on the computer's own token, which would narrow the person's chats too.
 
