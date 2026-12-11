@@ -77,7 +77,8 @@ func TestIntegration_StackPlays_RunAsTheirPickerAndStopWhenTheirRightGoes(t *tes
 		if it.Status != plays.QueueQueued {
 			return true
 		}
-		it.Status = plays.QueueCancelled
+		now := time.Now()
+		it.Status, it.DecidedAt = plays.QueueCancelled, &now
 		return c.store.PlayQueue.MoveQueueItem(ctx, it, plays.QueueQueued) == nil
 	}, 5*time.Second, 10*time.Millisecond, "the waiting run is out of the way for the next crash")
 	first := items[0].ID

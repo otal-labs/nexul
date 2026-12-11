@@ -2,6 +2,7 @@
 package migrated
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"os"
@@ -89,7 +90,8 @@ func requireInvariants(t testing.TB, path string) {
 	if _, planted := broken.LoadAndDelete(t); planted || t.Failed() || os.Getenv("NEXUL_INVARIANTS") != "1" {
 		return
 	}
-	if _, err := os.Stat(path); err != nil {
+	// A test that replaced the file with one that is no database left nothing to check.
+	if head, err := os.ReadFile(path); err != nil || !bytes.HasPrefix(head, []byte("SQLite format 3\x00")) {
 		return
 	}
 	db, err := storage.OpenReadOnly(path)

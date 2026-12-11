@@ -210,7 +210,7 @@ func TestClaim_AnAssignedRunHoldsTheTicket_AnAutoRunWaitingOnAComputerDoesNot(t 
 	_, _, err = svc.Claim(as("alice"), stuck.ID, 30, "")
 	require.NoError(t, err)
 
-	_, err = db.Exec(`UPDATE play_queue SET status = 'cancelled' WHERE id = 'q-1'`)
+	_, err = db.Exec(`UPDATE play_queue SET status = 'cancelled', decided_at = 1 WHERE id = 'q-1'`)
 	require.NoError(t, err)
 	_, _, err = svc.Claim(as("alice"), assigned.ID, 30, "")
 	require.NoError(t, err, "once the run leaves the queue the ticket is free to claim")

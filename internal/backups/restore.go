@@ -121,7 +121,12 @@ func (s *Service) closeRestored(ctx context.Context, o RestoreOutcome, at time.T
 		if b.Name != o.Name || b.Status == StatusCompleted {
 			continue
 		}
-		b.Status, b.Error, b.SHA256, b.FinishedAt, b.VerifiedAt = StatusCompleted, "", o.SHA256, &at, &at
+		// The backup may have started on another machine whose clock runs ahead of this one's.
+		end := at
+		if end.Before(b.StartedAt) {
+			end = b.StartedAt
+		}
+		b.Status, b.Error, b.SHA256, b.FinishedAt, b.VerifiedAt = StatusCompleted, "", o.SHA256, &end, &at
 		return s.cfg.Repo.Update(ctx, b)
 	}
 	return nil
