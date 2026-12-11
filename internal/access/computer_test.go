@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -89,6 +90,20 @@ func TestComputerPermissions_RefusesWhatNoRuleGives(t *testing.T) {
 
 	_, _, err = NewService(repo, newFakeUsers()).ComputerPermissions(context.Background(), "bob", "laptop")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "unwired, every computer is not found")
+}
+
+// TestComputerPermissions_AProjectScopedTokenReachesNoComputer: a token held to projects reaches no computer (ADR 0249),
+// not its owner's own nor one a rule shares.
+func TestComputerPermissions_AProjectScopedTokenReachesNoComputer(t *testing.T) {
+	s, repo, _ := newComputerService(t)
+	setOverwrite(repo, resourceTypeComputer, "laptop", "bob", permissions.SetOf(permissions.ComputersCommands))
+	for _, who := range []string{"sam", "bob"} {
+		_, _, err := s.ComputerPermissions(context.Background(), who, "laptop")
+		require.NoError(t, err, who)
+		scopedCtx := identity.WithActor(context.Background(), identity.Actor{ID: who, Projects: []string{"p-1"}})
+		_, _, err = s.ComputerPermissions(scopedCtx, who, "laptop")
+		require.ErrorIs(t, err, apperrs.ErrNotFound, who)
+	}
 }
 
 func TestComputerPermissions_RunBringsSeeAndReadsFreshEveryTime(t *testing.T) {
