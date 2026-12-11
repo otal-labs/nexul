@@ -398,7 +398,9 @@ func TestCreates_TwoOnOneSlot_EndOnDistinctPositions(t *testing.T) {
 		"columns": {func(s *Store, id string) error {
 			return s.Statuses.Create(ctx, &workspace.Status{ID: id, ProjectID: "project-general", Name: id, Position: 9, Kind: workspace.StatusKindBacklog, CreatedAt: at, UpdatedAt: at})
 		}, `SELECT COUNT(DISTINCT position) FROM statuses WHERE id IN ('x', 'y')`},
-		"lanes": {func(s *Store, id string) error { return s.Categories.Create(ctx, newTestCategory(id, "project-general", id, 2)) },
+		"lanes": {func(s *Store, id string) error {
+			return s.Categories.Create(ctx, newTestCategory(id, "project-general", id, 2))
+		},
 			`SELECT COUNT(DISTINCT position) FROM categories WHERE id IN ('x', 'y')`},
 		"ticket types": {func(s *Store, id string) error {
 			return s.TicketTypes.Create(ctx, &workspace.TicketType{ID: id, ProjectID: "project-general", Name: id, Position: 7, DoneChecklist: []string{}, CreatedAt: at, UpdatedAt: at})
