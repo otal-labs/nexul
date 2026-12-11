@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // Discord's execute-webhook limits, in characters after trimming, as Discord measures them.
@@ -139,6 +140,11 @@ func (p Payload) check() (*checked, error) {
 	}
 	if err := atMost("username", c.username, MaxNameLength); err != nil {
 		return nil, err
+	}
+	// The name stands as the post's author: a line break, a control or a format character such as a direction override
+	// would make it read as someone else's.
+	if !utf8.ValidString(c.username) || strings.ContainsAny(c.username, "\n\t") || strings.ContainsFunc(c.username, fence.Hidden) {
+		return nil, fmt.Errorf("%w: username holds a character that is not shown as written", apperrs.ErrInvalid)
 	}
 	if err := httpURL("avatar_url", c.avatarURL); err != nil {
 		return nil, err
