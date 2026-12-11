@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,12 +65,14 @@ func newTestClient(srvURL string, exec Executor) *Client {
 	return c
 }
 
+// runClient runs c until the test ends and waits for it to stop, so none of its loops reads what a later test changes.
 func runClient(t *testing.T, c *Client) (context.CancelFunc, <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- c.Run(ctx) }()
-	t.Cleanup(cancel)
+	var running sync.WaitGroup
+	running.Go(func() { done <- c.Run(ctx) })
+	t.Cleanup(func() { cancel(); running.Wait() })
 	return cancel, done
 }
 

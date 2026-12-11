@@ -82,9 +82,7 @@ func startTestClient(t *testing.T, srvURL string, repo *fakeRunnerRepo, exec Exe
 		BackoffBase:       5 * time.Millisecond,
 		BackoffMax:        50 * time.Millisecond,
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() { _ = client.Run(ctx) }()
+	cancel, _ := runClient(t, client)
 	return cancel
 }
 
