@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -16,6 +18,8 @@ type simMemory struct {
 	// published is nil until a copy is published.
 	published []string
 	deleted   bool
+	// draftBy is who saved the draft waiting on it, "" when nothing waits.
+	draftBy string
 }
 
 func (m *simModel) liveMemories() []*simMemory {
@@ -52,7 +56,7 @@ func (w *simWorld) publishes(a simActor) bool {
 
 // publish records the working copy as the one agents read.
 func (w *simWorld) publish(mem *simMemory) {
-	mem.published = slices.Clone(mem.working)
+	mem.published, mem.draftBy = slices.Clone(mem.working), ""
 	for _, word := range mem.working {
 		w.m.publishedWords[word] = true
 	}
@@ -74,7 +78,7 @@ var simMemoryOps = []simOpDef{
 		if err != nil {
 			return
 		}
-		mem := &simMemory{id: got.ID, working: []string{word}}
+		mem := &simMemory{id: got.ID, working: []string{word}, draftBy: a.actor.ID}
 		if w.publishes(a) {
 			w.publish(mem)
 		}
@@ -88,20 +92,27 @@ var simMemoryOps = []simOpDef{
 		word := w.memoryWord()
 		_, err := w.svc.memoriesSvc.Update(w.as(a), mem.id, "Memory "+word, "Use when building.", strings.Join(append(slices.Clone(mem.working), word), " "), true, a.via())
 		w.classified("memory save", err)
-		may := w.m.can(a, permissions.MemoriesWrite, pGeneral)
-		if may != (err == nil) {
-			w.violate("a memory is saved exactly by who may write memories", "%s: may=%v, got %v", a.name, may, err)
+		if !w.m.can(a, permissions.MemoriesWrite, pGeneral) {
+			w.expect(simRefused(err), "a memory is saved only by who may write memories", "%s got %v", a.name, err)
+			return
+		}
+		// Whoever reads no drafts never saves over one someone else left waiting, which they were not shown.
+		if !a.person() && mem.draftBy != "" && mem.draftBy != a.actor.ID {
+			w.expect(errors.Is(err, apperrs.ErrConflict), "a save never replaces another author's waiting draft", "%s saved over a draft: %v", a.name, err)
 			return
 		}
 		if err != nil {
+			w.violate("who may write memories saves one", "%s: %v", a.name, err)
 			return
 		}
-		clean := slices.Equal(mem.working, mem.published)
+		clean := mem.draftBy == ""
 		mem.working = append(mem.working, word)
-		// With review on, a publisher's own save carries nobody else's waiting draft out.
-		if w.publishes(a) && (!w.m.memoryReview || clean) {
+		// A waiting draft goes out only by a person's Publish or Discard, whatever the switch says.
+		if clean && w.publishes(a) {
 			w.publish(mem)
+			return
 		}
+		mem.draftBy = a.actor.ID
 	}},
 	{kind: "memory.publish", weight: 6, run: func(w *simWorld, a simActor, op simOp) {
 		mem := pick(w.m.liveMemories(), op.A)
@@ -141,7 +152,7 @@ var simMemoryOps = []simOpDef{
 			return
 		}
 		if err == nil {
-			mem.working = slices.Clone(mem.published)
+			mem.working, mem.draftBy = slices.Clone(mem.published), ""
 		}
 	}},
 	{kind: "memory.review", weight: 3, run: func(w *simWorld, a simActor, op simOp) {

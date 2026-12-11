@@ -325,6 +325,10 @@ func simRuleDocs(w *simWorld) {
 		}
 		stored[id] = [3]string{body, folder, fmt.Sprint(deleted.Valid)}
 	}
+	if err := rows.Err(); err != nil {
+		w.violate("the store answers", "read rows: %v", err)
+		return
+	}
 	for _, d := range w.m.docs {
 		got, exists := stored[d.id]
 		if exists == d.purged {

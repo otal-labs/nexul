@@ -190,7 +190,7 @@ func newSimWorld(t *testing.T) *simWorld {
 	// The cast is written before any loop runs: a write past the store's one-writer lock beside a loop's own leaves that
 	// loop in SQLite's busy wait, which a virtual clock never ends.
 	w.seedCast()
-	wireDomainEventSubscriptions(ctx, bus, svc, logger)
+	wireDomainEventSubscriptions(ctx, bus, svc)
 	wireLiveHubAndAgent(ctx, bus, store, svc, logger)
 	go svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
 	// As startOutboxRelay, without the five-second fallback poll: a day of virtual time would spend itself polling.

@@ -190,6 +190,10 @@ func simRuleClaims(w *simWorld) {
 		}
 		stored[id] = [3]string{claimID, by, at}
 	}
+	if err := rows.Err(); err != nil {
+		w.violate("the store answers", "read rows: %v", err)
+		return
+	}
 	for _, t := range w.m.liveTickets() {
 		if t.claimID != "" && !t.live(now) {
 			t.claimUntil = nil
