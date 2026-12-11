@@ -43,12 +43,16 @@ WHERE l.target_id = ?
 ORDER BY l.created_at, l.ticket_id;
 
 -- name: ListUnclearedTicketBlockers :many
+-- Both ends in projects the reader may read, so a list never loads a ticket to throw it away.
 SELECT l.ticket_id AS blocked_id, t.id, t.project_id, t.number, t.title, t.status, p.prefix
 FROM ticket_links l
+JOIN tickets b ON b.id = l.ticket_id
 JOIN tickets t ON t.id = l.target_id
 LEFT JOIN projects p ON p.id = t.project_id
 LEFT JOIN statuses s ON s.id = t.status
 WHERE l.kind = 'blocked_by' AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL
+  AND (sqlc.arg(all_projects) OR (b.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))
+    AND t.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))))
 ORDER BY l.ticket_id, l.created_at, t.id;
 
 -- name: ListUnclearedTicketBlockersOf :many

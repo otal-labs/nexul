@@ -280,25 +280,16 @@ func (s *Service) RemoveBlocker(ctx context.Context, id, blockerID string) (*Lin
 
 // UnclearedBlockers maps each blocked ticket id to the blockers it still waits on, for the board's blocked icon.
 func (s *Service) UnclearedBlockers(ctx context.Context) (map[string][]LinkedTicket, error) {
-	out, err := s.repo.UnclearedBlockers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list uncleared blockers: %w", err)
-	}
-	if identity.Internal(ctx) {
-		return out, nil
-	}
-	for id, blockers := range out {
-		_, err := s.load(ctx, id, permissions.TicketsRead)
-		if permissions.Refused(err) {
-			delete(out, id)
-			continue
-		}
-		if err != nil {
+	scope := TicketScope{All: true}
+	if !identity.Internal(ctx) {
+		var err error
+		if scope, err = s.readScope(ctx); err != nil {
 			return nil, fmt.Errorf("list uncleared blockers: %w", err)
 		}
-		if out[id], err = s.readableBlockers(ctx, blockers); err != nil {
-			return nil, err
-		}
+	}
+	out, err := s.repo.UnclearedBlockers(ctx, scope)
+	if err != nil {
+		return nil, fmt.Errorf("list uncleared blockers: %w", err)
 	}
 	return out, nil
 }

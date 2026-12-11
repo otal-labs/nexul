@@ -241,8 +241,8 @@ func freedBy(ctx context.Context, q *sqlcgen.Queries, blockerID, only string, un
 }
 
 // UnclearedBlockers maps each blocked ticket id to its blockers neither finished nor in the done stage.
-func (r *TicketsRepo) UnclearedBlockers(ctx context.Context) (map[string][]tickets.LinkedTicket, error) {
-	rows, err := r.q.ListUnclearedTicketBlockers(ctx)
+func (r *TicketsRepo) UnclearedBlockers(ctx context.Context, scope tickets.TicketScope) (map[string][]tickets.LinkedTicket, error) {
+	rows, err := r.q.ListUnclearedTicketBlockers(ctx, sqlcgen.ListUnclearedTicketBlockersParams{AllProjects: scope.All, Readable: idsJSON(scope.ProjectIDs)})
 	if err != nil {
 		return nil, fmt.Errorf("list uncleared blockers: %w", err)
 	}
