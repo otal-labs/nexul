@@ -1,7 +1,10 @@
 // Package identity carries the acting user through a request context, so use-cases enforce access without auth.
 package identity
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // Actor is the identity performing a use-case call.
 type Actor struct {
@@ -81,6 +84,20 @@ func (o OwnDevice) Context() context.Context {
 		panic("identity: an OwnDevice that OwnDeviceFrom did not make")
 	}
 	return o.ctx
+}
+
+// Lacks is the first of scopes a credential narrowed by Scopes does not hold, so it hands out nothing wider than
+// itself; "" when it holds them all or is not narrowed.
+func (a Actor) Lacks(scopes []string) string {
+	if a.Scopes == nil {
+		return ""
+	}
+	for _, s := range scopes {
+		if !slices.Contains(a.Scopes, s) {
+			return s
+		}
+	}
+	return ""
 }
 
 // Internal reports a call the server makes on its own behalf (event consumers, workers): every adapter attaches

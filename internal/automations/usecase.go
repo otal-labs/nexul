@@ -127,6 +127,9 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, name string,
 			return nil, "", err
 		}
 	}
+	if err := refuseWider(ctx, normalized); err != nil {
+		return nil, "", err
+	}
 	raw, hash, prefix, err := mintToken()
 	if err != nil {
 		return nil, "", err
@@ -378,6 +381,9 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 	if err != nil {
 		return nil, "", err
 	}
+	if err := refuseWider(ctx, a.Scopes); err != nil {
+		return nil, "", err
+	}
 	raw, hash, prefix, err := mintToken()
 	if err != nil {
 		return nil, "", err
@@ -519,4 +525,13 @@ func mintToken() (raw, hash, prefix string, err error) {
 func hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
+}
+
+// refuseWider keeps a scoped token from handing out a token with a scope it does not hold itself.
+func refuseWider(ctx context.Context, scopes []string) error {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if lacked := actor.Lacks(scopes); lacked != "" {
+		return fmt.Errorf("%w: this token does not hold %s, so it cannot hand out a token that does", apperrs.ErrForbidden, lacked)
+	}
+	return nil
 }

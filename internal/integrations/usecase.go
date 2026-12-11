@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -83,6 +84,10 @@ func (s *Service) Install(ctx context.Context, createdBy, name string, tier Trus
 		return "", "", nil, err
 	}
 	effective := ExpandScopes(scopes)
+	actor, _ := identity.ActorFromCtx(ctx)
+	if lacked := actor.Lacks(scopeNames(effective)); lacked != "" {
+		return "", "", nil, fmt.Errorf("%w: this token does not hold %s, so it cannot hand out a token that does", apperrs.ErrForbidden, lacked)
+	}
 
 	now := s.cfg.Now().UTC()
 	secret, err := newWebhookSecret()
