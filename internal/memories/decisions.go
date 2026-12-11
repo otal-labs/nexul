@@ -71,9 +71,11 @@ func (s *Service) createDecisionsLog(ctx context.Context, projectID, title, when
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: projectID, Kind: KindDecisionsLog,
 		Title: title, WhenToUse: whenToUse, Body: normalized, Version: 1,
-		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now, Publish: true,
+		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now,
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
+	// Its first text is anyone's, so it waits for a person as an ordinary memory does; once published, every entry goes out.
+	m.Publish = s.publishes(ctx, projectID, "", via)
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
 		return nil, fmt.Errorf("create decisions log for project %s: %w", projectID, err)
 	}
@@ -95,6 +97,10 @@ func (s *Service) DecisionEntriesCiting(ctx context.Context, projectID string, r
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get decisions log for project %s: %w", projectID, err)
+	}
+	// Cited to the caller as they read the log: its published copy, nothing while it is someone else's draft.
+	if log, err = asRead(ctx, log); err != nil {
+		return []string{}, nil
 	}
 	md, err := richtext.ToMarkdown(log.Body)
 	if err != nil {
