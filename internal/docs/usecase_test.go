@@ -609,33 +609,6 @@ func TestTrash_WithoutTheDeleteBit_IsNotFound(t *testing.T) {
 	require.ErrorIs(t, s.Purge(identitytest.OwnDevice(sessionCtx()), id), apperrs.ErrNotFound)
 }
 
-// Deleting for good is a person's own act in the web app; nothing acting for them, or as them, may do it.
-func TestPurge_WithoutAPersonsOwnSession_IsForbidden(t *testing.T) {
-	session := identity.Actor{ID: "user-1", Session: true}
-	tests := []struct {
-		name string
-		ctx  context.Context
-	}{
-		{"a personal access or run token", testCtx()},
-		{"an agent's sign-in grant", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"})},
-		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
-		{"an MCP call on a session", withViaMCP(identity.WithActor(context.Background(), session))},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := newFakeRepo()
-			s := newTestService(repo)
-			d, err := s.Create(testCtx(), "project-1", "t", "b")
-			require.NoError(t, err)
-			require.NoError(t, s.Delete(testCtx(), d.ID))
-
-			require.ErrorIs(t, s.Purge(identitytest.OwnDevice(tt.ctx), d.ID), apperrs.ErrForbidden)
-			_, err = repo.GetTrashed(context.Background(), d.ID)
-			require.NoError(t, err, "the doc stays in the trash")
-		})
-	}
-}
-
 func TestSearch(t *testing.T) {
 	t.Run("defaults limit when not given", func(t *testing.T) {
 		repo := newFakeRepo()

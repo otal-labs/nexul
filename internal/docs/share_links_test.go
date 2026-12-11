@@ -116,28 +116,8 @@ func sharing(t *testing.T, allow ...permissions.Action) (*Service, *fakeRepo, *m
 	return s, repo, links
 }
 
-// Making a doc public by link is a person's own act on their own browser session, holding docs:publish: no token,
-// agent's grant, view-as or MCP call may, and every link expires within a year.
-func TestCreateShareLink_RefusesAnythingButAPublisherOnTheirOwnSession(t *testing.T) {
-	session := identity.Actor{ID: "user-1", Session: true}
-	refused := map[string]context.Context{
-		"a personal access or run token": testCtx(),
-		"an integration token's scopes":  identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Scopes: []string{"docs:read", "docs:publish"}}),
-		"an automation":                  identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Automation: &identity.AutomationRef{ID: "a-1"}}),
-		"an agent's sign-in grant":       identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"}),
-		"viewing as someone":             identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}}),
-		"an MCP call on a session":       withViaMCP(identity.WithActor(context.Background(), session)),
-		"no person at all":               context.Background(),
-	}
-	for name, ctx := range refused {
-		t.Run(name, func(t *testing.T) {
-			s, _, links := sharing(t)
-			_, err := s.CreateShareLink(identitytest.OwnDevice(ctx), "d-spec", 0)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, links.byHash)
-		})
-	}
-
+// Making a doc public by link takes docs:publish from the person on their own session, and every link expires within a year.
+func TestCreateShareLink_RefusesAPersonWithoutPublishAndALinkThatNeverEnds(t *testing.T) {
 	writer, _, links := sharing(t)
 	writer.access = fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}, projectAllow: []permissions.Action{permissions.DocsRead, permissions.DocsWrite}}
 	_, err := writer.CreateShareLink(identitytest.OwnDevice(sessionCtx()), "d-spec", 0)

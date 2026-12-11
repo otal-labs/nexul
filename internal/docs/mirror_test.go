@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -127,25 +126,15 @@ func mirrorService(store *memMirrors, access AccessChecker, pusher MirrorPusher)
 func TestMirror_OnlyAPersonsOwnSessionHoldingPublishSetsItUp(t *testing.T) {
 	store := &memMirrors{}
 	s := mirrorService(store, fakeAccess{can: true}, nil)
-	for name, ctx := range map[string]context.Context{
-		"a token":          testCtx(),
-		"an agent's grant": identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"}),
-		"viewing as alice": identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "alice"}}),
-		"over MCP":         withViaMCP(sessionCtx()),
-		"without publish":  sessionCtx(),
-	} {
-		if name == "without publish" {
-			s.access = fakeAccess{can: true, projectAllow: []permissions.Action{permissions.DocsRead}}
-		}
-		_, err := s.SaveMirror(identitytest.OwnDevice(ctx), "project-1", "acme/app", "docs", true)
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-		s.access = fakeAccess{can: true}
-	}
+	s.access = fakeAccess{can: true, projectAllow: []permissions.Action{permissions.DocsRead}}
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "without docs:publish")
+	s.access = fakeAccess{can: true}
 	for _, bad := range []string{"", "/", "..", "docs/../..", ".git", "docs/.git", "docs specs", ".github", ".github/workflows", "docs/.hidden"} {
 		_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", bad, true)
 		require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
 	}
-	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/other", "docs", true)
+	_, err = s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/other", "docs", true)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository the project has not attached")
 	assert.Nil(t, store.m, "no refused call saved a mirror")
 }

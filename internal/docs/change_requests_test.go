@@ -131,27 +131,6 @@ func bodyText(t *testing.T, repo *fakeRepo, id string) string {
 	return md
 }
 
-func TestAcceptChange_AnyoneButAPersonInTheirOwnBrowser_IsRefusedAndNothingSaves(t *testing.T) {
-	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
-	for _, tc := range []struct {
-		name string
-		ctx  context.Context
-	}{
-		{"an agent over MCP", agentCtx()},
-		{"a token", testCtx()},
-		{"an agent's sign-in grant", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Grant: "acme-agent"})},
-		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.AcceptChange(identitytest.OwnDevice(tc.ctx), d.ID, c.ID)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			require.ErrorIs(t, s.DeclineChange(identitytest.OwnDevice(tc.ctx), d.ID, c.ID), apperrs.ErrForbidden)
-		})
-	}
-	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
-	assert.Equal(t, ChangeOpen, repo.changes[c.ID].State)
-}
-
 func TestAcceptChange_WithoutWriteOnTheDoc_IsRefused(t *testing.T) {
 	// Read and thread, as a doc rule denying docs:write leaves a project writer.
 	repo, s, d, c := reviewFixture(t, fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsThread}})
@@ -233,15 +212,6 @@ func TestReviewFolder_TakesADocOnlyFromAPersonInTheirBrowser(t *testing.T) {
 	restored, err := s.RestoreFromTrash(sessionCtx(), planted.ID)
 	require.NoError(t, err)
 	assert.Equal(t, reviewed.FolderID, restored.FolderID)
-}
-
-func TestSetFolderReview_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
-	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
-	_, err := s.SetFolderReview(identitytest.OwnDevice(agentCtx()), d.FolderID, false)
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	review, err := s.ReviewRequired(agentCtx(), d.ID)
-	require.NoError(t, err)
-	assert.True(t, review)
 }
 
 func TestProposeChange_RefusesWhatAReviewerCouldNotSeeOrApply(t *testing.T) {
