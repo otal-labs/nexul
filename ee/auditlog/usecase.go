@@ -180,10 +180,15 @@ func (s *Service) streaming(ctx context.Context) (on, ok bool) {
 	return unlocked, true
 }
 
+// ErrStreamOnOwnDevice refuses changing where audit rows are sent, or how long they are kept, to anything but a
+// person's own session.
+var ErrStreamOnOwnDevice = fmt.Errorf("%w: change the audit log's retention or stream in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Update saves the settings; it needs instance:write and a key that unlocks audit, and refuses days outside MinDays
 // to MaxDays, a destination that is not https, and a secret reference that does not resolve. A destination saved
 // without a secret gets one the server makes, returned once.
-func (s *Service) Update(ctx context.Context, p Patch) (Saved, error) {
+func (s *Service) Update(own identity.OwnDevice, p Patch) (Saved, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return Saved{}, err
 	}

@@ -54,7 +54,7 @@ func TestReceiveRoute_ReadsNoMailUntilTheSwitchAndHeadersPass(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f, d, addr := inbound(t)
 			if tc.off {
-				_, err := f.svc.Update(t.Context(), email.Patch{InboundEnabled: new(false)})
+				_, err := f.svc.Update(onDevice(t.Context()), email.Patch{InboundEnabled: new(false)})
 				require.NoError(t, err)
 			}
 			body := &countingBody{r: strings.NewReader(mailFrom("alice@example.com", "m@example.com", "hello"))}

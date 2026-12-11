@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -123,7 +124,7 @@ func TestIntegration_ContainerLogs(t *testing.T) {
 	t.Run("a scoped token reads logs only with stacks:logs, whatever its creator holds", func(t *testing.T) {
 		gateway := f.svc.integrationsSvc.RequireIntegration(func(h http.Handler) http.Handler { return h }, deploy.NewHandler(f.svc.deploySvc).Routes())
 		for scope, want := range map[integrations.Scope]int{"stacks:read": http.StatusForbidden, "stacks:logs": http.StatusOK} {
-			token, _, _, err := f.svc.integrationsSvc.Install(as(uOwner), uOwner, "logs-"+string(scope), integrations.TrustCommunity, "https://example.com/hook", []integrations.Scope{scope})
+			token, _, _, err := f.svc.integrationsSvc.Install(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "logs-"+string(scope), integrations.TrustCommunity, "https://example.com/hook", []integrations.Scope{scope})
 			require.NoError(t, err)
 			req := httptest.NewRequest(http.MethodGet, "/api/stacks/stack-shop/services/web/logs", nil)
 			req.Header.Set("Authorization", "Bearer "+token)

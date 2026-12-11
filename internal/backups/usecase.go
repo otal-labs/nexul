@@ -146,9 +146,14 @@ func (s *Service) Page(ctx context.Context, w paging.Window) ([]Backup, int, err
 	return s.cfg.Repo.Page(ctx, w.Clamped())
 }
 
+// ErrSettingsOnOwnDevice refuses saving where backups go, which sends the whole database out of the instance, to
+// anything but a person's own session.
+var ErrSettingsOnOwnDevice = fmt.Errorf("%w: change where backups go in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Update saves the settings; it needs instance:write. A bucket that changed is listed before anything is stored, so
 // one that cannot be reached is refused with the reason, and the backups it already holds join the list.
-func (s *Service) Update(ctx context.Context, p Patch) (View, error) {
+func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}

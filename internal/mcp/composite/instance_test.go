@@ -225,19 +225,21 @@ func (r *recordingEmail) SendTest(_ context.Context, to string) error {
 	return nil
 }
 
-func TestInstanceUpdate_EmailPassesTheSecretsAndSendsTheTest(t *testing.T) {
+// The mail server every notification goes through is a person's own act (ADR 0309): over MCP a patch is refused and
+// stores nothing, and a test send alone still goes.
+func TestInstanceUpdate_EmailRefusesAPatchAndStillSendsATest(t *testing.T) {
 	t.Parallel()
 	e := &recordingEmail{}
-	_, err := call(t, t.Context(), InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}, fakePlayTraces{}), "instance_update",
-		`{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com","inbound_secret":"s3cret","inbound_enabled":true}}`)
+	tools := InstanceTools(&fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeSSOSettings{}, &fakeBrandingSettings{}, &fakeAuditSettings{}, e, &fakeBackupSettings{}, fakePlayTraces{})
+	_, err := call(t, t.Context(), tools, "instance_update", `{"email":{"password":"p4ss","enabled":true,"test_to":"alice@example.com","inbound_secret":"s3cret","inbound_enabled":true}}`)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Contains(t, err.Error(), "change the mail settings in the web app")
+	assert.Equal(t, email.Patch{}, e.patch, "nothing is stored")
+	assert.Empty(t, e.tested, "and nothing is sent after a refused patch")
+
+	_, err = call(t, t.Context(), tools, "instance_update", `{"email":{"test_to":"alice@example.com"}}`)
 	require.NoError(t, err)
-	require.NotNil(t, e.patch.Password)
-	assert.Equal(t, "p4ss", *e.patch.Password)
-	require.NotNil(t, e.patch.InboundSecret)
-	assert.Equal(t, "s3cret", *e.patch.InboundSecret)
-	assert.True(t, *e.patch.InboundEnabled)
-	assert.True(t, *e.patch.Enabled)
-	assert.Equal(t, "alice@example.com", e.tested, "test_to sends the test after the patch")
+	assert.Equal(t, "alice@example.com", e.tested, "a test send alone changes no setting")
 }
 
 func TestInstanceUpdate_ReadsBothSettingsBackWhateverItChanged(t *testing.T) {
@@ -402,7 +404,7 @@ func TestInstanceUpdate_ABrandingRefusalAfterAKeyWasSaved_SaysWhatWasChanged(t *
 	assert.Equal(t, "key-1", l.key)
 }
 
-func TestInstanceUpdate_AuditFieldsPassThroughAndNeverCarryASecret(t *testing.T) {
+func TestInstanceUpdate_AuditRefusesRetentionAndStreamButRemovesAndReads(t *testing.T) {
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{RetentionDays: 45}}
 	s := &fakeSSOSettings{}
@@ -413,13 +415,12 @@ func TestInstanceUpdate_AuditFieldsPassThroughAndNeverCarryASecret(t *testing.T)
 	assert.Equal(t, 45, got.Audit.RetentionDays, "the audit settings are read back whatever the call changed")
 	assert.Empty(t, a.patches)
 
-	got, err = instanceCallAll(t, d, `{"audit":{"retention_days":365,"stream_url":"https://logs.example.com","stream_enabled":false}}`)
-	require.NoError(t, err)
-	require.Len(t, a.patches, 1)
-	assert.Equal(t, 365, *a.patches[0].RetentionDays)
-	assert.Equal(t, "https://logs.example.com", *a.patches[0].StreamURL)
-	assert.False(t, *a.patches[0].StreamEnabled, "false is a value, not an omission")
-	assert.Nil(t, a.patches[0].StreamSecret, "an omitted field is left alone")
+	for _, patch := range []string{`{"retention_days":365}`, `{"stream_url":"https://logs.example.com"}`, `{"stream_enabled":false}`, `{"stream_secret":"s3cret"}`} {
+		_, err = instanceCallAll(t, d, `{"audit":`+patch+`}`)
+		require.ErrorIs(t, err, apperrs.ErrForbidden, patch)
+		assert.Contains(t, err.Error(), "change the audit log's retention or stream in the web app", patch)
+	}
+	assert.Empty(t, a.patches, "a refused patch stores nothing")
 	b, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.NotContains(t, string(b), "made-by-the-server", "a secret the server made never reaches the model")
@@ -427,10 +428,10 @@ func TestInstanceUpdate_AuditFieldsPassThroughAndNeverCarryASecret(t *testing.T)
 	_, err = instanceCallAll(t, d, `{"audit":{"remove":true,"retention_days":90}}`)
 	require.NoError(t, err)
 	assert.True(t, a.removed)
-	assert.Len(t, a.patches, 1, "remove ignores the other fields")
+	assert.Empty(t, a.patches, "remove ignores the other fields")
 }
 
-func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneOrAfterAPatch(t *testing.T) {
+func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneButNotAfterAPatch(t *testing.T) {
 	t.Parallel()
 	a := &fakeAuditSettings{view: auditlog.View{Stats: auditlog.Stats{Dead: 3}}}
 	s := &fakeSSOSettings{}
@@ -443,14 +444,14 @@ func TestInstanceUpdate_RetryFailed_SendsTheDeadAgainAloneOrAfterAPatch(t *testi
 	assert.Zero(t, got.Audit.Dead)
 
 	_, err = instanceCallAll(t, d, `{"audit":{"stream_enabled":true,"retry_failed":true}}`)
-	require.NoError(t, err)
-	assert.Len(t, a.patches, 1)
-	assert.Equal(t, 2, a.retried)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a retry after a patch is refused with the patch")
+	assert.Empty(t, a.patches)
+	assert.Equal(t, 1, a.retried)
 }
 
-// The backups block is a patch, then a start: an omitted field is left alone, run_now alone changes no setting, and
-// remove sends nothing else.
-func TestInstanceUpdate_BackupsBlock_PatchesThenStartsAndRemovesAlone(t *testing.T) {
+// Where backups go is a person's own act (ADR 0309): over MCP a patch is refused, while run_now and remove still work
+// alone.
+func TestInstanceUpdate_BackupsBlock_RefusesAPatchAndStartsAndRemovesAlone(t *testing.T) {
 	t.Parallel()
 	k := &fakeBackupSettings{}
 	s := &fakeSSOSettings{}
@@ -461,24 +462,21 @@ func TestInstanceUpdate_BackupsBlock_PatchesThenStartsAndRemovesAlone(t *testing
 	assert.Equal(t, "acme-backups", got.Backups.Bucket, "the backups are read back whatever the call changed")
 	assert.Empty(t, k.patches)
 
-	_, err = instanceCallAll(t, d, `{"backups":{"enabled":false,"keep":14,"secret_access_key":"op://vault/s3/secret"}}`)
-	require.NoError(t, err)
-	require.Len(t, k.patches, 1)
-	assert.False(t, *k.patches[0].Enabled, "false is a value, not an omission")
-	assert.Equal(t, 14, *k.patches[0].Keep)
-	assert.Equal(t, "op://vault/s3/secret", *k.patches[0].SecretAccessKey)
-	assert.Nil(t, k.patches[0].Bucket, "an omitted field is left alone")
-	assert.Zero(t, k.started)
+	_, err = instanceCallAll(t, d, `{"backups":{"enabled":false,"keep":14,"secret_access_key":"op://vault/s3/secret","run_now":true}}`)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Contains(t, err.Error(), "change where backups go in the web app")
+	assert.Empty(t, k.patches, "a refused patch stores nothing")
+	assert.Zero(t, k.started, "and starts nothing")
 
 	got, err = instanceCallAll(t, d, `{"backups":{"run_now":true}}`)
 	require.NoError(t, err)
-	assert.Len(t, k.patches, 1, "run_now alone saves nothing")
+	assert.Empty(t, k.patches, "run_now alone saves nothing")
 	assert.Equal(t, 1, got.Backups.Total, "the answer is read after the backup started")
 
 	_, err = instanceCallAll(t, d, `{"backups":{"remove":true,"keep":3}}`)
 	require.NoError(t, err)
 	assert.True(t, k.removed)
-	assert.Len(t, k.patches, 1, "remove sends nothing else")
+	assert.Empty(t, k.patches, "remove sends nothing else")
 
 	_, err = instanceCallAll(t, d, `{"backups":{"restore":"nexul-v1.0.0-20260301T020000.db"}}`)
 	require.Error(t, err, "a restore is never an update's side effect")

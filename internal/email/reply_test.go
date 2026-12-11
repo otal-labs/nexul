@@ -50,7 +50,7 @@ func TestSendMissed_GivesAReplyAddressOnlyToAMailAboutOneTicketWhileRepliesAreOn
 	assert.Empty(t, header(raw, "Reply-To"), "replies are off: the mail is what it was")
 	assert.NotContains(t, read.Text, mail.ReplyAbove)
 
-	_, err := f.svc.Update(ctx, email.Patch{RepliesEnabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(true)})
 	require.NoError(t, err)
 	f.notify(t, "doc-1", "doc.mentioned", f.now.Add(time.Second), false)
 	f.notify(t, "tkt-2", "ticket.mentioned", f.now.Add(time.Second), false)
@@ -64,12 +64,12 @@ func TestSendMissed_GivesAReplyAddressOnlyToAMailAboutOneTicketWhileRepliesAreOn
 	assert.Regexp(t, `^<tickets\+r-[a-z2-7]{26}@example\.com>$`, replyTo)
 	assert.True(t, strings.HasPrefix(read.Text, "--- "+mail.ReplyAbove), read.Text)
 
-	_, err = f.svc.Update(ctx, email.Patch{InboundEnabled: new(false)})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{InboundEnabled: new(false)})
 	require.NoError(t, err)
 	st, err := f.svc.Settings(ctx)
 	require.NoError(t, err)
 	assert.False(t, st.RepliesEnabled, "turning inbound mail off stops replies")
-	_, err = f.svc.Update(ctx, email.Patch{RepliesEnabled: new(true)})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(true)})
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "replies come in through inbound mail")
 }
 
@@ -79,7 +79,7 @@ func TestSendMissed_GivesAReplyAddressOnlyToAMailAboutOneTicketWhileRepliesAreOn
 func TestReceive_AReplyPostsOnceAsItsPersonOnlyFromTheirAddressWhileItHolds(t *testing.T) {
 	f, d := replying(t)
 	ctx := t.Context()
-	_, err := f.svc.Update(ctx, email.Patch{RepliesEnabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(true)})
 	require.NoError(t, err)
 	raw, notice := f.missedMail(t, "tkt-1")
 	to := strings.Trim(header(raw, "Reply-To"), "<>")
@@ -144,19 +144,19 @@ func TestReceive_AReplyPostsOnceAsItsPersonOnlyFromTheirAddressWhileItHolds(t *t
 			require.NoError(t, err)
 		},
 		"once replies are off": func(f *fixture) {
-			_, err := f.svc.Update(ctx, email.Patch{RepliesEnabled: new(false)})
+			_, err := f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(false)})
 			require.NoError(t, err)
 		},
 		"once replies were off, and on again": func(f *fixture) {
-			_, err := f.svc.Update(ctx, email.Patch{RepliesEnabled: new(false)})
+			_, err := f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(false)})
 			require.NoError(t, err)
-			_, err = f.svc.Update(ctx, email.Patch{RepliesEnabled: new(true)})
+			_, err = f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(true)})
 			require.NoError(t, err)
 		},
 		"once inbound mail was off, and on again": func(f *fixture) {
-			_, err := f.svc.Update(ctx, email.Patch{InboundEnabled: new(false)})
+			_, err := f.svc.Update(onDevice(ctx), email.Patch{InboundEnabled: new(false)})
 			require.NoError(t, err)
-			_, err = f.svc.Update(ctx, email.Patch{InboundEnabled: new(true), RepliesEnabled: new(true)})
+			_, err = f.svc.Update(onDevice(ctx), email.Patch{InboundEnabled: new(true), RepliesEnabled: new(true)})
 			require.NoError(t, err)
 		},
 		"once alice turned her mail off, and on again": func(f *fixture) {
@@ -174,7 +174,7 @@ func TestReceive_AReplyPostsOnceAsItsPersonOnlyFromTheirAddressWhileItHolds(t *t
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, d := replying(t)
-			_, err := f.svc.Update(t.Context(), email.Patch{RepliesEnabled: new(true)})
+			_, err := f.svc.Update(onDevice(t.Context()), email.Patch{RepliesEnabled: new(true)})
 			require.NoError(t, err)
 			raw, _ := f.missedMail(t, "tkt-1")
 			revoke(f)
@@ -196,7 +196,7 @@ func TestReceive_AReplyPostsOnceAsItsPersonOnlyFromTheirAddressWhileItHolds(t *t
 func TestReceive_FilingsInAPersonsNameLeaveTheirRepliesTheirOwnCap(t *testing.T) {
 	f, d := replying(t)
 	ctx := t.Context()
-	_, err := f.svc.Update(ctx, email.Patch{RepliesEnabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{RepliesEnabled: new(true)})
 	require.NoError(t, err)
 	project, err := f.svc.ProjectAddress(ctx, "project-general")
 	require.NoError(t, err)

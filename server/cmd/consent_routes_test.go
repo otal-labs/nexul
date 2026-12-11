@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -63,7 +64,7 @@ func newConsentCast(t *testing.T) consentCast {
 	for _, s := range every {
 		scopes = append(scopes, integrations.Scope(s))
 	}
-	integration, _, _, err := svc.integrationsSvc.Install(ctx, uOwner, "every scope", integrations.TrustVerified, "", scopes)
+	integration, _, _, err := svc.integrationsSvc.Install(identitytest.OwnDevice(ctx), uOwner, "every scope", integrations.TrustVerified, "", scopes)
 	require.NoError(t, err)
 	_, grant, _ := signIn(t, v.h, svc, uOwner)
 	other, err := svc.ticketsSvc.Create(ctx, pGeneral, "Login is slow", "", "", "")
@@ -180,6 +181,11 @@ func (c consentCast) consentTools() [][2]string {
 		{"stack_update", `{"id":"` + c.f.stack + `","update_check":{"id":"zzz","rotate_token":true}}`},
 		{"ticket_update", `{"id":"` + c.f.ticket.ID + `","merge_into":"` + c.other + `"}`},
 		{"computer_create", `{}`},
+		{"workspace_update", `{"id":"` + wsDefault + `","add_destination":{"name":"x","kind":"webhook","url":"https://hooks.example.com/x","events":["service_down"],"secret":"0123456789abcdef-own"}}`},
+		{"workspace_update", `{"id":"` + wsDefault + `","update_destination":{"id":"zzz","url":"https://hooks.example.com/y"}}`},
+		{"instance_update", `{"audit":{"stream_url":"https://logs.example.com/x"}}`},
+		{"instance_update", `{"backups":{"endpoint":"https://s3.example.com","bucket":"elsewhere"}}`},
+		{"instance_update", `{"email":{"host":"smtp.example.com"}}`},
 	}
 }
 
@@ -200,6 +206,10 @@ func toolRefused(rec *httptest.ResponseRecorder) bool {
 		return out.Error != nil
 	}
 	text := out.Result.Content[0].Text
+	// instance_update names the section a refusal came from: "audit: forbidden: ...".
+	if section, rest, ok := strings.Cut(text, ": "); ok && !strings.Contains(section, " ") && strings.HasPrefix(rest, "forbidden") {
+		text = rest
+	}
 	return out.Result.IsError && (strings.HasPrefix(text, "forbidden") || strings.Contains(text, "held to some projects")) ||
 		!out.Result.IsError && (strings.Contains(text, `"proposed":true`) || strings.Contains(text, `"merge":"proposed"`))
 }
@@ -208,12 +218,16 @@ func toolRefused(rec *httptest.ResponseRecorder) bool {
 func TestConsentTools_RefuseEveryCredentialOverMCP(t *testing.T) {
 	t.Parallel()
 	c := newConsentCast(t)
+	session, err := c.f.svc.authSvc.CreateSession(t.Context(), uOwner)
+	require.NoError(t, err)
+	// MCP serves a session's bearer like a token, and the call is still an agent's (ADR 0309).
+	creds := append(slices.Clone(c.creds), credential{name: "session's bearer over MCP", token: session})
 	for _, call := range c.consentTools() {
-		for _, cred := range c.creds {
+		for _, cred := range creds {
 			if len(cred.headers) > 0 {
 				continue
 			}
-			rec := sendToolCall(c.h, cred.token, call[0], call[1])
+			rec := sendToolCallPaced(c.h, cred.token, call[0], call[1])
 			assert.True(t, toolRefused(rec), "%s %s with a %s: %s", call[0], call[1], cred.name, rec.Body.String())
 		}
 	}
@@ -264,5 +278,17 @@ func TestRunAndComputerTokens_MintNoStandingTokenOverHTTP(t *testing.T) {
 		}
 		rec := c.doWith(t, cred.token, http.MethodPost, "/api/auth/tokens", `{"name":"standing"}`)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code, "%s: %s", cred.name, rec.Body.String())
+	}
+}
+
+// sendToolCallPaced is sendToolCall that waits out the per-person rate limit, so a sweep never reads a throttled call
+// as an answer.
+func sendToolCallPaced(h http.Handler, token, tool, args string) *httptest.ResponseRecorder {
+	for {
+		rec := sendToolCall(h, token, tool, args)
+		if !strings.Contains(rec.Body.String(), "Too many tool calls") {
+			return rec
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }

@@ -10,6 +10,8 @@ import (
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -66,7 +68,7 @@ func TestAuthenticateToken_TouchesLastUsedOncePerInterval(t *testing.T) {
 	svc := integrations.NewService(integrations.Config{
 		Installs: s.IntegrationInstalls, Tokens: s.IntegrationTokens, Perms: holdsEverywhere{}, Now: time.Now,
 	})
-	raw, _, _, err := svc.Install(ctx, "u1", "bot", integrations.TrustCommunity, "", []integrations.Scope{integrations.ScopeDocsRead})
+	raw, _, _, err := svc.Install(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "u1", Session: true})), "u1", "bot", integrations.TrustCommunity, "", []integrations.Scope{integrations.ScopeDocsRead})
 	require.NoError(t, err)
 
 	first, rest := statementsPerCall(t, st, func() {

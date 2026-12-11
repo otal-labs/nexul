@@ -1,6 +1,7 @@
 package backups_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -22,6 +23,8 @@ import (
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/backups/testutil"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -227,7 +230,7 @@ func TestBackup_TakenWhileTheDatabaseIsWritten_RestoresIntoAnEmptyPlaceWithEvery
 	for seq := 1; seq <= seeded; seq++ {
 		require.NoError(t, writePair(ctx, in.db, seq))
 	}
-	_, err = in.svc.Update(ctx, patch)
+	_, err = in.svc.Update(onDevice(ctx), patch)
 	require.NoError(t, err)
 
 	var written atomic.Int64
@@ -308,7 +311,7 @@ func TestRestore_WithTheTypedName_SwapsTheBackupInAtTheNextStartAndKeepsTheOldDa
 		require.NoError(t, rows.Err())
 		return out
 	}
-	_, err := in.svc.Update(ctx, patch)
+	_, err := in.svc.Update(onDevice(ctx), patch)
 	require.NoError(t, err)
 	mark(in.db, "before the backup")
 	b := in.backUp(t)
@@ -366,7 +369,7 @@ func TestRestore_Refused_StagesNothingAndNeverRestarts(t *testing.T) {
 			fake, patch := newBucket(t)
 			in := newInstance(t, withGate(tt.gate))
 			ctx := t.Context()
-			_, err := in.svc.Update(ctx, patch)
+			_, err := in.svc.Update(onDevice(ctx), patch)
 			require.NoError(t, err)
 			b := in.backUp(t)
 			require.Equal(t, backups.StatusCompleted, b.Status, b.Error)
@@ -374,7 +377,7 @@ func TestRestore_Refused_StagesNothingAndNeverRestarts(t *testing.T) {
 				// Still a sound database, so only the checksum can tell it is not the copy that was made.
 				other, elsewhere := newInstance(t), patch
 				elsewhere.Prefix = ptr("other")
-				_, err := other.svc.Update(ctx, elsewhere)
+				_, err := other.svc.Update(onDevice(ctx), elsewhere)
 				require.NoError(t, err)
 				fake.Set(folder+"/"+b.Name, fake.Body("other/"+other.backUp(t).Name))
 			}
@@ -405,7 +408,7 @@ func TestRunNow_PastKeep_DeletesTheOldestFromTheBucketAndTheList(t *testing.T) {
 	fake, patch := newBucket(t)
 	in := newInstance(t)
 	patch.Keep = ptr(2)
-	_, err := in.svc.Update(t.Context(), patch)
+	_, err := in.svc.Update(onDevice(t.Context()), patch)
 	require.NoError(t, err)
 
 	first, second, third := in.backUp(t), in.backUp(t), in.backUp(t)
@@ -439,7 +442,7 @@ func TestRunNow_Failing_UploadsNothingAndSaysWhyOnTheRowAndTheEvent(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			fake, patch := newBucket(t)
 			in := newInstance(t, tt.opts...)
-			_, err := in.svc.Update(t.Context(), patch)
+			_, err := in.svc.Update(onDevice(t.Context()), patch)
 			require.NoError(t, err)
 			fake.RefuseUploads(tt.refuse)
 
@@ -458,7 +461,7 @@ func TestRunNow_WhileOneRuns_IsRefusedAsAConflict(t *testing.T) {
 	_, patch := newBucket(t)
 	release := make(chan struct{})
 	in := newInstance(t, withFiles(func(f backups.Files) backups.Files { return blockedFiles{Files: f, release: release} }))
-	_, err := in.svc.Update(t.Context(), patch)
+	_, err := in.svc.Update(onDevice(t.Context()), patch)
 	require.NoError(t, err)
 	_, err = in.svc.RunNow(t.Context())
 	require.NoError(t, err)
@@ -505,7 +508,7 @@ func TestUpdate_Refused_SavesNothing(t *testing.T) {
 			in := newInstance(t, withGate(tt.gate))
 			tt.change(&patch)
 
-			_, err := in.svc.Update(t.Context(), patch)
+			_, err := in.svc.Update(onDevice(t.Context()), patch)
 
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.ErrorContains(t, err, tt.wantMsg)
@@ -521,13 +524,13 @@ func TestUpdate_Refused_SavesNothing(t *testing.T) {
 func TestUpdate_OneField_KeepsTheRestAndTheSecretNeverComesBack(t *testing.T) {
 	_, patch := newBucket(t)
 	in := newInstance(t)
-	saved, err := in.svc.Update(t.Context(), patch)
+	saved, err := in.svc.Update(onDevice(t.Context()), patch)
 	require.NoError(t, err)
 	assert.False(t, saved.Enabled, "backups stay off until someone switches them on")
 	assert.Nil(t, saved.NextRunAt)
 	assert.Equal(t, backups.DefaultKeep, saved.Keep)
 
-	got, err := in.svc.Update(t.Context(), backups.Patch{Enabled: ptr(true), SecretAccessKey: ptr("")})
+	got, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Enabled: ptr(true), SecretAccessKey: ptr("")})
 	require.NoError(t, err)
 
 	assert.True(t, got.Enabled)
@@ -543,7 +546,7 @@ func TestUpdate_OneField_KeepsTheRestAndTheSecretNeverComesBack(t *testing.T) {
 func TestUpdate_ABucketThatHoldsBackups_ListsThemAsFound_AndRemoveForgetsOnlyTheList(t *testing.T) {
 	fake, patch := newBucket(t)
 	source := newInstance(t)
-	_, err := source.svc.Update(t.Context(), patch)
+	_, err := source.svc.Update(onDevice(t.Context()), patch)
 	require.NoError(t, err)
 	made := source.backUp(t)
 	require.Equal(t, backups.StatusCompleted, made.Status, made.Error)
@@ -552,7 +555,7 @@ func TestUpdate_ABucketThatHoldsBackups_ListsThemAsFound_AndRemoveForgetsOnlyThe
 	held := fake.Keys()
 
 	fresh := newInstance(t)
-	_, err = fresh.svc.Update(t.Context(), patch)
+	_, err = fresh.svc.Update(onDevice(t.Context()), patch)
 	require.NoError(t, err)
 
 	rows := fresh.rows(t)
@@ -624,10 +627,10 @@ func TestRunNow_TwoInstancesInOneFolder_PruneOnlyTheirOwnBackups(t *testing.T) {
 	first, second := newInstance(t), newInstance(t)
 	generous, strict := patch, patch
 	generous.Keep, strict.Keep = ptr(30), ptr(1)
-	_, err := first.svc.Update(t.Context(), generous)
+	_, err := first.svc.Update(onDevice(t.Context()), generous)
 	require.NoError(t, err)
 	theirs := []string{first.backUp(t).Name, first.backUp(t).Name, first.backUp(t).Name}
-	_, err = second.svc.Update(t.Context(), strict)
+	_, err = second.svc.Update(onDevice(t.Context()), strict)
 	require.NoError(t, err)
 
 	older, newest := second.backUp(t), second.backUp(t)
@@ -694,7 +697,7 @@ func TestRestore_OntoASecondMachineWhileTheOriginalRuns_NeverOverwritesOrPrunesT
 	original := newInstance(t, withClock(&now))
 	generous := patch
 	generous.Keep = ptr(30)
-	_, err := original.svc.Update(ctx, generous)
+	_, err := original.svc.Update(onDevice(ctx), generous)
 	require.NoError(t, err)
 	var theirs []backups.Backup
 	for _, night := range []string{"2026-03-01T02:00:00Z", "2026-03-02T02:00:00Z", "2026-03-03T02:00:00Z"} {
@@ -706,7 +709,7 @@ func TestRestore_OntoASecondMachineWhileTheOriginalRuns_NeverOverwritesOrPrunesT
 
 	at("2026-03-03T10:00:00Z")
 	drill := newInstance(t, withClock(&now))
-	_, err = drill.svc.Update(ctx, patch)
+	_, err = drill.svc.Update(onDevice(ctx), patch)
 	require.NoError(t, err)
 	var pick backups.Backup
 	for _, b := range drill.rows(t) {
@@ -728,7 +731,7 @@ func TestRestore_OntoASecondMachineWhileTheOriginalRuns_NeverOverwritesOrPrunesT
 	for _, b := range restored.rows(t) {
 		assert.Equal(t, backups.OriginFound, b.Origin, "nothing from before the restore is the restored machine's own: "+b.Name)
 	}
-	_, err = restored.svc.Update(ctx, backups.Patch{Keep: ptr(1)})
+	_, err = restored.svc.Update(onDevice(ctx), backups.Patch{Keep: ptr(1)})
 	require.NoError(t, err)
 	at("2026-03-04T02:00:00Z")
 	prod := original.backUp(t)
@@ -745,4 +748,12 @@ func TestRestore_OntoASecondMachineWhileTheOriginalRuns_NeverOverwritesOrPrunesT
 		assert.Contains(t, fake.Keys(), folder+"/"+b.Name, "the original, with Keep 30, still holds this backup")
 	}
 	assert.NotContains(t, fake.Keys(), folder+"/"+mine.Name, "the drill's Keep 1 pruned its own older backup")
+}
+
+// onDevice is ctx's person, or the fixture's owner when none is attached, changing a setting on their own device.
+func onDevice(ctx context.Context) identity.OwnDevice {
+	a, _ := identity.ActorFromCtx(ctx)
+	a.ID = cmp.Or(a.ID, "u-owner")
+	a.Session = true
+	return identitytest.OwnDevice(identity.WithActor(ctx, a))
 }

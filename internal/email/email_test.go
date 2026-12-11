@@ -1,6 +1,7 @@
 package email_test
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -15,6 +16,8 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/mail/mailtest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -87,10 +90,16 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.svc = email.NewService(email.Config{
 		Repo: store.Email, Connector: f.conn, Access: f.reach, InstanceURL: func(context.Context) string { return "https://nexul.example.com" },
-		Now: func() time.Time { return f.now },
+		Now: func() time.Time { return f.now }, Gate: everyArea{},
 	})
 	return f
 }
+
+// everyArea lets every caller through, so a fixture's person may change the mail settings as an Owner would.
+type everyArea struct{}
+
+func (everyArea) RequireArea(context.Context, string, permissions.Action) error    { return nil }
+func (everyArea) RequireProject(context.Context, string, permissions.Action) error { return nil }
 
 func (f *fixture) outbox(t *testing.T) []string {
 	t.Helper()
@@ -120,13 +129,13 @@ func TestSend_NothingLeavesUntilMailIsOnAndTheServerIsSet(t *testing.T) {
 	msg := mail.Message{To: "alice@example.com", Kind: "invitation", Subject: "Hi", Text: "Hello"}
 
 	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "off by default")
-	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
 	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "on, but with no server set")
 	assert.Empty(t, f.sink.Mails())
 
 	fields := f.sink.Fields("Acme <team@example.com>")
-	_, err = f.svc.Update(ctx, email.Patch{Host: new(fields["host"]), Port: new(fields["port"]), Username: new("alice"), Password: new("sink-secret"), From: new(fields["from"])})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{Host: new(fields["host"]), Port: new(fields["port"]), Username: new("alice"), Password: new("sink-secret"), From: new(fields["from"])})
 	require.NoError(t, err)
 	require.NoError(t, f.svc.Send(ctx, msg))
 	require.NoError(t, f.svc.Send(ctx, msg))
@@ -150,10 +159,10 @@ func TestSend_NothingLeavesUntilMailIsOnAndTheServerIsSet(t *testing.T) {
 	assert.NotContains(t, string(raw), "sink-secret", "the password never comes back")
 	assert.True(t, st.PasswordSet)
 
-	_, err = f.svc.Update(ctx, email.Patch{Enabled: new(false)})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(false)})
 	require.NoError(t, err)
 	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "turned off again")
-	_, err = f.svc.Update(ctx, email.Patch{Enabled: new(true), Remove: true})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true), Remove: true})
 	require.NoError(t, err)
 	require.ErrorIs(t, f.svc.Send(ctx, msg), mail.ErrOff, "the server removed")
 	assert.Len(t, f.sink.Mails(), 2)
@@ -166,7 +175,7 @@ func TestSendTest_NeedsWriteOnTheConnectorAndGoesOutWithMailOff(t *testing.T) {
 
 	refused := email.NewService(email.Config{Repo: nil, Connector: f.conn, Gate: readOnly{}})
 	require.ErrorIs(t, refused.SendTest(ctx, "alice@example.com"), apperrs.ErrForbidden)
-	_, err := refused.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := refused.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	require.ErrorIs(t, f.svc.SendTest(ctx, "not an address"), apperrs.ErrInvalid)
 	assert.Empty(t, f.sink.Mails())
@@ -200,7 +209,7 @@ func TestSendMissed_MailsUnreadItemsOncePerBatchAfterTheDelay(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
-	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
 	f.notify(t, "before-opt-in", "ticket.assigned", f.now.Add(-time.Hour), false)
 	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(email.LevelMentions)})
@@ -248,7 +257,7 @@ func (f *fixture) mailing(t *testing.T, level email.Level) {
 	t.Helper()
 	ctx := t.Context()
 	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
-	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
 	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(level)})
 	require.NoError(t, err)
@@ -353,7 +362,7 @@ func TestSendMissed_HoldsAnAcknowledgedEpisodesNoticeForThirtyMinutes(t *testing
 	f := newFixture(t)
 	ctx := t.Context()
 	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("team@example.com")))
-	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
 	_, err = f.svc.SetPreference(ctx, "alice", email.PreferencePatch{Address: new("alice@example.com"), Level: new(email.LevelAll)})
 	require.NoError(t, err)
@@ -384,4 +393,12 @@ func TestSendMissed_HoldsAnAcknowledgedEpisodesNoticeForThirtyMinutes(t *testing
 	mails := f.sink.Mails()
 	require.Len(t, mails, 1, "after it, the unread notice is mailed")
 	assert.Contains(t, mails[0].Data, "api crashed on shop")
+}
+
+// onDevice is ctx's person, or the fixture's owner when none is attached, changing a setting on their own device.
+func onDevice(ctx context.Context) identity.OwnDevice {
+	a, _ := identity.ActorFromCtx(ctx)
+	a.ID = cmp.Or(a.ID, "u-owner")
+	a.Session = true
+	return identitytest.OwnDevice(identity.WithActor(ctx, a))
 }

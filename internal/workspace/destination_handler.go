@@ -43,7 +43,11 @@ func (h *DestinationHandler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	saved, err := h.svc.CreateDestination(r.Context(), r.PathValue("workspaceID"), in)
+	own, ok := httpx.OwnDevice(w, r, ErrDestinationOnOwnDevice)
+	if !ok {
+		return
+	}
+	saved, err := h.svc.CreateDestination(own, r.PathValue("workspaceID"), in)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -57,7 +61,11 @@ func (h *DestinationHandler) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	d, err := h.svc.UpdateDestination(r.Context(), r.PathValue("id"), p)
+	own, ok := httpx.OwnDevice(w, r, ErrDestinationOnOwnDevice)
+	if !ok {
+		return
+	}
+	d, err := h.svc.UpdateDestination(own, r.PathValue("id"), p)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

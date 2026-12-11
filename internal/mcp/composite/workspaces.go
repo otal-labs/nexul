@@ -43,8 +43,6 @@ type AccessSetup interface {
 
 // Destinations is the slice of the notification use-cases that changes a workspace's notification destinations.
 type Destinations interface {
-	CreateDestination(ctx context.Context, workspaceID string, in workspace.DestinationInput) (workspace.SavedDestination, error)
-	UpdateDestination(ctx context.Context, id string, p workspace.DestinationPatch) (workspace.SavedDestination, error)
 	DeleteDestination(ctx context.Context, id string) error
 	TestDestination(ctx context.Context, id string) (*workspace.Delivery, error)
 }

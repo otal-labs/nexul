@@ -53,7 +53,7 @@ func inbound(t *testing.T) (*fixture, *desk, string) {
 	d := &desk{}
 	f.svc.SetDesk(d)
 	ctx := t.Context()
-	_, err := f.svc.Update(ctx, email.Patch{InboundAddress: new("Tickets@Example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{InboundAddress: new("Tickets@Example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
 	require.NoError(t, err)
 	a, err := f.svc.SetProjectAddress(ctx, "project-general", true)
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestReceive_FilesNothingUnlessOnSignedAndAddressedToAProject(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, email.OutcomeDropped, got.Outcome, "a turned off address files nothing")
 
-	_, err = f.svc.Update(ctx, email.Patch{InboundEnabled: new(false)})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{InboundEnabled: new(false)})
 	require.NoError(t, err)
 	_, err = f.svc.Receive(ctx, signed(addr, raw, f.now, secret))
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "inbound mail off")
@@ -171,21 +171,21 @@ func TestInboundSettings_SecretNeverComesBackAndTurningOnNeedsItAll(t *testing.T
 	f := newFixture(t)
 	ctx := t.Context()
 
-	_, err := f.svc.Update(ctx, email.Patch{InboundEnabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{InboundEnabled: new(true)})
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "no address or secret yet")
-	_, err = f.svc.Update(ctx, email.Patch{InboundSecret: new("short")})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{InboundSecret: new("short")})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = f.svc.Update(ctx, email.Patch{InboundAddress: new("tickets+x@example.com")})
+	_, err = f.svc.Update(onDevice(ctx), email.Patch{InboundAddress: new("tickets+x@example.com")})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 
-	st, err := f.svc.Update(ctx, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	st, err := f.svc.Update(onDevice(ctx), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
 	require.NoError(t, err)
 	assert.True(t, st.InboundEnabled && st.InboundSecretSet)
 	var sealed string
 	require.NoError(t, f.db.QueryRow(`SELECT inbound_secret FROM email_settings`).Scan(&sealed))
 	assert.NotContains(t, sealed, secret, "stored sealed")
 
-	st, err = f.svc.Update(ctx, email.Patch{InboundSecret: new("")})
+	st, err = f.svc.Update(onDevice(ctx), email.Patch{InboundSecret: new("")})
 	require.NoError(t, err)
 	assert.False(t, st.InboundEnabled, "clearing the secret turns inbound mail off")
 
@@ -301,7 +301,7 @@ func TestReceive_DropsMailAMachineSentWithoutFilingOrAnsweringIt(t *testing.T) {
 	f, d, addr := inbound(t)
 	ctx := t.Context()
 	require.NoError(t, f.conn.Save(ctx, "", f.sink.Fields("Acme Nexul <notify@example.com>")))
-	_, err := f.svc.Update(ctx, email.Patch{Enabled: new(true)})
+	_, err := f.svc.Update(onDevice(ctx), email.Patch{Enabled: new(true)})
 	require.NoError(t, err)
 	n := 0
 	with := func(header, from string) string {

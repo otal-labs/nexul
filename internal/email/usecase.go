@@ -97,8 +97,13 @@ func (s *Service) settings(ctx context.Context) (Settings, error) {
 	return st, nil
 }
 
+// ErrSettingsOnOwnDevice refuses changing the mail server every notification goes through, or inbound mail, to
+// anything but a person's own session.
+var ErrSettingsOnOwnDevice = fmt.Errorf("%w: change the mail settings in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Update applies a patch: the server fields, checked by signing in before they are stored, then the switch.
-func (s *Service) Update(ctx context.Context, p Patch) (Settings, error) {
+func (s *Service) Update(own identity.OwnDevice, p Patch) (Settings, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.ConnectorsWrite); err != nil {
 		return Settings{}, err
 	}
