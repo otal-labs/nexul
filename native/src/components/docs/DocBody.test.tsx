@@ -93,3 +93,51 @@ test("a doc and a ticket the viewer can open stay links into the app", async () 
   expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t-9");
   expect(screen.queryByRole("img", { name: "You don't have access" })).toBeNull();
 });
+
+const strangerBody = JSON.stringify({
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Typed ![tracker](http://203.0.113.9/t.png) in the text" }] },
+    { type: "image", attrs: { src: "https://example.com/shot.png", alt: "shot" } },
+    { type: "codeBlock", attrs: { language: "html-page" }, content: [{ type: "text", text: "<script>fetch('https://example.com/')</script>" }] },
+    { type: "paragraph", content: [{ type: "mention", attrs: { type: "doc", id: "d-2", label: "old doc" } }] },
+  ],
+});
+
+const renderTicketBody = async (held: boolean) => {
+  jest.mocked(api.post).mockResolvedValue({ chips: [] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <DocBody body={strangerBody} pageAuthor="this ticket" holdOutsideImages={held} />
+    </QueryClientProvider>,
+  );
+};
+
+test("a ticket no member filed loads no image from elsewhere until the reader follows it, and keeps the lock", async () => {
+  await renderTicketBody(true);
+
+  expect(await screen.findByRole("link", { name: "Show image from 203.0.113.9" })).toBeOnTheScreen();
+  expect(screen.getByRole("link", { name: "Show image from example.com" })).toBeOnTheScreen();
+  expect(screen.queryByRole("img", { name: "tracker" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "shot" })).toBeNull();
+  expect(screen.getAllByRole("img", { name: "You don't have access" })).toHaveLength(1);
+});
+
+test("a member's ticket shows its images as before", async () => {
+  await renderTicketBody(false);
+
+  expect(await screen.findByRole("img", { name: "shot" })).toBeOnTheScreen();
+  expect(screen.queryByRole("link", { name: /Show image/ })).toBeNull();
+});
+
+test("a page in a ticket runs only when the reader taps Run, named as the ticket's", async () => {
+  await renderTicketBody(true);
+
+  expect(await screen.findByText("Page from this ticket")).toBeOnTheScreen();
+  expect(screen.queryByTestId("webview")).toBeNull();
+
+  await userEvent.press(screen.getByRole("button", { name: "Run page" }));
+
+  expect(screen.getByTestId("webview").props.source.html).toContain("fetch('https://example.com/')");
+});

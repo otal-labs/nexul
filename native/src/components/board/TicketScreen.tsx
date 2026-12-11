@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketPerson } from "@/components/board/TicketPeople";
@@ -113,7 +114,7 @@ export const TicketScreen = () => {
             <View className="gap-2">
               <Microheader>Description</Microheader>
               <CalendarTitleContext value={ticket.title}>
-                <DocBody body={ticket.body} />
+                <DocBody body={ticket.body} pageAuthor={TICKET_PAGE_AUTHOR} holdOutsideImages={!reportedByMember(ticket.reporter)} />
               </CalendarTitleContext>
             </View>
           </View>

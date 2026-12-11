@@ -3,6 +3,7 @@ import { ImageIcon, PenToolIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import { isAttachmentPath } from "@nexul/client-core/chat";
+import { holdsImage, imageHost } from "@nexul/client-core/ticketText";
 
 import { ImageDialog } from "@/components/attachment/ImageDialog";
 import { attachmentIdOf, drawingSceneIdOf } from "@/components/doc/drawing/drawing";
@@ -24,14 +25,6 @@ export interface OutsideImageOptions {
   holdOutside: boolean;
 }
 
-const hostOf = (src: string) => {
-  try {
-    return new URL(src, window.location.href).host;
-  } catch {
-    return "another site";
-  }
-};
-
 // Attachment sources load through the authenticated client (useAttachmentBlob); other URLs render as-is, or wait for
 // the reader where the text may be a stranger's.
 export const AttachmentImageView = ({ node, selected, editor, updateAttributes, extension }: NodeViewProps) => {
@@ -47,7 +40,7 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes, 
   const drawingOwner = ownDrawing ? owner : null;
   const [editing, setEditing] = useState(false);
   const [asked, setAsked] = useState(false);
-  const held = (extension.options as OutsideImageOptions).holdOutside && !attachmentSrc && rawSrc !== "" && !asked;
+  const held = (extension.options as OutsideImageOptions).holdOutside && holdsImage(rawSrc) && !asked;
   // Focus goes back to the editor, not the image button, so Backspace still deletes the selected image.
   const refocusEditor = (event: Event) => {
     if (!editor.isEditable) return;
@@ -64,7 +57,7 @@ export const AttachmentImageView = ({ node, selected, editor, updateAttributes, 
       {held && (
         <Button type="button" variant="outline" size="sm" contentEditable={false} onClick={() => setAsked(true)}>
           <ImageIcon />
-          Show image from {hostOf(rawSrc)}
+          Show image from {imageHost(rawSrc)}
         </Button>
       )}
       {!held && !error && resolved && <ImageDialog src={resolved} alt={alt} link={rawSrc} onCloseAutoFocus={refocusEditor} />}

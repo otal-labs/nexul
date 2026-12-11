@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+
+import { holdOutsideImages, holdsImage, reportedByMember } from "@nexul/client-core/ticketText";
+
+describe("reportedByMember", () => {
+  it.each([
+    ["user", true],
+    ["user:mcp", true],
+    ["form", false],
+    ["email", false],
+    ["public", false],
+    ["import", false],
+    ["github", false],
+  ])("a reporter of kind %s is a member: %s", (kind, member) => {
+    expect(reportedByMember({ kind })).toBe(member);
+  });
+
+  it("holds a ticket with no reporter, as one from outside", () => {
+    expect(reportedByMember(undefined)).toBe(false);
+  });
+});
+
+describe("holdOutsideImages", () => {
+  it("turns an image from another site into a link the reader follows, so nothing loads it", () => {
+    expect(holdOutsideImages("Before ![pixel](http://203.0.113.9/p.png) after")).toBe(
+      "Before [Show image from 203.0.113.9](http://203.0.113.9/p.png) after",
+    );
+    expect(holdOutsideImages('![x](<https://example.com/a b.png> "title")')).toBe(
+      '[Show image from example.com](<https://example.com/a b.png> "title")',
+    );
+  });
+
+  it("fails closed on image syntax it does not split, such as a reference image", () => {
+    expect(holdOutsideImages("![logo][1]\n\n[1]: https://example.com/logo.png")).toBe(
+      "\\![logo][1]\n\n[1]: https://example.com/logo.png",
+    );
+    expect(holdOutsideImages("![a](https://example.com/x_(1).png)")).not.toMatch(/(?<!\\)!\[/);
+  });
+
+  it("keeps the instance's own attachments as images", () => {
+    const own = "![shot](/api/attachments/01a2-b3)";
+    expect(holdOutsideImages(own)).toBe(own);
+    expect(holdsImage("/api/attachments/01a2-b3")).toBe(false);
+  });
+});
