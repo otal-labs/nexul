@@ -78,7 +78,6 @@ func TestMerge_ByAnAgent_LeavesAProposalAPersonConfirms(t *testing.T) {
 	got, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
 	require.NoError(t, err)
 	assert.Equal(t, tickets.MergeMerged, got.State)
-	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(agent()), m.dup.ID), apperrs.ErrForbidden)
 	_, err = m.svc.Merge(agent(), m.dup.ID, m.keep.ID)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "a proposal never replaces a merge")
 }

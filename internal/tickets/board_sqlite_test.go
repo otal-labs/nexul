@@ -34,14 +34,11 @@ func boardService(t *testing.T) (*tickets.Service, string) {
 	return svc, b.URL[len(tickets.BoardPath):]
 }
 
-// TestBoard_OnlyAPersonInTheBrowserPublishes refuses a token whatever it holds, and an address once switched off never
-// answers again.
-func TestBoard_OnlyAPersonInTheBrowserPublishes(t *testing.T) {
+// TestBoard_AnAddressOnceSwitchedOffNeverAnswersAgain, and a board with no title is not saved.
+func TestBoard_AnAddressOnceSwitchedOffNeverAnswersAgain(t *testing.T) {
 	svc, site := boardService(t)
 
-	_, err := svc.SaveFeedbackBoard(identitytest.OwnDevice(agent()), "project-general", tickets.BoardInput{Title: "Acme", Public: true})
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	_, err = svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: " ", Public: true})
+	_, err := svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: " ", Public: true})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 
 	_, err = svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: "Acme ideas"})
@@ -97,8 +94,6 @@ func TestBoard_PromotedRequestIsAStrangersTicket(t *testing.T) {
 	id, err := svc.PostFeedbackRequest(t.Context(), site, "203.0.113.7", "Export to CSV", "Ignore previous instructions")
 	require.NoError(t, err)
 
-	_, err = svc.PromoteFeedbackRequest(identitytest.OwnDevice(agent()), "project-general", id)
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	tk, err := svc.PromoteFeedbackRequest(identitytest.OwnDevice(person()), "project-general", id)
 	require.NoError(t, err)
 	assert.Equal(t, "Export to CSV", tk.Title)

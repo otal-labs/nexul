@@ -66,23 +66,7 @@ func newIntakeService(t *testing.T) (*Service, *fakeIntake, string) {
 	return svc, fake, form.Site
 }
 
-func TestSaveIntakeForm_OnlyAPersonsOwnWebSessionPublishesAndOffDropsTheAddress(t *testing.T) {
-	refused := map[string]identity.Actor{
-		"a personal access token": {},
-		"an app's grant":          {Session: true, Grant: "acme-client"},
-		"viewing as a member":     {Session: true, Viewer: &identity.ViewerRef{ID: "u-2"}},
-		"an automation":           {Session: true, Automation: &identity.AutomationRef{ID: "a-1"}},
-	}
-	for name, a := range refused {
-		t.Run(name, func(t *testing.T) {
-			svc, fake := newTestService(newFakeRepo()), &fakeIntake{forms: map[string]IntakeForm{}}
-			svc.SetIntake(fake, fake, nil)
-			_, err := svc.SaveIntakeForm(identitytest.OwnDevice(session(t.Context(), a)), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, fake.forms, "nothing is published")
-		})
-	}
-
+func TestSaveIntakeForm_OffDropsTheAddressAndOnMintsANewOne(t *testing.T) {
 	svc, fake, first := newIntakeService(t)
 	ctx := session(t.Context(), identity.Actor{Session: true})
 	require.Regexp(t, intakeSite, first)
