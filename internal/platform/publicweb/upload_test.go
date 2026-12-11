@@ -130,12 +130,19 @@ func TestWrapUpload_AStalledBodyIsAnsweredAndItsConnectionClosed(t *testing.T) {
 // is refused at once and its connection closed, however slowly it would have arrived.
 func TestWrapUpload_ARefusedBodyIsAnsweredWithoutWaitingForIt(t *testing.T) {
 	t.Parallel()
-	srv := uploadServer(t, NewGate(), 1<<10)
+	gate := NewGate()
+	srv := uploadServer(t, gate, 1<<10)
 
 	assert.Contains(t, answer(t, send(t, srv, "203.0.113.5", 1<<20, "ab")), "413 Request Entity Too Large")
 	for range AddressUploads {
 		send(t, srv, "203.0.113.7", 1000, "ab")
 	}
+	// The next one is past the share only once the gate counts these as arriving.
+	require.Eventually(t, func() bool {
+		gate.mu.Lock()
+		defer gate.mu.Unlock()
+		return gate.arriving["203.0.113.7"] == AddressUploads
+	}, 5*time.Second, 5*time.Millisecond)
 	assert.Contains(t, answer(t, send(t, srv, "203.0.113.7", 1000, "ab")), "429 Too Many Requests")
 }
 
