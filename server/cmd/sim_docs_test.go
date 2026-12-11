@@ -94,7 +94,7 @@ var simDocOps = []simOpDef{
 		body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + word + " " + simDocEnd + `"}]}]}`
 		d, err := w.svc.docsSvc.CreateInFolder(w.as(a), pGeneral, folder.id, fmt.Sprintf("Doc %d", len(w.m.docs)+1), body)
 		w.classified("doc create", err)
-		may := w.m.can(a, permissions.DocsWrite, pGeneral) && (a.person() || !folder.review)
+		may := w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+folder.id) && (a.person() || !folder.review)
 		if may != (err == nil) {
 			w.violate("a doc is created by who may write docs, and in a Require-review folder only by a person", "%s in folder review=%v: may=%v, got %v", a.name, folder.review, may, err)
 			return
@@ -223,8 +223,8 @@ var simDocOps = []simOpDef{
 		}
 		_, err := w.svc.docsSvc.MoveToFolder(w.as(a), d.id, to.id)
 		w.classified("doc move", err)
-		if !w.mayDoc(a, d, permissions.DocsWrite) || (!a.person() && (d.folder.review || to.review)) {
-			w.expect(err != nil, "a doc is moved by who may write it, and into or out of a Require-review folder only by a person", "%s moved %s", a.name, d.id)
+		if !w.mayDoc(a, d, permissions.DocsWrite) || !w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+to.id) || (!a.person() && (d.folder.review || to.review)) {
+			w.expect(err != nil, "a doc is moved by who may write it and its new folder, and into or out of a Require-review folder only by a person", "%s moved %s", a.name, d.id)
 			return
 		}
 		if err != nil {
@@ -240,7 +240,7 @@ var simDocOps = []simOpDef{
 		f, on := pick(w.m.folders, op.A), op.B%2 == 0
 		_, err := w.svc.docsSvc.SetFolderReview(w.as(a), f.id, on)
 		w.classified("folder review", err)
-		may := a.person() && w.m.can(a, permissions.DocsWrite, pGeneral)
+		may := a.person() && w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+f.id)
 		if may != (err == nil) {
 			w.violate("only a person in their browser who may write docs switches Require review", "%s: may=%v, got %v", a.name, may, err)
 			return
