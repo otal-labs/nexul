@@ -197,3 +197,68 @@ func TestInboundEmail_AMailToAChannelPostsOnceAsItsBotQuietlyAndFilesAStrangersT
 	require.NoError(t, err)
 	assert.True(t, facts.Stranger, "a ticket from a mailed post is a stranger's")
 }
+
+// TestInboundEmail_AMailedTicketsRepliesFollowItsMergeAndStayAStrangers walks mail across the features it meets: a
+// mailed ticket takes a reply by email, a member files a ticket from that reply, the mailed ticket is merged into a
+// member's, and a later reply to the old address posts on the survivor's thread, where the team reads it, never on the
+// emptied duplicate's; the survivor and the ticket filed from the reply are both a stranger's.
+func TestInboundEmail_AMailedTicketsRepliesFollowItsMergeAndStayAStrangers(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	owner := as(uOwner)
+	secret := "0123456789abcdef0123456789abcdef"
+	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
+	require.NoError(t, err)
+	addr, err := f.svc.emailSvc.SetProjectAddress(owner, "project-general", true)
+	require.NoError(t, err)
+	receive := func(to, raw string) email.Receipt {
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(ts + "\n" + to + "\n" + raw))
+		got, err := f.svc.emailSvc.Receive(context.Background(), email.Delivery{Timestamp: ts, Recipient: to, Signature: "sha256=" + hex.EncodeToString(mac.Sum(nil)), Body: strings.NewReader(raw)})
+		require.NoError(t, err)
+		return got
+	}
+	mailed := receive(addr.Address, "From: carol@example.com\r\nMessage-ID: <first@example.com>\r\nSubject: Checkout fails\r\n\r\nIt fails.\r\n")
+	require.Equal(t, email.OutcomeFiled, mailed.Outcome)
+	// What a missed-item mail about the mailed ticket mints for the writer.
+	_, err = f.db.Exec(`INSERT INTO email_preferences (user_id, address, level, mailed_through, unsubscribe_token, updated_at) VALUES (?, 'w@example.com', 'all', 0, 'unsub-w', 0)`, uWriter)
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte("writertoken"))
+	_, err = f.db.Exec(`INSERT INTO email_reply_tokens (token_hash, user_id, ticket_id, address, expires_at) VALUES (?, ?, ?, 'w@example.com', ?)`,
+		hex.EncodeToString(sum[:]), uWriter, mailed.TicketID, time.Now().Add(time.Hour).Unix())
+	require.NoError(t, err)
+	reply := func(id, text string) email.Receipt {
+		return receive("tickets+r-writertoken@example.com", "From: w@example.com\r\nMessage-ID: <"+id+">\r\nSubject: Re: Unread\r\n\r\n"+text+"\r\n")
+	}
+	threadOf := func(ticketID string) []*chat.Message {
+		th, err := f.svc.chatSvc.GetOrCreateTicketThread(owner, "workspace-default", ticketID, uOwner)
+		require.NoError(t, err)
+		ms, err := f.svc.chatSvc.ListMessages(owner, th.ID, uOwner, 20)
+		require.NoError(t, err)
+		return ms
+	}
+
+	require.Equal(t, email.OutcomeReplied, reply("r1@example.com", "On it").Outcome)
+	first := threadOf(mailed.TicketID)
+	require.Len(t, first, 1)
+	fromReply, err := f.svc.ticketsSvc.CreateFromMessage(as(uWriter), tickets.MessageTicket{MessageID: first[0].ID, ProjectID: "project-general"})
+	require.NoError(t, err)
+	survivor, err := f.svc.ticketsSvc.Create(owner, "project-general", "Checkout is down", "", "", "")
+	require.NoError(t, err)
+	_, err = f.svc.ticketsSvc.Merge(onDevice(uOwner), mailed.TicketID, survivor.ID)
+	require.NoError(t, err)
+	require.Equal(t, email.OutcomeReplied, reply("r2@example.com", "Fixed now").Outcome)
+
+	bodies := []string{}
+	for _, m := range threadOf(survivor.ID) {
+		bodies = append(bodies, m.Body)
+	}
+	require.Len(t, bodies, 2, "both replies are on the survivor")
+	assert.Contains(t, bodies[1], "Fixed now")
+	assert.Empty(t, threadOf(mailed.TicketID), "the merged duplicate's thread stays empty")
+	stranger, err := f.store.Tickets.StrangerWritten(context.Background(), []string{survivor.ID, fromReply.Ticket.ID})
+	require.NoError(t, err)
+	assert.True(t, stranger[survivor.ID], "the survivor holds a stranger's mail")
+	assert.True(t, stranger[fromReply.Ticket.ID], "a ticket from a reply by email is a stranger's")
+}
