@@ -89,7 +89,7 @@ func uploadServer(t *testing.T, gate *Gate, maxBytes int64) *httptest.Server {
 	up := gate.WrapUpload(maxBytes, func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if from := r.Header.Get("X-From"); from != "" {
-			r.RemoteAddr = from + ":1"
+			r.RemoteAddr = net.JoinHostPort(from, "1")
 		}
 		up(w, r)
 	}))
@@ -194,4 +194,63 @@ func TestBodyDeadline_CoversThePublicRoutesTheGateLeaves(t *testing.T) {
 	n, err := slow.Read(got)
 	require.NoError(t, err)
 	assert.Contains(t, string(got[:n]), "got 600", "the gate's wait, not the server's 100 ms, held for the body it reads")
+}
+
+// shareRefused is the answer the gate gives a body past its address's or network's share, waiting until the gate
+// counts the ones before it as arriving.
+func shareRefused(t *testing.T, srv *httptest.Server, gate *Gate, from string, declared, held int) string {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		gate.mu.Lock()
+		defer gate.mu.Unlock()
+		return gate.arrivingAll == held
+	}, 5*time.Second, 5*time.Millisecond)
+	return answer(t, send(t, srv, from, declared, "ab"))
+}
+
+// TestWrapUpload_OneIPv6NetworkHoldsOnlyItsShare: a subscriber's /56 spreading stalled bodies over its /64s holds half
+// the places and a quarter of the bytes, and another network still uploads.
+func TestWrapUpload_OneIPv6NetworkHoldsOnlyItsShare(t *testing.T) {
+	t.Parallel()
+	gate := NewGate()
+	srv := uploadServer(t, gate, 8<<20)
+	held := 0
+	for sub := range 4 {
+		for range AddressUploads {
+			if held == NetworkUploads {
+				break
+			}
+			send(t, srv, fmt.Sprintf("2001:db8:0:%x::5", sub), 1000, "ab")
+			held++
+		}
+	}
+	assert.Contains(t, shareRefused(t, srv, gate, "2001:db8:0:ee::5", 1000, held), "429 Too Many Requests", "one /56 took more than its share of places")
+
+	other := send(t, srv, "2001:db8:1:0::5", 2, "ab")
+	require.NoError(t, other.SetReadDeadline(time.Now().Add(10*time.Second)))
+	head := make([]byte, 12)
+	_, err := io.ReadFull(other, head)
+	require.NoError(t, err)
+	assert.Equal(t, "HTTP/1.1 200", string(head), "another network's upload was shut out")
+}
+
+// TestWrapUpload_BodiesInFlightAreBoundedByBytes: one network's large stalled bodies stop at its share of the bytes,
+// and everyone's together at the gate's.
+func TestWrapUpload_BodiesInFlightAreBoundedByBytes(t *testing.T) {
+	t.Parallel()
+	gate := NewGate()
+	srv := uploadServer(t, gate, 8<<20)
+	big := 6 << 20
+	held := 0
+	for range NetworkUploadBytes / int64(big) {
+		send(t, srv, fmt.Sprintf("2001:db8:2:%x::5", held), big, "ab")
+		held++
+	}
+	assert.Contains(t, shareRefused(t, srv, gate, "2001:db8:2:ff::5", big, held), "429 Too Many Requests", "one /56 held more than its bytes")
+
+	for n := 0; int64(held+1)*int64(big) <= UploadBytes; n++ {
+		send(t, srv, fmt.Sprintf("203.0.113.%d", n+1), big, "ab")
+		held++
+	}
+	assert.Contains(t, shareRefused(t, srv, gate, "198.51.100.1", big, held), "503 Service Unavailable", "bodies in flight passed the gate's bytes")
 }
