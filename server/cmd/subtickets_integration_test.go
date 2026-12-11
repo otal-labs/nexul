@@ -25,9 +25,9 @@ func subFixture(t *testing.T) (permFixture, string) {
 	now := time.Now()
 	require.NoError(t, f.store.Projects.Create(context.Background(), &workspace.Project{ID: "project-vault", Name: "Vault", Prefix: "VLT", WorkspaceID: wsDefault, CreatedAt: now, UpdatedAt: now}))
 	_, err := f.db.Exec(`INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES
-		('s-todo', 'project-general', 'Todo', 0, 'backlog', '', 1, 1),
-		('s-doing', 'project-general', 'In progress', 1, 'progress', '', 1, 1),
-		('s-done', 'project-general', 'Done', 2, 'done', '', 1, 1)`)
+		('s-todo', 'project-general', 'Todo', 10, 'backlog', '', 1, 1),
+		('s-doing', 'project-general', 'In progress', 11, 'progress', '', 1, 1),
+		('s-done', 'project-general', 'Done', 12, 'done', '', 1, 1)`)
 	require.NoError(t, err)
 	return f, "project-vault"
 }

@@ -58,7 +58,7 @@ func TestClassify_OnlyAProductBugSendsTheTicketBack(t *testing.T) {
 	db := migrated.DB(t)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1);
 INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_at) VALUES
-    ('s-build', 'project-general', 'Build', 90, 'progress', 1, 1), ('s-qa', 'project-general', 'QA', 90, 'testing', 1, 1)`)
+    ('s-build', 'project-general', 'Build', 90, 'progress', 1, 1), ('s-qa', 'project-general', 'QA', 91, 'testing', 1, 1)`)
 	require.NoError(t, err)
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	svc := tickets.NewService(s.Tickets, s.Statuses, nil)

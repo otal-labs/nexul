@@ -48,11 +48,11 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 	ownerCtx := identity.WithActor(ctx, identity.Actor{ID: "u-owner"})
 
 	// Two docs: one granted to alice, one she cannot open.
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", ProjectID: pGeneral, Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
-	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-open", ProjectID: pGeneral, Title: "Architecture notes", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-locked", ProjectID: pGeneral, Title: "Secret vault", Body: `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi"}]}]}`, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	require.NoError(t, s.Access.Set(ctx, "doc", "d-open", "u-alice", permissions.SetOf(permissions.DocsRead), nil))
 
-	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "onik97"}
+	ticket := &tickets.Ticket{ID: "tk-1", ProjectID: "project-general", Title: "Fix the bug", Body: "body", Status: tickets.StatusOpen, TypeID: "ticket-type-task", Developer: "onik97", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	require.NoError(t, s.Tickets.Create(ctx, ticket))
 	require.NoError(t, s.Tickets.UpdateStatus(ctx, ticket.ID, tickets.StatusOpen, nil, nil))
 
@@ -152,7 +152,7 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		}))
 		columns, err := s.Statuses.ListByProject(ctx, "p-erf")
 		require.NoError(t, err)
-		keyTicket := &tickets.Ticket{ID: "tk-erf-1", ProjectID: "p-erf", Title: "Ship the router rewrite", Body: "body", Status: tickets.Status(columns[0].ID)}
+		keyTicket := &tickets.Ticket{ID: "tk-erf-1", ProjectID: "p-erf", Title: "Ship the router rewrite", Body: "body", Status: tickets.Status(columns[0].ID), CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, s.Tickets.Create(ctx, keyTicket)) // first ticket in p-erf, so number 1 -> ERF-1
 		require.NoError(t, s.Access.SetRole(ctx, "project", "p-erf", "role-ticket-reader", permissions.SetOf(permissions.ProjectsOpen), nil))
 
