@@ -45,8 +45,11 @@ func TestDocReadDeny_TakesEveryOtherDocActionWithIt(t *testing.T) {
 		assert.Contains(t, []int{http.StatusNotFound, http.StatusForbidden}, rec.Code, "%s %s: %s", r.method, r.path, rec.Body.String())
 		assert.NotContains(t, rec.Body.String(), mark, "%s %s", r.method, r.path)
 	}
+	threadList, failed := toolText(t, c.h, c.everyBits, "message_list", `{"doc_id":"`+doc+`"}`)
+	assert.False(t, failed, "a doc she cannot read lists as one with no thread: %s", threadList)
+	assert.Contains(t, threadList, `"total":0`)
+	assert.NotContains(t, threadList, mark)
 	for tool, args := range map[string]string{
-		"message_list":      `{"doc_id":"` + doc + `"}`,
 		"message_post":      `{"doc_id":"` + doc + `","body":"hello"}`,
 		"attachment_create": `{"doc_id":"` + doc + `","name":"a.txt","content":"eA=="}`,
 		"doc_update":        `{"id":"` + doc + `","title":"taken over"}`,
