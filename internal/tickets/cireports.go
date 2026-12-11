@@ -334,7 +334,11 @@ func pickReports(rows []CIReport, checks []PRCheck, branches []BranchLink, heads
 }
 
 // BriefReports is e for an agent's context, which every character of stranger text costs: at most ciAgentReports
-// reports, each with its first ciAgentFailures failed tests and a count of the rest.
+// reports, each with its first ciAgentFailures failed tests and a count of the rest. A test's name and message are the
+// code under test's text, so each is fenced as a stranger's, as message_list fences a stranger's message.
+// ciReportVia is where a fenced test name or message says it was written.
+const ciReportVia = "a CI report by the code under test"
+
 func (e *Evidence) BriefReports() *Evidence {
 	if e == nil {
 		return nil
@@ -344,7 +348,15 @@ func (e *Evidence) BriefReports() *Evidence {
 	for _, r := range e.Reports[:min(len(e.Reports), ciAgentReports)] {
 		shown := min(len(r.FailedTests), ciAgentFailures)
 		r.MoreFailed = max(r.Failed, len(r.FailedTests)) - shown
-		r.FailedTests = r.FailedTests[:shown]
+		tests := make([]CIFailedTest, shown)
+		for i, ft := range r.FailedTests[:shown] {
+			ft.Name = fence.External(ciReportVia, ft.Name)
+			if ft.Message != "" {
+				ft.Message = fence.External(ciReportVia, ft.Message)
+			}
+			tests[i] = ft
+		}
+		r.FailedTests = tests
 		out.Reports = append(out.Reports, r)
 	}
 	return &out
