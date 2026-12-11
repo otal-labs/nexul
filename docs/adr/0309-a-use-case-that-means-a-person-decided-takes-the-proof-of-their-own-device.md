@@ -42,23 +42,34 @@ to pass, so the forgotten check is a compile error at the caller instead of a fi
 
 ## The guard
 
-`internal/platform/boundaries` reads every non-test Go file under `internal`, `ee`, `server`, `cmd` and `runner` and
-fails on any of these outside its two short lists:
+`internal/platform/boundaries` reads every non-test Go file under `internal`, `ee`, `server`, `cmd` and `runner` (a
+test fails when another top-level directory holds Go) and fails on any of these outside its short lists:
 
+- `identity`, `httpx` or `identitytest` imported under another name, or dot-imported. Every check below reads those
+  packages by their own names, so a renamed import would void all of them.
 - `OwnDeviceFrom` named anywhere but `identity`, `httpx` and `identitytest`. A helper that makes the proof for an MCP
   tool, or an adapter outside `internal`, is refused like the tool itself.
-- `httpx.OwnDevice` in a file or package whose path names MCP.
-- `Actor.Session` or `Actor.MCP` set, in a literal or an assignment, anywhere but the gateway (`server/cmd/main.go`)
-  and the import runner. The proof is exactly as hard to forge as those two fields, so they have the same fence.
+- `httpx.OwnDevice` outside a handler file (a file whose name holds `handler`), or in a file or package whose path
+  names MCP.
+- `Actor.Session` or `Actor.MCP` set, in a literal (a list or map of actors included), an actor literal without field
+  names, or an assignment, anywhere but the gateway (`server/cmd/main.go`) and the import runner.
+- `identity.WithActor` given anything but an `identity.Actor{...}` literal written in the call. The proof rests on every
+  field `OnOwnDevice()` reads and on `ID`, not on `Session` alone: a copy of alice's actor with `ID` changed to bob's
+  and `Viewer` cleared, re-attached, would prove bob. A literal names no field it was not given there, and the
+  `Session` rule above covers the one that matters. Chat's `asPerson`, which only clears a token's projects, is the one
+  call allowed to re-attach a copy.
 - `identity.OwnDevice` written where it is not a parameter's type: a literal, a variable, a struct field, a channel, a
   result.
+- A function or method that takes the proof beside a `context.Context` (it would act on that context while carrying
+  someone else's proof), takes it anywhere but first, names it `_`, or never calls `own.Context()` in its body (a zero
+  proof stops only a use-case that reads it). Interface methods are held to the first two.
 - `_` for `httpx.OwnDevice`'s second result.
 - `identitytest` imported outside a test. It has no build tag, so this is its only fence.
 
 The guard has a table test of its own that runs it over each of these as source text, and over what it must let
-through. The fields stay exported: unexporting `Session` behind a constructor would rewrite several hundred test
-literals in every package, and the constructor would be an exported function any package could call, so it would
-need this same list.
+through; each check was disabled in turn and a case failed. The fields stay exported: unexporting them behind a
+constructor would rewrite several hundred test literals in every package, and the constructor would be an exported
+function any package could call, so it would need this same list.
 
 ## What each credential yields
 
@@ -123,6 +134,19 @@ It cannot make the author of a new use-case declare the parameter. It removes th
 someone knew it applied: a weaker hand-written test, a test in one adapter and not the other, a second caller (an MCP
 tool, a composite tool, an event consumer, another use-case) reaching a guarded use-case around its guard. Whether a
 new act is a person's decision is still a reviewer's question, and it is now answered by reading one signature.
+
+The guard reads syntax, not what a program does at run time, so these stay out of its reach:
+
+- **A kept proof.** A proof captured by a closure or handed to a goroutine the handler starts is a parameter as far as
+  the guard can see. Its context ends with the request, and the use-cases take it at the top of the handler, but
+  nothing stops a later edit from carrying one past the response.
+- **Reflection and `unsafe`.** `reflect` can set `Session` on a copy and `reflect.Zero` can make a zero proof;
+  `unsafe` can rewrite the value inside a context. Re-attaching a reflected copy still needs `identity.WithActor` and
+  is refused there, and a zero proof panics in the use-case that reads it, but reflection that calls a use-case with a
+  forged proof is not something a syntax check sees.
+- **The import runner's replayed session.** An import a person started in their own session later runs with
+  `Session` set from what it stored, so its writes count as that person's own. The guard allows that one writer; the
+  stored fact is only as good as the row it was read from.
 
 ## Considered Options
 
