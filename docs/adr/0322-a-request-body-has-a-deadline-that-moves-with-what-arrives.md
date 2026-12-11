@@ -5,7 +5,7 @@ declared body before it sends an answer the handler wrote without reading it, so
 and two bytes of body, with no credential at all, held its connection and a goroutine for as long as its sender liked:
 the 401 was never sent. One sender could use up the server's connections.
 
-Decision: every request with a body, on every route but the public gate's, reads it under one moving deadline
+Decision: every request with a body, on every route, reads it under one moving deadline
 (`httpx.BodyDeadline`, mounted around the whole router).
 
 - **The allowance is `BodyGrace` (30 seconds) plus the bytes that have arrived at `BodyRate` (16 KB a second).** Only
@@ -20,8 +20,9 @@ Decision: every request with a body, on every route but the public gate's, reads
   account reaches it on any path. The routes that take the largest bodies are `POST /api/attachments`,
   `POST /api/imports/uploads`, `POST /api/ci-reports`, `POST /api/inbound-email`, any JSON save (up to 32 MB) and
   `/openobserve/`.
-- **`/pub/` is skipped**: the public gate (ADR 0255) reads those bodies under its own, tighter numbers before a
-  handler runs.
+- **A handler with a tighter rule takes the deadline over** (`httpx.OwnBodyDeadline`), so one rule holds on one
+  request: the public gate (ADR 0255, ADR 0300) does, as it reads a body whole before a handler runs. Until it does,
+  the server's deadline applies, so a public route that refuses or never reads a body is covered too.
 
 Rejected: `http.Server.ReadTimeout`, one fixed time for headers and body together, which cuts an honest long upload
 or leaves a stalled one far too long; and `Connection: close` on each refusal, which every handler and middleware

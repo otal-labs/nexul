@@ -3,7 +3,6 @@ package httpx
 import (
 	"io"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -14,18 +13,17 @@ const (
 	BodyRate  = 16 << 10
 )
 
-// BodyDeadline cuts off a request whose body stops arriving, on every route but skip's. Without it the server waits
-// for a declared body with no limit, before it sends even a refusal, so anyone could hold its connections open.
-// Only time spent waiting on the body counts, the deadline moves with the bytes that arrive and is lifted when the
-// body ends, so a long upload, a handler that thinks before it reads and a streamed answer are all left alone, and a
-// request with no body (a socket's upgrade, a GET) is untouched.
-func BodyDeadline(grace time.Duration, skip func(*http.Request) bool, next http.Handler) http.Handler {
-	return bodyDeadline{grace: grace, skip: skip, next: next}
+// BodyDeadline cuts off a request whose body stops arriving, on every route. Without it the server waits for a
+// declared body with no limit, before it sends even a refusal, so anyone could hold its connections open. Only time
+// spent waiting on the body counts, the deadline moves with the bytes that arrive and is lifted when the body ends, so
+// a long upload, a handler that thinks before it reads and a streamed answer are all left alone, and a request with no
+// body (a socket's upgrade, a GET) is untouched. A handler with a tighter rule of its own takes over with OwnBodyDeadline.
+func BodyDeadline(grace time.Duration, next http.Handler) http.Handler {
+	return bodyDeadline{grace: grace, next: next}
 }
 
 type bodyDeadline struct {
 	grace time.Duration
-	skip  func(*http.Request) bool
 	next  http.Handler
 }
 
@@ -33,7 +31,7 @@ type bodyDeadline struct {
 func (d bodyDeadline) Routes() []Route { return RoutesOf(d.next) }
 
 func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.ContentLength == 0 || r.Body == nil || r.Body == http.NoBody || d.skip(r) {
+	if r.ContentLength == 0 || r.Body == nil || r.Body == http.NoBody {
 		d.next.ServeHTTP(w, r)
 		return
 	}
@@ -44,9 +42,12 @@ func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.next.ServeHTTP(w, r)
 }
 
-// UnderPath skips the requests whose path starts with prefix.
-func UnderPath(prefix string) func(*http.Request) bool {
-	return func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, prefix) }
+// OwnBodyDeadline hands the body's read deadline to the caller, which sets its own from then on, so one rule holds on
+// one request. The caller must set one before it reads.
+func OwnBodyDeadline(r *http.Request) {
+	if b, ok := r.Body.(*timedBody); ok {
+		b.owned = true
+	}
 }
 
 // timedBody is a request body whose every read has what is left of its allowance.
@@ -56,9 +57,13 @@ type timedBody struct {
 	grace   time.Duration
 	arrived int64
 	waited  time.Duration
+	owned   bool
 }
 
 func (b *timedBody) Read(p []byte) (int, error) {
+	if b.owned {
+		return b.ReadCloser.Read(p)
+	}
 	start := time.Now()
 	_ = b.conn.SetReadDeadline(start.Add(b.grace + time.Duration(b.arrived)*time.Second/BodyRate - b.waited))
 	n, err := b.ReadCloser.Read(p)

@@ -154,6 +154,8 @@ func RefuseUnread(w http.ResponseWriter, r *http.Request, msg string, code int) 
 
 // readWhole reads the body under a deadline that moves with what has arrived.
 func readWhole(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, error) {
+	// The gate's rule is the tighter one: it replaces the server's own for this body (ADR 0322).
+	httpx.OwnBodyDeadline(r)
 	rc := http.NewResponseController(w)
 	src := http.MaxBytesReader(w, r.Body, maxBytes)
 	start := time.Now()

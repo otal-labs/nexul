@@ -147,3 +147,44 @@ func TestAllowance_GrowsWhileABodyKeepsArriving(t *testing.T) {
 	assert.Equal(t, UploadWait+128*time.Second, allowance(6<<20, 2<<20), "one two megabytes in, on a poor connection")
 	assert.Equal(t, uploadGrace+500*time.Millisecond+time.Second, allowance(16<<10, 16<<10), "a feedback form, whole")
 }
+
+// TestBodyDeadline_CoversThePublicRoutesTheGateLeaves: behind the server's own deadline, a stalled body on a route the
+// gate wraps without reading the body, and on an upload route's refusal, is answered and its connection closed, and
+// an upload the gate reads keeps the gate's own, longer wait.
+func TestBodyDeadline_CoversThePublicRoutesTheGateLeaves(t *testing.T) {
+	t.Parallel()
+	gate := NewGate()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /page", gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	mux.HandleFunc("POST /up", gate.WrapUpload(1<<10, func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		_, _ = fmt.Fprintf(w, "got %d", n)
+	}))
+	srv := httptest.NewServer(httpx.BodyDeadline(100*time.Millisecond, mux))
+	t.Cleanup(srv.Close)
+
+	for path, want := range map[string]string{"/page": "200 OK", "/up": "413 Request Entity Too Large"} {
+		c, err := net.Dial("tcp", srv.Listener.Addr().String())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = c.Close() })
+		declared := 1000
+		if path == "/up" {
+			declared = 1 << 20
+		}
+		_, err = fmt.Fprintf(c, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\nab", path, declared)
+		require.NoError(t, err)
+		assert.Contains(t, answer(t, c), want, path)
+	}
+
+	slow := send(t, srv, "203.0.113.9", 600, "")
+	for range 3 {
+		time.Sleep(60 * time.Millisecond)
+		_, err := io.WriteString(slow, strings.Repeat("x", 200))
+		require.NoError(t, err)
+	}
+	require.NoError(t, slow.SetReadDeadline(time.Now().Add(10*time.Second)))
+	got := make([]byte, 1024)
+	n, err := slow.Read(got)
+	require.NoError(t, err)
+	assert.Contains(t, string(got[:n]), "got 600", "the gate's wait, not the server's 100 ms, held for the body it reads")
+}

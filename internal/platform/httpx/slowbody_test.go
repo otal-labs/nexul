@@ -39,7 +39,7 @@ func slowBodyServer(t *testing.T) *httptest.Server {
 			_, _ = io.WriteString(w, "second")
 		}
 	})
-	srv := httptest.NewServer(BodyDeadline(100*time.Millisecond, UnderPath("/pub/"), mux))
+	srv := httptest.NewServer(BodyDeadline(100*time.Millisecond, mux))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -71,6 +71,7 @@ func TestBodyDeadline_AStalledBodyIsAnsweredAndItsConnectionGivenUp(t *testing.T
 
 	assert.Contains(t, untilClosed(t, post(t, srv, "/refuse", 1000, "ab")), "401 Unauthorized")
 	assert.Contains(t, untilClosed(t, post(t, srv, "/read", 1000, "ab")), "408 Request Timeout")
+	assert.NotEmpty(t, untilClosed(t, post(t, srv, "/pub/../refuse", 1000, "ab")), "a path that only looks public")
 }
 
 // TestBodyDeadline_LeavesASteadyUploadAndAStreamedAnswerAlone: bytes that keep coming past the wait arrive whole, and

@@ -447,8 +447,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/openapi.json", spec.Handler())
 	httpMux.Handle("/swagger", spec.Handler())
 	httpMux.Handle("/", webui.Handler(webui.Assets(), svc.brandingSvc.Index))
-	// The public gate bounds its own routes' bodies more tightly (ADR 0255); every other route gets BodyDeadline.
-	bounded := httpx.BodyDeadline(httpx.BodyGrace, httpx.UnderPath("/pub/"), httpMux)
+	bounded := httpx.BodyDeadline(httpx.BodyGrace, httpMux)
 	return &http.Server{Addr: cfg.HTTPAddr, Handler: httpx.TrustProxies(cfg.TrustedProxies, bounded), ReadHeaderTimeout: 10 * time.Second}
 }
 
