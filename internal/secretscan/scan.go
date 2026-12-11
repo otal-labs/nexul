@@ -127,7 +127,8 @@ func addedRuns(patch string) []run {
 	return out
 }
 
-// hunkStart is the new file's first line in a hunk header such as "@@ -3,4 +5,6 @@", 0 when it has none.
+// hunkStart is the new file's first line in a hunk header such as "@@ -3,4 +5,6 @@", 0 when it has none or names a
+// line before the first.
 func hunkStart(header string) int {
 	_, rest, ok := strings.Cut(header, " +")
 	if !ok {
@@ -138,7 +139,7 @@ func hunkStart(header string) int {
 		end = len(rest)
 	}
 	n, err := strconv.Atoi(rest[:end])
-	if err != nil {
+	if err != nil || n < 0 {
 		return 0
 	}
 	return n
