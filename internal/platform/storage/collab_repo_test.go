@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -61,6 +62,37 @@ func TestCollabRepo_AppendAndReplay(t *testing.T) {
 	assert.Nil(t, empty.Snapshot)
 	assert.Empty(t, empty.Increments)
 	assert.Zero(t, empty.Seq)
+}
+
+// TestCollabRepo_ASnapshotReplacesEverythingBeforeIt: a replay reads only the newest snapshot and the increments after
+// it, so a doc edited for days keeps one snapshot, not one per commit (each can be megabytes).
+func TestCollabRepo_ASnapshotReplacesEverythingBeforeIt(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-2")))
+	_, err := s.Collab.AppendUpdate(ctx, "doc-2", "bob", collab.KindSnapshot, "b3RoZXI=")
+	require.NoError(t, err)
+	for i := range 20 {
+		_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, fmt.Sprintf("dXA9%d", i))
+		require.NoError(t, err)
+		_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, fmt.Sprintf("c25hcA%d", i))
+		require.NoError(t, err)
+	}
+	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9bGFzdA==")
+	require.NoError(t, err)
+
+	rows := collabUpdatesFor(t, s, "doc-1")
+	require.Len(t, rows, 2, "the newest snapshot and the increment after it")
+	assert.Equal(t, "c25hcA19", rows[0].Payload)
+	assert.Equal(t, last, rows[1].Seq)
+	assert.Len(t, collabUpdatesFor(t, s, "doc-2"), 1, "another doc's snapshot stays")
+	replay, err := s.Collab.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	assert.Equal(t, "c25hcA19", replay.Snapshot.Payload)
+	require.Len(t, replay.Increments, 1)
+	assert.Equal(t, last, replay.Seq)
 }
 
 func TestCollabRepo_TrimKeepsSnapshotAndNewerIncrements(t *testing.T) {

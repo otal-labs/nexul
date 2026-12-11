@@ -59,6 +59,20 @@ func (q *Queries) DeleteCollabUpdates(ctx context.Context, docID string) error {
 	return err
 }
 
+const deleteCollabUpdatesBefore = `-- name: DeleteCollabUpdatesBefore :exec
+DELETE FROM collab_updates WHERE doc_id = ? AND seq < ?
+`
+
+type DeleteCollabUpdatesBeforeParams struct {
+	DocID string
+	Seq   int64
+}
+
+func (q *Queries) DeleteCollabUpdatesBefore(ctx context.Context, arg DeleteCollabUpdatesBeforeParams) error {
+	_, err := q.db.ExecContext(ctx, deleteCollabUpdatesBefore, arg.DocID, arg.Seq)
+	return err
+}
+
 const getCollabSessionSeq = `-- name: GetCollabSessionSeq :one
 SELECT last_seq FROM collab_sessions WHERE doc_id = ?
 `
