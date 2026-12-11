@@ -81,10 +81,20 @@ func parallel(t *testing.T) {
 	}
 }
 
-// TestIntegration_PermissionSuitesAnswerTheSameWithAMemo runs the permission suites again with memoised access: a
+// TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall runs the permission suites again with memoised access: a
 // memo per call, as every request has, and one memo across a whole test, which only stays right if every grant,
 // role, membership, and project rule change clears it (ADRs 0087, 0088, 0098, 0099, 0135, 0148).
-func TestIntegration_PermissionSuitesAnswerTheSameWithAMemo(t *testing.T) {
+func TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall(t *testing.T) {
+	runPermissionSuitesWithMemo(t, memoPerCall)
+}
+
+// TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo is the shared-memo half, a test of its own so a sharded run
+// can replay the two halves side by side.
+func TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo(t *testing.T) {
+	runPermissionSuitesWithMemo(t, memoShared)
+}
+
+func runPermissionSuitesWithMemo(t *testing.T, mode string) {
 	suites := map[string]func(*testing.T){
 		"permission table":                  TestIntegration_PermissionTable,
 		"grants never exceed the giver":     TestIntegration_GrantsNeverExceedTheGiver,
@@ -108,14 +118,12 @@ func TestIntegration_PermissionSuitesAnswerTheSameWithAMemo(t *testing.T) {
 		"project targets":                   TestProjectTargets_ListsWhatTheCallerReads,
 		"templates bit":                     TestIntegration_TemplatesBitGatesTheInstance,
 	}
-	for _, mode := range []string{memoPerCall, memoShared} {
-		for name, suite := range suites {
-			t.Run(mode+"/"+name, func(t *testing.T) {
-				testMemo.mode = mode
-				t.Cleanup(func() { testMemo.mode = "" })
-				suite(t)
-			})
-		}
+	for name, suite := range suites {
+		t.Run(name, func(t *testing.T) {
+			testMemo.mode = mode
+			t.Cleanup(func() { testMemo.mode = "" })
+			suite(t)
+		})
 	}
 }
 

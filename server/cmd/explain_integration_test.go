@@ -34,55 +34,48 @@ func TestExplain_AnswersWhatTheCheckAnswers(t *testing.T) {
 	ps, err := f.store.Plays.List(ctx, wsDefault)
 	require.NoError(t, err)
 	require.NotEmpty(t, ps)
-	checks := map[string]func(user, id string, action permissions.Action) bool{
-		"doc": func(user, id string, action permissions.Action) bool {
-			ok, err := a.Can(ctx, user, id, action)
-			require.NoError(t, err)
-			return ok
-		},
-		"play": func(user, id string, action permissions.Action) bool {
-			return a.HasPermission(ctx, user, wsDefault, action, "play", id)
-		},
-		"project": func(user, id string, action permissions.Action) bool { return a.CanInProject(ctx, user, id, action) },
-		"folder": func(user, id string, action permissions.Action) bool {
-			return a.HasPermission(ctx, user, wsDefault, action, "folder", id)
-		},
-		"stack": func(user, id string, action permissions.Action) bool {
-			return a.HasPermission(ctx, user, wsDefault, action, "stack", id)
-		},
-		"channel": func(user, id string, action permissions.Action) bool {
-			if action == permissions.ChannelsRead {
-				_, err := f.svc.chatSvc.GetConversation(identity.WithActor(ctx, identity.Actor{ID: user}), id)
-				return err == nil
-			}
-			if action == permissions.ChannelsPost {
-				return a.ChannelPost(ctx, user, wsDefault, id) == nil
-			}
-			return a.HasPermission(ctx, user, wsDefault, action, "channel", id)
-		},
-	}
+	// Plays are keyed by id alone and the fixture sets no play rule, so one seeded play answers for all of them.
 	entities := map[string][]string{"doc": {f.doc, "doc-private", "doc-shared", "doc-client", "doc-folder"}, "project": {pGeneral, pClient},
-		"folder": {parityFolder}, "stack": {f.stack, "stack-client"}, "channel": {f.channel.ID}}
-	for _, p := range ps {
-		entities["play"] = append(entities["play"], p.ID)
-	}
+		"folder": {parityFolder}, "stack": {f.stack, "stack-client"}, "channel": {f.channel.ID}, "play": {ps[0].ID}}
 
 	for _, user := range []string{uOwner, uReader, uWriter, uPlain, uOverwrite, uOutsider, uClient} {
-		for kind, ids := range entities {
-			for _, id := range ids {
-				for _, action := range permissions.AllActions() {
-					held, _, err := a.Decide(ctx, user, kind, id, action)
+		t.Run(user, func(t *testing.T) {
+			t.Parallel()
+			check := func(kind, id string, action permissions.Action) bool {
+				switch kind {
+				case "doc":
+					ok, err := a.Can(ctx, user, id, action)
 					require.NoError(t, err)
-					assert.Equal(t, checks[kind](user, id, action), held, "%s %s on %s %s", user, action, kind, id)
+					return ok
+				case "project":
+					return a.CanInProject(ctx, user, id, action)
+				case "channel":
+					if action == permissions.ChannelsRead {
+						_, err := f.svc.chatSvc.GetConversation(identity.WithActor(ctx, identity.Actor{ID: user}), id)
+						return err == nil
+					}
+					if action == permissions.ChannelsPost {
+						return a.ChannelPost(ctx, user, wsDefault, id) == nil
+					}
 				}
-				e, err := a.Explain(ctx, uOwner, kind, id, user)
-				require.NoError(t, err)
-				for _, answer := range e.Effective {
-					assert.Equal(t, checks[kind](user, id, answer.Action), answer.Allowed, "explained %s %s on %s %s", user, answer.Action, kind, id)
-					assert.NotEmpty(t, answer.Source.Sentence)
+				return a.HasPermission(ctx, user, wsDefault, action, kind, id)
+			}
+			for kind, ids := range entities {
+				for _, id := range ids {
+					for _, action := range permissions.AllActions() {
+						held, _, err := a.Decide(ctx, user, kind, id, action)
+						require.NoError(t, err)
+						assert.Equal(t, check(kind, id, action), held, "%s %s on %s %s", user, action, kind, id)
+					}
+					e, err := a.Explain(ctx, uOwner, kind, id, user)
+					require.NoError(t, err)
+					for _, answer := range e.Effective {
+						assert.Equal(t, check(kind, id, answer.Action), answer.Allowed, "explained %s %s on %s %s", user, answer.Action, kind, id)
+						assert.NotEmpty(t, answer.Source.Sentence)
+					}
 				}
 			}
-		}
+		})
 	}
 }
 

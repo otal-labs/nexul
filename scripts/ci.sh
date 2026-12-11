@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# The checks CI runs, the same here and in .github/workflows/ci.yml.
+#   scripts/ci.sh             the jobs the changed paths need (against $CI_BASE, default origin/master), side by side
+#   scripts/ci.sh go web ...  those jobs
+#   scripts/ci.sh jobs        print the jobs the changed paths need
+#   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
+# Every step logs to .ci/<step>.log and prints PASS or FAIL with its time; the exit status is non-zero on any FAIL.
+# On a shared machine, CI_JS_TEST_ARGS adds to the JavaScript test runs (--maxWorkers=8) and CI_GO_PROCS caps the Go test processes.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+GOTOOLCHAIN="$(awk '/^toolchain /{print $2}' go.mod)"
+# -trimpath keeps compiled packages free of the checkout's path, so one worktree's build cache serves the next.
+export GOTOOLCHAIN GOFLAGS="-trimpath ${GOFLAGS:-}"
+LOG=.ci ROOT=$PWD
+mkdir -p "$LOG"
+
+jobs_for_changes() {
+  local changed
+  changed=$(git diff --name-only "${CI_BASE:-origin/master}"...HEAD) || return 1
+  has() { grep -qE "$1" <<<"$changed"; }
+  local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
+  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$' && echo go
+  has "$all|"'^(web|client-core)/' && echo web
+  has "$all|"'^desktop/' && echo desktop
+  has "$all|"'^website/' && echo website
+  has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
+  has "$all|"'^automations/' && echo automations
+  has "$all|"'^(native|client-core)/|^sdk/src/events\.generated\.ts$' && echo native
+  return 0
+}
+
+pids=()
+step() { # step <name> <command...>: runs beside the other steps, logged to .ci/<name>.log
+  local name=$1
+  shift
+  (
+    start=$SECONDS
+    if "$@" >"$LOG/$name.log" 2>&1; then
+      echo "PASS $name ($((SECONDS - start))s)"
+      exit 0
+    fi
+    echo "FAIL $name ($((SECONDS - start))s, log: $LOG/$name.log)"
+    exit 1
+  ) &
+  pids+=($!)
+}
+
+migrated_image() { # builds the migrated test database once for every test binary of this run
+  go build -o "$LOG/migrated-image" ./internal/platform/storage/testutil/migrated/image || return 1
+  local dir=${XDG_CACHE_HOME:-$HOME/.cache}/nexul-test id
+  id=$(go tool buildid "$LOG/migrated-image" | sha256sum | cut -c1-16)
+  NEXUL_TEST_MIGRATED_DB=$dir/migrated-$id.db
+  mkdir -p "$dir"
+  # Named after the builder's build id: a schema change builds a new file, and runs on the same schema share one.
+  if [ ! -f "$NEXUL_TEST_MIGRATED_DB" ]; then
+    "$LOG/migrated-image" "$NEXUL_TEST_MIGRATED_DB.$$" && mv "$NEXUL_TEST_MIGRATED_DB.$$" "$NEXUL_TEST_MIGRATED_DB" || return 1
+  fi
+  find "$dir" -name 'migrated-*' -mtime +7 -delete
+  export NEXUL_TEST_MIGRATED_DB
+}
+
+# The coverage gate leaves out generated code, test helpers and commands (practices/testing.md section 1).
+EXEMPT='/cmd/|/testutil/|/sqlcgen/|/t3rpctest/'
+# The storage package skips -race: it instruments the pure-Go SQLite engine (24s becomes ~10min); server/cmd races storage.
+NORACE='^github.com/otal-labs/nexul/internal/platform/storage$'
+# Packages whose few tests are each slow, split into more processes than their test count gives (package=processes).
+SPLIT_MORE='internal/backups=8'
+# A test process over this many seconds fails the run: split its package further, or speed its slowest test up.
+BUDGET=${CI_GO_PROCESS_BUDGET:-240}
+
+run_unit() { # run_unit <weight> <binary> <package dir> <name> [<shard> <of>]: one test process, its profile and log in .ci/cover/
+  local bin=$2 dir=$3 name=$4 shard=${5:-} of=${6:-} run=() start=$SECONDS rc=0
+  if [ -n "$shard" ]; then
+    run=(-test.run "^($(awk -v of="$of" -v i="$shard" 'NR % of == i' "$LOG/cover/$name.list" | paste -sd'|'))\$")
+    name=$name-$shard
+  fi
+  # -parallel 8: past that, parallel tests contend on the SQLite engine under -race and async waits starve on many-core hosts.
+  (cd "$dir" && "$bin" -test.parallel=8 -test.timeout=40m -test.coverprofile="$ROOT/$LOG/cover/$name.out" "${run[@]}") \
+    >"$LOG/cover/$name.log" 2>&1 || rc=1
+  local secs=$((SECONDS - start))
+  echo "$secs $name" >>"$LOG/cover/seconds"
+  [ $rc = 0 ] && [ $secs -le "$BUDGET" ] && return 0
+  [ $rc = 0 ] && echo "--- $name took ${secs}s, over the ${BUDGET}s budget for one test process" && return 1
+  echo "--- FAIL $name"
+  cat "$LOG/cover/$name.log"
+  return 1
+}
+export -f run_unit
+export LOG ROOT BUDGET
+
+coverage() {
+  local out=$LOG/cover rc=0
+  rm -rf "$out" && mkdir -p "$out" || return 1
+  migrated_image || return 1
+  local pkgs tested
+  # A package inside web/node_modules is not ours, and is only there once the web job has installed.
+  pkgs=$(go list ./... | grep -v /node_modules/) || return 1
+  # shellcheck disable=SC2086 # one argument per package
+  tested=$(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' $pkgs) || return 1
+  # Every test binary counts every package (-coverpkg), so one run yields both the own-package number and the whole one.
+  local flags=(-covermode=atomic -coverpkg="$(paste -sd, <<<"$pkgs")")
+  # go test -c names a binary after its package's last element, so namesakes build in separate batches.
+  awk -F/ '{ print ++seen[$NF], $0 }' <<<"$tested" >"$out/batches"
+  local b race list p
+  for b in $(cut -d' ' -f1 "$out/batches" | sort -u); do
+    for race in -race ''; do
+      if [ -n "$race" ]; then
+        list=$(awk -v b="$b" '$1 == b { print $2 }' "$out/batches" | grep -vE "$NORACE")
+      else
+        list=$(awk -v b="$b" '$1 == b { print $2 }' "$out/batches" | grep -E "$NORACE")
+      fi
+      [ -n "$list" ] || continue
+      # shellcheck disable=SC2086 # one argument per package
+      go test -c $race "${flags[@]}" -o "$out/bin/$b$race/" $list || return 1
+      for p in $list; do echo "$out/bin/$b$race/${p##*/}.test ${p#github.com/otal-labs/nexul/}"; done >>"$out/binaries"
+    done
+  done
+  # One process per 20 tests, at most 16 a package: the SQLite engine's allocator takes a process-wide lock, so one
+  # process tops out at a few cores whatever -parallel says. Heaviest first, so the long ones start at once.
+  local bin dir name n of i
+  while read -r bin dir; do
+    name=$(tr '/.' '__' <<<"$dir")
+    # A cover binary run without a profile warns on stderr; the list is all this needs.
+    (cd "$dir" && "$ROOT/$bin" -test.list . 2>/dev/null) | grep -E '^(Test|Fuzz|Example)' >"$out/$name.list"
+    n=$(wc -l <"$out/$name.list")
+    of=$(awk -v d="$dir" -v of=$(((n + 19) / 20)) -v more="$SPLIT_MORE" 'BEGIN {
+      split(more, m, " "); for (i in m) { split(m[i], kv, "="); if (kv[1] == d && kv[2] > of) of = kv[2] }
+      print (of > 16 ? 16 : of) }')
+    if [ "$of" -le 1 ]; then
+      echo "$n $ROOT/$bin $dir $name"
+      continue
+    fi
+    for i in $(seq 0 $((of - 1))); do echo "$((n / of)) $ROOT/$bin $dir $name $i $of"; done
+  done <"$out/binaries" | sort -rn >"$out/units"
+  xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'run_unit "$@"' _ <"$out/units" || rc=1
+  echo "test processes: $(wc -l <"$out/units"); slowest (seconds):"
+  sort -rn "$out/seconds" | head -5
+
+  # Own tests: a block counts as covered only in its own package's processes, as go test without -coverpkg counts it.
+  LC_ALL=C awk -v exempt="$EXEMPT" '
+    FNR == 1 { own = FILENAME; sub(/.*\//, "", own); sub(/\.out$/, "", own); sub(/-[0-9]+$/, "", own) }
+    /^mode:/ { next }
+    { dir = $1; sub(/\/[^\/]*$/, "", dir); sub(/^github\.com\/otal-labs\/nexul\//, "", dir); gsub(/[\/.]/, "_", dir)
+      n[$1] = $2; if (dir == own) mine[$1] += $3; if ($3 > 0) any[$1] = 1 }
+    END {
+      print "mode: atomic" > "coverage.out"; print "mode: atomic" > "coverage.filtered.out"
+      for (b in n) {
+        line = b " " n[b] " " mine[b] + 0
+        print line > "coverage.out"
+        if (b ~ exempt) continue
+        print line > "coverage.filtered.out"
+        total += n[b]; if (mine[b] > 0) own += n[b]; if (b in any) all += n[b]
+      }
+      printf "Coverage (exempt paths excluded): %.1f%% (threshold 80%%)\n", own * 100 / total
+      printf "Coverage counting every package'"'"'s tests (-coverpkg, not gated, ADR 0318): %.1f%%\n", all * 100 / total
+      exit !(own * 100 / total >= 80)
+    }' "$out"/*.out || rc=1
+  go tool cover -html=coverage.filtered.out -o coverage.html || rc=1
+  return $rc
+}
+
+wait_steps() {
+  local rc=0 p
+  for p in "${pids[@]}"; do wait "$p" || rc=1; done
+  pids=()
+  return $rc
+}
+
+job_go() {
+  step go-sqlc-vet go tool sqlc vet
+  step go-sqlc-diff go tool sqlc diff
+  step go-build-vet sh -c 'go build ./... && go vet ./...'
+  step go-lint golangci-lint run --allow-parallel-runners ./...
+  step go-vuln go tool govulncheck ./...
+  step go-coverage coverage
+  wait_steps
+}
+
+js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs the steps side by side, then the tests
+  local dir=$1 tests=$2 s rc=0
+  shift 2
+  (cd "$dir" && bun install --frozen-lockfile >/dev/null) || { echo "FAIL $dir-install"; return 1; }
+  for s in "$@"; do step "$dir-${s%%=*}" sh -c "cd $dir && ${s#*=}"; done
+  wait_steps || rc=1
+  # The tests run after the other steps: beside a lint and a build, their waits time out on a loaded machine.
+  step "$dir-test" sh -c "cd $dir && $tests"
+  wait_steps || rc=1
+  return $rc
+}
+
+jsargs=${CI_JS_TEST_ARGS:-}
+job_web() { js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build"; }
+job_website() { js_job website "bun run test" "build=bun run build"; }
+job_desktop() { ELECTRON_SKIP_BINARY_DOWNLOAD=1 js_job desktop "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "build=bun run build"; }
+job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
+job_automations() { js_job automations "bun run test" "typecheck=bun run typecheck"; }
+job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint"; }
+
+case "${1:-}" in
+jobs)
+  jobs_for_changes
+  exit $?
+  ;;
+coverage)
+  coverage
+  exit $?
+  ;;
+esac
+
+jobs=("$@")
+[ ${#jobs[@]} -gt 0 ] || mapfile -t jobs < <(jobs_for_changes)
+[ ${#jobs[@]} -gt 0 ] || { echo "no CI job covers the changed paths"; exit 0; }
+start=$SECONDS
+for j in "${jobs[@]}"; do declare -F "job_$j" >/dev/null || { echo "unknown job: $j"; exit 2; }; done
+for j in "${jobs[@]}"; do
+  (pids=() && "job_$j") &
+  pids+=($!)
+done
+wait_steps
+rc=$?
+[ $rc = 0 ] && echo "CI GREEN: ${jobs[*]} in $((SECONDS - start))s on $(git rev-parse --short HEAD)" && exit 0
+echo "CI RED: ${jobs[*]} in $((SECONDS - start))s; read the FAIL logs above"
+exit 1
