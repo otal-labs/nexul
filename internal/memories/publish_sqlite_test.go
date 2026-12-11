@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -95,9 +96,18 @@ func TestReview_OnlyAPublisherOnTheirOwnDeviceFlipsIt(t *testing.T) {
 	svc, db := newPublishFixture(t)
 	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
 	for name, try := range map[string]func() error{
-		"over MCP":               func() error { _, err := svc.SetReviewRequired(as("alice"), project, true, "mcp"); return err },
-		"with a token":           func() error { _, err := svc.SetReviewRequired(token, project, true, ""); return err },
-		"without the permission": func() error { _, err := svc.SetReviewRequired(as("bob"), project, true, ""); return err },
+		"over MCP": func() error {
+			_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
+			return err
+		},
+		"with a token": func() error {
+			_, err := svc.SetReviewRequired(identitytest.OwnDevice(token), project, true)
+			return err
+		},
+		"without the permission": func() error {
+			_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("bob")), project, true)
+			return err
+		},
 	} {
 		require.ErrorIs(t, try(), apperrs.ErrForbidden, name)
 	}
@@ -105,13 +115,13 @@ func TestReview_OnlyAPublisherOnTheirOwnDeviceFlipsIt(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, on, "no refused flip turned it on")
 
-	_, err = svc.SetReviewRequired(as("alice"), project, true, "")
+	_, err = svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
 	require.NoError(t, err)
 	draft, err := svc.Create(token, project, "Agent notes", "", "Use tabs.", false, "mcp")
 	require.NoError(t, err)
 	require.Equal(t, memories.StateDraft, draft.State)
 
-	_, err = svc.SetReviewRequired(as("alice"), project, false, "")
+	_, err = svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, false)
 	require.NoError(t, err)
 	got, err := svc.Get(as("alice"), draft.ID)
 	require.NoError(t, err)
@@ -129,7 +139,7 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	t.Parallel()
 	svc, db := newPublishFixture(t)
 	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
-	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
+	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
 	require.NoError(t, err)
 
 	m, err := svc.Create(as("alice"), project, "Deploys", "", "Run migrations first.", false, "")
@@ -152,17 +162,17 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	assert.NotContains(t, agentsRead(t, svc), "Bob's notes", "a never-published memory is not named to agents")
 
 	for name, try := range map[string]func() error{
-		"over MCP":               func() error { _, err := svc.Publish(as("alice"), m.ID, m.Version, "mcp"); return err },
-		"with a token":           func() error { _, err := svc.Publish(token, m.ID, m.Version, ""); return err },
-		"without the permission": func() error { _, err := svc.Publish(as("bob"), m.ID, m.Version, ""); return err },
+		"over MCP":               func() error { _, err := svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, m.Version); return err },
+		"with a token":           func() error { _, err := svc.Publish(identitytest.OwnDevice(token), m.ID, m.Version); return err },
+		"without the permission": func() error { _, err := svc.Publish(identitytest.OwnDevice(as("bob")), m.ID, m.Version); return err },
 	} {
 		require.ErrorIs(t, try(), apperrs.ErrForbidden, name)
 	}
-	_, err = svc.Publish(as("alice"), m.ID, m.Version-1, "")
+	_, err = svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, m.Version-1)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "publishing an older version than the one saved is refused")
 	assert.NotContains(t, agentsRead(t, svc), "Deploys (edited)", "nothing a refusal touched reached agents")
 
-	published, err := svc.Publish(as("alice"), m.ID, m.Version, "")
+	published, err := svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, m.Version)
 	require.NoError(t, err)
 	assert.False(t, published.UnpublishedChanges)
 	assert.Equal(t, m.Version, published.PublishedVersion)
@@ -175,9 +185,9 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, agentsRead(t, svc), "Deploys (edited)", "an agent's restore waits as a draft too")
 
-	_, err = svc.Discard(token, m.ID, "")
+	_, err = svc.Discard(identitytest.OwnDevice(token), m.ID, "")
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token can't discard a draft")
-	discarded, err := svc.Discard(as("alice"), m.ID, "")
+	discarded, err := svc.Discard(identitytest.OwnDevice(as("alice")), m.ID, "")
 	require.NoError(t, err)
 	assert.False(t, discarded.UnpublishedChanges, "discarding puts the published copy back")
 	assert.Equal(t, "Deploys (edited)", discarded.Title)
@@ -190,7 +200,7 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 func TestReview_APublishersTokenSavesADraftOverHTTPToo(t *testing.T) {
 	t.Parallel()
 	svc, _ := newPublishFixture(t)
-	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
+	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
 	require.NoError(t, err)
 	m, err := svc.Create(as("alice"), project, "Deploys", "", "Run migrations first.", false, "")
 	require.NoError(t, err)
@@ -210,17 +220,17 @@ func TestReview_AnAcceptedProposalIsAPersonsPublish(t *testing.T) {
 		_, err := db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, created_at, updated_at) VALUES (?, ?, 'api crashed', '', 'open', 1, 1)`, id, project)
 		require.NoError(t, err)
 	}
-	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
+	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
 	require.NoError(t, err)
 	byEditor, err := svc.Propose(as("bob"), lesson("t-1"), "mcp")
 	require.NoError(t, err)
 	byOwner, err := svc.Propose(as("bob"), memories.ProposalInput{ProjectID: project, TicketID: "t-2", Title: "Restart order", Body: "Restart the worker last."}, "mcp")
 	require.NoError(t, err)
 
-	m, err := svc.AcceptProposal(as("bob"), byEditor.ID, memories.ProposalText{}, "")
+	m, err := svc.AcceptProposal(identitytest.OwnDevice(as("bob")), byEditor.ID, memories.ProposalText{}, "")
 	require.NoError(t, err)
 	assert.Equal(t, memories.StateDraft, m.State, "an editor without memories:publish accepts into a draft")
-	m, err = svc.AcceptProposal(as("alice"), byOwner.ID, memories.ProposalText{}, "")
+	m, err = svc.AcceptProposal(identitytest.OwnDevice(as("alice")), byOwner.ID, memories.ProposalText{}, "")
 	require.NoError(t, err)
 	assert.Equal(t, memories.StatePublished, m.State)
 	read := agentsRead(t, svc)
@@ -240,7 +250,7 @@ func reviewedFixture(t *testing.T) *memories.Service {
 		"carol": {permissions.Member, permissions.MemoriesRead},
 		"dave":  append(write, permissions.MemoriesClone),
 	}, projectsLookup{}, nil)
-	_, err := svc.SetReviewRequired(as("alice"), project, true, "")
+	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
 	require.NoError(t, err)
 	return svc
 }

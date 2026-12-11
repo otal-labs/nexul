@@ -564,9 +564,12 @@ func (s *Service) cloneSource(ctx context.Context, id string) (*Memory, bool, er
 	return m, carriesDraft, err
 }
 
+var errPublishOnOwnDevice = fmt.Errorf("%w: publish a memory in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Publish makes the working copy a person reviewed at expectedVersion the copy agents read (ADR 0294). Only a person
 // holding memories:publish, in their own browser session, publishes: MCP, any token, an agent's sign-in and view-as can't.
-func (s *Service) Publish(ctx context.Context, id string, expectedVersion int, via string) (*Memory, error) {
+func (s *Service) Publish(own identity.OwnDevice, id string, expectedVersion int) (*Memory, error) {
+	ctx := own.Context()
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -576,9 +579,6 @@ func (s *Service) Publish(ctx context.Context, id string, expectedVersion int, v
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	if via == viaMCP || !actor.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: publish a memory in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	m, err := s.getChecked(ctx, id, permissions.MemoriesPublish)
 	if err != nil {
@@ -610,15 +610,15 @@ func (s *Service) ReviewRequired(ctx context.Context, projectID string) (bool, e
 	return on, nil
 }
 
+var errReviewSwitchOnOwnDevice = fmt.Errorf("%w: turn memory review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
+
 // SetReviewRequired turns the project's memory review on or off (ADR 0294). Only a person holding memories:publish, in
 // their own browser session, flips it; turning it off publishes nothing by itself, so drafts waiting stay drafts.
-func (s *Service) SetReviewRequired(ctx context.Context, projectID string, on bool, via string) (bool, error) {
+func (s *Service) SetReviewRequired(own identity.OwnDevice, projectID string, on bool) (bool, error) {
+	ctx := own.Context()
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return false, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	if via == viaMCP || !actor.OnOwnDevice() {
-		return false, fmt.Errorf("%w: turn memory review on or off in the web app, signed in as yourself", apperrs.ErrForbidden)
 	}
 	projectID = strings.TrimSpace(projectID)
 	workspaceID, err := s.projectForWrite(ctx, projectID, permissions.MemoriesPublish)
@@ -632,15 +632,15 @@ func (s *Service) SetReviewRequired(ctx context.Context, projectID string, on bo
 	return on, nil
 }
 
+var errDiscardOnOwnDevice = fmt.Errorf("%w: discard a memory's draft in the web app, signed in as yourself", apperrs.ErrForbidden)
+
 // Discard drops a memory's unpublished changes by saving its published copy again as the newest version; a memory
 // never published has nothing to go back to and is deleted instead. Same rule as Publish: memories:publish, own session.
-func (s *Service) Discard(ctx context.Context, id string, via string) (*Memory, error) {
+func (s *Service) Discard(own identity.OwnDevice, id string, via string) (*Memory, error) {
+	ctx := own.Context()
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	if via == viaMCP || !actor.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: discard a memory's draft in the web app, signed in as yourself", apperrs.ErrForbidden)
 	}
 	m, err := s.getChecked(ctx, strings.TrimSpace(id), permissions.MemoriesPublish)
 	if err != nil {

@@ -184,7 +184,11 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.Publish(r.Context(), r.PathValue("id"), req.ExpectedVersion, "")
+	own, ok := httpx.OwnDevice(w, r, errPublishOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.Publish(own, r.PathValue("id"), req.ExpectedVersion)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -194,7 +198,11 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request) {
 
 // discard drops the unpublished changes and answers with the memory as it now stands.
 func (h *Handler) discard(w http.ResponseWriter, r *http.Request) {
-	m, err := h.svc.Discard(r.Context(), r.PathValue("id"), "")
+	own, ok := httpx.OwnDevice(w, r, errDiscardOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.Discard(own, r.PathValue("id"), "")
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -223,7 +231,11 @@ func (h *Handler) setReview(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	on, err := h.svc.SetReviewRequired(r.Context(), req.ProjectID, req.ReviewRequired, "")
+	own, ok := httpx.OwnDevice(w, r, errReviewSwitchOnOwnDevice)
+	if !ok {
+		return
+	}
+	on, err := h.svc.SetReviewRequired(own, req.ProjectID, req.ReviewRequired)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -466,7 +478,11 @@ func (h *Handler) acceptProposal(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.AcceptProposal(r.Context(), r.PathValue("id"), req, "")
+	own, ok := httpx.OwnDevice(w, r, errAcceptProposalOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.AcceptProposal(own, r.PathValue("id"), req, "")
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

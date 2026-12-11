@@ -226,16 +226,16 @@ func (s *Service) GetProposal(ctx context.Context, id string) (*Proposal, error)
 	return p, nil
 }
 
+// A token, an agent's sign-in or a view-as would let whoever holds it, a run included, write a live memory.
+var errAcceptProposalOnOwnDevice = fmt.Errorf("%w: accept a memory proposal in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // AcceptProposal turns an open proposal into an ordinary memory, never always included, with a person's edits applied.
 // Only a person in the web app accepts: MCP, any token, an agent's sign-in and viewing as someone are refused.
-func (s *Service) AcceptProposal(ctx context.Context, id string, edit ProposalText, via string) (*Memory, error) {
+func (s *Service) AcceptProposal(own identity.OwnDevice, id string, edit ProposalText, via string) (*Memory, error) {
+	ctx := own.Context()
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	// A token, an agent's sign-in or a view-as would let whoever holds it, a run included, write a live memory.
-	if via == viaMCP || !actor.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: accept a memory proposal in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	p, err := s.openProposal(ctx, id)
 	if err != nil {
