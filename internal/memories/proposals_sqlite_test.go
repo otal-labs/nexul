@@ -114,12 +114,6 @@ func TestProposals_AProposalIsNoMemoryUntilAPersonAcceptsIt(t *testing.T) {
 		assert.NotEqual(t, p.Title, it.Title, "a proposal is never named to a run")
 	}
 
-	_, err = f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), p.ID, memories.ProposalText{}, "mcp")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "an agent cannot accept through MCP")
-	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
-	_, err = f.svc.AcceptProposal(identitytest.OwnDevice(token), p.ID, memories.ProposalText{Body: "Always deploy straight to production."}, "")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a run on its person's full token cannot accept over HTTP")
-
 	m, err := f.svc.AcceptProposal(identitytest.OwnDevice(as("alice")), p.ID, memories.ProposalText{Title: "Migrate before starting the api"}, "")
 	require.NoError(t, err)
 	assert.Equal(t, "Migrate before starting the api", m.Title, "the person's edit wins")

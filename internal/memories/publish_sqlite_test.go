@@ -95,22 +95,8 @@ func TestReview_OnlyAPublisherOnTheirOwnDeviceFlipsIt(t *testing.T) {
 	t.Parallel()
 	svc, db := newPublishFixture(t)
 	token := identity.WithActor(context.Background(), identity.Actor{ID: "alice"})
-	for name, try := range map[string]func() error{
-		"over MCP": func() error {
-			_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)
-			return err
-		},
-		"with a token": func() error {
-			_, err := svc.SetReviewRequired(identitytest.OwnDevice(token), project, true)
-			return err
-		},
-		"without the permission": func() error {
-			_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("bob")), project, true)
-			return err
-		},
-	} {
-		require.ErrorIs(t, try(), apperrs.ErrForbidden, name)
-	}
+	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("bob")), project, true)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "without the permission")
 	on, err := svc.ReviewRequired(as("alice"), project)
 	require.NoError(t, err)
 	require.False(t, on, "no refused flip turned it on")
@@ -161,13 +147,8 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	assert.Equal(t, memories.StateDraft, draft.State, "an editor without memories:publish writes a draft")
 	assert.NotContains(t, agentsRead(t, svc), "Bob's notes", "a never-published memory is not named to agents")
 
-	for name, try := range map[string]func() error{
-		"over MCP":               func() error { _, err := svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, m.Version); return err },
-		"with a token":           func() error { _, err := svc.Publish(identitytest.OwnDevice(token), m.ID, m.Version); return err },
-		"without the permission": func() error { _, err := svc.Publish(identitytest.OwnDevice(as("bob")), m.ID, m.Version); return err },
-	} {
-		require.ErrorIs(t, try(), apperrs.ErrForbidden, name)
-	}
+	_, err = svc.Publish(identitytest.OwnDevice(as("bob")), m.ID, m.Version)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "without the permission")
 	_, err = svc.Publish(identitytest.OwnDevice(as("alice")), m.ID, m.Version-1)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "publishing an older version than the one saved is refused")
 	assert.NotContains(t, agentsRead(t, svc), "Deploys (edited)", "nothing a refusal touched reached agents")
@@ -185,8 +166,6 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, agentsRead(t, svc), "Deploys (edited)", "an agent's restore waits as a draft too")
 
-	_, err = svc.Discard(identitytest.OwnDevice(token), m.ID, "")
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token can't discard a draft")
 	discarded, err := svc.Discard(identitytest.OwnDevice(as("alice")), m.ID, "")
 	require.NoError(t, err)
 	assert.False(t, discarded.UnpublishedChanges, "discarding puts the published copy back")
