@@ -23,14 +23,6 @@ export interface PlayRunHealth {
 
 export const needAnswers = (n: number) => (n === 1 ? "1 needs an answer" : `${n} need answers`);
 
-// What needs a look now, busiest first: runs in flight, then runs waiting on an answer, then a newest run that failed.
-export const playAttention = (play: PlayRunHealth): { state: TrailState; text: string } | undefined => {
-  if (play.running > 0) return { state: "running", text: `${play.running} running` };
-  if (play.waiting > 0) return { state: "waiting", text: needAnswers(play.waiting) };
-  if (play.last_run?.state === "failed") return { state: "failed", text: "Last run failed" };
-  return undefined;
-};
-
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface HealthFigure {

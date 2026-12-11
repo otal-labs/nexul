@@ -52,9 +52,6 @@ export const TEST_WITH_AI_KEY = "test-with-ai";
 // The built-in ticket play a ticket entering done starts through its seeded auto play.
 export const DECISIONS_CHECK_KEY = "decisions-check";
 
-// The built-in stack play a crashed service starts through its seeded auto play, once someone picks its computer.
-export const INVESTIGATE_CRASH_KEY = "investigate-crash";
-
 // The kinds of value a play input takes (ADR 0293).
 export const PLAY_INPUT_TYPES = ["text", "number", "choice", "boolean"] as const;
 export type PlayInputType = (typeof PLAY_INPUT_TYPES)[number];

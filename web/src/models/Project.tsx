@@ -18,8 +18,6 @@ export const PROJECT_ICON_NAMES = [
   "Cloud",
 ] as const;
 
-export type ProjectIconName = (typeof PROJECT_ICON_NAMES)[number];
-
 export interface Project {
   id: string;
   name: string;

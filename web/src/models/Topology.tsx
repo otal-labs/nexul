@@ -142,7 +142,6 @@ export type Viewport = z.infer<typeof ViewportSchema>;
 export type ServiceNodeData = z.infer<typeof ServiceNodeDataSchema>;
 export type NetworkNodeData = z.infer<typeof NetworkNodeDataSchema>;
 export type ExternalNodeData = z.infer<typeof ExternalNodeDataSchema>;
-export type TopologyNodeData = ServiceNodeData | NetworkNodeData | ExternalNodeData;
 export type RelationEdgeData = z.infer<typeof RelationEdgeDataSchema>;
 
 // View-only fields wired onto a service node at render time from the stacks/containers list; never persisted.
