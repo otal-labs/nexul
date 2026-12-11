@@ -33,7 +33,11 @@ func (h *Handler) IntakeRoutes() http.Handler {
 			httpx.WriteError(w, err)
 			return
 		}
-		out, err := h.svc.SaveIntakeForm(r.Context(), r.PathValue("id"), in)
+		own, ok := httpx.OwnDevice(w, r, errIntakeFormOnOwnDevice)
+		if !ok {
+			return
+		}
+		out, err := h.svc.SaveIntakeForm(own, r.PathValue("id"), in)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return

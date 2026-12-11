@@ -82,7 +82,11 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) unmerge(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Unmerge(r.Context(), r.PathValue("id")); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errUnmergeOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.Unmerge(own, r.PathValue("id")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

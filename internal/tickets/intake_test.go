@@ -18,6 +18,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
 )
 
@@ -60,7 +61,7 @@ func newIntakeService(t *testing.T) (*Service, *fakeIntake, string) {
 	t.Helper()
 	svc, fake := newTestService(newFakeRepo()), &fakeIntake{forms: map[string]IntakeForm{}}
 	svc.SetIntake(fake, fake, func(context.Context) (string, error) { return "https://nexul.example.com/", nil })
-	form, err := svc.SaveIntakeForm(session(t.Context(), identity.Actor{Session: true}), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
+	form, err := svc.SaveIntakeForm(identitytest.OwnDevice(session(t.Context(), identity.Actor{Session: true})), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
 	require.NoError(t, err)
 	return svc, fake, form.Site
 }
@@ -76,7 +77,7 @@ func TestSaveIntakeForm_OnlyAPersonsOwnWebSessionPublishesAndOffDropsTheAddress(
 		t.Run(name, func(t *testing.T) {
 			svc, fake := newTestService(newFakeRepo()), &fakeIntake{forms: map[string]IntakeForm{}}
 			svc.SetIntake(fake, fake, nil)
-			_, err := svc.SaveIntakeForm(session(t.Context(), a), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
+			_, err := svc.SaveIntakeForm(identitytest.OwnDevice(session(t.Context(), a)), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
 			require.ErrorIs(t, err, apperrs.ErrForbidden)
 			assert.Empty(t, fake.forms, "nothing is published")
 		})
@@ -89,12 +90,12 @@ func TestSaveIntakeForm_OnlyAPersonsOwnWebSessionPublishesAndOffDropsTheAddress(
 	require.NoError(t, err)
 	assert.Equal(t, "https://nexul.example.com/pub/intake/"+first, got.URL)
 
-	_, err = svc.SaveIntakeForm(ctx, "p-1", IntakeFormInput{Title: "Report a bug", Public: false})
+	_, err = svc.SaveIntakeForm(identitytest.OwnDevice(ctx), "p-1", IntakeFormInput{Title: "Report a bug", Public: false})
 	require.NoError(t, err)
 	_, err = svc.SubmitIntake(t.Context(), first, IntakeSubmission{Title: "Broken"})
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "an off form's address answers as one that never existed")
 
-	again, err := svc.SaveIntakeForm(ctx, "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
+	again, err := svc.SaveIntakeForm(identitytest.OwnDevice(ctx), "p-1", IntakeFormInput{Title: "Report a bug", Public: true})
 	require.NoError(t, err)
 	assert.NotEqual(t, first, again.Site, "switching it on again mints a new address, so an old link never comes back")
 	require.Len(t, fake.evts, 3)
@@ -218,7 +219,7 @@ func multipartBody(t *testing.T, fields map[string]string, file []byte) (*bytes.
 
 func TestIntakeHandler_FilesAReportAndShowsARefusedOneAgainAsText(t *testing.T) {
 	svc, fake, site := newIntakeService(t)
-	_, err := svc.SaveIntakeForm(session(t.Context(), identity.Actor{Session: true}), "p-1", IntakeFormInput{Title: `Acme </script><script>alert(1)</script>`, Public: true})
+	_, err := svc.SaveIntakeForm(identitytest.OwnDevice(session(t.Context(), identity.Actor{Session: true})), "p-1", IntakeFormInput{Title: `Acme </script><script>alert(1)</script>`, Public: true})
 	require.NoError(t, err)
 	routes := NewIntakeHandler(svc, publicweb.NewGate(), slog.New(slog.DiscardHandler)).Routes()
 	serve := func(req *http.Request) *httptest.ResponseRecorder {

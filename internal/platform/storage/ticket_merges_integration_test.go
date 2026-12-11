@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -159,7 +160,7 @@ func TestMerge_ThenUnmerge_MovesEverythingToTheSurvivorAndPutsBackExactlyThat(t 
 	assert.Equal(t, []string{f.keep.ID}, search(t, f, tickets.TicketFilter{SimilarTo: "login times out"}))
 
 	f.exec(t, `INSERT INTO messages (id, conversation_id, author_id, body, created_at, updated_at) SELECT 'm-2', id, 'alice', 'Fixed on main', 2, 2 FROM conversations WHERE ticket_id = ?`, f.keep.ID)
-	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
 
 	after := f.snapshot(t)
 	assert.Equal(t, "1", after["participants"], "alice posted on the survivor since, so she stays in its thread")
@@ -198,9 +199,9 @@ func TestUnmerge_OneOfTwoMailedDuplicates_KeepsTheMailedMarkUntilTheLastGoes(t *
 		require.NoError(t, err)
 	}
 
-	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
 	assert.Equal(t, "email", reporter(), "the second mailed duplicate is still merged in")
-	require.NoError(t, f.svc.Unmerge(person(), second.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), second.ID))
 	assert.Equal(t, "user", reporter(), "the last un-merge restores the survivor's own reporter")
 }
 
@@ -224,9 +225,9 @@ func TestMerge_AFormsDuplicate_MarksTheSurvivorAStrangersUntilUnmerged(t *testin
 	_, err = f.svc.Merge(person(), mailed.ID, f.keep.ID)
 	require.NoError(t, err)
 
-	require.NoError(t, f.svc.Unmerge(person(), mailed.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), mailed.ID))
 	assert.True(t, strangerKeep(), "the form's duplicate is still merged in")
-	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
 	assert.False(t, strangerKeep(), "the last un-merge restores the survivor's own reporter")
 }
 
@@ -295,7 +296,7 @@ func TestUnmerge_AfterThingsMovedOn_PutsBackOnlyWhatIsStillTheMerges(t *testing.
 	f.exec(t, `UPDATE stack_crash_tickets SET ticket_id = ? WHERE stack_id = 's-1'`, newer.ID)
 	f.exec(t, `DELETE FROM statuses WHERE id = 'col-x'`)
 	require.NoError(t, f.svc.UnlinkPR(person(), f.keep.ID, tickets.PRRef{Owner: "acme", Repo: "web", Number: 7}))
-	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
 
 	got := f.snapshot(t)
 	assert.Equal(t, newer.ID, got["error group"], "an error group tied to a newer ticket stays with it")
@@ -323,7 +324,7 @@ func TestMerged_ADuplicate_RefusesAMoveOrATestResultUntilUnmerged(t *testing.T) 
 	_, _, err = f.svc.Claim(person(), f.dup.ID, 30, "")
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 
-	require.NoError(t, f.svc.Unmerge(person(), f.dup.ID))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
 	_, err = f.svc.UpdateStatus(person(), f.dup.ID, "in_progress")
 	require.NoError(t, err, "un-merged, it moves like any ticket")
 }

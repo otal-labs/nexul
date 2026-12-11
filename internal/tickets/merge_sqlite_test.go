@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -77,7 +78,7 @@ func TestMerge_ByAnAgent_LeavesAProposalAPersonConfirms(t *testing.T) {
 	got, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
 	require.NoError(t, err)
 	assert.Equal(t, tickets.MergeMerged, got.State)
-	assert.ErrorIs(t, m.svc.Unmerge(agent(), m.dup.ID), apperrs.ErrForbidden)
+	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(agent()), m.dup.ID), apperrs.ErrForbidden)
 	_, err = m.svc.Merge(agent(), m.dup.ID, m.keep.ID)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "a proposal never replaces a merge")
 }
@@ -93,7 +94,7 @@ func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into itself")
 	_, err = m.svc.Merge(person(), m.dup.ID, elsewhere.ID)
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into another project")
-	assert.ErrorIs(t, m.svc.Unmerge(person(), m.dup.ID), apperrs.ErrInvalid, "un-merging a ticket never merged")
+	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID), apperrs.ErrInvalid, "un-merging a ticket never merged")
 	assert.ErrorIs(t, m.svc.DismissMerge(person(), m.dup.ID), apperrs.ErrNotFound, "dismissing no proposal")
 
 	_, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
@@ -106,9 +107,9 @@ func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 
 	_, err = m.svc.Merge(person(), m.keep.ID, third.ID)
 	require.NoError(t, err)
-	assert.ErrorIs(t, m.svc.Unmerge(person(), m.dup.ID), apperrs.ErrConflict, "the survivor was merged since: un-merge it first")
-	require.NoError(t, m.svc.Unmerge(person(), m.keep.ID))
-	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
+	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID), apperrs.ErrConflict, "the survivor was merged since: un-merge it first")
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.keep.ID))
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
 }
 
 // TestMerge_ABlockerThatWouldCloseACycle_StaysOnTheDuplicate: release waits on dup, keep waits on release; release
@@ -142,7 +143,7 @@ func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *tes
 	assert.Contains(t, err.Error(), "Login times out on 3G")
 	assert.Contains(t, err.Error(), "un-merge")
 
-	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
 	require.NoError(t, m.svc.Delete(person(), m.keep.ID))
 }
 
@@ -177,7 +178,7 @@ func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, marked, "the survivor takes the mark")
 
-			require.NoError(t, m.svc.Unmerge(person(), stranger.ID))
+			require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), stranger.ID))
 			marked, err = m.svc.StrangerWrote(t.Context(), m.keep.ID)
 			require.NoError(t, err)
 			assert.False(t, marked, "un-merging takes it off")
@@ -212,10 +213,10 @@ func TestUnmerge_ASurvivorMergedIntoAnotherDuringTheUnmerge_IsRefusedInTheWrite(
 		_, err := m.svc.Merge(person(), m.keep.ID, third.ID)
 		require.NoError(t, err)
 	}
-	err = m.svc.Unmerge(person(), m.dup.ID)
+	err = m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "what the duplicate's merge moved now sits under the survivor's own merge record")
 
 	// Undone in order, everything comes back where it started.
-	require.NoError(t, m.svc.Unmerge(person(), m.keep.ID))
-	require.NoError(t, m.svc.Unmerge(person(), m.dup.ID))
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.keep.ID))
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
 }
