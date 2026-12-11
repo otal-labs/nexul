@@ -136,7 +136,7 @@ func TestUpload_RefusesWhatItCannotKeep(t *testing.T) {
 
 func TestSlackImport_FailsOnAFromThatIsNoUpload(t *testing.T) {
 	svc, repo, _, _ := newSlackService(t)
-	for _, from := range []string{"../../etc/passwd", "01a25229-ae34-7e77-9f0c-23fd6fb99a90"} {
+	for _, from := range []string{"01a25229-ae34-7e77-9f0c-23fd6fb99a90"} {
 		imp, err := svc.Start(as(testOwner), Start{Source: SourceSlack, ProjectID: testProject, From: from})
 		require.NoError(t, err)
 		svc.Pass(t.Context())
@@ -144,6 +144,21 @@ func TestSlackImport_FailsOnAFromThatIsNoUpload(t *testing.T) {
 		assert.Equal(t, StateFailed, got.State, from)
 		assert.Contains(t, got.Report.Error, "upload", from)
 	}
+}
+
+// TestSlackImport_NeverReadsOrDeletesAnExportOutsideItsWorkspacesUploads: a from that climbs into another workspace's
+// uploads names no upload, so the import fails, and ending it leaves that export where it was.
+func TestSlackImport_NeverReadsOrDeletesAnExportOutsideItsWorkspacesUploads(t *testing.T) {
+	svc, repo, _, dir := newSlackService(t)
+	planted := filepath.Join(dir, "ws-other", "planted.zip")
+	require.NoError(t, os.MkdirAll(filepath.Dir(planted), 0o700))
+	require.NoError(t, os.WriteFile(planted, acmeExport(t), 0o600))
+
+	imp, err := svc.Start(as(testOwner), Start{Source: SourceSlack, ProjectID: testProject, From: "../ws-other/planted"})
+	require.NoError(t, err)
+	svc.Pass(t.Context())
+	assert.Equal(t, StateFailed, repo.stored(imp.ID).State)
+	assert.FileExists(t, planted)
 }
 
 func TestSlackSource_ScanCountsPublicChannelsMessagesAndAuthors(t *testing.T) {
