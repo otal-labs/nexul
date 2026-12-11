@@ -146,7 +146,7 @@ func (n *names) ticket(ctx context.Context, t *tickets.Ticket) (ticketResult, er
 		body = t.Body
 	}
 	return ticketResult{
-		ID: t.ID, Key: ticketKey(pn.prefix, t.Number), Title: t.Title, Body: body, ProjectID: t.ProjectID,
+		ID: t.ID, Key: ticketKey(pn.prefix, t.Number), Title: t.ShownTitle(), Body: body, ProjectID: t.ProjectID,
 		StatusID: string(t.Status), Status: pn.statuses[string(t.Status)],
 		TypeID: t.TypeID, Type: pn.types[t.TypeID], CategoryID: t.CategoryID, Category: pn.categories[t.CategoryID],
 		Developer: t.Developer, DeveloperID: t.DeveloperID, Tester: t.Tester, TesterID: t.TesterID, DueOn: t.DueOn, Priority: t.Priority, Reporter: t.Reporter, Labels: t.Labels, DocID: t.DocID,

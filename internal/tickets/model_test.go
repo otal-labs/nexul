@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -51,4 +52,27 @@ func TestJSONList_EncodesEachTicketAsItsOwnMarshalJSONDoes(t *testing.T) {
 
 	require.Contains(t, want.Body.String(), `"labels":[]`)
 	assert.Equal(t, want.Body.String(), got.Body.String())
+}
+
+// TestShownTitle_ASyncedIssueTitleIsShownAsOnePlainLineAndStoredAsGitHubHasIt: anyone can title an issue on a public
+// repository, and the sync writes the title back there, so it is cleaned only where people and agents read it.
+func TestShownTitle_ASyncedIssueTitleIsShownAsOnePlainLineAndStoredAsGitHubHasIt(t *testing.T) {
+	raw := "Pay\u202eroll\nis\x00 late"
+	synced := Ticket{ID: "t1", Title: raw, Reporter: Reporter{Kind: ReporterKindGitHub, Login: "octocat"}}
+	member := Ticket{ID: "t2", Title: raw, Reporter: Reporter{Kind: "user"}}
+
+	assert.Equal(t, "Payroll is late", synced.ShownTitle())
+	assert.Equal(t, raw, synced.Title, "the stored title, which the sync writes back, keeps GitHub's text")
+	assert.Equal(t, raw, member.ShownTitle(), "a member's own title is theirs as written")
+
+	for _, encoded := range []func() ([]byte, error){
+		func() ([]byte, error) { return json.Marshal(synced) },
+		func() ([]byte, error) { return json.Marshal(jsonList([]*Ticket{&synced})[0]) },
+	} {
+		b, err := encoded()
+		require.NoError(t, err)
+		var got struct{ Title string }
+		require.NoError(t, json.Unmarshal(b, &got))
+		assert.Equal(t, "Payroll is late", got.Title)
+	}
 }

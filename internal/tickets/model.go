@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 type Status string
@@ -116,14 +117,31 @@ type ticketJSON struct {
 type ticketFields Ticket
 
 func (t Ticket) MarshalJSON() ([]byte, error) {
-	return json.Marshal(ticketJSON{ticketFields(t), t.Developer})
+	f := ticketFields(t)
+	f.Title = t.ShownTitle()
+	return json.Marshal(ticketJSON{f, t.Developer})
 }
+
+// ShownTitle is the title as people and agents read it. A GitHub-synced one is stored as GitHub has it, since the sync
+// writes it back there, and is cleaned to one plain line only where it is shown: a direction override or a hidden
+// character in it would make it read as something else (NEXUL-453).
+func (t Ticket) ShownTitle() string {
+	if t.Reporter.Kind != ReporterKindGitHub {
+		return t.Title
+	}
+	return fence.Plain(strings.Join(strings.Fields(t.Title), " "), maxShownTitle)
+}
+
+// maxShownTitle bounds a synced title as shown; GitHub's own limit is lower, so it cuts only a hostile one.
+const maxShownTitle = 1000
 
 // jsonList encodes a list without a MarshalJSON per ticket, whose output encoding/json re-scans byte by byte.
 func jsonList(ts []*Ticket) []ticketJSON {
 	out := make([]ticketJSON, len(ts))
 	for i, t := range ts {
-		out[i] = ticketJSON{ticketFields(*t), t.Developer}
+		f := ticketFields(*t)
+		f.Title = t.ShownTitle()
+		out[i] = ticketJSON{f, t.Developer}
 	}
 	return out
 }

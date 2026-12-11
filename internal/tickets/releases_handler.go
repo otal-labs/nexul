@@ -115,7 +115,7 @@ func (h *Handler) releaseTickets(w http.ResponseWriter, r *http.Request) {
 	items := make([]releaseEntryJSON, len(entries))
 	for i, e := range entries {
 		t := e.Ticket
-		items[i] = releaseEntryJSON{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status,
+		items[i] = releaseEntryJSON{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status,
 			Developer: t.Developer, FinishedAt: t.FinishedAt, PullRequests: e.PullRequests}
 	}
 	httpx.WriteJSON(w, http.StatusOK, releaseEntryPage{Items: items, Total: total})

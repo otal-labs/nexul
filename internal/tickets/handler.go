@@ -369,7 +369,7 @@ func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]ticketRow, len(ts))
 	for i, t := range ts {
-		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, Priority: t.Priority, UpdatedAt: t.UpdatedAt}
+		items[i] = ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, Priority: t.Priority, UpdatedAt: t.UpdatedAt}
 	}
 	httpx.WriteJSON(w, http.StatusOK, ticketRowsPage{Items: items, Total: total})
 }
@@ -401,7 +401,7 @@ func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
 	for i, it := range page.Items {
 		t := it.Ticket
 		items[i] = laneRow{
-			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.Title, Status: t.Status, UpdatedAt: t.UpdatedAt},
+			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, UpdatedAt: t.UpdatedAt},
 			Lane:   f.Lane, LaneDetail: it.LaneDetail,
 		}
 	}

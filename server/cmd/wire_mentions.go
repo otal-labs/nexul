@@ -78,7 +78,7 @@ func (a mentionTicketSource) ListByKey(ctx context.Context, workspaceID, prefix 
 func ticketToMentionTicket(t *tickets.Ticket) *mentions.Ticket {
 	return &mentions.Ticket{
 		ID:        t.ID,
-		Title:     t.Title,
+		Title:     t.ShownTitle(),
 		Status:    string(t.Status),
 		Number:    t.Number,
 		ProjectID: t.ProjectID,

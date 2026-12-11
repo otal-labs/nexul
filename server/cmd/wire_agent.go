@@ -166,7 +166,7 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 	if err != nil {
 		return agent.Ticket{}, err
 	}
-	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Body: body, Done: done, Mailed: stranger,
+	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: body, Done: done, Mailed: stranger,
 		Posted: stranger && t.Reporter.Kind != tickets.ReporterKindEmail && t.Reporter.Kind != tickets.ReporterKindPublic &&
 			t.Reporter.Kind != tickets.ReporterKindForm,
 		Requested: stranger && t.Reporter.Kind == tickets.ReporterKindPublic,

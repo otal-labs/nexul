@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -53,7 +54,7 @@ func (a playsTargetReader) GetTicket(ctx context.Context, id string) (plays.Tick
 	if t.Claim != nil {
 		claimedBy = t.Claim.By
 	}
-	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Stage: plays.Stage(st.Kind), Body: t.Body, ClaimedBy: claimedBy}, nil
+	return plays.TicketTarget{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Stage: plays.Stage(st.Kind), Body: t.Body, ClaimedBy: claimedBy}, nil
 }
 
 func (a playsTargetReader) GetDoc(ctx context.Context, id string) (plays.DocTarget, error) {
@@ -406,7 +407,12 @@ func (a playsLinkReader) FailingTests(ctx context.Context, id string) ([]plays.F
 }
 
 func playsLinkedTicket(t tickets.LinkedTicket) plays.LinkedTicket {
-	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: t.Title, Done: t.Done, Mailed: t.Mailed}
+	title := t.Title
+	if t.Mailed {
+		// A stranger's title, a synced GitHub issue's among them, reaches the prompt as one plain line (NEXUL-453).
+		title = fence.Plain(strings.Join(strings.Fields(title), " "), 1000)
+	}
+	return plays.LinkedTicket{Key: ticketKey(t.Prefix, t.Number, t.ID), Title: title, Done: t.Done, Mailed: t.Mailed}
 }
 
 // playsFacts reads a ticket's, doc's, or stack's fields for auto play conditions straight from storage: matching runs in the
@@ -558,7 +564,7 @@ func (a playsFacts) projectTickets(ctx context.Context, projectID, prefix string
 		if s := status[string(t.Status)]; s != nil {
 			f.Stage = plays.Stage(s.Kind)
 		}
-		out = append(out, plays.TicketFacts{ID: t.ID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.Title, Facts: f})
+		out = append(out, plays.TicketFacts{ID: t.ID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Facts: f})
 	}
 	slices.SortStableFunc(out, func(x, y plays.TicketFacts) int {
 		return cmp.Or(
