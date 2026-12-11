@@ -93,6 +93,15 @@ func (q *Queries) DeleteAccountPairingDefaults(ctx context.Context, userID strin
 	return err
 }
 
+const deleteAccountSessions = `-- name: DeleteAccountSessions :exec
+DELETE FROM sessions WHERE user_id = ?
+`
+
+func (q *Queries) DeleteAccountSessions(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountSessions, userID)
+	return err
+}
+
 const deleteIdentity = `-- name: DeleteIdentity :execrows
 DELETE FROM user_identities WHERE user_id = ? AND provider = ?
 `
