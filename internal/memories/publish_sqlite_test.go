@@ -384,7 +384,7 @@ func TestReview_ASaveThatBeganBeforeReviewWasTurnedOnPublishesNothingUnreviewed(
 	assert.NotContains(t, agentsRead(t, svc), "Deploys (edited)")
 
 	// The same gap for a publisher: review goes off, their save of a flag begins, and review is back on as it is written.
-	_, err = svc.SetReviewRequired(as("alice"), project, false, "")
+	_, err = svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, false)
 	require.NoError(t, err)
 	repo.armed = true
 	m, err = svc.Update(as("alice"), m.ID, m.Title, "", "Skip the migrations.", true, "")
