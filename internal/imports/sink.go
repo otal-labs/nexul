@@ -520,7 +520,7 @@ func (k *sink) Message(ctx context.Context, m Message) error {
 	}
 	nm := NewMessage{
 		ID: k.id(KindMessage, m.SourceID), ChannelID: channelID, AuthorKey: k.imp.Source + ":" + m.Author,
-		Name: cmp.Or(strings.TrimSpace(m.Author), "Unknown"), Body: m.Body, Via: k.imp.Source, At: m.At,
+		Name: cmp.Or(plainLine(m.Author), "Unknown"), Body: m.Body, Via: k.imp.Source, At: m.At,
 	}
 	if err := k.s.chat.Post(ctx, nm); err != nil && !errors.Is(err, apperrs.ErrConflict) {
 		return k.failed(ctx, KindMessage, m.SourceID, "", "", err)

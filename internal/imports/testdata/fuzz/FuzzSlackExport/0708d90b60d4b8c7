@@ -1,0 +1,4 @@
+go test fuzz v1
+string("[{\"nAme\":\"general\"}]")
+string("")
+string("[{\"user\":\" \",\"teXt\":\"0\",\"ts\":\"0\"}")

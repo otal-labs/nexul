@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // Imported text is written outside this instance, so a reader's output grows with its input, never faster.
@@ -77,8 +79,9 @@ func FuzzSlackExport(f *testing.F) {
 			t.Fatalf("scan counted %d messages, import posted %d", scan.Messages, len(sink.messages))
 		}
 		for _, m := range sink.messages {
-			if strings.TrimSpace(m.Author) == "" || !utf8.ValidString(m.Body) {
-				t.Fatalf("message %+v has no author or invalid text", m)
+			// The sink names a message by plainLine of its author, or Unknown, whatever a source hands it.
+			if name := plainLine(m.Author); !utf8.ValidString(m.Body) || strings.ContainsFunc(name, fence.Hidden) || strings.ContainsAny(name, "\n\t") {
+				t.Fatalf("message %+v has invalid text or an author that is not one plain line", m)
 			}
 			boundedBy(t, m.Body, len(day)+len(users))
 		}
