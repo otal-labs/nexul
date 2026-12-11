@@ -35,7 +35,7 @@ of its own.
 - **Refusals are reported.** The policy names a `report-to` endpoint, the route crash reports already use
   (`POST /api/browser-reports`). A refusal is one warning line in the instance's logs per kind, with its count: the
   directive, what was refused cut to its origin, and the page's and script's paths without their queries. An upload
-  writes at most five lines and all uploads together one every two seconds, so the public route is no way to fill the
+  (at most 64 KiB, behind the public gate) writes at most five lines and all uploads together one every two seconds, so the public route is no way to fill the
   log. The two expected refusals below are left out. Only browsers with the Reporting API send them, and only from an
   https origin: an instance reached over plain http reports nothing, and a browser's own upload was not observed
   while this was built (the handler was fed a report in the documented shape).
