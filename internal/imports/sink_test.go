@@ -250,3 +250,18 @@ func TestSink_GivesEachTicketItsCategoryAndDueDate_AndLinksABlockerWhicheverCome
 	assert.Equal(t, map[string][]string{waits.ID: {blocker.ID}, later.ID: {blocker.ID}}, desk.blocks,
 		"each link once, made by whichever end came in second; one to a record never imported is left out")
 }
+
+// TestSink_CopiesAtMostMaxRecordFilesOfOneTicket: a ticket's links are anyone's text in the source. Every distinct one
+// was copied, so a body of links to one large file, each with its own signature, multiplied it into attachments.
+func TestSink_CopiesAtMostMaxRecordFilesOfOneTicket(t *testing.T) {
+	files := make([]string, 0, MaxRecordFiles+5)
+	for i := range MaxRecordFiles + 5 {
+		files = append(files, fmt.Sprintf("https://files.example.com/big.bin?sig=%d", i))
+	}
+	svc, repo, _ := newDeskService(fakeSource{tickets: []Ticket{{SourceID: "1", Title: "Links", Files: append(files, files[0])}}}, newFakeDesk())
+
+	got := runToEnd(t, svc, repo)
+
+	assert.Equal(t, MaxRecordFiles, got.Report.FilesCopied)
+	assert.Equal(t, 5, got.Report.FilesLinked, "the rest stay links, and a repeated link counts once")
+}
