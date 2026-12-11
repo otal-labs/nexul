@@ -12,6 +12,12 @@ const BASE_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
 const JITTER_MS = 250;
 
+// Streams the server refused because no runner is connected; a runner.connected frame reopens them, not a timer.
+const parked = new Set<ContainerLogStream>();
+export const wakeParkedLogStreams = () => {
+  for (const stream of [...parked]) stream.wake();
+};
+
 export interface ContainerLogStreamHandlers {
   onLines: (lines: ContainerLogWireLine[]) => void;
   onStatus: (status: LogStatus, reason?: string) => void;
@@ -58,8 +64,18 @@ export class ContainerLogStream {
     };
   }
 
+  // Reopens a parked stream at once, with a fresh backoff.
+  wake() {
+    if (!parked.delete(this) || this.closed) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.attempt = 0;
+    this.open();
+  }
+
   close() {
     this.closed = true;
+    parked.delete(this);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const socket = this.socket;
@@ -95,10 +111,21 @@ export class ContainerLogStream {
         this.handlers.onStatus("forbidden");
         return;
       }
+      if (status === 503) {
+        this.park(errorMessage(error));
+        return;
+      }
       this.retry(errorMessage(error));
       return;
     }
     this.retry(undefined);
+  }
+
+  // The frame reaches only people who see the runner's machine, so the longest backoff stays as the fallback.
+  private park(reason: string) {
+    this.handlers.onStatus("offline", reason);
+    parked.add(this);
+    this.timer = setTimeout(() => this.wake(), MAX_BACKOFF_MS);
   }
 
   private retry(reason: string | undefined) {
