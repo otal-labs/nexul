@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("From:0  \u202e")
