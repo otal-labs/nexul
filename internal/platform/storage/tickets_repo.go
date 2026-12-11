@@ -483,10 +483,23 @@ func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string,
 	}
 }
 
-// SetPosition updates a ticket's manual ordering within its current (status, category) pair; the ticket must exist.
+// SetPosition puts a ticket at position in its current (status, category) pair, pushing an occupant down; the ticket must exist.
 func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{
+		q := r.q.WithTx(tx)
+		cell, err := q.GetTicketStatusAndCategory(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("set position on ticket %s: %w", id, apperrs.ErrNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("set position on ticket %s: %w", id, err)
+		}
+		if err := q.MakeRoomAtTicketPosition(ctx, sqlcgen.MakeRoomAtTicketPositionParams{
+			Status: cell.Status, CategoryID: cell.CategoryID, Position: int64(position), ID: id,
+		}); err != nil {
+			return fmt.Errorf("set position on ticket %s: %w", id, err)
+		}
+		n, err := q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{
 			Position: int64(position), UpdatedAt: time.Now().Unix(), ID: id,
 		})
 		if err != nil {
