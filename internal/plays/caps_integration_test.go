@@ -206,6 +206,29 @@ func TestBreaker_SamePlayRunsNTimesOnATicket_StopsItsAutoRunsUntilAPersonResets(
 	assert.Equal(t, 4, r.runsStarted(t))
 }
 
+// TestBreaker_Reset_CountsFromTheReset: the runs that tripped it are still inside the day, yet after a person resets it
+// the next automatic run starts.
+func TestBreaker_Reset_CountsFromTheReset(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.autoPlay(t, r.play(t, "Fix it").ID, plays.MomentTicketUnblocked)
+	r.setCaps(t, 0, 2)
+	r.ticket("t-1")
+	for range 3 {
+		r.runOnce(t, "t-1", plays.TrailDone, "")
+	}
+	require.Equal(t, 2, r.runsStarted(t))
+	q, err := r.Runner.GetQueue(as(t.Context(), dev), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	require.Len(t, q.Breakers, 1)
+
+	r.clock = r.clock.Add(time.Minute)
+	_, err = r.Runner.ResetBreaker(as(t.Context(), dev), q.Breakers[0].ID)
+	require.NoError(t, err)
+	r.clock = r.clock.Add(time.Minute)
+	r.runOnce(t, "t-1", plays.TrailDone, "")
+	assert.Equal(t, 3, r.runsStarted(t))
+}
+
 func TestBreaker_SameFailureTwice_Trips(t *testing.T) {
 	limit := "You've hit your usage limit (the limit resets at %s)"
 	for _, tt := range []struct {

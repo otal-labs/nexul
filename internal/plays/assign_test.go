@@ -77,6 +77,19 @@ func TestAssignPlay_Refused_SaysWhyAndQueuesNothing(t *testing.T) {
 	}
 }
 
+// TestAssignPlay_AfterTheRunEnds_AssignsAgain: only a run waiting or going holds the ticket; one that ended does not.
+func TestAssignPlay_AfterTheRunEnds_AssignsAgain(t *testing.T) {
+	r := newRig(t, openStore(t))
+	r.ticket("t-1")
+	_, err := r.Runner.AssignPlay(as(t.Context(), dev), r.play(t, "Review it").ID, "t-1", plays.ViaWeb)
+	require.NoError(t, err)
+	r.dispatch(t)
+	r.endRuns(t, "t-1")
+
+	_, err = r.Runner.AssignPlay(as(t.Context(), tester), r.play(t, "Fix it").ID, "t-1", plays.ViaWeb)
+	require.NoError(t, err)
+}
+
 func TestAssignPlay_RunsAsTheAssignerThroughTheQueue_NotAsTheDeveloper(t *testing.T) {
 	r := newRig(t, openStore(t))
 	fix := r.play(t, "Fix it")
