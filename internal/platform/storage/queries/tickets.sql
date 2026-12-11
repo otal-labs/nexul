@@ -78,6 +78,12 @@ UPDATE tickets SET status = ?, position = ?, updated_at = ? WHERE id = ?;
 -- name: SetTicketPosition :execrows
 UPDATE tickets SET position = ?, updated_at = ? WHERE id = ?;
 
+-- name: MakeRoomAtTicketPosition :exec
+-- An occupied slot pushes the cards at and after it down one, so interleaved reorders never leave two cards on one slot.
+UPDATE tickets SET position = tickets.position + 1
+WHERE tickets.status = sqlc.arg(status) AND tickets.category_id IS sqlc.arg(category_id) AND tickets.position >= sqlc.arg(position) AND tickets.id != sqlc.arg(id)
+  AND EXISTS (SELECT 1 FROM tickets o WHERE o.status = sqlc.arg(status) AND o.category_id IS sqlc.arg(category_id) AND o.position = sqlc.arg(position) AND o.id != sqlc.arg(id));
+
 -- name: MaxTicketPositionInPair :one
 SELECT MAX(position) FROM tickets WHERE status = ? AND category_id IS ?;
 

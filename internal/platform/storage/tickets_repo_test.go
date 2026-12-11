@@ -375,3 +375,28 @@ func TestTicketsRepo_ListByProjectWithoutBody_ReturnsEmptyBodiesAndNeverSelectsT
 	require.NotEmpty(t, texts)
 	assert.NotContains(t, texts[0], "tickets.body", "the ticket read leaves the body column unread")
 }
+
+// Two people reorder one column from the same view; the web sends one position call per card, so their calls interleave.
+func TestTicketsRepo_SetPosition_InterleavedReordersKeepPositionsUnique(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	for _, id := range []string{"a", "b", "c"} {
+		require.NoError(t, s.Tickets.Create(ctx, newTestTicket(id, "")))
+	}
+	// alice drags c to the top (c→0, a→1, b→2); bob drags a to the bottom (b→0, c→1, a→2).
+	calls := []struct {
+		id  string
+		pos int
+	}{{"c", 0}, {"b", 0}, {"a", 1}, {"c", 1}, {"b", 2}, {"a", 2}}
+	for _, c := range calls {
+		require.NoError(t, s.Tickets.SetPosition(ctx, c.id, c.pos))
+	}
+	seen := map[int]string{}
+	for _, id := range []string{"a", "b", "c"} {
+		got, err := s.Tickets.GetByID(ctx, id)
+		require.NoError(t, err)
+		require.Empty(t, seen[got.Position], "%s and %s share position %d", id, seen[got.Position], got.Position)
+		seen[got.Position] = id
+	}
+}

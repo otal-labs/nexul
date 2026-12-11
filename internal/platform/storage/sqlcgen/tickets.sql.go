@@ -1515,6 +1515,30 @@ func (q *Queries) ListTicketsDueBetween(ctx context.Context, arg ListTicketsDueB
 	return items, nil
 }
 
+const makeRoomAtTicketPosition = `-- name: MakeRoomAtTicketPosition :exec
+UPDATE tickets SET position = tickets.position + 1
+WHERE tickets.status = ?1 AND tickets.category_id IS ?2 AND tickets.position >= ?3 AND tickets.id != ?4
+  AND EXISTS (SELECT 1 FROM tickets o WHERE o.status = ?1 AND o.category_id IS ?2 AND o.position = ?3 AND o.id != ?4)
+`
+
+type MakeRoomAtTicketPositionParams struct {
+	Status     string
+	CategoryID sql.NullString
+	Position   int64
+	ID         string
+}
+
+// An occupied slot pushes the cards at and after it down one, so interleaved reorders never leave two cards on one slot.
+func (q *Queries) MakeRoomAtTicketPosition(ctx context.Context, arg MakeRoomAtTicketPositionParams) error {
+	_, err := q.db.ExecContext(ctx, makeRoomAtTicketPosition,
+		arg.Status,
+		arg.CategoryID,
+		arg.Position,
+		arg.ID,
+	)
+	return err
+}
+
 const maxTicketNumberInProject = `-- name: MaxTicketNumberInProject :one
 SELECT MAX(number) FROM tickets WHERE project_id IS ?
 `
