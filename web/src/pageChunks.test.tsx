@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Records which watched modules the app's static import graph evaluates; anything evaluated here ships in the entry chunk.
 const { evaluated, watch } = vi.hoisted(() => {
@@ -9,19 +9,28 @@ const { evaluated, watch } = vi.hoisted(() => {
   };
   return { evaluated, watch };
 });
-vi.mock("@/pages/BoardPage", watch("BoardPage"));
-vi.mock("@/pages/CalendarPage", watch("CalendarPage"));
-vi.mock("@/pages/ChatPage", watch("ChatPage"));
-vi.mock("@/pages/DocsPage", watch("DocsPage"));
-vi.mock("@/pages/LoginPage", watch("LoginPage"));
-vi.mock("@/pages/TicketPage", watch("TicketPage"));
-vi.mock("@/components/access/PermissionsPanel", watch("PermissionsPanel"));
-vi.mock("@/components/chat/ChannelSettingsDialog", watch("ChannelSettingsDialog"));
-vi.mock("@tiptap/core", watch("@tiptap/core"));
-vi.mock("@excalidraw/excalidraw", watch("@excalidraw/excalidraw"));
-vi.mock("@xyflow/react", watch("@xyflow/react"));
-vi.mock("livekit-client", watch("livekit-client"));
-vi.mock("shaders/react", watch("shaders/react"));
+const watched = [
+  "@/pages/BoardPage",
+  "@/pages/CalendarPage",
+  "@/pages/ChatPage",
+  "@/pages/DocsPage",
+  "@/pages/LoginPage",
+  "@/pages/TicketPage",
+  "@/components/access/PermissionsPanel",
+  "@/components/chat/ChannelSettingsDialog",
+  "@tiptap/core",
+  "@excalidraw/excalidraw",
+  "@xyflow/react",
+  "livekit-client",
+  "shaders/react",
+];
+
+// Each case starts from an empty module graph, so what it records is its own import's and no earlier case's.
+beforeEach(() => {
+  vi.resetModules();
+  evaluated.clear();
+  for (const path of watched) vi.doMock(path, watch(path.replace(/^@\/(pages|components\/\w+)\//, "")));
+});
 
 // Importing the shell's whole module graph can pass vitest's 5s default under full-suite load.
 const shellImport = 30_000;

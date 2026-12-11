@@ -64,6 +64,7 @@ const mockApi = (anywhere: string[], permissions: string[]) =>
     if (url === "/api/me/welcome") return { data: { first_run_done: true, steps: [], dot: false } };
     if (url === "/api/team") throw forbidden;
     if (url === "/api/automations/a-1") throw forbidden;
+    if (url === "/api/tickets/lanes") return { data: { items: [], total: 0, counts: { needs_you: 0, working: 0, in_review: 0, ready_to_merge: 0 } } };
     return { data: [] };
   });
 
@@ -101,20 +102,17 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
 
-// A module loads once per file, so the denied case runs before anything opens the page.
+// A module loads once per file, so both viewers are one test: the denied one must come before anything opens the page.
 describe("gated page chunks", () => {
-  it("a viewer who can't open a gated route sees not found without loading the page's chunk", async () => {
+  it("loads a gated route's chunk only for a viewer who can open it, and shows anyone else not found", async () => {
     mockApi([], ["chat:read"]);
-    renderAt("/acme/topology");
-
+    const denied = renderAt("/acme/topology");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
     expect(pageLoads).toEqual([]);
-  });
+    denied.unmount();
 
-  it("a viewer who can open it waits on the chunk, then sees the page", async () => {
     mockApi([], ["topology:read"]);
     renderAt("/acme/topology");
-
     expect(await screen.findByRole("heading", { level: 1, name: "Topology" })).toBeInTheDocument();
     expect(pageLoads).toEqual(["TopologyPage"]);
   });
@@ -196,6 +194,7 @@ describe("workspace URLs", () => {
     const requests = () => vi.mocked(api.get).mock.calls.map((call) => JSON.stringify(call));
     await waitFor(() => expect(requests()).toContainEqual(JSON.stringify(["/api/chat/conversations", { params: { workspace_id: "ws-2" } }])));
     expect(requests().filter((request) => request.includes("ws-1"))).toEqual([]);
+    expect(await screen.findByText("Nothing needs you.")).toBeInTheDocument();
   });
 });
 

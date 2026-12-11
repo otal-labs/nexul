@@ -1,19 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { DocBodyView } from "@/components/doc/DocBodyView";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 
-// Counts loads of the whiteboard library across this file (modules cache): the guard that keeps it off pages that don't draw.
+// Counts loads of the whiteboard library: the guard that keeps it off pages that don't draw.
 const board = vi.hoisted(() => ({ loads: 0, props: null as Record<string, unknown> | null, saved: [] as { type: string; link?: unknown }[] }));
 
-vi.mock("@excalidraw/excalidraw", () => {
+const excalidrawMock = vi.hoisted(() => async () => {
   board.loads += 1;
+  const { useEffect } = await import("react");
   const sceneApi = {
     getSceneElements: () => [
       { type: "rectangle", isDeleted: false, link: "https://outside.example/login#http://localhost" },
@@ -35,6 +34,8 @@ vi.mock("@excalidraw/excalidraw", () => {
     },
   };
 });
+
+vi.mock("@excalidraw/excalidraw", excalidrawMock);
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -76,8 +77,18 @@ beforeEach(() => {
   });
 });
 
+// The library loads once per module graph, so a test counting its loads starts from a graph no other test has drawn in.
+const freshModules = async () => {
+  vi.resetModules();
+  vi.doMock("@excalidraw/excalidraw", excalidrawMock);
+  board.loads = 0;
+  const [{ DocBodyView }, { RichTextEditor }] = await Promise.all([import("@/components/doc/DocBodyView"), import("@/components/doc/RichTextEditor")]);
+  return { DocBodyView, RichTextEditor };
+};
+
 describe("drawings in a doc body", () => {
   it("shows a reader the PNG alone and never loads the whiteboard", async () => {
+    const { DocBodyView } = await freshModules();
     wrap(<DocBodyView body={drawingBody} />);
 
     expect(await screen.findByRole("img", { name: "Drawing" })).toBeInTheDocument();
@@ -97,6 +108,7 @@ describe("drawings in a doc body", () => {
       listed = [...listed, file];
       return { data: file };
     });
+    const { RichTextEditor } = await freshModules();
     wrap(<RichTextEditor value={drawingBody} onChange={onChange} attachTo={{ doc_id: "d-1" }} />);
 
     const edit = await screen.findByRole("button", { name: /edit drawing/i });

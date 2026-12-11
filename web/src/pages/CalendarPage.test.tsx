@@ -23,8 +23,8 @@ const data: CalendarData = {
 
 const Where = () => <output aria-label="where">{useLocation().search}</output>;
 
-const renderPage = (holds: string[] = ["calendar:write"]) => {
-  vi.mocked(api.get).mockImplementation(calendarReads(holds, data) as never);
+const renderPage = (holds: string[] = ["calendar:write"], calendar = data) => {
+  vi.mocked(api.get).mockImplementation(calendarReads(holds, calendar) as never);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={["/acme/calendar"]}>
@@ -107,9 +107,8 @@ describe("CalendarPage", () => {
 
   it("counts what a busy day has no line for beside its number, and opens its week from the count", async () => {
     const many = Array.from({ length: 5 }, (_, i) => meetingOf({ id: `m-${i + 10}`, title: `Sync ${i}`, starts_at: at(4, i + 1), ends_at: at(4, i + 1, 30) }));
-    data.range = { meetings: many, occurrences: many.map((m) => occurrenceOf(m)) };
     const user = userEvent.setup();
-    renderPage();
+    renderPage(undefined, { ...data, range: { meetings: many, occurrences: many.map((m) => occurrenceOf(m)) } });
     await user.click(await screen.findByRole("button", { name: /^\+\d, show the week$/ }));
     expect(useCalendarStore.getState().view).toBe("week");
     expect(await screen.findAllByRole("button", { name: /Sync/ })).toHaveLength(5);
