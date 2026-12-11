@@ -139,7 +139,12 @@ func (h *Host) pickLogsPorts(env map[string]string, webPort int) error {
 
 // waitHealthy polls the web UI until the server answers, so the summary never points at a server still booting.
 func (h *Host) waitHealthy(ctx context.Context, port int, u Unit) error {
-	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
+	return h.waitHealthyFor(ctx, port, u, h.HealthTimeout)
+}
+
+// waitHealthyFor is waitHealthy with its own bound, for a start known to take longer.
+func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
 	for {

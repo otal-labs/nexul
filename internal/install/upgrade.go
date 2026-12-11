@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -132,7 +133,11 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 		return "", err
 	}
 	defer func() { _ = os.Remove(next) }() // already renamed into place unless the upgrade stopped before
+	started := time.Now()
 	rehearsed, err := h.rehearse(ctx, u, next, dbPath)
+	// The start snapshots, migrates and compacts what the rehearsal copied and migrated: a database whose start
+	// rightly takes longer than the usual wait must not be rolled back for it.
+	wait := max(h.HealthTimeout, 3*time.Since(started))
 	if err != nil {
 		return "", fmt.Errorf("%w\nNothing was changed; %s is still running", err, u.Version)
 	}
@@ -151,7 +156,7 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 	if err := h.services().install(ctx, u); err != nil {
 		return "", h.rollBack(ctx, u, from, rehearsed != "", err)
 	}
-	if err := h.serverAnswers(ctx, u); err != nil {
+	if err := h.serverAnswers(ctx, u, wait); err != nil {
 		return "", h.rollBack(ctx, u, from, rehearsed != "", err)
 	}
 	_ = os.Remove(previous) // best-effort: only a rollback reads it, and the next upgrade overwrites it
@@ -203,13 +208,13 @@ func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string
 	return ", rehearsed: " + strings.ReplaceAll(out, "\n", "\n    "), nil
 }
 
-// serverAnswers waits for the restarted server, which migrates its database before it serves.
-func (h *Host) serverAnswers(ctx context.Context, u Unit) error {
+// serverAnswers waits up to wait for the restarted server, which migrates its database before it serves.
+func (h *Host) serverAnswers(ctx context.Context, u Unit, wait time.Duration) error {
 	prev, err := h.loadInstall()
 	if err != nil || prev == nil {
 		return err
 	}
-	return h.waitHealthy(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u)
+	return h.waitHealthyFor(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u, wait)
 }
 
 // rollBack puts back the server release and the database from before an upgrade whose new server failed, and says
@@ -245,7 +250,7 @@ func (h *Host) rollBack(ctx context.Context, u Unit, from string, undoesMigratio
 	if err := h.services().install(ctx, u); err != nil {
 		return fmt.Errorf("%w\nGoing back to %s failed too: %w\n%s", cause, from, err, byHand)
 	}
-	if err := h.serverAnswers(ctx, u); err != nil {
+	if err := h.serverAnswers(ctx, u, h.HealthTimeout); err != nil {
 		return fmt.Errorf("%w\nWent back to %s (%s), but it does not answer either: %w\n%s", cause, from, undone, err, byHand)
 	}
 	return fmt.Errorf("%w\nRolled back: %s is running again (%s)", cause, from, undone)
