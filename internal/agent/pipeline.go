@@ -458,11 +458,8 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	// An agreed ask is answered in a session of its own: the conversation's may carry the asker's run (ADR 0302).
 	ownSession := req.AskID != ""
-	if ownSession {
-		conv.ThreadID = ""
-	}
+	conv = sessionFor(conv, req)
 
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
 	defer takeBack()
@@ -534,10 +531,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 	opened()
-	s.announceTurnStarted(ctx, conversationID, conv.ThreadID, turn, result, !ownSession)
-	if result.PromptSent && !ownSession {
-		s.markSent(ctx, conversationID, sentThrough)
-	}
+	s.recordStart(ctx, conversationID, conv.ThreadID, turn, result, sentThrough, !ownSession)
 	s.readTurn(ctx, conversationID, viaUserID, turn, result.Updates, req, obs)
 }
 
@@ -967,6 +961,24 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 }
 
 // announceTurnStarted names the turn for Stop and persists a new session id, if any.
+// sessionFor is conv as the turn sees it: an agreed ask is answered in a session of its own, since the conversation's
+// may carry the asker's run (ADR 0302).
+func sessionFor(conv Conversation, req TurnRequest) Conversation {
+	if req.AskID != "" {
+		conv.ThreadID = ""
+	}
+	return conv
+}
+
+// recordStart records an opened turn; keep is false for a turn in a session of its own, whose session and prompts the
+// conversation never takes as its own.
+func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, sentThrough time.Time, keep bool) {
+	s.announceTurnStarted(ctx, conversationID, priorThreadID, turn, result, keep)
+	if result.PromptSent && keep {
+		s.markSent(ctx, conversationID, sentThrough)
+	}
+}
+
 func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, keep bool) {
 	s.mu.Lock()
 	turn.target.TurnID = result.TurnID
