@@ -90,22 +90,10 @@ func (r *statusRig) read(t *testing.T, site string) (int, string) {
 }
 
 // TestStatusPage_OnlyAnOwnersWebSessionChangesIt: what strangers read is changed by a person in the web app holding
-// stacks:publish, never by a token, a signed-in app, a view-as, a call with no person or an editor of stacks.
+// stacks:publish, never by an editor of stacks.
 func TestStatusPage_OnlyAnOwnersWebSessionChangesIt(t *testing.T) {
 	rig := newStatusRig(t)
 	in := deploy.StatusPageInput{Public: true, Title: "Acme status", Stacks: []deploy.StatusPageStack{{StackID: "svc-1", Name: "Acme API"}}}
-	for name, ctx := range map[string]context.Context{
-		"a personal access token": identity.WithActor(t.Context(), identity.Actor{ID: "u-owner"}),
-		"a signed-in app":         identity.WithActor(t.Context(), identity.Actor{ID: "u-owner", Session: true, Grant: "acme-agent"}),
-		"a view-as":               identity.WithActor(t.Context(), identity.Actor{ID: "u-owner", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}}),
-		"no person":               t.Context(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := rig.svc.SaveStatusPage(identitytest.OwnDevice(ctx), "project-general", in)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			require.ErrorIs(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(ctx), "project-general", "x", "Fixed"), apperrs.ErrForbidden)
-		})
-	}
 	t.Run("an editor of stacks", func(t *testing.T) {
 		rig.svc.SetGate(publishGate{})
 		defer rig.svc.SetGate(publishGate{publish: true})

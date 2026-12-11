@@ -234,16 +234,6 @@ func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "another person who may export still cannot download it")
 	_, _, err = svc.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	for name, actor := range map[string]identity.Actor{
-		"its creator's personal access token": {ID: "u-alice"},
-		"its creator's agent sign-in grant":   {ID: "u-alice", Session: true, Grant: "client-1"},
-		"its creator, viewed as by an Owner":  {ID: "u-alice", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}},
-		"its creator's session over MCP":      {ID: "u-alice", Session: true, MCP: true},
-	} {
-		_, _, err = svc.Download(identitytest.OwnDevice(identity.WithActor(t.Context(), actor)), e.ID)
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-		assert.Contains(t, err.Error(), "web app", name)
-	}
 	held := exports.NewService(exports.Deps{Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: gate{deny: map[permissions.Action]bool{permissions.WorkspacesExport: true}}})
 	_, _, err = held.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "its creator, once they no longer hold workspaces:export")

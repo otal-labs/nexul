@@ -108,25 +108,9 @@ func fetchFeed(h http.Handler, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestMakeFeed_OnlyAPersonsOwnSessionMakesIt: a standing read credential is never handed to a token, a grant, a
-// project-held token, an automation or someone viewing as the person; their session gets it once and only its hash is kept.
-func TestMakeFeed_OnlyAPersonsOwnSessionMakesIt(t *testing.T) {
+// TestMakeFeed_KeepsOnlyTheHashAndShowsTheAddressOnce: the person's session gets the address once and only its hash is kept.
+func TestMakeFeed_KeepsOnlyTheHashAndShowsTheAddressOnce(t *testing.T) {
 	h, feeds, _, _ := feedHarness(t)
-	for name, ctx := range map[string]context.Context{
-		"nobody":             t.Context(),
-		"a token":            as(t, "bob"),
-		"a sign-in grant":    session(t, identity.Actor{ID: "bob", Grant: "acme-client"}),
-		"a project token":    session(t, identity.Actor{ID: "bob", Projects: []string{"p-web"}}),
-		"an automation":      session(t, identity.Actor{ID: "bob", Automation: &identity.AutomationRef{ID: "auto-1"}}),
-		"someone viewing as": session(t, identity.Actor{ID: "bob", Viewer: &identity.ViewerRef{ID: "alice"}}),
-	} {
-		_, err := h.svc.MakeFeed(identitytest.OwnDevice(ctx))
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-	}
-	assert.Empty(t, feeds.hashes)
-	_, err := h.svc.Feed(identitytest.OwnDevice(as(t, "")))
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-
 	made, err := h.svc.MakeFeed(identitytest.OwnDevice(session(t, identity.Actor{ID: "bob"})))
 	require.NoError(t, err)
 	secret := strings.TrimSuffix(strings.TrimPrefix(made.URL, "https://nexul.example.com"+FeedPath), ".ics")

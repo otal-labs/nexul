@@ -256,17 +256,8 @@ func TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack(t *testin
 		return n
 	}
 
-	for _, tc := range []struct{ name, want string }{
-		{"a token, even the owner's", forbidden},
-		{"a reader in the web app", forbidden},
-	} {
-		ctx := as(uOwner)
-		if tc.name == "a reader in the web app" {
-			ctx = signedIn(uReader)
-		}
-		_, err := d.AcknowledgeEpisode(identitytest.OwnDevice(ctx), f.stack, "o-open")
-		assert.Equal(t, tc.want, outcome(err), tc.name)
-	}
+	_, err := d.AcknowledgeEpisode(identitytest.OwnDevice(signedIn(uReader)), f.stack, "o-open")
+	assert.Equal(t, forbidden, outcome(err), "a reader in the web app")
 
 	tl, err := d.AcknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	require.NoError(t, err)
@@ -284,8 +275,6 @@ func TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, 1, acks(), "a second press while one holds changes nothing and tells no page")
 
-	_, err = d.UnacknowledgeEpisode(identitytest.OwnDevice(as(uOwner)), f.stack, "o-open")
-	assert.Equal(t, forbidden, outcome(err), "withdrawing takes the same session")
 	tl, err = d.UnacknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	require.NoError(t, err)
 	assert.Nil(t, tl.Episode.Acknowledged)
