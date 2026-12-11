@@ -108,11 +108,6 @@ func TestDecideAsk_OnlyThePersonAskedAgreesFromTheirOwnDevice(t *testing.T) {
 	_, err := a.svc.AskAgent(token("alice"), a.conv, "alice", "carol", "Can you look?")
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "carol may not post here, so she could never agree")
 
-	_, err = a.svc.DecideAsk(identitytest.OwnDevice(token("bob")), q.ID, "bob", true)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "bob's agent cannot agree for him")
-	auto := identity.WithActor(context.Background(), identity.Actor{ID: "bob", Session: true, Automation: &identity.AutomationRef{}})
-	_, err = a.svc.DecideAsk(identitytest.OwnDevice(auto), q.ID, "bob", true)
-	assert.ErrorIs(t, err, apperrs.ErrForbidden)
 	_, err = a.svc.DecideAsk(identitytest.OwnDevice(onDevice("carol")), q.ID, "carol", true)
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "only the member asked decides")
 

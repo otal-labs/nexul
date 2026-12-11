@@ -110,13 +110,6 @@ func (s *Service) AddComputer(own identity.OwnDevice, userID, name string) (*Com
 var errNotOnOwnDevice = fmt.Errorf("%w: only you can add a computer, from Nexul's web app signed in as yourself: open Computers and press Add a computer, "+
 	"which also gives a line to paste to an agent on that computer", apperrs.ErrForbidden)
 
-func requireOwnDevice(ctx context.Context) error {
-	if a, ok := identity.ActorFromCtx(ctx); ok && a.OnOwnDevice() {
-		return nil
-	}
-	return errNotOnOwnDevice
-}
-
 // withAgentPrompt adds the sentence that hands the install to an agent on the computer, when the runner gave its steps.
 func withAgentPrompt(e Enrollment) Enrollment {
 	if e.StepsURL != "" {

@@ -170,7 +170,6 @@ func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 		for _, call := range []struct{ method, path, body string }{
 			{http.MethodGet, "/api/pairing/computers/" + id + "/setup", ""},
 			{http.MethodPatch, "/api/pairing/computers/" + id, `{"name":"Taken"}`},
-			{http.MethodPost, "/api/pairing/computers/enrollments", `{"id":"` + id + `"}`},
 		} {
 			rec := callAPI(t, c.h, call.method, call.path, token, call.body)
 			assert.Equal(t, http.StatusNotFound, rec.Code, "%s %s as %s: %s", call.method, call.path, who, rec.Body.String())
@@ -186,6 +185,20 @@ func TestComputers_AnotherPersonsComputerIsNotFound(t *testing.T) {
 		}
 		assert.NotContains(t, callToolResult(t, c.h, token, "computer_list", `{}`), id, "computer_list as %s", who)
 	}
+
+	// A new command is a person's own act, so a token is refused before the computer is looked up: the same answer for
+	// alice's computer and for one that does not exist. In their own browser the others read not found.
+	enroll := func(token, computerID string) *httptest.ResponseRecorder {
+		return callAPI(t, c.h, http.MethodPost, "/api/pairing/computers/enrollments", token, `{"id":"`+computerID+`"}`)
+	}
+	for who, user := range map[string]string{"workspace Owner": "u-bob", "every bit": "u-carol"} {
+		session, err := c.svc.authSvc.CreateSession(t.Context(), user)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusNotFound, enroll(session, id).Code, "enrollment on %s's own session", who)
+	}
+	theirs, none := enroll(c.owner, id), enroll(c.owner, "no-such-computer")
+	assert.Equal(t, http.StatusForbidden, theirs.Code)
+	assert.Equal(t, none.Body.String(), theirs.Body.String(), "a token learns nothing about whose computer it named")
 
 	rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", c.alice, "")
 	assert.Contains(t, rec.Body.String(), `"name":"Alice laptop"`, "nobody else renamed it")

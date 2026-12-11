@@ -87,32 +87,6 @@ func onDevice(t *testing.T) context.Context {
 	return identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true})
 }
 
-// TestAddComputer_OnlyThePersonsOwnBrowserMintsTheCommand: a token, a sign-in grant, a view-as session or a call with no
-// actor at all gets no command for a new computer or a waiting one, and leaves no computer and no code behind.
-func TestAddComputer_OnlyThePersonsOwnBrowserMintsTheCommand(t *testing.T) {
-	t.Parallel()
-	for name, ctx := range map[string]context.Context{
-		"a personal access token": identity.WithActor(t.Context(), identity.Actor{ID: "u-alice"}),
-		"a sign-in grant":         identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true, Grant: "Claude Code"}),
-		"viewing as alice":        identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}}),
-		"no actor":                t.Context(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, repo, runners := newComputerService()
-			_, err := svc.AddComputer(identitytest.OwnDevice(ctx), "u-alice", "Laptop")
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, repo.computers)
-
-			waiting, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Desk")
-			require.NoError(t, err)
-			runners.minted = nil
-			_, err = svc.EnrollComputer(identitytest.OwnDevice(ctx), "u-alice", waiting.Computer.ID)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, runners.minted, "no code minted")
-		})
-	}
-}
-
 func TestAddComputer_MakesAComputerWaitingForItsRunner(t *testing.T) {
 	t.Parallel()
 	svc, repo, runners := newComputerService()
@@ -135,7 +109,7 @@ func TestAddComputer_Refusals(t *testing.T) {
 	t.Parallel()
 	t.Run("signed out", func(t *testing.T) {
 		svc, _, _ := newComputerService()
-		_, err := svc.AddComputer(identitytest.OwnDevice(t.Context()), "", "Laptop")
+		_, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "", "Laptop")
 		require.ErrorIs(t, err, apperrs.ErrUnauthorized)
 	})
 	t.Run("a code that cannot be minted leaves no computer behind", func(t *testing.T) {

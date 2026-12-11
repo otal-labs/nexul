@@ -396,10 +396,8 @@ func TestAnswerFromChat_HarnessRefuses_PostsNoAnswer(t *testing.T) {
 func TestAnswerFromChat_Refusals(t *testing.T) {
 	svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1"}), Live: &fakeLive{}})
 	answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "x"}}}
-	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(t.Context()), "conv-1", "u-1", " ", answer), apperrs.ErrInvalid)
-	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(t.Context()), "conv-1", "u-1", "req-1", harness.QuestionAnswer{}), apperrs.ErrInvalid)
-	token := identity.WithActor(t.Context(), identity.Actor{ID: "u-1"})
-	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(token), "conv-1", "u-1", "req-1", answer), apperrs.ErrForbidden, "a token never answers, so a run cannot answer itself")
+	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-1")), "conv-1", "u-1", " ", answer), apperrs.ErrInvalid)
+	require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-1")), "conv-1", "u-1", "req-1", harness.QuestionAnswer{}), apperrs.ErrInvalid)
 }
 
 // onDevice is userID signed in to a device as themselves, the only caller that answers a question.
