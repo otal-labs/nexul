@@ -778,13 +778,21 @@ func (h *Handler) updatePAT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.AskTools != nil {
-		if err := h.svc.SetAskTools(r.Context(), currentUserID(r), r.PathValue("id"), *req.AskTools); err != nil {
+		own, ok := httpx.OwnDevice(w, r, errAskToolsOnOwnDevice)
+		if !ok {
+			return
+		}
+		if err := h.svc.SetAskTools(own, currentUserID(r), r.PathValue("id"), *req.AskTools); err != nil {
 			httpx.WriteError(w, err)
 			return
 		}
 	}
 	if req.ProjectIDs != nil {
-		if err := h.svc.SetProjects(r.Context(), currentUserID(r), r.PathValue("id"), *req.ProjectIDs); err != nil {
+		own, ok := httpx.OwnDevice(w, r, errTokenProjectsOnOwnDevice)
+		if !ok {
+			return
+		}
+		if err := h.svc.SetProjects(own, currentUserID(r), r.PathValue("id"), *req.ProjectIDs); err != nil {
 			httpx.WriteError(w, err)
 			return
 		}
@@ -830,7 +838,11 @@ func (h *Handler) denyWaiting(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	n, err := h.svc.DenyWaitingApprovals(r.Context(), r.PathValue("id"), req.Reason)
+	own, ok := httpx.OwnDevice(w, r, errDecideOnOwnDevice)
+	if !ok {
+		return
+	}
+	n, err := h.svc.DenyWaitingApprovals(own, r.PathValue("id"), req.Reason)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -849,7 +861,11 @@ func (h *Handler) decideApproval(approve bool) http.HandlerFunc {
 				return
 			}
 		}
-		a, err := h.svc.DecideApproval(r.Context(), r.PathValue("id"), approve, req.Reason)
+		own, ok := httpx.OwnDevice(w, r, errDecideOnOwnDevice)
+		if !ok {
+			return
+		}
+		a, err := h.svc.DecideApproval(own, r.PathValue("id"), approve, req.Reason)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return

@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
@@ -81,12 +82,12 @@ func (s *Service) AskableTools() []string {
 	return s.askable
 }
 
+var errAskToolsOnOwnDevice = fmt.Errorf("%w: change a token's ask-first tools in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
+
 // SetAskTools replaces the ask-first tools of one of userID's tokens; an empty list lifts the gate. Only a person
 // signed in to a device changes it, never a token, which could lift another token's gate.
-func (s *Service) SetAskTools(ctx context.Context, userID, tokenID string, tools []string) error {
-	if SessionFromCtx(ctx) == nil || ViewerFromCtx(ctx) != nil {
-		return fmt.Errorf("%w: change a token's ask-first tools in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
-	}
+func (s *Service) SetAskTools(own identity.OwnDevice, userID, tokenID string, tools []string) error {
+	ctx := own.Context()
 	clean := make([]string, 0, len(tools))
 	for _, t := range tools {
 		t = strings.TrimSpace(t)
@@ -226,7 +227,8 @@ func canonicalArguments(args json.RawMessage) (json.RawMessage, string, error) {
 
 // DenyWaitingApprovals denies every call of one of the caller's tokens still waiting, for an owner whose real asks a
 // flood keeps out; revoking the token stops the flood itself.
-func (s *Service) DenyWaitingApprovals(ctx context.Context, tokenID, reason string) (int, error) {
+func (s *Service) DenyWaitingApprovals(own identity.OwnDevice, tokenID, reason string) (int, error) {
+	ctx := own.Context()
 	user, err := s.decider(ctx)
 	if err != nil {
 		return 0, err
@@ -248,18 +250,21 @@ func (s *Service) DenyWaitingApprovals(ctx context.Context, tokenID, reason stri
 	return n, nil
 }
 
-// decider is the person deciding: signed in to a device as themselves, never a token, a grant, or someone viewing as them.
+var errDecideOnOwnDevice = fmt.Errorf("%w: approve or deny in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
+
+// decider is the person deciding, whom the proof their use-case took says is signed in to a device as themselves.
 func (s *Service) decider(ctx context.Context) (*User, error) {
 	user := UserFromCtx(ctx)
-	if user == nil || SessionFromCtx(ctx) == nil || ViewerFromCtx(ctx) != nil {
-		return nil, fmt.Errorf("%w: approve or deny in Nexul's web app, signed in as yourself", apperrs.ErrForbidden)
+	if user == nil {
+		return nil, errDecideOnOwnDevice
 	}
 	return user, nil
 }
 
 // DecideApproval approves or denies one of the caller's waiting approvals. Only a person signed in to a device as
 // themselves decides: never a token, which is what a gated run holds, nor someone viewing Nexul as them.
-func (s *Service) DecideApproval(ctx context.Context, id string, approve bool, reason string) (*Approval, error) {
+func (s *Service) DecideApproval(own identity.OwnDevice, id string, approve bool, reason string) (*Approval, error) {
+	ctx := own.Context()
 	user, err := s.decider(ctx)
 	if err != nil {
 		return nil, err
