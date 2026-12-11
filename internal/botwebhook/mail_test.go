@@ -26,13 +26,20 @@ func (f fakeMailbox) ChannelAddress(_ context.Context, token string) (string, er
 	return "tickets+c-" + token + "@example.com", nil
 }
 
-// fakeFiles stores every file but one named "broken.bin"; day is what the conversation's mailed files already hold today.
+// fakeFiles stores every file but one named "broken.bin"; day is what the conversation's mailed files stored at dayAt
+// hold, counted from since as the store counts them (a zero dayAt is always inside the window).
 type fakeFiles struct {
 	stored []string
 	day    int64
+	dayAt  time.Time
 }
 
-func (f *fakeFiles) StoredSince(context.Context, string, time.Time) (int64, error) { return f.day, nil }
+func (f *fakeFiles) StoredSince(_ context.Context, _ string, since time.Time) (int64, error) {
+	if !f.dayAt.IsZero() && f.dayAt.Before(since) {
+		return 0, nil
+	}
+	return f.day, nil
+}
 
 func (f *fakeFiles) AttachToConversation(_ context.Context, _, name string, _ []byte) (string, error) {
 	if name == "broken.bin" {
@@ -196,6 +203,14 @@ func TestPostMail_LeavesFilesOutPastTheirCaps_AndCountsThem(t *testing.T) {
 	got, err := s.List(as(editor), "c-eng", false)
 	require.NoError(t, err)
 	assert.Equal(t, 4, got[0].FilesLeftOutLastHour)
+
+	for age, kept := range map[time.Duration]int{23 * time.Hour: 0, 25 * time.Hour: 2} {
+		files.stored, files.dayAt = nil, s.now().Add(-age)
+		p.Key = "m-" + age.String()
+		_, err = s.PostMail(context.Background(), b.ID, p)
+		require.NoError(t, err)
+		assert.Len(t, files.stored, kept, "a day full of files stored %s ago", age)
+	}
 }
 
 // TestCreateEmail_TheAddressIsMaskedInTrails: an agent's result naming the address keeps its token out of the trail.
