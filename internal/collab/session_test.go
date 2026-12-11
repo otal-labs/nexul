@@ -17,14 +17,13 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// fakeStore is an in-memory Store: per-doc update log with a shared seq counter, snapshot selection, and trimming, mirroring the storage repo's contract so session tests stay hermetic.
+// fakeStore is an in-memory Store: per-doc update log with a shared seq counter in which a snapshot replaces the rows before it, mirroring the storage repo's contract so session tests stay hermetic.
 type fakeStore struct {
 	mu         sync.Mutex
 	seq        int64
 	byDoc      map[string][]StoredUpdate
 	failAppend bool
 	loadErr    error
-	trimErr    error
 	resetErr   error
 }
 
@@ -40,6 +39,9 @@ func (f *fakeStore) AppendUpdate(_ context.Context, docID, actorID string, kind 
 	}
 	f.seq++
 	row := StoredUpdate{Seq: f.seq, Kind: kind, ActorID: actorID, Payload: payload, CreatedAt: time.Now().UTC()}
+	if kind == KindSnapshot {
+		f.byDoc[docID] = nil
+	}
 	f.byDoc[docID] = append(f.byDoc[docID], row)
 	return f.seq, nil
 }
@@ -64,24 +66,6 @@ func (f *fakeStore) LoadReplay(_ context.Context, docID string) (Replay, error) 
 		replay.Increments = append(replay.Increments, r)
 	}
 	return replay, nil
-}
-
-func (f *fakeStore) TrimUpdates(_ context.Context, docID string, baseSeq int64) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.trimErr != nil {
-		return f.trimErr
-	}
-	rows := f.byDoc[docID]
-	kept := rows[:0]
-	for _, r := range rows {
-		if r.Kind == KindUpdate && r.Seq <= baseSeq {
-			continue
-		}
-		kept = append(kept, r)
-	}
-	f.byDoc[docID] = kept
-	return nil
 }
 
 func (f *fakeStore) Reset(_ context.Context, docID string) (int64, error) {
@@ -272,7 +256,7 @@ func TestSessionUpdatePersistenceFailureStillRelays(t *testing.T) {
 	assert.Equal(t, int64(0), got.Seq)
 }
 
-func TestSessionCommitWritesBodyAndTrims(t *testing.T) {
+func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {
 	store := newFakeStore()
 	writer := &fakeWriter{}
 	s := newTestSession(store)
@@ -300,7 +284,7 @@ func TestSessionCommitWritesBodyAndTrims(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, replay.Snapshot)
 	assert.Equal(t, KindSnapshot, replay.Snapshot.Kind)
-	assert.Empty(t, replay.Increments, "trim must drop increments covered by the snapshot")
+	assert.Empty(t, replay.Increments, "the snapshot replaces the increments before it")
 
 	got := drain(t, bob)
 	assert.Equal(t, msgCommit, got.Type)
@@ -445,21 +429,6 @@ func TestSessionCommitPersistFailureSkipsWriteAndRelay(t *testing.T) {
 		t.Fatalf("no commit relay after a failed snapshot: %s", raw)
 	default:
 	}
-}
-
-func TestSessionCommitTrimFailureStillWritesBody(t *testing.T) {
-	store := newFakeStore()
-	store.trimErr = errors.New("db down")
-	writer := &fakeWriter{}
-	s := newTestSession(store)
-	s.writer = writer
-	c := newTestClient("alice")
-	s.join(c)
-
-	s.handleCommit(context.Background(), c, ClientMsg{
-		Type: msgCommit, Update: "YWxpY2Utc25hcHNob3Q=", BaseSeq: 1, Title: "T", Body: `{"type":"doc"}`,
-	})
-	assert.Equal(t, 1, writer.count(), "a failed trim must not block the canonical write")
 }
 
 // TestSessionBroadcastDropsStuckPeerLikeALeave guards against a dropped peer that stops receiving edits but can still

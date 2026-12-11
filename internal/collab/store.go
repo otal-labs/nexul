@@ -33,12 +33,11 @@ type Replay struct {
 
 // Store is the consumer-side persistence contract for collab sessions; collab never imports storage (ADR 0017).
 type Store interface {
-	// AppendUpdate persists one payload and returns its seq; snapshot seqs and update seqs share one counter per doc.
+	// AppendUpdate persists one payload and returns its seq; snapshot seqs and update seqs share one counter per doc. A
+	// snapshot replaces every row before it, an increment its author had not applied included (NEXUL-469).
 	AppendUpdate(ctx context.Context, docID, actorID string, kind UpdateKind, payload string) (int64, error)
 	// LoadReplay returns the stored state for a doc (newest snapshot + newer increments) plus the current seq.
 	LoadReplay(ctx context.Context, docID string) (Replay, error)
-	// TrimUpdates only trims up to the seq the snapshot's author applied, so no missed payload is dropped.
-	TrimUpdates(ctx context.Context, docID string, baseSeq int64) error
 	// Reset drops a doc's stored state and returns a seq above every seq it held, which the next replay reports.
 	Reset(ctx context.Context, docID string) (int64, error)
 }

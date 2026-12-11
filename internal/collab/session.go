@@ -198,7 +198,7 @@ func (s *session) commitSitting(ctx context.Context) {
 	}
 }
 
-// handleCommit persists a snapshot, trims already-applied increments, writes the canonical body, and broadcasts.
+// handleCommit persists a snapshot, which replaces the stored rows before it, writes the canonical body, and broadcasts.
 func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -216,9 +216,6 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
 		return
-	}
-	if err := s.store.TrimUpdates(ctx, s.docID, m.BaseSeq); err != nil {
-		s.log.Warn("collab: trim updates failed", "doc", s.docID, "error", err)
 	}
 	s.mu.Lock()
 	s.hasState = true

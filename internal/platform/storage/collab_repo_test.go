@@ -12,8 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/collab"
 )
 
-// collabUpdatesFor inspects the raw rows behind the repo, so tests pin the
-// trim/kind semantics directly.
+// collabUpdatesFor inspects the raw rows behind the repo, so tests pin which rows a snapshot replaces.
 func collabUpdatesFor(t *testing.T, s *Store, docID string) []collab.StoredUpdate {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT seq, kind, actor_id, payload, created_at FROM collab_updates WHERE doc_id = ? ORDER BY seq`, docID)
@@ -93,37 +92,6 @@ func TestCollabRepo_ASnapshotReplacesEverythingBeforeIt(t *testing.T) {
 	assert.Equal(t, "c25hcA19", replay.Snapshot.Payload)
 	require.Len(t, replay.Increments, 1)
 	assert.Equal(t, last, replay.Seq)
-}
-
-func TestCollabRepo_TrimKeepsSnapshotAndNewerIncrements(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-
-	// alice applies seq 1 and 2, commits a snapshot covering them (baseSeq 2).
-	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9MQ==")
-	require.NoError(t, err)
-	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==")
-	require.NoError(t, err)
-	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==")
-	require.NoError(t, err)
-	// bob keeps typing after alice's snapshot was computed.
-	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9NA==")
-	require.NoError(t, err)
-
-	require.NoError(t, s.Collab.TrimUpdates(ctx, "doc-1", 2))
-
-	rows := collabUpdatesFor(t, s, "doc-1")
-	require.Len(t, rows, 2, "snapshot + post-snapshot increment survive the trim")
-	assert.Equal(t, collab.KindSnapshot, rows[0].Kind)
-	assert.Equal(t, "dXA9NA==", rows[1].Payload)
-
-	// Trimming only reaches baseSeq: an update the snapshot misses because it
-	// landed after the author's base is never dropped.
-	require.NoError(t, s.Collab.TrimUpdates(ctx, "doc-1", 2))
-	rows = collabUpdatesFor(t, s, "doc-1")
-	require.Len(t, rows, 2)
 }
 
 func TestCollabRepo_UpdateLogCascadesWithDocDelete(t *testing.T) {

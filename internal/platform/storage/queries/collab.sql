@@ -14,9 +14,6 @@ SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'update' AND seq > ? OR
 -- name: GetCollabSessionSeq :one
 SELECT last_seq FROM collab_sessions WHERE doc_id = ?;
 
--- name: TrimCollabUpdates :exec
-DELETE FROM collab_updates WHERE doc_id = ? AND kind = 'update' AND seq <= ?;
-
 -- name: DeleteCollabUpdates :exec
 DELETE FROM collab_updates WHERE doc_id = ?;
 

@@ -156,17 +156,3 @@ func (q *Queries) TouchCollabSession(ctx context.Context, arg TouchCollabSession
 	_, err := q.db.ExecContext(ctx, touchCollabSession, arg.DocID, arg.LastSeq, arg.LastCommitAt)
 	return err
 }
-
-const trimCollabUpdates = `-- name: TrimCollabUpdates :exec
-DELETE FROM collab_updates WHERE doc_id = ? AND kind = 'update' AND seq <= ?
-`
-
-type TrimCollabUpdatesParams struct {
-	DocID string
-	Seq   int64
-}
-
-func (q *Queries) TrimCollabUpdates(ctx context.Context, arg TrimCollabUpdatesParams) error {
-	_, err := q.db.ExecContext(ctx, trimCollabUpdates, arg.DocID, arg.Seq)
-	return err
-}
