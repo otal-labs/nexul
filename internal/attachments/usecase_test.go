@@ -551,7 +551,7 @@ func TestAttachToConversation_IsTheServersAlone(t *testing.T) {
 }
 
 // TestDelete_AMailedFileGoesByTheConversationsBotManagers: a file no person uploaded can still be removed, by whoever
-// manages the conversation's bots, and by nobody else.
+// manages the conversation's bots, and by nobody else; a member's upload stays its uploader's alone.
 func TestDelete_AMailedFileGoesByTheConversationsBotManagers(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, &fakeAccess{})
@@ -563,6 +563,10 @@ func TestDelete_AMailedFileGoesByTheConversationsBotManagers(t *testing.T) {
 	require.NoError(t, s.Delete(testCtx(), a.ID))
 	_, err = s.Get(testCtx(), a.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+
+	theirs, err := s.Upload(identity.WithActor(context.Background(), identity.Actor{ID: "user-2"}), Owner{ConversationID: "conv-1"}, "shot.png", pngBytes)
+	require.NoError(t, err)
+	require.ErrorIs(t, s.Delete(testCtx(), theirs.ID), apperrs.ErrForbidden, "a member's own upload stays theirs to remove")
 }
 
 // TestMailedFilesSince_IsTheServersAlone: a person never reads how much mail stored in a conversation.
