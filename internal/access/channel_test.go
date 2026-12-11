@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,6 +76,24 @@ func TestChannelPost_TheRolesThenTheChannelsRules(t *testing.T) {
 			assert.Contains(t, err.Error(), "channels:post required ("+tt.refused+")")
 		})
 	}
+}
+
+func TestChannelPost_ARulesReadThatFailsNeverDropsADeny(t *testing.T) {
+	s, repo := channelFixture(t)
+	repo.getErr = errors.New("database is locked")
+
+	err := s.ChannelPost(t.Context(), "bob", "ws", "c-announce")
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "bob's role is denied posting on #announce")
+	assert.Contains(t, err.Error(), "could not be read just now")
+}
+
+func TestHasPermission_ADocsRulesReadThatFailsNeverDropsADeny(t *testing.T) {
+	s, repo := projectsFixture(t)
+	require.True(t, s.HasPermission(t.Context(), "team", "ws", permissions.DocsRead, resourceTypeDoc, "d-open"))
+	require.NoError(t, repo.Set(t.Context(), resourceTypeDoc, "d-open", "team", nil, permissions.SetOf(permissions.DocsRead)))
+
+	repo.docRulesErr = errors.New("database is locked")
+	assert.False(t, s.HasPermission(t.Context(), "team", "ws", permissions.DocsRead, resourceTypeDoc, "d-open"))
 }
 
 // TestChannelRead_TheOwnerReadsEveryChannelAndNoOutsiderAny: the Owner reads a private channel she is not in, and

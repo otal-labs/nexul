@@ -32,6 +32,13 @@ type ProjectHeld struct {
 type Rules struct {
 	Person *Overwrite
 	Roles  []*Overwrite
+	// unread is the refusal a failed read of the rules stands for, since a Deny it might hold must never be dropped.
+	unread *Source
+}
+
+// unreadRules stands for the rules on an entity that could not be read: they refuse every action.
+func unreadRules(entityType, entityID string) *Rules {
+	return &Rules{unread: &Source{Kind: SourceUnread, EntityType: entityType, EntityID: entityID, State: StateDeny}}
 }
 
 // DocRules are the rules reaching one person on a doc's folders and on the doc itself, read together.
@@ -124,6 +131,8 @@ const (
 	SourceEveryMember = "every_member"
 	// SourceChannelMember is a private channel's read, which only its members hold.
 	SourceChannelMember = "channel_member"
+	// SourceUnread is an entity whose rules could not be read, which refuses until they can.
+	SourceUnread = "unread"
 )
 
 // The states a Source sets, and the targets a rule names.
