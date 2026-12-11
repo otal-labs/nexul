@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-An import copies another tool's records into one [project](/docs/guide/projects-and-repositories/) as tickets or docs, or a chat history into new [channels](/docs/guide/chat-and-voice/). It reads first and writes only once you confirm, so you see how many records there are and where people and statuses will land before anything changes.
+An import copies another tool's records into one [project](/docs/guide/projects-and-repositories/) as tickets or docs, or a chat history into new [channels](/docs/guide/chat-and-voice/). It reads first and writes only once you confirm, so you see how many records there are and where people and statuses will land before anything changes. Files are copied up to 10 MB each and 50 per ticket, doc or message; past those, a file stays a link.
 
 It reads seven sources:
 
