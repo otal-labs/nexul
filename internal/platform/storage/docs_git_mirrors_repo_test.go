@@ -36,7 +36,7 @@ func TestDocsRepo_Mirror_ASettingChangeAsksForAPushAndDeleteRemovesIt(t *testing
 	m := &docs.Mirror{ProjectID: "project-general", Repository: "acme/app", Path: "docs", Enabled: true, UpdatedBy: "alice", UpdatedAt: time.Now()}
 	require.NoError(t, s.Docs.SaveMirror(ctx, m))
 	at := time.Unix(1_800_000_000, 0).UTC()
-	require.NoError(t, s.Docs.RecordMirrorTry(ctx, &docs.Mirror{ProjectID: "project-general", TriedHash: "h1", PushedAt: &at, PushedDocs: 3}))
+	require.NoError(t, s.Docs.RecordMirrorTry(ctx, &docs.Mirror{ProjectID: "project-general", TriedHash: "h1", PushedAt: &at, PushedDocs: 3, PushedSHA: "c0ffee"}))
 	enabled, err := s.Docs.EnabledMirrors(ctx)
 	require.NoError(t, err)
 	require.Len(t, enabled, 1)
@@ -49,6 +49,7 @@ func TestDocsRepo_Mirror_ASettingChangeAsksForAPushAndDeleteRemovesIt(t *testing
 	require.NoError(t, err)
 	assert.Empty(t, got.TriedHash, "a new folder pushes on the next pass")
 	assert.Equal(t, 3, got.PushedDocs, "the last push is still reported")
+	assert.Equal(t, "c0ffee", got.PushedSHA, "and its commit is still the only one the next push replaces")
 
 	require.NoError(t, s.Docs.DeleteMirror(ctx, "project-general"))
 	_, err = s.Docs.GetMirror(ctx, "project-general")

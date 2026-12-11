@@ -20,7 +20,7 @@ func (q *Queries) DeleteDocsGitMirror(ctx context.Context, projectID string) err
 }
 
 const getDocsGitMirror = `-- name: GetDocsGitMirror :one
-SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at FROM docs_git_mirrors WHERE project_id = ?
+SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at, pushed_sha FROM docs_git_mirrors WHERE project_id = ?
 `
 
 func (q *Queries) GetDocsGitMirror(ctx context.Context, projectID string) (DocsGitMirror, error) {
@@ -37,12 +37,13 @@ func (q *Queries) GetDocsGitMirror(ctx context.Context, projectID string) (DocsG
 		&i.LastError,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PushedSha,
 	)
 	return i, err
 }
 
 const listEnabledDocsGitMirrors = `-- name: ListEnabledDocsGitMirrors :many
-SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at FROM docs_git_mirrors WHERE enabled = 1 ORDER BY project_id
+SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at, pushed_sha FROM docs_git_mirrors WHERE enabled = 1 ORDER BY project_id
 `
 
 func (q *Queries) ListEnabledDocsGitMirrors(ctx context.Context) ([]DocsGitMirror, error) {
@@ -65,6 +66,7 @@ func (q *Queries) ListEnabledDocsGitMirrors(ctx context.Context) ([]DocsGitMirro
 			&i.LastError,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.PushedSha,
 		); err != nil {
 			return nil, err
 		}
@@ -123,7 +125,7 @@ func (q *Queries) ListMirrorDocs(ctx context.Context, projectID sql.NullString) 
 }
 
 const recordDocsGitMirrorTry = `-- name: RecordDocsGitMirrorTry :exec
-UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ? WHERE project_id = ?
+UPDATE docs_git_mirrors SET tried_hash = ?, last_error = ?, pushed_at = ?, pushed_docs = ?, pushed_sha = ? WHERE project_id = ?
 `
 
 type RecordDocsGitMirrorTryParams struct {
@@ -131,6 +133,7 @@ type RecordDocsGitMirrorTryParams struct {
 	LastError  string
 	PushedAt   int64
 	PushedDocs int64
+	PushedSha  string
 	ProjectID  string
 }
 
@@ -140,6 +143,7 @@ func (q *Queries) RecordDocsGitMirrorTry(ctx context.Context, arg RecordDocsGitM
 		arg.LastError,
 		arg.PushedAt,
 		arg.PushedDocs,
+		arg.PushedSha,
 		arg.ProjectID,
 	)
 	return err

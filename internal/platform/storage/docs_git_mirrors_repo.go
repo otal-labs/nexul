@@ -63,7 +63,7 @@ func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror) error {
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return r.q.WithTx(tx).RecordDocsGitMirrorTry(ctx, sqlcgen.RecordDocsGitMirrorTryParams{
-			TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), ProjectID: m.ProjectID,
+			TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
 		})
 	})
 }
@@ -92,7 +92,7 @@ func mirrorFromRow(row sqlcgen.DocsGitMirror) *docs.Mirror {
 	m := &docs.Mirror{
 		ProjectID: row.ProjectID, Repository: row.Repository, Path: row.Path, Branch: docs.MirrorBranch, Enabled: row.Enabled != 0,
 		PushedDocs: int(row.PushedDocs), Error: row.LastError, UpdatedBy: row.UpdatedBy, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
-		TriedHash: row.TriedHash,
+		TriedHash: row.TriedHash, PushedSHA: row.PushedSha,
 	}
 	if row.PushedAt != 0 {
 		at := time.Unix(row.PushedAt, 0).UTC()

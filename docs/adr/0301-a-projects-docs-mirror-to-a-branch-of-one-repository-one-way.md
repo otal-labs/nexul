@@ -40,11 +40,21 @@ should be keyed by project.
 
 Guards on what the repository holds, since anyone who can commit to it may not be an instance member:
 
-- The clone checks out with `core.symlinks=false`, and before anything is deleted or written each part of the folder's
-  path in the checkout must be a real folder, never a link or a file, so a link in the repository can't point a write
-  outside the clone.
-- A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip the mirror
-  didn't commit: people's work on it is never force-pushed over.
+- Nothing the repository holds is checked out. The push fetches the default branch's tip without its files where the
+  host allows (`--filter=blob:none`), reads its tree into the index, drops the folder there, writes each doc as a blob
+  and names it in the index, then commits that tree and pushes the commit. So a link can't point a write outside the
+  clone, an ignore rule can't drop a doc, and no attribute or filter in the repository runs anything. Each part of the
+  folder's path must be a folder in the default branch or absent: a link, a file or a submodule there is refused.
+- git runs with no configuration of the server's account or machine (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`), so a
+  filter or helper named there, git-lfs for one, never runs holding the push credential.
+- The loop also wakes on a write to `roles`: a role gaining `docs:read` adds a reader, and a deny for them takes docs
+  off the branch.
+- A repository whose default branch is `nexul/docs` is refused, and so is a `nexul/docs` branch whose tip is not the
+  commit the mirror's last push made, kept on the mirror's row (`pushed_sha`, migration 0285). The push itself carries
+  that commit as its lease (`--force-with-lease`), so a commit that lands between the read and the push is never pushed
+  over: the branch is read again once, and refused if it is now a person's. A commit's subject proves nothing.
+- git follows no redirect (`http.followRedirects=false`): the credential's header would go with it to whatever host the
+  answer names. A repository that moved is refused until it is attached under its new name.
 - The folder can't be the root or have a part starting with a dot (`.git`, `.github`), whose contents a merge would replace.
 - Turning the mirror on mints the push credential first and refuses with a plain message when it can't: the App's
   default manifest asks only for Contents: Read, and widening that for every new App is left to the owner.
