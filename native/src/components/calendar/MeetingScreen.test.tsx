@@ -99,7 +99,7 @@ describe("MeetingScreen", () => {
   });
 
   test("Decline sends the decline, and a refused reply shows its error and keeps the old answer", async () => {
-    jest.mocked(api.put).mockRejectedValue(new ApiError(500, { message: "Try again later", code: "x" }, "failed"));
+    jest.mocked(api.put).mockRejectedValue(new ApiError(409, { message: "Try again later", code: "CONFLICT" }, "failed"));
     await renderScreen();
     await screen.findByText("You haven't replied");
 

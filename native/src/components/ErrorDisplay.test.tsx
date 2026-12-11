@@ -24,9 +24,15 @@ describe("ErrorDisplay", () => {
     expect(screen.getByText("get doc x: not found")).toBeTruthy();
   });
 
-  test("keeps the server message for any other status", async () => {
-    const error = new ApiError(500, { message: "database is locked", code: "internal" }, "GET failed: 500");
+  test("keeps the server message for any other refusal", async () => {
+    const error = new ApiError(409, { message: "the doc changed since you opened it", code: "CONFLICT" }, "GET failed: 409");
     await render(<ErrorDisplay error={error} notFound="This doc doesn't exist or was deleted." />);
-    expect(screen.getByText("database is locked")).toBeTruthy();
+    expect(screen.getByText("the doc changed since you opened it")).toBeTruthy();
+  });
+
+  test("a 500 says nothing happened and gives its reference, never the server's own words", async () => {
+    const error = new ApiError(500, { message: "internal error", code: "INTERNAL", request_id: "r-1" }, "GET failed: 500");
+    await render(<ErrorDisplay error={error} notFound="This doc doesn't exist or was deleted." />);
+    expect(screen.getByText(/didn't happen.*reference: r-1/)).toBeTruthy();
   });
 });

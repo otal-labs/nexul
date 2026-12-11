@@ -72,12 +72,12 @@ describe("SignOutSheet", () => {
 
   test("a failed sign out keeps the sheet open and shows the error", async () => {
     mockParams = { mode: "others" };
-    jest.mocked(api.delete).mockRejectedValue(new ApiError(500, { message: "server down", code: "INTERNAL" }, "DELETE failed: 500"));
+    jest.mocked(api.delete).mockRejectedValue(new ApiError(500, { message: "internal error", code: "INTERNAL" }, "DELETE failed: 500"));
     await renderSheet();
 
     await userEvent.setup().press(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByText(/server down/)).toBeTruthy();
+    expect(await screen.findByText(/Something went wrong on the server, so this didn't happen/)).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
   });
 
