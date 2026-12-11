@@ -71,11 +71,12 @@ export const useCanAddMachines = (): boolean | undefined => {
 };
 
 // The Runners link is for whoever sees a machine or can add one, who has it without the machine list being read on every
-// page; the route itself still opens for every member.
-export const useShowRunnersLink = (): boolean => {
+// page; the route itself still opens for every member. Undefined until that is known.
+export const useShowRunnersLink = (): boolean | undefined => {
   const canAdd = useCanAddMachines();
   const { data: machines } = useFetchMachines(canAdd === false);
-  return canAdd === true || (machines?.length ?? 0) > 0;
+  if (canAdd === true) return true;
+  return machines && machines.length > 0;
 };
 
 // Every Configuration and Settings section open to someone holding anywhere in some workspace and permissions in this one.
