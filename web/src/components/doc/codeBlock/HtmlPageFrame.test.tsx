@@ -77,6 +77,8 @@ describe("HtmlPageFrame", () => {
     expect(generateHTML(image("https://example.com/shot.png"), held)).not.toContain("example.com");
     expect(generateHTML(image("/api/attachments/a1"), held)).toContain('src="/api/attachments/a1"');
     expect(generateHTML(image("https://example.com/shot.png"), buildEditorExtensions())).toContain("example.com");
+  });
+
   it("hands the frame its page when the frame asks, and no other window", async () => {
     wrap(<DocBodyView body={page} />);
     const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
