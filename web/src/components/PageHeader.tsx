@@ -94,8 +94,9 @@ export const PageHeader = ({ title, crumbs, meta, actions, afterCrumbs, actionsO
             </ClampedTitle>
           )}
           {typeof title !== "string" && title}
+          {/* One line held for the facts, so those that arrive after the page never push it down. */}
           {meta && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
               {meta}
             </div>
           )}
