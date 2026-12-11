@@ -30,12 +30,19 @@ export const attachmentIdOf = (path: string | null | undefined): string | null =
 export const drawingSceneIdOf = (title: string | null | undefined): string | null =>
   title?.startsWith(DRAWING_TITLE_PREFIX) ? attachmentIdOf(title.slice(DRAWING_TITLE_PREFIX.length)) : null;
 
+// Liberation Sans (9) is left out of the build for its licence and would load from a CDN; it stands in for Helvetica (2).
+const LIBERATION_SANS = 9;
+const HELVETICA = 2;
+
 // Frames and embeds run or load outside pages, and a link can navigate the editor's own tab, so a scene keeps none of
 // them, on open or on save.
 export const safeElements = <E extends { type: string }>(elements: readonly E[]): E[] =>
   elements
     .filter((element) => element.type !== "iframe" && element.type !== "embeddable")
-    .map((element) => ("link" in element ? { ...element, link: null } : element));
+    .map((element) => ("link" in element ? { ...element, link: null } : element))
+    .map((element) =>
+      "fontFamily" in element && element.fontFamily === LIBERATION_SANS ? { ...element, fontFamily: HELVETICA } : element,
+    );
 
 const isInlineRaster = (dataURL: string) => {
   const head = dataURL.trimStart().slice(0, 32).toLowerCase();

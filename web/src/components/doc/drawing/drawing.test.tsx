@@ -154,9 +154,14 @@ describe("drawings in a doc body", () => {
     expect(screen.queryByRole("button", { name: /edit drawing/i })).not.toBeInTheDocument();
   });
 
-  it("opens a scene without frames, embeds or outside images, and with embeds refused", async () => {
+  it("opens a scene without frames, embeds, outside images or the font the build leaves out, and with embeds refused", async () => {
     sceneText = JSON.stringify({
-      elements: [{ type: "rectangle", link: "https://outside.example/login#http://localhost" }, { type: "iframe" }, { type: "embeddable" }],
+      elements: [
+        { type: "rectangle", link: "https://outside.example/login#http://localhost" },
+        { type: "iframe" },
+        { type: "embeddable" },
+        { type: "text", fontFamily: 9 },
+      ],
       files: {
         png: { dataURL: "data:image/png;base64,AAAA" },
         remote: { dataURL: "https://outside.example/track.png" },
@@ -169,7 +174,7 @@ describe("drawings in a doc body", () => {
     await userEvent.click(await screen.findByRole("button", { name: /edit drawing/i }));
     await screen.findByText("whiteboard");
     const initial = board.props?.initialData as { elements: { type: string; link?: unknown }[]; files: Record<string, unknown> };
-    expect(initial.elements).toEqual([{ type: "rectangle", link: null }]);
+    expect(initial.elements).toEqual([{ type: "rectangle", link: null }, { type: "text", fontFamily: 2 }]);
     expect(Object.keys(initial.files)).toEqual(["png"]);
     expect(board.props?.validateEmbeddable).toBe(false);
   });
