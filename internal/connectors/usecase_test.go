@@ -1,8 +1,10 @@
 package connectors
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // fakeOAuthClient is a canned OAuthClient for tests, mirroring the
@@ -432,12 +435,15 @@ func TestDisconnect_RevokeErrorStillDeletesLocalRow(t *testing.T) {
 		t.Fatalf("seed SaveCredentials: %v", err)
 	}
 
-	if err := svc.Disconnect(context.Background(), "github"); err != nil {
+	var logs bytes.Buffer
+	ctx := logging.CtxWithLogger(context.Background(), slog.New(slog.NewTextHandler(&logs, nil)))
+	if err := svc.Disconnect(ctx, "github"); err != nil {
 		t.Fatalf("Disconnect: %v, want nil even though revoke failed (best-effort)", err)
 	}
 	if _, err := store.GetCredentials(context.Background(), "github"); !errors.Is(err, apperrs.ErrNotFound) {
 		t.Fatalf("GetCredentials after disconnect = %v, want ErrNotFound", err)
 	}
+	assert.Contains(t, logs.String(), "provider unreachable", "the owner learns the token still works at the provider")
 }
 
 func TestAccessToken_ExpiredTriggersRefreshAndSave(t *testing.T) {
