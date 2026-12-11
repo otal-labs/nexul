@@ -237,20 +237,28 @@ func ApplyPendingRestore(ctx context.Context, dbPath, backupDir string) (*backup
 	if err := setAside(dbPath, backupDir, m.KeptAs); err != nil {
 		return nil, err
 	}
-	if err := os.Rename(staged, dbPath); err != nil {
-		return nil, fmt.Errorf("swap the restored database in: %w", err)
-	}
-	if err := syncDir(filepath.Dir(dbPath)); err != nil {
+	if err := swapIn(staged, dbPath, backupDir); err != nil {
 		return nil, err
-	}
-	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
-	if err := os.Remove(filepath.Join(backupDir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("clear the upgrade marker: %w", err)
 	}
 	if err := disown(ctx, dbPath); err != nil {
 		return nil, err
 	}
 	return &out, removeMarker(marker)
+}
+
+// swapIn renames the staged copy over the database, which is already set aside.
+func swapIn(staged, dbPath, backupDir string) error {
+	if err := os.Rename(staged, dbPath); err != nil {
+		return fmt.Errorf("swap the restored database in: %w", err)
+	}
+	if err := syncDir(filepath.Dir(dbPath)); err != nil {
+		return err
+	}
+	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
+	if err := os.Remove(filepath.Join(backupDir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("clear the upgrade marker: %w", err)
+	}
+	return nil
 }
 
 // disown makes the restored database a new writer of backups before any server opens it: a new instance id, and
