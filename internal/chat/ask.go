@@ -37,6 +37,10 @@ const ViaAskReply = "ask_reply"
 // MaxAsksPerDay bounds asks from one member's agent to another member in any 24 hours, whatever the caps say.
 const MaxAsksPerDay = 5
 
+// ErrAskOpen refuses an ask while another between the same two members is open in the conversation; the insert checks
+// it again in its own transaction, so two sent at once cannot both land.
+var ErrAskOpen = fmt.Errorf("%w: an ask between these two members is still open here; wait for its reply or its 15 minutes", apperrs.ErrConflict)
+
 // AskTimeout is how long an ask waits for its person to agree, and then for the answering agent's reply.
 const AskTimeout = 15 * time.Minute
 
@@ -113,7 +117,7 @@ func (s *Service) askBounds(ctx context.Context, c *Conversation, a, b string, n
 		return fmt.Errorf("count open asks: %w", err)
 	}
 	if open > 0 {
-		return fmt.Errorf("%w: an ask between these two members is still open here; wait for its reply or its 15 minutes", apperrs.ErrConflict)
+		return ErrAskOpen
 	}
 	if s.askCaps == nil {
 		return nil
