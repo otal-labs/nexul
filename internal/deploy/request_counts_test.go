@@ -1,12 +1,14 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -396,6 +398,27 @@ func TestPollRequestCounts_AFailedZoneLeavesTheStacksOtherZoneUnwritten(t *testi
 	row := env.repo.at("svc-1", clock(10, 39))
 	require.NotNil(t, row)
 	assert.Nil(t, row.Requests, "half a sum is not a count")
+}
+
+func TestPollRequestCounts_AZoneThatStaysUnreadableWarnsOnceAndSaysWhenItCanBeReadAgain(t *testing.T) {
+	env := newRequestEnv(t, tunnelRoute)
+	env.sources.zoneErr = map[string]error{"z1": errors.New("cloudflare is not connected")}
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+
+	poll := func() {
+		env.now = env.now.Add(time.Minute)
+		require.NoError(t, env.svc.pollRequestCounts(t.Context(), log))
+	}
+	poll()
+	poll()
+	poll()
+	env.sources.zoneErr = nil
+	poll()
+	poll()
+
+	assert.Equal(t, 1, strings.Count(logs.String(), "request counts unavailable for a zone"))
+	assert.Equal(t, 1, strings.Count(logs.String(), "request counts readable again for a zone"))
 }
 
 func TestPollRequestCounts_ProxyFramesStillAddAcrossGateways(t *testing.T) {
