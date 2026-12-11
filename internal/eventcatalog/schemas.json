@@ -3770,6 +3770,42 @@
       "action"
     ]
   },
+  "dns.trial_changed": {
+    "type": "object",
+    "properties": {
+      "trial_id": {
+        "type": "string"
+      },
+      "gateway_id": {
+        "type": "string"
+      },
+      "exposure_id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "deadline": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "confirmed",
+          "reverted",
+          "failed"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "trial_id",
+      "deadline",
+      "action"
+    ]
+  },
   "dns.tunnel_changed": {
     "type": "object",
     "properties": {

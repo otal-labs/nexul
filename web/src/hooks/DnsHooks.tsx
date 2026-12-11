@@ -7,6 +7,8 @@ import { api, errorMessage } from "@/api/client";
 import type {
   CreateGatewayFormData,
   DnsRecord,
+  DnsTrial,
+  DnsTrialSettings,
   Exposure,
   ExposeServiceFormData,
   Gateway,
@@ -162,6 +164,7 @@ export const useCreateGateway = () => {
     mutationFn: requires("dns:write", async (input: CreateGatewayFormData) => (await api.post<Gateway>("/api/dns/gateways", input)).data),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getDnsGatewaysKey] });
+      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
       await client.invalidateQueries({ queryKey: [getServicesKey] });
       toast.success("Gateway created");
     },
@@ -177,6 +180,50 @@ export const useDeleteGateway = () => {
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getDnsGatewaysKey] });
       toast.success("Gateway deleted");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export const getDnsTrialsKey = "dnsTrials";
+
+export const useFetchTrials = (enabled: boolean) =>
+  useQuery({
+    queryKey: [getDnsTrialsKey],
+    queryFn: async () => (await api.get<DnsTrial[]>("/api/dns/trials")).data,
+    enabled,
+  });
+
+export const useConfirmTrial = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("dns:write", async (trialId: string) =>
+      (await api.post<DnsTrial>(`/api/dns/trials/${encodeURIComponent(trialId)}/confirm`)).data),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
+      toast.success("Change kept");
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export const getDnsTrialSettingsKey = "dnsTrialSettings";
+
+export const useFetchTrialSettings = () =>
+  useQuery({
+    queryKey: [getDnsTrialSettingsKey],
+    queryFn: async () => (await api.get<DnsTrialSettings>("/api/dns/trial-settings")).data,
+  });
+
+// Switching off keeps every pending change, so the banner list is read again too.
+export const useSetTrialSettings = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("instance:write", async (input: Pick<DnsTrialSettings, "enabled" | "window_seconds">) =>
+      (await api.put<DnsTrialSettings>("/api/dns/trial-settings", input)).data),
+    onSuccess: async (data) => {
+      client.setQueryData([getDnsTrialSettingsKey], data);
+      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -199,6 +246,7 @@ export const useCreateExposure = () => {
       (await api.post<Exposure>("/api/dns/exposures", input)).data),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [getDnsExposuresKey] });
+      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
       toast.success("Service exposed");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -273,4 +321,5 @@ export const dnsFollower: LiveFollower = {
   "dns.tunnel_changed": refetchList(getDnsTunnelsKey),
   "dns.gateway_changed": refetchList(getDnsGatewaysKey),
   "dns.exposure_changed": refetchList(getDnsExposuresKey),
+  "dns.trial_changed": refetchList(getDnsTrialsKey),
 };

@@ -45,6 +45,8 @@ type Gateway struct {
 	ServerAddress string    `json:"server_address,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// Trial is set on the create that made it on trial: it is removed at the deadline unless a person confirms.
+	Trial *Trial `json:"trial,omitempty"`
 }
 
 // hasNetwork reports whether the gateway is already connected to network (home or joined).
@@ -71,6 +73,8 @@ type CreateGatewayInput struct {
 	// Target also becomes the gateway's Machine — the backing service always deploys where the gateway runs.
 	Target string `json:"target"`
 	Name   string `json:"name,omitempty"`
+	// Trial puts it on trial when the instance has trials on (ADR 0299); set by the adapters, never by a client.
+	Trial bool `json:"-"`
 }
 
 // Validate rejects gateway creations that cannot proceed.

@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -19,6 +21,8 @@ type DNSRepo struct {
 	db *sql.DB
 	w  *Serializer
 	q  *sqlcgen.Queries
+	// stream decides whether a trial revert's audit row is queued for the audit stream.
+	stream *auditStream
 }
 
 func (r *DNSRepo) UpsertServiceHostname(ctx context.Context, sh dns.ServiceHostname, evts ...eventbus.OutboxEvent) error {
@@ -144,21 +148,42 @@ func (r *DNSRepo) DeleteTunnel(ctx context.Context, tunnelID string, evts ...eve
 
 func (r *DNSRepo) SaveGateway(ctx context.Context, g dns.Gateway, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SaveGateway(ctx, sqlcgen.SaveGatewayParams{
-			ID: g.ID, Kind: string(g.Kind), DockerNetwork: g.DockerNetwork, Machine: g.Machine, Networks: networksListJSON(g.Networks),
-			ServiceID: g.ServiceID, ServiceName: g.ServiceName, TunnelID: g.TunnelID, ZoneID: g.ZoneID, Zone: g.Zone,
-			ServerAddress: g.ServerAddress, CreatedAt: g.CreatedAt.Unix(), UpdatedAt: g.UpdatedAt.Unix(),
-		})
-		if err != nil {
-			return fmt.Errorf("save gateway %s: %w", g.ID, classifyWriteErr(err))
+		if err := r.saveGateway(ctx, tx, g); err != nil {
+			return err
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		return insertOutboxRows(ctx, tx, evts)
 	})
+}
+
+func (r *DNSRepo) saveGateway(ctx context.Context, tx *sql.Tx, g dns.Gateway) error {
+	err := r.q.WithTx(tx).SaveGateway(ctx, sqlcgen.SaveGatewayParams{
+		ID: g.ID, Kind: string(g.Kind), DockerNetwork: g.DockerNetwork, Machine: g.Machine, Networks: networksListJSON(g.Networks),
+		ServiceID: g.ServiceID, ServiceName: g.ServiceName, TunnelID: g.TunnelID, ZoneID: g.ZoneID, Zone: g.Zone,
+		ServerAddress: g.ServerAddress, CreatedAt: g.CreatedAt.Unix(), UpdatedAt: g.UpdatedAt.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("save gateway %s: %w", g.ID, classifyWriteErr(err))
+	}
+	return nil
+}
+
+// SaveGatewayOnTrial saves a new gateway and, when trials are on at this moment, its trial, so neither exists alone.
+func (r *DNSRepo) SaveGatewayOnTrial(ctx context.Context, g dns.Gateway, t dns.Trial, evts ...eventbus.OutboxEvent) (*dns.Trial, error) {
+	var applies *dns.Trial
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.saveGateway(ctx, tx, g); err != nil {
+			return err
+		}
+		var err error
+		if applies, err = r.joinOrStartTrial(ctx, tx, t); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return applies, nil
 }
 
 func (r *DNSRepo) GetGateway(ctx context.Context, gatewayID string) (*dns.Gateway, error) {
@@ -213,21 +238,121 @@ func (r *DNSRepo) DeleteGateway(ctx context.Context, gatewayID string, evts ...e
 
 func (r *DNSRepo) SaveExposure(ctx context.Context, e dns.Exposure, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SaveExposure(ctx, sqlcgen.SaveExposureParams{
-			ID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service,
-			ServiceID: sql.NullString{String: e.ServiceID, Valid: e.ServiceID != ""}, Port: int64(e.Port),
-			ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
+		if err := r.saveExposure(ctx, tx, e, ""); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+// SaveExposureOnTrial saves a new exposure and decides its trial in the same transaction: it joins the pending trial
+// its gateway was provisioned under, or starts t when trials are on at this moment. It returns the trial that applies.
+func (r *DNSRepo) SaveExposureOnTrial(ctx context.Context, e dns.Exposure, t dns.Trial, evts ...eventbus.OutboxEvent) (*dns.Trial, error) {
+	var applies *dns.Trial
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.saveExposure(ctx, tx, e, t.ID); err != nil {
+			return err
+		}
+		var err error
+		if applies, err = r.joinOrStartTrial(ctx, tx, t); err != nil {
+			return err
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return applies, nil
+}
+
+// joinOrStartTrial is the one place a trial begins. A trial already stored under t's id is the one this create's gateway
+// went on: pending, the exposure joins it; kept meanwhile, the create is kept with it; being removed, the create fails.
+func (r *DNSRepo) joinOrStartTrial(ctx context.Context, tx *sql.Tx, t dns.Trial) (*dns.Trial, error) {
+	q := r.q.WithTx(tx)
+	cur, err := q.GetTrial(ctx, t.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("get trial %s: %w", t.ID, err)
+	}
+	if err == nil && cur.State == dns.TrialConfirmed {
+		return nil, nil
+	}
+	if err == nil && cur.State != dns.TrialPending {
+		return nil, fmt.Errorf("%w: the gateway this was created on is being removed, its trial ran out", apperrs.ErrConflict)
+	}
+	if err == nil {
+		_, err := q.JoinTrial(ctx, sqlcgen.JoinTrialParams{
+			ExposureID: t.ExposureID, Label: t.Label, KeepRecord: int64(boolInt(t.KeepRecord)), PrevRoute: t.PrevRoute, ID: t.ID,
 		})
 		if err != nil {
-			return fmt.Errorf("save exposure %s: %w", e.ID, classifyWriteErr(err))
+			return nil, fmt.Errorf("join trial %s: %w", t.ID, err)
 		}
-		for _, evt := range evts {
-			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
-				return err
-			}
-		}
-		return nil
+		t.GatewayID, t.KeepStack, t.Deadline = cur.GatewayID, cur.KeepStack != 0, time.Unix(cur.Deadline, 0).UTC()
+		return &t, insertTrialEvent(ctx, tx, t, "pending")
+	}
+	// The switch is read inside the write: one flipped off since the create began starts no trial.
+	st, err := q.GetTrialSettings(ctx)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && st.Enabled == 0) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get trial settings: %w", err)
+	}
+	err = q.SaveTrial(ctx, sqlcgen.SaveTrialParams{
+		ID: t.ID, GatewayID: t.GatewayID, ExposureID: t.ExposureID, Label: t.Label, ActorID: t.ActorID,
+		KeepRecord: int64(boolInt(t.KeepRecord)), KeepStack: int64(boolInt(t.KeepStack)), PrevRoute: t.PrevRoute,
+		Deadline: t.Deadline.Unix(), CreatedAt: t.CreatedAt.Unix(),
 	})
+	if err != nil {
+		return nil, fmt.Errorf("save trial %s: %w", t.ID, classifyWriteErr(err))
+	}
+	return &t, insertTrialEvent(ctx, tx, t, "pending")
+}
+
+func insertTrialEvent(ctx context.Context, tx *sql.Tx, t dns.Trial, action string) error {
+	evt := dns.TrialChangedEvent{TrialID: t.ID, GatewayID: t.GatewayID, ExposureID: t.ExposureID, Label: t.Label, Deadline: t.Deadline, Action: action}
+	return insertOutboxRow(ctx, tx, ids.New(), dns.TopicTrialChanged, evt)
+}
+
+// saveExposure refuses, inside the write's own transaction, a new exposure on a gateway that a trial other than its own
+// may still remove, and a second exposure on a hostname: reverting one would take the route and record the other uses.
+func (r *DNSRepo) saveExposure(ctx context.Context, tx *sql.Tx, e dns.Exposure, ownTrialID string) error {
+	q := r.q.WithTx(tx)
+	exists, err := q.ExposureExists(ctx, e.ID)
+	if err != nil {
+		return fmt.Errorf("check exposure %s: %w", e.ID, err)
+	}
+	if exists == 0 {
+		if err := refuseNewExposure(ctx, q, e, ownTrialID); err != nil {
+			return err
+		}
+	}
+	err = q.SaveExposure(ctx, sqlcgen.SaveExposureParams{
+		ID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service,
+		ServiceID: sql.NullString{String: e.ServiceID, Valid: e.ServiceID != ""}, Port: int64(e.Port),
+		ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, CreatedAt: e.CreatedAt.Unix(), UpdatedAt: e.UpdatedAt.Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("save exposure %s: %w", e.ID, classifyWriteErr(err))
+	}
+	return nil
+}
+
+func refuseNewExposure(ctx context.Context, q *sqlcgen.Queries, e dns.Exposure, ownTrialID string) error {
+	n, err := q.GatewayOnTrial(ctx, sqlcgen.GatewayOnTrialParams{GatewayID: e.GatewayID, ID: ownTrialID})
+	if err != nil {
+		return fmt.Errorf("check gateway %s trial: %w", e.GatewayID, err)
+	}
+	if n > 0 {
+		return fmt.Errorf("%w: gateway %s is on trial and may be removed; keep it first or pick another", apperrs.ErrConflict, e.GatewayID)
+	}
+	held, err := q.HostnameHeld(ctx, sqlcgen.HostnameHeldParams{Hostname: e.Hostname, ID: e.ID})
+	if err != nil {
+		return fmt.Errorf("check hostname %s: %w", e.Hostname, err)
+	}
+	if held > 0 {
+		return fmt.Errorf("%w: %s already has an exposure; remove that exposure first", apperrs.ErrConflict, e.Hostname)
+	}
+	return nil
 }
 
 func (r *DNSRepo) GetExposure(ctx context.Context, exposureID string) (*dns.Exposure, error) {
@@ -407,6 +532,168 @@ func (r *DNSRepo) DeleteAccessServiceToken(ctx context.Context) error {
 		}
 		if n == 0 {
 			return fmt.Errorf("delete access service token: %w", apperrs.ErrNotFound)
+		}
+		return nil
+	})
+}
+
+func (r *DNSRepo) GetTrial(ctx context.Context, trialID string) (*dns.Trial, error) {
+	row, err := r.q.GetTrial(ctx, trialID)
+	if err != nil {
+		return nil, fmt.Errorf("get trial %s: %w", trialID, notFoundIfNoRows(err))
+	}
+	return toTrial(row), nil
+}
+
+func (r *DNSRepo) ListOpenTrials(ctx context.Context) ([]*dns.Trial, error) {
+	rows, err := r.q.ListOpenTrials(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list open trials: %w", err)
+	}
+	return toTrials(rows), nil
+}
+
+func (r *DNSRepo) ListClosedGatewayIDs(ctx context.Context) ([]string, error) {
+	gatewayIDs, err := r.q.ListClosedGatewayIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list gateways on trial: %w", err)
+	}
+	return gatewayIDs, nil
+}
+
+func (r *DNSRepo) DueTrials(ctx context.Context, now time.Time) ([]*dns.Trial, error) {
+	rows, err := r.q.ListDueTrials(ctx, now.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list due trials: %w", err)
+	}
+	return toTrials(rows), nil
+}
+
+func (r *DNSRepo) NextTrialDeadline(ctx context.Context) (time.Time, bool, error) {
+	at, err := r.q.NextTrialDeadline(ctx)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("next trial deadline: %w", err)
+	}
+	return time.Unix(at, 0).UTC(), at != 0, nil
+}
+
+func (r *DNSRepo) ClaimTrial(ctx context.Context, trialID string, now time.Time) (bool, error) {
+	var n int64
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		var err error
+		n, err = r.q.WithTx(tx).ClaimTrial(ctx, sqlcgen.ClaimTrialParams{ID: trialID, Deadline: now.Unix()})
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("claim trial %s: %w", trialID, err)
+	}
+	return n == 1, nil
+}
+
+// RemoveOnTrial deletes the exposure or gateway row a revert is removing and notes it on the trial in one transaction,
+// so the audit row a later pass writes still names it.
+func (r *DNSRepo) RemoveOnTrial(ctx context.Context, trialID, kind, id string, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		del := q.DeleteExposure
+		if kind == dns.TrialGateway {
+			del = q.DeleteGateway
+		}
+		n, err := del(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete %s %s: %w", kind, id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("delete %s %s: %w", kind, id, apperrs.ErrNotFound)
+		}
+		if err := q.AddTrialRemoved(ctx, sqlcgen.AddTrialRemovedParams{What: kind + " " + id, ID: trialID}); err != nil {
+			return fmt.Errorf("note %s %s on trial %s: %w", kind, id, trialID, err)
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *DNSRepo) SettleTrial(ctx context.Context, trialID, from, to, by string, at time.Time, audit string, evts ...eventbus.OutboxEvent) error {
+	stream := r.stream.queues(ctx)
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		n, err := q.SettleTrial(ctx, sqlcgen.SettleTrialParams{ToState: to, SettledBy: by, SettledAt: at.Unix(), ID: trialID, FromState: from})
+		if err != nil {
+			return fmt.Errorf("settle trial %s: %w", trialID, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("settle trial %s: %w", trialID, apperrs.ErrConflict)
+		}
+		// The trial's end and its audit row commit together; a revert has no request behind it for the middleware to see.
+		if audit != "" {
+			row := sqlcgen.AppendAuditParams{ID: ids.New(), ActorType: "system", Action: audit, CreatedAt: at.Unix()}
+			if by != "" {
+				row.ActorType, row.ActorID = "user", by
+			}
+			if err := appendAudit(ctx, q, row, stream); err != nil {
+				return fmt.Errorf("audit trial %s: %w", trialID, err)
+			}
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func toTrial(row sqlcgen.DnsTrial) *dns.Trial {
+	return &dns.Trial{
+		ID: row.ID, GatewayID: row.GatewayID, ExposureID: row.ExposureID, Label: row.Label, ActorID: row.ActorID,
+		KeepRecord: row.KeepRecord != 0, KeepStack: row.KeepStack != 0, PrevRoute: row.PrevRoute, Removed: row.Removed, State: row.State, Deadline: time.Unix(row.Deadline, 0).UTC(), SettledBy: row.SettledBy,
+		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+	}
+}
+
+func toTrials(rows []sqlcgen.DnsTrial) []*dns.Trial {
+	out := make([]*dns.Trial, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toTrial(row))
+	}
+	return out
+}
+
+func (r *DNSRepo) GetTrialSettings(ctx context.Context) (dns.TrialSettings, error) {
+	row, err := r.q.GetTrialSettings(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return dns.TrialSettings{WindowSeconds: int(dns.TrialWindow.Seconds())}, nil
+	}
+	if err != nil {
+		return dns.TrialSettings{}, fmt.Errorf("get trial settings: %w", err)
+	}
+	return dns.TrialSettings{
+		Enabled: row.Enabled != 0, WindowSeconds: int(row.WindowSeconds), UpdatedBy: row.UpdatedBy,
+		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+	}, nil
+}
+
+func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings) error {
+	stream := r.stream.queues(ctx)
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		err := q.SaveTrialSettings(ctx, sqlcgen.SaveTrialSettingsParams{
+			Enabled: int64(boolInt(st.Enabled)), WindowSeconds: int64(st.WindowSeconds), UpdatedBy: st.UpdatedBy, UpdatedAt: st.UpdatedAt.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("save trial settings: %w", err)
+		}
+		if st.Enabled {
+			return nil
+		}
+		kept, err := q.KeepPendingTrials(ctx, sqlcgen.KeepPendingTrialsParams{SettledBy: st.UpdatedBy, SettledAt: st.UpdatedAt.Unix()})
+		if err != nil {
+			return fmt.Errorf("keep pending trials: %w", err)
+		}
+		for _, t := range kept {
+			row := sqlcgen.AppendAuditParams{ID: ids.New(), ActorType: "user", ActorID: st.UpdatedBy, Action: "dns trial kept by switching trials off " + t.ID, CreatedAt: st.UpdatedAt.Unix()}
+			if err := appendAudit(ctx, q, row, stream); err != nil {
+				return fmt.Errorf("audit trial %s kept: %w", t.ID, err)
+			}
+			evt := dns.TrialChangedEvent{TrialID: t.ID, GatewayID: t.GatewayID, ExposureID: t.ExposureID, Label: t.Label, Deadline: time.Unix(t.Deadline, 0).UTC(), Action: "confirmed"}
+			if err := insertOutboxRow(ctx, tx, ids.New(), dns.TopicTrialChanged, evt); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

@@ -197,7 +197,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Plays:                 &PlaysRepo{db: db, w: w, q: q},
 		PlayTrails:            &PlayTrailsRepo{db: db, w: w, q: q},
 		PlayQueue:             &PlayQueueRepo{db: db, w: w, q: q},
-		DNS:                   &DNSRepo{db: db, w: w, q: q},
+		DNS:                   &DNSRepo{db: db, w: w, q: q, stream: stream},
 		Automations:           &AutomationsRepo{db: db, w: w, q: q},
 		AutomationHosts:       &AutomationHostsRepo{db: db, w: w, q: q},
 		AutomationVersions:    &AutomationVersionsRepo{db: db, w: w, q: q},

@@ -29,6 +29,7 @@ type fakeRepo struct {
 	outboxErr   error
 	svcToken    *ServiceToken
 	svcTokenErr error
+	trialsOn    bool
 }
 
 func newFakeRepo() *fakeRepo {
@@ -935,3 +936,42 @@ type fakePlacement struct {
 }
 
 func (f fakePlacement) InstanceMachine(context.Context) (string, error) { return f.machine, f.err }
+
+func (f *fakeRepo) GetTrial(context.Context, string) (*Trial, error) { return nil, apperrs.ErrNotFound }
+
+func (f *fakeRepo) DueTrials(context.Context, time.Time) ([]*Trial, error) { return nil, nil }
+
+func (f *fakeRepo) NextTrialDeadline(context.Context) (time.Time, bool, error) {
+	return time.Time{}, false, nil
+}
+
+func (f *fakeRepo) ClaimTrial(context.Context, string, time.Time) (bool, error) { return false, nil }
+
+func (f *fakeRepo) SettleTrial(context.Context, string, string, string, string, time.Time, string, ...eventbus.OutboxEvent) error {
+	return apperrs.ErrConflict
+}
+
+func (f *fakeRepo) GetTrialSettings(context.Context) (TrialSettings, error) {
+	return TrialSettings{Enabled: f.trialsOn, WindowSeconds: 60}, nil
+}
+
+func (f *fakeRepo) SaveTrialSettings(context.Context, TrialSettings) error { return nil }
+
+func (f *fakeRepo) ListOpenTrials(context.Context) ([]*Trial, error) { return nil, nil }
+
+func (f *fakeRepo) ListClosedGatewayIDs(context.Context) ([]string, error) { return nil, nil }
+
+func (f *fakeRepo) SaveExposureOnTrial(ctx context.Context, e Exposure, t Trial, evts ...eventbus.OutboxEvent) (*Trial, error) {
+	return &t, f.SaveExposure(ctx, e, evts...)
+}
+
+func (f *fakeRepo) SaveGatewayOnTrial(ctx context.Context, g Gateway, t Trial, evts ...eventbus.OutboxEvent) (*Trial, error) {
+	return &t, f.SaveGateway(ctx, g, evts...)
+}
+
+func (f *fakeRepo) RemoveOnTrial(ctx context.Context, _, kind, id string, evts ...eventbus.OutboxEvent) error {
+	if kind == TrialGateway {
+		return f.DeleteGateway(ctx, id, evts...)
+	}
+	return f.DeleteExposure(ctx, id, evts...)
+}

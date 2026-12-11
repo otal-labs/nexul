@@ -58,6 +58,7 @@
   "dns.exposure_changed",
   "dns.gateway_changed",
   "dns.record_changed",
+  "dns.trial_changed",
   "dns.tunnel_changed",
   "doc.change_accepted",
   "doc.change_declined",

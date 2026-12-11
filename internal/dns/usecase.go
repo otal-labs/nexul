@@ -92,6 +92,20 @@ type Service struct {
 	httpc       *http.Client
 	gate        Gate
 	now         func() time.Time
+	// atProvider lets one exposure create, re-route or removal reach the provider at a time: a hostname's route and
+	// record have no owner until its row is saved, so a revert and a create interleaving there undo each other.
+	// ponytail: one slot for every hostname; a slot per hostname if exposure work ever queues.
+	atProvider chan struct{}
+}
+
+// holdProvider waits for the provider slot and returns the func that gives it back.
+func (s *Service) holdProvider(ctx context.Context) (func(), error) {
+	select {
+	case s.atProvider <- struct{}{}:
+		return func() { <-s.atProvider }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // NewService wires the dns use-cases.
@@ -126,6 +140,7 @@ func NewService(cfg Config) *Service {
 		resolver:    cfg.Resolver,
 		httpc:       cfg.HTTPClient,
 		now:         cfg.Now,
+		atProvider:  make(chan struct{}, 1),
 	}
 }
 

@@ -2,6 +2,7 @@ package dns
 
 import (
 	"context"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
@@ -66,4 +67,34 @@ type Repo interface {
 	ListExposuresByServiceName(ctx context.Context, serviceName string) ([]*Exposure, error)
 	// DeleteExposure removes an exposure row and its outbox events in one transaction.
 	DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error
+
+	// GetTrial returns one trial, or ErrNotFound.
+	GetTrial(ctx context.Context, trialID string) (*Trial, error)
+	// ListOpenTrials returns the trials still pending or being reverted, soonest deadline first.
+	ListOpenTrials(ctx context.Context) ([]*Trial, error)
+	// ListClosedGatewayIDs returns the gateways a trial may still remove or a failed revert left behind.
+	ListClosedGatewayIDs(ctx context.Context) ([]string, error)
+	// SaveGatewayOnTrial saves a new gateway and, when trials are on at that moment, its trial, in one transaction;
+	// it returns the trial that applies, nil when none.
+	SaveGatewayOnTrial(ctx context.Context, g Gateway, t Trial, evts ...eventbus.OutboxEvent) (*Trial, error)
+	// SaveExposureOnTrial saves a new exposure in one transaction with its trial: the pending one already stored under
+	// t's id, which it joins, or t itself when trials are on at that moment. It returns the trial that applies.
+	SaveExposureOnTrial(ctx context.Context, e Exposure, t Trial, evts ...eventbus.OutboxEvent) (*Trial, error)
+	// RemoveOnTrial deletes an exposure or gateway row for a revert and notes it on the trial in one transaction.
+	RemoveOnTrial(ctx context.Context, trialID, kind, id string, evts ...eventbus.OutboxEvent) error
+	// DueTrials returns the pending and reverting trials whose deadline is at or before now.
+	DueTrials(ctx context.Context, now time.Time) ([]*Trial, error)
+	// NextTrialDeadline returns the soonest pending deadline; ok is false when nothing is pending.
+	NextTrialDeadline(ctx context.Context) (at time.Time, ok bool, err error)
+	// ClaimTrial moves a due pending trial to reverting, the one decision between a confirm and a revert; false when a
+	// confirm or another revert got there first.
+	ClaimTrial(ctx context.Context, trialID string, now time.Time) (bool, error)
+	// SettleTrial moves a trial from one state to another with its events and, when audit is set, a system audit row,
+	// in one transaction; ErrConflict when it is no longer in from.
+	SettleTrial(ctx context.Context, trialID, from, to, by string, at time.Time, audit string, evts ...eventbus.OutboxEvent) error
+	// GetTrialSettings returns the instance's trial switch; off with the default window when never set.
+	GetTrialSettings(ctx context.Context) (TrialSettings, error)
+	// SaveTrialSettings stores the switch; turning it off keeps every pending trial, confirmed by the one who switched
+	// it, with an audit row naming them, in the same transaction.
+	SaveTrialSettings(ctx context.Context, st TrialSettings) error
 }

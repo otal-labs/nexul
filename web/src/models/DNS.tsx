@@ -172,6 +172,25 @@ export interface Tunnel {
   updated_at: string;
 }
 
+// A gateway or exposure created on trial: removed at the deadline unless a person confirms it.
+export interface DnsTrial {
+  id: string;
+  gateway_id?: string;
+  exposure_id?: string;
+  label: string;
+  actor_id?: string;
+  state: "pending" | "reverting" | "confirmed" | "reverted" | "failed";
+  deadline: string;
+  created_at: string;
+}
+
+export interface DnsTrialSettings {
+  enabled: boolean;
+  window_seconds: number;
+  updated_by?: string;
+  updated_at?: string;
+}
+
 // A Nexul-deployed "exit node" giving one docker network internet reachability; one per network.
 export const GatewayKinds = ["tunnel", "proxy"] as const;
 export type GatewayKind = (typeof GatewayKinds)[number];

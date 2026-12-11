@@ -30,14 +30,16 @@ type Zone struct {
 
 // Record is a DNS record as managed at the provider.
 type Record struct {
-	ID        string     `json:"id"`
-	ZoneID    string     `json:"zone_id"`
-	Type      RecordType `json:"type"`
-	Name      string     `json:"name"`
-	Content   string     `json:"content"`
-	TTL       int        `json:"ttl"`
-	Proxied   bool       `json:"proxied"`
-	CreatedAt time.Time  `json:"created_at,omitempty"`
+	ID     string     `json:"id"`
+	ZoneID string     `json:"zone_id"`
+	Type   RecordType `json:"type"`
+	// reused is set when an exposure adopted this record instead of creating it, so its trial never deletes it.
+	reused    bool
+	Name      string    `json:"name"`
+	Content   string    `json:"content"`
+	TTL       int       `json:"ttl"`
+	Proxied   bool      `json:"proxied"`
+	CreatedAt time.Time `json:"created_at,omitempty"`
 }
 
 // RecordInput is the validated input to a record create/update. Provider

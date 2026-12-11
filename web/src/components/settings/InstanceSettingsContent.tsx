@@ -1,4 +1,5 @@
 import { GatewaysSection } from "@/components/dns/GatewaysSection";
+import { TrialSettingsSection } from "@/components/dns/TrialSettingsSection";
 import { TunnelsSection } from "@/components/dns/TunnelsSection";
 import { BackupsSection } from "@/components/backups/BackupsSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -85,6 +86,7 @@ export const InstanceSettingsContent = ({ section, moving = false }: InstanceSet
     {section === "sign-in" && !moving && <SignInPanel />}
     {section === "sign-in" && moving && <SignInMovesPanel />}
     {section === "connectors" && <ConnectorsSettingsPanel />}
+    {section === "dns" && <TrialSettingsSection />}
     {section === "dns" && <GatewaysSection />}
     {section === "dns" && <TunnelsSection />}
     {section === "team" && <TeamSection />}

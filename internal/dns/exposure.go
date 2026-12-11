@@ -24,6 +24,8 @@ type Exposure struct {
 	RecordID  string    `json:"record_id,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Trial is set on the create that made it on trial: it is removed at the deadline unless a person confirms.
+	Trial *Trial `json:"trial,omitempty"`
 }
 
 // CreateExposureInput is the validated input to Service.CreateExposure.
@@ -44,6 +46,9 @@ type CreateExposureInput struct {
 	// Kind picks the gateway kind when one must be provisioned; empty defaults to tunnel when Cloudflare is
 	// connected, else proxy (spec §7).
 	Kind GatewayKind `json:"kind,omitempty"`
+	// Trial puts it on trial when the instance has trials on (ADR 0299); the HTTP route and the MCP tool always set it,
+	// deploy flows never do, and a client cannot choose.
+	Trial bool `json:"-"`
 }
 
 // Validate rejects exposures that cannot be created.
