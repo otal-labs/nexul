@@ -39,6 +39,7 @@ var strangerDeciders = map[string]string{
 	"chat/message_usecase.go:EditMessage":                "keeps a copied-in message's edit mentioning nobody, as its post did",
 	"workspace/events.go:HandleAgentAsked":               "tells the member an ask waits on them",
 	"platform/storage/ticket_merges_repo.go:mergeFields": "moves a mailed duplicate's sender for replies; the mark is strangerWrote's",
+	"tickets/message.go:messageText":                     "takes a mailed post's text out of the fence mail is stored in, to name its ticket",
 	"server/cmd/wire_agent.go:Get":                       "words the fence of a ticket StrangerWrote marked",
 }
 
