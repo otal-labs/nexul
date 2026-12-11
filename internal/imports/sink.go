@@ -250,8 +250,14 @@ func (k *sink) copyFiles(ctx context.Context, ticketID string, urls []string) ma
 // copyFilesTo downloads each file and stores it with attach; one that fails or is too large stays a link.
 func (k *sink) copyFilesTo(ctx context.Context, urls []string, attach func(name string, data []byte) (string, error)) map[string]string {
 	copied := map[string]string{}
+	seen := map[string]bool{}
 	for _, u := range urls {
-		if _, done := copied[u]; done {
+		if seen[u] {
+			continue
+		}
+		seen[u] = true
+		if len(seen) > MaxRecordFiles {
+			k.imp.Report.FilesLinked++
 			continue
 		}
 		name, data, err := k.s.files.Fetch(ctx, u, k.info.FileHosts, k.fileHeader(u))
@@ -271,6 +277,10 @@ func (k *sink) copyFilesTo(ctx context.Context, urls []string, attach func(name 
 	}
 	return copied
 }
+
+// MaxRecordFiles is how many files one ticket, doc or message copies; the rest stay links. Links are anyone's text in
+// the source, and a few hundred bytes of them, each a new signed URL of one large file, would otherwise each copy it.
+const MaxRecordFiles = 50
 
 // fileHeader is what the source signs a download of rawURL with, nil for a URL that is not its own API's.
 func (k *sink) fileHeader(rawURL string) http.Header {
