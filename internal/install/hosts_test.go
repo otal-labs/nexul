@@ -127,6 +127,20 @@ func TestInstallHost_Automations_RunsAsNexulWithItsSudoersRule(t *testing.T) {
 	assert.False(t, th.exec.ran("docker"), "an automations host does not need Docker")
 }
 
+func TestInstallHost_Automations_NoSudoOnTheHost_InstallsAndSaysHowToRemoveIt(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	th.missing("sudo", "visudo")
+	require.NoError(t, os.RemoveAll(th.Paths.Sudoers), "a host without sudo has no sudoers.d")
+
+	require.NoError(t, th.runInstall(t.Context(), []string{"automations", "--server", th.web.URL, "--name", "jobs", "--code", "nxe_code"}))
+
+	assert.Contains(t, th.out.String(), "The automations host jobs is running")
+	assert.Contains(t, th.out.String(), "nexul uninstall automations jobs")
+	assert.NoDirExists(t, th.Paths.Sudoers)
+	assert.False(t, th.exec.ran("visudo"))
+}
+
 func TestInstallHost_Failures(t *testing.T) {
 	tests := []struct {
 		name    string
