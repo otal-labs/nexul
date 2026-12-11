@@ -110,9 +110,6 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
-	if err := s.requireProject(ctx, projectID, permissions.DocsWrite); err != nil {
-		return nil, err
-	}
 	body, err := richtext.Normalize(body)
 	if err != nil {
 		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
@@ -179,9 +176,6 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 	if destinationProjectID == "" || destinationProjectID == source.ProjectID {
 		destinationProjectID, folderID = source.ProjectID, source.FolderID
 		title += " (copy)"
-	}
-	if err := s.requireProject(ctx, destinationProjectID, permissions.DocsWrite); err != nil {
-		return nil, err
 	}
 	folderID, err = s.folderIn(ctx, destinationProjectID, folderID)
 	if err != nil {
