@@ -50,5 +50,10 @@ On upgrade: anyone with a Read Deny on a project, a folder or a doc loses Write,
 Clone there, and a folder whose Read is denied to them leaves their folder list. Nothing is rewritten; lifting the
 Deny gives it all back.
 
+Amended 2026-12-11: the same rule holds for tickets, memories and channels. A rule that denies `tickets:read`,
+`memories:read` or `channels:read` takes every other action of that domain with it where it applies: a project's
+tickets or memories, or one channel. A play's See (`plays:read`) already gated its other actions and is unchanged.
+On upgrade, anyone with such a Deny loses that domain's write, delete and post there.
+
 Amends ADR 0096, whose one level and rejection of nested folders no longer hold, and ADR 0148, whose chain now holds
 every folder around a doc. Decided 2026-11-19.
