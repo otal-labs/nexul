@@ -160,9 +160,12 @@ func (t *Terminals) Attach(ctx context.Context, jobID, userID string, accept fun
 	}
 	term.timer.Stop()
 	term.attached = true
+	request := ctx
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	term.cancel = cancel
 	t.mu.Unlock()
+	// The relay keeps its own context, but a request ended from outside, its sign-in revoked, takes the terminal with it.
+	defer context.AfterFunc(request, cancel)()
 	viewer, err := accept()
 	if err != nil {
 		t.Cancel(jobID, "the terminal could not be opened in the browser")

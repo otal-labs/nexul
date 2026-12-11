@@ -252,6 +252,8 @@ type ProjectGate interface {
 // Service is the auth use-case layer: OAuth, device sessions, and the user/onboarding/allowlist use-cases.
 type Service struct {
 	cfg Config
+	// sockets holds the open WebSocket requests, ended when the credential that opened one is revoked.
+	sockets openSockets
 	// httpClient is the shared transport reused per request (T3), avoiding a new *http.Client per login.
 	httpClient *http.Client
 	// probeClient checks the instance URL, a hostname usually created moments before, through freshdns.

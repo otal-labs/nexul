@@ -206,7 +206,15 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		ctx := withPrincipal(r.Context(), user, ses)
+		credential := ""
+		switch {
+		case ses != nil:
+			credential = sessionCredential(ses.ID)
+		case pat != nil:
+			credential = tokenCredential(pat.ID)
+		}
+		ctx, release := s.sockets.hold(withPrincipal(r.Context(), user, ses), user.ID, credential)
+		defer release()
 		if pat != nil {
 			ctx = context.WithValue(ctx, tokenCtxKey, pat)
 		}
