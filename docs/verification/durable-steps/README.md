@@ -44,11 +44,18 @@ With both fixes every rule holds: 543,704 distinct states, depth 44 (3 connectio
 
 ## Found, not fixed
 
-With `SilentDrops = TRUE` `FinishedNeverReruns` breaks whatever is fixed (10 steps): a host whose connection died
-without it noticing, during a sleep for instance, wakes and runs a step another host has since finished and stored.
-Nothing pings on either side, and the SDK reports a step without waiting for an answer (ADR 0291, "reported, not
-acknowledged"). Closing it needs the server's go-ahead before each step, which is a change to the wire protocol and
-the published SDK, so it is a ticket and not a fix here.
+With `SilentDrops = TRUE` `FinishedNeverReruns` breaks with only the two fixes above (10 steps): a host whose
+connection died without it noticing, during a sleep for instance, wakes and runs a step another host has since
+finished and stored. Nothing pings on either side, and the SDK reports a step without waiting for an answer (ADR
+0291, "reported, not acknowledged"). NEXUL-422 asks for a decision.
+
+`silent.cfg` checks the change that closes it (`goAhead`): before a step's side effect the SDK asks the server, which
+answers only on the connection it holds open for the run in flight, for a step not stored done and not leased to
+another run, and the answer is a lease. A host whose connection died silently gets no answer, so it starts nothing;
+a lease whose run is gone runs out before the step is leased again, and a host does not start an effect past its
+lease's deadline. With it every rule holds with silent drops: 40,262 distinct states. The lease rests on bounded
+clock drift between server and host, which the model takes as given. It costs one round trip per step and a change
+to the wire protocol and the published SDK, so it is not built here.
 
 ## Left out
 
@@ -64,4 +71,5 @@ docs/verification/check.sh durable-steps
 docs/verification/check.sh durable-steps without=handoff
 docs/verification/check.sh durable-steps without=atomicEnd
 docs/verification/check.sh durable-steps set=SilentDrops=TRUE
+docs/verification/check.sh durable-steps cfg=silent
 ```
