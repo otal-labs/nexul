@@ -53,6 +53,9 @@ func (r *TicketsRepo) CreateWithLinks(ctx context.Context, t *tickets.Ticket, li
 }
 
 func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.Ticket) error {
+	if err := underIntakeCap(ctx, r.q.WithTx(tx), t.ProjectID, t.IntakeCap); err != nil {
+		return err
+	}
 	pos, err := nextTicketPosition(ctx, tx, string(t.Status), t.CategoryID)
 	if err != nil {
 		return err

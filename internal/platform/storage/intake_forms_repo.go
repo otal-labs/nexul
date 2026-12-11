@@ -41,12 +41,19 @@ func (r *TicketsRepo) SaveIntakeForm(ctx context.Context, f *tickets.IntakeForm,
 	})
 }
 
-func (r *TicketsRepo) IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (int, int64, error) {
-	row, err := r.q.IntakeFiledSince(ctx, sqlcgen.IntakeFiledSinceParams{ProjectID: sql.NullString{String: projectID, Valid: true}, CreatedAt: since.Unix()})
-	if err != nil {
-		return 0, 0, fmt.Errorf("intake reports of project %s: %w", projectID, err)
+// underIntakeCap refuses a report past its form's caps, counted inside the write that would insert it.
+func underIntakeCap(ctx context.Context, q *sqlcgen.Queries, projectID string, c *tickets.IntakeCap) error {
+	if c == nil {
+		return nil
 	}
-	return int(row.Reports), row.Bytes, nil
+	row, err := q.IntakeFiledSince(ctx, sqlcgen.IntakeFiledSinceParams{ProjectID: sql.NullString{String: projectID, Valid: true}, CreatedAt: c.Since.Unix()})
+	if err != nil {
+		return fmt.Errorf("intake reports of project %s: %w", projectID, err)
+	}
+	if int(row.Reports) >= c.Reports || row.Bytes+c.Adding > c.Bytes {
+		return tickets.ErrIntakeCap
+	}
+	return nil
 }
 
 func toIntakeForm(row sqlcgen.IntakeForm) *tickets.IntakeForm {

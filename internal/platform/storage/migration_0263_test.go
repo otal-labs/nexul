@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,12 +49,12 @@ INSERT INTO tickets (id, project_id, number, title, body, status, position, crea
 
 	_, err = db.Exec(`INSERT INTO attachments (id, ticket_id, name, content_type, size, data, created_at) VALUES ('f-1', 't-form', 'shot.png', 'image/png', 3, x'000000', 1)`)
 	require.NoError(t, err)
-	reports, stored, err := repo.IntakeFiledSince(ctx, "p-web", time.Unix(1, 0))
-	require.NoError(t, err)
-	assert.Equal(t, []int64{1, 3}, []int64{int64(reports), stored}, "a day's cap counts the form's reports and their images, not a person's")
-	reports, _, err = repo.IntakeFiledSince(ctx, "p-web", time.Unix(2, 0))
-	require.NoError(t, err)
-	assert.Zero(t, reports, "only since then")
+	report := func(id string, c tickets.IntakeCap) error {
+		return repo.Create(ctx, &tickets.Ticket{ID: id, ProjectID: "p-web", Title: "c", Status: "open", CreatedAt: time.Unix(10, 0), Reporter: tickets.Reporter{Kind: tickets.ReporterKindForm}, IntakeCap: &c})
+	}
+	require.ErrorIs(t, report("t-1", tickets.IntakeCap{Since: time.Unix(1, 0), Reports: 1, Bytes: 100}), tickets.ErrIntakeCap, "the form's report counts, a person's doesn't")
+	require.ErrorIs(t, report("t-2", tickets.IntakeCap{Since: time.Unix(1, 0), Reports: 5, Bytes: 4, Adding: 2}), tickets.ErrIntakeCap, "and so do its images")
+	require.NoError(t, report("t-3", tickets.IntakeCap{Since: time.Unix(2, 0), Reports: 1, Bytes: 4, Adding: 2}), "only since then")
 
 	stranger, err := repo.StrangerWritten(ctx, []string{"t-form", "t-person"})
 	require.NoError(t, err)
@@ -62,4 +64,24 @@ INSERT INTO tickets (id, project_id, number, title, body, status, position, crea
 	require.NoError(t, err)
 	_, err = repo.IntakeForm(ctx, "p-web")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "the form goes with its project")
+}
+
+// TestIntakeCap_ReportsFiledAtTheSameMomentNeverPassIt: with one report left today, reports filed at once file one,
+// as the cap is counted in the write that inserts each.
+func TestIntakeCap_ReportsFiledAtTheSameMomentNeverPassIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 'WEB', 0, 'workspace-default', 1, 1)`)
+	require.NoError(t, err)
+	var filers sync.WaitGroup
+	for i := range 8 {
+		filers.Go(func() {
+			_ = s.Tickets.Create(ctx, &tickets.Ticket{ID: fmt.Sprintf("t-%d", i), ProjectID: "p-web", Title: "c", Status: "open", CreatedAt: time.Unix(10, 0),
+				Reporter: tickets.Reporter{Kind: tickets.ReporterKindForm}, IntakeCap: &tickets.IntakeCap{Since: time.Unix(0, 0), Reports: 1, Bytes: 1 << 20}})
+		})
+	}
+	filers.Wait()
+	var filed int
+	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets WHERE project_id = 'p-web'`).Scan(&filed))
+	assert.Equal(t, 1, filed)
 }

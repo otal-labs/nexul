@@ -80,7 +80,22 @@ type IntakeSubmission struct {
 	Email       string
 	PageURL     string
 	Files       []IntakeFile
+	// Cap is today's caps the filing is held to, set by SubmitIntake.
+	Cap *IntakeCap
 }
+
+// IntakeCap is what a project's intake form may still file: the reports filed since Since stay under Reports, and
+// their images' bytes plus Adding under Bytes. The write that inserts the ticket counts them, so reports filed at the
+// same moment, by any server on the database, can't pass it.
+type IntakeCap struct {
+	Since   time.Time
+	Reports int
+	Bytes   int64
+	Adding  int64
+}
+
+// ErrIntakeCap is a report past its form's caps for today.
+var ErrIntakeCap = fmt.Errorf("%w: this form has taken all the reports it can today; try again tomorrow", apperrs.ErrRateLimited)
 
 // IntakeFile is one attached image.
 type IntakeFile struct {
@@ -104,8 +119,6 @@ type IntakeStore interface {
 	// workspace's included.
 	IntakeFormBySite(ctx context.Context, site string) (*IntakeForm, error)
 	SaveIntakeForm(ctx context.Context, f *IntakeForm, evts ...eventbus.OutboxEvent) error
-	// IntakeFiledSince is how many reports the project's form filed since then and their images' bytes.
-	IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (reports int, bytes int64, err error)
 }
 
 // IntakeDesk files a submission as a ticket in the project's backlog with its files, for no person.
@@ -120,13 +133,11 @@ type intakeState struct {
 	instanceURL func(context.Context) (string, error)
 	mu          sync.Mutex
 	limits      map[string]*rate.Limiter
-	// filing lets one report at a time through the daily cap's count and its filing, so none passes on a stale count.
-	filing chan struct{}
 }
 
 // SetIntake wires intake forms; unwired, no project has one and every address is not found.
 func (s *Service) SetIntake(store IntakeStore, desk IntakeDesk, instanceURL func(context.Context) (string, error)) {
-	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: map[string]*rate.Limiter{}, filing: make(chan struct{}, 1)}
+	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: map[string]*rate.Limiter{}}
 }
 
 // IntakeForm reads a project's form (tickets:read).
@@ -215,24 +226,12 @@ func (s *Service) SubmitIntake(ctx context.Context, site string, sub IntakeSubmi
 	if !s.intakeAllow(f.ProjectID) {
 		return "", fmt.Errorf("%w: this form is busy; try again in a minute", apperrs.ErrRateLimited)
 	}
-	// ponytail: one at a time in this process; a second server on the same database could pass the cap by one each.
-	select {
-	case s.intake.filing <- struct{}{}:
-		defer func() { <-s.intake.filing }()
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-	reports, stored, err := s.intake.store.IntakeFiledSince(ctx, f.ProjectID, s.now().Add(-24*time.Hour))
-	if err != nil {
-		return "", fmt.Errorf("intake reports of project %s: %w", f.ProjectID, err)
-	}
 	var size int64
 	for _, file := range sub.Files {
 		size += int64(len(file.Data))
 	}
-	if reports >= MaxIntakePerDay || stored+size > MaxIntakeBytesPerDay {
-		return "", fmt.Errorf("%w: this form has taken all the reports it can today; try again tomorrow", apperrs.ErrRateLimited)
-	}
+	// ponytail: images are attached after the ticket's write, so reports filed at the same moment may pass the bytes cap by their own images.
+	sub.Cap = &IntakeCap{Since: s.now().Add(-24 * time.Hour), Reports: MaxIntakePerDay, Bytes: MaxIntakeBytesPerDay, Adding: size}
 	id, err := s.intake.desk.FileIntake(ctx, f.ProjectID, sub)
 	if err != nil {
 		return id, fmt.Errorf("file intake submission in project %s: %w", f.ProjectID, err)

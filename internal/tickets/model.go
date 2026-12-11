@@ -41,18 +41,20 @@ type Ticket struct {
 	Number int    `json:"number"`
 	DocID  string `json:"doc_id"`
 	// Developer and Tester are member logins, both optional; Reporter is set once at creation and never edited; DueOn is a YYYY-MM-DD day, empty for none.
-	Developer   string     `json:"developer"`
-	DeveloperID string     `json:"developer_id" jsonschema:"The developer's user id; empty when there is none or nobody has signed in with the developer's login."`
-	Tester      string     `json:"tester"`
-	TesterID    string     `json:"tester_id" jsonschema:"The tester's user id; empty when there is none or nobody has signed in with the tester's login."`
-	Reporter    Reporter   `json:"reporter"`
-	DueOn       string     `json:"due_on"`
-	Priority    Priority   `json:"priority" enum:",urgent,high,normal,low"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	FinishedAt  *time.Time `json:"finished_at,omitempty"`
-	Labels      []string   `json:"labels"`
-	Claim       *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
+	Developer   string   `json:"developer"`
+	DeveloperID string   `json:"developer_id" jsonschema:"The developer's user id; empty when there is none or nobody has signed in with the developer's login."`
+	Tester      string   `json:"tester"`
+	TesterID    string   `json:"tester_id" jsonschema:"The tester's user id; empty when there is none or nobody has signed in with the tester's login."`
+	Reporter    Reporter `json:"reporter"`
+	// IntakeCap is a create's daily cap, checked inside its write; never stored.
+	IntakeCap  *IntakeCap `json:"-"`
+	DueOn      string     `json:"due_on"`
+	Priority   Priority   `json:"priority" enum:",urgent,high,normal,low"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Labels     []string   `json:"labels"`
+	Claim      *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
 }
 
 // Claim is a lease on a ticket (ADR 0260): By holds it until Until, and a claim without Until has lapsed. Its id, which

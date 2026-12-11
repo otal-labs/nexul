@@ -26,8 +26,8 @@ at `/pub/intake/<address>/widget.js` that sends to it.
 - **Abuse without a sign-in.** The public gate's per-address budget and ceiling (ADR 0255, ADR 0270), then a submit
   budget of its own per address (one every 30 seconds after a burst of 5, an IPv6 client by its /64) and per form (one
   every 6 seconds after a burst of 10, whoever sends), so a flood from many addresses still fills no backlog, and at most 200 reports and 200 MB of images per form per day,
-  counted from the database so a restart forgets none, and counted and filed one report at a time, so none passes the
-  cap on a count taken before another was filed. A body over 6 MB, or one that does not say its length, is refused
+  counted from the database so a restart forgets none, in the write that inserts the report's ticket, so reports filed
+  at the same moment, by any server on the database, can't pass the count of reports. A body over 6 MB, or one that does not say its length, is refused
   before a byte of it is read. A body is read whole before it takes one of the public gate's places, so stalled senders
   shut no other public route (the doc sites' MCP route and the feedback board read theirs the same way). The gate
   gives it five seconds plus its declared length at 32 KB a second, 30 seconds at most, plus the bytes that have arrived

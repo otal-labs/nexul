@@ -3,16 +3,13 @@ package tickets
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -29,23 +26,6 @@ type fakeIntake struct {
 	forms map[string]IntakeForm
 	evts  []eventbus.OutboxEvent
 	filed []IntakeSubmission
-	// earlier are reports filed earlierAge before the test's own, counted from since as the store counts them.
-	earlier      int
-	earlierBytes int64
-	earlierAge   time.Duration
-}
-
-func (f *fakeIntake) IntakeFiledSince(_ context.Context, _ string, since time.Time) (int, int64, error) {
-	if fixedNow.Add(-f.earlierAge).Before(since) {
-		f.earlier, f.earlierBytes = 0, 0
-	}
-	n := int64(0)
-	for _, s := range f.filed {
-		for _, file := range s.Files {
-			n += int64(len(file.Data))
-		}
-	}
-	return f.earlier + len(f.filed), f.earlierBytes + n, nil
 }
 
 func (f *fakeIntake) IntakeForm(_ context.Context, projectID string) (*IntakeForm, error) {
@@ -271,62 +251,24 @@ func TestIntakeHandler_FilesAReportAndShowsARefusedOneAgainAsText(t *testing.T) 
 	assert.Equal(t, http.StatusNotFound, serve(httptest.NewRequest(http.MethodGet, "/pub/intake/AAAAAAAAAAAAAAAAAAAAAA", nil)).Code)
 }
 
-func TestSubmitIntake_RefusesPastTheFormsDailyCap(t *testing.T) {
+// TestSubmitIntake_HoldsTheFilingToTodaysCaps: the desk is handed the day's caps with the report's own image bytes, and
+// a report the write refuses is answered as rate limited.
+func TestSubmitIntake_HoldsTheFilingToTodaysCaps(t *testing.T) {
 	svc, fake, site := newIntakeService(t)
-	fake.earlier = MaxIntakePerDay - 1
-	_, err := svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken"})
-	require.NoError(t, err)
-	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken again"})
-	require.ErrorIs(t, err, apperrs.ErrRateLimited, "the 201st report of the day is refused")
-
-	for age, refused := range map[time.Duration]bool{23 * time.Hour: true, 25 * time.Hour: false} {
-		svc, fake, site = newIntakeService(t)
-		fake.earlier, fake.earlierAge = MaxIntakePerDay, age
-		_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken"})
-		assert.Equal(t, refused, errors.Is(err, apperrs.ErrRateLimited), "a cap of reports filed %s ago", age)
-	}
-
-	svc, fake, site = newIntakeService(t)
-	fake.earlierBytes = MaxIntakeBytesPerDay - 10
 	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))
-	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", Files: []IntakeFile{{Data: png}}})
-	require.ErrorIs(t, err, apperrs.ErrRateLimited, "images past the day's bytes are refused")
-	assert.Empty(t, fake.filed)
+	_, err := svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken", Files: []IntakeFile{{Data: png}}})
+	require.NoError(t, err)
+	require.Len(t, fake.filed, 1)
+	assert.Equal(t, IntakeCap{Since: fixedNow.Add(-24 * time.Hour), Reports: MaxIntakePerDay, Bytes: MaxIntakeBytesPerDay, Adding: int64(len(png))}, *fake.filed[0].Cap)
+
+	svc.SetIntake(fake, refusingDesk{}, nil)
+	_, err = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "Broken again"})
+	require.ErrorIs(t, err, apperrs.ErrRateLimited)
 }
 
-// racingIntake is fakeIntake reached by several submitters at once, each count taking a moment as a query does.
-type racingIntake struct {
-	*fakeIntake
-	mu sync.Mutex
-}
+// refusingDesk is a desk whose write found the form's caps spent.
+type refusingDesk struct{}
 
-func (r *racingIntake) IntakeFiledSince(ctx context.Context, projectID string, since time.Time) (int, int64, error) {
-	r.mu.Lock()
-	reports, stored, err := r.fakeIntake.IntakeFiledSince(ctx, projectID, since)
-	r.mu.Unlock()
-	time.Sleep(time.Millisecond)
-	return reports, stored, err
-}
-
-func (r *racingIntake) FileIntake(ctx context.Context, projectID string, sub IntakeSubmission) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.fakeIntake.FileIntake(ctx, projectID, sub)
-}
-
-// TestSubmitIntake_ReportsSentAtTheSameMomentNeverPassTheDailyCap: with one report left today, as many submitters as
-// the public gate lets in at once file exactly one.
-func TestSubmitIntake_ReportsSentAtTheSameMomentNeverPassTheDailyCap(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		svc, fake, site := newIntakeService(t)
-		fake.earlier = MaxIntakePerDay - 1
-		racing := &racingIntake{fakeIntake: fake}
-		svc.SetIntake(racing, racing, nil)
-		var senders sync.WaitGroup
-		for range publicweb.Requests {
-			senders.Go(func() { _, _ = svc.SubmitIntake(t.Context(), site, IntakeSubmission{Title: "It broke"}) })
-		}
-		senders.Wait()
-		assert.Len(t, fake.filed, 1, "reports counted before any was filed all passed the cap")
-	})
+func (refusingDesk) FileIntake(context.Context, string, IntakeSubmission) (string, error) {
+	return "", ErrIntakeCap
 }
