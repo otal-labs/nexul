@@ -489,6 +489,10 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
 		logger.Error("plays: resume runs after restart", "error", err)
 	}
+	// A chat turn is not followed again after a restart, so an ask one was answering would wait out its 15 minutes.
+	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {
+		logger.Error("chat: end the asks a restart left unanswered", "error", err)
+	}
 	// News on a harness thread nobody here watches is caught up: a play's trail first, else a plain turn (ADR 0127).
 	agentSvc.SetFollower(svc.playsRunner)
 	agentSvc.SetContinuer(svc.playsRunner)

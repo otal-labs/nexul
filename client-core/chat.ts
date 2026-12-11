@@ -365,7 +365,7 @@ const HOUR_MS = 3_600_000;
 export const nextScheduleSlot = (now: Date = new Date()): Date =>
   new Date(Math.ceil((now.getTime() + HOUR_MS / 4) / HOUR_MS) * HOUR_MS);
 
-export type AgentAskStatus = "asked" | "accepted" | "declined" | "replied" | "expired";
+export type AgentAskStatus = "asked" | "accepted" | "declined" | "replied" | "expired" | "failed";
 
 export interface AgentAsk {
   target_id: string;

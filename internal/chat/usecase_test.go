@@ -1941,6 +1941,12 @@ func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*M
 	return nil, apperrs.ErrConflict
 }
 
+func (f *fakeRepo) FailAsk(context.Context, string, time.Time, func(*Message) eventbus.OutboxEvent) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeRepo) ListAcceptedAsks(context.Context) ([]string, error) { return nil, nil }
+
 func (f *fakeRepo) CreateAgentReply(ctx context.Context, m *Message, _ string, _, created func(*Message) eventbus.OutboxEvent) error {
 	return f.CreateMessage(ctx, m, created(m))
 }

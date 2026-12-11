@@ -807,6 +807,8 @@ func (a *agentConvs) PostAskReply(ctx context.Context, conversationID, viaUserID
 	return a.PostAgentReply(ctx, conversationID, viaUserID, body, handoffs)
 }
 
+func (a *agentConvs) FailAsk(context.Context, string, string) error { return nil }
+
 func (a *agentConvs) PostSystemMessage(_ context.Context, _, _, body string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

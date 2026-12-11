@@ -794,6 +794,35 @@ func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Tim
 	return out, err
 }
 
+func (r *ChatRepo) FailAsk(ctx context.Context, id string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent) (bool, error) {
+	failed := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		n, err := q.FailAsk(ctx, sqlcgen.FailAskParams{At: at.Unix(), ID: id})
+		if err != nil {
+			return fmt.Errorf("fail ask %s: %w", id, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return nil
+		}
+		failed = true
+		m, err := askMessage(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		return enqueueChatOutbox(ctx, tx, []eventbus.OutboxEvent{evt(m)})
+	})
+	return failed, err
+}
+
+func (r *ChatRepo) ListAcceptedAsks(ctx context.Context) ([]string, error) {
+	ids, err := r.q.ListAcceptedAsks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list accepted asks: %w", err)
+	}
+	return ids, nil
+}
+
 // withinAskFloor refuses an ask past chat.MaxAsksPerDay from its author to its member, counted in the insert's own
 // transaction so two at once cannot both pass.
 func withinAskFloor(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) error {

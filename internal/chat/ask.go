@@ -24,6 +24,8 @@ const (
 	AskReplied  AskStatus = "replied"
 	// AskExpired is read, never stored: asked or accepted with nothing further for AskTimeout.
 	AskExpired AskStatus = "expired"
+	// AskFailed is an agreed ask whose answering turn ended without an answer; the conversation says why.
+	AskFailed AskStatus = "failed"
 )
 
 // ViaAsk marks a message as a question an agent asked another member's agent: text no person wrote.
@@ -41,7 +43,7 @@ const AskTimeout = 15 * time.Minute
 // Ask is the state a question message carries; nil on every other message.
 type Ask struct {
 	TargetID       string     `json:"target_id" jsonschema:"The member asked; only they agree, in the app."`
-	Status         AskStatus  `json:"status" enum:"asked,accepted,declined,replied,expired"`
+	Status         AskStatus  `json:"status" enum:"asked,accepted,declined,replied,expired,failed" jsonschema:"failed: they agreed and their Agent could not answer; the conversation says why."`
 	DecidedAt      *time.Time `json:"decided_at,omitempty"`
 	ReplyMessageID string     `json:"reply_message_id,omitempty"`
 }
@@ -206,6 +208,53 @@ func (s *Service) settleAsks(ms []*Message) []*Message {
 		m.Ask.settle(m.CreatedAt, now)
 	}
 	return ms
+}
+
+// askFailedNote is the conversation's line for an agreed ask that got no answer.
+const askFailedNote = "The Agent could not answer the agent's question above: %s. Ask again once that is fixed."
+
+// FailAsk ends an agreed ask whose answering turn ended without an answer, at once and with why, so the asker's agent
+// is not left waiting for AskTimeout; any ask not in the accepted state is left alone (ADR 0302).
+func (s *Service) FailAsk(ctx context.Context, messageID, reason string) error {
+	m, err := s.repo.GetMessage(ctx, strings.TrimSpace(messageID))
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("fail ask %s: %w", messageID, err)
+	}
+	if m.Ask == nil || m.DeletedAt != nil || m.Ask.Status != AskAccepted {
+		return nil
+	}
+	c, err := s.repo.GetConversation(ctx, m.ConversationID)
+	if err != nil {
+		return fmt.Errorf("fail ask %s: %w", messageID, err)
+	}
+	failed, err := s.repo.FailAsk(ctx, m.ID, s.now().UTC(), s.askUpdated(c))
+	if err != nil || !failed {
+		return err
+	}
+	reason = strings.TrimRight(strings.TrimSpace(reason), ".")
+	if reason == "" {
+		reason = "its turn ended without a reply"
+	}
+	if _, err := s.postMessage(ctx, m.ConversationID, m.Ask.TargetID, fmt.Sprintf(askFailedNote, reason), AuthorSystem); err != nil {
+		return fmt.Errorf("say why ask %s failed: %w", messageID, err)
+	}
+	return nil
+}
+
+// FailInterruptedAsks ends every agreed ask still waiting at boot: the turn answering it died with the last process.
+func (s *Service) FailInterruptedAsks(ctx context.Context) error {
+	ids, err := s.repo.ListAcceptedAsks(ctx)
+	if err != nil {
+		return fmt.Errorf("list agreed asks: %w", err)
+	}
+	var errs []error
+	for _, id := range ids {
+		errs = append(errs, s.FailAsk(ctx, id, "Nexul restarted before the answer was posted"))
+	}
+	return errors.Join(errs...)
 }
 
 // AskLive reports whether messageID is still a question nobody deleted, so an answering turn never answers something

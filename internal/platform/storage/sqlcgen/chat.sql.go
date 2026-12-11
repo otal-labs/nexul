@@ -334,6 +334,24 @@ func (q *Queries) DeleteNoteImages(ctx context.Context, arg DeleteNoteImagesPara
 	return err
 }
 
+const failAsk = `-- name: FailAsk :execrows
+UPDATE messages SET ask_status = 'failed', updated_at = ?1
+WHERE id = ?2 AND ask_status = 'accepted' AND deleted_at IS NULL
+`
+
+type FailAskParams struct {
+	At int64
+	ID string
+}
+
+func (q *Queries) FailAsk(ctx context.Context, arg FailAskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, failAsk, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getChannelByName = `-- name: GetChannelByName :one
 SELECT id, workspace_id, kind, name, ticket_id, parent_message_id, created_by, created_at, updated_at, agent_thread_id, agent_synced_at, doc_id, project_id, is_general, private, agent_seen, stack_id FROM conversations WHERE workspace_id = ? AND kind = 'channel' AND name = ? COLLATE NOCASE
 `
@@ -636,6 +654,33 @@ func (q *Queries) IsNoteFile(ctx context.Context, arg IsNoteFileParams) (bool, e
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listAcceptedAsks = `-- name: ListAcceptedAsks :many
+SELECT id FROM messages WHERE ask_status = 'accepted' AND deleted_at IS NULL ORDER BY ask_decided_at
+`
+
+func (q *Queries) ListAcceptedAsks(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAcceptedAsks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listConversationsForUser = `-- name: ListConversationsForUser :many

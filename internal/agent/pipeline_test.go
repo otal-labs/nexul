@@ -58,6 +58,8 @@ type fakeConversations struct {
 	liveAsks map[string]bool
 	// closedAsks are the asks a final reply closed, in order.
 	closedAsks []string
+	// failedAsks are the asks ended without an answer, each "id: reason".
+	failedAsks []string
 }
 
 func newFakeConversations(conv Conversation) *fakeConversations {
@@ -157,6 +159,14 @@ func (f *fakeConversations) PostAgentReply(_ context.Context, conversationID, vi
 		f.history = append(f.history, ConversationMessage{AuthorID: viaUserID, AuthorKind: "agent", Body: body, CreatedAt: f.now()})
 	}
 	return fmt.Sprintf("reply-%d", len(f.replies)), nil
+}
+
+// FailAsk records the ask an answering turn ended without an answer, and why.
+func (f *fakeConversations) FailAsk(_ context.Context, askID, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failedAsks = append(f.failedAsks, askID+": "+reason)
+	return nil
 }
 
 // PostAskReply records the reply as PostAgentReply does, and which ask it closed.

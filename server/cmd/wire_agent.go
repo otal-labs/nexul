@@ -99,6 +99,10 @@ func (a agentConversations) PostAgentReply(ctx context.Context, conversationID, 
 	return m.ID, nil
 }
 
+func (a agentConversations) FailAsk(ctx context.Context, askID, reason string) error {
+	return a.svc.FailAsk(ctx, askID, reason)
+}
+
 func (a agentConversations) PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error) {
 	m, err := a.svc.PostAskReply(ctx, conversationID, viaUserID, askID, body, handoffs)
 	if err != nil {
