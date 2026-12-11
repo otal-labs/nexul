@@ -8,12 +8,14 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
@@ -89,6 +91,13 @@ func TestIntegration_Invitation_TurnsExistingAccountsAwayAndStillAdmitsSomeoneNe
 	h.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"code":"existing_account"`, "signed in")
+	run, _, err := authSvc.MintRunPAT(ctx, uWriter, "run", "", time.Now().Add(time.Hour), mcptool.ToolsetTicketsDocs)
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPost, "/api/invitations/acceptance", strings.NewReader(`{"token":"`+token+`"}`))
+	req.Header.Set("Authorization", "Bearer "+run)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code, "a run's narrowed token never accepts for its person")
 
 	landed := invitationSignIn(t, h, token, "writer")
 	refusal, err := url.ParseQuery(landed.Fragment)
