@@ -219,12 +219,13 @@ func excerpt(text string, start, end int) string {
 	}
 	before := blankKeyRuns(redact.Tokens(text[lineStart:start]))
 	after := blankKeyRuns(redact.Tokens(text[end:lineEnd]))
+	// Both cuts step to a character's start; text that is not UTF-8 may hold none, so each stays inside its side.
 	from := len(before) - min(len(before), excerptSide)
-	for from > 0 && !utf8.RuneStart(before[from]) {
+	for from > 0 && from < len(before) && !utf8.RuneStart(before[from]) {
 		from++
 	}
 	to := min(len(after), excerptSide)
-	for to < len(after) && !utf8.RuneStart(after[to]) {
+	for to > 0 && to < len(after) && !utf8.RuneStart(after[to]) {
 		to--
 	}
 	out := redact.Tokens(ellipsis(from > 0) + strings.TrimLeft(before[from:], " ") + redact.Masked + strings.TrimRight(after[:to], " ") + ellipsis(to < len(after)))
