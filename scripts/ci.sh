@@ -85,7 +85,12 @@ run_unit() { # run_unit <weight> <binary> <package dir> <name> [<shard> <of>]: o
   cat "$LOG/cover/$name.log"
   return 1
 }
-export -f run_unit
+list_tests() { # list_tests <binary> <package dir>: the binary's tests, one a line, in .ci/cover/<name>.list
+  # A cover binary run without a profile warns on stderr; the list is all this needs.
+  (cd "$2" && "$ROOT/$1" -test.list . 2>/dev/null) | grep -E '^(Test|Fuzz|Example)' >"$LOG/cover/$(tr '/.' '__' <<<"$2").list"
+  return 0
+}
+export -f run_unit list_tests
 export LOG ROOT BUDGET
 
 coverage() {
@@ -117,11 +122,11 @@ coverage() {
   done
   # One process per 20 tests, at most 16 a package: the SQLite engine's allocator takes a process-wide lock, so one
   # process tops out at a few cores whatever -parallel says. Heaviest first, so the long ones start at once.
+  # Listing starts every binary once; side by side, since one after another it took minutes on a loaded host.
+  xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'list_tests "$@"' _ <"$out/binaries" || return 1
   local bin dir name n of i
   while read -r bin dir; do
     name=$(tr '/.' '__' <<<"$dir")
-    # A cover binary run without a profile warns on stderr; the list is all this needs.
-    (cd "$dir" && "$ROOT/$bin" -test.list . 2>/dev/null) | grep -E '^(Test|Fuzz|Example)' >"$out/$name.list"
     n=$(wc -l <"$out/$name.list")
     of=$(awk -v d="$dir" -v of=$(((n + 19) / 20)) -v more="$SPLIT_MORE" 'BEGIN {
       split(more, m, " "); for (i in m) { split(m[i], kv, "="); if (kv[1] == d && kv[2] > of) of = kv[2] }
