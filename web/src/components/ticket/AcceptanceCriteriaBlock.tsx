@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 
 import { DocBodyView } from "@/components/doc/DocBodyView";
-import { TICKET_PAGE_AUTHOR, type Ticket } from "@/models/Ticket";
+import { TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
+import type { Ticket } from "@/models/Ticket";
 import { acceptanceCriteria } from "@/utils/AcceptanceCriteriaUtility";
 
 interface AcceptanceCriteriaBlockProps {

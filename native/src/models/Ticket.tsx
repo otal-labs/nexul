@@ -32,6 +32,8 @@ export interface Ticket {
   due_on?: string;
   // The gateway serializes labels as null when a ticket has none.
   labels: string[] | null;
+  // Who filed it; absent from an older server, which reads as text from outside.
+  reporter?: { kind: string };
 }
 
 // Links use the human-readable PREFIX-NUMBER key, falling back to the raw id when the prefix isn't at hand.

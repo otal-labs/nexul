@@ -23,7 +23,8 @@ import { useProjectCrumb, useWorkspaceCrumb } from "@/hooks/useCrumbs";
 import { useEmbeddedCrumbs } from "@/hooks/useEmbeddedCrumbs";
 import type { Message } from "@/models/Chat";
 import type { Project } from "@/models/Project";
-import { reportedByMember, TICKET_PAGE_AUTHOR, type Ticket } from "@/models/Ticket";
+import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
+import type { Ticket } from "@/models/Ticket";
 import { useSessionStore } from "@/stores/sessionStore";
 import { cn } from "@/lib/utils";
 

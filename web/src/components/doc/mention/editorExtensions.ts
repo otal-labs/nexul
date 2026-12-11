@@ -9,7 +9,7 @@ import { ReactNodeViewRenderer, ReactRenderer } from "@tiptap/react";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
 import { mergeAttributes, type JSONContent } from "@tiptap/core";
 
-import { isAttachmentPath } from "@nexul/client-core/chat";
+import { holdsImage } from "@nexul/client-core/ticketText";
 import type { MentionRef } from "@nexul/client-core/mention";
 
 import { CaretOffNodes } from "@/components/doc/caretOffNodes";
@@ -141,7 +141,7 @@ export function buildEditorExtensions({
       // The editor draws a node's plain markup once before its node view takes over, and an img with a src loads at once.
       renderHTML({ HTMLAttributes }) {
         const { src, ...rest } = HTMLAttributes as { src?: string };
-        const held = this.options.holdOutside && !isAttachmentPath(src ?? "");
+        const held = this.options.holdOutside && holdsImage(src ?? "");
         return ["img", mergeAttributes(this.options.HTMLAttributes, held ? rest : HTMLAttributes)];
       },
       addNodeView() {

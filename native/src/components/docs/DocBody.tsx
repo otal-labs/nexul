@@ -5,11 +5,12 @@ import { useUniwind } from "uniwind";
 import { mentionChipText } from "@nexul/client-core/mention";
 
 import { MessageBody } from "@/components/chat/MessageBody";
+import { HeldHtmlPage } from "@/components/docs/HeldHtmlPage";
 import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import { useMentionName } from "@/hooks/PeopleHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { linkMention, mentionRefs, richBodyToMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
+import { holdBodyImages, linkMention, mentionRefs, richBodyToMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
 
 // The markdown renderer takes only images inline, so the lock is a bundled glyph per theme (web/scripts/generateIcons.ts).
 const lockImage = {
@@ -19,11 +20,16 @@ const lockImage = {
 
 interface DocBodyProps {
   body: string;
+  // Set where the body may be text no member wrote: its pages then wait for the reader's tap, named as this.
+  pageAuthor?: string | undefined;
+  // Holds images from other sites until the reader follows them, where no member wrote the body.
+  holdOutsideImages?: boolean | undefined;
 }
 
 // Doc and ticket bodies are canonical Tiptap JSON (ADR 0026); richBodyToMarkdown converts them so the reader renders
 // through the same markdown component Chat uses, rather than a second hand-rolled one, with people named live.
-export const DocBody = ({ body }: DocBodyProps) => {
+export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false }: DocBodyProps) => {
+  const body = useMemo(() => (holdOutsideImages ? holdBodyImages(raw) : raw), [raw, holdOutsideImages]);
   const workspace = useSelectedWorkspace();
   const nameFor = useMentionName(workspace?.id);
   const refs = useMemo(() => mentionRefs(body), [body]);
@@ -41,7 +47,8 @@ export const DocBody = ({ body }: DocBodyProps) => {
 
   return parts.map((part, i) => (
     <Fragment key={i}>
-      {part.kind === "page" && <HtmlPageView code={part.code} />}
+      {part.kind === "page" && pageAuthor === undefined && <HtmlPageView code={part.code} />}
+      {part.kind === "page" && pageAuthor !== undefined && <HeldHtmlPage code={part.code} author={pageAuthor} />}
       {part.kind === "body" && <MessageBody body={richBodyToMarkdown(part.body, nameFor, write)} />}
     </Fragment>
   ));

@@ -97,13 +97,6 @@ export interface TicketClaim {
 export const claimTitle = (claim: TicketClaim): string =>
   claim.until ? `Claimed by ${claim.by} until ${formatClockTime(claim.until)}` : `${claim.by}'s claim lapsed`;
 
-// A ticket's text can be a stranger's (mail, a form, a board, an import), so a page in it runs only on the reader's click.
-export const TICKET_PAGE_AUTHOR = "this ticket";
-
-// Whether a member filed the ticket, themselves or through their agent; anything else brought its text from outside.
-export const reportedByMember = (reporter: TicketReporter): boolean =>
-  reporter.kind === ReporterKind.User || reporter.kind === ReporterKind.UserMCP;
-
 // nameOf turns the reporter's login into the name to show; the caller holds the people directory.
 type NameOf = (login: string) => string;
 const asLogin: NameOf = (login) => login;

@@ -1,6 +1,7 @@
 import type { MentionRef, MentionType } from "@nexul/client-core/mention";
 import { fenceFor } from "@nexul/client-core/chat";
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
+import { holdOutsideImages, holdsImage, imageHost } from "@nexul/client-core/ticketText";
 
 export interface DocListItem {
   id: string;
@@ -176,6 +177,24 @@ export const richBodyToMarkdown = (body: string, nameFor: MentionName = () => un
   return writeMentions(blocks, nameFor, write)
     .map((node) => renderBlockMarkdown(node))
     .join("\n\n");
+};
+
+const holdNodes = (nodes: RichNode[]): RichNode[] =>
+  nodes.map((node) => {
+    if (node.type === "image" && holdsImage(String(node.attrs?.src ?? ""))) {
+      const src = String(node.attrs?.src ?? "");
+      return { type: "paragraph", content: [{ type: "text", text: `[Show image from ${imageHost(src)}](${src})` }] };
+    }
+    if (node.type === "text") return { ...node, text: holdOutsideImages(node.text ?? "") };
+    return node.content ? { ...node, content: holdNodes(node.content) } : node;
+  });
+
+// A body whose images from other sites wait for the reader (ticketText's rule): each becomes a link, in a structured
+// body's image nodes and in the text the phone renders as markdown, so opening it fetches nothing from elsewhere.
+export const holdBodyImages = (body: string): string => {
+  const blocks = parseRichBody(body);
+  if (!blocks) return holdOutsideImages(body);
+  return JSON.stringify({ type: "doc", content: holdNodes(blocks) });
 };
 
 export type DocBodyPart = { kind: "body"; body: string } | { kind: "page"; code: string };
