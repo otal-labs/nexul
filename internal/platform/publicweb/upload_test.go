@@ -82,3 +82,68 @@ func TestUploadWait_FollowsTheDeclaredLength(t *testing.T) {
 	assert.Equal(t, uploadGrace+2*time.Second, uploadWait(64<<10), "a docs MCP call")
 	assert.Equal(t, UploadWait, uploadWait(6<<20), "an intake report with its images")
 }
+
+// uploadServer serves POST /up behind gate; a request's X-From header is the address it counts as coming from.
+func uploadServer(t *testing.T, gate *Gate, maxBytes int64) *httptest.Server {
+	t.Helper()
+	up := gate.WrapUpload(maxBytes, func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if from := r.Header.Get("X-From"); from != "" {
+			r.RemoteAddr = from + ":1"
+		}
+		up(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// send opens a connection, sends a POST's head declaring declared bytes and then body, and leaves it open.
+func send(t *testing.T, srv *httptest.Server, from string, declared int, body string) net.Conn {
+	t.Helper()
+	c, err := net.Dial("tcp", srv.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+	_, err = fmt.Fprintf(c, "POST /up HTTP/1.1\r\nHost: x\r\nX-From: %s\r\nContent-Length: %d\r\n\r\n%s", from, declared, body)
+	require.NoError(t, err)
+	return c
+}
+
+// answer reads everything the server sends on c until it closes the connection, failing if it never does.
+func answer(t *testing.T, c net.Conn) string {
+	t.Helper()
+	require.NoError(t, c.SetReadDeadline(time.Now().Add(uploadGrace+10*time.Second)))
+	all, err := io.ReadAll(c)
+	require.NoError(t, err, "the server neither answered nor closed the connection")
+	return string(all)
+}
+
+// TestWrapUpload_AStalledBodyIsAnsweredAndItsConnectionClosed: when its wait runs out the sender is told and the
+// connection given up, not held open for a body that never comes.
+func TestWrapUpload_AStalledBodyIsAnsweredAndItsConnectionClosed(t *testing.T) {
+	t.Parallel()
+	srv := uploadServer(t, NewGate(), 1<<20)
+
+	assert.Contains(t, answer(t, send(t, srv, "203.0.113.5", 1000, "ab")), "408 Request Timeout")
+}
+
+// TestWrapUpload_ARefusedBodyIsAnsweredWithoutWaitingForIt: a body over the size, and one past its address's share,
+// is refused at once and its connection closed, however slowly it would have arrived.
+func TestWrapUpload_ARefusedBodyIsAnsweredWithoutWaitingForIt(t *testing.T) {
+	t.Parallel()
+	srv := uploadServer(t, NewGate(), 1<<10)
+
+	assert.Contains(t, answer(t, send(t, srv, "203.0.113.5", 1<<20, "ab")), "413 Request Entity Too Large")
+	for range AddressUploads {
+		send(t, srv, "203.0.113.7", 1000, "ab")
+	}
+	assert.Contains(t, answer(t, send(t, srv, "203.0.113.7", 1000, "ab")), "429 Too Many Requests")
+}
+
+// TestAllowance_GrowsWhileABodyKeepsArriving: a stalled body has what its declared length gives it and no more; one
+// that has kept coming at the rate is not cut at the longest wait.
+func TestAllowance_GrowsWhileABodyKeepsArriving(t *testing.T) {
+	assert.Equal(t, UploadWait, allowance(6<<20, 0), "a stalled intake report")
+	assert.Equal(t, UploadWait+32*time.Second, allowance(6<<20, 512<<10), "one half a megabyte in")
+	assert.Equal(t, UploadWait+128*time.Second, allowance(6<<20, 2<<20), "one two megabytes in, on a poor connection")
+	assert.Equal(t, uploadGrace+500*time.Millisecond+time.Second, allowance(16<<10, 16<<10), "a feedback form, whole")
+}
