@@ -22,7 +22,9 @@ func (q *Queries) CountTicketTypeTickets(ctx context.Context, typeID sql.NullStr
 }
 
 const createTicketType = `-- name: CreateTicketType :exec
-INSERT INTO ticket_types (id, project_id, name, position, color, body_template, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO ticket_types (id, project_id, name, position, color, body_template, created_at, updated_at)
+VALUES (?1, ?2, ?3, CASE WHEN EXISTS (SELECT 1 FROM ticket_types o WHERE o.project_id = ?2 AND o.position = ?4)
+        THEN (SELECT MAX(o.position) + 1 FROM ticket_types o WHERE o.project_id = ?2) ELSE ?4 END, ?5, ?6, ?7, ?8)
 `
 
 type CreateTicketTypeParams struct {
@@ -36,6 +38,7 @@ type CreateTicketTypeParams struct {
 	UpdatedAt    int64
 }
 
+// A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
 func (q *Queries) CreateTicketType(ctx context.Context, arg CreateTicketTypeParams) error {
 	_, err := q.db.ExecContext(ctx, createTicketType,
 		arg.ID,

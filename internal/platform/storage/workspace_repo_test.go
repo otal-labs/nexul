@@ -23,13 +23,13 @@ func newTestProject(id, name string, position int) *workspace.Project {
 func TestProjectsRepo_Create_Get_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
-	want := newTestProject("p-1", "Backend", 0)
+	want := newTestProject("p-1", "Backend", 3)
 	require.NoError(t, s.Projects.Create(context.Background(), want))
 
 	got, err := s.Projects.Get(context.Background(), "p-1")
 	require.NoError(t, err)
 	assert.Equal(t, want.Name, got.Name)
-	assert.Equal(t, 0, got.Position)
+	assert.Equal(t, 3, got.Position, "a free slot is kept")
 	assert.Equal(t, workspace.ProjectIcon(""), got.Icon)
 }
 
@@ -381,4 +381,35 @@ func TestTicketsRepo_ListByProject_ScopesToProject(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, "t-1", got[0].ID)
 	assert.Equal(t, "t-3", got[1].ID)
+}
+
+// Creating a project, column, lane or ticket type reads the list, then writes after its end; two creates racing read the
+// same end and write the same slot, which the store must not keep.
+func TestCreates_TwoOnOneSlot_EndOnDistinctPositions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	at := time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		create func(s *Store, id string) error
+		slots  string
+	}{
+		"projects": {func(s *Store, id string) error { return s.Projects.Create(ctx, newTestProject(id, id, 5)) },
+			`SELECT COUNT(DISTINCT position) FROM projects WHERE id IN ('x', 'y')`},
+		"columns": {func(s *Store, id string) error {
+			return s.Statuses.Create(ctx, &workspace.Status{ID: id, ProjectID: "project-general", Name: id, Position: 9, Kind: workspace.StatusKindBacklog, CreatedAt: at, UpdatedAt: at})
+		}, `SELECT COUNT(DISTINCT position) FROM statuses WHERE id IN ('x', 'y')`},
+		"lanes": {func(s *Store, id string) error { return s.Categories.Create(ctx, newTestCategory(id, "project-general", id, 2)) },
+			`SELECT COUNT(DISTINCT position) FROM categories WHERE id IN ('x', 'y')`},
+		"ticket types": {func(s *Store, id string) error {
+			return s.TicketTypes.Create(ctx, &workspace.TicketType{ID: id, ProjectID: "project-general", Name: id, Position: 7, DoneChecklist: []string{}, CreatedAt: at, UpdatedAt: at})
+		}, `SELECT COUNT(DISTINCT position) FROM ticket_types WHERE id IN ('x', 'y')`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			require.NoError(t, c.create(s, "x"))
+			require.NoError(t, c.create(s, "y"))
+			assert.Equal(t, 2, count(t, s.db, c.slots))
+		})
+	}
 }

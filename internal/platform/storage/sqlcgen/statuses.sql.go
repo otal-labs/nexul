@@ -21,7 +21,9 @@ func (q *Queries) CountStatusTickets(ctx context.Context, status string) (int64,
 }
 
 const createStatus = `-- name: CreateStatus :exec
-INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at)
+VALUES (?1, ?2, ?3, CASE WHEN EXISTS (SELECT 1 FROM statuses o WHERE o.project_id = ?2 AND o.position = ?4)
+        THEN (SELECT MAX(o.position) + 1 FROM statuses o WHERE o.project_id = ?2) ELSE ?4 END, ?5, ?6, ?7, ?8)
 `
 
 type CreateStatusParams struct {
@@ -35,6 +37,7 @@ type CreateStatusParams struct {
 	UpdatedAt int64
 }
 
+// A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
 func (q *Queries) CreateStatus(ctx context.Context, arg CreateStatusParams) error {
 	_, err := q.db.ExecContext(ctx, createStatus,
 		arg.ID,

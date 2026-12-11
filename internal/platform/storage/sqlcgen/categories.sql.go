@@ -71,7 +71,9 @@ func (q *Queries) CountCategoryTickets(ctx context.Context, categoryID sql.NullS
 }
 
 const createCategory = `-- name: CreateCategory :exec
-INSERT INTO categories (id, project_id, name, position, color, starts_on, ends_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO categories (id, project_id, name, position, color, starts_on, ends_on, created_at, updated_at)
+VALUES (?1, ?2, ?3, CASE WHEN EXISTS (SELECT 1 FROM categories o WHERE o.project_id = ?2 AND o.position = ?4)
+        THEN (SELECT MAX(o.position) + 1 FROM categories o WHERE o.project_id = ?2) ELSE ?4 END, ?5, ?6, ?7, ?8, ?9)
 `
 
 type CreateCategoryParams struct {
@@ -86,6 +88,7 @@ type CreateCategoryParams struct {
 	UpdatedAt int64
 }
 
+// A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
 func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) error {
 	_, err := q.db.ExecContext(ctx, createCategory,
 		arg.ID,

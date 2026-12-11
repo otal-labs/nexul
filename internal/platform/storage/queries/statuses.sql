@@ -1,5 +1,8 @@
 -- name: CreateStatus :exec
-INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+-- A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(project_id), sqlc.arg(name), CASE WHEN EXISTS (SELECT 1 FROM statuses o WHERE o.project_id = sqlc.arg(project_id) AND o.position = sqlc.arg(position))
+        THEN (SELECT MAX(o.position) + 1 FROM statuses o WHERE o.project_id = sqlc.arg(project_id)) ELSE sqlc.arg(position) END, sqlc.arg(kind), sqlc.arg(icon), sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: GetStatus :one
 SELECT * FROM statuses WHERE id = ?;

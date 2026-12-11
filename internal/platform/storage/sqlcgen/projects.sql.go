@@ -38,15 +38,17 @@ func (q *Queries) AddProjectRepo(ctx context.Context, arg AddProjectRepoParams) 
 }
 
 const createProject = `-- name: CreateProject :exec
-INSERT INTO projects (id, name, prefix, position, workspace_id, icon, setup_finished, setup_steps, setup_stack_id, setup_env_keys, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO projects (id, name, prefix, position, workspace_id, icon, setup_finished, setup_steps, setup_stack_id, setup_env_keys, created_at, updated_at)
+VALUES (?1, ?2, ?3, CASE WHEN EXISTS (SELECT 1 FROM projects o WHERE o.workspace_id = ?4 AND o.position = ?5)
+        THEN (SELECT MAX(o.position) + 1 FROM projects o WHERE o.workspace_id = ?4) ELSE ?5 END, ?4, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
 `
 
 type CreateProjectParams struct {
 	ID            string
 	Name          string
 	Prefix        string
-	Position      int64
 	WorkspaceID   string
+	Position      int64
 	Icon          string
 	SetupFinished int64
 	SetupSteps    string
@@ -56,13 +58,14 @@ type CreateProjectParams struct {
 	UpdatedAt     int64
 }
 
+// A slot another create took first sends this one to the end, so two creates racing on one list never share a position.
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) error {
 	_, err := q.db.ExecContext(ctx, createProject,
 		arg.ID,
 		arg.Name,
 		arg.Prefix,
-		arg.Position,
 		arg.WorkspaceID,
+		arg.Position,
 		arg.Icon,
 		arg.SetupFinished,
 		arg.SetupSteps,
