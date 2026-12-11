@@ -1,7 +1,6 @@
 package logging
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
@@ -20,16 +20,24 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 )
 
-// observedServer serves mux behind Observe and returns the server and the JSON lines its logger wrote.
-func observedServer(t *testing.T, mux *httpx.ServeMux) (*httptest.Server, *bytes.Buffer) {
+// observedServer serves mux behind Observe and returns the server and the sink its logger writes from the server's
+// goroutines, which a cut connection gives no order with the test's reads.
+func observedServer(t *testing.T, mux *httpx.ServeMux) (*httptest.Server, *lockedBuffer) {
 	t.Helper()
-	var logs bytes.Buffer
-	srv := httptest.NewServer(Observe(slog.New(slog.NewJSONHandler(&logs, nil)), mux))
+	logs := &lockedBuffer{}
+	srv := httptest.NewServer(Observe(slog.New(slog.NewJSONHandler(logs, nil)), mux))
 	t.Cleanup(srv.Close)
-	return srv, &logs
+	return srv, logs
 }
 
-func logLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
+// waitLines is logLines once n lines are in, for a test whose client learns of the answer before the line is written.
+func waitLines(t *testing.T, logs *lockedBuffer, n int) []map[string]any {
+	t.Helper()
+	require.Eventually(t, func() bool { return strings.Count(logs.String(), "\n") >= n }, time.Second, 5*time.Millisecond)
+	return logLines(t, logs)
+}
+
+func logLines(t *testing.T, logs *lockedBuffer) []map[string]any {
 	t.Helper()
 	var out []map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
@@ -126,7 +134,7 @@ func TestObserve_APanicAfterTheAnswerStartedCutsTheConnectionInsteadOfLookingCom
 	_, err = io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	require.Error(t, err)
-	require.Len(t, logLines(t, logs), 1)
+	require.Len(t, waitLines(t, logs, 1), 1)
 }
 
 func TestObserve_ASocketHandlerPanicClosesTheSocketGoingAway(t *testing.T) {
@@ -148,7 +156,7 @@ func TestObserve_ASocketHandlerPanicClosesTheSocketGoingAway(t *testing.T) {
 	}
 	_, _, err = c.Read(context.Background())
 	assert.Equal(t, websocket.StatusGoingAway, websocket.CloseStatus(err))
-	lines := logLines(t, logs)
+	lines := waitLines(t, logs, 1)
 	require.Len(t, lines, 1)
 	assert.Equal(t, "GET /ws", lines[0]["route"])
 }
