@@ -256,7 +256,11 @@ func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	trail, err := h.runner.Answer(r.Context(), r.PathValue("trailID"), harness.QuestionAnswer{Answers: req.Answers})
+	own, ok := httpx.OwnDevice(w, r, errAnswerOnDevice)
+	if !ok {
+		return
+	}
+	trail, err := h.runner.Answer(own, r.PathValue("trailID"), harness.QuestionAnswer{Answers: req.Answers})
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

@@ -135,12 +135,12 @@ func (s *Service) askBounds(ctx context.Context, c *Conversation, a, b string, n
 	return nil
 }
 
+var errDecideAskOnOwnDevice = fmt.Errorf("%w: only the member asked, signed in on their own device, accepts or declines an ask", apperrs.ErrForbidden)
+
 // DecideAsk accepts or declines the ask in messageID as its addressed member, signed in to a device as themselves.
 // Accepting posts their own @Agent request, so the answering turn runs as them, on their computer, with their permissions.
-func (s *Service) DecideAsk(ctx context.Context, messageID, userID string, accept bool) (*Message, error) {
-	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: only the member asked, signed in on their own device, accepts or declines an ask", apperrs.ErrForbidden)
-	}
+func (s *Service) DecideAsk(own identity.OwnDevice, messageID, userID string, accept bool) (*Message, error) {
+	ctx := own.Context()
 	m, err := s.repo.GetMessage(ctx, strings.TrimSpace(messageID))
 	if err != nil {
 		return nil, fmt.Errorf("decide ask %s: %w", messageID, err)

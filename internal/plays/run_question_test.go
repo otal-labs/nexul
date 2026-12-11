@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -74,7 +75,7 @@ func TestAnswer_LiveTurn_ContinuesTheSameTrail(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(askedQuestion())
 
-	got, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	assert.Equal(t, TrailRunning, got.State)
 	require.NotNil(t, got.Question.Answer)
@@ -101,7 +102,7 @@ func TestAnswer_TurnGone_ResumesAFreshTurnOnTheSameTrail(t *testing.T) {
 	obs.OnQuestion(askedQuestion())
 	obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
 
-	got, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	assert.Equal(t, TrailRunning, got.State)
 	<-f.turns.done
@@ -134,7 +135,7 @@ func TestAnswer_TurnGone_PlayDeletedSince_ResumesWithoutThePlay(t *testing.T) {
 	obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
 	delete(f.plays.byID, fixPlayID)
 
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	<-f.turns.done
 	play := f.turns.last().Play
@@ -150,7 +151,7 @@ func TestAnswer_PipelineLostTheTurn_ResumesAFreshTurn(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(askedQuestion())
 
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	<-f.turns.done
 	assert.Len(t, f.turns.reqs, 2)
@@ -164,7 +165,7 @@ func TestAnswer_HarnessAlreadyAnswered_RunCarriesOn(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(askedQuestion())
 
-	got, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	assert.Equal(t, TrailRunning, got.State)
 	assert.Len(t, f.turns.reqs, 1, "the live turn already has its answer; no fresh turn is started")
@@ -179,7 +180,7 @@ func TestAnswer_HarnessRefuses_PostsNoAnswerAndKeepsWaiting(t *testing.T) {
 	before := len(f.threads.snapshot())
 
 	for range 2 {
-		_, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	}
 	assert.Len(t, f.threads.snapshot(), before, "a refused answer leaves no Answered message to pile up on retry")
@@ -191,17 +192,17 @@ func TestAnswer_Refusals(t *testing.T) {
 	trail, obs := driveTurn(t, f, ticketRun())
 	obs.OnStarted("sess-1")
 
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "a running turn has nothing to answer")
 
 	obs.OnQuestion(askedQuestion())
-	_, err = f.runner.Answer(onDevice("stranger"), trail.ID, yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice("stranger")), trail.ID, yesAnswer())
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
-	_, err = f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{})
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{})
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
-	_, err = f.runner.Answer(onDevice(starter), "missing", yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "missing", yesAnswer())
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
-	_, err = f.runner.Answer(onDevice(starter), " ", yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), " ", yesAnswer())
 	assert.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Empty(t, f.turns.answered)
 	assert.Equal(t, TrailWaiting, f.trails.all()[0].State)
@@ -216,7 +217,7 @@ func TestAnswer_MultiQuestion_SummaryListsEachAnswer(t *testing.T) {
 		{ID: "b", Text: "What name?"},
 	}})
 
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{
 		"a": {Selected: []string{"In", "Out"}}, "b": {Text: "Bot"},
 	}})
 	require.NoError(t, err)
@@ -287,7 +288,7 @@ func TestSilence_PausedWhileWaiting_AnswerRestartsTheClock(t *testing.T) {
 		require.Len(t, replies, 1)
 		assert.Contains(t, replies[0], "```nexul-question", "the question is the Agent's message in the thread")
 
-		_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 		require.NoError(t, err)
 		final := <-f.trails.terminal
 		synctest.Wait()
@@ -320,7 +321,7 @@ func TestSilence_AnsweredThenQuiet_FailsTheRunWithinTheAnswerWindow(t *testing.T
 		synctest.Wait()
 
 		answered := time.Now()
-		_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 		require.NoError(t, err)
 		final := <-f.trails.terminal
 		synctest.Wait()
@@ -348,7 +349,7 @@ func TestSilence_AnsweredThenWorking_GetsTheWholeWindowAgain(t *testing.T) {
 		q := askedQuestion()
 		ch <- harness.Update{Question: &q}
 		synctest.Wait()
-		_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 		require.NoError(t, err)
 		synctest.Wait()
 
@@ -381,14 +382,14 @@ func TestAnswer_InterviewRun_RecordsEachRoundInOrder(t *testing.T) {
 	obs.OnStarted("sess-1")
 
 	obs.OnQuestion(followUpRound("req-1"))
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{
 		"runner": {Selected: []string{"vitest"}}, "gates": {Selected: []string{"Lint", "Coverage"}}, "floor": {},
 	}})
 	require.NoError(t, err)
 
 	obs.OnQuestion(harness.Question{RequestID: "req-2", Questions: []harness.QuestionItem{{ID: "q", Text: "Keep the 80 floor?"}}})
 	obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
-	_, err = f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q": {Text: "Raise it to 85"}}})
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q": {Text: "Raise it to 85"}}})
 	require.NoError(t, err)
 
 	round1 := followUpRound("req-1").Questions
@@ -409,7 +410,7 @@ func TestAnswer_InterviewRun_RecordsTheRoundMasked(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(harness.Question{RequestID: "req-1", Questions: []harness.QuestionItem{{ID: "key", Text: "Is " + awsKey + " the deploy key?"}}})
 
-	_, err := f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"key": {Text: "No, use " + learnedSecret}}})
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"key": {Text: "No, use " + learnedSecret}}})
 	require.NoError(t, err)
 	assert.Equal(t, []fakeRound{{projectID: projectID, answeredBy: starter, followUps: []FollowUp{
 		{Question: "Is " + redact.Masked + " the deploy key?", Selected: []string{}, Text: "No, use " + redact.Masked},
@@ -436,7 +437,7 @@ func TestAnswer_InterviewRun_RecordsTheSkipTextAsASkip(t *testing.T) {
 			obs.OnStarted("sess-1")
 			obs.OnQuestion(harness.Question{RequestID: "req-1", Questions: []harness.QuestionItem{{ID: "floor", Text: "What coverage floor?"}}})
 
-			_, err := f.runner.Answer(onDevice(starter), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"floor": tt.answer}})
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"floor": tt.answer}})
 			require.NoError(t, err)
 			assert.Equal(t, []fakeRound{{projectID: projectID, answeredBy: starter, followUps: []FollowUp{tt.want}}}, f.answers.snapshot())
 			assert.Equal(t, []harness.QuestionAnswer{{Answers: map[string]harness.AnswerValue{"floor": tt.answer}}}, f.turns.answered, "the harness gets the answer as sent")
@@ -452,7 +453,7 @@ func TestAnswer_TicketAndDocRuns_RecordNoFollowUps(t *testing.T) {
 			obs.OnStarted("sess-1")
 			obs.OnQuestion(askedQuestion())
 
-			_, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 			require.NoError(t, err)
 			assert.Empty(t, f.answers.snapshot())
 		})
@@ -466,7 +467,7 @@ func TestAnswer_InterviewRecordFails_TheRunStillGetsItsAnswer(t *testing.T) {
 	obs.OnStarted("sess-1")
 	obs.OnQuestion(askedQuestion())
 
-	got, err := f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
 	assert.Equal(t, TrailRunning, got.State)
 	assert.Equal(t, []harness.QuestionAnswer{yesAnswer()}, f.turns.answered)
@@ -507,7 +508,7 @@ func TestObserver_AnsweredInT3_TakesTheAnswerAndRunsAgain(t *testing.T) {
 	require.NotNil(t, got.Question.Answer)
 	assert.Equal(t, typed, *got.Question.Answer, "the card shows what was typed in T3")
 	assert.Empty(t, f.turns.answered, "T3 already has it; nothing is sent back")
-	_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "the card no longer takes an answer")
 }
 

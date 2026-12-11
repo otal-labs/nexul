@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	shipped "github.com/otal-labs/nexul/internal/platform/skills"
 )
@@ -141,7 +142,7 @@ func TestMCPTools_OnlyTheOwnerReachesAComputer(t *testing.T) {
 func TestComputerCreate_OnlyProposes(t *testing.T) {
 	t.Parallel()
 	svc, repo, runners := newComputerService()
-	waiting, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
+	waiting, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Desk")
 	require.NoError(t, err)
 	runners.minted = nil
 

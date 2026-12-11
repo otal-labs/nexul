@@ -79,12 +79,10 @@ type ComputerRunner struct {
 // AddComputer makes a computer waiting for its runner and the command that installs the runner there. It takes no
 // permission: anyone signed in adds their own computers, a Restricted member included. An empty name becomes the
 // hostname the computer reports when its runner enrolls.
-func (s *Service) AddComputer(ctx context.Context, userID, name string) (*ComputerEnrollment, error) {
+func (s *Service) AddComputer(own identity.OwnDevice, userID, name string) (*ComputerEnrollment, error) {
+	ctx := own.Context()
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
-	}
-	if err := requireOwnDevice(ctx); err != nil {
-		return nil, err
 	}
 	runners, err := s.runnerSeam()
 	if err != nil {
@@ -130,12 +128,10 @@ func withAgentPrompt(e Enrollment) Enrollment {
 
 // EnrollComputer mints a fresh command for one of the caller's computers that has no runner yet, for one whose
 // last code expired before the install ran.
-func (s *Service) EnrollComputer(ctx context.Context, userID, computerID string) (*ComputerEnrollment, error) {
+func (s *Service) EnrollComputer(own identity.OwnDevice, userID, computerID string) (*ComputerEnrollment, error) {
+	ctx := own.Context()
 	computer, err := s.ownComputer(ctx, userID, computerID)
 	if err != nil {
-		return nil, err
-	}
-	if err := requireOwnDevice(ctx); err != nil {
 		return nil, err
 	}
 	runners, err := s.runnerSeam()
