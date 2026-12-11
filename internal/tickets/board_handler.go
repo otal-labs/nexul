@@ -29,7 +29,11 @@ func (h *Handler) saveBoard(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	out, err := h.svc.SaveFeedbackBoard(r.Context(), r.PathValue("id"), in)
+	own, ok := httpx.OwnDevice(w, r, errBoardOnOwnDevice)
+	if !ok {
+		return
+	}
+	out, err := h.svc.SaveFeedbackBoard(own, r.PathValue("id"), in)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -45,7 +49,11 @@ func (h *Handler) archiveBoardRequest(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ArchiveFeedbackRequest(r.Context(), r.PathValue("id"), r.PathValue("request_id"), in.Archived); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errBoardOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.ArchiveFeedbackRequest(own, r.PathValue("id"), r.PathValue("request_id"), in.Archived); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -53,7 +61,11 @@ func (h *Handler) archiveBoardRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) promoteBoardRequest(w http.ResponseWriter, r *http.Request) {
-	t, err := h.svc.PromoteFeedbackRequest(r.Context(), r.PathValue("id"), r.PathValue("request_id"))
+	own, ok := httpx.OwnDevice(w, r, errBoardOnOwnDevice)
+	if !ok {
+		return
+	}
+	t, err := h.svc.PromoteFeedbackRequest(own, r.PathValue("id"), r.PathValue("request_id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

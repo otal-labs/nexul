@@ -178,7 +178,8 @@ func (s *Service) FeedbackBoard(ctx context.Context, projectID string) (*BoardVi
 
 // SaveFeedbackBoard saves the title and puts the board in front of strangers or takes it away; switching it on mints a
 // new address, so an old link never comes back.
-func (s *Service) SaveFeedbackBoard(ctx context.Context, projectID string, in BoardInput) (*Board, error) {
+func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in BoardInput) (*Board, error) {
+	ctx := own.Context()
 	if err := s.requireBoardWriter(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -211,7 +212,8 @@ func (s *Service) SaveFeedbackBoard(ctx context.Context, projectID string, in Bo
 }
 
 // ArchiveFeedbackRequest takes a request off the public board, or puts it back.
-func (s *Service) ArchiveFeedbackRequest(ctx context.Context, projectID, id string, archived bool) error {
+func (s *Service) ArchiveFeedbackRequest(own identity.OwnDevice, projectID, id string, archived bool) error {
+	ctx := own.Context()
 	if err := s.requireBoardWriter(ctx, projectID); err != nil {
 		return err
 	}
@@ -226,7 +228,8 @@ func (s *Service) ArchiveFeedbackRequest(ctx context.Context, projectID, id stri
 
 // PromoteFeedbackRequest files a request as a ticket in the board's project; the request then shows the ticket's stage.
 // A stranger wrote its text, so the ticket is fenced in prompts and starts no auto play.
-func (s *Service) PromoteFeedbackRequest(ctx context.Context, projectID, id string) (*Ticket, error) {
+func (s *Service) PromoteFeedbackRequest(own identity.OwnDevice, projectID, id string) (*Ticket, error) {
+	ctx := own.Context()
 	if err := s.requireBoardWriter(ctx, projectID); err != nil {
 		return nil, err
 	}
@@ -360,12 +363,10 @@ func (s *Service) requireBoards(ctx context.Context, projectID string, action pe
 	return s.require(ctx, projectID, action)
 }
 
+var errBoardOnOwnDevice = fmt.Errorf("%w: a feedback board is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
+
 // requireBoardWriter holds every change to what strangers read, and to their requests, to a person in the web app.
 func (s *Service) requireBoardWriter(ctx context.Context, projectID string) error {
-	a, ok := identity.ActorFromCtx(ctx)
-	if !ok || a.ID == "" || !a.OnOwnDevice() {
-		return fmt.Errorf("%w: a feedback board is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
-	}
 	return s.requireBoards(ctx, projectID, permissions.TicketsPublish)
 }
 

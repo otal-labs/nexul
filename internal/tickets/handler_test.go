@@ -11,6 +11,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -406,5 +409,29 @@ func TestTicketsHandler_Refusals(t *testing.T) {
 			rec := serve(t, h, tt.method, strings.ReplaceAll(tt.path, "{id}", created.ID), tt.body)
 			assert.Equal(t, tt.want, rec.Code)
 		})
+	}
+}
+
+// TestConsentRoutes_RefuseATokenBeforeTheUseCase: an act that means a person decided answers its own refusal to a token in
+// the handler; the service is nil, so reaching the use-case, which takes that person's proof, would panic (ADR 0309).
+func TestConsentRoutes_RefuseATokenBeforeTheUseCase(t *testing.T) {
+	h := NewHandler(nil)
+	api, intake := h.Routes(), h.IntakeRoutes()
+	for _, tc := range []struct {
+		routes             http.Handler
+		method, path, body string
+		refusal            error
+	}{
+		{intake, http.MethodPut, "/api/projects/p-1/intake-form", `{"title":"Report a bug","public":true}`, errIntakeFormOnOwnDevice},
+		{api, http.MethodPut, "/api/projects/p-1/feedback-board", `{"title":"Acme","public":true}`, errBoardOnOwnDevice},
+		{api, http.MethodPut, "/api/projects/p-1/feedback-board/requests/r-1", `{"archived":true}`, errBoardOnOwnDevice},
+		{api, http.MethodPost, "/api/projects/p-1/feedback-board/requests/r-1/ticket", "", errBoardOnOwnDevice},
+		{api, http.MethodDelete, "/api/tickets/t-1/merge", "", errUnmergeOnOwnDevice},
+	} {
+		rec := serveAs(t, tc.routes, tc.method, tc.path, tc.body, identity.Actor{ID: "u-1"})
+		var refused httpx.Envelope
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused), tc.path)
+		assert.Equal(t, http.StatusForbidden, rec.Code, tc.path)
+		assert.Equal(t, httpx.Message(tc.refusal), refused.Message, tc.path)
 	}
 }

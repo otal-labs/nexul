@@ -156,13 +156,13 @@ func (s *Service) IntakeForm(ctx context.Context, projectID string) (*IntakeForm
 	return f, nil
 }
 
+var errIntakeFormOnOwnDevice = fmt.Errorf("%w: an intake form is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
+
 // SaveIntakeForm sets the form's title and whether strangers may send it (tickets:publish, from a person's own web
 // session). Switching it on mints a new address; switching it off drops it, so an old link never comes back.
-func (s *Service) SaveIntakeForm(ctx context.Context, projectID string, in IntakeFormInput) (*IntakeForm, error) {
-	a, ok := identity.ActorFromCtx(ctx)
-	if !ok || a.ID == "" || !a.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: an intake form is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
-	}
+func (s *Service) SaveIntakeForm(own identity.OwnDevice, projectID string, in IntakeFormInput) (*IntakeForm, error) {
+	ctx := own.Context()
+	a, _ := identity.ActorFromCtx(ctx)
 	if err := s.requireIntake(ctx, projectID, permissions.TicketsPublish); err != nil {
 		return nil, err
 	}
