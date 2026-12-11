@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -22,6 +23,8 @@ type Envelope struct {
 	Errors map[string][]string `json:"errors,omitempty"`
 	// Details is the error's structured side when it has one (DetailedError), so a client never parses the message.
 	Details any `json:"details,omitempty"`
+	// RequestID names the request's one log line, so a person reporting a failure can quote it.
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // DetailedError is a domain error that carries structured fields for the envelope's details.
@@ -33,6 +36,7 @@ type DetailedError interface {
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	b, err := jsonx.Marshal(v)
 	if err != nil {
+		noteCause(w, http.StatusInternalServerError, fmt.Errorf("encode response: %w", err))
 		http.Error(w, "encode response", http.StatusInternalServerError)
 		return
 	}
@@ -44,7 +48,7 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 // WriteError maps a domain error to its status + envelope and writes it.
 func WriteError(w http.ResponseWriter, err error) {
 	status, code, message := mapError(err)
-	WriteJSON(w, status, Envelope{Message: message, Code: code, Details: details(status, err)})
+	WriteJSON(w, status, Envelope{Message: message, Code: code, Details: details(status, err), RequestID: noteCause(w, status, err)})
 }
 
 // OwnDevice narrows the request to its person on their own device, or writes refusal and reports false (ADR 0309).
@@ -59,7 +63,23 @@ func OwnDevice(w http.ResponseWriter, r *http.Request, refusal error) (identity.
 // WriteFieldError is WriteError with the message also keyed under the input field that caused it.
 func WriteFieldError(w http.ResponseWriter, err error, field string) {
 	status, code, message := mapError(err)
-	WriteJSON(w, status, Envelope{Message: message, Code: code, Errors: map[string][]string{field: {message}}, Details: details(status, err)})
+	WriteJSON(w, status, Envelope{Message: message, Code: code, Errors: map[string][]string{field: {message}}, Details: details(status, err), RequestID: noteCause(w, status, err)})
+}
+
+// noteCause leaves a 5xx's err with the server's observer (logging.Observe) for its one log line, and returns the
+// request's id for the body; a 4xx carries it in the header alone, so two refusals stay byte for byte the same.
+func noteCause(w http.ResponseWriter, status int, err error) string {
+	for status >= http.StatusInternalServerError && w != nil {
+		if o, ok := w.(interface{ NoteCause(error) string }); ok {
+			return o.NoteCause(err)
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return ""
+		}
+		w = u.Unwrap()
+	}
+	return ""
 }
 
 // details stays empty on a 500, whose message is hidden too.
@@ -122,22 +142,22 @@ func mapError(err error) (status int, code, message string) {
 func mapSentinel(err error) (status int, code, message string) {
 	switch {
 	case errors.Is(err, apperrs.ErrNotFound):
-		return http.StatusNotFound, "NOT_FOUND", withoutSentinel(err, apperrs.ErrNotFound)
+		return http.StatusNotFound, "NOT_FOUND", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrConflict):
-		return http.StatusConflict, "CONFLICT", withoutSentinel(err, apperrs.ErrConflict)
+		return http.StatusConflict, "CONFLICT", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrUnauthorized):
-		return http.StatusUnauthorized, "UNAUTHORIZED", withoutSentinel(err, apperrs.ErrUnauthorized)
+		return http.StatusUnauthorized, "UNAUTHORIZED", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrForbidden):
-		return http.StatusForbidden, "FORBIDDEN", withoutSentinel(err, apperrs.ErrForbidden)
+		return http.StatusForbidden, "FORBIDDEN", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrInvalid):
-		return http.StatusBadRequest, "INVALID", withoutSentinel(err, apperrs.ErrInvalid)
+		return http.StatusBadRequest, "INVALID", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrRateLimited), errors.Is(err, apperrs.ErrRetryable):
 		status, code, message, _ := Retry(err)
 		return status, code, message
 	case errors.Is(err, ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
 	case errors.Is(err, apperrs.ErrFatal):
-		return http.StatusUnprocessableEntity, "FATAL", withoutSentinel(err, apperrs.ErrFatal)
+		return http.StatusUnprocessableEntity, "FATAL", withoutClasses(err)
 	default:
 		return http.StatusInternalServerError, "INTERNAL", "internal error"
 	}
@@ -148,9 +168,9 @@ func mapSentinel(err error) (status int, code, message string) {
 func Retry(err error) (status int, code, message string, ok bool) {
 	switch {
 	case errors.Is(err, apperrs.ErrRateLimited):
-		return http.StatusTooManyRequests, "RATE_LIMITED", withoutSentinel(err, apperrs.ErrRateLimited), true
+		return http.StatusTooManyRequests, "RATE_LIMITED", withoutClasses(err), true
 	case errors.Is(err, apperrs.ErrRetryable):
-		return http.StatusServiceUnavailable, "RETRYABLE", withoutSentinel(err, apperrs.ErrRetryable), true
+		return http.StatusServiceUnavailable, "RETRYABLE", withoutClasses(err), true
 	}
 	return 0, "", "", false
 }
@@ -164,11 +184,18 @@ func ClientAddr(r *http.Request) string {
 	return host
 }
 
-// withoutSentinel drops the "invalid: " a wrapped sentinel leads the message with, since the code already names the class.
-func withoutSentinel(err, sentinel error) string {
+// classes are the sentinels' words a wrapped error leads its message with, such as "fatal: retryable: ".
+var classes = []error{apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrUnauthorized, apperrs.ErrForbidden,
+	apperrs.ErrInvalid, apperrs.ErrRetryable, apperrs.ErrFatal, apperrs.ErrRateLimited}
+
+// withoutClasses drops every class word leading the message, since the code already names the class.
+func withoutClasses(err error) string {
 	msg := err.Error()
-	if rest, ok := strings.CutPrefix(msg, sentinel.Error()+": "); ok {
-		return rest
+	for {
+		i := slices.IndexFunc(classes, func(c error) bool { return strings.HasPrefix(msg, c.Error()+": ") })
+		if i < 0 {
+			return msg
+		}
+		msg = msg[len(classes[i].Error())+2:]
 	}
-	return msg
 }
