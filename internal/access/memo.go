@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -209,11 +210,12 @@ func (s *Service) roleIDsIn(ctx context.Context, userID, workspaceID string) []s
 	return info.roleIDs()
 }
 
-// rules is the rules on one entity reaching userID; a failed read counts as none, as a check's always has.
+// rules is the rules on one entity reaching userID; a failed read refuses, so a Deny is never dropped.
 func (s *Service) rules(ctx context.Context, resourceType, resourceID, userID string) *Rules {
 	got, err := s.rulesOn(ctx, resourceType, []string{resourceID}, userID)
 	if err != nil {
-		return nil
+		logging.FromCtx(ctx).Error("read access rules", "resource_type", resourceType, "resource_id", resourceID, "err", err)
+		return unreadRules(resourceType, resourceID)
 	}
 	return got[resourceID]
 }

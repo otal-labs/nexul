@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
@@ -422,6 +423,9 @@ func applyRules(allowed bool, src Source, r *Rules, roleIDs []string, action per
 	if r == nil {
 		return allowed, src
 	}
+	if r.unread != nil {
+		return false, *r.unread
+	}
 	allowed, src = applyRoleRules(allowed, src, r.Roles, roleIDs, action)
 	return applyPersonRule(allowed, src, r.Person, action)
 }
@@ -609,13 +613,17 @@ func (s *Service) ruledProjects(ctx context.Context, userID string, workspaceIDs
 	return ruled, nil
 }
 
-// docRules is the rules reaching userID on each of docIDs and its folder; a failed read counts as none.
+// docRules is the rules reaching userID on each of docIDs and its folder; a failed read refuses each doc.
 func (s *Service) docRules(ctx context.Context, docIDs []string, userID string) map[string]*DocRules {
 	own, err := rememberEach(ctx, docIDs, func(id string) any { return docRulesKey{id, userID} }, func(missing []string) (map[string]*DocRules, error) {
 		return s.repo.DocRules(ctx, missing, userID)
 	})
 	if err != nil {
-		return map[string]*DocRules{}
+		logging.FromCtx(ctx).Error("read doc access rules", "docs", len(docIDs), "err", err)
+		own = make(map[string]*DocRules, len(docIDs))
+		for _, id := range docIDs {
+			own[id] = &DocRules{Doc: unreadRules(resourceTypeDoc, id)}
+		}
 	}
 	return own
 }

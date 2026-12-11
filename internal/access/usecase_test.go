@@ -21,10 +21,12 @@ type fakeRepo struct {
 	mu         sync.Mutex
 	overwrites map[string]*Overwrite // key: resourceType+"\x00"+resourceID+"\x00"+userID
 	getErr     error
-	deleteErr  error
-	setErr     error
-	events     []eventbus.OutboxEvent
-	reads      int
+	// docRulesErr fails DocRules alone, the read a doc's check makes after its project's.
+	docRulesErr error
+	deleteErr   error
+	setErr      error
+	events      []eventbus.OutboxEvent
+	reads       int
 	// docProjects and docFolders are where each doc lives, for DocRuleTurns and DocRules, which a real repo joins in SQL.
 	docProjects map[string]string
 	docFolders  map[string]string
@@ -124,6 +126,9 @@ func (f *fakeRepo) DocRules(_ context.Context, docIDs []string, userID string) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
+	if f.docRulesErr != nil {
+		return nil, f.docRulesErr
+	}
 	out := map[string]*DocRules{}
 	for _, id := range docIDs {
 		chain := &DocRules{}
