@@ -63,16 +63,6 @@ func (m *MemoryStore) LoadReplay(_ context.Context, roomID string) (Replay, erro
 	return Replay{Snapshot: r.snapshot, Increments: slices.Clone(r.increments), Seq: r.seq}, nil
 }
 
-// TrimUpdates drops increments at or below baseSeq.
-func (m *MemoryStore) TrimUpdates(_ context.Context, roomID string, baseSeq int64) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if r, ok := m.rooms[roomID]; ok {
-		r.increments = slices.DeleteFunc(r.increments, func(u StoredUpdate) bool { return u.Seq <= baseSeq })
-	}
-	return nil
-}
-
 // Reset drops the room's state and returns a seq above every seq it held.
 func (m *MemoryStore) Reset(_ context.Context, roomID string) (int64, error) {
 	m.mu.Lock()

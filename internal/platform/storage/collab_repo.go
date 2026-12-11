@@ -21,7 +21,7 @@ type CollabRepo struct {
 }
 
 // AppendUpdate stores one payload and returns its seq. The snapshot and
-// increment kinds share one per-doc counter, so replay ordering is total.
+// increment kinds share one per-doc counter, so replay ordering is total; a snapshot replaces everything before it.
 func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, kind collab.UpdateKind, payload string) (int64, error) {
 	now := time.Now().Unix()
 	var seq int64
@@ -37,6 +37,13 @@ func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, ki
 		err = q.TouchCollabSession(ctx, sqlcgen.TouchCollabSessionParams{DocID: docID, LastSeq: seq, LastCommitAt: now})
 		if err != nil {
 			return fmt.Errorf("touch collab session %s: %w", docID, err)
+		}
+		if kind != collab.KindSnapshot {
+			return nil
+		}
+		// A replay starts from the newest snapshot, so nothing older is ever read again.
+		if err := q.DeleteCollabUpdatesBefore(ctx, sqlcgen.DeleteCollabUpdatesBeforeParams{DocID: docID, Seq: seq}); err != nil {
+			return fmt.Errorf("drop what snapshot %d of doc %s replaces: %w", seq, docID, err)
 		}
 		return nil
 	})
@@ -114,15 +121,4 @@ func (r *CollabRepo) Reset(ctx context.Context, docID string) (int64, error) {
 		return 0, err
 	}
 	return seq, nil
-}
-
-// TrimUpdates deletes increments at or below baseSeq, keeping every snapshot; callers trim only to what it covers.
-func (r *CollabRepo) TrimUpdates(ctx context.Context, docID string, baseSeq int64) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).TrimCollabUpdates(ctx, sqlcgen.TrimCollabUpdatesParams{DocID: docID, Seq: baseSeq})
-		if err != nil {
-			return fmt.Errorf("trim updates for doc %s: %w", docID, err)
-		}
-		return nil
-	})
 }
