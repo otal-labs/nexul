@@ -1,0 +1,2015 @@
+{
+ "account_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "account_get": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": []
+ },
+ "account_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "old_sign_in": "boolean"
+  },
+  "required": []
+ },
+ "account_update": {
+  "arguments": {
+   "expect_sign_in": "string",
+   "id": "string",
+   "remove_workspace_ids": "array",
+   "remove_workspace_ids[]": "string",
+   "sso_from": "string",
+   "status": "string",
+   "workspaces": "array",
+   "workspaces[]": "object",
+   "workspaces[].add_roles": "array",
+   "workspaces[].add_roles[]": "string",
+   "workspaces[].remove_roles": "array",
+   "workspaces[].remove_roles[]": "string",
+   "workspaces[].workspace_id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "attachment_create": {
+  "arguments": {
+   "content": "string",
+   "conversation_id": "string",
+   "doc_id": "string",
+   "from_attachment_id": "string",
+   "memory_id": "string",
+   "name": "string",
+   "ticket_id": "string",
+   "workspace": "string"
+  },
+  "required": []
+ },
+ "attachment_get": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "automation_create": {
+  "arguments": {
+   "name": "string",
+   "scopes": "array",
+   "scopes[]": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "name",
+   "scopes",
+   "workspace_id"
+  ]
+ },
+ "automation_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "automation_list": {
+  "arguments": {
+   "id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "automation_token_create": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "automation_update": {
+  "arguments": {
+   "config_values": "object",
+   "enabled": "boolean",
+   "host_id": "string",
+   "id": "string",
+   "revoke_token": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "booking_page_get": {
+  "arguments": {},
+  "required": []
+ },
+ "booking_page_update": {
+  "arguments": {
+   "buffer_minutes": "integer",
+   "duration_minutes": "integer",
+   "email": "string",
+   "enabled": "boolean",
+   "hours": "array",
+   "hours[]": "object",
+   "hours[].day": "integer",
+   "hours[].end": "string",
+   "hours[].start": "string",
+   "link": "string",
+   "notice_minutes": "integer",
+   "slug": "string",
+   "timezone": "string",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "botwebhook_create": {
+  "arguments": {
+   "avatar": "string",
+   "conversation_id": "string",
+   "name": "string"
+  },
+  "required": [
+   "conversation_id",
+   "name"
+  ]
+ },
+ "botwebhook_list": {
+  "arguments": {
+   "conversation_id": "string",
+   "deleted": "boolean",
+   "limit": "integer",
+   "offset": "integer"
+  },
+  "required": [
+   "conversation_id"
+  ]
+ },
+ "botwebhook_update": {
+  "arguments": {
+   "avatar": "string",
+   "deleted": "boolean",
+   "id": "string",
+   "name": "string",
+   "regenerate": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "command_run": {
+  "arguments": {
+   "command": "string",
+   "computer_id": "string",
+   "cwd": "string",
+   "runner_id": "string",
+   "shell": "string",
+   "timeout_seconds": "integer"
+  },
+  "required": [
+   "command"
+  ]
+ },
+ "computer_create": {
+  "arguments": {
+   "id": "string",
+   "name": "string"
+  },
+  "required": []
+ },
+ "computer_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "computer_list": {
+  "arguments": {
+   "commands": "object",
+   "commands.job_id": "string",
+   "container_logs": "object",
+   "container_logs.container": "string",
+   "container_logs.tail": "integer",
+   "id": "string",
+   "limit": "integer",
+   "needs": "array",
+   "needs[]": "array",
+   "offset": "integer",
+   "project_id": "string",
+   "runner_logs": "object",
+   "runner_logs.lines": "integer"
+  },
+  "required": []
+ },
+ "computer_mcp_token_create": {
+  "arguments": {
+   "computer_id": "string"
+  },
+  "required": [
+   "computer_id"
+  ]
+ },
+ "computer_mcp_token_delete": {
+  "arguments": {
+   "computer_id": "string"
+  },
+  "required": [
+   "computer_id"
+  ]
+ },
+ "computer_pair": {
+  "arguments": {
+   "auto_plays_off": "boolean",
+   "chat_project_id": "string",
+   "checkout": "object",
+   "checkout.project_id": "string",
+   "checkout.repository": "string",
+   "checkout.t3_project_id": "string",
+   "git_identity": "boolean",
+   "id": "string",
+   "in_order": "boolean",
+   "install_tool": "string",
+   "labels": "array",
+   "labels[]": "string",
+   "name": "string",
+   "plays_off": "boolean",
+   "position": "integer",
+   "restart": "boolean",
+   "runs_at_once": "integer",
+   "shell_enabled": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "computer_project_create": {
+  "arguments": {
+   "id": "string",
+   "name": "string",
+   "repository": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "computer_setup_run": {
+  "arguments": {
+   "computer_id": "string",
+   "folder": "string",
+   "forget": "boolean",
+   "model": "string",
+   "model_options": "object",
+   "models": "object",
+   "provider": "string",
+   "providers": "array",
+   "providers[]": "string",
+   "skills_only": "boolean",
+   "stop": "boolean"
+  },
+  "required": [
+   "computer_id"
+  ]
+ },
+ "computer_setup_update": {
+  "arguments": {
+   "computer_id": "string",
+   "confirmed": "boolean",
+   "provider": "string",
+   "skills": "array",
+   "skills[]": "string",
+   "skills_version": "string"
+  },
+  "required": [
+   "computer_id",
+   "confirmed"
+  ]
+ },
+ "conversation_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "conversation_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "conversation_update": {
+  "arguments": {
+   "add_member_ids": "array",
+   "add_member_ids[]": "string",
+   "id": "string",
+   "member_ids": "array",
+   "member_ids[]": "string",
+   "name": "string",
+   "private": "boolean",
+   "remove_member_ids": "array",
+   "remove_member_ids[]": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "dead_letter_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer"
+  },
+  "required": []
+ },
+ "dead_letter_replay": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "deploy_cancel": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "deploy_list": {
+  "arguments": {
+   "id": "string",
+   "limit": "integer",
+   "log_lines": "integer",
+   "offset": "integer",
+   "stack_id": "string",
+   "status": "string"
+  },
+  "required": []
+ },
+ "dns_record_create": {
+  "arguments": {
+   "content": "string",
+   "name": "string",
+   "proxied": "boolean",
+   "ttl": "integer",
+   "type": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "content",
+   "name",
+   "type",
+   "zone_id"
+  ]
+ },
+ "dns_record_delete": {
+  "arguments": {
+   "id": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "id",
+   "zone_id"
+  ]
+ },
+ "dns_record_list": {
+  "arguments": {
+   "check_propagation": "boolean",
+   "id": "string",
+   "limit": "integer",
+   "name": "string",
+   "offset": "integer",
+   "type": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "zone_id"
+  ]
+ },
+ "dns_record_update": {
+  "arguments": {
+   "content": "string",
+   "id": "string",
+   "name": "string",
+   "proxied": "boolean",
+   "ttl": "integer",
+   "type": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "id",
+   "zone_id"
+  ]
+ },
+ "dns_tunnel_create": {
+  "arguments": {
+   "account_id": "string",
+   "name": "string"
+  },
+  "required": [
+   "name"
+  ]
+ },
+ "dns_tunnel_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "dns_tunnel_list": {
+  "arguments": {
+   "id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "verify": "boolean"
+  },
+  "required": []
+ },
+ "dns_tunnel_update": {
+  "arguments": {
+   "hostname": "string",
+   "id": "string",
+   "origin_url": "string",
+   "rotate_credentials": "boolean",
+   "zone": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "dns_zone_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer"
+  },
+  "required": []
+ },
+ "doc_create": {
+  "arguments": {
+   "body": "string",
+   "clone_from_id": "string",
+   "episode_id": "string",
+   "folder_id": "string",
+   "project_id": "string",
+   "title": "string"
+  },
+  "required": [
+   "project_id"
+  ]
+ },
+ "doc_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "doc_get": {
+  "arguments": {
+   "id": "string",
+   "version": "integer"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "doc_list": {
+  "arguments": {
+   "folder_id": "string",
+   "include_archived": "boolean",
+   "limit": "integer",
+   "offset": "integer",
+   "project_id": "string",
+   "query": "string",
+   "trash": "boolean"
+  },
+  "required": []
+ },
+ "doc_update": {
+  "arguments": {
+   "answers": "array",
+   "answers[]": "object",
+   "answers[].clear": "boolean",
+   "answers[].question_id": "string",
+   "answers[].selected": "array",
+   "answers[].selected[]": "string",
+   "answers[].skip": "boolean",
+   "answers[].text": "string",
+   "anything_else_reply": "string",
+   "archived": "boolean",
+   "body": "string",
+   "clarification_closed": "boolean",
+   "edits": "array",
+   "edits[]": "object",
+   "edits[].find": "string",
+   "edits[].replace": "string",
+   "folder_id": "string",
+   "id": "string",
+   "locked": "boolean",
+   "no_gaps": "boolean",
+   "questions": "array",
+   "questions[]": "object",
+   "questions[].multi_select": "boolean",
+   "questions[].options": "array",
+   "questions[].options[]": "object",
+   "questions[].options[].description": "string",
+   "questions[].options[].label": "string",
+   "questions[].question": "string",
+   "questions[].why": "string",
+   "restore": "boolean",
+   "revert_to_version": "integer",
+   "revoke_share_link": "string",
+   "title": "string",
+   "watch": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "error_group_list": {
+  "arguments": {
+   "archived": "boolean",
+   "limit": "integer",
+   "offset": "integer",
+   "stack_id": "string"
+  },
+  "required": [
+   "stack_id"
+  ]
+ },
+ "error_group_update": {
+  "arguments": {
+   "id": "string",
+   "stack_id": "string",
+   "status": "string",
+   "tracking": "boolean"
+  },
+  "required": []
+ },
+ "exposure_create": {
+  "arguments": {
+   "gateway_id": "string",
+   "hostname": "string",
+   "kind": "string",
+   "port": "integer",
+   "service_id": "string",
+   "zone": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "hostname",
+   "port",
+   "service_id",
+   "zone",
+   "zone_id"
+  ]
+ },
+ "exposure_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "exposure_list": {
+  "arguments": {
+   "gateway_id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "service_id": "string"
+  },
+  "required": []
+ },
+ "gateway_create": {
+  "arguments": {
+   "docker_network": "string",
+   "email": "string",
+   "instance_domain": "string",
+   "kind": "string",
+   "machine": "string",
+   "server_address": "string",
+   "stack_name": "string",
+   "tunnel_id": "string",
+   "zone": "string",
+   "zone_id": "string"
+  },
+  "required": [
+   "kind"
+  ]
+ },
+ "gateway_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "gateway_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer"
+  },
+  "required": []
+ },
+ "host_create": {
+  "arguments": {
+   "kind": "string",
+   "machine": "string",
+   "name": "string"
+  },
+  "required": [
+   "kind",
+   "name"
+  ]
+ },
+ "host_delete": {
+  "arguments": {
+   "code_id": "string",
+   "id": "string",
+   "kind": "string"
+  },
+  "required": [
+   "kind"
+  ]
+ },
+ "import_run": {
+  "arguments": {
+   "cancel": "boolean",
+   "confirm": "boolean",
+   "credential": "string",
+   "from": "string",
+   "id": "string",
+   "project_id": "string",
+   "source": "string"
+  },
+  "required": []
+ },
+ "instance_get": {
+  "arguments": {
+   "logs": "object",
+   "logs.level": "string",
+   "logs.limit": "integer",
+   "logs.name": "string",
+   "logs.offset": "integer",
+   "logs.since": "string",
+   "logs.source": "string",
+   "logs.text": "string",
+   "logs.trace_id": "string",
+   "logs.until": "string",
+   "refresh": "boolean",
+   "styling_guide": "boolean"
+  },
+  "required": []
+ },
+ "instance_update": {
+  "arguments": {
+   "audit": "object",
+   "audit.remove": "boolean",
+   "audit.retention_days": "integer",
+   "audit.retry_failed": "boolean",
+   "audit.stream_enabled": "boolean",
+   "audit.stream_secret": "string",
+   "audit.stream_url": "string",
+   "backups": "object",
+   "backups.access_key_id": "string",
+   "backups.bucket": "string",
+   "backups.enabled": "boolean",
+   "backups.endpoint": "string",
+   "backups.keep": "integer",
+   "backups.prefix": "string",
+   "backups.region": "string",
+   "backups.remove": "boolean",
+   "backups.run_now": "boolean",
+   "backups.secret_access_key": "string",
+   "branding": "object",
+   "branding.accent": "string",
+   "branding.clear": "boolean",
+   "branding.css": "string",
+   "branding.logo": "string",
+   "branding.product_name": "string",
+   "branding.remove_theme": "string",
+   "branding.theme_file": "string",
+   "email": "object",
+   "email.enabled": "boolean",
+   "email.from": "string",
+   "email.host": "string",
+   "email.inbound_address": "string",
+   "email.inbound_enabled": "boolean",
+   "email.inbound_secret": "string",
+   "email.password": "string",
+   "email.port": "string",
+   "email.remove": "boolean",
+   "email.replies_enabled": "boolean",
+   "email.test_to": "string",
+   "email.username": "string",
+   "license_auto_refresh": "boolean",
+   "license_key": "string",
+   "play_traces": "boolean",
+   "saml": "object",
+   "saml.display_name": "string",
+   "saml.email_attribute": "string",
+   "saml.join_role_id": "string",
+   "saml.metadata_url": "string",
+   "saml.metadata_xml": "string",
+   "saml.name_attribute": "string",
+   "saml.only": "boolean",
+   "saml.remove": "boolean",
+   "saml.retire": "boolean",
+   "saml.rotate": "boolean",
+   "sso": "object",
+   "sso.client_id": "string",
+   "sso.client_secret": "string",
+   "sso.display_name": "string",
+   "sso.issuer_url": "string",
+   "sso.join_role_id": "string",
+   "sso.only": "boolean",
+   "sso.remove": "boolean"
+  },
+  "required": []
+ },
+ "instance_upgrade": {
+  "arguments": {},
+  "required": []
+ },
+ "invitation_create": {
+  "arguments": {
+   "email": "string",
+   "expires_in_days": "integer",
+   "grants": "array",
+   "grants[]": "object",
+   "grants[].roles": "array",
+   "grants[].roles[]": "string",
+   "grants[].workspace_id": "string"
+  },
+  "required": [
+   "grants"
+  ]
+ },
+ "invitation_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "invitation_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "state": "string"
+  },
+  "required": []
+ },
+ "machine_discover": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "machine_import": {
+  "arguments": {
+   "gateways": "array",
+   "gateways[]": "string",
+   "id": "string",
+   "project_id": "string",
+   "stacks": "array",
+   "stacks[]": "object",
+   "stacks[].containers": "array",
+   "stacks[].containers[]": "string",
+   "stacks[].project": "string",
+   "standalone": "array",
+   "standalone[]": "string"
+  },
+  "required": [
+   "id",
+   "project_id"
+  ]
+ },
+ "machine_list": {
+  "arguments": {
+   "commands": "object",
+   "commands.job_id": "string",
+   "id": "string",
+   "limit": "integer",
+   "metrics": "object",
+   "metrics.hours": "integer",
+   "offset": "integer"
+  },
+  "required": []
+ },
+ "machine_update": {
+  "arguments": {
+   "disk_alert": "boolean",
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "meeting_create": {
+  "arguments": {
+   "ends_at": "string",
+   "invitee_ids": "array",
+   "invitee_ids[]": "string",
+   "link": "string",
+   "notes": "string",
+   "remind_minutes": "integer",
+   "repeat_until": "string",
+   "repeats": "string",
+   "starts_at": "string",
+   "timezone": "string",
+   "title": "string",
+   "voice_channel_id": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "meeting_list": {
+  "arguments": {
+   "from": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "to": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "meeting_update": {
+  "arguments": {
+   "add_invitee_ids": "array",
+   "add_invitee_ids[]": "string",
+   "call_note_links": "array",
+   "call_note_links[]": "object",
+   "call_note_links[].id": "string",
+   "call_note_links[].type": "string",
+   "call_notes": "string",
+   "call_notes_at": "string",
+   "cancelled": "boolean",
+   "ends_at": "string",
+   "id": "string",
+   "link": "string",
+   "notes": "string",
+   "remind_minutes": "integer",
+   "remove_invitee_ids": "array",
+   "remove_invitee_ids[]": "string",
+   "repeat_until": "string",
+   "repeats": "string",
+   "reply": "string",
+   "scope": "string",
+   "slot": "string",
+   "starts_at": "string",
+   "timezone": "string",
+   "title": "string",
+   "voice_channel_id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "memory_create": {
+  "arguments": {
+   "always_included": "boolean",
+   "body": "string",
+   "clone_from_id": "string",
+   "evidence": "string",
+   "kind": "string",
+   "project_id": "string",
+   "proposed_from_ticket": "string",
+   "title": "string",
+   "when_to_use": "string"
+  },
+  "required": [
+   "project_id"
+  ]
+ },
+ "memory_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "memory_get": {
+  "arguments": {
+   "id": "string",
+   "version": "integer"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "memory_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "project_id": "string"
+  },
+  "required": [
+   "project_id"
+  ]
+ },
+ "memory_update": {
+  "arguments": {
+   "add_sources": "array",
+   "add_sources[]": "object",
+   "add_sources[].body": "string",
+   "add_sources[].kind": "string",
+   "add_sources[].label": "string",
+   "add_sources[].ref": "string",
+   "add_sources[].stance": "string",
+   "always_included": "boolean",
+   "answers": "array",
+   "answers[]": "object",
+   "answers[].question": "string",
+   "answers[].selected": "array",
+   "answers[].selected[]": "string",
+   "answers[].skip": "boolean",
+   "answers[].text": "string",
+   "body": "string",
+   "dismiss_drafts": "array",
+   "dismiss_drafts[]": "string",
+   "drafts": "array",
+   "drafts[]": "object",
+   "drafts[].question": "string",
+   "drafts[].selected": "array",
+   "drafts[].selected[]": "string",
+   "drafts[].source_ids": "array",
+   "drafts[].source_ids[]": "string",
+   "drafts[].text": "string",
+   "drafts[].trail_id": "string",
+   "drafts[].where": "string",
+   "edits": "array",
+   "edits[]": "object",
+   "edits[].find": "string",
+   "edits[].replace": "string",
+   "expected_version": "integer",
+   "footer": "boolean",
+   "id": "string",
+   "remove_sources": "array",
+   "remove_sources[]": "string",
+   "revert_to_version": "integer",
+   "title": "string",
+   "update_sources": "array",
+   "update_sources[]": "object",
+   "update_sources[].body": "string",
+   "update_sources[].id": "string",
+   "update_sources[].label": "string",
+   "update_sources[].stance": "string",
+   "when_to_use": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "mention_search": {
+  "arguments": {
+   "kind": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "query": "string",
+   "refs": "array",
+   "refs[]": "object",
+   "refs[].id": "string",
+   "refs[].type": "string",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "message_list": {
+  "arguments": {
+   "conversation_id": "string",
+   "doc_id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "project_id": "string",
+   "scheduled": "boolean",
+   "ticket_id": "string"
+  },
+  "required": []
+ },
+ "message_post": {
+  "arguments": {
+   "body": "string",
+   "computer_id": "string",
+   "conversation_id": "string",
+   "doc_id": "string",
+   "file": "object",
+   "file.markdown": "string",
+   "file.name": "string",
+   "file.note_id": "string",
+   "project_id": "string",
+   "queue": "boolean",
+   "reaction": "object",
+   "reaction.emoji": "string",
+   "reaction.message_id": "string",
+   "reaction.remove": "boolean",
+   "schedule": "object",
+   "schedule.cancel": "boolean",
+   "schedule.id": "string",
+   "schedule.repeats": "string",
+   "schedule.send_at": "string",
+   "schedule.send_now": "boolean",
+   "schedule.timezone": "string",
+   "ticket_id": "string",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "notification_list": {
+  "arguments": {
+   "destination_id": "string",
+   "destinations": "boolean",
+   "limit": "integer",
+   "offset": "integer",
+   "unread_only": "boolean",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "notification_update": {
+  "arguments": {
+   "all": "boolean",
+   "email": "object",
+   "email.address": "string",
+   "email.level": "string",
+   "id": "string",
+   "shipped_digest": "boolean",
+   "unread": "boolean",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "permission_overwrite_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "resource_id": "string",
+   "resource_type": "string",
+   "user_id": "string"
+  },
+  "required": [
+   "resource_id",
+   "resource_type"
+  ]
+ },
+ "permission_overwrite_update": {
+  "arguments": {
+   "actions": "array",
+   "actions[]": "string",
+   "grant": "boolean",
+   "resource_ids": "array",
+   "resource_ids[]": "string",
+   "resource_type": "string",
+   "role_ids": "array",
+   "role_ids[]": "string",
+   "state": "string",
+   "user_ids": "array",
+   "user_ids[]": "string"
+  },
+  "required": [
+   "actions",
+   "resource_ids",
+   "resource_type"
+  ]
+ },
+ "play_create": {
+  "arguments": {
+   "description": "string",
+   "enabled": "boolean",
+   "excluded_project_ids": "array",
+   "excluded_project_ids[]": "string",
+   "instructions": "string",
+   "label": "string",
+   "needs": "array",
+   "needs[]": "string",
+   "repository": "string",
+   "show_when_stage": "string",
+   "toolset": "string",
+   "type": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "label",
+   "type",
+   "workspace_id"
+  ]
+ },
+ "play_delete": {
+  "arguments": {
+   "id": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "id",
+   "workspace_id"
+  ]
+ },
+ "play_list": {
+  "arguments": {
+   "id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "project_id": "string",
+   "stage": "string",
+   "type": "string",
+   "version": "integer",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "play_run": {
+  "arguments": {
+   "computer_id": "string",
+   "custom_instructions": "string",
+   "decisions_check": "boolean",
+   "deploy_id": "string",
+   "memory_ids": "array",
+   "memory_ids[]": "string",
+   "model": "string",
+   "model_options": "array",
+   "model_options[]": "object",
+   "model_options[].id": "string",
+   "model_options[].value": "",
+   "play_id": "string",
+   "provider": "string",
+   "t3_project_id": "string",
+   "target_id": "string",
+   "target_type": "string"
+  },
+  "required": [
+   "target_id",
+   "target_type"
+  ]
+ },
+ "play_update": {
+  "arguments": {
+   "add_auto_plays": "array",
+   "add_auto_plays[]": "object",
+   "add_auto_plays[].computer_rule": "object",
+   "add_auto_plays[].computer_rule.ids": "array",
+   "add_auto_plays[].computer_rule.ids[]": "string",
+   "add_auto_plays[].computer_rule.labels_in": "array",
+   "add_auto_plays[].computer_rule.labels_in[]": "string",
+   "add_auto_plays[].computer_rule.labels_out": "array",
+   "add_auto_plays[].computer_rule.labels_out[]": "string",
+   "add_auto_plays[].conditions": "object",
+   "add_auto_plays[].conditions.groups": "array",
+   "add_auto_plays[].conditions.groups[]": "object",
+   "add_auto_plays[].conditions.groups[].match": "string",
+   "add_auto_plays[].conditions.groups[].rules": "array",
+   "add_auto_plays[].conditions.groups[].rules[]": "object",
+   "add_auto_plays[].conditions.groups[].rules[].field": "string",
+   "add_auto_plays[].conditions.groups[].rules[].op": "string",
+   "add_auto_plays[].conditions.groups[].rules[].values": "array",
+   "add_auto_plays[].conditions.groups[].rules[].values[]": "string",
+   "add_auto_plays[].conditions.match": "string",
+   "add_auto_plays[].memory_ids": "array",
+   "add_auto_plays[].memory_ids[]": "string",
+   "add_auto_plays[].moment": "string",
+   "add_auto_plays[].moment_stage": "string",
+   "add_auto_plays[].once_within_minutes": "integer",
+   "add_auto_plays[].one_at_a_time": "boolean",
+   "add_auto_plays[].priority": "object",
+   "add_auto_plays[].priority.otherwise": "string",
+   "add_auto_plays[].priority.rules": "array",
+   "add_auto_plays[].priority.rules[]": "object",
+   "add_auto_plays[].priority.rules[].level": "string",
+   "add_auto_plays[].priority.rules[].when": "object",
+   "add_auto_plays[].priority.rules[].when.match": "string",
+   "add_auto_plays[].priority.rules[].when.rules": "array",
+   "add_auto_plays[].priority.rules[].when.rules[]": "object",
+   "add_auto_plays[].priority.rules[].when.rules[].field": "string",
+   "add_auto_plays[].priority.rules[].when.rules[].op": "string",
+   "add_auto_plays[].priority.rules[].when.rules[].values": "array",
+   "add_auto_plays[].priority.rules[].when.rules[].values[]": "string",
+   "add_auto_plays[].resource": "string",
+   "add_auto_plays[].run_on": "string",
+   "add_auto_plays[].schedule": "object",
+   "add_auto_plays[].schedule.cron": "string",
+   "add_auto_plays[].schedule.max_runs": "integer",
+   "add_auto_plays[].schedule.stop_at": "string",
+   "add_auto_plays[].schedule.timezone": "string",
+   "description": "string",
+   "dry_run": "boolean",
+   "edits": "array",
+   "edits[]": "object",
+   "edits[].find": "string",
+   "edits[].replace": "string",
+   "enabled": "boolean",
+   "excluded_project_ids": "array",
+   "excluded_project_ids[]": "string",
+   "id": "string",
+   "instructions": "string",
+   "label": "string",
+   "needs": "array",
+   "needs[]": "string",
+   "remove_auto_plays": "array",
+   "remove_auto_plays[]": "string",
+   "repository": "string",
+   "revert_to_version": "integer",
+   "show_when_stage": "string",
+   "toolset": "string",
+   "update_auto_plays": "array",
+   "update_auto_plays[]": "object",
+   "update_auto_plays[].computer_rule": "object",
+   "update_auto_plays[].computer_rule.ids": "array",
+   "update_auto_plays[].computer_rule.ids[]": "string",
+   "update_auto_plays[].computer_rule.labels_in": "array",
+   "update_auto_plays[].computer_rule.labels_in[]": "string",
+   "update_auto_plays[].computer_rule.labels_out": "array",
+   "update_auto_plays[].computer_rule.labels_out[]": "string",
+   "update_auto_plays[].conditions": "object",
+   "update_auto_plays[].conditions.groups": "array",
+   "update_auto_plays[].conditions.groups[]": "object",
+   "update_auto_plays[].conditions.groups[].match": "string",
+   "update_auto_plays[].conditions.groups[].rules": "array",
+   "update_auto_plays[].conditions.groups[].rules[]": "object",
+   "update_auto_plays[].conditions.groups[].rules[].field": "string",
+   "update_auto_plays[].conditions.groups[].rules[].op": "string",
+   "update_auto_plays[].conditions.groups[].rules[].values": "array",
+   "update_auto_plays[].conditions.groups[].rules[].values[]": "string",
+   "update_auto_plays[].conditions.match": "string",
+   "update_auto_plays[].enabled": "boolean",
+   "update_auto_plays[].id": "string",
+   "update_auto_plays[].memory_ids": "array",
+   "update_auto_plays[].memory_ids[]": "string",
+   "update_auto_plays[].moment": "string",
+   "update_auto_plays[].moment_stage": "string",
+   "update_auto_plays[].once_within_minutes": "integer",
+   "update_auto_plays[].one_at_a_time": "boolean",
+   "update_auto_plays[].priority": "object",
+   "update_auto_plays[].priority.otherwise": "string",
+   "update_auto_plays[].priority.rules": "array",
+   "update_auto_plays[].priority.rules[]": "object",
+   "update_auto_plays[].priority.rules[].level": "string",
+   "update_auto_plays[].priority.rules[].when": "object",
+   "update_auto_plays[].priority.rules[].when.match": "string",
+   "update_auto_plays[].priority.rules[].when.rules": "array",
+   "update_auto_plays[].priority.rules[].when.rules[]": "object",
+   "update_auto_plays[].priority.rules[].when.rules[].field": "string",
+   "update_auto_plays[].priority.rules[].when.rules[].op": "string",
+   "update_auto_plays[].priority.rules[].when.rules[].values": "array",
+   "update_auto_plays[].priority.rules[].when.rules[].values[]": "string",
+   "update_auto_plays[].resource": "string",
+   "update_auto_plays[].run_as_me": "boolean",
+   "update_auto_plays[].run_on": "string",
+   "update_auto_plays[].schedule": "object",
+   "update_auto_plays[].schedule.cron": "string",
+   "update_auto_plays[].schedule.max_runs": "integer",
+   "update_auto_plays[].schedule.stop_at": "string",
+   "update_auto_plays[].schedule.timezone": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "id",
+   "workspace_id"
+  ]
+ },
+ "project_create": {
+  "arguments": {
+   "icon": "string",
+   "name": "string",
+   "prefix": "string",
+   "setup_finished": "boolean",
+   "workspace_id": "string"
+  },
+  "required": [
+   "name",
+   "prefix",
+   "workspace_id"
+  ]
+ },
+ "project_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "project_get": {
+  "arguments": {
+   "id": "string",
+   "shipped_since": "string",
+   "shipped_until": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "project_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "project_update": {
+  "arguments": {
+   "add_repos": "array",
+   "add_repos[]": "object",
+   "add_repos[].connector_id": "string",
+   "add_repos[].name": "string",
+   "add_repos[].owner": "string",
+   "add_repos[].role": "string",
+   "categories": "object",
+   "categories.create": "array",
+   "categories.create[]": "object",
+   "categories.create[].color": "string",
+   "categories.create[].name": "string",
+   "categories.delete": "array",
+   "categories.delete[]": "string",
+   "categories.update": "array",
+   "categories.update[]": "object",
+   "categories.update[].color": "string",
+   "categories.update[].id": "string",
+   "categories.update[].name": "string",
+   "categories.update[].position": "integer",
+   "doc_folders": "object",
+   "doc_folders.create": "array",
+   "doc_folders.create[]": "object",
+   "doc_folders.create[].name": "string",
+   "doc_folders.create[].parent_id": "string",
+   "doc_folders.delete": "array",
+   "doc_folders.delete[]": "string",
+   "doc_folders.update": "array",
+   "doc_folders.update[]": "object",
+   "doc_folders.update[].id": "string",
+   "doc_folders.update[].indexable": "boolean",
+   "doc_folders.update[].name": "string",
+   "doc_folders.update[].parent_id": "string",
+   "doc_folders.update[].public": "boolean",
+   "github_issue_sync": "object",
+   "github_issue_sync.enabled": "boolean",
+   "github_issue_sync.label": "string",
+   "github_issue_sync.mode": "string",
+   "github_issue_sync.repository": "string",
+   "icon": "string",
+   "id": "string",
+   "label_colors": "array",
+   "label_colors[]": "object",
+   "label_colors[].color": "string",
+   "label_colors[].label": "string",
+   "mail_address": "boolean",
+   "name": "string",
+   "position": "integer",
+   "prefix": "string",
+   "remove_labels": "array",
+   "remove_labels[]": "string",
+   "remove_repos": "array",
+   "remove_repos[]": "object",
+   "remove_repos[].name": "string",
+   "remove_repos[].owner": "string",
+   "setup": "object",
+   "setup.env_keys": "array",
+   "setup.env_keys[]": "string",
+   "setup.finished": "boolean",
+   "setup.stack_id": "string",
+   "setup.steps": "object",
+   "statuses": "object",
+   "statuses.create": "array",
+   "statuses.create[]": "object",
+   "statuses.create[].icon": "string",
+   "statuses.create[].name": "string",
+   "statuses.create[].stage": "string",
+   "statuses.delete": "array",
+   "statuses.delete[]": "string",
+   "statuses.update": "array",
+   "statuses.update[]": "object",
+   "statuses.update[].icon": "string",
+   "statuses.update[].id": "string",
+   "statuses.update[].name": "string",
+   "statuses.update[].position": "integer",
+   "statuses.update[].stage": "string",
+   "tests_location": "string",
+   "ticket_types": "object",
+   "ticket_types.create": "array",
+   "ticket_types.create[]": "object",
+   "ticket_types.create[].body_template": "string",
+   "ticket_types.create[].color": "string",
+   "ticket_types.create[].name": "string",
+   "ticket_types.delete": "array",
+   "ticket_types.delete[]": "string",
+   "ticket_types.update": "array",
+   "ticket_types.update[]": "object",
+   "ticket_types.update[].body_template": "string",
+   "ticket_types.update[].color": "string",
+   "ticket_types.update[].done_checklist": "array",
+   "ticket_types.update[].done_checklist[]": "string",
+   "ticket_types.update[].id": "string",
+   "ticket_types.update[].name": "string",
+   "ticket_types.update[].position": "integer"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "pull_request_get": {
+  "arguments": {
+   "commit": "string",
+   "number": "integer",
+   "owner": "string",
+   "repo": "string"
+  },
+  "required": [
+   "owner",
+   "repo"
+  ]
+ },
+ "pull_request_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "owner": "string",
+   "repo": "string",
+   "state": "string"
+  },
+  "required": [
+   "owner",
+   "repo"
+  ]
+ },
+ "release_update": {
+  "arguments": {
+   "archived": "boolean",
+   "date": "string",
+   "draft_notes": "boolean",
+   "id": "string",
+   "name": "string",
+   "project_id": "string",
+   "state": "string"
+  },
+  "required": []
+ },
+ "repository_list": {
+  "arguments": {
+   "installations": "boolean",
+   "limit": "integer",
+   "offset": "integer",
+   "q": "string",
+   "refresh": "boolean",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "repository_scan": {
+  "arguments": {
+   "owner": "string",
+   "ref": "string",
+   "repo": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "owner",
+   "repo"
+  ]
+ },
+ "role_delete": {
+  "arguments": {
+   "id": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "id",
+   "workspace_id"
+  ]
+ },
+ "role_update": {
+  "arguments": {
+   "clone_from_id": "string",
+   "description": "string",
+   "id": "string",
+   "name": "string",
+   "permissions": "array",
+   "permissions[]": "string",
+   "show_locked_actions": "boolean",
+   "welcome_steps": "array",
+   "welcome_steps[]": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "skill_get": {
+  "arguments": {
+   "name": "string"
+  },
+  "required": [
+   "name"
+  ]
+ },
+ "stack_create": {
+  "arguments": {
+   "branch_deploy_rules": "array",
+   "branch_deploy_rules[]": "object",
+   "branch_deploy_rules[].docker_network": "string",
+   "branch_deploy_rules[].hostname_template": "string",
+   "branch_deploy_rules[].name_suffix": "string",
+   "branch_deploy_rules[].overrides": "object",
+   "branch_deploy_rules[].pattern": "string",
+   "branch_deploy_rules[].port": "integer",
+   "build_source": "object",
+   "build_source.branch": "string",
+   "build_source.compose_path": "string",
+   "build_source.dockerfile": "string",
+   "build_source.repo_name": "string",
+   "build_source.repo_owner": "string",
+   "candidate": "object",
+   "candidate.kind": "string",
+   "candidate.name": "string",
+   "candidate.path": "string",
+   "candidate.reachable": "object",
+   "candidate.reachable.port": "integer",
+   "candidate.reachable.service": "string",
+   "candidate.services": "array",
+   "candidate.services[]": "object",
+   "candidate.services[].build": "object",
+   "candidate.services[].build.context": "string",
+   "candidate.services[].build.dockerfile": "string",
+   "candidate.services[].env_keys": "array",
+   "candidate.services[].env_keys[]": "string",
+   "candidate.services[].expose": "array",
+   "candidate.services[].expose[]": "integer",
+   "candidate.services[].image": "string",
+   "candidate.services[].name": "string",
+   "candidate.services[].ports": "array",
+   "candidate.services[].ports[]": "integer",
+   "command": "array",
+   "command[]": "string",
+   "compose_path": "string",
+   "deploy": "boolean",
+   "docker_network": "string",
+   "env": "object",
+   "link_repository": "boolean",
+   "machine": "string",
+   "mounts": "array",
+   "mounts[]": "string",
+   "name": "string",
+   "ports": "array",
+   "ports[]": "string",
+   "project_id": "string",
+   "ref": "string",
+   "strategy": "string"
+  },
+  "required": [
+   "machine"
+  ]
+ },
+ "stack_delete": {
+  "arguments": {
+   "id": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "stack_deploy": {
+  "arguments": {
+   "id": "string",
+   "image": "string",
+   "ref": "string",
+   "retry": "string",
+   "rollback": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "stack_get": {
+  "arguments": {
+   "episode": "object",
+   "episode.before": "string",
+   "episode.id": "string",
+   "id": "string",
+   "logs": "object",
+   "logs.lines": "integer",
+   "logs.service": "string",
+   "runbooks": "boolean",
+   "stats_hours": "integer"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "stack_list": {
+  "arguments": {
+   "limit": "integer",
+   "offset": "integer",
+   "project_id": "string",
+   "workspace_id": "string"
+  },
+  "required": []
+ },
+ "stack_update": {
+  "arguments": {
+   "add_check": "object",
+   "add_check.enabled": "boolean",
+   "add_check.grace_seconds": "integer",
+   "add_check.hostname": "string",
+   "add_check.interval_seconds": "integer",
+   "add_check.kind": "string",
+   "add_check.name": "string",
+   "add_check.path": "string",
+   "add_check.rotate_token": "boolean",
+   "add_runbook_doc_ids": "array",
+   "add_runbook_doc_ids[]": "string",
+   "branch_deploy_rules": "array",
+   "branch_deploy_rules[]": "object",
+   "branch_deploy_rules[].docker_network": "string",
+   "branch_deploy_rules[].hostname_template": "string",
+   "branch_deploy_rules[].name_suffix": "string",
+   "branch_deploy_rules[].overrides": "object",
+   "branch_deploy_rules[].pattern": "string",
+   "branch_deploy_rules[].port": "integer",
+   "build_source": "object",
+   "build_source.branch": "string",
+   "build_source.compose_path": "string",
+   "build_source.dockerfile": "string",
+   "build_source.repo_name": "string",
+   "build_source.repo_owner": "string",
+   "command": "array",
+   "command[]": "string",
+   "compose_path": "string",
+   "crash_notice_bot_id": "string",
+   "crash_notice_conversation_id": "string",
+   "crash_tickets": "boolean",
+   "docker_network": "string",
+   "env": "object",
+   "env.set": "object",
+   "env.unset": "array",
+   "env.unset[]": "string",
+   "error_rate": "object",
+   "error_rate.enabled": "boolean",
+   "error_rate.min_requests": "integer",
+   "error_rate.minutes": "integer",
+   "error_rate.percent": "number",
+   "id": "string",
+   "machine": "string",
+   "mounts": "array",
+   "mounts[]": "string",
+   "name": "string",
+   "ports": "array",
+   "ports[]": "string",
+   "project_id": "string",
+   "remove_check_id": "string",
+   "remove_runbook_doc_ids": "array",
+   "remove_runbook_doc_ids[]": "string",
+   "strategy": "string",
+   "update_check": "object",
+   "update_check.enabled": "boolean",
+   "update_check.grace_seconds": "integer",
+   "update_check.hostname": "string",
+   "update_check.id": "string",
+   "update_check.interval_seconds": "integer",
+   "update_check.kind": "string",
+   "update_check.name": "string",
+   "update_check.path": "string",
+   "update_check.rotate_token": "boolean",
+   "watching": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "template_get": {
+  "arguments": {
+   "key": "string",
+   "kind": "string",
+   "project_id": "string",
+   "scope": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "kind",
+   "scope"
+  ]
+ },
+ "template_update": {
+  "arguments": {
+   "body": "string",
+   "clone_from": "object",
+   "clone_from.project_id": "string",
+   "clone_from.scope": "string",
+   "clone_from.workspace_id": "string",
+   "delete": "boolean",
+   "key": "string",
+   "kind": "string",
+   "project_id": "string",
+   "reset": "boolean",
+   "scope": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "kind",
+   "scope"
+  ]
+ },
+ "ticket_create": {
+  "arguments": {
+   "body": "string",
+   "category_id": "string",
+   "developer": "string",
+   "doc_id": "string",
+   "feedback": "boolean",
+   "message_id": "string",
+   "origin_id": "string",
+   "origin_unknown": "boolean",
+   "parent_id": "string",
+   "priority": "string",
+   "project_id": "string",
+   "quote": "string",
+   "tester": "string",
+   "tickets": "array",
+   "tickets[]": "object",
+   "tickets[].body": "string",
+   "tickets[].title": "string",
+   "title": "string",
+   "type_id": "string"
+  },
+  "required": [
+   "project_id"
+  ]
+ },
+ "ticket_delete": {
+  "arguments": {
+   "id": "string",
+   "workspace": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "ticket_get": {
+  "arguments": {
+   "id": "string",
+   "version": "integer",
+   "workspace": "string"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "ticket_list": {
+  "arguments": {
+   "blocked_only": "boolean",
+   "category_id": "string",
+   "developer": "string",
+   "doc_id": "string",
+   "due_from": "string",
+   "due_to": "string",
+   "lane": "string",
+   "limit": "integer",
+   "next_move": "string",
+   "offset": "integer",
+   "parent_id": "string",
+   "priority": "array",
+   "priority[]": "string",
+   "project_id": "string",
+   "query": "string",
+   "ready": "boolean",
+   "release_id": "string",
+   "similar_to": "string",
+   "status_id": "string",
+   "view_id": "string"
+  },
+  "required": []
+ },
+ "ticket_review_report": {
+  "arguments": {
+   "body": "string",
+   "head_sha": "string",
+   "id": "string"
+  },
+  "required": [
+   "body",
+   "head_sha",
+   "id"
+  ]
+ },
+ "ticket_test_report": {
+  "arguments": {
+   "actual": "string",
+   "checked": "array",
+   "checked[]": "string",
+   "expected": "string",
+   "id": "string",
+   "outcome": "string",
+   "screenshots": "array",
+   "screenshots[]": "string",
+   "steps": "string",
+   "workspace": "string"
+  },
+  "required": [
+   "id",
+   "outcome"
+  ]
+ },
+ "ticket_update": {
+  "arguments": {
+   "add_blocker_ids": "array",
+   "add_blocker_ids[]": "string",
+   "add_labels": "array",
+   "add_labels[]": "string",
+   "body": "string",
+   "category_id": "string",
+   "claim_id": "string",
+   "claim_minutes": "integer",
+   "clear_found_in": "boolean",
+   "developer": "string",
+   "doc_id": "string",
+   "due_on": "string",
+   "edits": "array",
+   "edits[]": "object",
+   "edits[].find": "string",
+   "edits[].replace": "string",
+   "expected_updated_at": "string",
+   "found_in_id": "string",
+   "found_in_unknown": "boolean",
+   "id": "string",
+   "ids": "array",
+   "ids[]": "string",
+   "link_branch": "object",
+   "link_branch.branch": "string",
+   "link_branch.owner": "string",
+   "link_branch.repo": "string",
+   "link_pr": "object",
+   "link_pr.number": "integer",
+   "link_pr.owner": "string",
+   "link_pr.repo": "string",
+   "link_pr.sha": "string",
+   "link_pr.title": "string",
+   "merge_into": "string",
+   "parent_id": "string",
+   "position": "integer",
+   "priority": "string",
+   "project_id": "string",
+   "release_id": "string",
+   "remove_blocker_ids": "array",
+   "remove_blocker_ids[]": "string",
+   "remove_labels": "array",
+   "remove_labels[]": "string",
+   "revert_to_version": "integer",
+   "status_id": "string",
+   "tester": "string",
+   "title": "string",
+   "type_id": "string",
+   "unlink_branch": "object",
+   "unlink_branch.branch": "string",
+   "unlink_branch.owner": "string",
+   "unlink_branch.repo": "string",
+   "unlink_pr": "object",
+   "unlink_pr.number": "integer",
+   "unlink_pr.owner": "string",
+   "unlink_pr.repo": "string",
+   "workspace": "string"
+  },
+  "required": []
+ },
+ "topology_get": {
+  "arguments": {
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "topology_update": {
+  "arguments": {
+   "add_edges": "array",
+   "add_edges[]": "object",
+   "add_edges[].id": "string",
+   "add_edges[].kind": "string",
+   "add_edges[].source": "string",
+   "add_edges[].target": "string",
+   "add_nodes": "array",
+   "add_nodes[]": "object",
+   "add_nodes[].id": "string",
+   "add_nodes[].label": "string",
+   "add_nodes[].name": "string",
+   "add_nodes[].type": "string",
+   "add_nodes[].url": "string",
+   "add_nodes[].x": "number",
+   "add_nodes[].y": "number",
+   "remove_edge_ids": "array",
+   "remove_edge_ids[]": "string",
+   "remove_node_ids": "array",
+   "remove_node_ids[]": "string",
+   "workspace_id": "string"
+  },
+  "required": [
+   "workspace_id"
+  ]
+ },
+ "trail_list": {
+  "arguments": {
+   "id": "string",
+   "limit": "integer",
+   "offset": "integer",
+   "play_id": "string",
+   "queue": "boolean",
+   "steps": "integer",
+   "target_id": "string",
+   "target_type": "string"
+  },
+  "required": []
+ },
+ "trail_update": {
+  "arguments": {
+   "cancel": "boolean",
+   "continue": "string",
+   "id": "string",
+   "reset_breaker": "boolean",
+   "stop": "boolean"
+  },
+  "required": [
+   "id"
+  ]
+ },
+ "workspace_list": {
+  "arguments": {
+   "archived": "boolean",
+   "id": "string",
+   "limit": "integer",
+   "offset": "integer"
+  },
+  "required": []
+ },
+ "workspace_update": {
+  "arguments": {
+   "add_destination": "object",
+   "add_destination.events": "array",
+   "add_destination.events[]": "string",
+   "add_destination.kind": "string",
+   "add_destination.name": "string",
+   "add_destination.project_id": "string",
+   "add_destination.secret": "string",
+   "add_destination.url": "string",
+   "archived": "boolean",
+   "auto_run_caps": "object",
+   "auto_run_caps.breaker_runs": "integer",
+   "auto_run_caps.monthly_runs": "integer",
+   "export_id": "string",
+   "export_project_id": "string",
+   "finish_access_setup": "boolean",
+   "id": "string",
+   "name": "string",
+   "remove_destination": "string",
+   "remove_github_accounts": "array",
+   "remove_github_accounts[]": "string",
+   "slug": "string",
+   "test_destination": "string",
+   "update_destination": "object",
+   "update_destination.enabled": "boolean",
+   "update_destination.events": "array",
+   "update_destination.events[]": "string",
+   "update_destination.id": "string",
+   "update_destination.name": "string",
+   "update_destination.project_id": "string",
+   "update_destination.rotate_secret": "boolean",
+   "update_destination.url": "string"
+  },
+  "required": [
+   "id"
+  ]
+ }
+}
