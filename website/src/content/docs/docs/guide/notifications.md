@@ -17,7 +17,7 @@ It is the reverse of a [bot](/docs/guide/bots/), which lets an outside tool post
    - **Discord**: a channel webhook URL, `https://discord.com/api/webhooks/…`.
    - **Signed webhook**: your own `https://` endpoint.
 
-   Nexul posts to public internet addresses. A URL that points, directly or through its hostname, at a private network or the server itself is refused when Nexul connects, unless the Owner allows private-network targets in **Settings → Instance**. A cloud's metadata address is always refused. A refused send is not retried, and its error names the rule that refused it.
+   Nexul posts to public internet addresses. A URL that points, directly or through its hostname, at a private network or the server itself is refused when Nexul connects, unless the Owner allows private-network targets in **Settings → Instance**. A cloud's metadata address is always refused. Saving such a URL is refused at once, with the rule named. A send is checked again when it connects, so a name that later points somewhere refused fails then; a refused send is not retried, and its error names the rule that refused it.
 3. Paste the URL, tick the events it should get, and pick a project if it should hear about only one.
 4. Press **Add destination**.
 
