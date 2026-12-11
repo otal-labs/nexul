@@ -426,6 +426,11 @@ func (h *Host) sudoersPath(name string) string {
 // writeSudoers lets the automations host's user run exactly its own removal as root, which is what its service
 // does when the instance removes it.
 func (h *Host) writeSudoers(ctx context.Context, name string) error {
+	// A host without sudo has no sudoers.d and no way to run the rule, so removal has to be done by hand.
+	if _, err := h.LookPath("sudo"); err != nil {
+		h.printf("\n  sudo is not installed here, so removing the automations host %s in Nexul cannot remove it from this machine: run nexul uninstall automations %s here as root.\n  ", name, name)
+		return nil
+	}
 	path := h.sudoersPath(name)
 	rule := fmt.Sprintf("%s ALL=(root) NOPASSWD: %s uninstall automations %s --detach\n", serviceUser, h.ctlPath(), name)
 	// sudo skips drop-in names containing a dot, so the file is inert until visudo has passed it.
