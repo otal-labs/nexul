@@ -155,7 +155,7 @@ func TestIntegration_TicketTestHistory_ListsEveryResultAndAnnouncesEachRegressio
 	t.Parallel()
 	f := newPermFixture(t)
 	ctx := context.Background()
-	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+	owner := access.WithMemo(identity.WithActor(ctx, identity.Actor{ID: uOwner, Session: true}), f.svc.accessSvc.NewMemo())
 	id := f.ticket.ID
 	regressions := func() []tickets.RegressedEvent {
 		t.Helper()

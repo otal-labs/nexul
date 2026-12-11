@@ -196,6 +196,7 @@ func (s *Service) TestTarget(ctx context.Context, id string) (TestTarget, error)
 // TestPass moves the ticket to the first done-stage column, fills an empty Tester, and posts who passed it, with the
 // report's evidence, to its thread.
 func (s *Service) TestPass(ctx context.Context, id string, report TestReport, viaMCP bool) (*Ticket, error) {
+	viaMCP = agentRecords(ctx, viaMCP)
 	if report.Classification != "" {
 		return nil, fmt.Errorf("%w: only a failed result takes a classification", apperrs.ErrInvalid)
 	}
@@ -254,6 +255,7 @@ func passedMessage(tester, url string) string {
 
 // TestFail moves the ticket back to progress and posts the report to its thread; a done ticket is never reopened (ADR 0064).
 func (s *Service) TestFail(ctx context.Context, id string, report TestReport, viaMCP bool) (*Ticket, error) {
+	viaMCP = agentRecords(ctx, viaMCP)
 	tester, err := s.caller(ctx)
 	if err != nil {
 		return nil, err
@@ -445,6 +447,12 @@ type TestLabel struct {
 	Person bool
 }
 
+// agentRecords says a result is an agent's: one over MCP, or one any token records over HTTP. Only a person in their
+// own browser session gives their own verdict.
+func agentRecords(ctx context.Context, viaMCP bool) bool {
+	return viaMCP || !onOwnDevice(ctx)
+}
+
 // onOwnDevice says the caller is a person signed in as themselves, whose label only another such person may change.
 func onOwnDevice(ctx context.Context) bool {
 	a, ok := identity.ActorFromCtx(ctx)
@@ -455,6 +463,7 @@ func onOwnDevice(ctx context.Context) bool {
 // change a label no person set; a person's label is changed only by a person on their own device. Labelling the newest
 // result a product bug sends the ticket back to progress in the same write, as a fail with that label would.
 func (s *Service) ClassifyTest(ctx context.Context, id, resultID, label string, viaMCP bool) (*Ticket, error) {
+	viaMCP = agentRecords(ctx, viaMCP)
 	if err := checkLabel(label, true); err != nil {
 		return nil, err
 	}

@@ -138,7 +138,13 @@ func newTestingFixture(status Status) testingFixture {
 	return testingFixture{svc: s, repo: repo, threads: threads, targets: targets}
 }
 
+// asUser is a person in their own browser session, whose result is their own verdict.
 func asUser(ctx context.Context) context.Context {
+	return identity.WithActor(ctx, identity.Actor{ID: "u-1", Session: true})
+}
+
+// asToken is the same person's token, whose result is an agent's.
+func asToken(ctx context.Context) context.Context {
 	return identity.WithActor(ctx, identity.Actor{ID: "u-1"})
 }
 
@@ -313,7 +319,10 @@ func TestTestFail_Errors(t *testing.T) {
 	})
 }
 
-func TestTestResult_SignsByPath(t *testing.T) {
+// TestTestResult_SignsByWhoRecordsIt: a result is a person's own verdict only from their own browser session. Any
+// token, over MCP or over HTTP, records an agent's result: signed as Nexul for its person, marked Verified by AI, and
+// held to a screenshot.
+func TestTestResult_SignsByWhoRecordsIt(t *testing.T) {
 	pass := func(viaMCP bool) func(context.Context, *Service) error {
 		return func(ctx context.Context, s *Service) error {
 			_, err := s.TestPass(ctx, "t1", TestReport{Screenshots: []string{"att-1"}}, viaMCP)
@@ -327,23 +336,27 @@ func TestTestResult_SignsByPath(t *testing.T) {
 		}
 	}
 	const shot = "\n\n## Screenshot\n![screenshot](/api/attachments/att-1)"
+	person, agent := Actor{Kind: ActorKindUser, UserID: "u-1"}, Actor{Kind: ActorKindUserMCP, UserID: "u-1"}
 	tests := []struct {
 		name      string
+		caller    func(context.Context) context.Context
 		record    func(context.Context, *Service) error
 		topic     string
 		wantPost  string
 		wantActor Actor
 	}{
-		{"pass over HTTP", pass(false), TopicTestPassed, "Passed by alice" + shot, Actor{Kind: ActorKindUser, UserID: "u-1"}},
-		{"pass over MCP", pass(true), TopicTestPassed, "**Verified by AI** · Passed by Nexul · from alice" + shot, Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
-		{"fail over HTTP", fail(false), TopicTestFailed, "Test failed\n\n## Actual result\nbroken" + shot, Actor{Kind: ActorKindUser, UserID: "u-1"}},
-		{"fail over MCP", fail(true), TopicTestFailed, "**Verified by AI** · Test failed by Nexul · from alice\n\n## Actual result\nbroken" + shot, Actor{Kind: ActorKindUserMCP, UserID: "u-1"}},
+		{"a person's pass in their browser", asUser, pass(false), TopicTestPassed, "Passed by alice" + shot, person},
+		{"a pass over MCP", asToken, pass(true), TopicTestPassed, "**Verified by AI** · Passed by Nexul · from alice" + shot, agent},
+		{"a token's pass over HTTP", asToken, pass(false), TopicTestPassed, "**Verified by AI** · Passed by Nexul · from alice" + shot, agent},
+		{"a person's fail in their browser", asUser, fail(false), TopicTestFailed, "Test failed\n\n## Actual result\nbroken" + shot, person},
+		{"a fail over MCP", asToken, fail(true), TopicTestFailed, "**Verified by AI** · Test failed by Nexul · from alice\n\n## Actual result\nbroken" + shot, agent},
+		{"a token's fail over HTTP", asToken, fail(false), TopicTestFailed, "**Verified by AI** · Test failed by Nexul · from alice\n\n## Actual result\nbroken" + shot, agent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newTestingFixture("qa")
 
-			err := tt.record(asUser(t.Context()), f.svc)
+			err := tt.record(tt.caller(t.Context()), f.svc)
 
 			require.NoError(t, err)
 			require.Len(t, f.threads.posts, 1)
@@ -356,6 +369,10 @@ func TestTestResult_SignsByPath(t *testing.T) {
 			assert.Equal(t, tt.wantActor, eventOf(t, f.repo.events, TopicStatusChanged).Payload.(StatusChangedEvent).Actor)
 		})
 	}
+	t.Run("a token's pass over HTTP shows a screenshot", func(t *testing.T) {
+		_, err := newTestingFixture("qa").svc.TestPass(asToken(t.Context()), "t1", TestReport{}, false)
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+	})
 }
 
 // TestTestFail_ATraceThatIsNoTraceMovesNothing: a refused trace leaves the ticket where it was and posts nothing.
