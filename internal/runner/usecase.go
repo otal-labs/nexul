@@ -716,11 +716,31 @@ func (s *Service) ResolvePendingUpgrade(ctx context.Context) error {
 		return fmt.Errorf("list unresolved instance upgrades: %w", err)
 	}
 	for _, u := range pending {
+		if u.Status == UpgradeStatusStarted && u.FromVersion == version.Version && u.ToVersion != version.Version {
+			// Only a start sees this: the release the upgrade began from booting again means the upgrade went back.
+			msg := fmt.Sprintf("the upgrade to %s did not come up, and the instance is back on %s; the upgrade's output on the host says why", u.ToVersion, version.Version)
+			if _, err := s.transitionUpgrade(ctx, u, UpgradeStatusFailed, msg); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := s.resolveOne(ctx, u); err != nil {
 			return err
 		}
 	}
-	return nil
+	// A restart of the release left behind while the upgrade was still rehearsing failed the record above; the
+	// release it went to starting after all is the upgrade landing.
+	last, err := s.upgrades.Latest(ctx)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the latest instance upgrade: %w", err)
+	}
+	if last.Status == UpgradeStatusFailed && last.ToVersion == version.Version {
+		_, err = s.transitionUpgrade(ctx, last, UpgradeStatusCompleted, "")
+	}
+	return err
 }
 
 // publish is best-effort: a live-push miss never fails the use-case that triggered it, since the HTTP/MCP

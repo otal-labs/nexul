@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -100,13 +102,12 @@ func (h *Host) upgradeUnit(ctx context.Context, u Unit, tag string, fetched map[
 	if u.Version == want {
 		return want + ", already", nil
 	}
+	if u.Kind == kindServer {
+		return h.upgradeServer(ctx, u, tag)
+	}
 	if err := h.fetchBinary(ctx, u, tag, fetched); err != nil {
 		return "", err
 	}
-	if err := h.refreshServerEnv(&u); err != nil {
-		return "", err
-	}
-	from := u.Version
 	u.Version = want
 	if err := h.saveUnit(u); err != nil {
 		return "", err
@@ -114,24 +115,181 @@ func (h *Host) upgradeUnit(ctx context.Context, u Unit, tag string, fetched map[
 	if err := h.services().install(ctx, u); err != nil {
 		return "", err
 	}
-	if u.Kind == kindServer {
-		return u.Version, h.serverAnswers(ctx, u, from)
-	}
 	return u.Version, nil
 }
 
-// serverAnswers waits for the restarted server, which migrates its database before it serves; one that never
-// answers most likely failed a migration, and the way back is the snapshot it took plus the release it ran before.
-func (h *Host) serverAnswers(ctx context.Context, u Unit, from string) error {
+// upgradeServer puts tag's server in service only once it has migrated a copy of the database cleanly, so a
+// migration that fails leaves the running release serving. A new server that still never answers is replaced by the
+// release and the database from before, without anyone at the host.
+func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, error) {
+	if err := h.refreshServerEnv(&u); err != nil {
+		return "", err
+	}
+	dbPath := u.Env["NEXUL_DB_PATH"]
+	if err := h.checkUpgradeRoom(dbPath); err != nil {
+		return "", err
+	}
+	next := u.Exec + ".next"
+	if err := h.releaseAsset(ctx, tag, h.assetName(binaryFor(u.Kind)), next); err != nil {
+		return "", err
+	}
+	defer func() { _ = os.Remove(next) }() // already renamed into place unless the upgrade stopped before
+	started := time.Now()
+	rehearsed, err := h.rehearse(ctx, u, next, dbPath)
+	// The start snapshots, migrates and compacts what the rehearsal copied and migrated: a database whose start
+	// rightly takes longer than the usual wait must not be rolled back for it.
+	wait := max(h.HealthTimeout, 3*time.Since(started))
+	if err != nil {
+		return "", fmt.Errorf("%w\nNothing was changed; %s is still running", err, u.Version)
+	}
+	previous := u.Exec + ".previous"
+	if err := copyFile(u.Exec, previous); err != nil {
+		return "", err
+	}
+	if err := replaceFile(next, u.Exec); err != nil {
+		return "", err
+	}
+	from := u.Version
+	swapped := time.Now()
+	failed := func(err error) error {
+		if rehearsed == "" { // a release from before rehearsals has no rollback, and may still be migrating
+			return fmt.Errorf("%w. %s", err, byHand(dbPath, from))
+		}
+		return h.rollBack(ctx, u, from, swapped, err)
+	}
+	u.Version = tag
+	if err := h.saveUnit(u); err != nil {
+		return "", failed(err)
+	}
+	if err := h.services().install(ctx, u); err != nil {
+		return "", failed(err)
+	}
+	if err := h.serverAnswers(ctx, u, wait); err != nil {
+		return "", failed(err)
+	}
+	_ = os.Remove(previous) // best-effort: only a rollback reads it, and the next upgrade overwrites it
+	return tag + rehearsed, nil
+}
+
+// checkUpgradeRoom refuses an upgrade the disk cannot hold: the snapshot before the migrations, the rehearsal's copy
+// and the compaction after them each take up to the database's size, and running out halfway turns an upgrade into an
+// outage.
+func (h *Host) checkUpgradeRoom(dbPath string) error {
+	var size int64
+	for _, suffix := range []string{"", "-wal"} {
+		if info, err := os.Stat(dbPath + suffix); err == nil {
+			size += info.Size()
+		}
+	}
+	if size == 0 {
+		return nil
+	}
+	free, err := h.DiskFree(filepath.Dir(dbPath))
+	if err != nil {
+		return fmt.Errorf("read the free space beside %s: %w", dbPath, err)
+	}
+	if need := 3*size + 64<<20; free < need {
+		return fmt.Errorf("the upgrade needs %s free beside %s, for a snapshot, a rehearsal copy and a compaction of the database, and %s is free; nothing was changed",
+			humanBytes(need), filepath.Dir(dbPath), humanBytes(free))
+	}
+	return nil
+}
+
+// rehearse has the new release migrate a copy of the database while the running one keeps serving, and returns
+// what it reported, empty for a release from before rehearsals, which is let through as it always was.
+func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return "", nil // a server that never started has no database to migrate
+	}
+	if help, _ := h.Exec.Run(ctx, bin, "help"); !strings.Contains(help, "rehearse") { // help's exit code says nothing
+		return "", nil
+	}
+	out, err := h.Exec.Run(ctx, bin, "rehearse", "--db", dbPath)
+	if u.User != "" {
+		// Root opened the live database: a log or folder SQLite made beside it must stay the server's.
+		if cerr := h.giveExisting(ctx, dbPath+"-wal", dbPath+"-shm", filepath.Join(filepath.Dir(dbPath), "backups")); cerr != nil {
+			return "", errors.Join(err, cerr)
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("the new release could not migrate a copy of the database: %w", err)
+	}
+	return ", rehearsed: " + strings.ReplaceAll(out, "\n", "\n    "), nil
+}
+
+// serverAnswers waits up to wait for the restarted server, which migrates its database before it serves.
+func (h *Host) serverAnswers(ctx context.Context, u Unit, wait time.Duration) error {
 	prev, err := h.loadInstall()
 	if err != nil || prev == nil {
 		return err
 	}
-	if err := h.waitHealthy(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u); err != nil {
-		return fmt.Errorf("%w. To go back, copy the newest snapshot in %s over the database and run nexul upgrade --version %s (see the Upgrade guide)",
-			err, filepath.Join(prev.Dir, "data", "backups"), from)
+	return h.waitHealthyFor(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u, wait)
+}
+
+// rollBack puts back the server release and the database from before an upgrade whose new server failed, and says
+// so in the error it returns. When it cannot, the error says how to do it by hand.
+func (h *Host) rollBack(ctx context.Context, u Unit, from string, swapped time.Time, cause error) error {
+	dbPath := u.Env["NEXUL_DB_PATH"]
+	fail := func(err error) error {
+		return fmt.Errorf("%w\nGoing back to %s failed too: %w\n%s", cause, from, err, byHand(dbPath, from))
 	}
-	return nil
+	if err := h.services().remove(ctx, u); err != nil {
+		return fail(err)
+	}
+	if state := h.services().state(ctx, u); state == "active" || state == "running" {
+		return fail(fmt.Errorf("%s did not stop, and its database cannot be swapped under it", u.Name))
+	}
+	// Saved before the database step, which takes a while: a rerun cut short there then reinstalls the service.
+	u.Version = from
+	if err := h.saveUnit(u); err != nil {
+		return fail(err)
+	}
+	undone, err := h.Exec.Run(ctx, u.Exec, "rollback", "--db", dbPath, "--since", strconv.FormatInt(swapped.Unix(), 10))
+	if err != nil {
+		// The new release goes back in service, so the host is no worse off than before the attempt.
+		return errors.Join(fail(err), h.services().install(ctx, u))
+	}
+	if u.User != "" {
+		if err := h.giveExisting(ctx, dbPath); err != nil {
+			return fail(err)
+		}
+	}
+	if err := replaceFile(u.Exec+".previous", u.Exec); err != nil {
+		return fail(err)
+	}
+	if err := h.services().install(ctx, u); err != nil {
+		return fail(err)
+	}
+	if err := h.serverAnswers(ctx, u, h.HealthTimeout); err != nil {
+		return fmt.Errorf("%w\nWent back to %s (%s), but it does not answer either: %w\n%s", cause, from, undone, err, byHand(dbPath, from))
+	}
+	return fmt.Errorf("%w\nRolled back: %s is running again (%s)", cause, from, undone)
+}
+
+// byHand says how to go back to from when the upgrade could not do it itself.
+func byHand(dbPath, from string) string {
+	return fmt.Sprintf("To go back, copy the newest snapshot in %s over the database and run nexul upgrade --version %s (see the Upgrade guide)",
+		filepath.Join(filepath.Dir(dbPath), "backups"), from)
+}
+
+// giveExisting hands the paths that are on disk to the service user.
+func (h *Host) giveExisting(ctx context.Context, paths ...string) error {
+	paths = slices.DeleteFunc(paths, func(p string) bool {
+		_, err := os.Stat(p)
+		return err != nil
+	})
+	if len(paths) == 0 {
+		return nil
+	}
+	return h.giveToServiceUser(ctx, paths...)
+}
+
+// humanBytes writes a size for a person to read.
+func humanBytes(n int64) string {
+	if n >= 1<<30 {
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	}
+	return fmt.Sprintf("%d MB", n>>20)
 }
 
 // refreshServerEnv gives the server unit what serverEnv sets today, so an install made before a setting existed

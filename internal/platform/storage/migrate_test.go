@@ -78,12 +78,16 @@ func TestMigrateWithBackup_WritesABackupOnlyWhenMigrationsArePending(t *testing.
 	db := freshDB(t)
 	dir := filepath.Join(t.TempDir(), "backups")
 
-	require.NoError(t, MigrateWithBackup(db, dir, "v0.2.0"))
+	applied, err := MigrateWithBackup(db, dir, "v0.2.0")
+	require.NoError(t, err)
+	assert.Positive(t, applied)
 	names, err := backupNames(dir)
 	require.NoError(t, err)
 	assert.Len(t, names, 1, "a fresh db has pending migrations, so a backup is written")
 
-	require.NoError(t, MigrateWithBackup(db, dir, "v0.2.0"))
+	applied, err = MigrateWithBackup(db, dir, "v0.2.0")
+	require.NoError(t, err)
+	assert.Zero(t, applied)
 	names, err = backupNames(dir)
 	require.NoError(t, err)
 	assert.Len(t, names, 1, "nothing pending on the second run, so no new backup")
@@ -96,7 +100,7 @@ func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) 
 	require.NoError(t, err)
 	dir := t.TempDir()
 
-	err = MigrateWithBackup(db, dir, "v0.2.0")
+	_, err = MigrateWithBackup(db, dir, "v0.2.0")
 
 	require.ErrorContains(t, err, "apply migration 0001_schema")
 	names, nerr := backupNames(dir)
@@ -119,7 +123,8 @@ func TestMigrateWithBackup_FinishingAnInterruptedUpgrade_KeepsTheSnapshotFromBef
 	unfinished := filepath.Join(dir, "nexul-v9.9.8-20260101T000000.db.tmp")
 	require.NoError(t, os.WriteFile(unfinished, []byte("a snapshot an earlier kill cut short"), 0o600))
 
-	require.NoError(t, MigrateWithBackup(db, dir, "v9.9.9"))
+	_, err = MigrateWithBackup(db, dir, "v9.9.9")
+	require.NoError(t, err)
 
 	pending, err := Pending(db)
 	require.NoError(t, err)
@@ -144,7 +149,8 @@ func TestMigrateWithBackup_UpgradingAgainAfterARestore_TakesANewSnapshot(t *test
 	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-after-restore', 'alice', 1, 1)`)
 	require.NoError(t, err)
 
-	require.NoError(t, MigrateWithBackup(db, dir, "v9.9.9"))
+	_, err = MigrateWithBackup(db, dir, "v9.9.9")
+	require.NoError(t, err)
 
 	snapshot, err := OpenDB(newestBackupPath(dir))
 	require.NoError(t, err)
@@ -254,7 +260,7 @@ func TestMigrateWithBackup_DowngradeGuard_FiresOnAnUnknownSchemaVersion(t *testi
 	require.NoError(t, err)
 	dir := t.TempDir()
 
-	err = MigrateWithBackup(db, dir, "v0.1.0")
+	_, err = MigrateWithBackup(db, dir, "v0.1.0")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "9999_from_the_future")
 	assert.Contains(t, err.Error(), "is newer than this binary (v0.1.0)")
@@ -272,7 +278,7 @@ func TestMigrateWithBackup_DowngradeGuard_NamesTheNewestBackupFile(t *testing.T)
 	require.NoError(t, os.WriteFile(older, []byte("x"), 0o600))
 	require.NoError(t, os.WriteFile(newest, []byte("x"), 0o600))
 
-	err = MigrateWithBackup(db, dir, "v0.1.0")
+	_, err = MigrateWithBackup(db, dir, "v0.1.0")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), newest)
 }
@@ -281,6 +287,6 @@ func TestMigrateWithBackup_ClosedDB_Error(t *testing.T) {
 	db := freshDB(t)
 	require.NoError(t, db.Close())
 
-	err := MigrateWithBackup(db, t.TempDir(), "v0.2.0")
+	_, err := MigrateWithBackup(db, t.TempDir(), "v0.2.0")
 	require.Error(t, err)
 }

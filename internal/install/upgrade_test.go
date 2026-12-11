@@ -413,3 +413,112 @@ func TestResolveTarget(t *testing.T) {
 		require.ErrorContains(t, err, "newest stable release")
 	})
 }
+
+// serverBefore leaves an installed server on v0.2.0 with a database, the way an instance stands before an upgrade.
+func (th *testHost) serverBefore(t *testing.T) (*Unit, string) {
+	t.Helper()
+	dir := th.installed(t)
+	u, err := th.loadUnit("nexul-server")
+	require.NoError(t, err)
+	u.Version = "v0.2.0"
+	require.NoError(t, os.WriteFile(u.Exec, []byte("old"), 0o755))
+	require.NoError(t, th.saveUnit(*u))
+	db := filepath.Join(dir, "data", "nexul.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(db), 0o755))
+	require.NoError(t, os.WriteFile(db, []byte("a database"), 0o600))
+	th.set(u.Exec+".next help", "Usage: nexul-server [version | restore <backup file> | rehearse | rollback]", nil)
+	return u, db
+}
+
+func TestUpgrade_RehearsalFails_LeavesTheRunningReleaseServing(t *testing.T) {
+	th := newTestHost(t)
+	u, db := th.serverBefore(t)
+	th.set(u.Exec+".next rehearse", "", errors.New("apply migration 0288_board_slots: boom"))
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "could not migrate a copy of the database: apply migration 0288_board_slots: boom")
+	require.ErrorContains(t, err, "Nothing was changed; v0.2.0 is still running")
+	assert.Contains(t, th.exec.calls, u.Exec+".next rehearse --db "+db)
+	assert.Equal(t, "old", readFile(t, u.Exec))
+	assert.NoFileExists(t, u.Exec+".next")
+	assert.Empty(t, th.exec.callsTo("systemctl"), "nothing was stopped or restarted")
+	after, err := th.loadUnit("nexul-server")
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", after.Version)
+}
+
+func TestUpgrade_NewServerNeverAnswers_GoesBackToTheReleaseBefore(t *testing.T) {
+	th := newTestHost(t)
+	u, db := th.serverBefore(t)
+	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
+	th.set(u.Exec+" rollback", "put back the database from before the upgrade", nil)
+	th.instance.get["/"] = ""
+	th.instance.status["/"] = http.StatusBadGateway
+	th.HealthTimeout = 50 * time.Millisecond
+	th.exec.onRun = func(line string) {
+		if strings.HasPrefix(line, u.Exec+" rollback") {
+			th.instance.mu.Lock()
+			delete(th.instance.status, "/") // the release from before answers on the database from before
+			th.instance.mu.Unlock()
+		}
+	}
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "did not answer")
+	require.ErrorContains(t, err, "Rolled back: v0.2.0 is running again (put back the database from before the upgrade)")
+	assert.Equal(t, "old", readFile(t, u.Exec), "the release from before is back in place")
+	rollback := th.exec.callsTo(u.Exec + " rollback")
+	require.Len(t, rollback, 1, "the new release undoes its own migrations")
+	assert.Contains(t, rollback[0], " --db "+db+" --since ", "since the swap, so a snapshot its start took counts")
+	assert.Contains(t, th.exec.calls, "chown -R nexul:nexul "+db, "the database root put back stays the server's")
+	assert.Equal(t, []string{"systemctl restart nexul-server.service", "systemctl restart nexul-server.service"},
+		th.exec.callsTo("systemctl restart"), "the new server, then the old one; the other units were never touched")
+	after, err := th.loadUnit("nexul-server")
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", after.Version)
+	assert.NotContains(t, th.out.String(), "is running.")
+}
+
+func TestUpgrade_OldServerWillNotStop_DatabaseNotSwappedUnderIt(t *testing.T) {
+	th := newTestHost(t)
+	u, _ := th.serverBefore(t)
+	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
+	th.set("systemctl is-active nexul-server.service", "active", nil)
+	th.instance.get["/"] = ""
+	th.instance.status["/"] = http.StatusBadGateway
+	th.HealthTimeout = 50 * time.Millisecond
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "nexul-server did not stop, and its database cannot be swapped under it")
+	assert.Empty(t, th.exec.callsTo(u.Exec+" rollback"))
+}
+
+func TestUpgrade_Rehearsed_SaysSoAndKeepsNoSpareBinary(t *testing.T) {
+	th := newTestHost(t)
+	u, _ := th.serverBefore(t)
+	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
+
+	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
+
+	assert.Contains(t, th.out.String(), "v0.2.1, rehearsed: 3 migrations ran on a copy in 0.4s")
+	assert.Equal(t, "nexul-server-binary", readFile(t, u.Exec))
+	assert.NoFileExists(t, u.Exec+".previous")
+	assert.Empty(t, th.exec.callsTo(u.Exec+" rollback"))
+}
+
+func TestUpgrade_DiskTooFull_RefusedBeforeAnythingChanges(t *testing.T) {
+	th := newTestHost(t)
+	u, _ := th.serverBefore(t)
+	th.DiskFree = func(string) (int64, error) { return 10 << 20, nil }
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "the upgrade needs 64 MB free")
+	require.ErrorContains(t, err, "10 MB is free")
+	assert.Equal(t, "old", readFile(t, u.Exec))
+	assert.NoFileExists(t, u.Exec+".next", "nothing was downloaded")
+	assert.Empty(t, th.exec.callsTo("systemctl"))
+}
