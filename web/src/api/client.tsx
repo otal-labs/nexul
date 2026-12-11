@@ -1,6 +1,8 @@
 import axios, { type AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { serverFailureMessage } from "@nexul/client-core/serverFailure";
+
 import { forgetAccount } from "@/lib/forgetAccount";
 import { queryClient } from "@/lib/queryClient";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -84,6 +86,8 @@ export const errorMessage = (error: unknown): string => {
   if (e?.code === "ERR_NETWORK") return "Can't reach the server. Check your connection and try again.";
   if (e?.code === "ECONNABORTED") return "The server didn't answer in time, so this wasn't saved. Try again.";
   const body = e?.response?.data;
+  const failure = serverFailureMessage(e?.response?.status, body);
+  if (failure) return failure;
   const sentence = refusalSentence(body);
   if (sentence) return sentence;
   const firstField = body?.errors ? Object.values(body.errors)[0]?.[0] : undefined;

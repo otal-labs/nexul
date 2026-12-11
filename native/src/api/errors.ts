@@ -1,3 +1,5 @@
+import { serverFailureMessage } from "@nexul/client-core/serverFailure";
+
 export interface ApiErrorBody {
   message: string;
   code: string;
@@ -23,6 +25,8 @@ const isErrorBody = (body: unknown): body is ApiErrorBody =>
   typeof body === "object" && body !== null && typeof (body as ApiErrorBody).message === "string";
 
 export const errorMessage = (error: unknown): string => {
+  const failure = error instanceof ApiError ? serverFailureMessage(error.status, error.body) : undefined;
+  if (failure) return failure;
   if (error instanceof ApiError && isErrorBody(error.body)) {
     const firstField = error.body.errors ? Object.values(error.body.errors)[0]?.[0] : undefined;
     return firstField || error.body.message;
