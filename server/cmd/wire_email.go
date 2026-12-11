@@ -104,7 +104,7 @@ type intakeDesk struct {
 }
 
 func (d intakeDesk) FileIntake(ctx context.Context, projectID string, sub tickets.IntakeSubmission) (string, error) {
-	t, err := d.desk.fileInBacklog(ctx, projectID, sub.Title, sub.Description, "", tickets.Reporter{Kind: tickets.ReporterKindForm, Source: sub.Email}, false)
+	t, err := d.desk.fileInBacklog(ctx, projectID, sub.Title, sub.Description, "", tickets.Reporter{Kind: tickets.ReporterKindForm, Source: sub.Email}, false, sub.Cap)
 	if err != nil {
 		return "", err
 	}

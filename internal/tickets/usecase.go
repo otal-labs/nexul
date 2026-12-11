@@ -227,6 +227,9 @@ type CreateOptions struct {
 	Quiet bool
 	// Mentioned, when not nil, are the people ticket.created tells instead of everyone the body mentions.
 	Mentioned []string
+	// IntakeCap, when set, files the ticket only while its project's intake form is under today's caps, counted inside
+	// the write that inserts it.
+	IntakeCap *IntakeCap
 }
 
 // ImportedTicket is what an import fixes about a ticket it files (ADR 0201).
@@ -301,6 +304,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		TesterID:    tester.ID,
 		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
 		Labels:      normalizeLabels(opt.Labels),
+		IntakeCap:   opt.IntakeCap,
 		Priority:    opt.Priority,
 		CreatedAt:   now,
 		UpdatedAt:   now,
