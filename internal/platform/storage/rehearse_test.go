@@ -124,14 +124,14 @@ func TestRollBackUpgrade_CutShort_PutsTheSnapshotBack(t *testing.T) {
 	migrateUpTo(t, db, versions[len(versions)*3/4])
 	require.NoError(t, db.Close())
 
-	keptAs, err := RollBackUpgrade(path)
+	keptAs, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	require.NotEmpty(t, keptAs)
 	assert.Equal(t, before, snapshotMigrations(t, path), "the database is the one from before the upgrade")
 	assert.Greater(t, snapshotMigrations(t, filepath.Join(dir, keptAs)), before, "the half-migrated one is kept to look into")
 	assert.NoFileExists(t, filepath.Join(dir, upgradeMarker))
-	again, err := RollBackUpgrade(path)
+	again, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
 	require.NoError(t, err)
 	assert.Empty(t, again, "a second rollback finds nothing to undo")
 }
@@ -150,7 +150,7 @@ func TestRollBackUpgrade_NothingMigrated_LeavesTheDatabase(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	keptAs, err := RollBackUpgrade(path)
+	keptAs, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	assert.Empty(t, keptAs)
@@ -162,6 +162,35 @@ func TestRollBackUpgrade_NothingMigrated_LeavesTheDatabase(t *testing.T) {
 	assert.Equal(t, 1, n, "a row written after the snapshot is still there")
 }
 
+// A new release that migrated and then failed before it served has cleared its marker; the snapshot its start took
+// after the upgrade began is what goes back, and one from before that is never taken for it.
+func TestRollBackUpgrade_MigratedThenFailed_PutsItsStartSnapshotBack(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)/2])
+	path := dbFile(t, db)
+	dir := filepath.Join(filepath.Dir(path), "backups")
+	before := appliedMigrations(t, db)
+	began := time.Now().Add(-time.Second)
+	_, err = MigrateWithBackup(db, dir, "v9.9.9")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	require.NoFileExists(t, filepath.Join(dir, upgradeMarker))
+
+	untouched, err := RollBackUpgrade(path, "v9.9.9", time.Now().Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, untouched, "a snapshot from before the upgrade began is not its own")
+
+	keptAs, err := RollBackUpgrade(path, "v9.9.9", began)
+
+	require.NoError(t, err)
+	require.NotEmpty(t, keptAs)
+	assert.Equal(t, before, snapshotMigrations(t, path), "the database is the one from before the upgrade")
+	again, err := RollBackUpgrade(path, "v9.9.9", began)
+	require.NoError(t, err)
+	assert.Empty(t, again, "the snapshot now holds what the database holds, so there is nothing left to undo")
+}
+
 func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nexul.db")
@@ -169,7 +198,7 @@ func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 	require.NoError(t, Migrate(snapshot))
 	require.NoError(t, os.Rename(dbFile(t, snapshot), path+".rollback"))
 
-	_, err := RollBackUpgrade(path)
+	_, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	assert.FileExists(t, path)
@@ -179,7 +208,7 @@ func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 func TestRollBackUpgrade_NoDatabase_Refused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nexul.db")
 
-	_, err := RollBackUpgrade(path)
+	_, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
 
 	require.ErrorContains(t, err, "no database at")
 	assert.NoFileExists(t, path)

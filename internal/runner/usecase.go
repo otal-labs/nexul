@@ -728,7 +728,19 @@ func (s *Service) ResolvePendingUpgrade(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	// A restart of the release left behind while the upgrade was still rehearsing failed the record above; the
+	// release it went to starting after all is the upgrade landing.
+	last, err := s.upgrades.Latest(ctx)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the latest instance upgrade: %w", err)
+	}
+	if last.Status == UpgradeStatusFailed && last.ToVersion == version.Version {
+		_, err = s.transitionUpgrade(ctx, last, UpgradeStatusCompleted, "")
+	}
+	return err
 }
 
 // publish is best-effort: a live-push miss never fails the use-case that triggered it, since the HTTP/MCP

@@ -16,13 +16,13 @@ import (
 
 const (
 	rehearseUsage = "usage: nexul-server rehearse [--db <path>]"
-	rollbackUsage = "usage: nexul-server rollback [--db <path>]"
+	rollbackUsage = "usage: nexul-server rollback [--db <path>] [--since <unix seconds>]"
 )
 
 // rehearseCommand migrates a copy of the database as this release would at its start. nexul upgrade runs it with the
 // new release before it stops the one in service, so a migration that fails leaves the instance running.
 func rehearseCommand(args []string, out io.Writer) error {
-	dbPath, err := dbFlag("rehearse", rehearseUsage, args, out)
+	dbPath, _, err := dbFlag("rehearse", rehearseUsage, args, out)
 	if err != nil {
 		return err
 	}
@@ -40,11 +40,11 @@ func rehearseCommand(args []string, out io.Writer) error {
 // rollbackCommand puts back the database from before an upgrade whose new release never came up. nexul upgrade runs
 // it with that release's binary once the server is stopped, then starts the release from before.
 func rollbackCommand(args []string, out io.Writer) error {
-	dbPath, err := dbFlag("rollback", rollbackUsage, args, out)
+	dbPath, since, err := dbFlag("rollback", rollbackUsage, args, out)
 	if err != nil {
 		return err
 	}
-	keptAs, err := storage.RollBackUpgrade(dbPath)
+	keptAs, err := storage.RollBackUpgrade(dbPath, version.Version, since)
 	if err != nil {
 		return err
 	}
@@ -57,23 +57,28 @@ func rollbackCommand(args []string, out io.Writer) error {
 	return nil
 }
 
-// dbFlag reads a command's only flag, --db, which falls back to NEXUL_DB_PATH.
-func dbFlag(name, usage string, args []string, out io.Writer) (string, error) {
+// dbFlag reads a command's flags: --db, which falls back to NEXUL_DB_PATH, and --since, when the upgrade started.
+func dbFlag(name, usage string, args []string, out io.Writer) (string, time.Time, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(out)
 	dbPath := fs.String("db", "", "the database; NEXUL_DB_PATH when left out")
+	since := fs.Int64("since", 0, "when the upgrade started, in unix seconds; a snapshot this release took since then is put back")
 	if err := fs.Parse(args); err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	if fs.NArg() != 0 {
-		return "", errors.New(usage)
+		return "", time.Time{}, errors.New(usage)
+	}
+	var at time.Time
+	if *since > 0 {
+		at = time.Unix(*since, 0)
 	}
 	if *dbPath != "" {
-		return *dbPath, nil
+		return *dbPath, at, nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
-	return cfg.DBPath, nil
+	return cfg.DBPath, at, nil
 }

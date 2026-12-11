@@ -9,7 +9,7 @@ An upgrade swaps the binary of every Nexul service on the machine and restarts e
 
 ## Before you upgrade
 
-- **Free disk.** An upgrade copies the database twice (see [below](#what-happens-to-the-database)), so it refuses to start unless twice the database's size plus 64 MB is free beside it, and says how much is missing. The five snapshots kept can take up to five times the database. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory.
+- **Free disk.** An upgrade copies the database twice and compacts it once (see [below](#what-happens-to-the-database)), so it refuses to start unless three times the database's size plus 64 MB is free beside it, and says how much is missing. The five snapshots kept can take up to five times the database. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory.
 - **Time.** The rehearsal, the snapshot, the migrations and the compaction each take seconds per gigabyte. On a 1.7 GB database the rehearsal took 9 seconds while the old release kept serving, and the new server served 14 seconds after the restart, 71 migrations and the compaction included; the file shrank to 956 MB.
 - **What changes.** Read the [upgrade notes](#upgrade-notes) below and the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
 

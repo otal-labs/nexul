@@ -290,6 +290,31 @@ func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheS
 	assert.NotContains(t, names, out.KeptAs, "neither the prune nor the downgrade guard counts it as a snapshot")
 }
 
+// An upgrade killed mid-migration leaves a marker. Restoring a backup before the next start must not have that start
+// take the killed upgrade's snapshot for its own, which is the one a failed upgrade would then be rolled back to.
+func TestApplyPendingRestore_AnInterruptedUpgradesMarker_IsNotTheRestoredDatabasesSnapshot(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	require.NoError(t, copyFile(placeDB(t, "snapshot of a killed upgrade"), filepath.Join(backupDir, "nexul-v0.3.1-20260301T020000.db")))
+	require.NoError(t, os.WriteFile(filepath.Join(backupDir, upgradeMarker), []byte("nexul-v0.3.1-20260301T020000.db\n1\n"), 0o600))
+	stageUnchecked(t, live, placeDB(t, "restored", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`))
+
+	_, err := ApplyPendingRestore(t.Context(), live, backupDir)
+	require.NoError(t, err)
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	_, err = MigrateWithBackup(db, backupDir, "v0.3.2")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	taken, err := filepath.Glob(filepath.Join(backupDir, "nexul-v0.3.2-*.db"))
+	require.NoError(t, err)
+	require.Len(t, taken, 1, "the start snapshots the restored database")
+	assert.Equal(t, "restored", markOf(t, taken[0]))
+}
+
 // A start stopped between setting the database aside and its write-ahead log following it leaves that log beside the
 // path the restored copy lands on, where SQLite would replay the old database's pages onto the new one.
 func TestApplyPendingRestore_ResumedAfterAStopBetweenTheRenames_LeavesNoOldLogBesideTheNewDatabase(t *testing.T) {

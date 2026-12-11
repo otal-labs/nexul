@@ -243,6 +243,10 @@ func ApplyPendingRestore(ctx context.Context, dbPath, backupDir string) (*backup
 	if err := syncDir(filepath.Dir(dbPath)); err != nil {
 		return nil, err
 	}
+	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
+	if err := os.Remove(filepath.Join(backupDir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("clear the upgrade marker: %w", err)
+	}
 	if err := disown(ctx, dbPath); err != nil {
 		return nil, err
 	}

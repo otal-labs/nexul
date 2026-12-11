@@ -14,9 +14,11 @@ import (
 const failedUpgradePrefix = "failed-upgrade-"
 
 // RollBackUpgrade puts back the snapshot an upgrade took before its first migration when the database at dbPath has
-// moved past it, and returns the name the database it replaced is kept under in the backups folder. It returns ""
-// when the upgrade never committed a migration, so there is nothing to undo. No server may have the database open.
-func RollBackUpgrade(dbPath string) (keptAs string, err error) {
+// moved past it, and returns the name the database it replaced is kept under in the backups folder. The snapshot is
+// the one an interrupted start left its marker on, else the newest one version's start took since since (zero: none
+// counts), whose marker is gone once its migrations committed. It returns "" when the upgrade never committed a
+// migration, so there is nothing to undo. No server may have the database open.
+func RollBackUpgrade(dbPath, version string, since time.Time) (keptAs string, err error) {
 	dir := filepath.Join(filepath.Dir(dbPath), "backups")
 	staged := dbPath + ".rollback"
 	// A rollback stopped between setting the database aside and renaming the snapshot in finishes the rename.
@@ -29,7 +31,9 @@ func RollBackUpgrade(dbPath string) (keptAs string, err error) {
 	}
 	snapshot := interruptedUpgradeSnapshot(dir, applied)
 	if snapshot == "" {
-		return "", nil
+		if snapshot, err = startSnapshot(dir, version, since, applied); snapshot == "" {
+			return "", err
+		}
 	}
 	if err := copyFile(snapshot, staged); err != nil {
 		discardCopy(staged)
@@ -41,6 +45,32 @@ func RollBackUpgrade(dbPath string) (keptAs string, err error) {
 		return "", err
 	}
 	return keptAs, finishRollBack(staged, dbPath, dir)
+}
+
+// startSnapshot is the newest snapshot version's start took at or after since, when it holds fewer migrations than
+// the database's applied.
+func startSnapshot(dir, version string, since time.Time, applied int) (string, error) {
+	if since.IsZero() {
+		return "", nil
+	}
+	names, err := filepath.Glob(filepath.Join(dir, backupPrefix+version+"-*.db"))
+	if err != nil {
+		return "", err
+	}
+	newest, newestAt := "", since
+	for _, name := range names {
+		if info, err := os.Stat(name); err == nil && !info.ModTime().Before(newestAt) {
+			newest, newestAt = name, info.ModTime()
+		}
+	}
+	if newest == "" {
+		return "", nil
+	}
+	held, err := countApplied(newest)
+	if err != nil || held >= applied {
+		return "", err
+	}
+	return newest, nil
 }
 
 func finishRollBack(staged, dbPath, dir string) error {

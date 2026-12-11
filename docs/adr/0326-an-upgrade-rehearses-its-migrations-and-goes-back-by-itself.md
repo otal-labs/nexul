@@ -6,14 +6,14 @@ goes back. Until someone ran it, the instance was down: the database stood part-
 older release refuses a schema newer than it knows. The data was always safe (a snapshot is taken before the first
 migration, and a start cut short finishes from it), but getting back to a serving instance needed a person at the host.
 
-`nexul upgrade` now does three things around the server's swap. It refuses to start without room for two copies of
-the database, the snapshot and the rehearsal's. It downloads the new server beside the running one and runs
-`nexul-server rehearse`, which copies the live database with `VACUUM INTO`, applies the pending migrations to the copy
+`nexul upgrade` now does three things around the server's swap. It refuses to start without room for three copies of
+the database: the snapshot, the rehearsal's and the compaction's. It downloads the new server beside the running one
+and runs `nexul-server rehearse`, which copies the live database with `VACUUM INTO`, applies the pending migrations to the copy
 with the same code the start runs, checks the copy against `invariants.sql` (ADR 0325), and deletes it. A failure
 there stops the upgrade before anything is stopped. And when the new server still does not answer within the health
 wait, it removes the service, runs the new release's `nexul-server rollback`, which puts the snapshot back only when
 the database has moved past it and keeps the replaced file as `failed-upgrade-<time>.db`, puts the previous binary
-back and starts it. The instance's upgrade record turns failed at that start, not fifteen minutes later.
+back and starts it.
 
 Why the rehearsal runs the new release's binary and not the CLI: only that binary knows its migrations, and the CLI
 stays free of SQLite. A release from before rehearsals answers `help` without the word, and is let through as before,
@@ -21,10 +21,17 @@ so a downgrade with `nexul upgrade --version` still works. Why invariants only w
 (a long-lived instance had two) must not block the upgrade whose migration repairs it; a migration's broken foreign key still
 fails the rehearsal, as it fails the start.
 
-Why `rollback` decides from the upgrade marker: the marker names the snapshot and how many migrations it held, and the
-start rewrites it whenever it takes a new snapshot. A database level with it was never migrated by this upgrade (the
-new server failed before its first migration), so nothing is swapped and no row written since is lost; a stale marker
-from an older attempt reads the same way.
+Why `rollback` decides from the snapshots: the upgrade marker names the snapshot of a start cut short and how many
+migrations it held, but a start clears it once its migrations commit, and a new server can fail after that (seen on a
+test box: the old release then refused the migrated database). So the CLI also passes `--since`, the time it started
+the new server, and `rollback` takes the newest snapshot this release's start took since then. Either way it swaps only
+when the database holds more migrations than the snapshot: a database level with it was never migrated by this upgrade
+(the new server failed before its first migration), so nothing is swapped and no row written since is lost. A release
+from before rehearsals has no `rollback`, so the CLI leaves such an upgrade as it always did and names the way back.
+A restore clears the marker, which otherwise names the replaced database's snapshot.
+
+The instance's upgrade record turns failed when the release it left starts again. A restart of that release while the
+upgrade is still rehearsing does the same, so a start on the release the upgrade went to completes a failed record.
 
 The server also compacts its file after a start that applied migrations, when free pages are a quarter of it and at
 least 64 MiB. Migration 0267 frees 690 MB of a 1.7 GB database, which SQLite would otherwise keep as free pages.
