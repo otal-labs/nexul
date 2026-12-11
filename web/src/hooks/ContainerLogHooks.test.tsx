@@ -1,10 +1,12 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useContainerLogs } from "@/hooks/ContainerLogHooks";
 import { MAX_LOG_LINES } from "@/models/ContainerLog";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
+
+vi.mock("@/lib/live", () => ({ logsAddress: () => () => Promise.resolve("ws://localhost/ws/logs?ticket=wst_1") }));
 
 describe("useContainerLogs", () => {
   const sockets = vi.fn();
@@ -20,9 +22,9 @@ describe("useContainerLogs", () => {
     vi.unstubAllGlobals();
   });
 
-  it("follows the tail with the member's own session", () => {
+  it("follows the tail with the member's own session", async () => {
     const { result } = renderHook(() => useContainerLogs("/stacks/s-1/services/web/logs"));
-    expect(sockets).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sockets).toHaveBeenCalledTimes(1));
     expect(result.current.status).toBe("connecting");
   });
 
@@ -45,6 +47,7 @@ describe("useContainerLogs", () => {
     vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
     vi.stubGlobal("cancelAnimationFrame", () => undefined);
     const { result } = renderHook(() => useContainerLogs("/stacks/s-1/services/web/logs"));
+    await waitFor(() => expect(socket.onmessage).toBeDefined());
 
     const total = MAX_LOG_LINES + 500;
     for (let first = 0; first < total; first += 5) {

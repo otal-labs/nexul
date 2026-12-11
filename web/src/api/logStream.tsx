@@ -3,7 +3,7 @@ import type { AxiosError } from "axios";
 import { closeSocket, type LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { api, errorMessage } from "@/api/client";
-import { buildLogsURL } from "@/lib/live";
+import { logsAddress } from "@/lib/live";
 import type { ContainerLogWireLine, LogStatus } from "@/models/ContainerLog";
 
 const FIRST_TAIL = 200;
@@ -33,7 +33,6 @@ export class ContainerLogStream {
 
   constructor(
     private readonly path: string,
-    private readonly token: string,
     private readonly handlers: ContainerLogStreamHandlers,
   ) {}
 
@@ -41,8 +40,16 @@ export class ContainerLogStream {
     if (this.closed) return;
     // A reconnect replays a small tail; lines at or before the newest one already seen are the overlap.
     const seen = this.newest;
+    logsAddress(this.path, seen ? RECONNECT_TAIL : FIRST_TAIL)().then(
+      (url) => this.connect(url, seen),
+      () => this.retry(undefined),
+    );
+  }
+
+  private connect(url: string, seen: string) {
+    if (this.closed) return;
     let opened = false;
-    const ws = new WebSocket(buildLogsURL(this.token, this.path, seen ? RECONNECT_TAIL : FIRST_TAIL));
+    const ws = new WebSocket(url);
     this.socket = ws;
     ws.onopen = () => {
       opened = true;

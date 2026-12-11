@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { buildSocketURL } from "@/lib/live";
+import { socketPathAddress } from "@/lib/live";
 import { connectTerminal, mountTerminal, type TerminalState } from "@/lib/terminal";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -25,7 +25,7 @@ export const TerminalScreen = ({ socketPath, transcript, onState }: TerminalScre
     // A tick late, so StrictMode's throwaway mount never takes the one socket a terminal accepts.
     const timer = setTimeout(() => {
       const token = useSessionStore.getState().token;
-      if (socketPath && token) disconnect = connectTerminal(term, buildSocketURL(token, socketPath), report);
+      if (socketPath && token) disconnect = connectTerminal(term, socketPathAddress(socketPath), report);
     });
     return () => {
       clearTimeout(timer);

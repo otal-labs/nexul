@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from "@nexul/client-core/liveSocket";
+import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
@@ -191,7 +192,7 @@ const dispatch = (live: () => Live) => (frame: ServerFrame) => {
   for (const follow of follows) void follow(frame.payload as never, context);
 };
 
-export const useLiveEvents = (url: string | null, opts: LiveEventsClientOptions = {}) => {
+export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEventsClientOptions = {}) => {
   const client = useQueryClient();
   const optsRef = useRef(opts);
   const navigate = useNavigate();

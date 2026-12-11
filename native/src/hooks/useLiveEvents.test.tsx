@@ -23,6 +23,13 @@ import type { Message } from "@/models/Chat";
 import { useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
+jest.mock("@/api/client", () => ({ api: { post: jest.fn(() => Promise.resolve({ ticket: "wst_a" })) } }));
+
+// A socket opens once its ticket arrives, a few promise turns after the connect.
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  });
 
 describe("dispatch", () => {
   test("notification.created invalidates the notification list and the unread count", () => {
@@ -350,6 +357,7 @@ describe("useLiveEvents", () => {
     await renderHook(() => useLiveEvents(), {
       wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     });
+    await settle();
     return invalidate;
   };
 
@@ -363,9 +371,10 @@ describe("useLiveEvents", () => {
       FakeSocket.all[0]?.onclose?.({});
       jest.advanceTimersByTime(500);
     });
+    await settle();
     FakeSocket.all[1]?.open();
 
-    expect(FakeSocket.all[1]?.url).toBe("wss://nexul.example.com/ws/events?token=ses_a");
+    expect(FakeSocket.all[1]?.url).toBe("wss://nexul.example.com/ws/events?ticket=wst_a");
     expect(invalidate).toHaveBeenCalledWith();
   });
 
@@ -376,6 +385,7 @@ describe("useLiveEvents", () => {
     await act(async () => appStateChange("background"));
     expect(FakeSocket.all[0]?.close).toHaveBeenCalled();
     await act(async () => appStateChange("active"));
+    await settle();
     FakeSocket.all[1]?.open();
 
     expect(FakeSocket.all).toHaveLength(2);

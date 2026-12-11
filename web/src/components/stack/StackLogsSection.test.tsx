@@ -14,7 +14,10 @@ const access = vi.hoisted(() => ({ areas: ["stackLogs"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("@/api/client", async (importOriginal) => ({ ...(await importOriginal<object>()), api: { get: mocks.get } }));
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  api: { get: mocks.get, post: () => Promise.resolve({ data: { ticket: "wst_t" } }) },
+}));
 
 // jsdom has no layout, so whether the reader has scrolled away from the newest line is set by hand.
 const scroll = vi.hoisted(() => ({ away: false, listeners: new Set<() => void>() }));
@@ -61,6 +64,7 @@ const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const openSocket = () =>
   act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
     last().readyState = FakeSocket.OPEN;
     last().onopen?.();
   });
@@ -69,7 +73,11 @@ const emit = (lines: ContainerLogWireLine[]) =>
     last().onmessage?.({ data: JSON.stringify({ lines }) });
     vi.advanceTimersToNextFrame();
   });
-const dropSocket = (code: number, reason = "") => act(async () => last().onclose?.({ code, reason }));
+const dropSocket = (code: number, reason = "") =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    last().onclose?.({ code, reason });
+  });
 const scrollTo = (away: boolean) =>
   act(async () => {
     scroll.away = away;
@@ -136,7 +144,7 @@ describe("StackLogsSection", () => {
     expect(screen.getByText("line 1")).toBeInTheDocument();
     expect(screen.getByText("connection refused")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Live");
-    expect(last().url).toBe("ws://localhost:8080/ws/stacks/s-1/services/web/logs?tail=200&token=tok");
+    expect(last().url).toBe("ws://localhost:8080/ws/stacks/s-1/services/web/logs?tail=200&ticket=wst_t");
   });
 
   it("says there is no output yet once the stream is live and empty", async () => {
@@ -250,6 +258,7 @@ describe("StackLogsSection", () => {
     await advance(10_000);
     expect(FakeSocket.all).toHaveLength(1);
     act(() => wakeParkedLogStreams());
+    await flush();
     expect(FakeSocket.all).toHaveLength(2);
   });
 

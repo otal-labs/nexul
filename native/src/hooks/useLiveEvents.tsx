@@ -5,7 +5,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { LiveEventsClient, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
-import { buildLiveURL } from "@/api/events";
+import { liveAddress } from "@/api/events";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { applyRefresh, liveQueries } from "@/lib/liveQuery";
@@ -58,7 +58,7 @@ export const useLiveEvents = () => {
       const token = readSessionToken();
       if (events || !token) return;
       // Frames sent while it was down are lost, so every open read refetches; the focus manager covers a foreground.
-      events = new LiveEventsClient(buildLiveURL(host, token), { onReconnect: () => void client.invalidateQueries() });
+      events = new LiveEventsClient(liveAddress(host), { onReconnect: () => void client.invalidateQueries() });
       events.subscribe(dispatch(client));
       events.connect();
     };

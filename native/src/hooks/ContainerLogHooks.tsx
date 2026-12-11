@@ -6,7 +6,7 @@ import { createFrameBatch } from "@nexul/client-core/frameBatch";
 
 import { api } from "@/api/client";
 import { errorMessage, isNotFound } from "@/api/errors";
-import { buildLogsURL, parseLogFrame } from "@/api/logs";
+import { logsAddress, parseLogFrame } from "@/api/logs";
 import type { ContainerLogEntry, ContainerLogLine } from "@/models/Stack";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
@@ -78,12 +78,18 @@ export const useContainerLogs = (stackId: string, service: string, enabled: bool
         );
 
       const connect = () => {
-        const token = readSessionToken();
-        if (!token) return;
+        if (!readSessionToken()) return;
         const mine = run;
         const after = newest;
+        logsAddress(host, stackId, service, after ? RECONNECT_TAIL : FIRST_TAIL)().then(
+          (url) => mine === run && openSocket(url, mine, after),
+          (error: unknown) => mine === run && retry(errorMessage(error), mine),
+        );
+      };
+
+      const openSocket = (url: string, mine: number, after: string) => {
         let opened = false;
-        const ws = new WebSocket(buildLogsURL(host, token, stackId, service, after ? RECONNECT_TAIL : FIRST_TAIL));
+        const ws = new WebSocket(url);
         socket = ws;
         ws.onopen = () => {
           opened = true;

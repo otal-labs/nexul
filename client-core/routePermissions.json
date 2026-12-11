@@ -159,6 +159,7 @@
   "POST /api/auth/passkeys/login/finish": ["none"],
   "POST /api/auth/passkeys/login/start": ["none"],
   "POST /api/auth/passkeys/start": ["none"],
+  "POST /api/auth/socket-tickets": ["none"],
   "POST /api/auth/tokens": ["none"],
   "POST /api/auth/tokens/{id}/deny-waiting": ["none"],
   "POST /api/automation-hosts/enroll": ["none"],

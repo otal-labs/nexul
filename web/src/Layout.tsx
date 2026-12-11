@@ -1,4 +1,4 @@
-import { Suspense, useRef } from "react";
+import { Suspense, useMemo, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 
 import { CommandPalette } from "@/components/command/CommandPalette";
@@ -17,7 +17,7 @@ import { useLiveEvents } from "@/hooks/useLiveEvents";
 import { usePageEntrance } from "@/hooks/usePageEntrance";
 import { useReportTimezone } from "@/hooks/useReportTimezone";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
-import { buildLiveURL } from "@/lib/live";
+import { liveAddress } from "@/lib/live";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useSidebarStore } from "@/stores/sidebarStore";
 import { useIsViewingAs } from "@/stores/viewAsStore";
@@ -29,7 +29,9 @@ export const Layout = () => {
   const token = useSessionStore((s) => s.token);
   const viewing = useIsViewingAs();
   // The socket authenticates as the signed-in member and cannot carry the view headers, so a view leaves it closed.
-  useLiveEvents(token && !viewing ? buildLiveURL(token) : null);
+  // A new token is a new person: a fresh address reopens the socket as them.
+  const address = useMemo(() => (token && !viewing ? liveAddress() : null), [token, viewing]);
+  useLiveEvents(address);
   const { data: unread } = useFetchUnreadCount(isLoggedIn);
   useEnsureWorkspaceSelected(isLoggedIn);
   useUnreadTitle(isLoggedIn);

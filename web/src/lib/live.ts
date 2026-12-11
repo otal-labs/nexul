@@ -1,19 +1,21 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { Location, NavigateFunction } from "react-router";
 
-import { resolveWSBase } from "@/api/client";
+import { requires } from "@nexul/client-core/requires";
+import { socketAddress, type MintSocketTicket } from "@nexul/client-core/socketAddress";
 
-export const buildLiveURL = (token: string) => {
-  const base = import.meta.env.VITE_WS_URL || `${resolveWSBase()}/ws/events`;
-  return `${base}?token=${encodeURIComponent(token)}`;
-};
+import { api, resolveWSBase } from "@/api/client";
 
-// Same session-token query auth as the events socket; the tail is how many past lines arrive before the follow.
-export const buildLogsURL = (token: string, path: string, tail: number) =>
-  `${resolveWSBase()}/ws${path}?tail=${tail}&token=${encodeURIComponent(token)}`;
+// The client sends its session token in the header, as on every request, and gets back a ticket for one socket.
+export const mintSocketTicket: MintSocketTicket = requires("none", async () => (await api.post<{ ticket: string }>("/api/auth/socket-tickets")).data.ticket);
 
-// A socket with only the session token, such as a terminal's.
-export const buildSocketURL = (token: string, path: string) => `${resolveWSBase()}/ws${path}?token=${encodeURIComponent(token)}`;
+export const liveAddress = () => socketAddress(import.meta.env.VITE_WS_URL || `${resolveWSBase()}/ws/events`, {}, mintSocketTicket);
+
+// The tail is how many past lines arrive before the follow.
+export const logsAddress = (path: string, tail: number) => socketAddress(`${resolveWSBase()}/ws${path}`, { tail }, mintSocketTicket);
+
+// A socket with nothing but its ticket, such as a terminal's.
+export const socketPathAddress = (path: string) => socketAddress(`${resolveWSBase()}/ws${path}`, {}, mintSocketTicket);
 
 // What a follower gets beside each frame: the query cache, and the router as it stands when the frame lands.
 export interface Live {
