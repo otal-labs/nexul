@@ -46,7 +46,7 @@ func TestIntegration_DoneChecklist_IsCopiedOnceAndHoldsProvenUntilTicked(t *test
 	require.NoError(t, f.store.Tickets.LinkPR(ctx, tk.ID, tickets.PRRef{Owner: "acme", Repo: "app", Number: 8}, tickets.PRStateOpen))
 	_, err = f.svc.reviewSvc.ApplyCheckRun(ctx, "acme/app", 8, checkRun(80, "ccc333", "completed", "success"))
 	require.NoError(t, err)
-	_, err = f.svc.ticketsSvc.TestPass(as(uOwner), tk.ID, tickets.TestReport{Checked: []string{"Sign in works"}}, false)
+	_, err = f.svc.ticketsSvc.TestPass(onDevice(uOwner), tk.ID, tickets.TestReport{Checked: []string{"Sign in works"}}, false)
 	require.NoError(t, err)
 	thread, err := f.svc.chatSvc.GetOrCreateTicketThread(ctx, "workspace-default", tk.ID, uOwner)
 	require.NoError(t, err)
