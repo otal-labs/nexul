@@ -71,6 +71,8 @@ Most other tools that list Discord as a destination work the same way.
 
 A bot's post counts as unread like anyone's. There is no per-bot mute.
 
+Anyone holding a bot's URL can post through it, so no member wrote what it posts. An agent reading the conversation, with `message_list` or in an `@Agent` turn, gets each post marked as a stranger's text between markers it cannot fake, and a ticket filed from a post is treated as a mailed ticket: no auto play runs on it. Automations get a bot's post only through `chat.bot_message.posted` (below), never through `chat.message.created`.
+
 ## Manage a bot
 
 Open a bot from the list to change it.

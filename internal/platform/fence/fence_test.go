@@ -23,8 +23,8 @@ func TestMailedText_SaysWhichMailItWas(t *testing.T) {
 	assert.Regexp(t, `(?s)^This comment arrived as a reply by email .*BEGIN MAILED COMMENT`, reply)
 }
 
-// TestMessageText_FencesEachStrangerUnderItsOwnName: a member's text stays as written; mail, another tool's text and
-// another member's agent's ask or reply each go between markers that say which it is.
+// TestMessageText_FencesEachStrangerUnderItsOwnName: a member's text stays as written; mail, a post through a bot's
+// webhook, another tool's text and another member's agent's ask or reply each go between markers that say which it is.
 func TestMessageText_FencesEachStrangerUnderItsOwnName(t *testing.T) {
 	for _, tt := range []struct {
 		kind, via, marker string
@@ -32,7 +32,8 @@ func TestMessageText_FencesEachStrangerUnderItsOwnName(t *testing.T) {
 		{"user", "", ""},
 		{"user", "T3", ""},
 		{"agent", "", ""},
-		{"bot", "", ""},
+		{"bot", "", "BOT MESSAGE"},
+		{"bot", "CI", "BOT MESSAGE"},
 		{"system", "", ""},
 		{"user", "email", "MAILED COMMENT"},
 		{"bot", "email", "MAILED MESSAGE"},
