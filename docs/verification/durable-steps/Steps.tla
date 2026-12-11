@@ -25,9 +25,10 @@ VARIABLES
   ended, outcome,    \* how many run rows each run has, and the outcome recorded
   hconn, hrun,       \* each host: the connection it believes it has, and its handler's progress
   effects, again,    \* ghost: how often each step's side effect ran; whether one ran after the server stored it done
+  claim, grant,      \* "goAhead": the run each step's go-ahead is leased to; whether each host holds a go-ahead
   crashes
 
-vars == <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes>>
+vars == <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, claim, grant, crashes>>
 
 Idle == [r |-> 0, stored |-> {}, next |-> 1, phase |-> "none"]
 
@@ -39,6 +40,7 @@ Init ==
   /\ ended = [r \in RunIds |-> 0] /\ outcome = [r \in RunIds |-> "none"]
   /\ hconn = [h \in Hosts |-> 0] /\ hrun = [h \in Hosts |-> Idle]
   /\ effects = [s \in 1..N |-> 0] /\ again = FALSE /\ crashes = 0
+  /\ claim = [s \in 1..N |-> 0] /\ grant = [h \in Hosts |-> FALSE]
 
 ----------------------------------------------------------------------------
 (* The server. *)
@@ -50,7 +52,7 @@ Connect(h) ==
   /\ chost' = [chost EXCEPT ![nconn] = h]
   /\ cur' = nconn /\ nconn' = nconn + 1
   /\ hconn' = [hconn EXCEPT ![h] = nconn]
-  /\ UNCHANGED <<cursor, done, active, wire, hand, nrun, ended, outcome, hrun, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, active, wire, hand, nrun, ended, outcome, hrun, effects, again, crashes, claim, grant>>
 
 \* The event goes out with the steps stored so far. "handoff": not while a dropped connection is still unwinding.
 Deliver(c) ==
@@ -61,12 +63,12 @@ Deliver(c) ==
   /\ active' = [active EXCEPT ![c] = nrun]
   /\ hrun' = [hrun EXCEPT ![h] = [r |-> nrun, stored |-> done, next |-> 1, phase |-> "ready"]]
   /\ nrun' = nrun + 1
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, wire, hand, nconn, ended, outcome, hconn, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, wire, hand, nconn, ended, outcome, hconn, effects, again, crashes, claim, grant>>
 
 Read(c) ==
   /\ cstate[c] = "open" /\ hand[c] = None /\ wire[c] # <<>>
   /\ hand' = [hand EXCEPT ![c] = Head(wire[c])] /\ wire' = [wire EXCEPT ![c] = Tail(wire[c])]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes, claim, grant>>
 
 \* A frame already read is handled to the end, even after the connection was dropped. A finished run is a run row and
 \* then the cursor: two writes as first built, one with "atomicEnd".
@@ -76,10 +78,10 @@ Handle(c) ==
   /\ \/ /\ f[1] = "step"
         /\ done' = IF active[c] = f[2] THEN done \cup {f[3]} ELSE done
         /\ hand' = [hand EXCEPT ![c] = None]
-        /\ UNCHANGED <<cursor, active, ended, outcome>>
+        /\ UNCHANGED <<cursor, active, ended, outcome, claim, grant>>
      \/ /\ f[1] = "finished"
         /\ IF active[c] # f[2]
-             THEN hand' = [hand EXCEPT ![c] = None] /\ UNCHANGED <<cursor, active, ended, outcome>>
+             THEN hand' = [hand EXCEPT ![c] = None] /\ UNCHANGED <<cursor, active, ended, outcome, claim, grant>>
              ELSE /\ active' = [active EXCEPT ![c] = 0]
                   /\ ended' = [ended EXCEPT ![f[2]] = @ + 1] /\ outcome' = [outcome EXCEPT ![f[2]] = "success"]
                   /\ IF Fixed("atomicEnd")
@@ -88,24 +90,24 @@ Handle(c) ==
         /\ done' = done
      \/ /\ f[1] = "cursor"
         /\ cursor' = 1 /\ hand' = [hand EXCEPT ![c] = None]
-        /\ UNCHANGED <<done, active, ended, outcome>>
-  /\ UNCHANGED <<cur, cstate, chost, wire, nconn, nrun, hconn, hrun, effects, again, crashes>>
+        /\ UNCHANGED <<done, active, ended, outcome, claim, grant>>
+  /\ UNCHANGED <<cur, cstate, chost, wire, nconn, nrun, hconn, hrun, effects, again, crashes, claim, grant>>
 
 \* The server sees the connection end: a ping that timed out, a revoked token, the host gone.
 Drop(c) ==
   /\ cstate[c] = "open"
   /\ cstate' = [cstate EXCEPT ![c] = "closing"]
   /\ cur' = IF cur = c THEN 0 ELSE cur
-  /\ UNCHANGED <<cursor, done, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes, claim, grant>>
 
 \* The dropped connection's reader unwinds: a run still in flight is recorded as a crash, the cursor stays.
 Unwind(c) ==
   /\ cstate[c] = "closing" /\ hand[c] = None
   /\ cstate' = [cstate EXCEPT ![c] = "gone"] /\ wire' = [wire EXCEPT ![c] = <<>>]
   /\ active' = [active EXCEPT ![c] = 0]
-  /\ IF active[c] = 0 THEN UNCHANGED <<ended, outcome>>
+  /\ IF active[c] = 0 THEN UNCHANGED <<ended, outcome, claim, grant>>
      ELSE ended' = [ended EXCEPT ![active[c]] = @ + 1] /\ outcome' = [outcome EXCEPT ![active[c]] = "crash"]
-  /\ UNCHANGED <<cursor, done, cur, chost, hand, nconn, nrun, hconn, hrun, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, chost, hand, nconn, nrun, hconn, hrun, effects, again, crashes, claim, grant>>
 
 \* The server process dies: connections, the frame in hand and the runs in flight are gone; the rows are not.
 Restart ==
@@ -113,7 +115,7 @@ Restart ==
   /\ cstate' = [c \in Conns |-> IF cstate[c] \in {"open", "closing"} THEN "gone" ELSE cstate[c]]
   /\ active' = [c \in Conns |-> 0] /\ wire' = [c \in Conns |-> <<>>] /\ hand' = [c \in Conns |-> None]
   /\ cur' = 0
-  /\ UNCHANGED <<cursor, done, chost, nconn, nrun, ended, outcome, hconn, hrun, effects, again>>
+  /\ UNCHANGED <<cursor, done, chost, nconn, nrun, ended, outcome, hconn, hrun, effects, again, claim, grant>>
 
 ----------------------------------------------------------------------------
 (* A host running the handler. Its frames go nowhere once the server dropped the connection. *)
@@ -125,23 +127,24 @@ Send(h, f) == wire' = IF OnWire(h) THEN [wire EXCEPT ![hconn[h]] = Append(@, f)]
 
 Notices(h) ==
   /\ hconn[h] # 0 /\ ~OnWire(h)
-  /\ hconn' = [hconn EXCEPT ![h] = 0] /\ hrun' = [hrun EXCEPT ![h] = Idle]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, effects, again, crashes>>
+  /\ hconn' = [hconn EXCEPT ![h] = 0] /\ hrun' = [hrun EXCEPT ![h] = Idle] /\ grant' = [grant EXCEPT ![h] = FALSE]
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, effects, again, claim, crashes>>
 
 \* A step whose result came with the event is not run.
 Skip(h) ==
   LET r == hrun[h] IN
   /\ Knows(h) /\ r.phase = "ready" /\ r.next <= N /\ r.next \in r.stored
   /\ hrun' = [hrun EXCEPT ![h].next = @ + 1, ![h].phase = IF r.next = Sleep THEN "pause" ELSE "ready"]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes, claim, grant>>
 
 Effect(h) ==
   LET r == hrun[h] IN
   /\ Knows(h) /\ r.phase = "ready" /\ r.next <= N /\ r.next \notin r.stored
+  /\ Fixed("goAhead") => grant[h]
   /\ effects' = [effects EXCEPT ![r.next] = IF @ < 3 THEN @ + 1 ELSE @]
   /\ again' = (again \/ r.next \in done)
   /\ hrun' = [hrun EXCEPT ![h].phase = "effect"]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, claim, grant, crashes>>
 
 Report(h) ==
   LET r == hrun[h] IN
@@ -149,29 +152,56 @@ Report(h) ==
   /\ Send(h, <<"step", r.r, r.next>>)
   /\ hrun' = [hrun EXCEPT ![h].stored = @ \cup {r.next}, ![h].next = @ + 1,
                           ![h].phase = IF r.next = Sleep THEN "pause" ELSE "ready"]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes>>
+  /\ grant' = [grant EXCEPT ![h] = FALSE]
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, hand, nconn, nrun, ended, outcome, hconn, effects, again, claim, crashes>>
 
 Wake(h) ==
   /\ Knows(h) /\ hrun[h].phase = "pause"
   /\ hrun' = [hrun EXCEPT ![h].phase = "ready"]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes, claim, grant>>
 
 Finish(h) ==
   LET r == hrun[h] IN
   /\ Knows(h) /\ r.phase = "ready" /\ r.next = N + 1
   /\ Send(h, <<"finished", r.r>>)
   /\ hrun' = [hrun EXCEPT ![h] = Idle]
-  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes>>
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, hand, nconn, nrun, ended, outcome, hconn, effects, again, crashes, claim, grant>>
 
 \* The host process dies; the server sees its connection end.
 HostDies(h) ==
   /\ hconn[h] # 0 /\ crashes < MaxCrash /\ crashes' = crashes + 1
   /\ cstate' = [cstate EXCEPT ![hconn[h]] = IF @ = "open" THEN "closing" ELSE @]
   /\ cur' = IF cur = hconn[h] THEN 0 ELSE cur
-  /\ hconn' = [hconn EXCEPT ![h] = 0] /\ hrun' = [hrun EXCEPT ![h] = Idle]
-  /\ UNCHANGED <<cursor, done, chost, active, wire, hand, nconn, nrun, ended, outcome, effects, again>>
+  /\ hconn' = [hconn EXCEPT ![h] = 0] /\ hrun' = [hrun EXCEPT ![h] = Idle] /\ grant' = [grant EXCEPT ![h] = FALSE]
+  /\ UNCHANGED <<cursor, done, chost, active, wire, hand, nconn, nrun, ended, outcome, effects, again, claim>>
+
+\* "goAhead": before a step's side effect the host asks, and the server answers only on the connection it holds open for
+\* the run in flight, for a step not stored done and not leased to another run. The go-ahead is a lease.
+AskGoAhead(h) ==
+  LET r == hrun[h] c == hconn[h] IN
+  /\ Fixed("goAhead") /\ Knows(h) /\ OnWire(h) /\ ~grant[h]
+  /\ r.phase = "ready" /\ r.next <= N /\ r.next \notin r.stored /\ r.next # Sleep
+  /\ active[c] = r.r /\ r.next \notin done /\ claim[r.next] \in {0, r.r}
+  /\ claim' = [claim EXCEPT ![r.next] = r.r] /\ grant' = [grant EXCEPT ![h] = TRUE]
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes>>
+
+\* A lease runs out once its run is no longer in flight anywhere: the server may lease the step again, and a host still
+\* holding the go-ahead does not start the effect past its deadline (the lease's assumption: bounded clock drift).
+LeaseLapses(st) ==
+  /\ claim[st] # 0 /\ \A c \in Conns : active[c] # claim[st]
+  /\ claim' = [claim EXCEPT ![st] = 0]
+  /\ grant' = [h \in Hosts |-> grant[h] /\ hrun[h].r # claim[st]]
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, crashes>>
+
+\* A step whose report was stored releases its lease.
+Released(st) ==
+  /\ claim[st] # 0 /\ st \in done
+  /\ claim' = [claim EXCEPT ![st] = 0]
+  /\ UNCHANGED <<cursor, done, cur, cstate, chost, active, wire, hand, nconn, nrun, ended, outcome, hconn, hrun, effects, again, grant, crashes>>
 
 Next ==
+  \/ \E h \in Hosts : AskGoAhead(h)
+  \/ \E st \in 1..N : LeaseLapses(st) \/ Released(st)
   \/ \E h \in Hosts : Connect(h) \/ Notices(h) \/ Skip(h) \/ Effect(h) \/ Report(h) \/ Wake(h) \/ Finish(h) \/ HostDies(h)
   \/ \E c \in Conns : Deliver(c) \/ Read(c) \/ Handle(c) \/ Drop(c) \/ Unwind(c)
   \/ Restart
