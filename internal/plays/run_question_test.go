@@ -300,6 +300,67 @@ func TestSilence_PausedWhileWaiting_AnswerRestartsTheClock(t *testing.T) {
 	})
 }
 
+// An answered agent carries on within seconds. One that takes the answer and then says nothing (a provider's own
+// "stop here" choice did exactly that on a real run) must not hold its computer's slot for the whole silence window.
+func TestSilence_AnsweredThenQuiet_FailsTheRunWithinTheAnswerWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newRunnerFixture()
+		client, ch := silentHarness()
+		client.AnswerFn = func(context.Context, harness.Target, string, harness.QuestionAnswer) error { return nil }
+		interrupted := make(chan string, 1)
+		client.InterruptFn = func(_ context.Context, target harness.Target) error {
+			interrupted <- target.SessionID
+			return nil
+		}
+		newHarnessRunner(f, client)
+		trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+		require.NoError(t, err)
+		q := askedQuestion()
+		ch <- harness.Update{Question: &q}
+		synctest.Wait()
+
+		answered := time.Now()
+		_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		require.NoError(t, err)
+		final := <-f.trails.terminal
+		synctest.Wait()
+
+		assert.Equal(t, AnswerSilenceTimeout, time.Since(answered), "not the whole silence window")
+		assert.Equal(t, TrailFailed, final.State)
+		assert.Equal(t, "no harness update for 2m after its question was answered", final.LastError)
+		assert.True(t, final.Stalled())
+		assert.Equal(t, "sess-1", <-interrupted, "the harness stops the turn the trail gave up on")
+	})
+}
+
+// The short window is only for the quiet right after an answer: once the agent shows life it has the usual one.
+func TestSilence_AnsweredThenWorking_GetsTheWholeWindowAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newRunnerFixture()
+		client, ch := silentHarness()
+		client.AnswerFn = func(context.Context, harness.Target, string, harness.QuestionAnswer) error {
+			ch <- harness.Update{Activity: &harness.Activity{Kind: harness.ActivityToolCall, Tool: "Bash", Summary: "go test"}}
+			return nil
+		}
+		newHarnessRunner(f, client)
+		trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+		require.NoError(t, err)
+		q := askedQuestion()
+		ch <- harness.Update{Question: &q}
+		synctest.Wait()
+		_, err = f.runner.Answer(onDevice(starter), trail.ID, yesAnswer())
+		require.NoError(t, err)
+		synctest.Wait()
+
+		time.Sleep(AnswerSilenceTimeout * 3)
+		synctest.Wait()
+		assert.Equal(t, TrailRunning, f.trails.all()[0].State, "a long step after the answer is not a stall")
+		ch <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+		close(ch)
+		assert.Equal(t, TrailDone, (<-f.trails.terminal).State)
+	})
+}
+
 func interviewRun() RunInput {
 	return RunInput{PlayID: intPlayID, TargetType: TargetInterview, TargetID: projectID, Via: ViaWeb}
 }

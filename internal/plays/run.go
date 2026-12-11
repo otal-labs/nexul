@@ -27,6 +27,10 @@ const (
 // HarnessSilenceTimeout ends a run whose harness has sent nothing for this long; a run that keeps reporting has no ceiling.
 const HarnessSilenceTimeout = 15 * time.Minute
 
+// AnswerSilenceTimeout ends a run that says nothing for this long right after its question was answered: an answered
+// agent carries on within seconds, and one that does not would hold its computer's slot for the whole silence window.
+const AnswerSilenceTimeout = 2 * time.Minute
+
 // silenceInterruptTimeout bounds the stop a silent run sends its harness, which may be as unresponsive as the run.
 const silenceInterruptTimeout = 30 * time.Second
 
