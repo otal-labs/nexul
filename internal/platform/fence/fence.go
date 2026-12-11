@@ -76,11 +76,17 @@ func External(via, text string) string {
 	return stranger("This message was written in "+via+" and copied here, not by a member", "its text is", "EXTERNAL MESSAGE", "Its text", text)
 }
 
+// BotPost is a message posted through a bot's incoming webhook: anyone holding its address can post, so no member wrote it.
+func BotPost(text string) string {
+	return stranger("This message was posted through a bot's webhook, which anyone holding its address can use", "its text is",
+		"BOT MESSAGE", "Its text", text)
+}
+
 // StrangerMessage reports a chat message no member wrote here: one that arrived by email (a reply, or a bot's post of
-// mail), one copied in from another tool, or another member's agent's ask or its reply (ADR 0302). Every prompt
-// fences it and no automation or auto play acts on it.
+// mail), a bot's post through its webhook, one copied in from another tool, or another member's agent's ask or its
+// reply (ADR 0302). Every prompt fences it and no automation or auto play acts on it.
 func StrangerMessage(authorKind, via string) bool {
-	return via == "email" || authorKind == "external" || via == "ask" || via == "ask_reply"
+	return via == "email" || authorKind == "bot" || authorKind == "external" || via == "ask" || via == "ask_reply"
 }
 
 // MessageText is a chat message's text as a prompt gives it: a stranger's between fresh markers, a member's as it is.
@@ -95,8 +101,10 @@ func MessageText(authorKind, via, text string) string {
 		return Asked(AskedQuestion, text)
 	case via == "ask_reply":
 		return Asked(AskedReply, text)
+	case via == "email":
+		return MailedText(authorKind == "bot", text)
 	}
-	return MailedText(authorKind == "bot", text)
+	return BotPost(text)
 }
 
 // Unreviewed is a memory draft no person has published yet, shown only to its author: an agent may have written it.

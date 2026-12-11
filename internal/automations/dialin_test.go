@@ -285,6 +285,7 @@ func TestDialinHandler_DeliversOnlyItsOwnWorkspacesEvents(t *testing.T) {
 	setup.seedEvent(t, "ev-own-members-only", "ticket.created", `{"ws":"ws-1","members_only":true}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-mailed", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"user","via":"email"}}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-mailed-post", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"bot","via":"email"}}`, now.Add(2*time.Second))
+	setup.seedEvent(t, "ev-own-bot-post", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"bot","via":"CI"}}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-imported", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"external","via":"slack"}}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-ask", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"agent","via":"ask"}}`, now.Add(2*time.Second))
 	setup.seedEvent(t, "ev-own-ask-reply", "chat.message.created", `{"ws":"ws-1","message":{"author_kind":"agent","via":"ask_reply"}}`, now.Add(2*time.Second))
@@ -299,7 +300,7 @@ func TestDialinHandler_DeliversOnlyItsOwnWorkspacesEvents(t *testing.T) {
 		got = append(got, ev.EventID)
 		require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
 	}
-	assert.Equal(t, []string{"ev-instance", "ev-own"}, got, "another workspace's event, a members-only one, a reply by email, a bot's mailed post, an imported message and an agent's ask or its reply are skipped; an instance-level one reaches every workspace")
+	assert.Equal(t, []string{"ev-instance", "ev-own"}, got, "another workspace's event, a members-only one, a reply by email, a bot's mailed post, a post through a bot's webhook, an imported message and an agent's ask or its reply are skipped; an instance-level one reaches every workspace")
 }
 
 func TestDialinHandler_Reenabled_SkipsEventsFromWhileDisabled(t *testing.T) {
