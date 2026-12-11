@@ -99,3 +99,51 @@ func TestBodyDeadline_LeavesASteadyUploadAndAStreamedAnswerAlone(t *testing.T) {
 	assert.Equal(t, "first second", string(streamed), "the answer was cut when the body's wait ran out")
 
 }
+
+// TestBodyDeadline_ABodyThatStopsIsCutAtTheGraceAndAnyBodyAtTheCeiling: a body that sent a lot quickly and then stops
+// is cut once it has been idle for the grace, not after the time its bytes earned, and one that keeps arriving is cut
+// at the ceiling.
+func TestBodyDeadline_ABodyThatStopsIsCutAtTheGraceAndAnyBodyAtTheCeiling(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /read", func(w http.ResponseWriter, r *http.Request) {
+		n, err := io.Copy(io.Discard, r.Body)
+		if err != nil {
+			http.Error(w, "the body did not arrive", http.StatusRequestTimeout)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "got %d", n)
+	})
+	srv := httptest.NewServer(bodyDeadline{grace: 100 * time.Millisecond, ceiling: 400 * time.Millisecond, next: mux})
+	t.Cleanup(srv.Close)
+
+	burst := strings.Repeat("x", 256<<10)
+	stalled := post(t, srv, "/read", 2*len(burst), burst)
+	require.NoError(t, stalled.SetReadDeadline(time.Now().Add(3*time.Second)))
+	head := make([]byte, 64)
+	n, err := stalled.Read(head)
+	require.NoError(t, err, "a body that stopped was held for the 16 s its first bytes earned")
+	assert.Contains(t, string(head[:n]), "408")
+
+	steady := post(t, srv, "/read", 1<<20, "")
+	done := make(chan string, 1)
+	go func() {
+		require.NoError(t, steady.SetReadDeadline(time.Now().Add(5*time.Second)))
+		got := make([]byte, 64)
+		n, _ := steady.Read(got)
+		done <- string(got[:n])
+	}()
+	part := strings.Repeat("x", 4<<10)
+	for {
+		select {
+		case got := <-done:
+			assert.Contains(t, got, "408", "a body that never ends was let run past the ceiling")
+			return
+		default:
+		}
+		if _, err := io.WriteString(steady, part); err != nil {
+			assert.Contains(t, <-done, "408")
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
