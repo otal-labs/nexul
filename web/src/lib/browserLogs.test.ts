@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { api } from "@/api/client";
 import { installBrowserLogs } from "@/lib/browserLogs";
@@ -22,8 +22,11 @@ describe("installBrowserLogs", () => {
   const originalError = console.error;
   const originalWarn = console.warn;
   let errorSpy: ReturnType<typeof vi.fn<(...data: unknown[]) => void>>;
+  let listen: MockInstance<Window["addEventListener"]>;
 
   beforeEach(() => {
+    // Each install adds window listeners; without removing them every later test records an uncaught error once per install.
+    listen = vi.spyOn(window, "addEventListener");
     vi.useFakeTimers();
     post.mockResolvedValue({});
     useSessionStore.getState().login("token");
@@ -34,6 +37,8 @@ describe("installBrowserLogs", () => {
   });
 
   afterEach(() => {
+    for (const [type, listener] of listen.mock.calls) window.removeEventListener(type, listener);
+    listen.mockRestore();
     console.error = originalError;
     console.warn = originalWarn;
     useSessionStore.getState().logout();

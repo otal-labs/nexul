@@ -141,6 +141,7 @@ describe("StackBranchDeploySection overrides", () => {
 describe("StackBranchDeploySection removals", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
     mocks.get.mockImplementation(asOwner());
     mocks.patch.mockImplementation((_url: string, body: unknown) => Promise.resolve({ data: body }));
     mocks._delete.mockResolvedValue({ data: undefined });

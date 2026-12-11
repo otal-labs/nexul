@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ThemeId } from "@/enums/Theme";
 import { applyThemePalette, getThemeDefinition, instanceThemes, setInstanceRoles, THEME_DEFINITIONS } from "@/lib/themePalettes";
 
 const OKLCH_PATTERN = /^oklch\(/;
+
+// The instance's look is module state; a test that sets it would otherwise repaint every test after it.
+afterEach(() => setInstanceRoles(null));
 
 describe("THEME_DEFINITIONS", () => {
   it("has every ThemeId exactly once", () => {

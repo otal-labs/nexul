@@ -54,7 +54,8 @@ const renderSection = () => {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  // Reset, not clear: an answer one test queued and never used would reach the next test.
+  vi.resetAllMocks();
 });
 
 describe("AuditLogSection", () => {

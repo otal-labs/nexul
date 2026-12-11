@@ -1,4 +1,45 @@
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+
+// Every store made with create() goes back to its initial state after each test, so no test reads what another left.
+const storeResets = vi.hoisted(() => new Set<() => void>());
+vi.mock("zustand", async (importOriginal) => {
+  const zustand = await importOriginal<typeof import("zustand")>();
+  type Initializer = import("zustand").StateCreator<unknown>;
+  const track = (initializer: Initializer) => {
+    const store = zustand.create(initializer);
+    storeResets.add(() => store.setState(store.getInitialState(), true));
+    return store;
+  };
+  const create = (initializer?: Initializer) => (initializer ? track(initializer) : track);
+  return { ...zustand, create };
+});
+
+// react-confirm keeps its open dialogs in module state, so one a test leaves open would render again in the next test's root.
+const openDialogs = vi.hoisted(() => new Map<string, (key: string) => void>());
+vi.mock("react-confirm", async (importOriginal) => {
+  const confirm = await importOriginal<typeof import("react-confirm")>();
+  const mounter = confirm.createReactTreeMounter();
+  const tracked: typeof mounter = {
+    ...mounter,
+    mount: (...args) => {
+      const key = mounter.mount(...args);
+      openDialogs.set(key, mounter.unmount);
+      return key;
+    },
+    unmount: (key) => {
+      openDialogs.delete(key);
+      mounter.unmount(key);
+    },
+  };
+  const createConfirmation = confirm.createConfirmationCreater(tracked);
+  return { ...confirm, ContextAwareConfirmation: { createConfirmation, ConfirmationRoot: confirm.createMountPoint(tracked) } };
+});
+
+afterEach(() => {
+  for (const reset of storeResets) reset();
+  for (const [key, unmount] of openDialogs) unmount(key);
+  openDialogs.clear();
+});
 
 // A pure-logic test opts out of jsdom with a node environment docblock and gets none of the DOM setup below.
 const hasDom = typeof document !== "undefined";
