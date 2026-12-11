@@ -80,7 +80,7 @@ func (o *observed) finish(logger *slog.Logger, r *http.Request, mux *httpx.Serve
 		o.logFailure(logger, r, mux)
 		return
 	}
-	if p == http.ErrAbortHandler {
+	if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 		panic(p)
 	}
 	logger.Error("http handler panicked", "request_id", o.id, "route", route(r, mux), "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
