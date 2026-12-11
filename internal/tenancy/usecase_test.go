@@ -951,7 +951,7 @@ func newInviteFixture() *inviteTestFixture {
 }
 
 func (f *inviteTestFixture) grantManageMembers(actorID string) {
-	f.wsPerms.perms[actorID] = []string{"members:write"}
+	f.wsPerms.perms[actorID] = []string{"members:write", "members:delete"}
 }
 
 func TestInviteMember(t *testing.T) {
@@ -1032,8 +1032,9 @@ func TestInviteMember(t *testing.T) {
 }
 
 func TestCancelInvite(t *testing.T) {
-	t.Run("actor without members:write is forbidden", func(t *testing.T) {
+	t.Run("actor without members:delete is forbidden", func(t *testing.T) {
 		f := newInviteFixture()
+		f.wsPerms.perms["actor"] = []string{"members:write"}
 		err := f.svc.CancelInvite(context.Background(), "actor", "ws-1", "bob")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
@@ -1083,8 +1084,9 @@ func TestListWorkspaceMembers(t *testing.T) {
 }
 
 func TestRemoveMember(t *testing.T) {
-	t.Run("actor without members:write is forbidden", func(t *testing.T) {
+	t.Run("actor without members:delete is forbidden", func(t *testing.T) {
 		f := newInviteFixture()
+		f.wsPerms.perms["actor"] = []string{"members:write"}
 		err := f.svc.RemoveMember(context.Background(), "actor", "ws-1", "u-bob")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrForbidden))

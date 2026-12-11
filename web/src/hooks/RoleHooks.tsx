@@ -80,7 +80,7 @@ export const useUpdateWorkspaceRole = (workspaceId: string) => {
 export const useDeleteWorkspaceRole = (workspaceId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("roles:write", async (roleId: string) =>
+    mutationFn: requires("roles:delete", async (roleId: string) =>
       api.delete(`/api/workspaces/${workspaceId}/roles/${roleId}`)),
     onSuccess: async () => {
       // Its holders lose it, and the delete's frame is role.updated, which the Team doesn't follow.

@@ -168,7 +168,7 @@ The **Projects** tab is a grid: one row per project, one column per role, with h
 
 The grid is the whole workspace at a glance. For one project, its settings' [People in this project](#people-in-this-project) lists everyone in it, through which role or by name, and anyone kept out of it by name.
 
-The **Roles and people** tab, between the two grids, is where you define what each role can do and give it to people: the same [roles](#roles) the grid uses as columns, so who holds a role, what it reaches and what it allows sit on one page. Defining roles takes `roles:write`, giving them `members:write`.
+The **Roles and people** tab, between the two grids, is where you define what each role can do and give it to people: the same [roles](#roles) the grid uses as columns, so who holds a role, what it reaches and what it allows sit on one page. Defining roles takes `roles:write`, giving them `members:write`; deleting a role takes `roles:write` and `roles:delete`, and removing a member or cancelling an invite `members:write` and `members:delete`.
 
 The **Public channels** tab is the Owner's. Every member sees a public channel, so its cells start with a faint eye; click a role's cell to hide that channel from everyone holding it, which shows a crossed-out eye there, and the **Every channel** row counts how many channels each role sees. **Seen by** says who sees each channel; click it to list the roles the channel is hidden from. Past ten channels a filter narrows the rows, as on **Projects**. Private channels keep their own members. A box here is the same rule as **See this channel** in the channel's own [permissions](/docs/guide/chat-and-voice/#who-sees-and-posts-in-a-channel), where whoever holds `channels:write` also sets who posts in it.
 

@@ -400,6 +400,15 @@ func (s *Service) requireManageWorkspaceMembers(ctx context.Context, actorID, wo
 	return s.requireWorkspacePermission(ctx, actorID, workspaceID, permissions.MembersWrite)
 }
 
+// requireRemoveMembers is removing a member or an invite: the delete the role editor shows, on top of the write it took
+// before delete was checked, so no role gains it.
+func (s *Service) requireRemoveMembers(ctx context.Context, actorID, workspaceID string) error {
+	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
+		return err
+	}
+	return s.requireWorkspacePermission(ctx, actorID, workspaceID, permissions.MembersDelete)
+}
+
 // requireHolds refuses a grant in workspaceID carrying an action actorID does not hold there, or an instance area's they
 // do not hold at instance level (ADR 0088, ADR 0151).
 func (s *Service) requireHolds(ctx context.Context, actorID, workspaceID string, grant permissions.Set) error {
@@ -492,7 +501,7 @@ func trimmedIDs(ids []string) []string {
 func (s *Service) CancelInvite(ctx context.Context, actorID, workspaceID, login string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	login = strings.ToLower(strings.TrimSpace(login))
-	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
+	if err := s.requireRemoveMembers(ctx, actorID, workspaceID); err != nil {
 		return err
 	}
 	if err := s.invites.Delete(ctx, workspaceID, login); err != nil {
@@ -534,7 +543,7 @@ func (s *Service) ListWorkspaceMembers(ctx context.Context, actorID, workspaceID
 func (s *Service) RemoveMember(ctx context.Context, actorID, workspaceID, userID string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	userID = strings.TrimSpace(userID)
-	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
+	if err := s.requireRemoveMembers(ctx, actorID, workspaceID); err != nil {
 		return err
 	}
 	isOwner, err := s.holdsOwnerRole(ctx, workspaceID, userID)

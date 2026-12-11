@@ -3,7 +3,7 @@ package main
 // none marks a route no role permission governs: public sign-in and enrollment plumbing, a person's own records, or membership alone.
 var none = []string{"none"}
 
-// routePermissions maps each writing gateway route to the catalog action its use-case checks; several mean the target decides.
+// routePermissions maps each writing gateway route to the catalog actions its use-case checks: one of several where the target decides, every one on a delete of a member, an invite or a role.
 var routePermissions = map[string][]string{
 	"POST /api/agent/conversations/{id}/answer":    none,
 	"POST /api/agent/conversations/{id}/interrupt": none,
@@ -75,7 +75,7 @@ var routePermissions = map[string][]string{
 	"PATCH /api/meetings/{id}":                    {"calendar:write", "calendar:delete"},
 	"PUT /api/meetings/{id}/reply":                none,
 	"PUT /api/meetings/{id}/call-notes":           none,
-	"PATCH /api/booking-page":                     {"calendar:write"},
+	"PATCH /api/booking-page":                     {"calendar:write", "none"},
 	"PUT /api/calendar-feed":                      none,
 	"DELETE /api/calendar-feed":                   none,
 	"POST /api/booking-pages/{slug}/bookings":     none,
@@ -479,9 +479,9 @@ var routePermissions = map[string][]string{
 	"PATCH /api/workspaces/{workspaceID}":                                         {"workspaces:write"},
 	"PUT /api/workspaces/{workspaceID}/access":                                    {"projects:access"},
 	"POST /api/workspaces/{workspaceID}/archive":                                  {"workspaces:delete"},
-	"DELETE /api/workspaces/{workspaceID}/invites/{login}":                        {"members:write"},
+	"DELETE /api/workspaces/{workspaceID}/invites/{login}":                        {"members:write", "members:delete"},
 	"POST /api/workspaces/{workspaceID}/members":                                  {"members:write"},
-	"DELETE /api/workspaces/{workspaceID}/members/{userID}":                       {"members:write"},
+	"DELETE /api/workspaces/{workspaceID}/members/{userID}":                       {"members:write", "members:delete"},
 	"PATCH /api/workspaces/{workspaceID}/members/{userID}":                        {"members:write"},
 	"PUT /api/workspaces/{workspaceID}/members/{userID}":                          {"members:write"},
 	"POST /api/workspaces/{workspaceID}/members/{userID}/view-as":                 {"members:view_as"},
@@ -494,7 +494,7 @@ var routePermissions = map[string][]string{
 	"PATCH /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID}":  {"autoplays:write"},
 	"POST /api/workspaces/{workspaceID}/restore":                                  {"instance:write"},
 	"POST /api/workspaces/{workspaceID}/roles":                                    {"roles:write"},
-	"DELETE /api/workspaces/{workspaceID}/roles/{roleID}":                         {"roles:write"},
+	"DELETE /api/workspaces/{workspaceID}/roles/{roleID}":                         {"roles:write", "roles:delete"},
 	"PATCH /api/workspaces/{workspaceID}/roles/{roleID}":                          {"roles:write"},
 	"POST /api/workspaces/{workspaceID}/roles/{roleID}/clone":                     {"roles:clone"},
 }

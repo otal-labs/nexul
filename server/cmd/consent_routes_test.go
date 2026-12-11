@@ -110,6 +110,7 @@ func (c consentCast) request(route string) (method, path, body string) {
 		"POST /api/plays/runs/{trailID}/answer":     `{"answers":{"q":{"text":"yes"}}}`,
 		"PUT /api/projects/{id}/ci-reports":         `{"enabled":true}`,
 		"POST /api/tickets/{id}/merge":              `{"into_id":"` + c.other + `"}`,
+		"POST /api/tickets/dev-status":              `{"ticket_ids":["` + c.f.ticket.ID + `"]}`,
 	}[route]
 	if body == "" {
 		body = `{}`
