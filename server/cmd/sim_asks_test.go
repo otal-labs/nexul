@@ -43,8 +43,10 @@ var simAskOps = []simOpDef{
 		got, errs := make([]*chat.Message, calls), make([]error, calls)
 		var wg sync.WaitGroup
 		for i := range calls {
+			// The step's own state is read here, before the calls race each other; only the service is called inside.
+			ctx, text := w.as(a), w.strangerText()
 			wg.Go(func() {
-				got[i], errs[i] = w.svc.chatSvc.AskAgent(w.as(a), w.channel, a.actor.ID, target, w.strangerText())
+				got[i], errs[i] = w.svc.chatSvc.AskAgent(ctx, w.channel, a.actor.ID, target, text)
 			})
 		}
 		wg.Wait()
