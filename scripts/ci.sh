@@ -4,6 +4,7 @@
 #   scripts/ci.sh go web ...  those jobs
 #   scripts/ci.sh jobs        print the jobs the changed paths need
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
+#   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
 # Every step logs to .ci/<step>.log and prints PASS or FAIL with its time; the exit status is non-zero on any FAIL.
 # On a shared machine, CI_JS_TEST_ARGS adds to the JavaScript test runs (--maxWorkers=8) and CI_GO_PROCS caps the Go test processes.
 set -uo pipefail
@@ -159,6 +160,39 @@ coverage() {
   return $rc
 }
 
+# Packages the plain run splits into several processes (package=processes): the SQLite engine's allocator is one
+# process-wide lock, so as one process storage took 212 s and server/cmd 56 s of a merge-gate run.
+SPLIT_PLAIN='internal/platform/storage=24 server/cmd=12'
+# A package process over this many seconds fails the plain run: split it further, or speed its slowest test up.
+PLAIN_BUDGET=${CI_GO_PACKAGE_BUDGET:-90}
+
+plain_tests() { # the Go tests without -race or coverage, as the merge gate runs them; results stay cached per process
+  local out=$LOG/plain pkgs p of i list run rc=0 ps=() split=''
+  rm -rf "$out" && mkdir -p "$out" || return 1
+  migrated_image || return 1
+  for p in $SPLIT_PLAIN; do split="$split|github.com/otal-labs/nexul/${p%=*}"; done
+  pkgs=$(go list ./... | grep -v /node_modules/) || return 1
+  # shellcheck disable=SC2046 # one argument per package
+  go test $(grep -vE "^(${split#|})\$" <<<"$pkgs") >"$out/rest.log" 2>&1 &
+  ps+=($!)
+  for p in $SPLIT_PLAIN; do
+    of=${p#*=} p=./${p%=*}
+    list=$(go test -list . "$p" | grep -E '^(Test|Fuzz|Example)') || return 1
+    for i in $(seq 0 $((of - 1))); do
+      run="^($(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$list" | paste -sd'|'))\$"
+      go test -run "$run" "$p" >"$out/${p##*/}-$i.log" 2>&1 &
+      ps+=($!)
+    done
+  done
+  for p in "${ps[@]}"; do wait "$p" || rc=1; done
+  cat "$out"/*.log
+  # go test prints each package's seconds on its ok or FAIL line; a cached result prints none.
+  awk -v budget="$PLAIN_BUDGET" '$1 ~ /^(ok|FAIL)$/ && $3 ~ /^[0-9.]+s$/ && $3 + 0 > budget {
+    print "--- " $2 " took " $3 ", over the " budget "s budget for one test process"; over = 1 } END { exit over }' \
+    "$out"/*.log || rc=1
+  return $rc
+}
+
 wait_steps() {
   local rc=0 p
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
@@ -203,6 +237,10 @@ jobs)
   ;;
 coverage)
   coverage
+  exit $?
+  ;;
+test)
+  plain_tests
   exit $?
   ;;
 esac
