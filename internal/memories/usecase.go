@@ -124,7 +124,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, whenToUse, body 
 		UpdatedBy:      actor.ID,
 		UpdatedAt:      now,
 	}
-	m.Publish = s.publishes(ctx, projectID, "", via)
+	m.Publish, m.MayPublish = s.publishes(ctx, projectID, "", via)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
 		return nil, fmt.Errorf("create memory: %w", err)
@@ -539,7 +539,8 @@ func (s *Service) Clone(ctx context.Context, id, destinationProjectID string) (*
 		UpdatedBy:      actor.ID,
 		UpdatedAt:      now,
 	}
-	clone.Publish = !carriesDraft && s.publishes(ctx, destinationProjectID, "", "")
+	publish, mayPublish := s.publishes(ctx, destinationProjectID, "", "")
+	clone.Publish, clone.MayPublish = !carriesDraft && publish, mayPublish
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: savedRef(clone), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, clone, "", evt); err != nil {
 		return nil, fmt.Errorf("clone memory %s: %w", id, err)
@@ -662,7 +663,7 @@ func (s *Service) holdForReview(ctx context.Context, m *Memory, via string) {
 	if kind == KindDecisionsLog && m.PublishedVersion == 0 {
 		kind = ""
 	}
-	m.Publish = s.publishes(ctx, m.ProjectID, kind, via)
+	m.Publish, m.MayPublish = s.publishes(ctx, m.ProjectID, kind, via)
 	m.PublishIfClean = kind == ""
 	m.KeepOthersDraft = kind == "" && !readsDrafts(ctx)
 }
@@ -670,18 +671,14 @@ func (s *Service) holdForReview(ctx context.Context, m *Memory, via string) {
 // publishes says whether a save goes to agents at once: always while the project's review is off (the default), and
 // for the interview memory and the decisions log; with review on, only when a person holding memories:publish saves it
 // in their own browser session. A review setting that can't be read counts as on, so nothing goes out unreviewed.
-func (s *Service) publishes(ctx context.Context, projectID, kind, via string) bool {
+func (s *Service) publishes(ctx context.Context, projectID, kind, via string) (publish, mayPublish bool) {
 	if kind != "" {
-		return true
-	}
-	if !s.reviewOn(ctx, projectID) {
-		return true
+		return true, true
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if via == viaMCP || !actor.OnOwnDevice() {
-		return false
-	}
-	return s.requireProject(ctx, projectID, permissions.MemoriesPublish) == nil
+	mayPublish = via != viaMCP && actor.OnOwnDevice() && s.requireProject(ctx, projectID, permissions.MemoriesPublish) == nil
+	// This reading of the switch is the answer's first half: the write reads it again and holds back a save that may not go out.
+	return mayPublish || !s.reviewOn(ctx, projectID), mayPublish
 }
 
 // reviewOn reads the project's review switch; one that can't be read counts as on, so nothing goes out unreviewed.

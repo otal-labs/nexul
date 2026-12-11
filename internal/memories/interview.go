@@ -89,7 +89,7 @@ func (s *Service) CreateInterview(ctx context.Context, projectID, via string) (*
 	m := &Memory{
 		ID: ids.New(), WorkspaceID: workspaceID, ProjectID: projectID, Kind: KindInterview,
 		Title: interviewTitle, WhenToUse: interviewWhenToUse, Body: body, AlwaysIncluded: true, Version: 1,
-		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now, Publish: true,
+		CreatedBy: actor.ID, CreatedAt: now, UpdatedBy: actor.ID, UpdatedAt: now, Publish: true, MayPublish: true,
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Memory: toRef(m), AuthorID: actor.ID}}
 	if err := s.repo.Create(ctx, m, via, evt); err != nil {
