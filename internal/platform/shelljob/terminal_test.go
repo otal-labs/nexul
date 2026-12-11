@@ -100,12 +100,34 @@ func (f *terminalFixture) open(t *testing.T, id, computer string) {
 
 // attach relays a new viewer to id in the background and returns the viewer's end and the relay's result.
 func (f *terminalFixture) attach(id, user string) (*pipeEnd, chan error) {
+	return f.attachOn(context.Background(), id, user)
+}
+
+// attachOn is attach on the context of the request that opened the viewer's socket.
+func (f *terminalFixture) attachOn(ctx context.Context, id, user string) (*pipeEnd, chan error) {
 	viewer, server := newPipe()
 	done := make(chan error, 1)
 	go func() {
-		done <- f.t.Attach(context.Background(), id, user, func() (TerminalStream, error) { return server, nil })
+		done <- f.t.Attach(ctx, id, user, func() (TerminalStream, error) { return server, nil })
 	}()
 	return viewer, done
+}
+
+// TestTerminalRelay_TheViewersRequestEnds_ClosesBothSides: the socket guard ends a request whose sign-in was revoked,
+// and the terminal goes with it, though the relay otherwise outlives its request's context.
+func TestTerminalRelay_TheViewersRequestEnds_ClosesBothSides(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newTerminalFixture()
+		f.open(t, "t1", "c1")
+		ctx, revoke := context.WithCancel(context.Background())
+		viewer, done := f.attachOn(ctx, "t1", "alice")
+		synctest.Wait()
+		revoke()
+		require.NoError(t, <-done)
+		assert.True(t, f.runners["t1"].isClosed())
+		assert.True(t, viewer.isClosed())
+		assert.NotEqual(t, Succeeded, f.store.job("t1").Status)
+	})
 }
 
 func TestTerminalOpen_InvalidSize_RecordsNothing(t *testing.T) {
