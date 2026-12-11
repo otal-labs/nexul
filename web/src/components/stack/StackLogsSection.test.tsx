@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { wakeParkedLogStreams } from "@/api/logStream";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import type { ContainerLogWireLine } from "@/models/ContainerLog";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -233,7 +234,7 @@ describe("StackLogsSection", () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
-  it("a refused handshake with the runner offline says so in a sentence, keeps the server's words, and retries", async () => {
+  it("a refused handshake with the runner offline says so in a sentence, keeps the server's words, and retries once a runner connects", async () => {
     const reason = 'logs of web: retryable: no runner is connected on machine "m1"';
     mocks.get.mockImplementation((url: string) =>
       url.endsWith("/services") ? Promise.resolve({ data: services }) : Promise.reject(refusal(503, reason)),
@@ -246,7 +247,9 @@ describe("StackLogsSection", () => {
     );
     expect(screen.getByText(reason)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Errors" })).toBeDisabled();
-    await advance(1_000);
+    await advance(10_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    act(() => wakeParkedLogStreams());
     expect(FakeSocket.all).toHaveLength(2);
   });
 

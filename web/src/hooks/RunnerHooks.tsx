@@ -5,6 +5,7 @@ import { machineAnswer, type EntityAnswer } from "@nexul/client-core/actionState
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { wakeParkedLogStreams } from "@/api/logStream";
 import type { Machine, OpenEnrollment, QueuedJob, Runner, RunnerEnrollment, RunnerEnrollmentInput } from "@/models/Runner";
 import { followEach, type LiveFollower } from "@/lib/live";
 
@@ -111,11 +112,17 @@ const followJob = ({ id }: { id: string }, { client }: { client: QueryClient }) 
     !!client.getQueryData<QueuedJob[]>([getRunnerQueueKey])?.some((j) => j.id === id) && refetch(client, getRunnerQueueKey),
   ]);
 
+// A runner on a machine the viewer just got to see brings that machine with it.
+const refetchRunnerRows = (client: QueryClient) =>
+  Promise.all([refetch(client, getRunnersKey), refetch(client, getMachinesKey), refetch(client, getRunnerEnrollmentsKey)]);
+
 export const runnerFollower: LiveFollower = {
-  // A runner on a machine the viewer just got to see brings that machine with it.
-  ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) =>
-    Promise.all([refetch(client, getRunnersKey), refetch(client, getMachinesKey), refetch(client, getRunnerEnrollmentsKey)]),
-  ),
+  // A log tail refused for want of a runner tries again the moment one connects.
+  "runner.connected": (_payload: unknown, { client }) => {
+    wakeParkedLogStreams();
+    return refetchRunnerRows(client);
+  },
+  "runner.disconnected": (_payload: unknown, { client }) => refetchRunnerRows(client),
   // A personal runner enrolling spends its computer's code.
   "runner.personal_changed": (_payload: unknown, { client }) => refetch(client, getRunnerEnrollmentsKey),
   ...followEach(["deploy.build_started", "deploy.build_progress", "deploy.build_completed", "deploy.deploy_progress"], followJob),
