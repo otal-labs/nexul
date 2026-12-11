@@ -28,37 +28,32 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+	if len(os.Args) < 2 {
+		serve()
+		return
+	}
+	if err := subcommand(os.Args[1], os.Args[2:]); err != nil {
+		fail(err)
+	}
+}
+
+func subcommand(name string, args []string) error {
+	switch name {
+	case "version", "--version":
 		fmt.Println(version.Version)
-		return
-	}
-	if len(os.Args) > 1 && (os.Args[1] == "help" || os.Args[1] == "--help" || os.Args[1] == "-h") {
+	case "help", "--help", "-h":
 		usage(os.Stdout)
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "rehearse" {
-		if err := rehearseCommand(os.Args[2:], os.Stdout); err != nil {
-			fail(err)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "rollback" {
-		if err := rollbackCommand(os.Args[2:], os.Stdout); err != nil {
-			fail(err)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "restore" {
-		if err := restoreCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
-			fail(err)
-		}
-		return
-	}
-	if len(os.Args) > 1 {
+	case "rehearse":
+		return rehearseCommand(args, os.Stdout)
+	case "rollback":
+		return rollbackCommand(args, os.Stdout)
+	case "restore":
+		return restoreCommand(args, os.Stdin, os.Stdout)
+	default:
 		usage(os.Stderr)
 		os.Exit(2)
 	}
-	serve()
+	return nil
 }
 
 func usage(w io.Writer) {
