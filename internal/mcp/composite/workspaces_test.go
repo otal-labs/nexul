@@ -86,7 +86,7 @@ type fakeRoles struct {
 	err         error
 }
 
-func (f fakeRoles) List(_ context.Context, workspaceID string) ([]*roles.Role, error) {
+func (f fakeRoles) ListForMember(_ context.Context, workspaceID, _ string) ([]*roles.Role, error) {
 	return f.byWorkspace[workspaceID], f.err
 }
 

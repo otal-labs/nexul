@@ -63,7 +63,7 @@ type RunCaps interface {
 
 // RoleReader is the slice of the roles use-cases workspace_list reads.
 type RoleReader interface {
-	List(ctx context.Context, workspaceID string) ([]*roles.Role, error)
+	ListForMember(ctx context.Context, workspaceID, actorUserID string) ([]*roles.Role, error)
 }
 
 type workspaceListIn struct {
@@ -329,7 +329,7 @@ func workspaceWithRoles(ctx context.Context, w WorkspaceService, r RoleReader, c
 		if err != nil {
 			return nil, err
 		}
-		rs, err := r.List(ctx, one.ID)
+		rs, err := r.ListForMember(ctx, one.ID, userID)
 		if err != nil {
 			return nil, err
 		}

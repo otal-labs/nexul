@@ -516,6 +516,10 @@ func (s *Service) ListWorkspaceMembers(ctx context.Context, actorID, workspaceID
 	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
 		return nil, err
 	}
+	// The list names each member's role and the open invites: members:read, beside the write managing them always took.
+	if err := s.requireWorkspacePermission(ctx, actorID, workspaceID, permissions.MembersRead); err != nil {
+		return nil, err
+	}
 	members, err := s.members.ListByWorkspace(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list members for workspace %s: %w", workspaceID, err)

@@ -138,6 +138,8 @@ func ShippedTemplates() []ShippedTemplate {
 	chat := []permissions.Action{
 		"chat:read", "chat:write", "channels:read", "channels:write", "voice:read", "voice:write",
 		"mentions:read", "mentions:write", "notifications:read", "notifications:write",
+		// Reading the workspace's roles and members was every member's before either was checked; every template keeps it.
+		"roles:read", "members:read",
 	}
 	set := func(actions ...permissions.Action) permissions.Set {
 		return permissions.SetOf(append(actions, chat...)...)

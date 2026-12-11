@@ -136,20 +136,40 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Role, error)
 	return rs, nil
 }
 
-// ListForMember lists workspaceID's roles for one of its members; anyone else is told it does not exist.
+// ListForMember lists workspaceID's roles for one of its members, what each grants only to a holder of roles:read;
+// anyone else is told it does not exist. Every member reads the names, which pickers and permission panels show.
 func (s *Service) ListForMember(ctx context.Context, workspaceID, actorUserID string) ([]*Role, error) {
 	if err := s.requireMember(ctx, workspaceID, actorUserID); err != nil {
 		return nil, err
 	}
-	return s.List(ctx, workspaceID)
+	rs, err := s.List(ctx, workspaceID)
+	if err != nil || s.held(ctx, workspaceID, actorUserID).Has(permissions.RolesRead) {
+		return rs, err
+	}
+	for i, r := range rs {
+		rs[i] = nameOnly(r)
+	}
+	return rs, nil
 }
 
-// GetForMember reads one of workspaceID's roles for one of its members; anyone else is told it does not exist.
+// GetForMember reads one of workspaceID's roles for one of its members as ListForMember does; anyone else is told it
+// does not exist.
 func (s *Service) GetForMember(ctx context.Context, workspaceID, roleID, actorUserID string) (*Role, error) {
 	if err := s.requireMember(ctx, workspaceID, actorUserID); err != nil {
 		return nil, err
 	}
-	return s.Get(ctx, workspaceID, roleID)
+	r, err := s.Get(ctx, workspaceID, roleID)
+	if err != nil || s.held(ctx, workspaceID, actorUserID).Has(permissions.RolesRead) {
+		return r, err
+	}
+	return nameOnly(r), nil
+}
+
+// nameOnly is r without what it grants: its permissions, welcome steps and locked-actions switch.
+func nameOnly(r *Role) *Role {
+	out := *r
+	out.Permissions, out.WelcomeSteps, out.ShowLockedActions = permissions.Set{}, []string{}, false
+	return &out
 }
 
 // requireMember answers not found for a caller outside workspaceID, so its roles never leak to other workspaces.

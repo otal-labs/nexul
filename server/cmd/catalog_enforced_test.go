@@ -101,7 +101,7 @@ func actionConstants(t *testing.T, file string) map[string]permissions.Action {
 }
 
 // unenforcedPending are the catalog actions nothing checks yet, each waiting on the owner's decision in its ticket.
-var unenforcedPending = map[permissions.Action]string{"members:read": "NEXUL-430", "roles:read": "NEXUL-430"}
+var unenforcedPending = map[permissions.Action]string{}
 
 // TestCatalog_EveryActionIsEnforced: each action a role or a token can be granted is checked by some use-case, or is the
 // scope some real route asks a token for, so no box in the role or token editor guards nothing.

@@ -78,9 +78,11 @@ const (
 	WorkspacesCreate Action = "workspaces:create"
 	// WorkspacesExport downloads a project's tickets, comments, docs and files as one zip (ADR 0233).
 	WorkspacesExport  Action = "workspaces:export"
+	MembersRead       Action = "members:read"
 	MembersWrite      Action = "members:write"
 	MembersDelete     Action = "members:delete"
 	MembersViewAs     Action = "members:view_as"
+	RolesRead         Action = "roles:read"
 	RolesWrite        Action = "roles:write"
 	RolesDelete       Action = "roles:delete"
 	RolesClone        Action = "roles:clone"
