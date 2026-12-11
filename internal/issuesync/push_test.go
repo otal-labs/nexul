@@ -435,6 +435,8 @@ func TestHandleEvents_QueueWhatTheIssueTakes(t *testing.T) {
 		{TopicMessageDeleted, `{"conversation_id":"c-1","message_id":"m-4"}`},
 		{TopicMessageCreated, `{"message":{"id":"m-5","conversation_id":"c-2","author_kind":"user"}}`},
 		{TopicMessageCreated, `{"message":{"id":"m-6","conversation_id":"c-1","author_kind":"user","via":"email"}}`},
+		{TopicMessageCreated, `{"message":{"id":"m-7","conversation_id":"c-1","author_kind":"user","via":"ask"}}`},
+		{TopicMessageCreated, `{"message":{"id":"m-8","conversation_id":"c-1","author_kind":"user","via":"ask_reply"}}`},
 	}
 	for _, e := range events {
 		ev := event(e.topic, e.payload)
@@ -449,7 +451,7 @@ func TestHandleEvents_QueueWhatTheIssueTakes(t *testing.T) {
 	}
 	assert.Contains(t, f.repo.ticketPushes, "t-1")
 	assert.True(t, f.repo.ticketPushes["t-2"].Create, "the trigger label, in any case, asks for an issue")
-	assert.ElementsMatch(t, []string{"m-1", "m-4"}, keys(f.repo.commentPushes), "a person's message, not one that came by email, or a delete the push checks, on a linked ticket")
+	assert.ElementsMatch(t, []string{"m-1", "m-4"}, keys(f.repo.commentPushes), "a person's message, not one that came by email or an agent's ask or its reply, or a delete the push checks, on a linked ticket")
 
 	for _, h := range []func() error{
 		func() error { return f.svc.HandleTicketEvent(t.Context(), event(TopicTicketUpdated, "{")) },
