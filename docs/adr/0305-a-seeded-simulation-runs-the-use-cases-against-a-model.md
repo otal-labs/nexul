@@ -45,7 +45,22 @@ still miss; controlling goroutine scheduling, which the runtime does not offer, 
 the race detector rather than one replayable interleaving; and a property-testing dependency, since generating, running
 and shrinking a list of steps is a few dozen lines.
 
-Left for later: what a token reads of a memory with a draft waiting, the test-result, approval, run-cap and agent-question machines, and random role and rule setups as a
-permission model of their own.
+Added 2026-12-11, in the same files:
+
+- **The world can be read, not seeded.** `-sim.db` starts each run from a copy of a database file instead of an empty
+  one (with `-sim.secret` for what that data was sealed with): the cast becomes its largest workspace's Owner, the
+  members with the most and the fewest rights in its busiest project, and someone outside it, and the model loads the
+  roles, memberships and every rule on projects, folders and docs from the store. A rule the data already breaks is
+  noted at the start and not reported.
+- **More machines.** Test results (a pass or an unlabelled fail recorded over MCP names an image on its ticket, a
+  person's label is changed only by a person, results follow a merge, only the newest counts toward proven); run caps
+  and the loop breaker (no automatic run starts past either, or while a breaker is tripped); agent-to-agent asks, sent
+  three at once (one open per pair, five a day, an ask is fixed once posted); random rule changes on the project, its
+  folders and its docs, by whoever the step picks, against the model's own answer; and what a token reads of a memory
+  while a draft waits, through every tool and route.
+- **A person's decision is a proof.** A use-case that takes `identity.OwnDevice` is called with the proof only a
+  person on their own device yields; any other caller meets the refusal the HTTP adapter gives.
+
+Left for later: approvals (a held call never runs before its decision) and random role changes.
 
 Decided 2026-12-10.

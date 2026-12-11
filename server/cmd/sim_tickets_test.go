@@ -25,6 +25,9 @@ type simTicket struct {
 	mergedInto   *simTicket
 	mergedFrom   []*simTicket
 	heldStranger bool
+	// results are its test results, oldest first; moved are those a merge took to the survivor.
+	results []*simResult
+	moved   []*simResult
 }
 
 // live reports whether the model's claim still holds at now, to the second as the store keeps it.
@@ -49,15 +52,15 @@ var simTicketOps = []simOpDef{
 		if len(w.m.tickets) >= simMaxTickets {
 			return
 		}
-		tk, err := w.svc.ticketsSvc.Create(w.as(a), pGeneral, fmt.Sprintf("Ticket %d", len(w.m.tickets)+1), "Steps to reproduce.", "", "")
+		tk, err := w.svc.ticketsSvc.Create(w.as(a), w.project, fmt.Sprintf("Ticket %d", len(w.m.tickets)+1), "Steps to reproduce.", "", "")
 		w.classified("ticket create", err)
-		may := w.m.can(a, permissions.TicketsWrite, pGeneral)
+		may := w.m.can(a, permissions.TicketsWrite, w.project)
 		if may != (err == nil) {
 			w.violate("a ticket is created exactly by who may write tickets", "%s: may=%v, got %v", a.name, may, err)
 			return
 		}
 		if err == nil {
-			w.m.tickets = append(w.m.tickets, &simTicket{id: tk.ID, project: pGeneral})
+			w.m.tickets = append(w.m.tickets, &simTicket{id: tk.ID, project: w.project})
 		}
 	}},
 	{kind: "ticket.read", weight: 4, run: func(w *simWorld, a simActor, op simOp) {
@@ -76,7 +79,7 @@ var simTicketOps = []simOpDef{
 			return
 		}
 		if (got.Claim != nil) != (t.claimID != "") || got.Claim.Live(w.now()) != t.live(w.now()) {
-			w.violate("a ticket read shows the claim it holds", "ticket %s: read %+v, model holds %q until %v", t.id, got.Claim, t.claimBy, t.claimUntil)
+			w.violate("a ticket read shows the claim it holds", "ticket %s: read live=%v, the model until %v", t.id, got.Claim.Live(w.now()), t.claimUntil)
 		}
 	}},
 	{kind: "claim.take", weight: 10, run: func(w *simWorld, a simActor, op simOp) {
@@ -96,7 +99,7 @@ var simTicketOps = []simOpDef{
 		case t.mergedInto != nil:
 			w.expect(errors.Is(err, apperrs.ErrConflict), "a merged duplicate takes no claim", "%s claimed %s: %v", a.name, t.id, err)
 		case t.live(now):
-			w.expect(errors.Is(err, apperrs.ErrConflict), "a live claim refuses another", "%s claimed %s held by %s until %v: %v", a.name, t.id, t.claimBy, t.claimUntil, err)
+			w.expect(errors.Is(err, apperrs.ErrConflict), "a live claim refuses another", "%s claimed %s held until %v: %v", a.name, t.id, t.claimUntil, err)
 		case agent:
 			w.expect(errors.Is(err, apperrs.ErrConflict), "a ticket an assigned run waits on takes no claim", "%s claimed %s: %v", a.name, t.id, err)
 		default:
@@ -105,7 +108,7 @@ var simTicketOps = []simOpDef{
 				return
 			}
 			until := now.Add(time.Duration(minutes) * time.Minute)
-			t.claimID, t.claimBy, t.claimUntil = id, a.actor.ID, &until
+			t.claimID, t.claimBy, t.claimUntil = id, w.m.logins[a.actor.ID], &until
 		}
 	}},
 	{kind: "claim.renew", weight: 6, run: func(w *simWorld, a simActor, op simOp) {
@@ -128,8 +131,8 @@ var simTicketOps = []simOpDef{
 			w.expect(simRefused(err), "a claim needs tickets:write", "%s got %v", a.name, err)
 		case t.mergedInto != nil:
 			w.expect(errors.Is(err, apperrs.ErrConflict), "a merged duplicate takes no claim", "%s renewed a claim on %s: %v", a.name, t.id, err)
-		case id != t.claimID || a.actor.ID != t.claimBy:
-			w.expect(errors.Is(err, apperrs.ErrConflict), "only a claim's holder renews it, with its own id", "%s renewed %s with %q (holder %s): %v", a.name, t.id, id, t.claimBy, err)
+		case id != t.claimID || w.m.logins[a.actor.ID] != t.claimBy:
+			w.expect(errors.Is(err, apperrs.ErrConflict), "only a claim's holder renews it, with its own id", "%s renewed %s with %q: %v", a.name, t.id, id, err)
 		default:
 			if err != nil {
 				w.violate("a claim's holder renews it", "%s on %s: %v", a.name, t.id, err)
@@ -165,34 +168,24 @@ func (w *simWorld) expect(held bool, rule, format string, args ...any) {
 }
 
 // simRules are checked after every step, against the store itself.
-var simRules = []func(w *simWorld){simRuleClaims, simRuleOneAgent, simRuleStrangers, simRuleDocs, simRuleMemories}
+var simRules = []func(w *simWorld){simRuleClaims, simRuleOneAgent, simRuleStrangers, simRuleDocs, simRuleMemories, simRuleTests, simRuleCaps, simRuleAsks}
 
 // simRuleClaims: every ticket's stored claim is the model's, and a claim past its time has lapsed and kept its holder.
 func simRuleClaims(w *simWorld) {
 	now := w.now()
-	rows, err := w.db.Query(`SELECT id, claim_id, claimed_by, claimed_until FROM tickets`)
-	if err != nil {
-		w.violate("the store answers", "read claims: %v", err)
-		return
-	}
-	defer func() { _ = rows.Close() }()
 	stored := map[string][3]string{}
-	for rows.Next() {
-		var id, claimID, by string
+	for _, t := range w.m.liveTickets() {
+		var claimID, by string
 		var until sql.NullInt64
-		if err := rows.Scan(&id, &claimID, &by, &until); err != nil {
-			w.violate("the store answers", "scan claims: %v", err)
+		if err := w.db.QueryRow(`SELECT claim_id, claimed_by, claimed_until FROM tickets WHERE id = ?`, t.id).Scan(&claimID, &by, &until); err != nil {
+			w.violate("the store answers", "read the claim of %s: %v", t.id, err)
 			return
 		}
 		at := ""
 		if until.Valid {
 			at = time.Unix(until.Int64, 0).UTC().Format(time.RFC3339)
 		}
-		stored[id] = [3]string{claimID, by, at}
-	}
-	if err := rows.Err(); err != nil {
-		w.violate("the store answers", "read rows: %v", err)
-		return
+		stored[t.id] = [3]string{claimID, by, at}
 	}
 	for _, t := range w.m.liveTickets() {
 		if t.claimID != "" && !t.live(now) {
@@ -203,7 +196,7 @@ func simRuleClaims(w *simWorld) {
 			want[2] = t.claimUntil.UTC().Truncate(time.Second).Format(time.RFC3339)
 		}
 		if got := stored[t.id]; got != want {
-			w.violate("a claim is a lease that lapses on its own and keeps its holder", "ticket %s holds %v, the model %v", t.id, got, want)
+			w.violate("a claim is a lease that lapses on its own and keeps its holder", "ticket %s: id %v, holder %v, until %q against %q", t.id, got[0] == want[0], got[1] == want[1], got[2], want[2])
 			return
 		}
 	}

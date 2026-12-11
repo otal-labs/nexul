@@ -78,9 +78,9 @@ func (w *simWorld) fakeHarness() {
 func (w *simWorld) seedPlays() {
 	t, ctx := w.t, w.ctx
 	now := time.Now().UTC()
-	sealed, err := crypto.Encrypt([]byte("0123456789abcdef0123456789abcdef"), []byte("sim-token"))
+	sealed, err := crypto.Encrypt(w.key, []byte("sim-token"))
 	require.NoError(t, err)
-	for _, user := range []string{simOwner, simAlice, simBob} {
+	for _, user := range []string{w.actors[0].actor.ID, w.actors[1].actor.ID, w.actors[2].actor.ID} {
 		id := "computer-" + user
 		require.NoError(t, w.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: id, UserID: user, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: "https://example.com",
 			BearerToken: sealed, TokenExpiresAt: now.Add(1000 * 24 * time.Hour), CreatedAt: now, UpdatedAt: now}))
@@ -89,11 +89,11 @@ func (w *simWorld) seedPlays() {
 			eventbus.OutboxEvent{ID: "sim-provider-" + user, Topic: "test.setup", Payload: map[string]string{"computer_id": id}}))
 		_, err := w.svc.pairingSvc.SetDefaults(ctx, user, pairing.Defaults{Provider: "provider", StartIn: pairing.StartInFolder})
 		require.NoError(t, err)
-		_, err = w.svc.pairingSvc.SetProjectLink(ctx, user, pGeneral, pairing.ProjectLink{Checkouts: []pairing.Checkout{{ComputerID: id, HarnessProjectID: "checkout-a"}}, Provider: "provider", Model: "model-a", StartIn: pairing.StartInFolder})
+		_, err = w.svc.pairingSvc.SetProjectLink(ctx, user, w.project, pairing.ProjectLink{Checkouts: []pairing.Checkout{{ComputerID: id, HarnessProjectID: "checkout-a"}}, Provider: "provider", Model: "model-a", StartIn: pairing.StartInFolder})
 		require.NoError(t, err)
 	}
 	stage := plays.StageBacklog
-	require.NoError(t, w.store.Plays.Create(ctx, &plays.Play{ShowWhenStage: &stage, ID: simPlay, WorkspaceID: wsDefault, Label: "Build", Type: plays.TypeTicket,
+	require.NoError(t, w.store.Plays.Create(ctx, &plays.Play{ShowWhenStage: &stage, ID: simPlay, WorkspaceID: w.workspace, Label: "Build", Type: plays.TypeTicket,
 		Instructions: "Build the ticket.", Enabled: true, CreatedAt: now, UpdatedAt: now}, plays.Revision{}))
 }
 
@@ -146,7 +146,7 @@ var simPlayOps = []simOpDef{
 		case w.m.strangerEver(t) && !a.person():
 			w.expect(err != nil || !w.m.strangerWrote(t), "only a person on their own device starts a play on a stranger's ticket", "%s assigned on %s", a.name, t.id)
 		case held:
-			w.expect(errors.Is(err, apperrs.ErrConflict), "a claimed ticket takes no assignment", "%s assigned %s held by %s: %v", a.name, t.id, t.claimBy, err)
+			w.expect(errors.Is(err, apperrs.ErrConflict), "a claimed ticket takes no assignment", "%s assigned %s, which is held: %v", a.name, t.id, err)
 		case !busy:
 			w.expect(err == nil, "a free ticket takes an assignment", "%s on %s: %v", a.name, t.id, err)
 		}
@@ -203,7 +203,7 @@ func simRuleOneAgent(w *simWorld) {
 		var id string
 		var n int
 		err := w.db.QueryRow(query).Scan(&id, &n)
-		if err == nil {
+		if err == nil && !w.old[id] {
 			w.violate(rule, "ticket %s: %d", id, n)
 		}
 	}

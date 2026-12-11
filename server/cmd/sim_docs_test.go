@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -17,10 +18,12 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
 
-// simFolder is a doc folder: whether its docs take an agent's text only through review.
+// simFolder is a doc folder: whether its docs take an agent's text only through review, and the folders it sits in.
 type simFolder struct {
 	id     string
 	review bool
+	// chain is the entities whose rules reach a doc in it: each enclosing folder, outermost first, then itself.
+	chain []string
 }
 
 // simDoc is the model's doc. Every write adds one word of its own to the body, so the body says whose writes landed.
@@ -48,7 +51,7 @@ func (m *simModel) liveDocs() []*simDoc {
 }
 
 // chain is the entities whose rules reach the doc, outermost first.
-func (d *simDoc) chain() []string { return []string{"folder:" + d.folder.id, "doc:" + d.id} }
+func (d *simDoc) chain() []string { return append(slices.Clone(d.folder.chain), "doc:"+d.id) }
 
 const (
 	simMaxDocs = 8
@@ -63,29 +66,59 @@ func (w *simWorld) word() string {
 	return fmt.Sprintf("zz-w%d", w.m.words)
 }
 
-// seedDocs adds a folder Bob is denied and one that requires review beside the project's default folder.
+// seedDocs takes the project's own folders as they are, rules and nesting included, and adds one the third person is
+// denied and one that requires review.
 func (w *simWorld) seedDocs() {
 	t, owner := w.t, w.as(w.actors[0])
-	w.m.folders = []*simFolder{{id: "folder-general-main"}}
-	restricted, err := w.svc.docsSvc.CreateFolder(owner, pGeneral, "", "Restricted")
+	rows, err := w.db.Query(`SELECT id, parent_id, review_required FROM doc_folders WHERE project_id = ? ORDER BY is_default DESC,
+		(SELECT COUNT(*) FROM permission_overwrites o WHERE o.resource_type = 'folder' AND o.resource_id = doc_folders.id) DESC, id`, w.project)
+	require.NoError(t, err)
+	parents := map[string]string{}
+	for rows.Next() {
+		f, parent := &simFolder{}, ""
+		require.NoError(t, rows.Scan(&f.id, &parent, &f.review))
+		parents[f.id] = parent
+		if len(w.m.folders) < 4 {
+			w.m.folders = append(w.m.folders, f)
+		}
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	for _, f := range w.m.folders {
+		for id := f.id; id != ""; id = parents[id] {
+			f.chain = append([]string{"folder:" + id}, f.chain...)
+		}
+	}
+	denied := w.actors[2].actor.ID
+	restricted, err := w.svc.docsSvc.CreateFolder(owner, w.project, "", "Sim restricted")
 	require.NoError(t, err)
 	deny := permissions.SetOf(permissions.DocsRead, permissions.DocsWrite, permissions.DocsThread, permissions.DocsDelete)
-	require.NoError(t, w.store.Access.Set(w.ctx, "folder", restricted.ID, simBob, nil, deny))
-	w.m.rule("folder:"+restricted.ID, "user:"+simBob).deny = deny
-	reviewed, err := w.svc.docsSvc.CreateFolder(owner, pGeneral, "", "Reviewed")
+	require.NoError(t, w.store.Access.Set(w.ctx, "folder", restricted.ID, denied, nil, deny))
+	w.m.rule("folder:"+restricted.ID, "user:"+denied).deny = deny
+	reviewed, err := w.svc.docsSvc.CreateFolder(owner, w.project, "", "Sim reviewed")
 	require.NoError(t, err)
 	_, err = w.svc.docsSvc.SetFolderReview(identitytest.OwnDevice(owner), reviewed.ID, true)
 	require.NoError(t, err)
-	w.m.folders = append(w.m.folders, &simFolder{id: restricted.ID}, &simFolder{id: reviewed.ID, review: true})
+	w.m.folders = append(w.m.folders, &simFolder{id: restricted.ID, chain: []string{"folder:" + restricted.ID}}, &simFolder{id: reviewed.ID, review: true, chain: []string{"folder:" + reviewed.ID}})
+}
+
+// deletesDoc is the model's answer to whether a may trash, restore or purge d: an action on a doc needs reading it.
+func (w *simWorld) deletesDoc(a simActor, d *simDoc) bool {
+	return w.m.can(a, permissions.DocsRead, w.project, d.chain()...) && w.m.can(a, permissions.DocsDelete, w.project, d.chain()...)
+}
+
+// writesFolder is the model's answer to whether a may put a doc in f or change f: it reads and writes docs there.
+func (w *simWorld) writesFolder(a simActor, f *simFolder) bool {
+	return w.m.can(a, permissions.DocsRead, w.project, f.chain...) && w.m.can(a, permissions.DocsWrite, w.project, f.chain...)
 }
 
 // readsDoc is the model's answer to whether a may read d: never in the trash, and by the rules on its folder and itself.
 func (w *simWorld) readsDoc(a simActor, d *simDoc) bool {
-	return !d.trashed && w.m.can(a, permissions.DocsRead, pGeneral, d.chain()...)
+	return !d.trashed && w.m.can(a, permissions.DocsRead, w.project, d.chain()...)
 }
 
 func (w *simWorld) mayDoc(a simActor, d *simDoc, action permissions.Action) bool {
-	return w.readsDoc(a, d) && w.m.can(a, action, pGeneral, d.chain()...)
+	return w.readsDoc(a, d) && w.m.can(a, action, w.project, d.chain()...)
 }
 
 var simDocOps = []simOpDef{
@@ -95,9 +128,9 @@ var simDocOps = []simOpDef{
 		}
 		folder, word := pick(w.m.folders, op.A), w.word()
 		body := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + word + " " + simDocEnd + `"}]}]}`
-		d, err := w.svc.docsSvc.CreateInFolder(w.as(a), pGeneral, folder.id, fmt.Sprintf("Doc %d", len(w.m.docs)+1), body)
+		d, err := w.svc.docsSvc.CreateInFolder(w.as(a), w.project, folder.id, fmt.Sprintf("Doc %d", len(w.m.docs)+1), body)
 		w.classified("doc create", err)
-		may := w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+folder.id) && (a.person() || !folder.review)
+		may := w.writesFolder(a, folder) && (a.person() || !folder.review)
 		if may != (err == nil) {
 			w.violate("a doc is created by who may write docs, and in a Require-review folder only by a person", "%s in folder review=%v: may=%v, got %v", a.name, folder.review, may, err)
 			return
@@ -179,7 +212,7 @@ var simDocOps = []simOpDef{
 		}
 		err := w.svc.docsSvc.Delete(w.as(a), d.id)
 		w.classified("doc delete", err)
-		may := !d.trashed && w.m.can(a, permissions.DocsDelete, pGeneral, d.chain()...)
+		may := !d.trashed && w.deletesDoc(a, d)
 		if may != (err == nil) {
 			w.violate("a doc goes to the trash by who may delete it", "%s on %s (trashed=%v): may=%v, got %v", a.name, d.id, d.trashed, may, err)
 			return
@@ -195,7 +228,7 @@ var simDocOps = []simOpDef{
 		}
 		_, err := w.svc.docsSvc.RestoreFromTrash(w.as(a), d.id)
 		w.classified("doc restore", err)
-		may := d.trashed && w.m.can(a, permissions.DocsDelete, pGeneral, d.chain()...)
+		may := d.trashed && w.deletesDoc(a, d)
 		if may != (err == nil) {
 			w.violate("a doc comes back from the trash by who may delete it", "%s on %s (trashed=%v): may=%v, got %v", a.name, d.id, d.trashed, may, err)
 			return
@@ -214,7 +247,7 @@ var simDocOps = []simOpDef{
 			err = w.svc.docsSvc.Purge(own, d.id)
 		}
 		w.classified("doc purge", err)
-		may := a.person() && d.trashed && w.m.can(a, permissions.DocsDelete, pGeneral, d.chain()...)
+		may := a.person() && d.trashed && w.deletesDoc(a, d)
 		if may != (err == nil) {
 			w.violate("only a person in their browser deletes a trashed doc for good", "%s on %s (trashed=%v): may=%v, got %v", a.name, d.id, d.trashed, may, err)
 			return
@@ -230,7 +263,7 @@ var simDocOps = []simOpDef{
 		}
 		_, err := w.svc.docsSvc.MoveToFolder(w.as(a), d.id, to.id)
 		w.classified("doc move", err)
-		if !w.mayDoc(a, d, permissions.DocsWrite) || !w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+to.id) || (!a.person() && (d.folder.review || to.review)) {
+		if !w.mayDoc(a, d, permissions.DocsWrite) || !w.writesFolder(a, to) || (!a.person() && (d.folder.review || to.review)) {
 			w.expect(err != nil, "a doc is moved by who may write it and its new folder, and into or out of a Require-review folder only by a person", "%s moved %s", a.name, d.id)
 			return
 		}
@@ -250,7 +283,7 @@ var simDocOps = []simOpDef{
 			_, err = w.svc.docsSvc.SetFolderReview(own, f.id, on)
 		}
 		w.classified("folder review", err)
-		may := a.person() && w.m.can(a, permissions.DocsWrite, pGeneral, "folder:"+f.id)
+		may := a.person() && w.writesFolder(a, f)
 		if may != (err == nil) {
 			w.violate("only a person in their browser who may write docs switches Require review", "%s: may=%v, got %v", a.name, may, err)
 			return
@@ -275,7 +308,13 @@ var simDocOps = []simOpDef{
 		}
 		ctx, may := w.as(a), w.readsDoc(a, d)
 		_, getErr := w.svc.docsSvc.Get(ctx, d.id)
-		_, versionErr := w.svc.docsSvc.GetVersion(ctx, d.id, 1)
+		// Versions are pruned to the newest kept ones, so the oldest left stands for the history.
+		var oldest int
+		if err := w.db.QueryRow(`SELECT COALESCE(MIN(version), 1) FROM doc_versions WHERE doc_id = ?`, d.id).Scan(&oldest); err != nil {
+			w.violate("the store answers", "read the versions of doc %s: %v", d.id, err)
+			return
+		}
+		_, versionErr := w.svc.docsSvc.GetVersion(ctx, d.id, oldest)
 		_, versionsErr := w.svc.docsSvc.ListVersions(ctx, d.id)
 		_, historyErr := w.svc.docsSvc.History(ctx, d.id)
 		_, exportErr := w.svc.docsSvc.ExportMarkdown(ctx, d.id)
@@ -288,7 +327,7 @@ var simDocOps = []simOpDef{
 				return
 			}
 		}
-		listed, err := w.svc.docsSvc.ListByProject(ctx, pGeneral)
+		listed, err := w.svc.docsSvc.ListByProject(ctx, w.project)
 		w.classified("doc list", err)
 		in := slices.ContainsFunc(listed, func(item *docs.DocListItem) bool { return item.ID == d.id })
 		if in != may {
@@ -320,24 +359,18 @@ func (w *simWorld) review(d *simDoc) {
 // Require-review folder holds no word that a person neither wrote, accepted nor found there when review began.
 func simRuleDocs(w *simWorld) {
 	stored := map[string][3]string{}
-	rows, err := w.db.Query(`SELECT id, body, folder_id, deleted_at FROM docs`)
-	if err != nil {
-		w.violate("the store answers", "read docs: %v", err)
-		return
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var id, body, folder string
+	for _, d := range w.m.docs {
+		var body, folder string
 		var deleted sql.NullInt64
-		if err := rows.Scan(&id, &body, &folder, &deleted); err != nil {
-			w.violate("the store answers", "scan docs: %v", err)
+		err := w.db.QueryRow(`SELECT body, folder_id, deleted_at FROM docs WHERE id = ?`, d.id).Scan(&body, &folder, &deleted)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			w.violate("the store answers", "read doc %s: %v", d.id, err)
 			return
 		}
-		stored[id] = [3]string{body, folder, fmt.Sprint(deleted.Valid)}
-	}
-	if err := rows.Err(); err != nil {
-		w.violate("the store answers", "read rows: %v", err)
-		return
+		stored[d.id] = [3]string{body, folder, fmt.Sprint(deleted.Valid)}
 	}
 	for _, d := range w.m.docs {
 		got, exists := stored[d.id]

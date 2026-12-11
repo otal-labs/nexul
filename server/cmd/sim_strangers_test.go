@@ -39,25 +39,25 @@ func (w *simWorld) seedStrangers() {
 	t, owner := w.t, w.as(w.actors[0])
 	_, err := w.svc.emailSvc.Update(identitytest.OwnDevice(owner), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(simMailSecret), InboundEnabled: new(true)})
 	require.NoError(t, err)
-	addr, err := w.svc.emailSvc.SetProjectAddress(owner, pGeneral, true)
+	addr, err := w.svc.emailSvc.SetProjectAddress(owner, w.project, true)
 	require.NoError(t, err)
 	w.mailTo = addr.Address
-	form, err := w.svc.ticketsSvc.SaveIntakeForm(identitytest.OwnDevice(owner), pGeneral, tickets.IntakeFormInput{Title: "Report a problem", Public: true})
+	form, err := w.svc.ticketsSvc.SaveIntakeForm(identitytest.OwnDevice(owner), w.project, tickets.IntakeFormInput{Title: "Report a problem", Public: true})
 	require.NoError(t, err)
 	w.intakeSite = form.Site
-	board, err := w.svc.ticketsSvc.SaveFeedbackBoard(identitytest.OwnDevice(owner), pGeneral, tickets.BoardInput{Title: "Ideas", Public: true})
+	board, err := w.svc.ticketsSvc.SaveFeedbackBoard(identitytest.OwnDevice(owner), w.project, tickets.BoardInput{Title: "Ideas", Public: true})
 	require.NoError(t, err)
 	w.boardSite = board.Site
-	auto, err := w.svc.playsSvc.CreateAutoPlay(owner, wsDefault, simPlay, plays.AutoPlayInput{Moment: plays.MomentTicketCreated, RunOn: plays.RunOnPerson, RunAsMe: true})
+	auto, err := w.svc.playsSvc.CreateAutoPlay(owner, w.workspace, simPlay, plays.AutoPlayInput{Moment: plays.MomentTicketCreated, RunOn: plays.RunOnPerson, RunAsMe: true})
 	require.NoError(t, err)
-	_, err = w.svc.playsSvc.UpdateAutoPlay(owner, wsDefault, simPlay, auto.ID, true, plays.AutoPlayInput{Moment: plays.MomentTicketCreated, RunOn: plays.RunOnPerson, RunAsMe: true})
+	_, err = w.svc.playsSvc.UpdateAutoPlay(owner, w.workspace, simPlay, auto.ID, true, plays.AutoPlayInput{Moment: plays.MomentTicketCreated, RunOn: plays.RunOnPerson, RunAsMe: true})
 	require.NoError(t, err)
 }
 
 // strangerTicket adds a ticket a stranger wrote to the model.
 func (w *simWorld) strangerTicket(id string) {
 	if id != "" && len(w.m.tickets) < 3*simMaxTickets {
-		w.m.tickets = append(w.m.tickets, &simTicket{id: id, project: pGeneral, stranger: true})
+		w.m.tickets = append(w.m.tickets, &simTicket{id: id, project: w.project, stranger: true})
 	}
 }
 
@@ -67,8 +67,8 @@ var simStrangerOps = []simOpDef{
 			return
 		}
 		text := w.strangerText()
-		raw := "From: \"" + simOwner + "\" <" + simOwner + "@example.com>\r\nMessage-ID: <" + strconv.Itoa(w.m.strangerTexts) + "@example.com>\r\nSubject: " + text +
-			"\r\nContent-Type: text/plain\r\n\r\n" + text + " @" + simAlice + "\r\n"
+		raw := "From: \"Pat\" <pat@example.com>\r\nMessage-ID: <sim-" + strconv.Itoa(w.m.strangerTexts) + "@example.com>\r\nSubject: " + text +
+			"\r\nContent-Type: text/plain\r\n\r\n" + text + " @owner\r\n"
 		ts := strconv.FormatInt(w.now().Unix(), 10)
 		mac := hmac.New(sha256.New, []byte(simMailSecret))
 		mac.Write([]byte(ts + "\n" + w.mailTo + "\n" + raw))
@@ -107,10 +107,10 @@ var simStrangerOps = []simOpDef{
 		own, err := w.own(a)
 		var tk *tickets.Ticket
 		if err == nil {
-			tk, err = w.svc.ticketsSvc.PromoteFeedbackRequest(own, pGeneral, *req)
+			tk, err = w.svc.ticketsSvc.PromoteFeedbackRequest(own, w.project, *req)
 		}
 		w.classified("promote a request", err)
-		may := a.person() && w.m.can(a, permissions.TicketsPublish, pGeneral)
+		may := a.person() && w.m.can(a, permissions.TicketsPublish, w.project)
 		if !may {
 			w.expect(simRefused(err), "only an Owner in their browser promotes a stranger's request", "%s got %v", a.name, err)
 			return
@@ -144,6 +144,10 @@ var simStrangerOps = []simOpDef{
 			}
 			src.mergedInto = into
 			into.mergedFrom = append(into.mergedFrom, src)
+			// A merge moves the duplicate's test results to the survivor, in the order they were recorded (ADR 0265).
+			src.moved, src.results = src.results, nil
+			into.results = append(into.results, src.moved...)
+			slices.SortStableFunc(into.results, func(a, b *simResult) int { return a.at.Compare(b.at) })
 			into.heldStranger = into.heldStranger || w.m.strangerEver(src)
 		}
 	}},
@@ -172,6 +176,9 @@ var simStrangerOps = []simOpDef{
 			into := src.mergedInto
 			into.mergedFrom = slices.DeleteFunc(into.mergedFrom, func(t *simTicket) bool { return t == src })
 			src.mergedInto = nil
+			// Un-merge puts back exactly the results the merge moved.
+			into.results = slices.DeleteFunc(into.results, func(r *simResult) bool { return slices.Contains(src.moved, r) })
+			src.results, src.moved = src.moved, nil
 		}
 	}},
 	{kind: "ticket.delete", weight: 3, run: func(w *simWorld, a simActor, op simOp) {
