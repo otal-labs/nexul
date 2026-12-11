@@ -69,18 +69,18 @@ type FeedStatus struct {
 	URL       string     `json:"url,omitempty"`
 }
 
+var errFeedOnOwnDevice = fmt.Errorf("%w: a calendar feed address is handed only to a person signed in to Nexul; make or reset it on the Calendar page", apperrs.ErrForbidden)
+
 // feedOwner is the person a feed call acts for, signed in on their own device: a token's access ends when revoked,
 // and the standing address it could mint would not.
 func feedOwner(ctx context.Context) (string, error) {
 	a, _ := identity.ActorFromCtx(ctx)
-	if a.ID == "" || !a.OnOwnDevice() || len(a.Projects) > 0 {
-		return "", fmt.Errorf("%w: a calendar feed address is handed only to a person signed in to Nexul; make or reset it on the Calendar page", apperrs.ErrForbidden)
-	}
 	return a.ID, nil
 }
 
 // Feed says whether the caller has a feed and since when.
-func (s *Service) Feed(ctx context.Context) (*FeedStatus, error) {
+func (s *Service) Feed(own identity.OwnDevice) (*FeedStatus, error) {
+	ctx := own.Context()
 	userID, err := feedOwner(ctx)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,8 @@ func (s *Service) Feed(ctx context.Context) (*FeedStatus, error) {
 }
 
 // MakeFeed makes the caller's feed address, or replaces it so the old one stops answering, and shows it this once.
-func (s *Service) MakeFeed(ctx context.Context) (*FeedStatus, error) {
+func (s *Service) MakeFeed(own identity.OwnDevice) (*FeedStatus, error) {
+	ctx := own.Context()
 	userID, err := feedOwner(ctx)
 	if err != nil {
 		return nil, err
@@ -119,7 +120,8 @@ func (s *Service) MakeFeed(ctx context.Context) (*FeedStatus, error) {
 }
 
 // DeleteFeed switches the caller's feed off; its address answers as one that never existed.
-func (s *Service) DeleteFeed(ctx context.Context) error {
+func (s *Service) DeleteFeed(own identity.OwnDevice) error {
+	ctx := own.Context()
 	userID, err := feedOwner(ctx)
 	if err != nil {
 		return err

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -56,17 +57,17 @@ func TestStatusPage_ARuleOnAStackDenyingPublishKeepsItOffThePage(t *testing.T) {
 
 	site := deploy.StatusPageInput{Public: true, Title: "Acme", Stacks: []deploy.StatusPageStack{{StackID: "stack-site", Name: "Website"}}}
 	both := deploy.StatusPageInput{Public: true, Title: "Acme", Stacks: append(site.Stacks, deploy.StatusPageStack{StackID: "stack-billing", Name: "Billing"})}
-	_, err = svc.deploySvc.SaveStatusPage(onDevice("u-bob"), "project-general", site)
+	_, err = svc.deploySvc.SaveStatusPage(identitytest.OwnDevice(onDevice("u-bob")), "project-general", site)
 	require.NoError(t, err, "a stack no rule holds back")
-	_, err = svc.deploySvc.SaveStatusPage(onDevice("u-bob"), "project-general", both)
+	_, err = svc.deploySvc.SaveStatusPage(identitytest.OwnDevice(onDevice("u-bob")), "project-general", both)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 
-	_, err = svc.deploySvc.SaveStatusPage(onDevice(owner), "project-general", both)
+	_, err = svc.deploySvc.SaveStatusPage(identitytest.OwnDevice(onDevice(owner)), "project-general", both)
 	require.NoError(t, err)
-	require.ErrorIs(t, svc.deploySvc.SaveIncidentSummary(onDevice("u-bob"), "project-general", "outage-billing", "Invoices are late."), apperrs.ErrForbidden)
-	_, err = svc.deploySvc.SaveStatusPage(onDevice("u-bob"), "project-general", deploy.StatusPageInput{Title: "Acme", Stacks: both.Stacks})
+	require.ErrorIs(t, svc.deploySvc.SaveIncidentSummary(identitytest.OwnDevice(onDevice("u-bob")), "project-general", "outage-billing", "Invoices are late."), apperrs.ErrForbidden)
+	_, err = svc.deploySvc.SaveStatusPage(identitytest.OwnDevice(onDevice("u-bob")), "project-general", deploy.StatusPageInput{Title: "Acme", Stacks: both.Stacks})
 	require.ErrorIs(t, err, apperrs.ErrForbidden, "switching off a page that lists it is publishing it too")
-	require.NoError(t, svc.deploySvc.SaveIncidentSummary(onDevice(owner), "project-general", "outage-billing", "Invoices are late."))
+	require.NoError(t, svc.deploySvc.SaveIncidentSummary(identitytest.OwnDevice(onDevice(owner)), "project-general", "outage-billing", "Invoices are late."))
 }
 
 // TestStatusPage_SharesTheDocSitesBudget goes through the real router: a reader who spent their budget on doc sites is

@@ -343,12 +343,20 @@ func (h *Handler) episode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
-	timeline, err := h.svc.AcknowledgeEpisode(r.Context(), r.PathValue("id"), r.PathValue("episode_id"))
+	own, ok := httpx.OwnDevice(w, r, errAckOnOwnDevice)
+	if !ok {
+		return
+	}
+	timeline, err := h.svc.AcknowledgeEpisode(own, r.PathValue("id"), r.PathValue("episode_id"))
 	writeTimeline(w, timeline, err)
 }
 
 func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
-	timeline, err := h.svc.UnacknowledgeEpisode(r.Context(), r.PathValue("id"), r.PathValue("episode_id"))
+	own, ok := httpx.OwnDevice(w, r, errAckOnOwnDevice)
+	if !ok {
+		return
+	}
+	timeline, err := h.svc.UnacknowledgeEpisode(own, r.PathValue("id"), r.PathValue("episode_id"))
 	writeTimeline(w, timeline, err)
 }
 

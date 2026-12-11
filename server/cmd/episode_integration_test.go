@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -263,11 +264,11 @@ func TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack(t *testin
 		if tc.name == "a reader in the web app" {
 			ctx = signedIn(uReader)
 		}
-		_, err := d.AcknowledgeEpisode(ctx, f.stack, "o-open")
+		_, err := d.AcknowledgeEpisode(identitytest.OwnDevice(ctx), f.stack, "o-open")
 		assert.Equal(t, tc.want, outcome(err), tc.name)
 	}
 
-	tl, err := d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	tl, err := d.AcknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	require.NoError(t, err)
 	first := tl.Episode.Acknowledged
 	require.NotNil(t, first)
@@ -279,17 +280,17 @@ func TestAcknowledgeEpisode_OnlyAPersonInTheWebAppWhoMayChangeTheStack(t *testin
 	require.NoError(t, err)
 	require.NotNil(t, read.Episode.Acknowledged, "an agent's stack_get reads who acknowledged it and until when")
 
-	_, err = d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	_, err = d.AcknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	require.NoError(t, err)
 	assert.Equal(t, 1, acks(), "a second press while one holds changes nothing and tells no page")
 
-	_, err = d.UnacknowledgeEpisode(as(uOwner), f.stack, "o-open")
+	_, err = d.UnacknowledgeEpisode(identitytest.OwnDevice(as(uOwner)), f.stack, "o-open")
 	assert.Equal(t, forbidden, outcome(err), "withdrawing takes the same session")
-	tl, err = d.UnacknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	tl, err = d.UnacknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	require.NoError(t, err)
 	assert.Nil(t, tl.Episode.Acknowledged)
 
 	require.NoError(t, f.store.Outages.Close(ctx, "o-open", time.Now().UTC()))
-	_, err = d.AcknowledgeEpisode(signedIn(uOwner), f.stack, "o-open")
+	_, err = d.AcknowledgeEpisode(identitytest.OwnDevice(signedIn(uOwner)), f.stack, "o-open")
 	assert.Equal(t, conflict, outcome(err), "an acknowledgement ends with its episode")
 }

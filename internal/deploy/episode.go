@@ -303,7 +303,8 @@ func (s *Service) holdAck(ep *Episode) {
 // AcknowledgeEpisode records that the caller is on an open episode, holding its repeat notices back for AckSilence, and
 // returns its newest page. A second press while one holds changes nothing. It needs stacks:write and a person in the
 // web app: an agent that acknowledged would hide an outage from the people it pages (ADR 0259).
-func (s *Service) AcknowledgeEpisode(ctx context.Context, stackID, episodeID string) (*EpisodeTimeline, error) {
+func (s *Service) AcknowledgeEpisode(own identity.OwnDevice, stackID, episodeID string) (*EpisodeTimeline, error) {
+	ctx := own.Context()
 	actorID, ep, stack, err := s.ackTarget(ctx, stackID, episodeID)
 	if err != nil {
 		return nil, err
@@ -317,7 +318,8 @@ func (s *Service) AcknowledgeEpisode(ctx context.Context, stackID, episodeID str
 }
 
 // UnacknowledgeEpisode withdraws an open episode's acknowledgement, under the same rules; one with none changes nothing.
-func (s *Service) UnacknowledgeEpisode(ctx context.Context, stackID, episodeID string) (*EpisodeTimeline, error) {
+func (s *Service) UnacknowledgeEpisode(own identity.OwnDevice, stackID, episodeID string) (*EpisodeTimeline, error) {
+	ctx := own.Context()
 	actorID, ep, stack, err := s.ackTarget(ctx, stackID, episodeID)
 	if err != nil {
 		return nil, err
@@ -328,15 +330,14 @@ func (s *Service) UnacknowledgeEpisode(ctx context.Context, stackID, episodeID s
 	return s.EpisodeTimeline(ctx, stackID, episodeID, "")
 }
 
+// A token, an agent's sign-in, an automation or a view-as would let whoever holds it, a run included, silence pages.
+var errAckOnOwnDevice = fmt.Errorf("%w: acknowledge an episode in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // ackTarget is the caller and the open episode they may acknowledge.
 func (s *Service) ackTarget(ctx context.Context, stackID, episodeID string) (string, *Episode, *Stack, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
 		return "", nil, nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
-	}
-	// A token, an agent's sign-in, an automation or a view-as would let whoever holds it, a run included, silence pages.
-	if !inBrowser(ctx) {
-		return "", nil, nil, fmt.Errorf("%w: acknowledge an episode in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	if s.episodes == nil {
 		return "", nil, nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)

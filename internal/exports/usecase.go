@@ -123,13 +123,13 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, erro
 	return list, nil
 }
 
+// One call would otherwise carry a whole project out for any token or agent grant the creator ever issued.
+var errDownloadOnOwnDevice = fmt.Errorf("%w: download an export from the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Download opens a completed export's zip for its creator, on a device session, while they still hold
 // workspaces:export and it has not expired; anyone else, and an expired export, is ErrNotFound.
-func (s *Service) Download(ctx context.Context, id string) (*os.File, *Export, error) {
-	// One call would otherwise carry a whole project out for any token or agent grant the creator ever issued.
-	if actor, _ := identity.ActorFromCtx(ctx); !actor.OnOwnDevice() {
-		return nil, nil, fmt.Errorf("%w: download an export from the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
-	}
+func (s *Service) Download(own identity.OwnDevice, id string) (*os.File, *Export, error) {
+	ctx := own.Context()
 	e, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, nil, err
