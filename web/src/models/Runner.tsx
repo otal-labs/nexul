@@ -15,8 +15,6 @@ export const RunningJobSchema = z.object({
   started_at: z.string().optional(),
 });
 
-export type RunningJob = z.infer<typeof RunningJobSchema>;
-
 // One secrets manager as a runner last reported it; manager is the scheme of the references it resolves, such as op.
 export const ManagerStateSchema = z.object({
   manager: z.string(),

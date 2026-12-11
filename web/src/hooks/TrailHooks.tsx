@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -16,7 +16,7 @@ import { conversationPlayTarget } from "@/models/Chat";
 import { isNeedsLocationRefusal } from "@/models/Pairing";
 import { DECISIONS_CHECK_KEY, type PlayRunStats, type PlayType } from "@/models/Play";
 import type { QuestionAnswers } from "@/models/Question";
-import { isMemoryRead, latestRunOf, type ActivityEntry, type LatestChoices, type PlayRunsPage, type RunFrame, type RunPlace, type RunPlayInput, type Trail, type TrailQuestion } from "@/models/Trail";
+import { isMemoryRead, latestRunOf, type ActivityEntry, type LatestChoices, type RunFrame, type RunPlace, type RunPlayInput, type Trail, type TrailQuestion } from "@/models/Trail";
 import { targetKey, usePlayRunStore, type PlayRunStore } from "@/stores/playRunStore";
 import { threadTrailBlocks, type ThreadTrailBlocks } from "@/utils/ThreadTrailUtility";
 import type { LiveFollower } from "@/lib/live";
@@ -44,17 +44,6 @@ const useFetchTrailsWithSteps = (targetType: PlayType, targetId: string) =>
     queryFn: async () =>
       (await api.get<Trail[]>("/api/plays/runs", { params: { target_type: targetType, target_id: targetId } })).data,
     enabled: targetId !== "",
-  });
-
-// One play's runs on every target, newest first, or only those waiting on an answer, oldest first; each with its newest step.
-// A longer page keeps the shorter one on screen while it loads, so Show more never blanks the list.
-export const useFetchPlayRuns = (playId: string, waiting: boolean, limit: number) =>
-  useQuery({
-    placeholderData: keepPreviousData,
-    queryKey: [getPlayRunsKey, playId, waiting, limit],
-    queryFn: async () =>
-      (await api.get<PlayRunsPage>("/api/plays/runs", { params: { play_id: playId, limit, ...(waiting && { state: "waiting" }) } })).data,
-    enabled: playId !== "",
   });
 
 // How a play's runs went over 7 and 30 days; keyed under its runs so a run's state change refetches it.

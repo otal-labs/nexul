@@ -28,8 +28,6 @@ export const agentPlayPath = (tab: AgentTab, id: string) => `${agentTabPath(tab)
 // Where the Computers dialog opens for a computer, "defaults" or "project:<id>".
 export const computersDialogPath = (target: string) => `${agentTabPath("ticket")}?${COMPUTERS_PARAM}=${encodeURIComponent(target)}`;
 
-export const agentPath = (kind: "computers" | "projects", id: string) => `${AGENT_PATH}/${kind}/${encodeURIComponent(id)}`;
-
 export const DEFAULTS_ID = "defaults";
 
 // With a computer's id, opens that computer's Set up step beside it.

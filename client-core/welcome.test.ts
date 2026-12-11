@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { lightsDot, showsDot, type WelcomeStepProgress } from "@nexul/client-core/welcome";
+import { lightsDot, type WelcomeStepProgress } from "@nexul/client-core/welcome";
 
 const step = (overrides: Partial<WelcomeStepProgress>): WelcomeStepProgress => ({ key: "github", state: "left", given: false, ...overrides });
 
@@ -15,10 +15,5 @@ describe("the dot rule", () => {
     ["projects given and skipped doesn't", step({ key: "projects", given: true, state: "skipped" }), false],
   ])("%s", (_, s, lit) => {
     expect(lightsDot(s)).toBe(lit);
-  });
-
-  it("shows while any step lights it", () => {
-    expect(showsDot({ first_run_done: true, dot: false, in_a_project: true, steps: [step({ state: "done" }), step({ key: "projects" })] })).toBe(false);
-    expect(showsDot({ first_run_done: true, dot: false, in_a_project: true, steps: [step({ state: "done" }), step({ key: "phone" })] })).toBe(true);
   });
 });

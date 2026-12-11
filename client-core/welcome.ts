@@ -32,5 +32,3 @@ export interface WelcomeProgress {
 // The dot rule, as the server's LightsDot: a step left lights it, but projects only once someone gave it, since
 // a person can't add themselves to a project.
 export const lightsDot = (step: WelcomeStepProgress): boolean => step.state === "left" && (step.key !== "projects" || step.given);
-
-export const showsDot = (progress: WelcomeProgress): boolean => progress.steps.some(lightsDot);
