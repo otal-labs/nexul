@@ -186,9 +186,11 @@ func (in *instance) start(t *testing.T, name, credential string, exec runner.Exe
 		BackoffBase: 5 * time.Millisecond, BackoffMax: 50 * time.Millisecond,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	done := make(chan error, 1)
-	go func() { done <- client.Run(ctx) }()
+	var running sync.WaitGroup
+	running.Go(func() { done <- client.Run(ctx) })
+	// Waiting for the client keeps its loops from reading what a later test changes.
+	t.Cleanup(func() { cancel(); running.Wait() })
 	return done
 }
 

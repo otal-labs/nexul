@@ -60,9 +60,7 @@ func connectLogsRunner(t *testing.T, exec Executor) *Handler {
 		URL: srv.URL, Credential: repo.enrolled("r-logs", "logs", "m1"), Name: "logs", Logger: testLogger(), Executor: exec,
 		HeartbeatInterval: time.Second, ConnectTimeout: time.Second, BackoffBase: 5 * time.Millisecond, BackoffMax: 50 * time.Millisecond,
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() { _ = client.Run(ctx) }()
+	runClient(t, client)
 	eventually(t, 3*time.Second, func() bool { return h.connOnMachine("m1") != nil })
 	return h
 }
