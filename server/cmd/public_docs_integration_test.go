@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/integrations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -201,7 +202,7 @@ func TestPublicDocs_NoDocBecomesPublicWithoutDocsPublish(t *testing.T) {
 	// The tokens are the Owner's, who may publish: their scopes, not their creator, must stop them.
 	asOwner := identity.WithActor(t.Context(), identity.Actor{ID: "u-alice"})
 	scopes := []string{"docs:read", "docs:write", "docs:clone"}
-	integration, _, _, err := svc.integrationsSvc.Install(asOwner, "u-alice", "writer", integrations.TrustCommunity, "https://example.com/hook",
+	integration, _, _, err := svc.integrationsSvc.Install(identitytest.OwnDevice(signedIn("u-alice")), "u-alice", "writer", integrations.TrustCommunity, "https://example.com/hook",
 		[]integrations.Scope{"docs:read", "docs:write", "docs:clone"})
 	require.NoError(t, err)
 	writer, automation, err := svc.automationsSvc.Create(asOwner, "u-alice", "workspace-default", "Doc writer", scopes)

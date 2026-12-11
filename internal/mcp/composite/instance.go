@@ -53,7 +53,6 @@ type BrandingSettings interface {
 // AuditSettings is the slice of the audit log use-cases instance_update calls.
 type AuditSettings interface {
 	View(ctx context.Context) (auditlog.View, error)
-	Update(ctx context.Context, p auditlog.Patch) (auditlog.Saved, error)
 	Remove(ctx context.Context) (auditlog.View, error)
 	RetryFailed(ctx context.Context) (auditlog.View, error)
 }
@@ -61,14 +60,12 @@ type AuditSettings interface {
 // EmailSettings is the slice of the email use-cases instance_update calls.
 type EmailSettings interface {
 	Settings(ctx context.Context) (email.Settings, error)
-	Update(ctx context.Context, p email.Patch) (email.Settings, error)
 	SendTest(ctx context.Context, to string) error
 }
 
 // BackupSettings is the slice of the backup use-cases instance_update calls.
 type BackupSettings interface {
 	Summary(ctx context.Context) (backups.Summary, error)
-	Update(ctx context.Context, p backups.Patch) (backups.View, error)
 	Remove(ctx context.Context) (backups.View, error)
 	RunNow(ctx context.Context) (backups.Backup, error)
 }
@@ -318,10 +315,9 @@ func changeBackups(ctx context.Context, k BackupSettings, in *backupsIn) error {
 		Enabled: in.Enabled, Endpoint: in.Endpoint, Region: in.Region, Bucket: in.Bucket, Prefix: in.Prefix,
 		AccessKeyID: in.AccessKeyID, SecretAccessKey: in.SecretAccessKey, Keep: in.Keep,
 	}
+	// Where backups go is a person's own act, never an agent's (ADR 0309).
 	if patch != (backups.Patch{}) {
-		if _, err := k.Update(ctx, patch); err != nil {
-			return err
-		}
+		return backups.ErrSettingsOnOwnDevice
 	}
 	if !in.RunNow {
 		return nil
@@ -336,7 +332,11 @@ func changeEmail(ctx context.Context, e EmailSettings, in *emailIn) (email.Setti
 		Host: in.Host, Port: in.Port, Username: in.Username, Password: in.Password, From: in.From, Enabled: in.Enabled, Remove: in.Remove,
 		InboundEnabled: in.InboundEnabled, InboundAddress: in.InboundAddress, InboundSecret: in.InboundSecret, RepliesEnabled: in.RepliesEnabled,
 	}
-	out, err := e.Update(ctx, patch)
+	// The mail server every notification goes through is a person's own act, never an agent's (ADR 0309).
+	if patch != (email.Patch{}) {
+		return email.Settings{}, email.ErrSettingsOnOwnDevice
+	}
+	out, err := e.Settings(ctx)
 	if err != nil || in.TestTo == "" {
 		return out, err
 	}
@@ -353,9 +353,9 @@ func changeAudit(ctx context.Context, a AuditSettings, in *auditIn) (auditlog.Vi
 	if patch == (auditlog.Patch{}) && in.RetryFailed {
 		return a.RetryFailed(ctx)
 	}
-	saved, err := a.Update(ctx, patch)
-	if err != nil || !in.RetryFailed {
-		return saved.View, err
+	// Retention and the stream say how long rows are kept and where they go: a person's own act, never an agent's.
+	if patch != (auditlog.Patch{}) {
+		return auditlog.View{}, auditlog.ErrStreamOnOwnDevice
 	}
 	return a.RetryFailed(ctx)
 }

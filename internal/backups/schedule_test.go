@@ -77,11 +77,11 @@ func TestStart_Nightly_BacksUpOnceANightAndOnlyWhileSwitchedOn(t *testing.T) {
 				store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 				bucket := &memBucket{objects: map[string]int64{}}
 				svc := backups.NewService(backups.Config{
-					Repo: store.Backups, Files: store.BackupFiles(dbPath), Version: version,
+					Repo: store.Backups, Files: store.BackupFiles(dbPath), Version: version, Gate: gate{},
 					Dial: func(backups.Settings) (backups.Bucket, error) { return bucket, nil },
 				})
 				ctx, cancel := context.WithCancel(t.Context())
-				_, err = svc.Update(ctx, backups.Patch{
+				_, err = svc.Update(onDevice(ctx), backups.Patch{
 					Enabled: ptr(tt.enabled), Endpoint: ptr("https://s3.example.com"), Bucket: ptr(bucketName), AccessKeyID: ptr("AKIAEXAMPLE"), SecretAccessKey: ptr("s3cret"),
 				})
 				require.NoError(t, err)

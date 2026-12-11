@@ -60,8 +60,13 @@ func NewService(cfg Config) *Service {
 	return &Service{cfg: cfg}
 }
 
+// errIntegrationOnOwnDevice refuses installing an integration, which mints its token and names where events go, and
+// subscribing it to more events, to anything but a person's own session.
+var errIntegrationOnOwnDevice = fmt.Errorf("%w: install an integration or subscribe it to events in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // Install mints a scoped token for a new install (ADR 0043), returning the raw token and webhook secret exactly once.
-func (s *Service) Install(ctx context.Context, createdBy, name string, tier TrustTier, webhookURL string, requested []Scope) (rawToken, webhookSecret string, install *Install, err error) {
+func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier TrustTier, webhookURL string, requested []Scope) (rawToken, webhookSecret string, install *Install, err error) {
+	ctx := own.Context()
 	if err := s.require(ctx, createdBy, permissions.IntegrationsWrite); err != nil {
 		return "", "", nil, err
 	}
@@ -188,7 +193,8 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Install, 
 }
 
 // Subscribe registers a webhook topic for an install (ADR 0043, per-topic v1).
-func (s *Service) Subscribe(ctx context.Context, actorID, installID, topic string) error {
+func (s *Service) Subscribe(own identity.OwnDevice, actorID, installID, topic string) error {
+	ctx := own.Context()
 	if err := s.require(ctx, actorID, permissions.IntegrationsWrite); err != nil {
 		return err
 	}

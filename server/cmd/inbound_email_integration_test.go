@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -31,7 +32,7 @@ func TestInboundEmail_AHostileMailFilesOneQuietTicket(t *testing.T) {
 	f := newPermFixture(t)
 	owner := as(uOwner)
 	secret := "0123456789abcdef0123456789abcdef"
-	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	_, err := f.svc.emailSvc.Update(identitytest.OwnDevice(signedIn(uOwner)), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
 	require.NoError(t, err)
 	addr, err := f.svc.emailSvc.SetProjectAddress(owner, "project-general", true)
 	require.NoError(t, err)
@@ -90,7 +91,7 @@ func TestInboundEmail_AReplyPostsOneFencedCommentAsItsPersonAndTellsNobody(t *te
 	f := newPermFixture(t)
 	owner := as(uOwner)
 	secret := "0123456789abcdef0123456789abcdef"
-	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
+	_, err := f.svc.emailSvc.Update(identitytest.OwnDevice(signedIn(uOwner)), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
 	require.NoError(t, err)
 	tk, err := f.svc.ticketsSvc.Create(owner, "project-general", "Printer on fire", "", "", "")
 	require.NoError(t, err)
@@ -149,7 +150,7 @@ func TestInboundEmail_AMailToAChannelPostsOnceAsItsBotQuietlyAndFilesAStrangersT
 	f := newPermFixture(t)
 	owner := as(uOwner)
 	secret := "0123456789abcdef0123456789abcdef"
-	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	_, err := f.svc.emailSvc.Update(identitytest.OwnDevice(signedIn(uOwner)), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
 	require.NoError(t, err)
 	bot, err := f.svc.botwebhookSvc.CreateEmail(owner, f.channel.ID, "Vendor mail", "", nil)
 	require.NoError(t, err)
@@ -208,7 +209,7 @@ func TestInboundEmail_AMailedTicketsRepliesFollowItsMergeAndStayAStrangers(t *te
 	f := newPermFixture(t)
 	owner := as(uOwner)
 	secret := "0123456789abcdef0123456789abcdef"
-	_, err := f.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
+	_, err := f.svc.emailSvc.Update(identitytest.OwnDevice(signedIn(uOwner)), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true), RepliesEnabled: new(true)})
 	require.NoError(t, err)
 	addr, err := f.svc.emailSvc.SetProjectAddress(owner, "project-general", true)
 	require.NoError(t, err)

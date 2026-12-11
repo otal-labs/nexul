@@ -96,9 +96,14 @@ func (s *NotificationService) readsDelivery(ctx context.Context, workspaceID str
 	return s.canOpen(ctx, n, actorID(ctx))
 }
 
+// ErrDestinationOnOwnDevice refuses adding or changing where notifications are sent to anything but a person's own
+// session: a token's access ends when it is revoked, while a destination it pointed out of the instance would not.
+var ErrDestinationOnOwnDevice = fmt.Errorf("%w: add or change a notification destination in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // CreateDestination adds a destination to a workspace; it needs destinations:write there. A signed webhook given no
 // secret gets one the server makes, returned this once.
-func (s *NotificationService) CreateDestination(ctx context.Context, workspaceID string, in DestinationInput) (SavedDestination, error) {
+func (s *NotificationService) CreateDestination(own identity.OwnDevice, workspaceID string, in DestinationInput) (SavedDestination, error) {
+	ctx := own.Context()
 	d, err := s.destinationsWired()
 	if err != nil {
 		return SavedDestination{}, err
@@ -164,7 +169,8 @@ func (s *NotificationService) newDestination(ctx context.Context, workspaceID st
 // UpdateDestination patches a destination; it needs destinations:write. Whoever changes its URL, events or project
 // becomes its owner, whose access every later send is checked against, so nobody points a wider reader's destination
 // at their own endpoint. rotate_secret gives a webhook a new signing secret, returned this once.
-func (s *NotificationService) UpdateDestination(ctx context.Context, id string, p DestinationPatch) (SavedDestination, error) {
+func (s *NotificationService) UpdateDestination(own identity.OwnDevice, id string, p DestinationPatch) (SavedDestination, error) {
+	ctx := own.Context()
 	d, dest, err := s.destination(ctx, id, permissions.DestinationsWrite)
 	if err != nil {
 		return SavedDestination{}, err

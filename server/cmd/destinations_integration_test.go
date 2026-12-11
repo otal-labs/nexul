@@ -23,6 +23,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -96,7 +97,7 @@ func destinationFixture(t *testing.T) (permFixture, *inprocess.Bus, *receiver) {
 
 func addDestination(t *testing.T, f permFixture, r *receiver, name, path string, kind workspace.DestinationKind, events ...workspace.AlertEvent) workspace.SavedDestination {
 	t.Helper()
-	saved, err := f.svc.notifSvc.CreateDestination(as(uOwner), "workspace-default", workspace.DestinationInput{Name: name, Kind: kind, URL: r.srv.URL + path, Events: events})
+	saved, err := f.svc.notifSvc.CreateDestination(identitytest.OwnDevice(signedIn(uOwner)), "workspace-default", workspace.DestinationInput{Name: name, Kind: kind, URL: r.srv.URL + path, Events: events})
 	require.NoError(t, err)
 	return saved
 }
@@ -269,7 +270,7 @@ func TestDestinations_AURLChangeMakesTheChangerTheOwnerWhoseAccessSendsAreChecke
 	require.NoError(t, f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: notifier, WorkspaceID: "workspace-default", RoleID: "role-notifier", CreatedAt: now}))
 	owners := addDestination(t, f, r, "ops", "/ok", workspace.DestinationDiscord, workspace.AlertServiceDown)
 	failing := addDestination(t, f, r, "ops-failing", "/broken", workspace.DestinationDiscord, workspace.AlertServiceDown)
-	_, err = f.svc.notifSvc.CreateDestination(as(uOwner), "workspace-default", workspace.DestinationInput{
+	_, err = f.svc.notifSvc.CreateDestination(identitytest.OwnDevice(signedIn(uOwner)), "workspace-default", workspace.DestinationInput{
 		Name: "elsewhere", Kind: workspace.DestinationDiscord, URL: r.srv.URL + "/ok", Events: []workspace.AlertEvent{workspace.AlertServiceDown}, ProjectID: "project-other",
 	})
 	require.ErrorContains(t, err, "project_id", "a project outside the workspace is refused")
@@ -284,10 +285,10 @@ func TestDestinations_AURLChangeMakesTheChangerTheOwnerWhoseAccessSendsAreChecke
 	require.Len(t, r.messages("/broken"), 1, "the Owner's endpoint is failing, its queue waiting")
 
 	theirs := r.srv.URL + "/theirs"
-	saved, err := f.svc.notifSvc.UpdateDestination(as(notifier), owners.ID, workspace.DestinationPatch{URL: &theirs})
+	saved, err := f.svc.notifSvc.UpdateDestination(identitytest.OwnDevice(signedIn(notifier)), owners.ID, workspace.DestinationPatch{URL: &theirs})
 	require.NoError(t, err)
 	assert.Equal(t, notifier, saved.OwnerID)
-	_, err = f.svc.notifSvc.UpdateDestination(as(notifier), failing.ID, workspace.DestinationPatch{URL: &theirs})
+	_, err = f.svc.notifSvc.UpdateDestination(identitytest.OwnDevice(signedIn(notifier)), failing.ID, workspace.DestinationPatch{URL: &theirs})
 	require.NoError(t, err)
 	require.NoError(t, workspace.HandleDestinationAlert(ctx, f.svc.notifSvc, eventOf("down-1", deploy.TopicContainerStopped, down)))
 	drain(t, f, now.Add(time.Hour))
@@ -314,7 +315,7 @@ func TestDestinations_AURLChangeMakesTheChangerTheOwnerWhoseAccessSendsAreChecke
 
 	_, err = f.svc.notifSvc.ListDestinations(as(uReader), "workspace-default")
 	require.Error(t, err, "listing needs destinations:read")
-	_, err = f.svc.notifSvc.CreateDestination(as(uReader), "workspace-default", workspace.DestinationInput{Name: "x", Kind: workspace.DestinationSlack, URL: theirs, Events: []workspace.AlertEvent{workspace.AlertServiceDown}})
+	_, err = f.svc.notifSvc.CreateDestination(identitytest.OwnDevice(signedIn(uReader)), "workspace-default", workspace.DestinationInput{Name: "x", Kind: workspace.DestinationSlack, URL: theirs, Events: []workspace.AlertEvent{workspace.AlertServiceDown}})
 	require.Error(t, err, "adding needs destinations:write")
 }
 
@@ -348,13 +349,14 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 	assert.Len(t, r.messages("/hang"), 1, "a destination with a send in flight gets no second one")
 }
 
-// A signed-in app keeps every other workspace_update field, and is refused only a signing secret the server would make.
-func TestDestinations_ASignedInAppRenamesTheWorkspaceButGetsNoMadeSecret(t *testing.T) {
+// A signed-in app keeps every other workspace_update field, and is refused adding or changing a destination, its own
+// secret or not: where the instance sends data is a person's own act (ADR 0309).
+func TestDestinations_ASignedInAppRenamesTheWorkspaceButAddsOrChangesNoDestination(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
 	userID, _ := signedInOwner(t, store, svc)
 	_, access, _ := signIn(t, h, svc, userID)
-	hook, err := svc.notifSvc.CreateDestination(as(userID), "workspace-default", workspace.DestinationInput{
+	hook, err := svc.notifSvc.CreateDestination(identitytest.OwnDevice(signedIn(userID)), "workspace-default", workspace.DestinationInput{
 		Name: "ops", Kind: workspace.DestinationWebhook, URL: "https://hooks.example.com/nexul", Events: []workspace.AlertEvent{workspace.AlertServiceDown},
 	})
 	require.NoError(t, err)
@@ -362,12 +364,14 @@ func TestDestinations_ASignedInAppRenamesTheWorkspaceButGetsNoMadeSecret(t *test
 	renamed := callToolResult(t, h, access, "workspace_update", `{"id":"workspace-default","name":"Acme"}`)
 	assert.Contains(t, renamed, `\"name\":\"Acme\"`)
 	rotate := callToolResult(t, h, access, "workspace_update", `{"id":"workspace-default","update_destination":{"id":"`+hook.ID+`","rotate_secret":true}}`)
-	assert.Contains(t, rotate, "a signed-in app cannot be handed a signing secret")
+	assert.Contains(t, rotate, "add or change a notification destination in the web app")
 	made := callToolResult(t, h, access, "workspace_update", `{"id":"workspace-default","add_destination":{"name":"x","kind":"webhook","url":"https://hooks.example.com/x","events":["service_down"]}}`)
-	assert.Contains(t, made, "a signed-in app cannot be handed a signing secret")
+	assert.Contains(t, made, "add or change a notification destination in the web app")
 	own := callToolResult(t, h, access, "workspace_update", `{"id":"workspace-default","add_destination":{"name":"y","kind":"webhook","url":"https://hooks.example.com/y","events":["service_down"],"secret":"0123456789abcdef-own"}}`)
-	assert.NotContains(t, own, "new_secret", "its own secret is accepted and nothing is made")
-	assert.Contains(t, own, `\"name\":\"y\"`)
+	assert.Contains(t, own, "add or change a notification destination in the web app", "its own secret changes nothing")
+	list, err := svc.notifSvc.ListDestinations(as(userID), "workspace-default")
+	require.NoError(t, err)
+	assert.Len(t, list, 1, "nothing was added")
 }
 
 // cancelAfter answers each request, then cancels the pass that sent it, as a shutdown landing mid-send would.

@@ -33,7 +33,7 @@ func TestRequireIntegration(t *testing.T) {
 	}
 	mint := func(t *testing.T, svc *Service, scopes []Scope) string {
 		t.Helper()
-		raw, _, _, err := svc.Install(context.Background(), "owner-1", "discord", TrustCommunity, "https://example.com", scopes)
+		raw, _, _, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "https://example.com", scopes)
 		require.NoError(t, err)
 		return raw
 	}
@@ -96,7 +96,7 @@ func TestRequireIntegration(t *testing.T) {
 	t.Run("revoked token rejected", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		raw, _, install, err := svc.Install(context.Background(), "owner-1", "discord", TrustCommunity, "", []Scope{ScopeDocsRead})
+		raw, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "", []Scope{ScopeDocsRead})
 		require.NoError(t, err)
 		require.NoError(t, svc.RevokeInstall(context.Background(), "owner-1", install.ID))
 		handler := svc.RequireIntegration(fakeUserAuth, okHandler())
@@ -112,7 +112,7 @@ func TestAuditLog(t *testing.T) {
 	t.Run("records integration request with token id", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		raw, _, install, err := svc.Install(context.Background(), "owner-1", "discord", TrustCommunity, "", []Scope{ScopeDocsWrite})
+		raw, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "", []Scope{ScopeDocsWrite})
 		require.NoError(t, err)
 
 		tokens, err := f.tokensList(install.ID)

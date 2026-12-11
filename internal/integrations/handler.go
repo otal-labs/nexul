@@ -66,7 +66,11 @@ func (h *Handler) install(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	raw, secret, install, err := h.svc.Install(r.Context(), ActorID(r), req.Name, TrustTier(req.TrustTier), req.WebhookURL, toScopes(req.Scopes))
+	own, ok := httpx.OwnDevice(w, r, errIntegrationOnOwnDevice)
+	if !ok {
+		return
+	}
+	raw, secret, install, err := h.svc.Install(own, ActorID(r), req.Name, TrustTier(req.TrustTier), req.WebhookURL, toScopes(req.Scopes))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -110,7 +114,11 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.Subscribe(r.Context(), ActorID(r), r.PathValue("id"), req.Topic); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errIntegrationOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.Subscribe(own, ActorID(r), r.PathValue("id"), req.Topic); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

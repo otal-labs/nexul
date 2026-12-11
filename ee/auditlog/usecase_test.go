@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -103,7 +104,7 @@ func newHarness(t *testing.T, unlocked bool) harness {
 
 func asOwner(t *testing.T) context.Context {
 	t.Helper()
-	return identity.WithActor(t.Context(), identity.Actor{ID: "owner-1"})
+	return identity.WithActor(t.Context(), identity.Actor{ID: "owner-1", Session: true})
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -133,7 +134,7 @@ func TestUpdate_RefusesWhatTheSettingCannotHold(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, true)
 
-			_, err := h.svc.Update(asOwner(t), tt.patch)
+			_, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), tt.patch)
 
 			require.ErrorIs(t, err, apperrs.ErrInvalid)
 			assert.Contains(t, err.Error(), tt.want)
@@ -146,7 +147,7 @@ func TestUpdate_KeyLocked_IsRefusedAndSavesNothing(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, false)
 
-	_, err := h.svc.Update(asOwner(t), Patch{RetentionDays: ptr(365)})
+	_, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{RetentionDays: ptr(365)})
 
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.Contains(t, err.Error(), "unlocks audit")
@@ -158,7 +159,7 @@ func TestUpdate_WithoutInstanceWrite_IsRefused(t *testing.T) {
 	h := newHarness(t, true)
 	h.svc.cfg.Gate = fakeGate{refuse: permissions.InstanceWrite}
 
-	_, err := h.svc.Update(asOwner(t), Patch{RetentionDays: ptr(365)})
+	_, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{RetentionDays: ptr(365)})
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	_, err = h.svc.Remove(asOwner(t))
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
@@ -189,7 +190,7 @@ func TestUpdate_SavesTheDaysAndPublishesTheChangeWithoutTheSecret(t *testing.T) 
 	t.Parallel()
 	h := newHarness(t, true)
 
-	v, err := h.svc.Update(asOwner(t), Patch{RetentionDays: ptr(365)})
+	v, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{RetentionDays: ptr(365)})
 	require.NoError(t, err)
 
 	assert.Equal(t, Saved{View: View{Unlocked: true, RetentionDays: 365}}, v)
@@ -203,7 +204,7 @@ func TestUpdate_ADestinationWithoutASecret_GetsOneShownOnce(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)
 
-	v, err := h.svc.Update(asOwner(t), Patch{StreamURL: ptr(" https://logs.example.com/nexul "), StreamEnabled: ptr(true)})
+	v, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{StreamURL: ptr(" https://logs.example.com/nexul "), StreamEnabled: ptr(true)})
 	require.NoError(t, err)
 
 	assert.Len(t, v.NewSecret, 64)
@@ -214,7 +215,7 @@ func TestUpdate_ADestinationWithoutASecret_GetsOneShownOnce(t *testing.T) {
 	assert.Equal(t, SettingsChangedEvent{RetentionDays: 45, StreamURL: "https://logs.example.com/nexul", StreamEnabled: true, ChangedBy: "owner-1", ChangedAt: now},
 		h.repo.events[0].Payload, "the event never carries the secret")
 
-	again, err := h.svc.Update(asOwner(t), Patch{RetentionDays: ptr(90)})
+	again, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{RetentionDays: ptr(90)})
 	require.NoError(t, err)
 	assert.Empty(t, again.NewSecret, "a later save neither makes nor shows a secret")
 	assert.Equal(t, v.NewSecret, h.repo.st.StreamSecret)
@@ -224,7 +225,7 @@ func TestUpdate_TheOwnersSecretOrReference_IsKeptAsTyped(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, true)
 
-	v, err := h.svc.Update(asOwner(t), Patch{StreamURL: ptr("http://127.0.0.1:9000/hook"), StreamSecret: ptr("op://vault/item/secret")})
+	v, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{StreamURL: ptr("http://127.0.0.1:9000/hook"), StreamSecret: ptr("op://vault/item/secret")})
 	require.NoError(t, err)
 
 	assert.Empty(t, v.NewSecret)
@@ -237,7 +238,7 @@ func TestUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 	h := newHarness(t, true)
 	h.repo.st = Settings{RetentionDays: 400, StreamURL: "https://logs.example.com", StreamSecret: "s3cret", StreamEnabled: true}
 
-	_, err := h.svc.Update(asOwner(t), Patch{StreamEnabled: ptr(false)})
+	_, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{StreamEnabled: ptr(false)})
 	require.NoError(t, err)
 
 	assert.Equal(t, 400, h.repo.st.RetentionDays)
@@ -251,7 +252,7 @@ func TestUpdate_AnEmptyStreamURL_RemovesTheDestination(t *testing.T) {
 	h := newHarness(t, true)
 	h.repo.st = Settings{RetentionDays: 400, StreamURL: "https://logs.example.com", StreamSecret: "s3cret", StreamEnabled: true}
 
-	v, err := h.svc.Update(asOwner(t), Patch{StreamURL: ptr("")})
+	v, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{StreamURL: ptr("")})
 	require.NoError(t, err)
 
 	assert.Equal(t, Settings{RetentionDays: 400, UpdatedBy: "owner-1", UpdatedAt: now}, h.repo.st)
@@ -263,7 +264,7 @@ func TestUpdate_ARepoThatCannotBeRead_IsReturned(t *testing.T) {
 	h := newHarness(t, true)
 	h.repo.err = errors.New("database is locked")
 
-	_, err := h.svc.Update(asOwner(t), Patch{RetentionDays: ptr(90)})
+	_, err := h.svc.Update(identitytest.OwnDevice(asOwner(t)), Patch{RetentionDays: ptr(90)})
 	require.ErrorIs(t, err, h.repo.err)
 	_, err = h.svc.View(asOwner(t))
 	require.ErrorIs(t, err, h.repo.err)

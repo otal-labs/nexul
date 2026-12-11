@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -123,9 +124,8 @@ func TestMachineShell_AScopedTokenNeedsRunCommandsAmongItsOwnScopes(t *testing.T
 	t.Parallel()
 	c := newMachineShellCast(t, true)
 	c.turnOn(t)
-	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "u-bob"})
 	for scope, want := range map[integrations.Scope]int{"machines:deploy": http.StatusForbidden, "machines:shell": http.StatusAccepted} {
-		token, _, _, err := c.svc.integrationsSvc.Install(ctx, "u-bob", "ops-"+strings.ReplaceAll(string(scope), ":", "-"), integrations.TrustCommunity, "https://example.com/hook", []integrations.Scope{scope})
+		token, _, _, err := c.svc.integrationsSvc.Install(identitytest.OwnDevice(signedIn("u-bob")), "u-bob", "ops-"+strings.ReplaceAll(string(scope), ":", "-"), integrations.TrustCommunity, "https://example.com/hook", []integrations.Scope{scope})
 		require.NoError(t, err)
 		rec := callAPI(t, c.h, http.MethodPost, "/api/runners/"+c.runnerID+"/commands", token, `{"command":"true"}`)
 		assert.Equal(t, want, rec.Code, string(scope)+": "+rec.Body.String())

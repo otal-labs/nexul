@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -375,7 +378,7 @@ func TestInstall(t *testing.T) {
 	t.Run("mints scoped token with expanded scopes", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		raw, secret, install, err := svc.Install(context.Background(), "user-1", "discord", TrustCommunity, "https://example.com/hook", []Scope{ScopeTicketsWrite})
+		raw, secret, install, err := svc.Install(onDevice(context.Background()), "user-1", "discord", TrustCommunity, "https://example.com/hook", []Scope{ScopeTicketsWrite})
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		require.NotEmpty(t, secret)
@@ -389,7 +392,7 @@ func TestInstall(t *testing.T) {
 	t.Run("raw token authenticates and install scopes are enforced", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
-		raw, _, _, err := svc.Install(context.Background(), "user-1", "x", TrustCommunity, "", []Scope{ScopeDocsWrite})
+		raw, _, _, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "", []Scope{ScopeDocsWrite})
 		require.NoError(t, err)
 		install, _, err := svc.AuthenticateToken(context.Background(), raw)
 		require.NoError(t, err)
@@ -415,7 +418,7 @@ func TestInstall(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				_, _, _, err := svc.Install(context.Background(), "user-1", tt.nameArg, tt.tier, tt.url, tt.scopes)
+				_, _, _, err := svc.Install(onDevice(context.Background()), "user-1", tt.nameArg, tt.tier, tt.url, tt.scopes)
 				require.Error(t, err)
 				assert.True(t, errors.Is(err, apperrs.ErrInvalid), "got %v", err)
 			})
@@ -425,7 +428,7 @@ func TestInstall(t *testing.T) {
 	t.Run("non-owner denied", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, false)
-		_, _, _, err := svc.Install(context.Background(), "user-1", "x", TrustVerified, "", []Scope{ScopeDocsRead})
+		_, _, _, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustVerified, "", []Scope{ScopeDocsRead})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
 	})
@@ -434,7 +437,7 @@ func TestInstall(t *testing.T) {
 func TestAuthenticateToken(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	raw, _, install, err := svc.Install(context.Background(), "user-1", "x", TrustCommunity, "", []Scope{ScopeEventsRead})
+	raw, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "", []Scope{ScopeEventsRead})
 	require.NoError(t, err)
 
 	t.Run("valid token resolves install", func(t *testing.T) {
@@ -456,7 +459,7 @@ func TestAuthenticateToken(t *testing.T) {
 	})
 
 	t.Run("revoked install rejected immediately", func(t *testing.T) {
-		raw2, _, install2, err := svc.Install(context.Background(), "user-1", "y", TrustCommunity, "", []Scope{ScopeEventsRead})
+		raw2, _, install2, err := svc.Install(onDevice(context.Background()), "user-1", "y", TrustCommunity, "", []Scope{ScopeEventsRead})
 		require.NoError(t, err)
 		require.NoError(t, svc.RevokeInstall(context.Background(), "user-1", install2.ID))
 		_, _, err = svc.AuthenticateToken(context.Background(), raw2)
@@ -468,11 +471,11 @@ func TestAuthenticateToken(t *testing.T) {
 func TestSubscribeUnsubscribe(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	_, _, install, err := svc.Install(context.Background(), "user-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
 	require.NoError(t, err)
 
 	t.Run("subscribe then list", func(t *testing.T) {
-		require.NoError(t, svc.Subscribe(context.Background(), "user-1", install.ID, "ticket.created"))
+		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created"))
 		subs, err := svc.ListSubscriptions(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		require.Len(t, subs, 1)
@@ -480,19 +483,19 @@ func TestSubscribeUnsubscribe(t *testing.T) {
 	})
 
 	t.Run("duplicate subscribe conflicts", func(t *testing.T) {
-		err := svc.Subscribe(context.Background(), "user-1", install.ID, "ticket.created")
+		err := svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "ticket.created")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrConflict))
 	})
 
 	t.Run("subscribe unknown install", func(t *testing.T) {
-		err := svc.Subscribe(context.Background(), "user-1", "nope", "ticket.created")
+		err := svc.Subscribe(onDevice(context.Background()), "user-1", "nope", "ticket.created")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 
 	t.Run("empty topic invalid", func(t *testing.T) {
-		err := svc.Subscribe(context.Background(), "user-1", install.ID, "  ")
+		err := svc.Subscribe(onDevice(context.Background()), "user-1", install.ID, "  ")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
@@ -535,7 +538,7 @@ func TestAudit(t *testing.T) {
 func TestListInstallsGetInstall(t *testing.T) {
 	f := newFakeData()
 	svc := newTestServiceWithOwner(f, true)
-	_, _, install, err := svc.Install(context.Background(), "user-1", "discord", TrustCommunity, "", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "user-1", "discord", TrustCommunity, "", []Scope{ScopeEventsRead})
 	require.NoError(t, err)
 
 	installs, err := svc.ListInstalls(context.Background(), "user-1")
@@ -551,4 +554,12 @@ func TestListInstallsGetInstall(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
+}
+
+// onDevice is ctx's person, or the fixture's owner when none is attached, changing a setting on their own device.
+func onDevice(ctx context.Context) identity.OwnDevice {
+	a, _ := identity.ActorFromCtx(ctx)
+	a.ID = cmp.Or(a.ID, "owner-1")
+	a.Session = true
+	return identitytest.OwnDevice(identity.WithActor(ctx, a))
 }

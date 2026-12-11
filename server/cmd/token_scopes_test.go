@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 // TestScopedTokens_MintNothingWiderThanThemselves: an automation or integration token that may create automations or
@@ -24,7 +25,7 @@ func TestScopedTokens_MintNothingWiderThanThemselves(t *testing.T) {
 	require.NoError(t, err)
 	sibling, _, err := c.f.svc.automationsSvc.Create(ctx, uOwner, wsDefault, "sibling", []string{"accounts:write"})
 	require.NoError(t, err)
-	integration, _, _, err := c.f.svc.integrationsSvc.Install(ctx, uOwner, "parent", integrations.TrustVerified, "",
+	integration, _, _, err := c.f.svc.integrationsSvc.Install(identitytest.OwnDevice(ctx), uOwner, "parent", integrations.TrustVerified, "",
 		[]integrations.Scope{"automations:write", "integrations:write", "tickets:read"})
 	require.NoError(t, err)
 

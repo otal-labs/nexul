@@ -39,8 +39,13 @@ func signedInAdmin(t *testing.T, store *storage.Store, svc *coreServices) string
 func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
-	_, owner := signedInOwner(t, store, svc)
+	ownerID, owner := signedInOwner(t, store, svc)
 	admin := signedInAdmin(t, store, svc)
+	// Where backups go is changed only in a person's own session (ADR 0309); the tokens still read and start them.
+	ownerSession, err := svc.authSvc.CreateSession(t.Context(), ownerID)
+	require.NoError(t, err)
+	adminSession, err := svc.authSvc.CreateSession(t.Context(), "u-carol")
+	require.NoError(t, err)
 	reader := signedInReader(t, store, svc)
 	srv := httptest.NewServer(backupstest.NewFakeS3("acme-backups"))
 	t.Cleanup(srv.Close)
@@ -54,11 +59,11 @@ func TestBackupRoutes_ThroughTheRouter(t *testing.T) {
 	rec = callAPI(t, h, http.MethodPost, "/api/instance/backups", owner, "")
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "save the bucket and its keys")
-	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", owner, `{"endpoint":"`+srv.URL+`","bucket":"no-such-bucket","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", ownerSession, `{"endpoint":"`+srv.URL+`","bucket":"no-such-bucket","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "could not be reached")
 
-	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", admin, `{"endpoint":"`+srv.URL+`","bucket":"acme-backups","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/backups/settings", adminSession, `{"endpoint":"`+srv.URL+`","bucket":"acme-backups","access_key_id":"AKIAEXAMPLE","secret_access_key":"s3cret"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.NotContains(t, rec.Body.String(), "s3cret", "the secret key never comes back")
 	assert.Contains(t, rec.Body.String(), `"secret_access_key_set":true`)

@@ -62,7 +62,7 @@ func droppedOnBot(t *testing.T, f *fixture) int {
 // TestChannelAddress_IsGoneWhileInboundMailIsOff: switching inbound mail off takes every channel bot's address with it.
 func TestChannelAddress_IsGoneWhileInboundMailIsOff(t *testing.T) {
 	f, _, _, _ := channelInbound(t)
-	_, err := f.svc.Update(t.Context(), email.Patch{InboundEnabled: new(false)})
+	_, err := f.svc.Update(onDevice(t.Context()), email.Patch{InboundEnabled: new(false)})
 	require.NoError(t, err)
 	addr, err := f.svc.ChannelAddress(t.Context(), "abc")
 	require.NoError(t, err)

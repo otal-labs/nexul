@@ -21,7 +21,7 @@ import (
 func ownerRequest(t *testing.T, method, path, body string) *http.Request {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	ctx := identity.WithActor(req.Context(), identity.Actor{ID: "owner-1"})
+	ctx := identity.WithActor(req.Context(), identity.Actor{ID: "owner-1", Session: true})
 	return req.WithContext(ctx)
 }
 
@@ -76,7 +76,7 @@ func TestHandlerInstall(t *testing.T) {
 func TestHandlerListRevokeSubscriptions(t *testing.T) {
 	h, f := newTestHandler(t)
 	svc := h.svc
-	_, _, install, err := svc.Install(context.Background(), "owner-1", "discord", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+	_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "discord", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
 	require.NoError(t, err)
 
 	t.Run("list installs", func(t *testing.T) {
@@ -126,9 +126,9 @@ func TestHandlerListRevokeSubscriptions(t *testing.T) {
 	t.Run("list deliveries", func(t *testing.T) {
 		h, _ := newTestHandler(t)
 		svc := h.svc
-		_, _, install, err := svc.Install(context.Background(), "owner-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
+		_, _, install, err := svc.Install(onDevice(context.Background()), "owner-1", "x", TrustCommunity, "https://example.com", []Scope{ScopeEventsRead})
 		require.NoError(t, err)
-		require.NoError(t, svc.Subscribe(context.Background(), "owner-1", install.ID, "ticket.created"))
+		require.NoError(t, svc.Subscribe(onDevice(context.Background()), "owner-1", install.ID, "ticket.created"))
 		fh := NewFanoutHandler(svc)
 		require.NoError(t, fh.HandleEvent(context.Background(), eventbus.Event{
 			ID: "evt-1", Topic: "ticket.created", Timestamp: time.Now().UTC(), Payload: json.RawMessage(`{}`),

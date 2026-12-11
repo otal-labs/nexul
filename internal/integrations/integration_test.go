@@ -17,6 +17,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -66,11 +68,11 @@ func TestEndToEndWebhookDelivery(t *testing.T) {
 	}))
 	defer hook.Close()
 
-	raw, secret, install, err := svc.Install(ctx, "owner-1", "discord", integrations.TrustCommunity, hook.URL, []integrations.Scope{integrations.ScopeEventsRead})
+	raw, secret, install, err := svc.Install(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "owner-1", Session: true})), "owner-1", "discord", integrations.TrustCommunity, hook.URL, []integrations.Scope{integrations.ScopeEventsRead})
 	require.NoError(t, err)
 	require.NotEmpty(t, raw)
 	require.NotEmpty(t, secret)
-	require.NoError(t, svc.Subscribe(ctx, "owner-1", install.ID, "ticket.created"))
+	require.NoError(t, svc.Subscribe(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "owner-1", Session: true})), "owner-1", install.ID, "ticket.created"))
 
 	fanout := integrations.NewFanoutHandler(svc)
 	require.NoError(t, bus.Subscribe(ctx, "ticket.created", fanout.HandleEvent))
@@ -120,9 +122,9 @@ func TestEndToEndDeployEnvRedaction(t *testing.T) {
 	defer hook.Close()
 
 	svc := newSvc(store)
-	_, _, install, err := svc.Install(ctx, "owner-1", "deployer", integrations.TrustCommunity, hook.URL, []integrations.Scope{integrations.ScopeEventsRead})
+	_, _, install, err := svc.Install(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "owner-1", Session: true})), "owner-1", "deployer", integrations.TrustCommunity, hook.URL, []integrations.Scope{integrations.ScopeEventsRead})
 	require.NoError(t, err)
-	require.NoError(t, svc.Subscribe(ctx, "owner-1", install.ID, "deploy.requested"))
+	require.NoError(t, svc.Subscribe(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: "owner-1", Session: true})), "owner-1", install.ID, "deploy.requested"))
 
 	fanout := integrations.NewFanoutHandler(svc)
 	require.NoError(t, fanout.HandleEvent(ctx, eventbus.Event{

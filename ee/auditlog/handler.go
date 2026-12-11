@@ -76,7 +76,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	v, err := h.svc.Update(r.Context(), p)
+	own, ok := httpx.OwnDevice(w, r, ErrStreamOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.Update(own, p)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
