@@ -3,3 +3,6 @@ dist/
 coverage/
 .env
 *.local
+
+# web/e2e/crawl.ts reports
+.crawl/
