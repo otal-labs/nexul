@@ -63,7 +63,7 @@ func (q *Queries) CreateIntegrationDelivery(ctx context.Context, arg CreateInteg
 }
 
 const listDueIntegrationDeliveries = `-- name: ListDueIntegrationDeliveries :many
-SELECT id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at, delivered_at FROM integration_deliveries
+SELECT id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at, delivered_at, last_error FROM integration_deliveries
 WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?
 ORDER BY next_attempt_at LIMIT ?
 `
@@ -95,6 +95,7 @@ func (q *Queries) ListDueIntegrationDeliveries(ctx context.Context, arg ListDueI
 			&i.NextAttemptAt,
 			&i.CreatedAt,
 			&i.DeliveredAt,
+			&i.LastError,
 		); err != nil {
 			return nil, err
 		}
@@ -110,7 +111,7 @@ func (q *Queries) ListDueIntegrationDeliveries(ctx context.Context, arg ListDueI
 }
 
 const listIntegrationDeliveriesByInstall = `-- name: ListIntegrationDeliveriesByInstall :many
-SELECT id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at, delivered_at FROM integration_deliveries WHERE install_id = ? ORDER BY created_at DESC
+SELECT id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at, delivered_at, last_error FROM integration_deliveries WHERE install_id = ? ORDER BY created_at DESC
 `
 
 func (q *Queries) ListIntegrationDeliveriesByInstall(ctx context.Context, installID string) ([]IntegrationDelivery, error) {
@@ -135,6 +136,7 @@ func (q *Queries) ListIntegrationDeliveriesByInstall(ctx context.Context, instal
 			&i.NextAttemptAt,
 			&i.CreatedAt,
 			&i.DeliveredAt,
+			&i.LastError,
 		); err != nil {
 			return nil, err
 		}
@@ -204,11 +206,16 @@ func (q *Queries) ListIntegrationSubscriptionsByTopic(ctx context.Context, topic
 }
 
 const markIntegrationDeliveryDead = `-- name: MarkIntegrationDeliveryDead :execrows
-UPDATE integration_deliveries SET status = 'dead', attempts = attempts + 1 WHERE id = ?
+UPDATE integration_deliveries SET status = 'dead', attempts = attempts + 1, last_error = ? WHERE id = ?
 `
 
-func (q *Queries) MarkIntegrationDeliveryDead(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markIntegrationDeliveryDead, id)
+type MarkIntegrationDeliveryDeadParams struct {
+	LastError string
+	ID        string
+}
+
+func (q *Queries) MarkIntegrationDeliveryDead(ctx context.Context, arg MarkIntegrationDeliveryDeadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markIntegrationDeliveryDead, arg.LastError, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -233,17 +240,23 @@ func (q *Queries) MarkIntegrationDeliveryDelivered(ctx context.Context, arg Mark
 }
 
 const markIntegrationDeliveryFailed = `-- name: MarkIntegrationDeliveryFailed :execrows
-UPDATE integration_deliveries SET status = 'failed', attempts = ?, next_attempt_at = ? WHERE id = ?
+UPDATE integration_deliveries SET status = 'failed', attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?
 `
 
 type MarkIntegrationDeliveryFailedParams struct {
 	Attempts      int64
 	NextAttemptAt int64
+	LastError     string
 	ID            string
 }
 
 func (q *Queries) MarkIntegrationDeliveryFailed(ctx context.Context, arg MarkIntegrationDeliveryFailedParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markIntegrationDeliveryFailed, arg.Attempts, arg.NextAttemptAt, arg.ID)
+	result, err := q.db.ExecContext(ctx, markIntegrationDeliveryFailed,
+		arg.Attempts,
+		arg.NextAttemptAt,
+		arg.LastError,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

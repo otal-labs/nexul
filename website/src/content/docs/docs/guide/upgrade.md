@@ -50,6 +50,10 @@ sudo nexul upgrade --version vX.Y.Z
 
 This installs that exact release, newer or older than what runs now. `vX.Y.Z` is a placeholder. The current version is on the [releases page](https://github.com/otal-labs/nexul/releases). If the rollback crosses a database change, [restore a snapshot](#restoring-a-database-snapshot) too.
 
+## Webhooks to your own network
+
+Integration webhooks and notification destinations post to public addresses unless the Owner allows private-network targets in **Settings → Instance**. An instance that already had an integration posting to a webhook keeps the setting on after the upgrade, so a receiver on your own network or on the same host keeps working; the card shows a warning while it is on. Turn it off once every receiver has a public address. A cloud's metadata address is refused either way. Until the Owner sets it themselves, that covers only those integration webhooks: notification destinations stay public-only, as they were before the upgrade.
+
 ## What happens to the database
 
 Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/), once you switch them on, copies it off the machine every night.

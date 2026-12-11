@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -19,16 +20,25 @@ import (
 // deliveryTimeout bounds one send, which holds only its own destination's queue.
 const deliveryTimeout = 10 * time.Second
 
+// refusedTarget is a send the outbound rule refused, naming the rule but not the address, which is the server's own
+// network's to know; sending again reaches the same address, so it is never retried.
+type refusedTarget struct{ rule string }
+
+func (r *refusedTarget) Error() string { return "refused: the address is " + r.rule }
+
 // errUnreachable is all a person learns of a send that got no answer, so nothing about the server's own network shows.
 var errUnreachable = errors.New("the destination could not be reached")
 
-// NewDestinationClient reaches public addresses only, checked at the dial on every hop, through no proxy, and keeps a
-// redirect as the answer.
-func NewDestinationClient() *http.Client {
-	dial := netguard.Dialer(deliveryTimeout, netguard.PublicAddr)
+// NewDestinationClient dials only the addresses refuse names no rule for, checked at the address each dial connects
+// to, through no proxy, and keeps a redirect as the answer (ADR 0306).
+func NewDestinationClient(refuse func(netip.AddrPort) string) *http.Client {
+	dial := netguard.OutboundDialer(deliveryTimeout, refuse)
 	return &http.Client{
-		Timeout:       deliveryTimeout,
-		Transport:     &http.Transport{DialContext: dial.DialContext, Proxy: nil, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout},
+		Timeout: deliveryTimeout,
+		// A connection kept from an earlier delivery would skip the dial's check, which must see the switch as it is now.
+		Transport: &http.Transport{
+			DialContext: dial.DialContext, Proxy: nil, DisableKeepAlives: true, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout,
+		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -92,6 +102,9 @@ func (s *NotificationService) post(ctx context.Context, d *Destination, row *Del
 		req.Header.Set(webhooksig.Header, webhooksig.Sign(d.Secret, body))
 	}
 	resp, err := s.dest.client.Do(req)
+	if rule := netguard.RuleOf(err); rule != "" {
+		return 0, &refusedTarget{rule: rule}
+	}
 	if err != nil {
 		return 0, errUnreachable
 	}

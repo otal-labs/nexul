@@ -1026,6 +1026,7 @@ type IntegrationDelivery struct {
 	NextAttemptAt int64
 	CreatedAt     int64
 	DeliveredAt   sql.NullInt64
+	LastError     string
 }
 
 type IntegrationInstall struct {
@@ -1680,6 +1681,14 @@ type PlayTrail struct {
 	QuestionRemindedAt  sql.NullInt64
 	TeammatesSteer      int64
 	Inputs              string
+}
+
+type PrivateNetworkSetting struct {
+	ID        int64
+	Enabled   int64
+	ByUpgrade int64
+	UpdatedBy string
+	UpdatedAt int64
 }
 
 type ProcessedEvent struct {

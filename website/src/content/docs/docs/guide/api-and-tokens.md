@@ -79,6 +79,7 @@ Events arrive as signed HTTP POSTs:
 - `X-Nexul-Signature` holds `sha256=<hex>`, an HMAC of the body keyed with the integration's webhook secret. Check it before trusting the payload.
 - `X-Nexul-Delivery-Id` is unique per delivery. A failed delivery is retried, so use it to drop duplicates.
 - Nothing from a direct message or a private channel is ever sent.
+- Deliveries go to public internet addresses. A webhook URL on a private network or on the server itself is reached only while the Owner allows private-network targets in **Settings → Instance**; a cloud's metadata address and other link-local addresses never are. Redirects are not followed. A refused delivery is not retried: `GET /api/integrations/{id}/deliveries` shows it as `dead`, with the rule that refused it in `last_error`.
 
 Every event has a versioned JSON Schema in `GET /api/events/catalog`. A list in a payload is always an array, `[]` when empty, never `null`. Every change made through the API or by an agent over MCP, with a token or a session, is recorded in `GET /api/audit` and kept 45 days, longer with an enterprise key, which can also stream it to your log store (see [Audit log](/docs/guide/audit-log/)). Reads are not recorded. Published events and the records that stop an event from being handled twice are kept 45 days too, except that an enabled automation that has not yet read an event keeps it.
 

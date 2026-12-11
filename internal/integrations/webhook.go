@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
@@ -133,6 +136,26 @@ type RelayConfig struct {
 	// Wake returns a channel that closes at the next commit, which is when a delivery gets queued. Optional; nil
 	// leaves only the fallback poll.
 	Wake func() <-chan struct{}
+	// Client posts the deliveries; nil is a NewDeliveryClient that reaches public addresses only.
+	Client *http.Client
+}
+
+// deliveryTimeout bounds one delivery.
+const deliveryTimeout = 15 * time.Second
+
+// NewDeliveryClient dials only the addresses refuse names no rule for, checked at the address each dial connects to,
+// through no proxy, and keeps a redirect as the answer: an install's webhook URL is whatever its installer typed, so a
+// post to the server's own network or the cloud metadata service would be theirs to aim (ADR 0306).
+func NewDeliveryClient(refuse func(netip.AddrPort) string) *http.Client {
+	dial := netguard.OutboundDialer(deliveryTimeout, refuse)
+	return &http.Client{
+		Timeout: deliveryTimeout,
+		// A connection kept from an earlier delivery would skip the dial's check, which must see the switch as it is now.
+		Transport: &http.Transport{
+			DialContext: dial.DialContext, Proxy: nil, DisableKeepAlives: true, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
 // Relay polls due deliveries, POSTing at-least-once: marked delivered only after a 2xx, so a crash re-delivers (ADR 0043).
@@ -147,7 +170,7 @@ type Relay struct {
 	log      *slog.Logger
 }
 
-// NewRelay wires a delivery relay over the store and a real HTTP client.
+// NewRelay wires a delivery relay over the store and cfg.Client, the guarded NewDeliveryClient unless a test sets one.
 func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 	if cfg.Interval <= 0 {
 		cfg.Interval = 5 * time.Second
@@ -170,9 +193,12 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Client == nil {
+		cfg.Client = NewDeliveryClient(netguard.Outbound(func() bool { return false }))
+	}
 	return &Relay{
 		store:    store,
-		client:   &http.Client{Timeout: 15 * time.Second},
+		client:   cfg.Client,
 		interval: cfg.Interval,
 		batch:    cfg.BatchSize,
 		max:      cfg.MaxAttempts,
@@ -230,6 +256,10 @@ func (r *Relay) deliver(ctx context.Context, d *Delivery) {
 	req.Header.Set("X-Nexul-Delivery-Id", d.ID)
 
 	resp, err := r.client.Do(req)
+	if errors.Is(err, netguard.ErrRefused) {
+		r.refuse(ctx, d, err)
+		return
+	}
 	if err != nil {
 		r.recordFailure(ctx, d, err)
 		return
@@ -248,19 +278,28 @@ func (r *Relay) deliver(ctx context.Context, d *Delivery) {
 	r.recordFailure(ctx, d, fmt.Errorf("webhook returned %d", resp.StatusCode))
 }
 
+// refuse dead-letters a delivery whose address the outbound rule refuses, naming the rule: trying again reaches the
+// same address, so it is never retried.
+func (r *Relay) refuse(ctx context.Context, d *Delivery, cause error) {
+	if err := r.store.MarkDead(ctx, d.ID, "refused: the address is "+netguard.RuleOf(cause)); err != nil {
+		r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
+	}
+	r.log.Warn("webhook delivery refused", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "cause", cause)
+}
+
 // recordFailure advances a delivery one retry step, or dead-letters it after
 // the attempt budget is exhausted.
 func (r *Relay) recordFailure(ctx context.Context, d *Delivery, cause error) {
 	attempts := d.Attempts + 1
 	if attempts >= r.max {
-		if err := r.store.MarkDead(ctx, d.ID); err != nil {
+		if err := r.store.MarkDead(ctx, d.ID, cause.Error()); err != nil {
 			r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
 		}
 		r.log.Warn("webhook delivery dead", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "cause", cause)
 		return
 	}
 	next := time.Now().Add(r.backoff.Delay(attempts)).Unix()
-	if err := r.store.MarkFailed(ctx, d.ID, attempts, next); err != nil {
+	if err := r.store.MarkFailed(ctx, d.ID, attempts, next, cause.Error()); err != nil {
 		r.log.Error("webhook relay mark failed", "delivery", d.ID, "err", err)
 	}
 	r.log.Warn("webhook delivery failed", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "next", next, "cause", cause)

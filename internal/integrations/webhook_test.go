@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 func testDiscardLogger() *slog.Logger {
@@ -275,6 +277,46 @@ func TestRelay(t *testing.T) {
 		assert.Equal(t, 3, hits)
 	})
 
+	// An install's URL is its installer's to aim: with the Owner's private-network setting off, the relay's client never
+	// posts to this host, a private network or the metadata service, and a refused delivery is dead at once, naming the
+	// rule; with it on, a receiver on this host is reached and the metadata service still is not.
+	t.Run("the client posts only where the Owner's setting allows", func(t *testing.T) {
+		var hits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+		defer srv.Close()
+		port := srv.Listener.Addr().(*net.TCPAddr).Port
+		deliver := func(url string, private bool) *Delivery {
+			f := newFakeData()
+			svc := newTestServiceWithOwner(f, true)
+			_, _, install, err := svc.Install(context.Background(), "user-1", "x", TrustCommunity, url, []Scope{ScopeEventsRead})
+			require.NoError(t, err)
+			require.NoError(t, svc.Subscribe(context.Background(), "user-1", install.ID, "ticket.created"))
+			require.NoError(t, NewFanoutHandler(svc).HandleEvent(context.Background(), eventbus.Event{
+				ID: "evt-g", Topic: "ticket.created", Timestamp: time.Now().UTC(), Payload: json.RawMessage(`{}`),
+			}))
+			client := NewDeliveryClient(netguard.Outbound(func() bool { return private }))
+			relay := NewRelay(&fakeDeliveryStore{d: f}, RelayConfig{Client: client, BackoffInitial: time.Millisecond, BackoffMax: time.Millisecond})
+			deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			require.NoError(t, err)
+			relay.deliver(context.Background(), deliveries[0])
+			deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			return deliveries[0]
+		}
+		for _, url := range []string{srv.URL, fmt.Sprintf("http://localhost:%d/hook", port), "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/hook"} {
+			d := deliver(url, false)
+			assert.Equal(t, DeliveryDead, d.Status, url)
+			assert.Equal(t, 1, d.Attempts, "a refused address is never retried: %s", url)
+			assert.Contains(t, d.LastError, "refused: the address is ", url)
+		}
+		assert.Zero(t, hits, "the live loopback server was never reached")
+
+		assert.Equal(t, DeliveryDelivered, deliver(srv.URL, true).Status)
+		assert.Equal(t, 1, hits)
+		metadata := deliver("http://169.254.169.254/latest/meta-data/", true)
+		assert.Equal(t, DeliveryDead, metadata.Status)
+		assert.Contains(t, metadata.LastError, "link-local")
+	})
+
 	t.Run("connection error retries", func(t *testing.T) {
 		f := newFakeData()
 		svc := newTestServiceWithOwner(f, true)
@@ -368,10 +410,10 @@ func (e *errorDeliveryStore) Due(ctx context.Context, limit int, now int64) ([]*
 func (e *errorDeliveryStore) MarkDelivered(ctx context.Context, id string, at int64) error {
 	return nil
 }
-func (e *errorDeliveryStore) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64) error {
+func (e *errorDeliveryStore) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error {
 	return nil
 }
-func (e *errorDeliveryStore) MarkDead(ctx context.Context, id string) error { return nil }
+func (e *errorDeliveryStore) MarkDead(ctx context.Context, id string, why string) error { return nil }
 func (e *errorDeliveryStore) ListByInstall(ctx context.Context, installID string) ([]*Delivery, error) {
 	return nil, nil
 }

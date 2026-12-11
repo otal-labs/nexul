@@ -35,8 +35,9 @@ type DeliveryStore interface {
 	Create(ctx context.Context, d *Delivery) error
 	Due(ctx context.Context, limit int, now int64) ([]*Delivery, error)
 	MarkDelivered(ctx context.Context, id string, at int64) error
-	MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64) error
-	MarkDead(ctx context.Context, id string) error
+	// MarkFailed and MarkDead keep why, which the Owner reads on the integration's deliveries.
+	MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error
+	MarkDead(ctx context.Context, id string, why string) error
 	ListByInstall(ctx context.Context, installID string) ([]*Delivery, error)
 }
 

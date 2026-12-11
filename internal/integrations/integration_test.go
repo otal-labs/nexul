@@ -75,7 +75,7 @@ func TestEndToEndWebhookDelivery(t *testing.T) {
 	fanout := integrations.NewFanoutHandler(svc)
 	require.NoError(t, bus.Subscribe(ctx, "ticket.created", fanout.HandleEvent))
 
-	relay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{
+	relay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{Client: hook.Client(),
 		Interval: 10 * time.Millisecond, BackoffInitial: time.Millisecond, BackoffMax: time.Millisecond,
 		MaxAttempts: 3, Logger: testutil.DiscardLogger(),
 	})
@@ -130,7 +130,7 @@ func TestEndToEndDeployEnvRedaction(t *testing.T) {
 		Payload: json.RawMessage(`{"id":"d1","kind":"deploy","env":{"API_KEY":"supersecret"}}`),
 	}))
 
-	relay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{
+	relay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{Client: hook.Client(),
 		Interval: 10 * time.Millisecond, BackoffInitial: time.Millisecond, BackoffMax: time.Millisecond,
 		Logger: testutil.DiscardLogger(),
 	})

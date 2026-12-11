@@ -130,10 +130,10 @@ func (r *IntegrationDeliveriesRepo) MarkDelivered(ctx context.Context, id string
 	})
 }
 
-func (r *IntegrationDeliveriesRepo) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64) error {
+func (r *IntegrationDeliveriesRepo) MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryFailed(ctx, sqlcgen.MarkIntegrationDeliveryFailedParams{
-			Attempts: int64(attempts), NextAttemptAt: nextAttemptAt, ID: id,
+			Attempts: int64(attempts), NextAttemptAt: nextAttemptAt, LastError: why, ID: id,
 		})
 		if err != nil {
 			return fmt.Errorf("mark delivery %s failed: %w", id, err)
@@ -145,9 +145,9 @@ func (r *IntegrationDeliveriesRepo) MarkFailed(ctx context.Context, id string, a
 	})
 }
 
-func (r *IntegrationDeliveriesRepo) MarkDead(ctx context.Context, id string) error {
+func (r *IntegrationDeliveriesRepo) MarkDead(ctx context.Context, id string, why string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDead(ctx, id)
+		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDead(ctx, sqlcgen.MarkIntegrationDeliveryDeadParams{LastError: why, ID: id})
 		if err != nil {
 			return fmt.Errorf("mark delivery %s dead: %w", id, err)
 		}
@@ -183,6 +183,7 @@ func toDelivery(row sqlcgen.IntegrationDelivery) *integrations.Delivery {
 		Attempts:      int(row.Attempts),
 		NextAttemptAt: time.Unix(row.NextAttemptAt, 0).UTC(),
 		CreatedAt:     time.Unix(row.CreatedAt, 0).UTC(),
+		LastError:     row.LastError,
 	}
 	if row.DeliveredAt.Valid {
 		t := time.Unix(row.DeliveredAt.Int64, 0).UTC()
