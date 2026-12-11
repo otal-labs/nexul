@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // MaxFileSize is the largest file copied into an attachment, the attachments' own cap; a larger one stays a link.
@@ -42,8 +44,15 @@ type Fetcher struct {
 	client *http.Client
 }
 
-// NewFetcher builds a Fetcher with a one-minute bound on each file.
-func NewFetcher() *Fetcher { return &Fetcher{client: &http.Client{Timeout: time.Minute}} }
+// NewFetcher builds a Fetcher with a one-minute bound on each file. A source's host is a name the importer typed, such
+// as a Jira site, so the address it resolves to is checked at the dial on every hop, through no proxy.
+func NewFetcher() *Fetcher {
+	dial := netguard.Dialer(30*time.Second, netguard.PublicAddr)
+	return &Fetcher{client: &http.Client{
+		Timeout:   time.Minute,
+		Transport: &http.Transport{DialContext: dial.DialContext, Proxy: nil, TLSHandshakeTimeout: 30 * time.Second},
+	}}
+}
 
 // Fetch implements Files.
 func (f *Fetcher) Fetch(ctx context.Context, rawURL string, hosts []string, header http.Header) (string, []byte, error) {

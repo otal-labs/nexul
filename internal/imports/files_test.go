@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // tlsFetcher reads from srv; srv's own host is the only one it is allowed unless a test says otherwise.
@@ -95,4 +97,19 @@ func TestRewriteLinks_PointsEachCopiedFileAtItsAttachment(t *testing.T) {
 	text := "![a](https://x/a.png) and ![b](https://x/a.png.big) and https://x/kept.zip"
 	got := rewriteLinks(text, map[string]string{"https://x/a.png": "att-1", "https://x/a.png.big": "att-2"})
 	assert.Equal(t, "![a](/api/attachments/att-1) and ![b](/api/attachments/att-2) and https://x/kept.zip", got)
+}
+
+// A source's host is a name the importer typed: a Jira site's name that resolves to this server or its network is
+// refused at the dial, whichever host the list allows.
+func TestNewFetcher_RefusesAHostThatResolvesToAPrivateAddress(t *testing.T) {
+	hit := false
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+
+	_, _, err = NewFetcher().Fetch(t.Context(), "https://localhost:"+u.Port()+"/secure/attachment/1/a.png", []string{"localhost"}, nil)
+
+	require.ErrorIs(t, err, netguard.ErrRefused)
+	assert.False(t, hit)
 }
