@@ -128,7 +128,10 @@ var simMemoryOps = []simOpDef{
 		if stale {
 			version--
 		}
-		_, err := w.svc.memoriesSvc.Publish(w.as(a), mem.id, version, a.via())
+		own, err := w.own(a)
+		if err == nil {
+			_, err = w.svc.memoriesSvc.Publish(own, mem.id, version)
+		}
 		w.classified("memory publish", err)
 		may := a.person() && w.m.can(a, permissions.MemoriesPublish, pGeneral) && !stale
 		if may != (err == nil) {
@@ -144,7 +147,10 @@ var simMemoryOps = []simOpDef{
 		if mem == nil {
 			return
 		}
-		_, err := w.svc.memoriesSvc.Discard(w.as(a), mem.id, a.via())
+		own, err := w.own(a)
+		if err == nil {
+			_, err = w.svc.memoriesSvc.Discard(own, mem.id, a.via())
+		}
 		w.classified("memory discard", err)
 		may := a.person() && w.m.can(a, permissions.MemoriesPublish, pGeneral) && mem.published != nil
 		if may != (err == nil) {
@@ -157,7 +163,10 @@ var simMemoryOps = []simOpDef{
 	}},
 	{kind: "memory.review", weight: 3, run: func(w *simWorld, a simActor, op simOp) {
 		on := op.B%3 != 0
-		_, err := w.svc.memoriesSvc.SetReviewRequired(w.as(a), pGeneral, on, a.via())
+		own, err := w.own(a)
+		if err == nil {
+			_, err = w.svc.memoriesSvc.SetReviewRequired(own, pGeneral, on)
+		}
 		w.classified("memory review", err)
 		may := a.person() && w.m.can(a, permissions.MemoriesPublish, pGeneral)
 		if may != (err == nil) {

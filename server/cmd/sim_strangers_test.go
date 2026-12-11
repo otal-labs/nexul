@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -36,15 +37,15 @@ func (w *simWorld) strangerText() string {
 // auto play that runs on every new ticket as the Owner.
 func (w *simWorld) seedStrangers() {
 	t, owner := w.t, w.as(w.actors[0])
-	_, err := w.svc.emailSvc.Update(owner, email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(simMailSecret), InboundEnabled: new(true)})
+	_, err := w.svc.emailSvc.Update(identitytest.OwnDevice(owner), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(simMailSecret), InboundEnabled: new(true)})
 	require.NoError(t, err)
 	addr, err := w.svc.emailSvc.SetProjectAddress(owner, pGeneral, true)
 	require.NoError(t, err)
 	w.mailTo = addr.Address
-	form, err := w.svc.ticketsSvc.SaveIntakeForm(owner, pGeneral, tickets.IntakeFormInput{Title: "Report a problem", Public: true})
+	form, err := w.svc.ticketsSvc.SaveIntakeForm(identitytest.OwnDevice(owner), pGeneral, tickets.IntakeFormInput{Title: "Report a problem", Public: true})
 	require.NoError(t, err)
 	w.intakeSite = form.Site
-	board, err := w.svc.ticketsSvc.SaveFeedbackBoard(owner, pGeneral, tickets.BoardInput{Title: "Ideas", Public: true})
+	board, err := w.svc.ticketsSvc.SaveFeedbackBoard(identitytest.OwnDevice(owner), pGeneral, tickets.BoardInput{Title: "Ideas", Public: true})
 	require.NoError(t, err)
 	w.boardSite = board.Site
 	auto, err := w.svc.playsSvc.CreateAutoPlay(owner, wsDefault, simPlay, plays.AutoPlayInput{Moment: plays.MomentTicketCreated, RunOn: plays.RunOnPerson, RunAsMe: true})
@@ -103,7 +104,11 @@ var simStrangerOps = []simOpDef{
 		if req == nil || len(w.m.tickets) >= 2*simMaxTickets {
 			return
 		}
-		tk, err := w.svc.ticketsSvc.PromoteFeedbackRequest(w.as(a), pGeneral, *req)
+		own, err := w.own(a)
+		var tk *tickets.Ticket
+		if err == nil {
+			tk, err = w.svc.ticketsSvc.PromoteFeedbackRequest(own, pGeneral, *req)
+		}
 		w.classified("promote a request", err)
 		may := a.person() && w.m.can(a, permissions.TicketsPublish, pGeneral)
 		if !may {
@@ -147,7 +152,10 @@ var simStrangerOps = []simOpDef{
 		if src == nil {
 			return
 		}
-		err := w.svc.ticketsSvc.Unmerge(w.as(a), src.id)
+		own, err := w.own(a)
+		if err == nil {
+			err = w.svc.ticketsSvc.Unmerge(own, src.id)
+		}
 		w.classified("un-merge", err)
 		switch {
 		case !a.person() || !w.m.can(a, permissions.TicketsWrite, src.project):
