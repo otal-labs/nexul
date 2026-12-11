@@ -11,6 +11,7 @@ const (
 	listedDoc   = "0199c0de-0000-7000-8000-000000000001"
 	privateDoc  = "0199c0de-0000-7000-8000-000000000002"
 	pageFile    = "0199c0de-0000-7000-8000-0000000000f1"
+	sceneFile   = "0199c0de-0000-7000-8000-0000000000f2"
 	sitePrefix  = "/pub/AAAAAAAAAAAAAAAAAAAAAA/"
 	instanceURL = "https://nexul.example.com"
 )
@@ -68,7 +69,9 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
  {"type":"text","text":" or see https://other.example.net/acme/docs/WEB/` + privateDoc + ` now","marks":[{"type":"link","attrs":{"href":"/docs/` + privateDoc + `"}}]},
  {"type":"text","text":" or typed /acme/docs/WEB/` + privateDoc + `, then"},
  {"type":"text","text":" <script>alert(1)</script>"}]},
-{"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]}]}`
+{"type":"codeBlock","attrs":{"language":"html-page"},"content":[{"type":"text","text":"<script>alert(1)</script>"}]},
+{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Drawing","title":"drawing:/api/attachments/` + sceneFile + `"}}]},
+{"type":"paragraph","content":[{"type":"image","attrs":{"src":"/api/attachments/` + pageFile + `","alt":"Chart","title":"from /acme/docs/WEB/` + privateDoc + `"}}]}]}`
 
 	md, err := testLinks().markdown(body)
 	require.NoError(t, err)
@@ -81,6 +84,8 @@ func TestPublicPage_KeepsTheProseAndDropsWhatIsPrivate(t *testing.T) {
 	assert.Contains(t, md, htmlPageNotice)
 	assert.NotContains(t, md, privateDoc, "a private doc's address, as a link's text, inside it, or typed, names its workspace, project key and id")
 	assert.Contains(t, md, privateLinkText)
+	assert.NotContains(t, md, sceneFile, "a drawing's scene is the editor's, so its private path stays off the page")
+	assert.Contains(t, md, sitePrefix+listedDoc+"/files/"+pageFile, "the drawing itself still shows")
 
 	html, toc, err := testLinks().html(md)
 	require.NoError(t, err)
