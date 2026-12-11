@@ -302,6 +302,47 @@ func (q *Queries) InsertNamedDocVersion(ctx context.Context, arg InsertNamedDocV
 	return err
 }
 
+const listDocHeadsByIDs = `-- name: ListDocHeadsByIDs :many
+SELECT id, title, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, updated_at
+FROM docs WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+type ListDocHeadsByIDsRow struct {
+	ID        string
+	Title     string
+	ProjectID string
+	UpdatedAt int64
+}
+
+// What a search hit shows of each doc, for many in one read; never the body.
+func (q *Queries) ListDocHeadsByIDs(ctx context.Context, ids interface{}) ([]ListDocHeadsByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDocHeadsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDocHeadsByIDsRow
+	for rows.Next() {
+		var i ListDocHeadsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.ProjectID,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocScopes = `-- name: ListDocScopes :many
 SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, '') AS workspace_id, d.folder_id, d.deleted_at IS NOT NULL AS trashed
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id

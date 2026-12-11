@@ -38,6 +38,18 @@ func (a mentionTicketSource) GetByID(ctx context.Context, id string) (*mentions.
 	return ticketToMentionTicket(t), nil
 }
 
+func (a mentionTicketSource) ListByIDs(ctx context.Context, ids []string) ([]*mentions.Ticket, error) {
+	ts, err := a.repo.ListHeads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*mentions.Ticket, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, ticketToMentionTicket(t))
+	}
+	return out, nil
+}
+
 func (a mentionTicketSource) Search(ctx context.Context, workspaceID, query string, limit int) ([]mentions.SearchHit, error) {
 	search := func(ctx context.Context, query string, limit int) ([]tickets.SearchResult, error) {
 		return a.repo.SearchIn(ctx, workspaceID, query, limit)
@@ -87,6 +99,18 @@ func (a mentionDocSource) GetByID(ctx context.Context, id string) (*mentions.Doc
 		return nil, err
 	}
 	return &mentions.Doc{ID: d.ID, Title: d.Title, ProjectID: d.ProjectID, UpdatedAt: d.UpdatedAt}, nil
+}
+
+func (a mentionDocSource) ListByIDs(ctx context.Context, ids []string) ([]*mentions.Doc, error) {
+	ds, err := a.repo.ListHeads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*mentions.Doc, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, &mentions.Doc{ID: d.ID, Title: d.Title, ProjectID: d.ProjectID, UpdatedAt: d.UpdatedAt})
+	}
+	return out, nil
 }
 
 func (a mentionDocSource) Search(ctx context.Context, workspaceID, query string, limit int) ([]mentions.SearchHit, error) {

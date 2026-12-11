@@ -186,30 +186,110 @@ func (s *Service) resolveMentionKey(ctx context.Context, query, workspaceID stri
 }
 
 func (s *Service) ticketSearchResults(ctx context.Context, hits []SearchHit, seen map[string]bool) []SearchResult {
-	results := make([]SearchResult, 0, len(hits))
+	ids := make([]string, 0, len(hits))
+	titles := make(map[string]string, len(hits))
 	for _, h := range hits {
-		if seen[h.ID] {
+		if !seen[h.ID] {
+			seen[h.ID] = true
+			ids = append(ids, h.ID)
+			titles[h.ID] = h.Title
+		}
+	}
+	ts, err := s.cfg.Tickets.ListByIDs(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	byID := make(map[string]*Ticket, len(ts))
+	for _, t := range ts {
+		byID[t.ID] = t
+	}
+	shared := s.lookups()
+	results := make([]SearchResult, 0, len(ids))
+	for _, id := range ids {
+		t := byID[id]
+		if t == nil || !shared.canOpenTicket(ctx, t.ProjectID) {
 			continue
 		}
-		seen[h.ID] = true
-		ticket, err := s.cfg.Tickets.GetByID(ctx, h.ID)
-		if err != nil || !s.canOpenTicket(ctx, ticket.ProjectID) {
-			continue
-		}
-		results = append(results, SearchResult{Type: string(KindTicket), ID: h.ID, Title: h.Title, StatusLabel: s.statusLabel(ctx, ticket.Status), CanOpen: true})
+		label, _ := shared.status(ctx, t.Status)
+		results = append(results, SearchResult{Type: string(KindTicket), ID: id, Title: titles[id], StatusLabel: label, CanOpen: true})
 	}
 	return results
 }
 
 func (s *Service) docSearchResults(ctx context.Context, actorID string, hits []SearchHit) []SearchResult {
-	results := make([]SearchResult, 0, len(hits))
+	readable := s.readableDocs(ctx, actorID, hits)
+	results := make([]SearchResult, 0, len(readable))
 	for _, h := range hits {
-		if !s.canOpenDoc(ctx, actorID, h.ID) {
-			continue
+		if slices.Contains(readable, h.ID) {
+			results = append(results, SearchResult{Type: string(KindDoc), ID: h.ID, Title: h.Title, CanOpen: true})
 		}
-		results = append(results, SearchResult{Type: string(KindDoc), ID: h.ID, Title: h.Title, CanOpen: true})
 	}
 	return results
+}
+
+// readableDocs is the ids of hits the actor may read, in their order, answered for all of them at once.
+func (s *Service) readableDocs(ctx context.Context, actorID string, hits []SearchHit) []string {
+	if s.cfg.Access == nil || len(hits) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(hits))
+	for _, h := range hits {
+		ids = append(ids, h.ID)
+	}
+	ids = uniqueInOrder(ids)
+	can := s.cfg.Access.CanDocs(ctx, actorID, "", ids, permissions.DocsRead)
+	return slices.DeleteFunc(ids, func(id string) bool { return !can[id] })
+}
+
+// uniqueInOrder is ids without repeats, first occurrence kept.
+func uniqueInOrder(ids []string) []string {
+	seen := make(map[string]bool, len(ids))
+	return slices.DeleteFunc(ids, func(id string) bool {
+		if seen[id] {
+			return true
+		}
+		seen[id] = true
+		return false
+	})
+}
+
+// lookups answers the status, project and ticket access questions one request's hits share, each once.
+type lookups struct {
+	s        *Service
+	statuses map[string][2]string
+	prefixes map[string]string
+	open     map[string]bool
+}
+
+func (s *Service) lookups() *lookups {
+	return &lookups{s: s, statuses: map[string][2]string{}, prefixes: map[string]string{}, open: map[string]bool{}}
+}
+
+func (l *lookups) status(ctx context.Context, id string) (string, string) {
+	if got, ok := l.statuses[id]; ok {
+		return got[0], got[1]
+	}
+	label, kind := l.s.status(ctx, id)
+	l.statuses[id] = [2]string{label, kind}
+	return label, kind
+}
+
+func (l *lookups) projectPrefix(ctx context.Context, projectID string) string {
+	if got, ok := l.prefixes[projectID]; ok {
+		return got
+	}
+	p := l.s.projectPrefix(ctx, projectID)
+	l.prefixes[projectID] = p
+	return p
+}
+
+func (l *lookups) canOpenTicket(ctx context.Context, projectID string) bool {
+	if got, ok := l.open[projectID]; ok {
+		return got
+	}
+	ok := l.s.canOpenTicket(ctx, projectID)
+	l.open[projectID] = ok
+	return ok
 }
 
 // people reads the People the actor sees; a missing source means no people rather than an error.

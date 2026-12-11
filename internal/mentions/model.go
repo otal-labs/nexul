@@ -121,6 +121,8 @@ type SearchHit struct {
 // TicketSource is the consumer-side slice of the tickets persistence layer the resolver needs.
 type TicketSource interface {
 	GetByID(ctx context.Context, id string) (*Ticket, error)
+	// ListByIDs reads many tickets in one read, leaving out the ones that are gone; a search's hits read this way.
+	ListByIDs(ctx context.Context, ids []string) ([]*Ticket, error)
 	// Search finds tickets in workspaceID's projects, or in every workspace when it is empty.
 	Search(ctx context.Context, workspaceID, query string, limit int) ([]SearchHit, error)
 	// ListByKey returns the tickets whose PREFIX-NUMBER key matches in workspaceID, or in every workspace when it is
@@ -131,6 +133,8 @@ type TicketSource interface {
 // DocSource is the consumer-side slice of the docs persistence layer the resolver needs.
 type DocSource interface {
 	GetByID(ctx context.Context, id string) (*Doc, error)
+	// ListByIDs reads many docs in one read, leaving out the ones that are gone; a search's hits read this way.
+	ListByIDs(ctx context.Context, ids []string) ([]*Doc, error)
 	// Search finds docs in workspaceID's projects, or in every workspace when it is empty.
 	Search(ctx context.Context, workspaceID, query string, limit int) ([]SearchHit, error)
 }
@@ -153,5 +157,7 @@ type TicketTypeSource interface {
 // AccessChecker reports whether a user may act on a document; tickets are workspace-level in v1, no check needed.
 type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
+	// CanDocs answers Can for many docs at once, an empty projectID meaning each doc's own.
+	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 }
