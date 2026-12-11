@@ -91,3 +91,8 @@ WHERE doc_versions.doc_id = sqlc.arg(for_doc) AND doc_versions.name = ''
 
 -- name: BumpDocVersion :execrows
 UPDATE docs SET version = ? WHERE id = ?;
+
+-- name: ListDocHeadsByIDs :many
+-- What a search hit shows of each doc, for many in one read; never the body.
+SELECT id, title, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, updated_at
+FROM docs WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

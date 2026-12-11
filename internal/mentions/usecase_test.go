@@ -36,6 +36,16 @@ func (f *fakeTicketSource) GetByID(_ context.Context, id string) (*Ticket, error
 	return &t, nil
 }
 
+func (f *fakeTicketSource) ListByIDs(_ context.Context, ids []string) ([]*Ticket, error) {
+	var out []*Ticket
+	for _, id := range ids {
+		if t, ok := f.tickets[id]; ok {
+			out = append(out, &t)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeTicketSource) Search(_ context.Context, workspaceID, _ string, _ int) ([]SearchHit, error) {
 	f.searchWorkspace = workspaceID
 	return f.search, f.searchErr
@@ -66,6 +76,16 @@ func (f *fakeDocSource) GetByID(_ context.Context, id string) (*Doc, error) {
 		return nil, apperrs.ErrNotFound
 	}
 	return &d, nil
+}
+
+func (f *fakeDocSource) ListByIDs(_ context.Context, ids []string) ([]*Doc, error) {
+	var out []*Doc
+	for _, id := range ids {
+		if d, ok := f.docs[id]; ok {
+			out = append(out, &d)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeDocSource) Search(_ context.Context, _, _ string, _ int) ([]SearchHit, error) {
@@ -129,6 +149,15 @@ func (f *fakeAccessChecker) Can(_ context.Context, _, docID string, action permi
 		return false, nil
 	}
 	return ok, nil
+}
+
+func (f *fakeAccessChecker) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
+	out := map[string]bool{}
+	for _, id := range docIDs {
+		ok, _ := f.Can(ctx, userID, id, action)
+		out[id] = ok
+	}
+	return out
 }
 
 func (f *fakeAccessChecker) RequireProject(context.Context, string, permissions.Action) error {

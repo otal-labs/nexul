@@ -58,6 +58,22 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 	})
 }
 
+// ListHeads reads many docs in one statement with only what a search hit shows, never the body. A missing id is left out.
+func (r *DocsRepo) ListHeads(ctx context.Context, ids []string) ([]*docs.Doc, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListDocHeadsByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list docs by id: %w", err)
+	}
+	out := make([]*docs.Doc, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &docs.Doc{ID: row.ID, Title: row.Title, ProjectID: row.ProjectID, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()})
+	}
+	return out, nil
+}
+
 func (r *DocsRepo) GetByID(ctx context.Context, id string) (*docs.Doc, error) {
 	row, err := r.q.GetDoc(ctx, id)
 	if err != nil {

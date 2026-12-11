@@ -264,3 +264,8 @@ SELECT CAST(type_id AS TEXT) AS name, COUNT(*) AS n FROM tickets WHERE project_i
 -- name: CountProjectTicketsByLabel :many
 SELECT ticket_labels.label AS name, COUNT(*) AS n FROM ticket_labels JOIN tickets ON tickets.id = ticket_labels.ticket_id WHERE tickets.project_id = ? GROUP BY ticket_labels.label;
 
+
+-- name: ListTicketHeadsByIDs :many
+-- What a search hit shows of each ticket, for many in one read; never the body.
+SELECT id, title, status, number, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, CAST(COALESCE(type_id, '') AS TEXT) AS type_id, developer, updated_at
+FROM tickets WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

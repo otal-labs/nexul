@@ -164,7 +164,8 @@ func (s *Service) findKind(ctx context.Context, actorID, workspaceID, query stri
 	return out, nil
 }
 
-// findTickets ranks the tickets full-text search finds, a ticket its key names first of all.
+// findTickets ranks the tickets full-text search finds, a ticket its key names first of all. The hits are read in
+// one statement, and each status and project they share once.
 func (s *Service) findTickets(ctx context.Context, workspaceID, query string, words []string) ([]rankedHit, error) {
 	keyed, err := s.resolveMentionKey(ctx, query, workspaceID)
 	if err != nil {
@@ -174,52 +175,59 @@ func (s *Service) findTickets(ctx context.Context, workspaceID, query string, wo
 	if err != nil {
 		return nil, fmt.Errorf("find tickets: %w", err)
 	}
-	seen := map[string]bool{}
-	out := make([]rankedHit, 0, len(keyed)+len(hits))
-	add := func(id string, keyed bool) {
-		if seen[id] {
-			return
+	keyedIDs := make(map[string]bool, len(keyed))
+	ids := make([]string, 0, len(keyed)+len(hits))
+	for _, k := range keyed {
+		keyedIDs[k.ID] = true
+		ids = append(ids, k.ID)
+	}
+	for _, h := range hits {
+		ids = append(ids, h.ID)
+	}
+	ids = uniqueInOrder(ids)
+	ts, err := s.cfg.Tickets.ListByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("find tickets: %w", err)
+	}
+	byID := make(map[string]*Ticket, len(ts))
+	for _, t := range ts {
+		byID[t.ID] = t
+	}
+	shared := s.lookups()
+	out := make([]rankedHit, 0, len(ids))
+	for _, id := range ids {
+		t := byID[id]
+		if t == nil || !shared.canOpenTicket(ctx, t.ProjectID) {
+			continue
 		}
-		seen[id] = true
-		t, err := s.cfg.Tickets.GetByID(ctx, id)
-		if err != nil || !s.canOpenTicket(ctx, t.ProjectID) {
-			return
-		}
-		label, kind := s.status(ctx, t.Status)
+		label, kind := shared.status(ctx, t.Status)
 		hit := Hit{Type: string(KindTicket), ID: t.ID, Title: t.Title, StatusLabel: label, StatusKind: kind, ProjectID: t.ProjectID, UpdatedAt: t.UpdatedAt}
-		if prefix := s.projectPrefix(ctx, t.ProjectID); prefix != "" {
+		if prefix := shared.projectPrefix(ctx, t.ProjectID); prefix != "" {
 			hit.Hint = fmt.Sprintf("%s-%d", prefix, t.Number)
 		}
 		tier := keyTier
-		if !keyed {
+		if !keyedIDs[id] {
 			tier = titleTier(t.Title, words)
 		}
 		hit.InBody = tier < 0
 		out = append(out, rankedHit{hit: hit, tier: tier})
 	}
-	for _, k := range keyed {
-		add(k.ID, true)
-	}
-	for _, h := range hits {
-		add(h.ID, false)
-	}
 	return out, nil
 }
 
+// findDocs ranks the docs full-text search finds that the actor may read: one access answer and one read for all.
 func (s *Service) findDocs(ctx context.Context, actorID, workspaceID, query string, words []string) ([]rankedHit, error) {
 	hits, err := s.cfg.Docs.Search(ctx, workspaceID, query, findScan)
 	if err != nil {
 		return nil, fmt.Errorf("find docs: %w", err)
 	}
-	out := make([]rankedHit, 0, len(hits))
-	for _, h := range hits {
-		if !s.canOpenDoc(ctx, actorID, h.ID) {
-			continue
-		}
-		d, err := s.cfg.Docs.GetByID(ctx, h.ID)
-		if err != nil {
-			continue
-		}
+	readable := s.readableDocs(ctx, actorID, hits)
+	ds, err := s.cfg.Docs.ListByIDs(ctx, readable)
+	if err != nil {
+		return nil, fmt.Errorf("find docs: %w", err)
+	}
+	out := make([]rankedHit, 0, len(ds))
+	for _, d := range ds {
 		tier := titleTier(d.Title, words)
 		out = append(out, rankedHit{tier: tier, hit: Hit{Type: string(KindDoc), ID: d.ID, Title: d.Title, ProjectID: d.ProjectID, InBody: tier < 0, UpdatedAt: d.UpdatedAt}})
 	}

@@ -665,6 +665,55 @@ func (q *Queries) ListTicketBranchLinks(ctx context.Context, ticketID string) ([
 	return items, nil
 }
 
+const listTicketHeadsByIDs = `-- name: ListTicketHeadsByIDs :many
+SELECT id, title, status, number, CAST(COALESCE(project_id, '') AS TEXT) AS project_id, CAST(COALESCE(type_id, '') AS TEXT) AS type_id, developer, updated_at
+FROM tickets WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+type ListTicketHeadsByIDsRow struct {
+	ID        string
+	Title     string
+	Status    string
+	Number    int64
+	ProjectID string
+	TypeID    string
+	Developer string
+	UpdatedAt int64
+}
+
+// What a search hit shows of each ticket, for many in one read; never the body.
+func (q *Queries) ListTicketHeadsByIDs(ctx context.Context, ids interface{}) ([]ListTicketHeadsByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketHeadsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketHeadsByIDsRow
+	for rows.Next() {
+		var i ListTicketHeadsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Status,
+			&i.Number,
+			&i.ProjectID,
+			&i.TypeID,
+			&i.Developer,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketIDsByPR = `-- name: ListTicketIDsByPR :many
 SELECT ticket_id FROM ticket_pr_links WHERE pr_owner = ? AND pr_repo = ? AND pr_number = ?
 `

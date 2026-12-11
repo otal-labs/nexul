@@ -111,6 +111,24 @@ func (r *TicketsRepo) GetByID(ctx context.Context, id string) (*tickets.Ticket, 
 	return t, nil
 }
 
+// ListHeads reads many tickets in one statement with only what a search hit shows: no body, no labels, no people's
+// accounts. A missing id is left out.
+func (r *TicketsRepo) ListHeads(ctx context.Context, ids []string) ([]*tickets.Ticket, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListTicketHeadsByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list tickets by id: %w", err)
+	}
+	out := make([]*tickets.Ticket, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &tickets.Ticket{ID: row.ID, Title: row.Title, Status: tickets.Status(row.Status), Number: int(row.Number),
+			ProjectID: row.ProjectID, TypeID: row.TypeID, Developer: row.Developer, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()})
+	}
+	return out, nil
+}
+
 // ListByKey returns every ticket whose key is PREFIX-NUMBER, with its workspace, ordered by workspace slug.
 func (r *TicketsRepo) ListByKey(ctx context.Context, prefix string, number int) ([]tickets.KeyMatch, error) {
 	rows, err := r.q.ListTicketsByPrefixAndNumber(ctx, sqlcgen.ListTicketsByPrefixAndNumberParams{Prefix: prefix, Number: int64(number)})
