@@ -7,6 +7,12 @@ sidebar:
 
 An upgrade swaps the binary of every Nexul service on the machine and restarts each one. Expect under a minute of downtime.
 
+## Before you upgrade
+
+- **Free disk.** An upgrade that changes the database first copies all of it (see [below](#what-happens-to-the-database)), so the disk needs at least the database's size free, and the five copies kept can take up to five times it. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory. If the copy can't be written, the server stops before it changes anything: free some space and start it again.
+- **Time.** The copy and the migrations take seconds per gigabyte. A 1.7 GB database took about 9 seconds to copy and 8 seconds to migrate across 65 changes, and served again 22 seconds after the restart.
+- **What changes.** Read the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
+
 ## From the web app
 
 1. Open **Settings → Instance**. **Instance version** shows the status, the release you run, its channel, and the newest release, which links to its notes.
