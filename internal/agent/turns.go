@@ -278,18 +278,18 @@ func wake(turns []activeTurn) {
 	}
 }
 
+// A token never answers, so a run cannot answer its own question (ADR 0256).
+var errAnswerOnOwnDevice = fmt.Errorf("%w: answer in Nexul's web or phone app, signed in as yourself", apperrs.ErrForbidden)
+
 // AnswerFromChat posts the answer as userID's message and resolves the live turn; a turn the harness already closed
 // (or one lost to a restart) is resumed as a fresh turn on the same session with the answer as its request.
-func (s *Service) AnswerFromChat(ctx context.Context, conversationID, userID, requestID string, answer harness.QuestionAnswer) error {
+func (s *Service) AnswerFromChat(own identity.OwnDevice, conversationID, userID, requestID string, answer harness.QuestionAnswer) error {
+	ctx := own.Context()
 	if strings.TrimSpace(requestID) == "" {
 		return fmt.Errorf("%w: request id is required", apperrs.ErrInvalid)
 	}
 	if len(answer.Answers) == 0 {
 		return fmt.Errorf("%w: an answer is required", apperrs.ErrInvalid)
-	}
-	// A token never answers, so a run cannot answer its own question (ADR 0256).
-	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
-		return fmt.Errorf("%w: answer in Nexul's web or phone app, signed in as yourself", apperrs.ErrForbidden)
 	}
 	if _, err := s.conversations.GetConversation(ctx, conversationID); err != nil {
 		return fmt.Errorf("answer agent question: %w", err)

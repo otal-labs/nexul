@@ -290,19 +290,21 @@ func (h *Handler) enrollComputer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	enrolled, err := h.enrollment(r, req)
+	own, ok := httpx.OwnDevice(w, r, errNotOnOwnDevice)
+	if !ok {
+		return
+	}
+	enroll := h.svc.AddComputer
+	arg := req.Name
+	if req.ID != "" {
+		enroll, arg = h.svc.EnrollComputer, req.ID
+	}
+	enrolled, err := enroll(own, actorID(r), arg)
 	if err != nil {
 		writePairError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, enrolled)
-}
-
-func (h *Handler) enrollment(r *http.Request, req enrollComputerRequest) (*ComputerEnrollment, error) {
-	if req.ID != "" {
-		return h.svc.EnrollComputer(r.Context(), actorID(r), req.ID)
-	}
-	return h.svc.AddComputer(r.Context(), actorID(r), req.Name)
 }
 
 // updateComputer patches a computer's name, runs at once, chat folder and switches; an omitted field keeps its value.

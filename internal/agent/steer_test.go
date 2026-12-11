@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
@@ -248,11 +249,11 @@ func TestAnswerFromChat_OnlyThePersonTheTurnActsForAnswersIt(t *testing.T) {
 		synctest.Wait()
 		answer := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "drop the users table"}}}
 
-		err := svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer)
+		err := svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-2")), "conv-1", "u-2", "req-1", answer)
 
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 		assert.Empty(t, h.answered, "u-2's text reached the harness")
-		require.NoError(t, svc.AnswerFromChat(onDevice(t, "u-1"), "conv-1", "u-1", "req-1", answer))
+		require.NoError(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-1")), "conv-1", "u-1", "req-1", answer))
 		assert.Equal(t, []string{"turn-1"}, h.answered)
 		close(run)
 		<-runDone
@@ -309,7 +310,7 @@ func TestAnswerFromChat_DecidesByWhomTheQuestionWasAskedFor(t *testing.T) {
 			}()
 			synctest.Wait()
 
-			require.ErrorIs(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer), apperrs.ErrForbidden)
+			require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-2")), "conv-1", "u-2", "req-1", answer), apperrs.ErrForbidden)
 			assert.Empty(t, h.answered, "u-2's answer reached the thread through their waiting turn")
 
 			mention <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
@@ -327,7 +328,7 @@ func TestAnswerFromChat_DecidesByWhomTheQuestionWasAskedFor(t *testing.T) {
 			_, err := conv.PostAgentReply(t.Context(), "conv-1", "u-1", QuestionMessageBody(harness.Question{RequestID: "req-1"}), nil)
 			require.NoError(t, err)
 
-			require.ErrorIs(t, svc.AnswerFromChat(onDevice(t, "u-2"), "conv-1", "u-2", "req-1", answer), apperrs.ErrForbidden)
+			require.ErrorIs(t, svc.AnswerFromChat(identitytest.OwnDevice(onDevice(t, "u-2")), "conv-1", "u-2", "req-1", answer), apperrs.ErrForbidden)
 			synctest.Wait()
 
 			assert.Zero(t, h.opened, "u-2's answer started a turn handing it to u-1's question")

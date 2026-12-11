@@ -48,7 +48,11 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized))
 		return
 	}
-	if err := h.svc.AnswerFromChat(r.Context(), r.PathValue("id"), actor.ID, req.RequestID, harness.QuestionAnswer{Answers: req.Answers}); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errAnswerOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.AnswerFromChat(own, r.PathValue("id"), actor.ID, req.RequestID, harness.QuestionAnswer{Answers: req.Answers}); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

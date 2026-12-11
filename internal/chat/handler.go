@@ -520,7 +520,11 @@ func (h *Handler) decideAsk(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	m, err := h.svc.DecideAsk(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.Accept)
+	own, ok := httpx.OwnDevice(w, r, errDecideAskOnOwnDevice)
+	if !ok {
+		return
+	}
+	m, err := h.svc.DecideAsk(own, r.PathValue("id"), identity.UserID(r.Context()), req.Accept)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

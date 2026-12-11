@@ -15,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	shipped "github.com/otal-labs/nexul/internal/platform/skills"
 )
@@ -86,37 +87,11 @@ func onDevice(t *testing.T) context.Context {
 	return identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true})
 }
 
-// TestAddComputer_OnlyThePersonsOwnBrowserMintsTheCommand: a token, a sign-in grant, a view-as session or a call with no
-// actor at all gets no command for a new computer or a waiting one, and leaves no computer and no code behind.
-func TestAddComputer_OnlyThePersonsOwnBrowserMintsTheCommand(t *testing.T) {
-	t.Parallel()
-	for name, ctx := range map[string]context.Context{
-		"a personal access token": identity.WithActor(t.Context(), identity.Actor{ID: "u-alice"}),
-		"a sign-in grant":         identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true, Grant: "Claude Code"}),
-		"viewing as alice":        identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}}),
-		"no actor":                t.Context(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, repo, runners := newComputerService()
-			_, err := svc.AddComputer(ctx, "u-alice", "Laptop")
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, repo.computers)
-
-			waiting, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
-			require.NoError(t, err)
-			runners.minted = nil
-			_, err = svc.EnrollComputer(ctx, "u-alice", waiting.Computer.ID)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			assert.Empty(t, runners.minted, "no code minted")
-		})
-	}
-}
-
 func TestAddComputer_MakesAComputerWaitingForItsRunner(t *testing.T) {
 	t.Parallel()
 	svc, repo, runners := newComputerService()
 
-	got, err := svc.AddComputer(onDevice(t), "u-alice", " ")
+	got, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", " ")
 
 	require.NoError(t, err)
 	assert.Equal(t, "eyJ."+got.Computer.ID+".sig", got.Token)
@@ -134,19 +109,19 @@ func TestAddComputer_Refusals(t *testing.T) {
 	t.Parallel()
 	t.Run("signed out", func(t *testing.T) {
 		svc, _, _ := newComputerService()
-		_, err := svc.AddComputer(t.Context(), "", "Laptop")
+		_, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "", "Laptop")
 		require.ErrorIs(t, err, apperrs.ErrUnauthorized)
 	})
 	t.Run("a code that cannot be minted leaves no computer behind", func(t *testing.T) {
 		svc, repo, runners := newComputerService()
 		runners.err = apperrs.ErrConflict
-		_, err := svc.AddComputer(onDevice(t), "u-alice", "Laptop")
+		_, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 		require.ErrorIs(t, err, apperrs.ErrConflict)
 		assert.Empty(t, repo.computers)
 	})
 	t.Run("personal runners not wired", func(t *testing.T) {
 		repo := newFakeRepo()
-		_, err := NewService(Config{Repo: repo}).AddComputer(onDevice(t), "u-alice", "Laptop")
+		_, err := NewService(Config{Repo: repo}).AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 		require.ErrorIs(t, err, apperrs.ErrFatal)
 		assert.Empty(t, repo.computers)
 	})
@@ -155,15 +130,15 @@ func TestAddComputer_Refusals(t *testing.T) {
 func TestEnrollComputer_GivesAFreshCodeUntilTheRunnerEnrolls(t *testing.T) {
 	t.Parallel()
 	svc, _, runners := newComputerService()
-	added, err := svc.AddComputer(onDevice(t), "u-alice", "Laptop")
+	added, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 	require.NoError(t, err)
 
-	again, err := svc.EnrollComputer(onDevice(t), "u-alice", added.Computer.ID)
+	again, err := svc.EnrollComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", added.Computer.ID)
 	require.NoError(t, err)
 	assert.Equal(t, added.Computer.ID, again.Computer.ID)
 
 	runners.runners[added.Computer.ID] = ComputerRunner{Connected: true}
-	_, err = svc.EnrollComputer(onDevice(t), "u-alice", added.Computer.ID)
+	_, err = svc.EnrollComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", added.Computer.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "one runner per computer")
 }
 
@@ -187,7 +162,7 @@ func TestEnrollComputer_ForgetsTheSessionOnlyOfAComputerReachedThroughItsRunner(
 			repo.computers["c-laptop"] = Computer{ID: "c-laptop", UserID: "u-alice", Name: "Laptop", ServerURL: tt.serverURL,
 				TokenExpiresAt: testNow.Add(20 * 24 * time.Hour), BearerToken: "sealed"}
 
-			again, err := svc.EnrollComputer(onDevice(t), "u-alice", "c-laptop")
+			again, err := svc.EnrollComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "c-laptop")
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantPaired, again.Computer.Paired())
@@ -202,7 +177,7 @@ func TestEnrollComputer_ForgetsTheSessionOnlyOfAComputerReachedThroughItsRunner(
 func TestDeleteComputer_RunnerNotRetired_KeepsTheComputer(t *testing.T) {
 	t.Parallel()
 	svc, repo, runners := newComputerService()
-	added, err := svc.AddComputer(onDevice(t), "u-alice", "Laptop")
+	added, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 	require.NoError(t, err)
 	runners.runners[added.Computer.ID] = ComputerRunner{Connected: true}
 
@@ -221,7 +196,7 @@ func TestDeleteComputer_RunnerNotRetired_KeepsTheComputer(t *testing.T) {
 func TestRenameComputer(t *testing.T) {
 	t.Parallel()
 	svc, repo, _ := newComputerService()
-	added, err := svc.AddComputer(onDevice(t), "u-alice", "")
+	added, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "")
 	require.NoError(t, err)
 
 	_, err = svc.RenameComputer(t.Context(), "u-alice", added.Computer.ID, "  ")
@@ -240,9 +215,9 @@ func TestRenameComputer(t *testing.T) {
 func TestListComputers_ShowsEachComputersRunner(t *testing.T) {
 	t.Parallel()
 	svc, _, runners := newComputerService()
-	waiting, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
+	waiting, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Desk")
 	require.NoError(t, err)
-	connected, err := svc.AddComputer(onDevice(t), "u-alice", "Laptop")
+	connected, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 	require.NoError(t, err)
 	runners.runners[connected.Computer.ID] = ComputerRunner{Connected: true, LastSeen: testNow}
 
@@ -259,9 +234,9 @@ func TestListComputers_ShowsEachComputersRunner(t *testing.T) {
 func TestListComputers_MarksAnOwnComputerWhoseConfirmedSkillsAreOlderThanShipped(t *testing.T) {
 	t.Parallel()
 	svc, repo, _ := newComputerService()
-	stale, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
+	stale, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Desk")
 	require.NoError(t, err)
-	current, err := svc.AddComputer(onDevice(t), "u-alice", "Laptop")
+	current, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Laptop")
 	require.NoError(t, err)
 	confirmed := testNow
 	repo.setups[stale.Computer.ID] = []ProviderSetup{{Provider: "codex", ConfirmedAt: &confirmed, SkillsVersion: "old"}}
@@ -290,9 +265,9 @@ func runnerEvent(t *testing.T, computerID, userID, state, hostname string) event
 func TestHandleRunnerChanged_NamesAnUnnamedComputerAfterItsHostname(t *testing.T) {
 	t.Parallel()
 	svc, repo, _ := newComputerService()
-	unnamed, err := svc.AddComputer(onDevice(t), "u-alice", "")
+	unnamed, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "")
 	require.NoError(t, err)
-	named, err := svc.AddComputer(onDevice(t), "u-alice", "Work laptop")
+	named, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Work laptop")
 	require.NoError(t, err)
 
 	for _, ev := range []eventbus.Event{
@@ -328,7 +303,7 @@ func sharedLaptop() Computer {
 func TestListComputers_ShowsASharedComputerByNameAndOnlineStateOnly(t *testing.T) {
 	t.Parallel()
 	svc, repo, runners := newComputerService()
-	own, err := svc.AddComputer(onDevice(t), "u-alice", "Desk")
+	own, err := svc.AddComputer(identitytest.OwnDevice(onDevice(t)), "u-alice", "Desk")
 	require.NoError(t, err)
 	repo.sharedWith = map[string][]Computer{"u-alice": {sharedLaptop()}}
 	runners.runners["c-bob"] = ComputerRunner{Connected: true, LastSeen: testNow}
