@@ -37,6 +37,8 @@ const (
 	// is cut in seconds while a few megabytes of images keep the whole UploadWait.
 	uploadGrace = 5 * time.Second
 	uploadRate  = 32 << 10
+	// arrivedRate extends a body's wait for each byte that arrives, the slowest a phone's upload still keeps going.
+	arrivedRate = 16 << 10
 	// Uploads is how many bodies arrive at once across every route; one more is told to retry.
 	Uploads = 16
 	// AddressUploads is how many of them one address may hold, so stalling its own shuts nobody else's.
@@ -170,10 +172,10 @@ func readWhole(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, 
 	}
 }
 
-// allowance is how long a body may take so far: uploadWait for its declared length, or longer once that much of it
-// has arrived at uploadRate, so a steady upload on a poor connection is not cut at UploadWait while a stalled one is.
+// allowance is how long a body may take so far: uploadWait for its declared length, plus the bytes that have arrived
+// at arrivedRate, so a steady upload on a poor connection is not cut at UploadWait while a stalled one is.
 func allowance(declared, arrived int64) time.Duration {
-	return max(uploadWait(declared), uploadGrace+time.Duration(arrived)*time.Second/uploadRate)
+	return uploadWait(declared) + time.Duration(arrived)*time.Second/arrivedRate
 }
 
 // uploadWait is how long a body of length bytes may take to arrive.

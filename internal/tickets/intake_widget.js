@@ -3,7 +3,7 @@
 (() => {
   // A page's own markup can shadow document.currentScript with a named element; only this script's tag says where reports go.
   const script = document.currentScript;
-  if (!(script instanceof HTMLScriptElement)) return;
+  if (!(script instanceof HTMLScriptElement) || !/\/widget\.js(\?.*)?$/.test(script.src)) return;
   const action = script.src.replace(/\/widget\.js(\?.*)?$/, "") + "?via=widget";
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });

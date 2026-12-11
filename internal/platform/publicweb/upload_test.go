@@ -143,7 +143,7 @@ func TestWrapUpload_ARefusedBodyIsAnsweredWithoutWaitingForIt(t *testing.T) {
 // that has kept coming at the rate is not cut at the longest wait.
 func TestAllowance_GrowsWhileABodyKeepsArriving(t *testing.T) {
 	assert.Equal(t, UploadWait, allowance(6<<20, 0), "a stalled intake report")
-	assert.Equal(t, UploadWait, allowance(6<<20, 512<<10), "one that trickles")
-	assert.Equal(t, uploadGrace+64*time.Second, allowance(6<<20, 2<<20), "one two megabytes in, on a poor connection")
-	assert.Equal(t, uploadGrace+500*time.Millisecond, allowance(16<<10, 16<<10), "a feedback form, whole")
+	assert.Equal(t, UploadWait+32*time.Second, allowance(6<<20, 512<<10), "one half a megabyte in")
+	assert.Equal(t, UploadWait+128*time.Second, allowance(6<<20, 2<<20), "one two megabytes in, on a poor connection")
+	assert.Equal(t, uploadGrace+500*time.Millisecond+time.Second, allowance(16<<10, 16<<10), "a feedback form, whole")
 }
