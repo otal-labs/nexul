@@ -38,7 +38,7 @@ func (a changeContextReader) TicketsForPR(ctx context.Context, owner, repo strin
 }
 
 func (a changeContextReader) changeTicket(ctx context.Context, t *tickets.Ticket) (gitprovider.ChangeTicket, error) {
-	ct := gitprovider.ChangeTicket{ID: t.ID, Key: t.ID, Title: t.Title, ProjectID: t.ProjectID, BugsFound: []gitprovider.ChangeBug{}}
+	ct := gitprovider.ChangeTicket{ID: t.ID, Key: t.ID, Title: t.ShownTitle(), ProjectID: t.ProjectID, BugsFound: []gitprovider.ChangeBug{}}
 	if p, err := a.workspace.Get(ctx, t.ProjectID); err == nil {
 		ct.Key = fmt.Sprintf("%s-%d", p.Prefix, t.Number)
 	}
