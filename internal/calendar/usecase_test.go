@@ -34,6 +34,7 @@ func TestCreate_Refusals(t *testing.T) {
 		}, apperrs.ErrInvalid},
 		{"a reminder a month ahead", "alice", "ws-1", func(d *Details) { d.RemindMinutes = ptr(31 * 24 * 60) }, apperrs.ErrInvalid},
 		{"a link that is not http", "alice", "ws-1", func(d *Details) { d.Link = ptr("javascript:alert(1)") }, apperrs.ErrInvalid},
+		{"a script link with a host", "alice", "ws-1", func(d *Details) { d.Link = ptr("javascript://meet.example.com/%0Aalert(1)") }, apperrs.ErrInvalid},
 		{"a link with a line break, which would add a line to every calendar feed", "alice", "ws-1", func(d *Details) { d.Link = ptr("https://meet.example.com/#a\nATTENDEE:mailto:eve@example.com") }, apperrs.ErrInvalid},
 		{"both a channel and a link", "alice", "ws-1", func(d *Details) {
 			d.VoiceChannelID, d.Link = ptr("vc-open"), ptr("https://meet.example.com/x")
