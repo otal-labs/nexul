@@ -11,11 +11,11 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -392,16 +392,20 @@ func boardText(raw, what string, maxRunes int) (string, error) {
 	if v == "" {
 		return "", fmt.Errorf("%w: a %s is required", apperrs.ErrInvalid, what)
 	}
+	if what == "title" && strings.ContainsAny(v, "\r\n") {
+		return "", fmt.Errorf("%w: the title is one line", apperrs.ErrInvalid)
+	}
 	if utf8.RuneCountInString(v) > maxRunes {
 		return "", fmt.Errorf("%w: the %s is longer than %d characters", apperrs.ErrInvalid, what, maxRunes)
 	}
 	return v, checkVisible(what, v)
 }
 
-// checkVisible refuses format characters (zero-width, bidirectional overrides, tags): a page draws them as nothing or
-// reorders the text around them, so a reader would not see what an agent reading a promoted ticket is told.
+// checkVisible refuses what a reader cannot see, as the intake form does: invalid UTF-8, control characters but line
+// breaks and tabs, and format characters (zero-width, bidirectional overrides, tags), which a page draws as nothing or
+// reorders the text around, so a reader would not see what an agent reading a promoted ticket is told.
 func checkVisible(what, text string) error {
-	if strings.IndexFunc(text, func(r rune) bool { return unicode.Is(unicode.Cf, r) }) >= 0 {
+	if !utf8.ValidString(text) || strings.ContainsFunc(strings.ReplaceAll(text, "\r", ""), fence.Hidden) {
 		return fmt.Errorf("%w: the %s holds an invisible character; remove it and try again", apperrs.ErrInvalid, what)
 	}
 	return nil
