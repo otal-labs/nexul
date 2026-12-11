@@ -10,6 +10,8 @@ import type { Memory } from "@/models/Memory";
 import type { Project } from "@/models/Project";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const access = vi.hoisted(() => ({ areas: ["memories"] as string[] }));
+vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
 vi.mock("@/api/client", () => ({ api: mocks, errorMessage: vi.fn() }));
 
 const project: Project = { id: "p-1", name: "Backend", prefix: "BE", position: 0, workspace_id: "ws-1", icon: "", tests_location: "", setup: { finished: true, steps: {} }, created_at: "", updated_at: "" };
@@ -45,6 +47,7 @@ const renderBanner = () =>
   );
 
 beforeEach(() => {
+  access.areas = ["memories"];
   mocks.get.mockReset();
   useInterviewBannerStore.setState({ dismissedProjectIds: [] });
 });
@@ -61,6 +64,13 @@ describe("InterviewBanner", () => {
     mocks.get.mockResolvedValue({ data: [memory("interview")] });
     renderBanner();
     await vi.waitFor(() => expect(mocks.get).toHaveBeenCalled());
+    expect(screen.queryByText(/has no interview yet/)).not.toBeInTheDocument();
+  });
+
+  it("asks nothing and shows nothing for a viewer who may not read the project's memories, whose request is refused", () => {
+    access.areas = ["tickets"];
+    renderBanner();
+    expect(mocks.get).not.toHaveBeenCalled();
     expect(screen.queryByText(/has no interview yet/)).not.toBeInTheDocument();
   });
 

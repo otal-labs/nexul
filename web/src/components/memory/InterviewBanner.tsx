@@ -2,6 +2,7 @@ import { ClipboardList, X } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchMemoriesByProject } from "@/hooks/MemoryHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { useInterviewBannerStore } from "@/stores/interviewBannerStore";
@@ -12,9 +13,10 @@ interface InterviewBannerProps {
   project: Project;
 }
 
-// A signal, never a gate: the project works without an interview, the banner only says what agents are missing.
+// A signal, never a gate, for whoever may read the project's memories (the interview is one); others are refused both.
 export const InterviewBanner = ({ project }: InterviewBannerProps) => {
-  const { data: memories } = useFetchMemoriesByProject(project.id);
+  const readsMemories = useAreaAccess(project.id)?.("memories") === true;
+  const { data: memories } = useFetchMemoriesByProject(readsMemories ? project.id : "");
   const dismissed = useInterviewBannerStore((s) => s.dismissedProjectIds.includes(project.id));
   const dismiss = useInterviewBannerStore((s) => s.dismiss);
   const wsPath = useWorkspacePath();
