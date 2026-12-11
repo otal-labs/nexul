@@ -71,6 +71,10 @@ func TestBoard_StrangersAreBoundedInsideTheWrite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = svc.PostFeedbackRequest(t.Context(), site, "198.51.100.2", strings.Repeat("a", tickets.MaxRequestTitle+1), "")
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = svc.PostFeedbackRequest(t.Context(), site, "198.51.100.3", "Long", strings.Repeat("b", tickets.MaxRequestBody+1))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = svc.PostFeedbackRequest(t.Context(), site, "198.51.100.3", strings.Repeat("a", tickets.MaxRequestTitle), strings.Repeat("b", tickets.MaxRequestBody))
+	require.NoError(t, err, "exactly the caps is taken")
 
 	require.NoError(t, svc.VoteFeedbackRequest(t.Context(), site, first, "203.0.113.7"))
 	require.NoError(t, svc.VoteFeedbackRequest(t.Context(), site, first, "203.0.113.7"))
