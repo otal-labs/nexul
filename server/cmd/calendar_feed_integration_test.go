@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/calendar"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 )
 
 // TestCalendarFeed_ReadsAsItsOwnerAtEachFetch: the feed lists a person's
@@ -29,7 +30,7 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 	}
 	pathOf := func(url string) string { return url[strings.Index(url, calendar.FeedPath):] }
 
-	status, err := svc.Feed(signedIn(uWriter))
+	status, err := svc.Feed(identitytest.OwnDevice(signedIn(uWriter)))
 	require.NoError(t, err)
 	assert.False(t, status.On, "nobody has a feed until they make one")
 
@@ -44,7 +45,7 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 	_, err = f.db.Exec(`UPDATE tickets SET developer = ?, due_on = ? WHERE id IN (?, ?)`, uWriter, soon.Format(time.DateOnly), f.ticket.ID, done.ID)
 	require.NoError(t, err)
 
-	made, err := svc.MakeFeed(signedIn(uWriter))
+	made, err := svc.MakeFeed(identitytest.OwnDevice(signedIn(uWriter)))
 	require.NoError(t, err)
 	require.Contains(t, made.URL, calendar.FeedPath)
 	feed := fetch(pathOf(made.URL))
@@ -56,7 +57,7 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 	assert.Contains(t, body, "SUMMARY:Sprint review\r\n")
 	assert.Contains(t, body, "Login times out")
 	assert.NotContains(t, body, "Ship the old importer", "a done ticket is off the feed")
-	status, err = svc.Feed(signedIn(uWriter))
+	status, err = svc.Feed(identitytest.OwnDevice(signedIn(uWriter)))
 	require.NoError(t, err)
 	assert.True(t, status.On)
 	assert.Empty(t, status.URL, "the address is shown only when made")
@@ -69,7 +70,7 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 
 	missing := fetch(calendar.FeedPath + "made-up.ics")
 	require.Equal(t, http.StatusNotFound, missing.Code)
-	reset, err := svc.MakeFeed(signedIn(uWriter))
+	reset, err := svc.MakeFeed(identitytest.OwnDevice(signedIn(uWriter)))
 	require.NoError(t, err)
 	require.NotEqual(t, made.URL, reset.URL)
 	old := fetch(pathOf(made.URL))
@@ -78,7 +79,7 @@ func TestCalendarFeed_ReadsAsItsOwnerAtEachFetch(t *testing.T) {
 	assert.Equal(t, missing.Header(), old.Header())
 	assert.Equal(t, http.StatusOK, fetch(pathOf(reset.URL)).Code)
 
-	require.NoError(t, svc.DeleteFeed(signedIn(uWriter)))
+	require.NoError(t, svc.DeleteFeed(identitytest.OwnDevice(signedIn(uWriter))))
 	off := fetch(pathOf(reset.URL))
 	assert.Equal(t, missing.Body.String(), off.Body.String(), "a switched-off address answers as a missing one")
 	assert.Equal(t, missing.Code, off.Code)

@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/exports"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	storagetest "github.com/otal-labs/nexul/internal/platform/storage/testutil"
@@ -114,7 +115,7 @@ func written(t *testing.T, svc *exports.Service) (*exports.Export, map[string][]
 	started, err := svc.Start(ctx, project)
 	require.NoError(t, err)
 	svc.Pass(t.Context())
-	f, e, err := svc.Download(ctx, started.ID)
+	f, e, err := svc.Download(identitytest.OwnDevice(ctx), started.ID)
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
@@ -229,27 +230,17 @@ func TestDownload_IsItsCreatorsAloneUntilItExpires(t *testing.T) {
 	exports.SetClock(svc, func() time.Time { return now })
 	e, _ := written(t, svc)
 
-	_, _, err := svc.Download(as(t.Context(), "u-bob"), e.ID)
+	_, _, err := svc.Download(identitytest.OwnDevice(as(t.Context(), "u-bob")), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "another person who may export still cannot download it")
-	_, _, err = svc.Download(as(t.Context(), "u-alice"), "AAAAAAAAAAAAAAAAAAAAAAAAAA")
+	_, _, err = svc.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	for name, actor := range map[string]identity.Actor{
-		"its creator's personal access token": {ID: "u-alice"},
-		"its creator's agent sign-in grant":   {ID: "u-alice", Session: true, Grant: "client-1"},
-		"its creator, viewed as by an Owner":  {ID: "u-alice", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}},
-		"its creator's session over MCP":      {ID: "u-alice", Session: true, MCP: true},
-	} {
-		_, _, err = svc.Download(identity.WithActor(t.Context(), actor), e.ID)
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-		assert.Contains(t, err.Error(), "web app", name)
-	}
 	held := exports.NewService(exports.Deps{Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: gate{deny: map[permissions.Action]bool{permissions.WorkspacesExport: true}}})
-	_, _, err = held.Download(as(t.Context(), "u-alice"), e.ID)
+	_, _, err = held.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "its creator, once they no longer hold workspaces:export")
 
 	now = now.Add(exports.KeepFor + time.Minute)
 	svc.Pass(t.Context())
-	_, _, err = svc.Download(as(t.Context(), "u-alice"), e.ID)
+	_, _, err = svc.Download(identitytest.OwnDevice(as(t.Context(), "u-alice")), e.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	got, err := store.ProjectExports.Get(t.Context(), e.ID)
 	require.NoError(t, err)

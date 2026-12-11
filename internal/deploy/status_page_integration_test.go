@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/publicweb"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -68,7 +69,7 @@ func newStatusRig(t *testing.T) *statusRig {
 
 func (r *statusRig) publish(t *testing.T, public bool) *deploy.StatusPage {
 	t.Helper()
-	p, err := r.svc.SaveStatusPage(r.owner, "project-general", deploy.StatusPageInput{
+	p, err := r.svc.SaveStatusPage(identitytest.OwnDevice(r.owner), "project-general", deploy.StatusPageInput{
 		Public: public, Title: "Acme status", Stacks: []deploy.StatusPageStack{{StackID: "svc-1", Name: "Acme API"}},
 	})
 	require.NoError(t, err)
@@ -89,26 +90,14 @@ func (r *statusRig) read(t *testing.T, site string) (int, string) {
 }
 
 // TestStatusPage_OnlyAnOwnersWebSessionChangesIt: what strangers read is changed by a person in the web app holding
-// stacks:publish, never by a token, a signed-in app, a view-as, a call with no person or an editor of stacks.
+// stacks:publish, never by an editor of stacks.
 func TestStatusPage_OnlyAnOwnersWebSessionChangesIt(t *testing.T) {
 	rig := newStatusRig(t)
 	in := deploy.StatusPageInput{Public: true, Title: "Acme status", Stacks: []deploy.StatusPageStack{{StackID: "svc-1", Name: "Acme API"}}}
-	for name, ctx := range map[string]context.Context{
-		"a personal access token": identity.WithActor(t.Context(), identity.Actor{ID: "u-owner"}),
-		"a signed-in app":         identity.WithActor(t.Context(), identity.Actor{ID: "u-owner", Session: true, Grant: "acme-agent"}),
-		"a view-as":               identity.WithActor(t.Context(), identity.Actor{ID: "u-owner", Session: true, Viewer: &identity.ViewerRef{ID: "u-bob"}}),
-		"no person":               t.Context(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := rig.svc.SaveStatusPage(ctx, "project-general", in)
-			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			require.ErrorIs(t, rig.svc.SaveIncidentSummary(ctx, "project-general", "x", "Fixed"), apperrs.ErrForbidden)
-		})
-	}
 	t.Run("an editor of stacks", func(t *testing.T) {
 		rig.svc.SetGate(publishGate{})
 		defer rig.svc.SetGate(publishGate{publish: true})
-		_, err := rig.svc.SaveStatusPage(rig.owner, "project-general", in)
+		_, err := rig.svc.SaveStatusPage(identitytest.OwnDevice(rig.owner), "project-general", in)
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 
@@ -128,7 +117,7 @@ func TestStatusPage_OnlyAnOwnersWebSessionChangesIt(t *testing.T) {
 	require.NoError(t, rig.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "svc-other", ProjectID: "project-other", Name: "other", Slug: "other", Machine: "m", Strategy: deploy.StrategyCompose}))
 	for _, tt := range bad {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := rig.svc.SaveStatusPage(rig.owner, "project-general", tt.in)
+			_, err := rig.svc.SaveStatusPage(identitytest.OwnDevice(rig.owner), "project-general", tt.in)
 			require.ErrorIs(t, err, tt.want)
 		})
 	}
@@ -169,14 +158,14 @@ func TestStatusPage_StrangersReadOnlyWhatTheOwnerChose(t *testing.T) {
 	assert.Equal(t, deploy.StatusDown, inc.State)
 	assert.False(t, inc.Written)
 
-	require.ErrorIs(t, rig.svc.SaveIncidentSummary(rig.owner, "project-general", "not-an-incident", "Fixed"), apperrs.ErrNotFound)
-	require.ErrorIs(t, rig.svc.SaveIncidentSummary(rig.owner, "project-general", inc.ID, strings.Repeat("x", deploy.MaxIncidentSummary+1)), apperrs.ErrInvalid)
-	require.NoError(t, rig.svc.SaveIncidentSummary(rig.owner, "project-general", inc.ID, "The API was unreachable after a certificate change."))
+	require.ErrorIs(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(rig.owner), "project-general", "not-an-incident", "Fixed"), apperrs.ErrNotFound)
+	require.ErrorIs(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(rig.owner), "project-general", inc.ID, strings.Repeat("x", deploy.MaxIncidentSummary+1)), apperrs.ErrInvalid)
+	require.NoError(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(rig.owner), "project-general", inc.ID, "The API was unreachable after a certificate change."))
 	_, body = rig.read(t, site)
 	assert.Contains(t, body, "All systems operational")
 	assert.Contains(t, body, "The API was unreachable after a certificate change.", "a summary shows on the next request, cache or not")
 
-	require.NoError(t, rig.svc.SaveIncidentSummary(rig.owner, "project-general", inc.ID, ""))
+	require.NoError(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(rig.owner), "project-general", inc.ID, ""))
 	_, body = rig.read(t, site)
 	assert.Contains(t, body, "Outage", "an empty summary puts the default back")
 }
@@ -223,7 +212,7 @@ func TestStatusPage_ABusyPageReadsItsStretchesOncePerWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, rig.pages.stretchReads)
 
-	_, err = rig.svc.SaveStatusPage(rig.owner, "project-general", deploy.StatusPageInput{
+	_, err = rig.svc.SaveStatusPage(identitytest.OwnDevice(rig.owner), "project-general", deploy.StatusPageInput{
 		Public: true, Title: "Acme status", Stacks: []deploy.StatusPageStack{{StackID: "svc-1", Name: "Acme public API"}},
 	})
 	require.NoError(t, err)
@@ -278,7 +267,7 @@ func TestStatusPage_ARemovedCheckOrStackLeavesAnHonestPage(t *testing.T) {
 	view, err := rig.svc.StatusPage(rig.owner, "project-general")
 	require.NoError(t, err)
 	require.Len(t, view.Incidents, 1)
-	require.NoError(t, rig.svc.SaveIncidentSummary(rig.owner, "project-general", view.Incidents[0].ID, "The API is unreachable."))
+	require.NoError(t, rig.svc.SaveIncidentSummary(identitytest.OwnDevice(rig.owner), "project-general", view.Incidents[0].ID, "The API is unreachable."))
 
 	rig.now = rig.now.Add(10 * time.Minute)
 	require.NoError(t, rig.svc.DeleteCheck(t.Context(), "svc-1", saved.ID))

@@ -28,7 +28,11 @@ func (h *Handler) saveStatusPage(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	out, err := h.svc.SaveStatusPage(r.Context(), r.PathValue("id"), in)
+	own, ok := httpx.OwnDevice(w, r, errStatusPageOnOwnDevice)
+	if !ok {
+		return
+	}
+	out, err := h.svc.SaveStatusPage(own, r.PathValue("id"), in)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -44,7 +48,11 @@ func (h *Handler) saveIncidentSummary(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SaveIncidentSummary(r.Context(), r.PathValue("id"), r.PathValue("incident_id"), in.Summary); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errStatusPageOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.SaveIncidentSummary(own, r.PathValue("id"), r.PathValue("incident_id"), in.Summary); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

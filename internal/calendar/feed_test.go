@@ -15,6 +15,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -107,26 +108,10 @@ func fetchFeed(h http.Handler, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// TestMakeFeed_OnlyAPersonsOwnSessionMakesIt: a standing read credential is never handed to a token, a grant, a
-// project-held token, an automation or someone viewing as the person; their session gets it once and only its hash is kept.
-func TestMakeFeed_OnlyAPersonsOwnSessionMakesIt(t *testing.T) {
+// TestMakeFeed_KeepsOnlyTheHashAndShowsTheAddressOnce: the person's session gets the address once and only its hash is kept.
+func TestMakeFeed_KeepsOnlyTheHashAndShowsTheAddressOnce(t *testing.T) {
 	h, feeds, _, _ := feedHarness(t)
-	for name, ctx := range map[string]context.Context{
-		"nobody":             t.Context(),
-		"a token":            as(t, "bob"),
-		"a sign-in grant":    session(t, identity.Actor{ID: "bob", Grant: "acme-client"}),
-		"a project token":    session(t, identity.Actor{ID: "bob", Projects: []string{"p-web"}}),
-		"an automation":      session(t, identity.Actor{ID: "bob", Automation: &identity.AutomationRef{ID: "auto-1"}}),
-		"someone viewing as": session(t, identity.Actor{ID: "bob", Viewer: &identity.ViewerRef{ID: "alice"}}),
-	} {
-		_, err := h.svc.MakeFeed(ctx)
-		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
-	}
-	assert.Empty(t, feeds.hashes)
-	_, err := h.svc.Feed(as(t, ""))
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-
-	made, err := h.svc.MakeFeed(session(t, identity.Actor{ID: "bob"}))
+	made, err := h.svc.MakeFeed(identitytest.OwnDevice(session(t, identity.Actor{ID: "bob"})))
 	require.NoError(t, err)
 	secret := strings.TrimSuffix(strings.TrimPrefix(made.URL, "https://nexul.example.com"+FeedPath), ".ics")
 	assert.Len(t, secret, 43, "32 random bytes")
@@ -134,12 +119,12 @@ func TestMakeFeed_OnlyAPersonsOwnSessionMakesIt(t *testing.T) {
 	assert.NotContains(t, feeds.hashes["bob"], secret, "only the hash is kept")
 
 	bob := session(t, identity.Actor{ID: "bob"})
-	status, err := h.svc.Feed(bob)
+	status, err := h.svc.Feed(identitytest.OwnDevice(bob))
 	require.NoError(t, err)
 	assert.True(t, status.On)
 	assert.Empty(t, status.URL, "the address is shown only when made")
-	require.NoError(t, h.svc.DeleteFeed(bob))
-	status, err = h.svc.Feed(bob)
+	require.NoError(t, h.svc.DeleteFeed(identitytest.OwnDevice(bob)))
+	status, err = h.svc.Feed(identitytest.OwnDevice(bob))
 	require.NoError(t, err)
 	assert.False(t, status.On)
 }
@@ -151,7 +136,7 @@ func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.
 	h, feeds, _, mux := feedHarness(t)
 	_, err := h.svc.Create(as(t, "alice"), "ws-1", standup())
 	require.NoError(t, err)
-	made, err := h.svc.MakeFeed(session(t, identity.Actor{ID: "bob"}))
+	made, err := h.svc.MakeFeed(identitytest.OwnDevice(session(t, identity.Actor{ID: "bob"})))
 	require.NoError(t, err)
 	path := strings.TrimPrefix(made.URL, "https://nexul.example.com")
 
@@ -166,7 +151,7 @@ func TestFeedHandler_AnswersAsItsOwnerAndTellsAMissingAddressNothing(t *testing.
 
 	missing := fetchFeed(mux, FeedPath+"made-up.ics")
 	require.Equal(t, http.StatusNotFound, missing.Code)
-	_, err = h.svc.MakeFeed(session(t, identity.Actor{ID: "bob"}))
+	_, err = h.svc.MakeFeed(identitytest.OwnDevice(session(t, identity.Actor{ID: "bob"})))
 	require.NoError(t, err)
 	for name, p := range map[string]string{
 		"reset":     path,

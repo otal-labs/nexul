@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -210,19 +211,12 @@ func TestAcknowledgeEpisode_APersonInTheWebAppWhoMayChangeTheStack(t *testing.T)
 	f := newEpisodeFixture(t)
 	f.svc.SetGate(episodeGate{})
 
-	_, err := f.svc.AcknowledgeEpisode(withToken(), episodeStack, "o-open")
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a token")
-	overMCP := identity.WithActor(context.Background(), identity.Actor{ID: "alice", Session: true, MCP: true})
-	_, err = f.svc.AcknowledgeEpisode(overMCP, episodeStack, "o-open")
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "a session's bearer over MCP")
-	_, err = f.svc.AcknowledgeEpisode(context.Background(), episodeStack, "o-open")
-	assert.ErrorIs(t, err, apperrs.ErrUnauthorized, "nobody signed in")
 	f.svc.SetGate(episodeGate{refused: []permissions.Action{permissions.StacksWrite}})
-	_, err = f.svc.AcknowledgeEpisode(signedIn(), episodeStack, "o-open")
+	_, err := f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-open")
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "someone who may not change the stack")
 	f.svc.SetGate(episodeGate{})
 
-	tl, err := f.svc.AcknowledgeEpisode(signedIn(), episodeStack, "o-open")
+	tl, err := f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-open")
 	require.NoError(t, err)
 	first := tl.Episode.Acknowledged
 	require.NotNil(t, first)
@@ -231,21 +225,19 @@ func TestAcknowledgeEpisode_APersonInTheWebAppWhoMayChangeTheStack(t *testing.T)
 	assert.Equal(t, first.At.Add(deploy.AckSilence), first.Until)
 	assert.Contains(t, lineKinds(tl), deploy.LineAck)
 
-	again, err := f.svc.AcknowledgeEpisode(signedIn(), episodeStack, "o-open")
+	again, err := f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-open")
 	require.NoError(t, err)
 	assert.Equal(t, first.At, again.Episode.Acknowledged.At, "a second press while one holds changes nothing")
 	var events int
 	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE topic = ?`, deploy.TopicEpisodeAcknowledged).Scan(&events))
 	assert.Equal(t, 1, events, "and tells no page")
 
-	_, err = f.svc.UnacknowledgeEpisode(withToken(), episodeStack, "o-open")
-	assert.ErrorIs(t, err, apperrs.ErrForbidden, "withdrawing takes the same session")
-	tl, err = f.svc.UnacknowledgeEpisode(signedIn(), episodeStack, "o-open")
+	tl, err = f.svc.UnacknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-open")
 	require.NoError(t, err)
 	assert.Nil(t, tl.Episode.Acknowledged)
 
-	_, err = f.svc.AcknowledgeEpisode(signedIn(), episodeStack, "o-1")
+	_, err = f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-1")
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "an acknowledgement ends with its episode")
-	_, err = f.svc.AcknowledgeEpisode(signedIn(), episodeStack, "o-nope")
+	_, err = f.svc.AcknowledgeEpisode(identitytest.OwnDevice(signedIn()), episodeStack, "o-nope")
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 }

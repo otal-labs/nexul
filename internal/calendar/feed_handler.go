@@ -14,7 +14,11 @@ import (
 func (h *Handler) FeedRoutes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/calendar-feed", func(w http.ResponseWriter, r *http.Request) {
-		out, err := h.svc.Feed(r.Context())
+		own, ok := httpx.OwnDevice(w, r, errFeedOnOwnDevice)
+		if !ok {
+			return
+		}
+		out, err := h.svc.Feed(own)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return
@@ -22,7 +26,11 @@ func (h *Handler) FeedRoutes() http.Handler {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("PUT /api/calendar-feed", func(w http.ResponseWriter, r *http.Request) {
-		out, err := h.svc.MakeFeed(r.Context())
+		own, ok := httpx.OwnDevice(w, r, errFeedOnOwnDevice)
+		if !ok {
+			return
+		}
+		out, err := h.svc.MakeFeed(own)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return
@@ -31,7 +39,11 @@ func (h *Handler) FeedRoutes() http.Handler {
 		httpx.WriteJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("DELETE /api/calendar-feed", func(w http.ResponseWriter, r *http.Request) {
-		if err := h.svc.DeleteFeed(r.Context()); err != nil {
+		own, ok := httpx.OwnDevice(w, r, errFeedOnOwnDevice)
+		if !ok {
+			return
+		}
+		if err := h.svc.DeleteFeed(own); err != nil {
 			httpx.WriteError(w, err)
 			return
 		}

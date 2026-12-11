@@ -61,7 +61,11 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
-	f, e, err := h.svc.Download(r.Context(), r.PathValue("id"))
+	own, ok := httpx.OwnDevice(w, r, errDownloadOnOwnDevice)
+	if !ok {
+		return
+	}
+	f, e, err := h.svc.Download(own, r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
