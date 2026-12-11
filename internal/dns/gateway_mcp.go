@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -32,25 +33,42 @@ type gatewayDeleteIn struct {
 
 // gatewayResult names the backing stack as a stack; the domain type calls its id a service id.
 type gatewayResult struct {
-	ID            string      `json:"id"`
-	Kind          GatewayKind `json:"kind"`
-	Machine       string      `json:"machine"`
-	DockerNetwork string      `json:"docker_network"`
-	Networks      []string    `json:"networks,omitempty"`
-	StackID       string      `json:"stack_id,omitempty"`
-	StackName     string      `json:"stack_name,omitempty"`
-	TunnelID      string      `json:"tunnel_id,omitempty"`
-	ZoneID        string      `json:"zone_id"`
-	Zone          string      `json:"zone"`
-	ServerAddress string      `json:"server_address,omitempty"`
+	ID            string       `json:"id"`
+	Kind          GatewayKind  `json:"kind"`
+	Machine       string       `json:"machine"`
+	DockerNetwork string       `json:"docker_network"`
+	Networks      []string     `json:"networks,omitempty"`
+	StackID       string       `json:"stack_id,omitempty"`
+	StackName     string       `json:"stack_name,omitempty"`
+	TunnelID      string       `json:"tunnel_id,omitempty"`
+	ZoneID        string       `json:"zone_id"`
+	Zone          string       `json:"zone"`
+	ServerAddress string       `json:"server_address,omitempty"`
+	Trial         *trialResult `json:"trial,omitempty"`
 }
 
 func toGatewayResult(g *Gateway) gatewayResult {
 	return gatewayResult{
 		ID: g.ID, Kind: g.Kind, Machine: g.Machine, DockerNetwork: g.DockerNetwork, Networks: g.Networks,
 		StackID: g.ServiceID, StackName: g.ServiceName, TunnelID: g.TunnelID,
-		ZoneID: g.ZoneID, Zone: g.Zone, ServerAddress: g.ServerAddress,
+		ZoneID: g.ZoneID, Zone: g.Zone, ServerAddress: g.ServerAddress, Trial: toTrialResult(g.Trial),
 	}
+}
+
+// trialNote tells an agent that what it created may be removed unless a person keeps it in the web app.
+const trialNote = "With trials on, it goes unless a person keeps it in the web app."
+
+// trialResult is the part of a trial an agent can act on: when its change goes, unless a person confirms it.
+type trialResult struct {
+	ID       string    `json:"id"`
+	Deadline time.Time `json:"deadline"`
+}
+
+func toTrialResult(t *Trial) *trialResult {
+	if t == nil {
+		return nil
+	}
+	return &trialResult{ID: t.ID, Deadline: t.Deadline}
 }
 
 func gatewayTools(s *Service) []mcptool.Tool {
@@ -69,11 +87,11 @@ func gatewayTools(s *Service) []mcptool.Tool {
 			}),
 		mcptool.New("gateway_create", "Create gateway",
 			"Creates a gateway and deploys its backing stack on the machine: cloudflared for kind tunnel, Traefik for "+
-				"kind proxy. exposure_create already reuses or deploys a gateway, so use this to choose the kind, network, or "+
-				"tunnel yourself, or to give the instance's own network one. With kind proxy and instance_domain it routes "+
+				"kind proxy. exposure_create already reuses or deploys one; use this to choose the kind, network, or "+
+				"tunnel, or to give the instance's own network one. With kind proxy and instance_domain it routes "+
 				"that domain to this Nexul server instead, reusing or deploying the machine's proxy gateway; the certificate "+
 				"is issued once the domain resolves to the machine and ports 80 and 443 are open, and calling again redeploys "+
-				"the stack. Returns the gateway; stack_id is the stack whose deploys show the rollout.",
+				"the stack. Returns the gateway; stack_id is the stack whose deploys show the rollout. "+trialNote,
 			mcptool.Hints{},
 			func(ctx context.Context, in gatewayCreateIn) (any, error) {
 				if in.InstanceDomain != "" {
@@ -82,7 +100,7 @@ func gatewayTools(s *Service) []mcptool.Tool {
 				g, err := s.CreateGateway(ctx, CreateGatewayInput{
 					Kind: in.Kind, DockerNetwork: in.DockerNetwork, ZoneID: in.ZoneID, Zone: in.Zone,
 					TunnelID: in.TunnelID, ServerAddress: in.ServerAddress,
-					Target: in.Machine, Name: in.StackName,
+					Target: in.Machine, Name: in.StackName, Trial: true,
 				})
 				if err != nil {
 					return nil, listedBy(err, "dns_tunnel_list lists tunnels and machine_list machines")
@@ -138,21 +156,22 @@ type exposureDeleteIn struct {
 }
 
 type exposureResult struct {
-	ID          string `json:"id"`
-	Hostname    string `json:"hostname"`
-	GatewayID   string `json:"gateway_id"`
-	ServiceID   string `json:"service_id,omitempty"`
-	ServiceName string `json:"service_name,omitempty"`
-	Port        int    `json:"port"`
-	ZoneID      string `json:"zone_id"`
-	Zone        string `json:"zone"`
-	RecordID    string `json:"record_id,omitempty"`
+	ID          string       `json:"id"`
+	Hostname    string       `json:"hostname"`
+	GatewayID   string       `json:"gateway_id"`
+	ServiceID   string       `json:"service_id,omitempty"`
+	ServiceName string       `json:"service_name,omitempty"`
+	Port        int          `json:"port"`
+	ZoneID      string       `json:"zone_id"`
+	Zone        string       `json:"zone"`
+	RecordID    string       `json:"record_id,omitempty"`
+	Trial       *trialResult `json:"trial,omitempty"`
 }
 
 func toExposureResult(e *Exposure) exposureResult {
 	return exposureResult{
 		ID: e.ID, Hostname: e.Hostname, GatewayID: e.GatewayID, ServiceID: e.ServiceID, ServiceName: e.Service,
-		Port: e.Port, ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID,
+		Port: e.Port, ZoneID: e.ZoneID, Zone: e.Zone, RecordID: e.RecordID, Trial: toTrialResult(e.Trial),
 	}
 }
 
@@ -177,12 +196,12 @@ func exposureTools(s *Service) []mcptool.Tool {
 			"Makes a container reachable at a hostname: routes it through a gateway to the container's port and creates "+
 				"its DNS record. Without gateway_id it reuses a gateway on the container's machine, preferring one on its "+
 				"network, or deploys one of the given kind; the gateway joins the container's networks when it is running, "+
-				"else on its next deploy. Returns the exposure; exposure_delete reverses it.",
+				"else on its next deploy. Returns the exposure. "+trialNote,
 			mcptool.Hints{},
 			func(ctx context.Context, in exposureCreateIn) (any, error) {
 				e, err := s.CreateExposure(ctx, CreateExposureInput{
 					GatewayID: in.GatewayID, Hostname: in.Hostname, ServiceID: in.ServiceID, Port: in.Port,
-					ZoneID: in.ZoneID, Zone: in.Zone, Kind: in.Kind,
+					ZoneID: in.ZoneID, Zone: in.Zone, Kind: in.Kind, Trial: true,
 				})
 				if err != nil {
 					return nil, listedBy(err, "stack_get lists a stack's services and gateway_list the gateways")

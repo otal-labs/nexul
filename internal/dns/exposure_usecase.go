@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -29,10 +30,20 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 		return nil, err
 	}
 	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
+	release, err := s.holdProvider(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	saved, err := s.savedExposure(ctx, hostname, target.ContainerID, in.Port)
 	if err != nil || saved != nil {
 		return saved, err
 	}
+	return s.createExposure(ctx, in, target, hostname)
+}
+
+// createExposure makes a new exposure for a hostname nothing holds yet; the caller holds the provider slot.
+func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, target *ExposureTarget, hostname string) (*Exposure, error) {
 	g, err := s.resolveExposureGateway(ctx, in, target)
 	if err != nil {
 		return nil, err
@@ -54,25 +65,61 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 		return nil, err
 	}
 
-	rec, err := s.createExposureRecord(ctx, g, in, target, hostname, name, dnsp)
+	e := &Exposure{ID: ids.New()}
+	// The trial is in hand before the provider is touched: it remembers the route the hostname had, to put back.
+	if e.Trial, err = s.exposureTrial(ctx, in.Trial, g, e.ID, hostname); err != nil {
+		return nil, err
+	}
+	rec, err := s.createExposureRecord(ctx, g, in, target, hostname, name, dnsp, e.Trial)
 	if err != nil {
 		return nil, err
 	}
 
 	now := s.now().UTC()
-	e := &Exposure{
-		ID: ids.New(), GatewayID: g.ID, Hostname: hostname, ServiceID: target.ContainerID, Service: target.Name,
-		Port: in.Port, ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, CreatedAt: now, UpdatedAt: now,
+	*e = Exposure{
+		ID: e.ID, GatewayID: g.ID, Hostname: hostname, ServiceID: target.ContainerID, Service: target.Name,
+		Port: in.Port, ZoneID: in.ZoneID, Zone: in.Zone, RecordID: rec.ID, CreatedAt: now, UpdatedAt: now, Trial: e.Trial,
 	}
 	evt := s.exposureEvent(ExposureChangedEvent{
 		ExposureID: e.ID, GatewayID: g.ID, Hostname: hostname, Service: target.Name, Port: in.Port, Action: "created",
 	})
-	if err := s.repo.SaveExposure(ctx, *e, evt); err != nil {
-		return nil, fmt.Errorf("save exposure %s: %w", e.ID, err)
+	if e.Trial != nil {
+		e.Trial.KeepRecord = rec.reused
+	}
+	if err := s.saveNewExposure(ctx, e, evt); err != nil {
+		return nil, err
 	}
 	// The exposure is saved; if the routes miss the gateway now, the runner's next connect sends them again.
 	_ = s.syncProxyRoutes(ctx, g)
 	return e, nil
+}
+
+// exposureTrial is the trial an exposure create asks for: the one its gateway went on when this create provisioned
+// it, so one change is one trial, else a new one when trials are on; nil otherwise.
+func (s *Service) exposureTrial(ctx context.Context, asked bool, g *Gateway, exposureID, hostname string) (*Trial, error) {
+	if g.Trial == nil {
+		return s.newTrial(ctx, asked, "", exposureID, hostname)
+	}
+	t := *g.Trial
+	t.ExposureID, t.Label = exposureID, hostname
+	return &t, nil
+}
+
+// saveNewExposure saves the exposure, with its trial in the same transaction when it asked for one; the write decides
+// whether the trial applies.
+func (s *Service) saveNewExposure(ctx context.Context, e *Exposure, evt eventbus.OutboxEvent) error {
+	if e.Trial == nil {
+		if err := s.repo.SaveExposure(ctx, *e, evt); err != nil {
+			return fmt.Errorf("save exposure %s: %w", e.ID, err)
+		}
+		return nil
+	}
+	applies, err := s.repo.SaveExposureOnTrial(ctx, *e, *e.Trial, evt)
+	if err != nil {
+		return fmt.Errorf("save exposure %s on trial: %w", e.ID, err)
+	}
+	e.Trial = applies
+	return nil
 }
 
 // savedExposure returns the exposure already routing hostname to this container and port, nil when the
@@ -114,19 +161,28 @@ func (s *Service) resolveExposureTarget(ctx context.Context, in CreateExposureIn
 	return target, nil
 }
 
-// resolveExposureGateway honors an explicit gateway id, else reuses or provisions one on the target's machine.
+// resolveExposureGateway honors an explicit gateway id, else reuses or provisions one on the target's machine. It never
+// hands out a gateway a trial may still remove or a failed revert left behind.
 func (s *Service) resolveExposureGateway(ctx context.Context, in CreateExposureInput, target *ExposureTarget) (*Gateway, error) {
+	closed, err := s.closedGateways(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(in.GatewayID) != "" {
 		g, err := s.repo.GetGateway(ctx, in.GatewayID)
 		if err != nil {
 			return nil, fmt.Errorf("get gateway %s: %w", in.GatewayID, err)
 		}
+		if closed[g.ID] {
+			return nil, fmt.Errorf("%w: gateway %s is on trial and may be removed; keep it first or pick another", apperrs.ErrConflict, g.ID)
+		}
 		return g, nil
 	}
-	candidates, err := s.repo.ListGatewaysByMachine(ctx, target.Machine)
+	all, err := s.repo.ListGatewaysByMachine(ctx, target.Machine)
 	if err != nil {
 		return nil, fmt.Errorf("list gateways for machine %s: %w", target.Machine, err)
 	}
+	candidates := slices.DeleteFunc(all, func(g *Gateway) bool { return closed[g.ID] })
 	if g := pickPreferredGateway(candidates, target.Networks); g != nil {
 		return g, nil
 	}
@@ -180,7 +236,7 @@ func (s *Service) provisionExposureGateway(ctx context.Context, in CreateExposur
 	return s.CreateGateway(ctx, CreateGatewayInput{
 		Kind: kind, DockerNetwork: firstNetwork(target.Networks),
 		ZoneID: in.ZoneID, Zone: in.Zone, TunnelID: tunnelID, ServerAddress: serverAddress,
-		Target: target.Machine,
+		Target: target.Machine, Trial: in.Trial,
 	})
 }
 
@@ -212,8 +268,8 @@ func (s *Service) gatewayOnTunnelAgent(ctx context.Context, tunnelID string, in 
 		CreatedAt: now, UpdatedAt: now,
 	}
 	evt := s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"})
-	if err := s.repo.SaveGateway(ctx, *g, evt); err != nil {
-		return nil, fmt.Errorf("save gateway %s: %w", g.ID, err)
+	if err := s.saveNewGateway(ctx, g, in.Trial, true, evt); err != nil {
+		return nil, err
 	}
 	return g, nil
 }
@@ -305,7 +361,20 @@ func (s *Service) ReconcileExposures(ctx context.Context, running []ExposureTarg
 	return nil
 }
 
-func (s *Service) reconcileExposure(ctx context.Context, e *Exposure, target *ExposureTarget) error {
+func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, target *ExposureTarget) error {
+	release, err := s.holdProvider(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// Read again once nothing else is at the provider: a row removed since the list must not be saved back.
+	e, err := s.repo.GetExposure(ctx, listed.ID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get exposure %s: %w", listed.ID, err)
+	}
 	g, err := s.repo.GetGateway(ctx, e.GatewayID)
 	if err != nil {
 		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
@@ -345,7 +414,7 @@ func (s *Service) gatewayContainerName(ctx context.Context, g *Gateway) string {
 }
 
 // createExposureRecord creates the exposure's DNS record: a tunnel ingress rule + CNAME, or a proxy A/AAAA record.
-func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in CreateExposureInput, target *ExposureTarget, hostname, name string, dnsp DNSProvider) (*Record, error) {
+func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in CreateExposureInput, target *ExposureTarget, hostname, name string, dnsp DNSProvider, trial *Trial) (*Record, error) {
 	switch g.Kind {
 	case GatewayTunnel:
 		if strings.TrimSpace(g.TunnelID) == "" {
@@ -353,6 +422,9 @@ func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in Creat
 		}
 		tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.rememberRoute(ctx, tp, g.TunnelID, hostname, trial); err != nil {
 			return nil, err
 		}
 		origin := tunnelOrigin(target.Name, in.Port)
@@ -371,6 +443,24 @@ func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in Creat
 	}
 }
 
+// rememberRoute notes on the trial the route the hostname already has in the tunnel, which the upsert is about to
+// replace, so a revert puts it back where a plain remove would take away a route the exposure never made.
+func (s *Service) rememberRoute(ctx context.Context, tp TunnelProvider, tunnelID, hostname string, trial *Trial) error {
+	if trial == nil {
+		return nil
+	}
+	routes, err := tp.ListTunnelHostnames(ctx, tunnelID)
+	if err != nil {
+		return s.classify(err)
+	}
+	for _, r := range routes {
+		if strings.EqualFold(r.Hostname, hostname) {
+			trial.PrevRoute = r.Service
+		}
+	}
+	return nil
+}
+
 // createOrReuseRecord creates the record unless an interrupted attempt already left one with the same name,
 // type and content; any other record on the name still fails with the provider's own message.
 func (s *Service) createOrReuseRecord(ctx context.Context, dnsp DNSProvider, zoneID, hostname string, in RecordInput) (*Record, error) {
@@ -381,6 +471,7 @@ func (s *Service) createOrReuseRecord(ctx context.Context, dnsp DNSProvider, zon
 	for i := range records {
 		r := records[i]
 		if strings.EqualFold(r.Name, hostname) && r.Type == in.Type && strings.EqualFold(r.Content, in.Content) {
+			r.reused = true
 			return &r, nil
 		}
 	}
@@ -482,41 +573,85 @@ func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
 	if strings.TrimSpace(exposureID) == "" {
 		return fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
 	}
+	if t, err := s.openTrialFor(ctx, "", exposureID); err != nil || t != nil {
+		return errors.Join(err, s.revertNow(ctx, t))
+	}
+	release, err := s.holdProvider(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	e, err := s.repo.GetExposure(ctx, exposureID)
 	if err != nil {
 		return fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
+	return s.removeExposure(ctx, e, exposureRemoval{})
+}
+
+// exposureRemoval is how a trial's revert removes an exposure; the zero value is a plain delete.
+type exposureRemoval struct {
+	// trialID notes the row's delete on that trial, in the delete's own transaction.
+	trialID string
+	// keepRecord leaves the DNS record, one that existed before the exposure.
+	keepRecord bool
+	// prevRoute is the tunnel route the hostname had before the exposure, put back in place of a remove.
+	prevRoute string
+}
+
+// removeExposure reverses CreateExposure step by step; each step already done at the provider counts as done.
+func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureRemoval) error {
 	g, err := s.repo.GetGateway(ctx, e.GatewayID)
 	if err != nil {
 		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
 	if g.Kind == GatewayTunnel {
-		tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
-		if err != nil {
+		if err := s.removeTunnelRoute(ctx, g, e, how.prevRoute); err != nil {
 			return err
 		}
-		if err := tp.RemoveTunnelHostname(ctx, g.TunnelID, e.Hostname); err != nil {
-			return s.classify(err)
-		}
 	}
-	if e.RecordID != "" {
+	if e.RecordID != "" && !how.keepRecord {
 		dnsp, err := s.providerFor(ctx)
 		if err != nil {
 			return err
 		}
-		if err := dnsp.DeleteRecord(ctx, e.ZoneID, e.RecordID); err != nil {
+		if err := dnsp.DeleteRecord(ctx, e.ZoneID, e.RecordID); err != nil && !errors.Is(s.classify(err), apperrs.ErrNotFound) {
 			return s.classify(err)
 		}
 	}
 	evt := s.exposureEvent(ExposureChangedEvent{
 		ExposureID: e.ID, GatewayID: e.GatewayID, Hostname: e.Hostname, Service: e.Service, Port: e.Port, Action: "deleted",
 	})
-	if err := s.repo.DeleteExposure(ctx, exposureID, evt); err != nil {
-		return fmt.Errorf("delete exposure %s: %w", exposureID, err)
+	if err := s.deleteExposureRow(ctx, e.ID, how.trialID, evt); err != nil {
+		return fmt.Errorf("delete exposure %s: %w", e.ID, err)
 	}
 	// Deleted; if the routes miss the gateway now, the runner's next connect sends them again.
 	_ = s.syncProxyRoutes(ctx, g)
 	return nil
+}
+
+func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure, prevRoute string) error {
+	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
+	if err != nil {
+		return err
+	}
+	if prevRoute != "" {
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, e.Hostname, prevRoute); err != nil {
+			return s.classify(err)
+		}
+		return nil
+	}
+	// Not found at the provider means this step is already done, as after an interrupted delete.
+	if err := tp.RemoveTunnelHostname(ctx, g.TunnelID, e.Hostname); err != nil && !errors.Is(s.classify(err), apperrs.ErrNotFound) {
+		return s.classify(err)
+	}
+	return nil
+}
+
+func (s *Service) deleteExposureRow(ctx context.Context, exposureID, trialID string, evt eventbus.OutboxEvent) error {
+	if trialID != "" {
+		return s.repo.RemoveOnTrial(ctx, trialID, TrialExposure, exposureID, evt)
+	}
+	return s.repo.DeleteExposure(ctx, exposureID, evt)
 }
 
 // DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down. Both

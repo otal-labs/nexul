@@ -615,6 +615,17 @@ on each row. No token value is shown and nothing is removed on its own. A
 scheduled review, a recorded sign-off, reminders, export and the other
 credential kinds come later. ADR 0282.
 
+### Gateway and exposure changes on trial
+
+An Owner can turn on **Changes on trial** (off by default) with a window of 30
+seconds to 15 minutes. Gateways and exposures created in the web app, the API or
+by an agent then show a countdown banner on every page, and **Keep change**
+keeps one, from a person's own browser session only. Unconfirmed, the server
+removes only what the change created, after a restart too, and writes the
+revert to the audit log. Turning it off keeps what is pending. DNS record and
+tunnel changes, a per-project setting and confirming from a notification come
+later. ADR 0299.
+
 ### Plays that answer their pull request
 
 A ticket play can wait for its linked pull request: a check failing on the

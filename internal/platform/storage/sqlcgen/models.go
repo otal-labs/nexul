@@ -540,6 +540,31 @@ type DnsServiceHostname struct {
 	CreatedAt int64
 }
 
+type DnsTrial struct {
+	ID         string
+	GatewayID  string
+	ExposureID string
+	Label      string
+	ActorID    string
+	State      string
+	KeepRecord int64
+	KeepStack  int64
+	PrevRoute  string
+	Removed    string
+	Deadline   int64
+	SettledBy  string
+	SettledAt  int64
+	CreatedAt  int64
+}
+
+type DnsTrialSetting struct {
+	ID            int64
+	Enabled       int64
+	WindowSeconds int64
+	UpdatedBy     string
+	UpdatedAt     int64
+}
+
 type DnsTunnel struct {
 	ID             string
 	Name           string

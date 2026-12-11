@@ -55,7 +55,7 @@ var scopeRules = map[string]scopeRule{
 	"secret_scan.found": projectScope, "secret_scan.changed": projectScope,
 	"topology.updated": workspaceScope, "notification.created": notificationScope, "notification.destination_changed": workspaceScope,
 	"dns.record_changed": instanceScope, "dns.tunnel_changed": instanceScope, "dns.gateway_changed": instanceScope,
-	"dns.exposure_changed": instanceScope, "instance_template.updated": instanceScope,
+	"dns.exposure_changed": instanceScope, "dns.trial_changed": instanceScope, "instance_template.updated": instanceScope,
 
 	"workspace.member.added": workspaceScope, "workspace.member.removed": workspaceScope,
 	"workspace.member.updated": workspaceScope, "workspace.updated": workspaceScope, "role.updated": workspaceScope,

@@ -70,6 +70,7 @@ export interface EventPayloads {
   "dns.exposure_changed": { "exposure_id": string; "gateway_id": string; "hostname"?: string; "service"?: string; "port"?: number; "action": "created" | "deleted"; };
   "dns.gateway_changed": { "gateway_id": string; "kind"?: string; "docker_network"?: string; "action": "created" | "deleted"; };
   "dns.record_changed": { "zone_id": string; "zone"?: string; "record_id"?: string; "action": "created" | "updated" | "deleted"; "type"?: string; "name"?: string; "service"?: string; };
+  "dns.trial_changed": { "trial_id": string; "gateway_id"?: string; "exposure_id"?: string; "label"?: string; "deadline": string; "action": "pending" | "confirmed" | "reverted" | "failed"; };
   "dns.tunnel_changed": { "tunnel_id": string; "name"?: string; "action": "created" | "routed" | "rotated" | "deleted"; "hostname"?: string; "service"?: string; };
   "doc.change_accepted": { "doc": { "id": string; "project_id": string; "title": string; }; "change_request_id": string; "state": string; "proposed_by": string; "actor_id"?: string; };
   "doc.change_declined": { "doc": { "id": string; "project_id": string; "title": string; }; "change_request_id": string; "state": string; "proposed_by": string; "actor_id"?: string; };
@@ -343,6 +344,7 @@ export const TOPICS: Topic[] = [
   "dns.exposure_changed",
   "dns.gateway_changed",
   "dns.record_changed",
+  "dns.trial_changed",
   "dns.tunnel_changed",
   "doc.change_accepted",
   "doc.change_declined",
@@ -614,6 +616,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "dns.exposure_changed": {"exposure_id":"fixture-exposure_id","gateway_id":"fixture-gateway_id","hostname":"fixture-hostname","service":"fixture-service","port":1,"action":"created"},
   "dns.gateway_changed": {"gateway_id":"fixture-gateway_id","kind":"fixture-kind","docker_network":"fixture-docker_network","action":"created"},
   "dns.record_changed": {"zone_id":"fixture-zone_id","zone":"fixture-zone","record_id":"fixture-record_id","action":"created","type":"fixture-type","name":"fixture-name","service":"fixture-service"},
+  "dns.trial_changed": {"trial_id":"fixture-trial_id","gateway_id":"fixture-gateway_id","exposure_id":"fixture-exposure_id","label":"fixture-label","deadline":"2026-01-01T00:00:00Z","action":"pending"},
   "dns.tunnel_changed": {"tunnel_id":"fixture-tunnel_id","name":"fixture-name","action":"created","hostname":"fixture-hostname","service":"fixture-service"},
   "doc.change_accepted": {"doc":{"id":"fixture-id","project_id":"fixture-project_id","title":"fixture-title"},"change_request_id":"fixture-change_request_id","state":"fixture-state","proposed_by":"fixture-proposed_by","actor_id":"fixture-actor_id"},
   "doc.change_declined": {"doc":{"id":"fixture-id","project_id":"fixture-project_id","title":"fixture-title"},"change_request_id":"fixture-change_request_id","state":"fixture-state","proposed_by":"fixture-proposed_by","actor_id":"fixture-actor_id"},

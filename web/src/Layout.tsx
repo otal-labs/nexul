@@ -5,6 +5,7 @@ import { CommandPalette } from "@/components/command/CommandPalette";
 import { LazyComputersDialog } from "@/components/computers/LazyComputersDialog";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PhoneBanner } from "@/components/PhoneBanner";
+import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { ServerUpdatedBanner } from "@/components/ServerUpdatedBanner";
 import { LicenseNotice } from "@/ee/components/LicenseNotice";
 import { ViewAsBanner } from "@/components/ViewAsBanner";
@@ -63,6 +64,7 @@ export const Layout = () => {
           <div className="flex min-w-0 flex-1 flex-col">
             <ViewAsBanner />
             <ServerUpdatedBanner />
+            {!onboarding && <DnsTrialBanner />}
             <LicenseNotice />
             <PhoneBanner />
             <main className="min-h-0 flex-1 p-2">

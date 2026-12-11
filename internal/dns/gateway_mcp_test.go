@@ -79,13 +79,16 @@ func TestGatewayCreate_TunnelDeploysCloudflaredOnTheMachine(t *testing.T) {
 
 func TestGatewayCreate_ProxyDeploysTraefik(t *testing.T) {
 	f := newToolFakes(t)
+	f.repo.trialsOn = true
 	got, err := f.call(t, "gateway_create",
 		`{"kind":"proxy","machine":"host1","docker_network":"net1","zone_id":"z1","zone":"example.com","server_address":"203.0.113.10","stack_name":"edge"}`)
 	require.NoError(t, err)
 	assert.Equal(t, gatewayResult{
 		ID: got.(gatewayResult).ID, Kind: GatewayProxy, Machine: "host1", DockerNetwork: "net1", Networks: []string{"net1"},
 		StackID: "svc-1", StackName: "edge", ZoneID: "z1", Zone: "example.com", ServerAddress: "203.0.113.10",
+		Trial: got.(gatewayResult).Trial,
 	}, got)
+	require.NotNil(t, got.(gatewayResult).Trial, "with trials on, an agent's gateway goes on trial")
 	require.Len(t, f.prov.calls, 1)
 	assert.Equal(t, "edge", f.prov.calls[0].Name)
 	assert.Equal(t, traefikImage, f.prov.calls[0].Image)

@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -36,6 +37,7 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 
 	name := strings.TrimSpace(in.Name)
 	var serviceID string
+	var stackExisted bool
 	switch in.Kind {
 	case GatewayTunnel:
 		t, err := s.repo.GetTunnel(ctx, in.TunnelID)
@@ -51,7 +53,7 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 		if err != nil {
 			return nil, err
 		}
-		serviceID = provisioned.ServiceID
+		serviceID, stackExisted = provisioned.ServiceID, provisioned.Reused
 	case GatewayProxy:
 		if name == "" {
 			name = "traefik-" + ids.New()[:8]
@@ -62,7 +64,7 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 		if err != nil {
 			return nil, err
 		}
-		serviceID = provisioned.ServiceID
+		serviceID, stackExisted = provisioned.ServiceID, provisioned.Reused
 	}
 
 	now := s.now().UTC()
@@ -78,10 +80,29 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 	evt := s.gatewayEvent(GatewayChangedEvent{
 		GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created",
 	})
-	if err := s.repo.SaveGateway(ctx, *g, evt); err != nil {
-		return nil, fmt.Errorf("save gateway %s: %w", g.ID, err)
+	if err := s.saveNewGateway(ctx, g, in.Trial, stackExisted, evt); err != nil {
+		return nil, err
 	}
 	return g, nil
+}
+
+// saveNewGateway saves the gateway, with its trial in the same transaction when the create asked and trials are on.
+func (s *Service) saveNewGateway(ctx context.Context, g *Gateway, asked, stackExisted bool, evt eventbus.OutboxEvent) error {
+	t, err := s.newTrial(ctx, asked, g.ID, "", "Gateway "+g.ServiceName)
+	if err != nil {
+		return err
+	}
+	if t == nil {
+		if err := s.repo.SaveGateway(ctx, *g, evt); err != nil {
+			return fmt.Errorf("save gateway %s: %w", g.ID, err)
+		}
+		return nil
+	}
+	t.KeepStack = stackExisted
+	if g.Trial, err = s.repo.SaveGatewayOnTrial(ctx, *g, *t, evt); err != nil {
+		return fmt.Errorf("save gateway %s on trial: %w", g.ID, err)
+	}
+	return nil
 }
 
 // ListGateways returns every locally-tracked gateway, oldest first.
@@ -166,6 +187,9 @@ func (s *Service) DeleteGateway(ctx context.Context, gatewayID string) error {
 	if len(exposures) > 0 {
 		return fmt.Errorf("%w: gateway %s still has %d exposure(s) — remove them first", apperrs.ErrConflict, gatewayID, len(exposures))
 	}
+	if t, err := s.openTrialFor(ctx, gatewayID, ""); err != nil || t != nil {
+		return errors.Join(err, s.revertNow(ctx, t))
+	}
 	if err := s.deprovisionGateway(ctx, g); err != nil {
 		return err
 	}
@@ -216,6 +240,12 @@ func (s *Service) ProvisionInstanceProxy(ctx context.Context, in InstanceProxyIn
 	if err != nil {
 		return nil, err
 	}
+	// A revert cannot undo a redeploy of the machine's proxy, so with trials on only a person sets it, in the web app.
+	if a, _ := identity.ActorFromCtx(ctx); !a.OnOwnDevice() {
+		if window, err := s.trialWindow(ctx, true); err != nil || window > 0 {
+			return nil, errors.Join(err, fmt.Errorf("%w: changes are on trial, so the instance's domain is set in the web app", apperrs.ErrForbidden))
+		}
+	}
 	return s.deployProxyGateway(ctx, in)
 }
 
@@ -230,6 +260,9 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 	}
 	g, err := s.proxyGatewayFor(ctx, machine, in.DockerNetwork)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.keepForInstance(ctx, g); err != nil {
 		return nil, err
 	}
 	spec := traefikSpec(in.Domain, s.origin, in.Email)
@@ -251,6 +284,29 @@ func (s *Service) deployProxyGateway(ctx context.Context, in InstanceProxyInput)
 		return nil, fmt.Errorf("save gateway %s: %w", g.ID, err)
 	}
 	return g, nil
+}
+
+// keepForInstance lets the instance's domain onto a proxy gateway still on trial only as a person's keep of that trial,
+// written before the redeploy: the gateway becomes the instance's own, which no revert may then remove. A token, or a
+// gateway whose revert is under way or failed, is refused.
+func (s *Service) keepForInstance(ctx context.Context, g *Gateway) error {
+	closed, err := s.closedGateways(ctx)
+	if err != nil || !closed[g.ID] {
+		return err
+	}
+	t, err := s.openTrialFor(ctx, g.ID, "")
+	if err != nil {
+		return err
+	}
+	a, _ := identity.ActorFromCtx(ctx)
+	if t == nil || t.State != TrialPending || !a.OnOwnDevice() {
+		return fmt.Errorf("%w: the machine's proxy gateway %s is on trial or was left by a failed revert; keep it or remove it first", apperrs.ErrConflict, g.ID)
+	}
+	now := s.now().UTC()
+	if err := s.repo.SettleTrial(ctx, t.ID, TrialPending, TrialConfirmed, a.ID, now, "dns trial kept by setting the instance's domain on its gateway "+t.ID, s.trialEvent(*t, "confirmed")); err != nil {
+		return fmt.Errorf("keep trial %s for the instance's domain: %w", t.ID, err)
+	}
+	return nil
 }
 
 // proxyGatewayFor returns the machine's proxy gateway, or a new unsaved one homed on network (default nexul_proxy),

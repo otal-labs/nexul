@@ -292,6 +292,7 @@ var liveRules = map[string]liveRule{
 	dns.TopicTunnelChanged:             anywhere(permissions.DNSRead),
 	dns.TopicGatewayChanged:            anywhere(permissions.DNSRead),
 	dns.TopicExposureChanged:           anywhere(permissions.DNSRead),
+	dns.TopicTrialChanged:              anywhere(permissions.DNSRead),
 
 	repository.TopicInstallationAssigned:   installationFrame,
 	repository.TopicInstallationUnassigned: installationFrame,

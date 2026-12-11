@@ -99,3 +99,57 @@ SELECT * FROM dns_access_service_token WHERE id = 1;
 
 -- name: DeleteAccessServiceToken :execrows
 DELETE FROM dns_access_service_token WHERE id = 1;
+
+-- name: SaveTrial :exec
+INSERT INTO dns_trials (id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, deadline, created_at)
+VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?);
+
+-- name: JoinTrial :execrows
+UPDATE dns_trials SET exposure_id = ?, label = ?, keep_record = ?, prev_route = ?
+WHERE id = ? AND state = 'pending';
+
+-- name: AddTrialRemoved :exec
+UPDATE dns_trials SET removed = CASE WHEN removed = '' THEN sqlc.arg(what) ELSE removed || ', ' || sqlc.arg(what) END
+WHERE id = sqlc.arg(id);
+
+-- name: GetTrial :one
+SELECT * FROM dns_trials WHERE id = ?;
+
+-- name: ListDueTrials :many
+SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') AND deadline <= ? ORDER BY deadline, id;
+
+-- name: ClaimTrial :execrows
+UPDATE dns_trials SET state = 'reverting' WHERE id = ? AND state = 'pending' AND deadline <= ?;
+
+-- name: NextTrialDeadline :one
+SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending';
+
+-- name: SettleTrial :execrows
+UPDATE dns_trials SET state = sqlc.arg(to_state), settled_by = sqlc.arg(settled_by), settled_at = sqlc.arg(settled_at)
+WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
+
+-- name: GetTrialSettings :one
+SELECT * FROM dns_trial_settings WHERE id = 1;
+
+-- name: SaveTrialSettings :exec
+INSERT INTO dns_trial_settings (id, enabled, window_seconds, updated_by, updated_at) VALUES (1, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_seconds = excluded.window_seconds,
+  updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+
+-- name: KeepPendingTrials :many
+UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' RETURNING *;
+
+-- name: ListOpenTrials :many
+SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') ORDER BY deadline, id;
+
+-- name: GatewayOnTrial :one
+SELECT COUNT(*) FROM dns_trials WHERE gateway_id = ? AND id != ? AND state IN ('pending', 'reverting', 'failed');
+
+-- name: ListClosedGatewayIDs :many
+SELECT gateway_id FROM dns_trials WHERE gateway_id != '' AND state IN ('pending', 'reverting', 'failed');
+
+-- name: HostnameHeld :one
+SELECT COUNT(*) FROM dns_exposures WHERE hostname = ? AND id != ?;
+
+-- name: ExposureExists :one
+SELECT COUNT(*) FROM dns_exposures WHERE id = ?;

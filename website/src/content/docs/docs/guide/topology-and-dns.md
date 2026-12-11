@@ -35,6 +35,22 @@ Nexul picks or deploys the gateway, adds the DNS record, and the hostname shows 
 
 On a reverse proxy gateway, Nexul also writes the route into the running Traefik, so the hostname answers within seconds and neither the gateway nor your stack is redeployed. Routes follow the exposures: one added or removed, or a container that comes back under a new name, rewrites them, and a redeployed gateway gets them back as soon as it is healthy. A machine whose runner was offline gets them as soon as the runner reconnects.
 
+## Changes on trial
+
+A wrong gateway or exposure can cut everyone off from Nexul, and the way back in is the change itself. **Changes on trial** puts new gateways and exposures on probation. It is off until an Owner turns it on in **Settings → DNS**, from their own browser. The same card sets how long people have to keep a change, from 30 seconds to 15 minutes (1 minute by default). Give agents' changes longer if nobody watches the instance all day.
+
+While it is on, every gateway and exposure created in the web app, through the API, or by an agent with `gateway_create` or `exposure_create` starts on trial. Every page shows a banner with its name and a countdown. Click **Keep change** to keep it. If nobody does in time, Nexul removes what the change created: the exposure, its tunnel route, its DNS record and a gateway it deployed. What was there before stays: a DNS record or a stack the change reused, and a tunnel route the hostname already had, which is put back as it was. A gateway that another hostname now routes through stays too. The audit log records each removal from the system, with who made the change and what was removed or kept.
+
+Deleting an exposure or a gateway while it is on trial undoes the change at once, the same way the countdown would: what was there before is put back. While a gateway is on trial, no other exposure can be created on it; keep it first. If the provider keeps refusing the removal, Nexul retries for an hour, then stops and records in the audit log what it removed, what is still there and why. Remove what is left by hand; the gateway takes no new exposures until you do.
+
+The server keeps the countdown, not the page, so a change is removed even if your browser lost the connection. A restart does not pause it: if Nexul is down or being upgraded past a deadline, it removes the change as soon as it starts again, so keep a change before you upgrade.
+
+Keeping a change takes DNS write and your own signed-in browser. An agent or a personal access token can't keep a change, because only a working browser session shows the change left Nexul reachable. Ask a person to click **Keep change** when an agent creates one. While trials are on, only a person in the web app sets the instance's own domain; an agent or a token can't. Setting it on a gateway that is still on trial keeps that gateway.
+
+Turning trials off keeps every change still on trial, as if you had clicked **Keep change** on each, and the audit log says so.
+
+The trial was checked against the server's own store and test doubles. A removal has not yet been run against a live Cloudflare zone or a running gateway.
+
 ## Setting up DNS
 
 The instance gets its domain in the [setup wizard](/docs/guide/setup-wizard/). To change how it is reached later, open **Settings → DNS** and click **Set up DNS**. Connect Cloudflare under **Settings → Connectors** first.

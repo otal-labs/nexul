@@ -10,6 +10,38 @@ import (
 	"database/sql"
 )
 
+const addTrialRemoved = `-- name: AddTrialRemoved :exec
+UPDATE dns_trials SET removed = CASE WHEN removed = '' THEN ?1 ELSE removed || ', ' || ?1 END
+WHERE id = ?2
+`
+
+type AddTrialRemovedParams struct {
+	What string
+	ID   string
+}
+
+func (q *Queries) AddTrialRemoved(ctx context.Context, arg AddTrialRemovedParams) error {
+	_, err := q.db.ExecContext(ctx, addTrialRemoved, arg.What, arg.ID)
+	return err
+}
+
+const claimTrial = `-- name: ClaimTrial :execrows
+UPDATE dns_trials SET state = 'reverting' WHERE id = ? AND state = 'pending' AND deadline <= ?
+`
+
+type ClaimTrialParams struct {
+	ID       string
+	Deadline int64
+}
+
+func (q *Queries) ClaimTrial(ctx context.Context, arg ClaimTrialParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimTrial, arg.ID, arg.Deadline)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteAccessServiceToken = `-- name: DeleteAccessServiceToken :execrows
 DELETE FROM dns_access_service_token WHERE id = 1
 `
@@ -68,6 +100,33 @@ func (q *Queries) DeleteTunnel(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const exposureExists = `-- name: ExposureExists :one
+SELECT COUNT(*) FROM dns_exposures WHERE id = ?
+`
+
+func (q *Queries) ExposureExists(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, exposureExists, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const gatewayOnTrial = `-- name: GatewayOnTrial :one
+SELECT COUNT(*) FROM dns_trials WHERE gateway_id = ? AND id != ? AND state IN ('pending', 'reverting', 'failed')
+`
+
+type GatewayOnTrialParams struct {
+	GatewayID string
+	ID        string
+}
+
+func (q *Queries) GatewayOnTrial(ctx context.Context, arg GatewayOnTrialParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, gatewayOnTrial, arg.GatewayID, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const getAccessServiceToken = `-- name: GetAccessServiceToken :one
@@ -181,6 +240,49 @@ func (q *Queries) GetServiceHostname(ctx context.Context, service string) (DnsSe
 	return i, err
 }
 
+const getTrial = `-- name: GetTrial :one
+SELECT id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at FROM dns_trials WHERE id = ?
+`
+
+func (q *Queries) GetTrial(ctx context.Context, id string) (DnsTrial, error) {
+	row := q.db.QueryRowContext(ctx, getTrial, id)
+	var i DnsTrial
+	err := row.Scan(
+		&i.ID,
+		&i.GatewayID,
+		&i.ExposureID,
+		&i.Label,
+		&i.ActorID,
+		&i.State,
+		&i.KeepRecord,
+		&i.KeepStack,
+		&i.PrevRoute,
+		&i.Removed,
+		&i.Deadline,
+		&i.SettledBy,
+		&i.SettledAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getTrialSettings = `-- name: GetTrialSettings :one
+SELECT id, enabled, window_seconds, updated_by, updated_at FROM dns_trial_settings WHERE id = 1
+`
+
+func (q *Queries) GetTrialSettings(ctx context.Context) (DnsTrialSetting, error) {
+	row := q.db.QueryRowContext(ctx, getTrialSettings)
+	var i DnsTrialSetting
+	err := row.Scan(
+		&i.ID,
+		&i.Enabled,
+		&i.WindowSeconds,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getTunnel = `-- name: GetTunnel :one
 SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at FROM dns_tunnels WHERE id = ?
 `
@@ -204,6 +306,165 @@ func (q *Queries) GetTunnel(ctx context.Context, id string) (DnsTunnel, error) {
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hostnameHeld = `-- name: HostnameHeld :one
+SELECT COUNT(*) FROM dns_exposures WHERE hostname = ? AND id != ?
+`
+
+type HostnameHeldParams struct {
+	Hostname string
+	ID       string
+}
+
+func (q *Queries) HostnameHeld(ctx context.Context, arg HostnameHeldParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hostnameHeld, arg.Hostname, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const joinTrial = `-- name: JoinTrial :execrows
+UPDATE dns_trials SET exposure_id = ?, label = ?, keep_record = ?, prev_route = ?
+WHERE id = ? AND state = 'pending'
+`
+
+type JoinTrialParams struct {
+	ExposureID string
+	Label      string
+	KeepRecord int64
+	PrevRoute  string
+	ID         string
+}
+
+func (q *Queries) JoinTrial(ctx context.Context, arg JoinTrialParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, joinTrial,
+		arg.ExposureID,
+		arg.Label,
+		arg.KeepRecord,
+		arg.PrevRoute,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const keepPendingTrials = `-- name: KeepPendingTrials :many
+UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' RETURNING id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at
+`
+
+type KeepPendingTrialsParams struct {
+	SettledBy string
+	SettledAt int64
+}
+
+func (q *Queries) KeepPendingTrials(ctx context.Context, arg KeepPendingTrialsParams) ([]DnsTrial, error) {
+	rows, err := q.db.QueryContext(ctx, keepPendingTrials, arg.SettledBy, arg.SettledAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DnsTrial
+	for rows.Next() {
+		var i DnsTrial
+		if err := rows.Scan(
+			&i.ID,
+			&i.GatewayID,
+			&i.ExposureID,
+			&i.Label,
+			&i.ActorID,
+			&i.State,
+			&i.KeepRecord,
+			&i.KeepStack,
+			&i.PrevRoute,
+			&i.Removed,
+			&i.Deadline,
+			&i.SettledBy,
+			&i.SettledAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClosedGatewayIDs = `-- name: ListClosedGatewayIDs :many
+SELECT gateway_id FROM dns_trials WHERE gateway_id != '' AND state IN ('pending', 'reverting', 'failed')
+`
+
+func (q *Queries) ListClosedGatewayIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listClosedGatewayIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var gateway_id string
+		if err := rows.Scan(&gateway_id); err != nil {
+			return nil, err
+		}
+		items = append(items, gateway_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDueTrials = `-- name: ListDueTrials :many
+SELECT id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at FROM dns_trials WHERE state IN ('pending', 'reverting') AND deadline <= ? ORDER BY deadline, id
+`
+
+func (q *Queries) ListDueTrials(ctx context.Context, deadline int64) ([]DnsTrial, error) {
+	rows, err := q.db.QueryContext(ctx, listDueTrials, deadline)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DnsTrial
+	for rows.Next() {
+		var i DnsTrial
+		if err := rows.Scan(
+			&i.ID,
+			&i.GatewayID,
+			&i.ExposureID,
+			&i.Label,
+			&i.ActorID,
+			&i.State,
+			&i.KeepRecord,
+			&i.KeepStack,
+			&i.PrevRoute,
+			&i.Removed,
+			&i.Deadline,
+			&i.SettledBy,
+			&i.SettledAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExposures = `-- name: ListExposures :many
@@ -444,6 +705,48 @@ func (q *Queries) ListGatewaysByMachine(ctx context.Context, machine string) ([]
 	return items, nil
 }
 
+const listOpenTrials = `-- name: ListOpenTrials :many
+SELECT id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at FROM dns_trials WHERE state IN ('pending', 'reverting') ORDER BY deadline, id
+`
+
+func (q *Queries) ListOpenTrials(ctx context.Context) ([]DnsTrial, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenTrials)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DnsTrial
+	for rows.Next() {
+		var i DnsTrial
+		if err := rows.Scan(
+			&i.ID,
+			&i.GatewayID,
+			&i.ExposureID,
+			&i.Label,
+			&i.ActorID,
+			&i.State,
+			&i.KeepRecord,
+			&i.KeepStack,
+			&i.PrevRoute,
+			&i.Removed,
+			&i.Deadline,
+			&i.SettledBy,
+			&i.SettledAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServiceHostnames = `-- name: ListServiceHostnames :many
 SELECT service, hostname, zone_id, zone, record_id, type, content, created_at FROM dns_service_hostnames ORDER BY created_at
 `
@@ -519,6 +822,17 @@ func (q *Queries) ListTunnels(ctx context.Context) ([]DnsTunnel, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextTrialDeadline = `-- name: NextTrialDeadline :one
+SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending'
+`
+
+func (q *Queries) NextTrialDeadline(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextTrialDeadline)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const saveAccessServiceToken = `-- name: SaveAccessServiceToken :exec
@@ -633,6 +947,63 @@ func (q *Queries) SaveGateway(ctx context.Context, arg SaveGatewayParams) error 
 	return err
 }
 
+const saveTrial = `-- name: SaveTrial :exec
+INSERT INTO dns_trials (id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, deadline, created_at)
+VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+`
+
+type SaveTrialParams struct {
+	ID         string
+	GatewayID  string
+	ExposureID string
+	Label      string
+	ActorID    string
+	KeepRecord int64
+	KeepStack  int64
+	PrevRoute  string
+	Deadline   int64
+	CreatedAt  int64
+}
+
+func (q *Queries) SaveTrial(ctx context.Context, arg SaveTrialParams) error {
+	_, err := q.db.ExecContext(ctx, saveTrial,
+		arg.ID,
+		arg.GatewayID,
+		arg.ExposureID,
+		arg.Label,
+		arg.ActorID,
+		arg.KeepRecord,
+		arg.KeepStack,
+		arg.PrevRoute,
+		arg.Deadline,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const saveTrialSettings = `-- name: SaveTrialSettings :exec
+INSERT INTO dns_trial_settings (id, enabled, window_seconds, updated_by, updated_at) VALUES (1, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_seconds = excluded.window_seconds,
+  updated_by = excluded.updated_by, updated_at = excluded.updated_at
+`
+
+type SaveTrialSettingsParams struct {
+	Enabled       int64
+	WindowSeconds int64
+	UpdatedBy     string
+	UpdatedAt     int64
+}
+
+func (q *Queries) SaveTrialSettings(ctx context.Context, arg SaveTrialSettingsParams) error {
+	_, err := q.db.ExecContext(ctx, saveTrialSettings,
+		arg.Enabled,
+		arg.WindowSeconds,
+		arg.UpdatedBy,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const saveTunnel = `-- name: SaveTunnel :exec
 INSERT INTO dns_tunnels (id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -677,6 +1048,33 @@ func (q *Queries) SaveTunnel(ctx context.Context, arg SaveTunnelParams) error {
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const settleTrial = `-- name: SettleTrial :execrows
+UPDATE dns_trials SET state = ?1, settled_by = ?2, settled_at = ?3
+WHERE id = ?4 AND state = ?5
+`
+
+type SettleTrialParams struct {
+	ToState   string
+	SettledBy string
+	SettledAt int64
+	ID        string
+	FromState string
+}
+
+func (q *Queries) SettleTrial(ctx context.Context, arg SettleTrialParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, settleTrial,
+		arg.ToState,
+		arg.SettledBy,
+		arg.SettledAt,
+		arg.ID,
+		arg.FromState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateTunnelStatus = `-- name: UpdateTunnelStatus :exec

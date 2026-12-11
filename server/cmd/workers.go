@@ -137,6 +137,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	go svc.secretScanSvc.Run(ctx, logger)
 	go docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
 	go svc.docsSvc.RunMirrorLoop(ctx, store.CommitsTo(storage.DocsMirrorWrites...).Next, logger)
+	go svc.dnsSvc.RunTrialLoop(ctx, store.CommitsTo(storage.TrialWrites...).Next, logger)
 	go svc.calendarSvc.RunReminderLoop(ctx, store.CommitsTo(storage.ReminderWrites...).Next, logger)
 	go svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, logger)
 	go svc.notifSvc.RunShippedDigestLoop(ctx, store.CommitsTo(storage.ShippedDigestWrites...).Next, logger)

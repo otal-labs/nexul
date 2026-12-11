@@ -112,6 +112,8 @@ type AgentSpec struct {
 // AgentProvisioned is the result of provisioning an entry-path agent.
 type AgentProvisioned struct {
 	ServiceID string `json:"service_id"`
+	// Reused is set when a stack of that name already existed, so a trial's revert leaves it.
+	Reused bool `json:"-"`
 }
 
 // ServiceProvisioner is the deploy seam for entry-path agents (ADR 0037): creates and deploys a service, or tears one down.

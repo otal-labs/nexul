@@ -45,7 +45,7 @@ func (a dnsProvisioner) Provision(ctx context.Context, in dns.AgentSpec) (*dns.A
 	// it; an already-running deploy is fine, the next one picks the settings up.
 	if existing, err := a.deploy.GetServiceByName(ctx, in.Name); err == nil && existing.Machine == in.Target {
 		if in.Image == "" {
-			return &dns.AgentProvisioned{ServiceID: existing.ID}, nil
+			return &dns.AgentProvisioned{ServiceID: existing.ID, Reused: true}, nil
 		}
 		existing.Ports, existing.Mounts, existing.Command, existing.Env = in.Ports, in.Mounts, in.Command, in.Env
 		if in.DockerNetwork != "" {
@@ -57,7 +57,7 @@ func (a dnsProvisioner) Provision(ctx context.Context, in dns.AgentSpec) (*dns.A
 		if _, err := a.deploy.Deploy(ctx, deploy.DeployRequest{StackID: existing.ID, Image: in.Image}); err != nil && !errors.Is(err, apperrs.ErrConflict) {
 			return nil, fmt.Errorf("redeploy entry-path stack: %w", err)
 		}
-		return &dns.AgentProvisioned{ServiceID: existing.ID}, nil
+		return &dns.AgentProvisioned{ServiceID: existing.ID, Reused: true}, nil
 	}
 	stack, err := a.deploy.CreateStack(ctx, deploy.Stack{
 		Name:          in.Name,

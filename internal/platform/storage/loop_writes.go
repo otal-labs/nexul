@@ -55,7 +55,9 @@ var (
 	// SocketHolderWrites is every change that can end the sign-in a live socket was opened with: an account disabled
 	// or removed, a session signed out, a token revoked or since held to MCP. A row inserted ends nobody's.
 	SocketHolderWrites = []TableWrite{Changes("users"), Changes("sessions"), Changes("personal_access_tokens")}
-	ReminderWrites     = []TableWrite{
+	// TrialWrites wakes the dns trial revert loop: a new trial moves its next deadline, a confirm removes one.
+	TrialWrites    = []TableWrite{Writes("dns_trials")}
+	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),
 	}

@@ -3,7 +3,9 @@ package dns
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -398,4 +400,89 @@ func TestService_DeleteExposuresForStack(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, remaining, 1, "only the unrelated exposure's DNS record remains")
 	assert.Equal(t, unrelated.RecordID, remaining[0].ID)
+}
+
+func TestService_CreateExposure_WithTrialsOffAsksInVainAndBehavesAsWithoutTrials(t *testing.T) {
+	s, repo, _, _, g := newExposureFixture(t)
+
+	e, err := s.CreateExposure(context.Background(), CreateExposureInput{
+		GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com", Trial: true,
+	})
+	require.NoError(t, err)
+	assert.Nil(t, e.Trial, "an instance with trials off puts no exposure on trial, whatever the adapter asked")
+	assert.NotContains(t, repo.topics(), TopicTrialChanged)
+	_, err = repo.GetExposure(context.Background(), e.ID)
+	require.NoError(t, err)
+}
+
+// heldTunnel holds the first route call part-way, as a slow provider does, and counts every call.
+type heldTunnel struct {
+	*fakeTunnelProvider
+	entered, release chan struct{}
+	calls            atomic.Int32
+}
+
+func (h *heldTunnel) RouteTunnelHostname(ctx context.Context, tunnelID, hostname, service string) error {
+	if h.calls.Add(1) == 1 {
+		close(h.entered)
+		<-h.release
+	}
+	return h.fakeTunnelProvider.RouteTunnelHostname(ctx, tunnelID, hostname, service)
+}
+
+func TestService_CreateExposure_OneCreateIsAtTheProviderAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, repo, tunnel, _, g := newExposureFixture(t)
+		held := &heldTunnel{fakeTunnelProvider: tunnel, entered: make(chan struct{}), release: make(chan struct{})}
+		s.tunnel = held
+		in := CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"}
+		results := make(chan error, 2)
+		create := func() {
+			_, err := s.CreateExposure(context.Background(), in)
+			results <- err
+		}
+		go create()
+		<-held.entered
+		go create()
+		synctest.Wait()
+		assert.EqualValues(t, 1, held.calls.Load(), "a second create for the hostname waits; it does not re-point the route under the first")
+
+		close(held.release)
+		require.NoError(t, <-results)
+		require.NoError(t, <-results)
+		exps, err := repo.ListExposures(context.Background())
+		require.NoError(t, err)
+		assert.Len(t, exps, 1, "and once the first is saved it returns that exposure")
+		assert.EqualValues(t, 1, held.calls.Load())
+	})
+}
+
+// vanishingRepo deletes each exposure right after listing it, as a revert finishing between the list and the re-route.
+type vanishingRepo struct{ *fakeRepo }
+
+func (r vanishingRepo) ListExposuresByService(ctx context.Context, serviceID string) ([]*Exposure, error) {
+	exps, err := r.fakeRepo.ListExposuresByService(ctx, serviceID)
+	for _, e := range exps {
+		_ = r.DeleteExposure(ctx, e.ID)
+	}
+	return exps, err
+}
+
+func TestService_ReconcileExposures_AnExposureRemovedSinceTheListIsNotSavedBack(t *testing.T) {
+	s, repo, tunnel, _, g := newExposureFixture(t)
+	e, err := s.CreateExposure(context.Background(), CreateExposureInput{
+		GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com",
+	})
+	require.NoError(t, err)
+	s.repo = vanishingRepo{repo}
+
+	renamed := ExposureTarget{ContainerID: "c-app", Name: "app-1", StackID: "s-app", Machine: "host1", Networks: []string{"net1"}, Running: true}
+	require.NoError(t, s.ReconcileExposures(context.Background(), []ExposureTarget{renamed}))
+	_, err = repo.GetExposure(context.Background(), e.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "a re-route must not bring back an exposure that was removed meanwhile")
+	routes, err := tunnel.ListTunnelHostnames(context.Background(), "t1")
+	require.NoError(t, err)
+	for _, r := range routes {
+		assert.NotContains(t, r.Service, "app-1", "nor point its hostname at the container again")
+	}
 }

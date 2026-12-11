@@ -52,6 +52,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/dns/exposures/{exposureID}", h.getExposure)
 	mux.HandleFunc("DELETE /api/dns/exposures/{exposureID}", h.deleteExposure)
 	mux.HandleFunc("GET /api/dns/services/{service}/exposures", h.exposuresForService)
+	mux.HandleFunc("GET /api/dns/trials", h.listTrials)
+	mux.HandleFunc("GET /api/dns/trial-settings", h.getTrialSettings)
+	mux.HandleFunc("PUT /api/dns/trial-settings", h.setTrialSettings)
+	mux.HandleFunc("POST /api/dns/trials/{trialID}/confirm", h.confirmTrial)
 	return mux
 }
 
@@ -328,6 +332,7 @@ func (h *Handler) createGateway(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+	req.Trial = true
 	g, err := h.svc.CreateGateway(r.Context(), req)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -368,6 +373,7 @@ func (h *Handler) createExposure(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+	req.Trial = true
 	e, err := h.svc.CreateExposure(r.Context(), req)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -409,4 +415,45 @@ func (h *Handler) exposuresForService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, exps)
+}
+
+func (h *Handler) listTrials(w http.ResponseWriter, r *http.Request) {
+	ts, err := h.svc.ListTrials(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, ts)
+}
+
+func (h *Handler) confirmTrial(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.ConfirmTrial(r.Context(), r.PathValue("trialID"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
+}
+
+func (h *Handler) getTrialSettings(w http.ResponseWriter, r *http.Request) {
+	st, err := h.svc.GetTrialSettings(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, st)
+}
+
+func (h *Handler) setTrialSettings(w http.ResponseWriter, r *http.Request) {
+	var req TrialSettings
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	st, err := h.svc.SetTrialSettings(r.Context(), req)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, st)
 }

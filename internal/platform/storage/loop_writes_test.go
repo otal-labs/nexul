@@ -145,6 +145,10 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Chat.ScheduledMessagesDue(ctx, now, 50)
 			_, _, _ = s.Chat.NextScheduledMessage(ctx)
 		}},
+		{"dns trial reverts", TrialWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.DNS.DueTrials(ctx, now)
+			_, _, _ = s.DNS.NextTrialDeadline(ctx)
+		}},
 		{"calendar reminders", ReminderWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Meetings.RemindersDue(ctx, now)
 			_, _ = s.Meetings.Replacements(ctx, []string{"meeting-standup"})

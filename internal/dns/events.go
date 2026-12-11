@@ -49,6 +49,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTunnelChanged, Payload: TunnelChangedEvent{}},
 		{Name: TopicGatewayChanged, Payload: GatewayChangedEvent{}},
 		{Name: TopicExposureChanged, Payload: ExposureChangedEvent{}},
+		{Name: TopicTrialChanged, Payload: TrialChangedEvent{}},
 	}
 }
 
