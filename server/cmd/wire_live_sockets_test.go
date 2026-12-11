@@ -44,6 +44,7 @@ func gatedHub(t *testing.T) (*live.Hub, *fakeHolders, *wake.Broadcast) {
 	t.Helper()
 	hub := live.New(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	holders, commits := &fakeHolders{ended: map[string]bool{}}, &wake.Broadcast{}
+	hub.SetAudience(func(string, any) func(context.Context) bool { return func(context.Context) bool { return true } })
 	hub.SetBeforeFrame(newSocketGate(hub, holders, commits, slog.New(slog.NewTextHandler(io.Discard, nil))).beforeFrame)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := identity.WithActor(r.Context(), identity.Actor{ID: "u-" + r.URL.Query().Get("session")})

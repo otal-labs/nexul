@@ -277,6 +277,7 @@ func TestHub_GoneHearsOfAPersonOnlyWhenTheirLastSocketCloses(t *testing.T) {
 // closed gets neither that frame nor any later one, while the others still do.
 func TestHub_BeforeFrameDropsASocketBeforeTheFrameReachesIt(t *testing.T) {
 	hub := New(testLogger())
+	hub.SetAudience(everyone)
 	var ended string
 	hub.SetBeforeFrame(func(context.Context) {
 		hub.Drop(func(s Socket) bool { return s.Credential == ended })
