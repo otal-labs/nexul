@@ -335,3 +335,23 @@ func TestUpload_DeletesStaleExportsNoOpenImportReads(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{reading, fresh}, left, "an old export no open import reads is deleted; one an import reads stays")
 }
+
+// TestSlackImport_AnAuthorArrivesAsOnePlainLine: a Slack name is anyone's text there, and one of only hidden characters,
+// or with a direction override, would make a message's author read as nobody or as someone else here.
+func TestSlackImport_AnAuthorArrivesAsOnePlainLine(t *testing.T) {
+	svc, repo, chat, _ := newSlackService(t)
+	export := slackZip(t, map[string]any{
+		"channels.json": []map[string]any{{"id": "C1", "name": "general"}},
+		"users.json":    []map[string]any{{"id": "U1", "profile": map[string]any{"real_name": "Mallory \u202enimda"}}},
+		"general/2024-03-01.json": []map[string]any{
+			{"user": "U1", "text": "hi", "ts": "1709280000.000100"},
+			{"user": "\u200b", "text": "who", "ts": "1709280000.000200"},
+		},
+	})
+
+	runSlack(t, svc, repo, export)
+
+	require.Len(t, chat.posts, 2)
+	assert.Equal(t, "Mallory nimda", chat.posts[0].Name)
+	assert.Equal(t, "Unknown", chat.posts[1].Name, "an author of only hidden characters is nobody's name")
+}
