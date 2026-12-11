@@ -36,7 +36,7 @@ func (a ticketMessages) SourceMessage(ctx context.Context, messageID string) (ti
 	}
 	sm := tickets.SourceMessage{
 		ID: m.ID, ConversationID: c.ID, WorkspaceID: c.WorkspaceID, Body: m.Body, Author: author,
-		Link: "/" + ws.Slug + "/chat/" + c.ID, TicketID: m.TicketID,
+		Link: "/" + ws.Slug + "/chat/" + c.ID, TicketID: m.TicketID, Via: m.Via,
 	}
 	if m.AuthorKind == chat.AuthorUser {
 		sm.AuthorID = m.AuthorID
