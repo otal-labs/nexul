@@ -419,7 +419,12 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	liveHub.SetAudience(memoizedAudience(svc))
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {
-			return liveHub.Publish(ctx, ev.Topic, ev.Payload)
+			for _, frame := range liveFrames(ev.Topic, ev.Payload) {
+				if err := liveHub.Publish(ctx, ev.Topic, frame); err != nil {
+					return err
+				}
+			}
+			return nil
 		}, inprocess.WithoutDedupe()) // in-memory frames only: a duplicate after a crash reaches no socket
 	}
 

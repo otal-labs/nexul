@@ -186,14 +186,35 @@ const trailingRun = (s: string): number => s.length - s.replace(/`+$/, "").lengt
 export const fenceFor = (code: string): string =>
   "`".repeat(Math.max(fence.length, ...(code.match(/`+/g) ?? []).map((run) => run.length + 1)));
 
+const tildeRun = (line: string): number => /^ {0,3}(~{3,})\s*$/.exec(line)?.[1]?.length ?? 0;
+
+// The longest closing run on any line from each index on: an opener with no close below it is unclosed at once, rather
+// than after rereading the rest of the body, which a body of unclosed openers made one reread per line.
+interface Closers {
+  backtick: number[];
+  tilde: number[];
+}
+
+const closersOf = (lines: string[]): Closers => {
+  const backtick = Array.from({ length: lines.length + 1 }, () => 0);
+  const tilde = Array.from({ length: lines.length + 1 }, () => 0);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] ?? "";
+    backtick[i] = Math.max(backtick[i + 1] ?? 0, trailingRun(line.trimEnd()));
+    tilde[i] = Math.max(tilde[i + 1] ?? 0, tildeRun(line));
+  }
+  return { backtick, tilde };
+};
+
 // Discord-style fences: ```code``` on one line, or ```lang through a line ending in at least as many backticks as opened
 // it, as CommonMark closes one; unclosed stays text.
-const readCodeBlock = (lines: string[], start: number): { code: string; end: number; language: string } | null => {
+const readCodeBlock = (lines: string[], start: number, closers: Closers): { code: string; end: number; language: string } | null => {
   const opening = lines[start]?.trim() ?? "";
   const open = leadingRun(opening);
   if (open < fence.length) return null;
   const rest = opening.slice(open);
   if (rest.length > open && trailingRun(rest) >= open) return { code: rest.slice(0, -trailingRun(rest)), end: start, language: "" };
+  if ((closers.backtick[start + 1] ?? 0) < open) return null;
   const hint = languageHintPattern.test(rest);
   const body = hint ? [] : [rest];
   for (let i = start + 1; i < lines.length; i++) {
@@ -216,11 +237,11 @@ const isHtmlPage = (block: { code: string; language: string }) => block.language
 const INDENTED = /^(?: {4}|\t)/;
 
 // The closing line of a ~~~ fence opening at start, or null when unclosed; what it holds is quoted text, never a page.
-const tildeBlockEnd = (lines: string[], start: number): number | null => {
+const tildeBlockEnd = (lines: string[], start: number, closers: Closers): number | null => {
   const open = /^ {0,3}(~{3,})[^~]*$/.exec(lines[start] ?? "")?.[1];
-  if (!open) return null;
+  if (!open || (closers.tilde[start + 1] ?? 0) < open.length) return null;
   for (let i = start + 1; i < lines.length; i++) {
-    if (new RegExp(`^ {0,3}~{${open.length},}\\s*$`).test(lines[i] ?? "")) return i;
+    if (tildeRun(lines[i] ?? "") >= open.length) return i;
   }
   return null;
 };
@@ -243,15 +264,16 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
     buffer = [];
   };
   const lines = body.split("\n");
+  const closers = closersOf(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
-    const tilde = tildeBlockEnd(lines, i);
+    const tilde = tildeBlockEnd(lines, i, closers);
     if (tilde !== null) {
       buffer.push(...lines.slice(i, tilde + 1));
       i = tilde;
       continue;
     }
-    const block = readCodeBlock(lines, i);
+    const block = readCodeBlock(lines, i, closers);
     if (block) {
       flush();
       segments.push(isHtmlPage(block) ? { kind: "code", code: block.code, page: true } : { kind: "code", code: block.code });
@@ -276,9 +298,9 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
   return segments;
 };
 
-// Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger.
+// Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger, such as one agent's ask of another or its reply (ADR 0302).
 export const mayOfferPages = (message: Pick<ChatMessage, "author_kind" | "via">): boolean =>
-  message.author_kind === "agent" || (message.author_kind === "user" && message.via !== "email");
+  (message.author_kind === "agent" && message.via !== "ask" && message.via !== "ask_reply") || (message.author_kind === "user" && message.via !== "email");
 
 export type HtmlPagePart = { kind: "text"; text: string } | { kind: "page"; code: string };
 
@@ -286,18 +308,19 @@ export type HtmlPagePart = { kind: "text"; text: string } | { kind: "page"; code
 export const splitHtmlPages = (body: string): HtmlPagePart[] => {
   const parts: HtmlPagePart[] = [];
   const lines = body.split("\n");
+  const closers = closersOf(lines);
   let start = 0;
   const flush = (end: number) => {
     const text = flushTextLines(lines.slice(start, end));
     if (text !== null) parts.push({ kind: "text", text });
   };
   for (let i = 0; i < lines.length; i++) {
-    const tilde = tildeBlockEnd(lines, i);
+    const tilde = tildeBlockEnd(lines, i, closers);
     if (tilde !== null) {
       i = tilde;
       continue;
     }
-    const block = readCodeBlock(lines, i);
+    const block = readCodeBlock(lines, i, closers);
     if (!block) continue;
     if (isHtmlPage(block)) {
       flush(i);
