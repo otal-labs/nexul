@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -64,6 +65,9 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 		resp, err := c.do(ctx, u)
 		if errors.Is(err, netguard.ErrRefused) {
 			return fmt.Errorf("%w: %s at %s is not a public address", apperrs.ErrInvalid, c.title, c.api.base)
+		}
+		if dns, ok := errors.AsType[*net.DNSError](err); ok && dns.IsNotFound {
+			return fmt.Errorf("%w: %s at %s does not exist; check the address", apperrs.ErrInvalid, c.title, c.api.base)
 		}
 		if err != nil {
 			return fmt.Errorf("%w: read %s: %w", apperrs.ErrRetryable, c.title, err)

@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -74,6 +75,12 @@ func TestJira_Refusals(t *testing.T) {
 			stub.RateLimited, stub.RetryAfter = 1, "3600"
 			return serveJira(t, stub)
 		}, jiraFrom, jiraCred, apperrs.ErrRetryable, "resets in 1h0m0s"},
+		// A site that does not resolve is a typo no retry fixes: paused, it held the workspace's one import slot forever.
+		{"a site that does not resolve", func(*testing.T) *JiraSource {
+			return NewJiraSource("", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return nil, &net.DNSError{Err: "no such host", Name: "acme.atlasian.net", IsNotFound: true}
+			})})
+		}, "https://acme.atlasian.net/browse/ABC", jiraCred, apperrs.ErrInvalid, "acme.atlasian.net"},
 		// The guarded client refuses the dial itself, so a site naming the instance's own network fails for good.
 		{"a site at a private address", func(*testing.T) *JiraSource { return NewJiraSource("", nil) }, "https://" + strings.TrimPrefix(local.URL, "http://") + "/browse/ABC", jiraCred, apperrs.ErrInvalid, "not a public address"},
 	}
@@ -193,3 +200,7 @@ func TestJira_AScanPausedOnAPageResumesAfterTheLastIssueItCounted(t *testing.T) 
 		Statuses: []StatusRef{{Kind: StatusProgress}, {Kind: StatusBacklog}, {Kind: StatusDone}},
 	}, found)
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
