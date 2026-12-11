@@ -486,16 +486,19 @@ func (q *Queries) ListDocChainRules(ctx context.Context, arg ListDocChainRulesPa
 
 const listDocRuleTurns = `-- name: ListDocRuleTurns :many
 WITH RECURSIVE folder_own AS (
-  SELECT u.resource_id, COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END)) AS state
+  SELECT u.resource_id, COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END)) AS state,
+    COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END)) AS read_state
   FROM (
     SELECT po.resource_id, 0 AS by_role,
-      CASE WHEN instr(po.deny, ?1) > 0 THEN 0 WHEN instr(po.allow, ?1) > 0 THEN 1 END AS state
+      CASE WHEN instr(po.deny, ?1) > 0 THEN 0 WHEN instr(po.allow, ?1) > 0 THEN 1 END AS state,
+      CASE WHEN instr(po.deny, '"docs:read"') > 0 THEN 0 WHEN instr(po.allow, '"docs:read"') > 0 THEN 1 END AS read_state
     FROM permission_overwrites po JOIN doc_folders rf ON rf.id = po.resource_id
     WHERE po.user_id = ?2 AND po.resource_type = 'folder' AND po.target = 'person'
       AND rf.project_id IN (SELECT value FROM json_each(?3))
     UNION ALL
     SELECT pr.resource_id, 1 AS by_role,
-      CASE WHEN instr(pr.deny, ?1) > 0 THEN 0 WHEN instr(pr.allow, ?1) > 0 THEN 1 END AS state
+      CASE WHEN instr(pr.deny, ?1) > 0 THEN 0 WHEN instr(pr.allow, ?1) > 0 THEN 1 END AS state,
+      CASE WHEN instr(pr.deny, '"docs:read"') > 0 THEN 0 WHEN instr(pr.allow, '"docs:read"') > 0 THEN 1 END AS read_state
     FROM member_roles mr CROSS JOIN permission_overwrites pr CROSS JOIN doc_folders rf CROSS JOIN projects rp
     WHERE mr.user_id = ?2 AND pr.role_id = mr.role_id AND pr.resource_type = 'folder' AND rf.id = pr.resource_id
       AND rp.id = rf.project_id AND rp.workspace_id = mr.workspace_id
@@ -503,23 +506,27 @@ WITH RECURSIVE folder_own AS (
   ) u
   GROUP BY u.resource_id
 ), folder_states AS (
-  SELECT f.id AS resource_id, fo.state AS state, 0 AS depth FROM doc_folders f LEFT JOIN folder_own fo ON fo.resource_id = f.id
+  SELECT f.id AS resource_id, fo.state AS state,
+    COALESCE(fo.read_state, CASE WHEN f.project_id IN (SELECT value FROM json_each(?4)) THEN 0 END) AS read_state, 0 AS depth FROM doc_folders f LEFT JOIN folder_own fo ON fo.resource_id = f.id
   WHERE f.parent_id = '' AND f.project_id IN (SELECT value FROM json_each(?3))
   UNION ALL
-  SELECT f.id, COALESCE(fo.state, p.state), p.depth + 1 FROM folder_states p JOIN doc_folders f ON f.parent_id = p.resource_id
+  SELECT f.id, COALESCE(fo.state, p.state), COALESCE(fo.read_state, p.read_state), p.depth + 1 FROM folder_states p JOIN doc_folders f ON f.parent_id = p.resource_id
   LEFT JOIN folder_own fo ON fo.resource_id = f.id
   WHERE p.depth < 100
 ), doc_states AS (
-  SELECT u.resource_id, COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END)) AS state
+  SELECT u.resource_id, COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END)) AS state,
+    COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END)) AS read_state
   FROM (
     SELECT po.resource_id, 0 AS by_role,
-      CASE WHEN instr(po.deny, ?1) > 0 THEN 0 WHEN instr(po.allow, ?1) > 0 THEN 1 END AS state
+      CASE WHEN instr(po.deny, ?1) > 0 THEN 0 WHEN instr(po.allow, ?1) > 0 THEN 1 END AS state,
+      CASE WHEN instr(po.deny, '"docs:read"') > 0 THEN 0 WHEN instr(po.allow, '"docs:read"') > 0 THEN 1 END AS read_state
     FROM permission_overwrites po JOIN docs rd ON rd.id = po.resource_id
     WHERE po.user_id = ?2 AND po.resource_type = 'doc' AND po.target = 'person'
       AND rd.project_id IN (SELECT value FROM json_each(?3))
     UNION ALL
     SELECT pr.resource_id, 1 AS by_role,
-      CASE WHEN instr(pr.deny, ?1) > 0 THEN 0 WHEN instr(pr.allow, ?1) > 0 THEN 1 END AS state
+      CASE WHEN instr(pr.deny, ?1) > 0 THEN 0 WHEN instr(pr.allow, ?1) > 0 THEN 1 END AS state,
+      CASE WHEN instr(pr.deny, '"docs:read"') > 0 THEN 0 WHEN instr(pr.allow, '"docs:read"') > 0 THEN 1 END AS read_state
     FROM member_roles mr CROSS JOIN permission_overwrites pr CROSS JOIN docs rd CROSS JOIN projects rp
     WHERE mr.user_id = ?2 AND pr.role_id = mr.role_id AND pr.resource_type = 'doc' AND rd.id = pr.resource_id
       AND rp.id = rd.project_id AND rp.workspace_id = mr.workspace_id
@@ -527,13 +534,20 @@ WITH RECURSIVE folder_own AS (
   ) u
   GROUP BY u.resource_id
 )
-SELECT 'folder' AS kind, fs.resource_id, fs.state FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
-WHERE (fs.state = 0 AND f.project_id IN (SELECT value FROM json_each(?4)))
-   OR (fs.state = 1 AND f.project_id NOT IN (SELECT value FROM json_each(?4)))
+SELECT 'folder' AS kind, fs.resource_id, CASE WHEN fs.read_state = 0 THEN 0 ELSE fs.state END AS state FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
+WHERE ((fs.state = 0 OR fs.read_state = 0) AND f.project_id IN (SELECT value FROM json_each(?5)))
+   OR (fs.state = 1 AND COALESCE(fs.read_state, 1) = 1 AND f.project_id NOT IN (SELECT value FROM json_each(?5)))
 UNION ALL
-SELECT 'doc' AS kind, ds.resource_id, ds.state FROM doc_states ds JOIN docs d ON d.id = ds.resource_id
-LEFT JOIN folder_states fs ON fs.resource_id = d.folder_id
-WHERE ds.state != COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(?4)))
+SELECT 'doc' AS kind, t.resource_id, t.state FROM (
+  SELECT ds.resource_id,
+    CASE WHEN COALESCE(ds.read_state, fs.read_state) = 0 THEN 0
+      ELSE COALESCE(ds.state, fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS state,
+    CASE WHEN fs.read_state = 0 THEN 0
+      ELSE COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS folder_state
+  FROM doc_states ds JOIN docs d ON d.id = ds.resource_id
+  LEFT JOIN folder_states fs ON fs.resource_id = d.folder_id
+) t
+WHERE t.state != t.folder_state
 ORDER BY kind, resource_id
 `
 
@@ -541,6 +555,7 @@ type ListDocRuleTurnsParams struct {
 	QuotedAction string
 	UserID       sql.NullString
 	Ruled        interface{}
+	ReadDenied   interface{}
 	Readable     interface{}
 }
 
@@ -555,6 +570,7 @@ func (q *Queries) ListDocRuleTurns(ctx context.Context, arg ListDocRuleTurnsPara
 		arg.QuotedAction,
 		arg.UserID,
 		arg.Ruled,
+		arg.ReadDenied,
 		arg.Readable,
 	)
 	if err != nil {

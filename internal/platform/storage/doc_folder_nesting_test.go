@@ -138,13 +138,13 @@ func TestAccessRepo_NestedFolders(t *testing.T) {
 	assert.Equal(t, "f-a", got["doc-deep"].Folders[0].Roles[0].ResourceID, "the outermost folder first")
 	assert.Equal(t, "f-c", got["doc-deep"].Folders[1].Person.ResourceID)
 
-	reach, err := s.Access.DocRuleTurns(ctx, "u-r", permissions.DocsRead, []string{"project-general"}, []string{"project-general"})
+	reach, err := s.Access.DocRuleTurns(ctx, "u-r", permissions.DocsRead, []string{"project-general"}, []string{"project-general"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"f-a", "f-b"}, reach.DeniedFolders, "A's Deny reaches B")
 	assert.Empty(t, reach.AllowedFolders, "C's Allow only gives back what the project already gives")
 	assert.Empty(t, reach.Denied)
 
-	reach, err = s.Access.DocRuleTurns(ctx, "u-r", permissions.DocsRead, []string{"project-general"}, []string{})
+	reach, err = s.Access.DocRuleTurns(ctx, "u-r", permissions.DocsRead, []string{"project-general"}, []string{}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"f-c", "f-d"}, reach.AllowedFolders, "C's Allow reaches D where the project reads nothing")
 	assert.Empty(t, reach.DeniedFolders)

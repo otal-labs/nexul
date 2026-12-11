@@ -32,9 +32,24 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 		return nil, fmt.Errorf("publications of project %s: %w", projectID, err)
 	}
 	s.withPublications(ctx, folders, pubs)
-	if s.requireProject(ctx, projectID, permissions.DocsWrite) == nil {
+	denied, err := s.readDeniedFolders(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	writes := s.requireProject(ctx, projectID, permissions.DocsWrite) == nil
+	if writes && len(denied) == 0 {
 		return folders, nil
 	}
+	holding, err := s.foldersHolding(ctx, projectID, folders)
+	if err != nil {
+		return nil, err
+	}
+	// A writer sees every folder but one whose docs:read a rule denies them, which shows only around a doc they can open.
+	return slices.DeleteFunc(folders, func(f *Folder) bool { return !holding[f.ID] && (!writes || slices.Contains(denied, f.ID)) }), nil
+}
+
+// foldersHolding is the folders of projectID holding a doc the caller can open, and every folder those sit inside.
+func (s *Service) foldersHolding(ctx context.Context, projectID string, folders []*Folder) (map[string]bool, error) {
 	ds, err := s.repo.ListByProject(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list docs for project %s: %w", projectID, err)
@@ -50,7 +65,19 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 			holding[id] = true
 		}
 	}
-	return slices.DeleteFunc(folders, func(f *Folder) bool { return !holding[f.ID] }), nil
+	return holding, nil
+}
+
+// readDeniedFolders is the folders of projectID whose docs:read a rule denies the caller.
+func (s *Service) readDeniedFolders(ctx context.Context, projectID string) ([]string, error) {
+	if s.access == nil {
+		return nil, nil
+	}
+	reach, err := s.access.DocsWith(ctx, actorID(ctx), projectID, permissions.DocsRead)
+	if err != nil {
+		return nil, fmt.Errorf("folder rules of project %s: %w", projectID, err)
+	}
+	return reach.DeniedFolders, nil
 }
 
 // CreateFolder adds a folder to a project (docs:write), inside parentID or at the top when it is empty; a name another
@@ -67,7 +94,7 @@ func (s *Service) CreateFolder(ctx context.Context, projectID, parentID, name st
 	if err := s.requireProject(ctx, projectID, permissions.DocsWrite); err != nil {
 		return nil, err
 	}
-	parentID, err = s.parentIn(ctx, projectID, parentID)
+	parentID, err = s.writableParent(ctx, projectID, parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +147,7 @@ func (s *Service) MoveFolder(ctx context.Context, id, parentID string) (*Folder,
 	if err != nil {
 		return nil, err
 	}
-	parentID, err = s.parentIn(ctx, f.ProjectID, parentID)
+	parentID, err = s.writableParent(ctx, f.ProjectID, parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +254,9 @@ func (s *Service) MoveToFolder(ctx context.Context, docID, folderID string) (*Do
 	if d.FolderID == to {
 		return d, nil
 	}
+	if err := s.requireFolderDocs(ctx, d.ProjectID, to, permissions.DocsWrite); err != nil {
+		return nil, err
+	}
 	if err := s.requireMoveReviewed(ctx, to, d.FolderID); err != nil {
 		return nil, err
 	}
@@ -271,6 +301,16 @@ func (s *Service) parentIn(ctx context.Context, projectID, parentID string) (str
 	return s.folderIn(ctx, projectID, parentID)
 }
 
+// writableParent is parentIn for a caller who holds docs:write on that folder through its rules.
+func (s *Service) writableParent(ctx context.Context, projectID, parentID string) (string, error) {
+	parentID, err := s.parentIn(ctx, projectID, parentID)
+	if err != nil || parentID == "" {
+		return parentID, err
+	}
+	return parentID, s.requireFolderDocs(ctx, projectID, parentID, permissions.DocsWrite)
+}
+
+// writableFolder is the folder id for a caller who holds docs:write on it through its rules, not only in its project.
 func (s *Service) writableFolder(ctx context.Context, id string) (*Folder, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: folder id is required", apperrs.ErrInvalid)
@@ -280,6 +320,9 @@ func (s *Service) writableFolder(ctx context.Context, id string) (*Folder, error
 		return nil, fmt.Errorf("get folder %s: %w", id, err)
 	}
 	if err := s.requireProject(ctx, f.ProjectID, permissions.DocsWrite); err != nil {
+		return nil, err
+	}
+	if err := s.requireFolderDocs(ctx, f.ProjectID, f.ID, permissions.DocsWrite); err != nil {
 		return nil, err
 	}
 	return f, nil

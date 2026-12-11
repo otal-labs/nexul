@@ -469,6 +469,10 @@ func (f fakeAccess) DocsWith(ctx context.Context, userID, _ string, action permi
 	}
 	inProject := f.projectAllow == nil || slices.Contains(f.projectAllow, action)
 	if ok, err := f.Can(ctx, userID, "", action); ok && err == nil && inProject {
+		// deniedFolders deny every action but reading, so the folder is still there to be refused on.
+		if action == permissions.DocsRead {
+			return permissions.DocReach{ProjectIDs: fakeProjects}, nil
+		}
 		return permissions.DocReach{ProjectIDs: fakeProjects, DeniedFolders: f.deniedFolders}, nil
 	}
 	return permissions.DocReach{ProjectIDs: []string{}}, nil

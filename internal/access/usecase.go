@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -122,9 +123,30 @@ func (s *Service) check(ctx context.Context, userID, workspaceID, projectID stri
 	if resourceType == resourceTypeChannel && action == permissions.ChannelsRead {
 		return s.channelRead(ctx, userID, workspaceID, resourceID, true)
 	}
-	return decide(s.layers(ctx, userID, workspaceID, projectID), action, func() []*Rules {
+	return decideOn(resourceType, s.layers(ctx, userID, workspaceID, projectID), action, func() []*Rules {
 		return s.chain(ctx, resourceType, resourceID, userID)
 	})
+}
+
+// decideOn is decide for a resource of resourceType: on a doc or a folder a rule that denies docs:read takes every
+// action with it, the ones outside the docs domain too, such as managing its rules.
+func decideOn(resourceType string, ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
+	held, src := decide(ws, action, chain)
+	if held && (resourceType == resourceTypeDoc || resourceType == resourceTypeFolder) {
+		return unlessReadDenied(ws, action, chain, src)
+	}
+	return held, src
+}
+
+// unlessReadDenied turns a held action into a refusal when a rule denies docs:read on the same chain.
+func unlessReadDenied(ws workspaceLayers, action permissions.Action, chain func() []*Rules, src Source) (bool, Source) {
+	if action == permissions.DocsRead {
+		return true, src
+	}
+	if reads, readSrc := decideAlone(ws, permissions.DocsRead, chain); !reads && readSrc.Kind == SourceRule {
+		return false, readSrc
+	}
+	return true, src
 }
 
 // chain is the rules reaching userID on each entity from the project inward: a doc's folders then the doc, a folder's
@@ -147,6 +169,16 @@ func (s *Service) chain(ctx context.Context, resourceType, resourceID, userID st
 
 // decide answers from layers already read, then from chain, read only if they leave it open, the nearest rule winning.
 func decide(ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
+	held, src := decideAlone(ws, action, chain)
+	// An action needs the right to read the thing: a docs:read Deny takes every other docs action with it (ADR 0205).
+	if held && strings.HasPrefix(string(action), "docs:") {
+		return unlessReadDenied(ws, action, chain, src)
+	}
+	return held, src
+}
+
+// decideAlone is the chain's answer for action by itself, whatever it says about reading.
+func decideAlone(ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
 	if ws.hidden() {
 		return false, sourceOf(SourceNotInProject, resourceTypeProject, ws.projectID, TargetPerson, ws.userID, false)
 	}
@@ -485,7 +517,7 @@ func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs 
 		if scope.Trashed && action != permissions.DocsDelete && !beforeTrash {
 			continue
 		}
-		out[id], _ = decide(s.layers(ctx, userID, scope.WorkspaceID, scope.ProjectID), action, func() []*Rules {
+		out[id], _ = decideOn(resourceTypeDoc, s.layers(ctx, userID, scope.WorkspaceID, scope.ProjectID), action, func() []*Rules {
 			if own == nil {
 				own = s.docRules(ctx, docIDs, userID)
 			}
@@ -524,12 +556,36 @@ func (s *Service) DocsWith(ctx context.Context, userID, projectID string, action
 	if len(ruled) == 0 {
 		return permissions.DocReach{ProjectIDs: projectIDs, AllowedFolders: []string{}, DeniedFolders: []string{}, Allowed: []string{}, Denied: []string{}}, nil
 	}
-	reach, err := s.repo.DocRuleTurns(ctx, userID, action, ruled, projectIDs)
+	readDenied, err := s.readDenied(ctx, userID, workspaceIDs, action)
+	if err != nil {
+		return permissions.DocReach{}, err
+	}
+	reach, err := s.repo.DocRuleTurns(ctx, userID, action, ruled, projectIDs, readDenied)
 	if err != nil {
 		return permissions.DocReach{}, fmt.Errorf("doc rules of %s: %w", userID, err)
 	}
 	reach.ProjectIDs = projectIDs
 	return reach, nil
+}
+
+// readDenied is the projects of workspaceIDs where a rule on the project denies userID docs:read, which takes another
+// doc action with it as decideOn does; a read list needs none, its own answer already carrying the rule.
+func (s *Service) readDenied(ctx context.Context, userID string, workspaceIDs []string, action permissions.Action) ([]string, error) {
+	out := []string{}
+	if action == permissions.DocsRead {
+		return out, nil
+	}
+	for _, workspaceID := range workspaceIDs {
+		denied, err := s.projectsWhere(ctx, userID, workspaceID, func(ws workspaceLayers) bool {
+			reads, src := decide(ws, permissions.DocsRead, noRules)
+			return !reads && src.Kind == SourceRule
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, denied...)
+	}
+	return out, nil
 }
 
 // ruledProjects is the projects of workspaceIDs userID is in where rules can turn an answer: none in a workspace they

@@ -188,9 +188,9 @@ func (r *AccessRepo) DocRules(ctx context.Context, docIDs []string, userID strin
 }
 
 // DocRuleTurns decides userID's folder and doc rules for action in SQL and hands back only those that turn the answer.
-func (r *AccessRepo) DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable []string) (permissions.DocReach, error) {
+func (r *AccessRepo) DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable, readDenied []string) (permissions.DocReach, error) {
 	rows, err := r.q.ListDocRuleTurns(ctx, sqlcgen.ListDocRuleTurnsParams{
-		QuotedAction: `"` + string(action) + `"`, UserID: nullString(userID), Ruled: idsJSON(ruled), Readable: idsJSON(readable),
+		QuotedAction: `"` + string(action) + `"`, UserID: nullString(userID), Ruled: idsJSON(ruled), Readable: idsJSON(readable), ReadDenied: idsJSON(readDenied),
 	})
 	if err != nil {
 		return permissions.DocReach{}, fmt.Errorf("doc rules of %s for %s: %w", userID, action, err)

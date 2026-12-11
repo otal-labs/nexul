@@ -123,7 +123,7 @@ func (s *Service) answer(ctx context.Context, userID string, e entity, action pe
 	if e.kind == resourceTypeProject {
 		return decide(ws.in(e.projectID, personAtFallback(ws.project, action)), action, noRules)
 	}
-	return decide(ws, action, func() []*Rules {
+	return decideOn(e.kind, ws, action, func() []*Rules {
 		chain := s.chain(ctx, e.kind, e.id, userID)
 		if len(chain) > 0 {
 			chain[len(chain)-1] = personAtFallback(chain[len(chain)-1], action)
@@ -369,7 +369,7 @@ func roleAnswer(ws workspaceLayers, e entity, roleID string, action permissions.
 	if e.projectID != "" {
 		ws = ws.in(e.projectID, &Rules{Roles: inProject})
 	}
-	allowed, src := decide(ws, action, func() []*Rules { return chain })
+	allowed, src := decideOn(e.kind, ws, action, func() []*Rules { return chain })
 	if src.Kind == SourceNotInProject {
 		src.TargetType, src.TargetID = TargetRole, roleID
 	}

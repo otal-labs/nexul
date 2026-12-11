@@ -477,6 +477,14 @@ func (ws workspaceLayers) projectActions() permissions.Set {
 // ProjectsWith lists the projects of workspaceID in which userID holds action (permissions.Member: may open them), from
 // the layers and one read of the workspace's projects, so a list can filter by them in SQL instead of row by row.
 func (s *Service) ProjectsWith(ctx context.Context, userID, workspaceID string, action permissions.Action) ([]string, error) {
+	return s.projectsWhere(ctx, userID, workspaceID, func(ws workspaceLayers) bool {
+		held, _ := decide(ws, action, noRules)
+		return held
+	})
+}
+
+// projectsWhere is the projects of workspaceID whose layers for userID pass keep, from one read of their rules.
+func (s *Service) projectsWhere(ctx context.Context, userID, workspaceID string, keep func(workspaceLayers) bool) ([]string, error) {
 	if userID == "" || s.scopes == nil {
 		return []string{}, nil
 	}
@@ -494,7 +502,7 @@ func (s *Service) ProjectsWith(ctx context.Context, userID, workspaceID string, 
 	ws := s.layers(ctx, userID, workspaceID, "")
 	out := make([]string, 0, len(projectIDs))
 	for _, projectID := range projectIDs {
-		if held, _ := decide(ws.in(projectID, projects[projectID]), action, noRules); held {
+		if keep(ws.in(projectID, projects[projectID])) {
 			out = append(out, projectID)
 		}
 	}

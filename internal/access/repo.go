@@ -22,7 +22,7 @@ type Repo interface {
 	// DocRules returns the rules naming userID or a role they hold on each of docIDs and its folder, by doc id, in one read.
 	DocRules(ctx context.Context, docIDs []string, userID string) (map[string]*DocRules, error)
 	// DocRuleTurns decides in one read the folders and docs in ruled whose rules for userID turn readable's answer.
-	DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable []string) (permissions.DocReach, error)
+	DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable, readDenied []string) (permissions.DocReach, error)
 	// StackRuleTurns decides in one read the stacks of the projects in ruled whose rules for userID or a role they hold in
 	// its workspace turn readable's answer for action, as RequireStack decides it: allowed outside readable, denied in it.
 	StackRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable []string) (allowed, denied []string, err error)

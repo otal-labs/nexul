@@ -1208,3 +1208,32 @@ UNION ALL SELECT 'project', 'project-general', 'role', 'role-invited-' || i, '["
 	assert.Equal(t, 2, oneProjects)
 	assert.Equal(t, 31, manyProjects, "each project once, however many of the roles list it")
 }
+
+// TestStatements_AnActionNeedingReadCostsNoStatement pins what the rule "an action needs the right to read the thing"
+// costs, which is nothing: a doc's read, a check of another action and a list by another action (the trash, by
+// docs:delete) decide it from the rules they already read, so each count is what it was before the rule.
+func TestStatements_AnActionNeedingReadCostsNoStatement(t *testing.T) {
+	t.Parallel()
+	f, st := newCountedFixture(t)
+	as := func(user string) context.Context {
+		return access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), f.svc.accessSvc.NewMemo())
+	}
+	cost := map[string]int64{}
+	st.Reset()
+	_, err := f.svc.docsSvc.Get(as(uReader), f.doc)
+	require.NoError(t, err)
+	cost["a doc read"] = st.Count()
+
+	st.Reset()
+	can, err := f.svc.accessSvc.Can(as(uEditor), uEditor, f.doc, permissions.DocsWrite)
+	require.NoError(t, err)
+	require.True(t, can)
+	cost["a write check"] = st.Count()
+
+	st.Reset()
+	_, _, err = f.svc.docsSvc.PageDocs(as(uEditor), docs.DocFilter{ProjectID: pGeneral, Trash: true}, paging.Window{Limit: 20})
+	require.NoError(t, err)
+	cost["the trash list"] = st.Count()
+
+	assert.Equal(t, map[string]int64{"a doc read": 6, "a write check": 5, "the trash list": 7}, cost)
+}

@@ -422,7 +422,7 @@
 {"user":"u-reader","entity":"channel:#eng","held":["channels:read","channels:post"]},
 {"user":"u-reader","entity":"doc:doc-1","held":["docs:read","memories:read","tickets:read","deploys:read","stacks:read","topology:read","reviews:read","repos:read","dns:read","channels:post","connectors:read"]},
 {"user":"u-reader","entity":"doc:doc-client","held":["docs:read","memories:read","tickets:read","deploys:read","stacks:read","topology:read","reviews:read","repos:read","dns:read","channels:post","connectors:read"]},
-{"user":"u-reader","entity":"doc:doc-private","held":["memories:read","tickets:read","deploys:read","stacks:read","topology:read","reviews:read","repos:read","dns:read","channels:post","connectors:read"]},
+{"user":"u-reader","entity":"doc:doc-private","held":[]},
 {"user":"u-reader","entity":"doc:doc-shared","held":["docs:read","memories:read","tickets:read","deploys:read","stacks:read","topology:read","reviews:read","repos:read","dns:read","channels:post","connectors:read"]},
 {"user":"u-reader","entity":"instance_area:accounts","held":[]},
 {"user":"u-reader","entity":"instance_area:audit","held":[]},
