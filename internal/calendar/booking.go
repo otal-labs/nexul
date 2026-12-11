@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // Limits on a booking page and what a visitor sends it.
@@ -237,6 +239,13 @@ func (r *BookingRequest) validate() error {
 	}
 	if strings.ContainsAny(r.Name+r.Company, "\r\n") {
 		return fmt.Errorf("%w: a name and company are one line each", apperrs.ErrInvalid)
+	}
+	// A visitor is anyone, and the name lands in a member's calendar title: text nobody can see, such as a direction
+	// override, would make it read as something else.
+	for _, v := range []string{r.Name, r.Company, strings.ReplaceAll(r.Note, "\r", "")} {
+		if !utf8.ValidString(v) || strings.ContainsFunc(v, fence.Hidden) {
+			return fmt.Errorf("%w: the form holds characters that cannot be seen; remove them and try again", apperrs.ErrInvalid)
+		}
 	}
 	return nil
 }
