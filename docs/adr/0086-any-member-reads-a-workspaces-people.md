@@ -29,3 +29,7 @@ members list keeps `members:write` for everything about managing people.
 Decided 2026-09-29.
 Amended 2026-09-30: the doc and ticket @ picker (`GET /api/mentions/search`, `mention_search`) finds people through this same list.
 Amended 2026-11-20: both avatar routes, this one and a bot's, take `?size=N` and answer with the upload's first frame as a PNG at most N pixels on its longer edge (N capped at 512); the phone asks at the pixels each avatar takes, because Android animated a 512px, 120-frame GIF on the UI thread once per card and froze the board.
+Amended 2026-12-11: `members:read` and `roles:read` are checked. The members list (each member's role and the open
+invites) takes `members:read` beside `members:write`; a role's permissions, welcome steps and locked-actions switch
+take `roles:read`, on `GET /api/workspaces/{id}/roles`, one role and `workspace_list` alike, while every member still
+reads each role's id and name. The people list, the avatar and the @ picker stay outside both, as above.

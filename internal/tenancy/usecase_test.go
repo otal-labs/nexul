@@ -951,7 +951,7 @@ func newInviteFixture() *inviteTestFixture {
 }
 
 func (f *inviteTestFixture) grantManageMembers(actorID string) {
-	f.wsPerms.perms[actorID] = []string{"members:write", "members:delete"}
+	f.wsPerms.perms[actorID] = []string{"members:read", "members:write", "members:delete"}
 }
 
 func TestInviteMember(t *testing.T) {

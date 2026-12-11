@@ -113,3 +113,14 @@ func TestShippedTemplates_LeaveOwnerOnlyActionsToTheOwner(t *testing.T) {
 		}
 	}
 }
+
+// TestShippedTemplates_KeepReadingRolesAndMembers: every member read the workspace's roles and members before
+// roles:read and members:read were checked, so each shipped template holds both and a workspace started from them
+// sees what it saw.
+func TestShippedTemplates_KeepReadingRolesAndMembers(t *testing.T) {
+	for _, tmpl := range ShippedTemplates() {
+		for _, a := range []permissions.Action{permissions.RolesRead, permissions.MembersRead} {
+			assert.True(t, tmpl.Body.Permissions.Has(a), "%s holds %s", tmpl.Key, a)
+		}
+	}
+}
