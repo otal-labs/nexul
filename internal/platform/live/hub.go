@@ -54,7 +54,7 @@ func New(logger *slog.Logger) *Hub {
 	return &Hub{log: logger, clients: make(map[*client]struct{})}
 }
 
-// SetAudience wires the per-socket check every frame passes; unset, every socket receives every frame.
+// SetAudience wires the per-socket check every frame passes; unset, no socket receives any frame.
 func (h *Hub) SetAudience(a Audience) {
 	h.audience = a
 }
@@ -89,6 +89,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Publish queues a frame for every browser its audience allows; a client too far behind is dropped and reconnects
 // with backoff, so one stalled socket never holds up the others.
 func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
+	if h.audience == nil {
+		return nil
+	}
 	data, err := jsonx.Marshal(Frame{Topic: topic, Type: "event", Payload: payload})
 	if err != nil {
 		return err
@@ -105,13 +108,10 @@ func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 	for _, c := range clients {
 		ok, seen := allowed[c.userID]
 		if !seen {
-			ok = h.audience == nil
-			if !ok && check == nil {
+			if check == nil {
 				check = h.audience(topic, payload)
 			}
-			if !ok {
-				ok = check(identity.WithActor(ctx, identity.Actor{ID: c.userID}))
-			}
+			ok = check(identity.WithActor(ctx, identity.Actor{ID: c.userID}))
 			allowed[c.userID] = ok
 		}
 		if !ok {

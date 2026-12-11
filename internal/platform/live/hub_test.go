@@ -68,8 +68,14 @@ func readFrame(t *testing.T, conn *websocket.Conn) Frame {
 	return f
 }
 
+// everyone is an audience that lets every socket read every frame.
+func everyone(string, any) func(context.Context) bool {
+	return func(context.Context) bool { return true }
+}
+
 func TestHub_PublishFansOutToConnectedClients(t *testing.T) {
 	hub := New(testLogger())
+	hub.SetAudience(everyone)
 	srv := serveHub(t, hub)
 	conn := dialClient(t, hub, srv)
 
@@ -80,6 +86,18 @@ func TestHub_PublishFansOutToConnectedClients(t *testing.T) {
 	assert.Equal(t, map[string]any{"runner_id": "r-1", "labels": []any{}}, f.Payload, "a nil slice reaches the browser as []")
 }
 
+// TestHub_PublishWithNoAudienceReachesNobody: a hub nobody gave an audience sends no frame, so a wiring that forgets the
+// read checks leaks nothing.
+func TestHub_PublishWithNoAudienceReachesNobody(t *testing.T) {
+	hub := New(testLogger())
+	srv := serveHub(t, hub)
+	conn := dialClient(t, hub, srv)
+	require.NoError(t, hub.Publish(context.Background(), "secret", map[string]string{"body": "x"}))
+	hub.SetAudience(everyone)
+	require.NoError(t, hub.Publish(context.Background(), "public", nil))
+	assert.Equal(t, "public", readFrame(t, conn).Topic, "the first frame the socket gets is the one after the audience")
+}
+
 func TestHub_PublishWithNoClientsIsNoOp(t *testing.T) {
 	hub := New(testLogger())
 	require.NoError(t, hub.Publish(context.Background(), "runner.connected", map[string]string{"runner_id": "r-1"}))
@@ -87,6 +105,7 @@ func TestHub_PublishWithNoClientsIsNoOp(t *testing.T) {
 
 func TestHub_PublishUnencodablePayloadErrors(t *testing.T) {
 	hub := New(testLogger())
+	hub.SetAudience(everyone)
 	err := hub.Publish(context.Background(), "runner.connected", make(chan int))
 	require.Error(t, err)
 }
@@ -153,6 +172,7 @@ func TestHub_Publish_ChecksTheAudienceOncePerPersonNotPerSocket(t *testing.T) {
 // the reader beside it, and the stalled socket is dropped so it reconnects.
 func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 	hub := New(testLogger())
+	hub.SetAudience(everyone)
 	srv := serveHub(t, hub)
 	ctx := t.Context()
 	stalled, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):], nil)
