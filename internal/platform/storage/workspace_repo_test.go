@@ -360,6 +360,31 @@ func TestProjectsRepo_MoveTicket_PersistsAndNotFound(t *testing.T) {
 	assert.Equal(t, 0, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-lost'`))
 }
 
+// Columns, lanes and types belong to one project, so a moved ticket takes the new project's, or no board shows it.
+func TestProjectsRepo_MoveTicket_LandsOnTheNewBoard(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "A", 0)))
+	require.NoError(t, s.Categories.Create(ctx, newTestCategory("lane-general", "project-general", "Sprint", 0)))
+	tk := newTestTicket("t-1", "")
+	tk.Status, tk.CategoryID, tk.TypeID = "done", "lane-general", "ticket-type-bug"
+	require.NoError(t, s.Tickets.Create(ctx, tk))
+	require.NoError(t, s.Projects.MoveTicket(ctx, "t-1", "p-1"))
+
+	got, err := s.Tickets.GetByID(ctx, "t-1")
+	require.NoError(t, err)
+	status, err := s.Statuses.Get(ctx, string(got.Status))
+	require.NoError(t, err, "the moved ticket's column exists")
+	assert.Equal(t, "p-1", status.ProjectID, "a column of the new project")
+	assert.Equal(t, "done", string(status.Kind), "the same kind of column it left")
+	assert.Empty(t, got.CategoryID, "the old project's lane does not exist on the new board")
+	typ, err := s.TicketTypes.Get(ctx, got.TypeID)
+	require.NoError(t, err)
+	assert.Equal(t, "p-1", typ.ProjectID)
+	assert.Equal(t, "bug", typ.Name, "the new project's type of the same name")
+}
+
 func TestTicketsRepo_ListByProject_ScopesToProject(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

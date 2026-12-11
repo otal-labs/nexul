@@ -381,10 +381,20 @@ func (r *ProjectsRepo) GetRepoByFullName(ctx context.Context, owner, name string
 	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role)}, nil
 }
 
-// MoveTicket updates a ticket's project in place; the FK guarantees only an existing project can be referenced.
+// MoveTicket moves a ticket into a project and onto its board; the FK guarantees only an existing project can be referenced.
 func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).MoveTicketProject(ctx, sqlcgen.MoveTicketProjectParams{
+		q := r.q.WithTx(tx)
+		rehomed, err := q.RehomeTicketBoard(ctx, sqlcgen.RehomeTicketBoardParams{ProjectID: projectID, ID: ticketID})
+		if err != nil {
+			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, classifyWriteErr(err))
+		}
+		if rehomed > 0 {
+			if err := appendToCell(ctx, tx, q, ticketID); err != nil {
+				return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, err)
+			}
+		}
+		n, err := q.MoveTicketProject(ctx, sqlcgen.MoveTicketProjectParams{
 			ProjectID: nullString(projectID), ID: ticketID,
 		})
 		if err != nil {
@@ -393,12 +403,26 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 		if n == 0 {
 			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, apperrs.ErrNotFound)
 		}
-		err = r.q.WithTx(tx).DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
+		err = q.DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
 		if err != nil {
 			return fmt.Errorf("take ticket %s out of a release of its old workspace: %w", ticketID, err)
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+}
+
+// appendToCell puts a ticket at the end of the (status, category) cell it now sits in.
+func appendToCell(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, ticketID string) error {
+	cell, err := q.GetTicketStatusAndCategory(ctx, ticketID)
+	if err != nil {
+		return err
+	}
+	pos, err := nextTicketPosition(ctx, tx, cell.Status, cell.CategoryID.String)
+	if err != nil {
+		return err
+	}
+	_, err = q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{Position: int64(pos), UpdatedAt: time.Now().Unix(), ID: ticketID})
+	return err
 }
 
 func setupJSON(p *workspace.Project) (string, string, error) {
