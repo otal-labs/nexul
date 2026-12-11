@@ -111,9 +111,9 @@ var simDocOps = []simOpDef{
 			return
 		}
 		word := w.word()
-		body, err := w.svc.docsSvc.ApplyEdits(w.as(a), d.id, []textedit.Edit{{Find: simDocEnd, Replace: word + " " + simDocEnd}})
+		body, err := w.svc.docsSvc.ExportMarkdown(w.as(a), d.id)
 		if err == nil {
-			_, err = w.svc.docsSvc.Update(w.as(a), d.id, "Doc edited", body)
+			_, err = w.svc.docsSvc.Update(w.as(a), d.id, "Doc edited", strings.Replace(body, simDocEnd, word+" "+simDocEnd, 1))
 		}
 		w.classified("doc edit", err)
 		may := w.mayDoc(a, d, permissions.DocsWrite) && (a.person() || !d.folder.review)
