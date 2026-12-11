@@ -43,7 +43,13 @@ type dnsProvisioner struct {
 func (a dnsProvisioner) Provision(ctx context.Context, in dns.AgentSpec) (*dns.AgentProvisioned, error) {
 	// A retried entry-path step reuses the stack it already created, updates its container settings, and redeploys
 	// it; an already-running deploy is fine, the next one picks the settings up.
-	if existing, err := a.deploy.GetServiceByName(ctx, in.Name); err == nil && existing.Machine == in.Target {
+	existing, err := a.deploy.GetServiceByName(ctx, in.Name)
+	// Only the instance's own stacks, which belong to no project, are an earlier attempt's: a project's stack of the
+	// same name is someone's workload, which a gateway must never redeploy as its proxy.
+	if err == nil && existing.ProjectID != "" {
+		return nil, fmt.Errorf("%w: a project's stack is named %q already; give the gateway another name", apperrs.ErrConflict, in.Name)
+	}
+	if err == nil && existing.Machine == in.Target {
 		if in.Image == "" {
 			return &dns.AgentProvisioned{ServiceID: existing.ID, Reused: true}, nil
 		}
