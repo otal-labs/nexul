@@ -17,19 +17,20 @@ type PrivateNetworkRepo struct {
 	q  *sqlcgen.Queries
 }
 
-// PrivateTargets reports the Owner's choice; a database without the row allows none.
-func (r *PrivateNetworkRepo) PrivateTargets(ctx context.Context) (bool, error) {
-	on, err := r.q.GetPrivateNetworkTargets(ctx)
+// PrivateTargets reports the switch and whether the upgrade, not the Owner, turned it on; a database without the row
+// allows none.
+func (r *PrivateNetworkRepo) PrivateTargets(ctx context.Context) (on, byUpgrade bool, err error) {
+	row, err := r.q.GetPrivateNetworkTargets(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("get private network setting: %w", err)
+		return false, false, fmt.Errorf("get private network setting: %w", err)
 	}
-	return on != 0, nil
+	return row.Enabled != 0, row.ByUpgrade != 0, nil
 }
 
-// SetPrivateTargets saves the choice and who made it.
+// SetPrivateTargets saves the Owner's choice and who made it, which is no longer the upgrade's.
 func (r *PrivateNetworkRepo) SetPrivateTargets(ctx context.Context, on bool, by string, at time.Time) error {
 	var v int64
 	if on {

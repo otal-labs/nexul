@@ -10,19 +10,24 @@ import (
 )
 
 const getPrivateNetworkTargets = `-- name: GetPrivateNetworkTargets :one
-SELECT enabled FROM private_network_settings WHERE id = 1
+SELECT enabled, by_upgrade FROM private_network_settings WHERE id = 1
 `
 
-func (q *Queries) GetPrivateNetworkTargets(ctx context.Context) (int64, error) {
+type GetPrivateNetworkTargetsRow struct {
+	Enabled   int64
+	ByUpgrade int64
+}
+
+func (q *Queries) GetPrivateNetworkTargets(ctx context.Context) (GetPrivateNetworkTargetsRow, error) {
 	row := q.db.QueryRowContext(ctx, getPrivateNetworkTargets)
-	var enabled int64
-	err := row.Scan(&enabled)
-	return enabled, err
+	var i GetPrivateNetworkTargetsRow
+	err := row.Scan(&i.Enabled, &i.ByUpgrade)
+	return i, err
 }
 
 const setPrivateNetworkTargets = `-- name: SetPrivateNetworkTargets :exec
-INSERT INTO private_network_settings (id, enabled, updated_by, updated_at) VALUES (1, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+INSERT INTO private_network_settings (id, enabled, by_upgrade, updated_by, updated_at) VALUES (1, ?, 0, ?, ?)
+ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, by_upgrade = 0, updated_by = excluded.updated_by, updated_at = excluded.updated_at
 `
 
 type SetPrivateNetworkTargetsParams struct {

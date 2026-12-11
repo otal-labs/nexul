@@ -26,9 +26,11 @@ export const PrivateNetworkTargetsSection = () => {
             label="Allow private-network targets"
             htmlFor="private-network-targets-enabled"
             description={
-              data.enabled
-                ? "On: anyone who can add a webhook or a destination can make this server post to this host and to its private network. Turn it off unless a receiver lives there."
-                : "Off: posts go to public addresses only. The cloud metadata service and other link-local addresses are never reachable."
+              data.by_upgrade
+                ? "On since the upgrade, for integration webhooks only: they reached this network before. Notification destinations stay public until you set this yourself."
+                : data.enabled
+                  ? "On: anyone who can add a webhook or a destination can make this server post to this host and to its private network. Turn it off unless a receiver lives there."
+                  : "Off: posts go to public addresses only. The cloud metadata service and other link-local addresses are never reachable."
             }
           >
             <Switch

@@ -12,7 +12,8 @@ import (
 
 // PrivateTargetsStore keeps the Owner's switch for outbound posts to a private network or this host (ADR 0306).
 type PrivateTargetsStore interface {
-	PrivateTargets(ctx context.Context) (bool, error)
+	// PrivateTargets is the switch, and whether migration 0269 turned it on rather than the Owner.
+	PrivateTargets(ctx context.Context) (on, byUpgrade bool, err error)
 	SetPrivateTargets(ctx context.Context, on bool, by string, at time.Time) error
 }
 
@@ -24,6 +25,9 @@ type InstanceOwners interface {
 // PrivateTargetsSetting is the switch as the Owner's card reads it.
 type PrivateTargetsSetting struct {
 	Enabled bool `json:"enabled"`
+	// ByUpgrade says the upgrade turned it on for the integration webhooks that already posted there: until the Owner
+	// sets it, only they may reach a private address, and notification destinations stay public-only.
+	ByUpgrade bool `json:"by_upgrade"`
 }
 
 // PrivateTargets is the one switch both integration webhooks and notification destinations dial by: a public address
@@ -48,8 +52,8 @@ func (p *PrivateTargets) View(ctx context.Context) (PrivateTargetsSetting, error
 	if err := p.requireOwner(ctx); err != nil {
 		return PrivateTargetsSetting{}, err
 	}
-	on, err := p.store.PrivateTargets(ctx)
-	return PrivateTargetsSetting{Enabled: on}, err
+	on, byUpgrade, err := p.store.PrivateTargets(ctx)
+	return PrivateTargetsSetting{Enabled: on, ByUpgrade: on && byUpgrade}, err
 }
 
 // Set turns the switch on or off: the Owner decides it, so from their browser session, never a token.
@@ -67,16 +71,29 @@ func (p *PrivateTargets) Set(ctx context.Context, on bool) (PrivateTargetsSettin
 	return PrivateTargetsSetting{Enabled: on}, nil
 }
 
-// Allowed is what a dial reads, each time, so a change takes effect at the next delivery; a failed read allows nothing.
+// Allowed is what the integration relay's dial reads, each time, so a change takes effect at the next delivery; a
+// failed read allows nothing.
 func (p *PrivateTargets) Allowed() bool {
+	on, _ := p.read()
+	return on
+}
+
+// DestinationsAllowed is what a notification destination's dial reads: the switch only once the Owner set it, since
+// destinations reached public addresses alone before the upgrade turned it on for the relay.
+func (p *PrivateTargets) DestinationsAllowed() bool {
+	on, byUpgrade := p.read()
+	return on && !byUpgrade
+}
+
+func (p *PrivateTargets) read() (on, byUpgrade bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	on, err := p.store.PrivateTargets(ctx)
+	on, byUpgrade, err := p.store.PrivateTargets(ctx)
 	if err != nil {
 		p.log.Warn("read the private network setting; refusing private targets", "error", err)
-		return false
+		return false, false
 	}
-	return on
+	return on, byUpgrade
 }
 
 func (p *PrivateTargets) requireOwner(ctx context.Context) error {

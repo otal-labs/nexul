@@ -34,8 +34,11 @@ var errUnreachable = errors.New("the destination could not be reached")
 func NewDestinationClient(refuse func(netip.AddrPort) string) *http.Client {
 	dial := netguard.OutboundDialer(deliveryTimeout, refuse)
 	return &http.Client{
-		Timeout:       deliveryTimeout,
-		Transport:     &http.Transport{DialContext: dial.DialContext, Proxy: nil, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout},
+		Timeout: deliveryTimeout,
+		// A connection kept from an earlier delivery would skip the dial's check, which must see the switch as it is now.
+		Transport: &http.Transport{
+			DialContext: dial.DialContext, Proxy: nil, DisableKeepAlives: true, TLSHandshakeTimeout: deliveryTimeout, ResponseHeaderTimeout: deliveryTimeout,
+		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

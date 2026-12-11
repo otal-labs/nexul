@@ -21,7 +21,11 @@ Decision:
   Owner and `identity.Actor.OnOwnDevice()`; no token or agent changes it. A dial reads it each time, so a change applies
   to the next delivery, and a failed read allows nothing. The setting's card shows a warning while it is on.
 - **Off on a fresh install; on where a relay already posts.** Migration 0269 turns it on only for an instance that has a
-  live integration with a webhook URL, so nothing that works today stops on upgrade. The upgrade guide says so.
+  live integration with a webhook URL, so nothing that works today stops on upgrade. It records that the upgrade set
+  it: until the Owner sets the switch themselves, only the relay may dial a private address, and destinations stay
+  public-only as they were, so nothing reaches further than before the upgrade. The upgrade guide and the card say so.
+- **Every delivery dials afresh.** Both clients keep no connection between deliveries, so a switch turned off applies
+  to the next one instead of riding a connection the old setting opened.
 - **A refusal is final and named.** A refused delivery is dead at once, never retried, and keeps the rule that refused
   it in `last_error` on the integration's deliveries; a refused destination send fails at once with the rule. Neither
   records the resolved address, which only the server's own network should know.

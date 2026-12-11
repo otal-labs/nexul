@@ -500,7 +500,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		WithStackUnwatchers(store.StackWatchers).
 		WithTokenAudience(accessSvc).
 		WithMailPreferences(mailPreferences{svc: emailSvc}).
-		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient(netguard.Outbound(privateTargets.Allowed)))
+		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient(netguard.Outbound(privateTargets.DestinationsAllowed)))
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	notifSvc.WithShippedDigest(store.Shipped, accessSvc)
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)

@@ -1686,6 +1686,7 @@ type PlayTrail struct {
 type PrivateNetworkSetting struct {
 	ID        int64
 	Enabled   int64
+	ByUpgrade int64
 	UpdatedBy string
 	UpdatedAt int64
 }
