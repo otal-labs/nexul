@@ -1,5 +1,5 @@
 import { cpSync } from "fs";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Connect, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
@@ -20,10 +20,24 @@ const drawingFonts = (): Plugin => ({
   },
 });
 
+// The file a doc's HTML page runs in answers with the policy the Go server gives it (server/webui, ADR 0316), so the
+// dev server and the debug stack seal it as production does.
+const pageFramePolicy = (): Plugin => {
+  const seal: Connect.NextHandleFunction = (req, res, next) => {
+    if (req.url?.split("?")[0] === "/html-page-frame.html") res.setHeader("Content-Security-Policy", "sandbox allow-scripts; frame-ancestors 'self'");
+    next();
+  };
+  return {
+    name: "page-frame-policy",
+    configureServer: (server) => void server.middlewares.use(seal),
+    configurePreviewServer: (server) => void server.middlewares.use(seal),
+  };
+};
+
 const DEV_PROXY_HOST = process.env.VITE_PROXY_HOST || "localhost";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), drawingFonts()],
+  plugins: [react(), tailwindcss(), drawingFonts(), pageFramePolicy()],
   build: {
     rolldownOptions: {
       output: {

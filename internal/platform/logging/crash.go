@@ -1,14 +1,13 @@
 package logging
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"golang.org/x/time/rate"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
@@ -18,9 +17,15 @@ const (
 	maxCrashStack   = 8 << 10
 	crashesPerSec   = 1
 	crashBurst      = 20
+	// An upload of a page load's refusals is logged as at most maxPolicyLines lines, one per kind of refusal with its
+	// count; all uploads together write a line every two seconds.
+	maxPolicyLines   = 5
+	maxPolicyField   = 200
+	policyLinesPerS  = 0.5
+	policyLinesBurst = 10
 )
 
-// crashReport is one entry of a Reporting API upload; only the crash type is read.
+// crashReport is one entry of a Reporting API upload: a crash, or a load the page's Content-Security-Policy refused.
 type crashReport struct {
 	Type      string `json:"type"`
 	URL       string `json:"url"`
@@ -30,13 +35,43 @@ type crashReport struct {
 		Stack          string `json:"stack"`
 		IsTopLevel     *bool  `json:"is_top_level"`
 		PageVisibility string `json:"page_visibility"`
+
+		Directive   string `json:"effectiveDirective"`
+		BlockedURL  string `json:"blockedURL"`
+		SourceFile  string `json:"sourceFile"`
+		Disposition string `json:"disposition"`
 	} `json:"body"`
 }
 
-// CrashReportHandler logs the crash reports a browser uploads for a tab it killed, under source=web. The browser sends
-// them without the page's credentials, so the route is public: one shared rate limit bounds it, and a line names no user.
+// refusal is what a policy report says was refused, which its line is counted by.
+type refusal struct {
+	directive, blocked, page, source, disposition string
+}
+
+// expected reports the two refusals every instance makes and nothing needs (ADR 0316): the whiteboard library's
+// second, CDN source for its fonts, and the sign-in screen's shader probing for eval.
+func (v refusal) expected() bool {
+	return (v.directive == "font-src" && v.blocked == "https://esm.sh") ||
+		(v.blocked == "eval" && strings.HasPrefix(v.source, "/assets/LiveLightField-"))
+}
+
+// blockedBy is what a report says was refused: a keyword such as eval or inline, or an address cut to its origin, as
+// its path and query may hold anything.
+func blockedBy(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return truncate(raw, maxPolicyField)
+	}
+	return truncate(u.Scheme+"://"+u.Host, maxPolicyField)
+}
+
+// CrashReportHandler logs what a browser uploads through the Reporting API, under source=web: the crash reports for a
+// tab it killed, and the loads the page's Content-Security-Policy refused, one line per kind with its count. The
+// browser sends them without the page's credentials, so the route is public: one shared rate limit bounds it, a second
+// bounds the policy lines, every field is cut short, and a line names no user.
 func CrashReportHandler(logger *slog.Logger) http.Handler {
 	limit := rate.NewLimiter(crashesPerSec, crashBurst)
+	policyLines := rate.NewLimiter(policyLinesPerS, policyLinesBurst)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !limit.Allow() {
 			w.WriteHeader(http.StatusTooManyRequests)
@@ -48,15 +83,25 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 			httpx.WriteError(w, err)
 			return
 		}
-		if len(reports) > maxCrashReports {
-			httpx.WriteError(w, fmt.Errorf("%w: at most %d reports", apperrs.ErrInvalid, maxCrashReports))
-			return
-		}
 		l := logger.With("source", "web")
+		refused, order := map[refusal]int{}, []refusal{}
+		crashes := 0
 		for _, rep := range reports {
-			if rep.Type != "crash" {
+			if rep.Type == "csp-violation" {
+				v := refusal{
+					directive: truncate(rep.Body.Directive, maxPolicyField), blocked: blockedBy(rep.Body.BlockedURL),
+					page: truncate(pathOf(rep.URL), maxPolicyField), source: truncate(pathOf(rep.Body.SourceFile), maxPolicyField),
+					disposition: truncate(rep.Body.Disposition, maxPolicyField),
+				}
+				if refused[v] == 0 && !v.expected() {
+					order = append(order, v)
+				}
+				refused[v]++
+			}
+			if rep.Type != "crash" || crashes == maxCrashReports {
 				continue
 			}
+			crashes++
 			attrs := map[string]any{"reason": rep.Body.Reason, "page_visibility": rep.Body.PageVisibility}
 			if rep.Body.IsTopLevel != nil {
 				attrs["is_top_level"] = *rep.Body.IsTopLevel
@@ -66,6 +111,13 @@ func CrashReportHandler(logger *slog.Logger) http.Handler {
 			}
 			l.LogAttrs(r.Context(), slog.LevelError, "browser tab crashed ("+rep.Body.Reason+")",
 				slog.String("url", redact.Tokens(pathOf(rep.URL))), slog.String("user_agent", rep.UserAgent), slog.Any("attrs", attrs))
+		}
+		for _, v := range order[:min(len(order), maxPolicyLines)] {
+			if !policyLines.Allow() {
+				break
+			}
+			l.LogAttrs(r.Context(), slog.LevelWarn, "page policy refused a load ("+v.directive+")", slog.String("url", redact.Tokens(v.page)),
+				slog.Any("attrs", map[string]any{"blocked": v.blocked, "source": redact.Tokens(v.source), "disposition": v.disposition, "count": refused[v]}))
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})

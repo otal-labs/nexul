@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { generateHTML } from "@tiptap/html";
 
+import { htmlPageHostMessage } from "@nexul/client-core/htmlPage";
+
+import frameFile from "../../../../public/html-page-frame.html?raw";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
@@ -34,12 +37,13 @@ const post = (frame: HTMLIFrameElement, data: unknown, source: MessageEventSourc
 afterEach(() => vi.restoreAllMocks());
 
 describe("HtmlPageFrame", () => {
-  it("runs a read-only doc's page on an opaque origin and hides its source", async () => {
+  it("runs a read-only doc's page on an opaque origin, in a frame at its own address, and hides its source", async () => {
     wrap(<DocBodyView body={page} />);
 
     const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(frame.getAttribute("srcdoc")).toMatch(/<style id="nexul-html-page">.*--foreground:.*<\/style>.*<h1>Release<\/h1>/s);
+    expect(frame.getAttribute("src")).toBe("/html-page-frame.html");
+    expect(frame.hasAttribute("srcdoc")).toBe(false);
     expect(document.querySelector(".code-block-view__well")).toHaveClass("hidden");
   });
 
@@ -73,6 +77,33 @@ describe("HtmlPageFrame", () => {
     expect(generateHTML(image("https://example.com/shot.png"), held)).not.toContain("example.com");
     expect(generateHTML(image("/api/attachments/a1"), held)).toContain('src="/api/attachments/a1"');
     expect(generateHTML(image("https://example.com/shot.png"), buildEditorExtensions())).toContain("example.com");
+  });
+
+  it("hands the frame its page when the frame asks, and no other window", async () => {
+    wrap(<DocBodyView body={page} />);
+    const frame = await screen.findByTitle<HTMLIFrameElement>("HTML page");
+    const handed = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    const ready = { source: "nexul-html-page", type: "ready" };
+
+    post(frame, ready, window);
+    expect(handed).not.toHaveBeenCalled();
+
+    post(frame, ready);
+    expect(handed).toHaveBeenCalledWith(
+      { source: "nexul-html-page-host", html: expect.stringMatching(/<style id="nexul-html-page">.*--foreground:.*<\/style>.*<h1>Release<\/h1>/s) },
+      "*",
+    );
+  });
+
+  it("speaks the words the frame's own file speaks", () => {
+    expect(frameFile).toContain(`"${htmlPageHostMessage("").source}"`);
+    expect(frameFile).toContain('{ source: "nexul-html-page", type: "ready" }');
+  });
+
+  it("lets the frame's file become a page only on an opaque origin, whatever headers it was served with", () => {
+    const listener = frameFile.slice(frameFile.indexOf("function take(event) {") + "function take(event) {".length);
+    const firstStatement = listener.split("\n").map((line) => line.trim()).find((line) => line !== "" && !line.startsWith("//"));
+    expect(firstStatement).toBe('if (self.origin !== "null") return;');
   });
 
   it("folds a written page's source while editing until it is asked for", async () => {
