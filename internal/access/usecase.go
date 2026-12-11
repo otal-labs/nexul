@@ -135,20 +135,34 @@ func (s *Service) check(ctx context.Context, userID, workspaceID, projectID stri
 func decideOn(resourceType string, ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
 	held, src := decide(ws, action, chain)
 	if held && (resourceType == resourceTypeDoc || resourceType == resourceTypeFolder) {
-		return unlessReadDenied(ws, action, chain, src)
+		return unlessReadDenied(ws, action, permissions.DocsRead, chain, src)
 	}
 	return held, src
 }
 
 // unlessReadDenied turns a held action into a refusal when a rule denies docs:read on the same chain.
-func unlessReadDenied(ws workspaceLayers, action permissions.Action, chain func() []*Rules, src Source) (bool, Source) {
-	if action == permissions.DocsRead {
+func unlessReadDenied(ws workspaceLayers, action, read permissions.Action, chain func() []*Rules, src Source) (bool, Source) {
+	if read == "" || action == read {
 		return true, src
 	}
-	if reads, readSrc := decideAlone(ws, permissions.DocsRead, chain); !reads && readSrc.Kind == SourceRule {
+	if reads, readSrc := decideAlone(ws, read, chain); !reads && readSrc.Kind == SourceRule {
 		return false, readSrc
 	}
 	return true, src
+}
+
+// readGuarded are the domains whose read a rule may deny while a role still grants the rest: there a read Deny takes
+// every other action of the domain with it (ADR 0205). A doc's or a folder's rules also take actions outside docs.
+// A play's See already gates its other actions, and its explanation names See as what they require.
+var readGuarded = map[string]bool{"docs": true, "tickets": true, "memories": true, "channels": true}
+
+// readOf is the read of action's domain when a read Deny there takes action with it, "" otherwise.
+func readOf(action permissions.Action) permissions.Action {
+	domain, _, _ := strings.Cut(string(action), ":")
+	if !readGuarded[domain] {
+		return ""
+	}
+	return permissions.Action(domain + ":read")
 }
 
 // chain is the rules reaching userID on each entity from the project inward: a doc's folders then the doc, a folder's
@@ -172,9 +186,9 @@ func (s *Service) chain(ctx context.Context, resourceType, resourceID, userID st
 // decide answers from layers already read, then from chain, read only if they leave it open, the nearest rule winning.
 func decide(ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
 	held, src := decideAlone(ws, action, chain)
-	// An action needs the right to read the thing: a docs:read Deny takes every other docs action with it (ADR 0205).
-	if held && strings.HasPrefix(string(action), "docs:") {
-		return unlessReadDenied(ws, action, chain, src)
+	// An action needs the right to read the thing: a read Deny takes every other action of its domain with it (ADR 0205).
+	if read := readOf(action); held && read != "" {
+		return unlessReadDenied(ws, action, read, chain, src)
 	}
 	return held, src
 }
