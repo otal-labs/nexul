@@ -84,7 +84,7 @@ type Repo interface {
 	ListByKey(ctx context.Context, prefix string, number int) ([]KeyMatch, error)
 	List(ctx context.Context) ([]*Ticket, error)
 	ListByDoc(ctx context.Context, docID string) ([]*Ticket, error)
-	// StrangerWritten names which of ids a stranger wrote: mailed in, or filed from a chat message no person wrote.
+	// StrangerWritten names which of ids a stranger wrote: mailed in, sent through a public form, imported, synced from GitHub, or filed from a chat message no person wrote.
 	StrangerWritten(ctx context.Context, ids []string) (map[string]bool, error)
 	// OpenFeedbackTicket is the id of docID's oldest ticket in projectID labelled FeedbackLabel and not in a done-stage
 	// column, "" for none.
