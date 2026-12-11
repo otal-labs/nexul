@@ -83,3 +83,17 @@ func TestScanDiffs_CapsAPathAt512(t *testing.T) {
 	require.Len(t, got.found, 1)
 	assert.LessOrEqual(t, len(got.found[0].Path), 512)
 }
+
+// TestScanDiffs_ALineThatIsNotUTF8AroundASecretIsScannedWithoutAPanic: a pushed line is anyone's bytes, and the
+// excerpt's cut stepped to a character's start past either end of a side that held none, which stopped the server.
+func TestScanDiffs_ALineThatIsNotUTF8AroundASecretIsScannedWithoutAPanic(t *testing.T) {
+	junk := strings.Repeat("\x87", 40)
+	for name, line := range map[string]string{
+		"before the secret": junk + "sk-00000000001000000002",
+		"after the secret":  "sk-00000000001000000002 " + junk,
+	} {
+		got := scanDiffs([]FileDiff{{Path: "a.txt", Patch: "@@ -0,0 +1 @@\n+" + line}})
+		require.Len(t, got.found, 1, name)
+		assert.NotContains(t, got.found[0].Excerpt, "00000000001000000002", name)
+	}
+}
