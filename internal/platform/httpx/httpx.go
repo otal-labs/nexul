@@ -131,10 +131,9 @@ func mapSentinel(err error) (status int, code, message string) {
 		return http.StatusForbidden, "FORBIDDEN", withoutSentinel(err, apperrs.ErrForbidden)
 	case errors.Is(err, apperrs.ErrInvalid):
 		return http.StatusBadRequest, "INVALID", withoutSentinel(err, apperrs.ErrInvalid)
-	case errors.Is(err, apperrs.ErrRateLimited):
-		return http.StatusTooManyRequests, "RATE_LIMITED", withoutSentinel(err, apperrs.ErrRateLimited)
-	case errors.Is(err, apperrs.ErrRetryable):
-		return http.StatusServiceUnavailable, "RETRYABLE", withoutSentinel(err, apperrs.ErrRetryable)
+	case errors.Is(err, apperrs.ErrRateLimited), errors.Is(err, apperrs.ErrRetryable):
+		status, code, message, _ := Retry(err)
+		return status, code, message
 	case errors.Is(err, ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
 	case errors.Is(err, apperrs.ErrFatal):
@@ -142,6 +141,18 @@ func mapSentinel(err error) (status int, code, message string) {
 	default:
 		return http.StatusInternalServerError, "INTERNAL", "internal error"
 	}
+}
+
+// Retry is how a failure worth retrying later is answered, a rate limit (429) or an outside service that did not
+// answer (503), and false for any other: the one mapping the HTTP gateway and the MCP adapter both answer it with.
+func Retry(err error) (status int, code, message string, ok bool) {
+	switch {
+	case errors.Is(err, apperrs.ErrRateLimited):
+		return http.StatusTooManyRequests, "RATE_LIMITED", withoutSentinel(err, apperrs.ErrRateLimited), true
+	case errors.Is(err, apperrs.ErrRetryable):
+		return http.StatusServiceUnavailable, "RETRYABLE", withoutSentinel(err, apperrs.ErrRetryable), true
+	}
+	return 0, "", "", false
 }
 
 // ClientAddr is the client's IP: the peer's, or the one TrustProxies read from a trusted proxy's header.

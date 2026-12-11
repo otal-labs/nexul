@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -338,6 +339,10 @@ func toolErrorMessage(err error, traceID string) (message string, internal bool)
 		if errors.Is(err, known) {
 			return err.Error(), false
 		}
+	}
+	// A failure worth retrying later reads as the HTTP gateway's 503 and 429 do, from the same mapping.
+	if _, _, message, ok := httpx.Retry(err); ok {
+		return message, false
 	}
 	return internalMessage(traceID), true
 }

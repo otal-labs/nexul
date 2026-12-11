@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/attachments"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
@@ -318,6 +320,44 @@ func TestToolErrorMessage_PartialUpdatesSayWhatApplied(t *testing.T) {
 	message, internal = toolErrorMessage(domainFailure, "trace-2")
 	assert.False(t, internal)
 	assert.Equal(t, "type_id: invalid: no such type; already applied: title", message)
+}
+
+// A git host or a computer that cannot be reached right now is worth retrying later, and the HTTP gateway says so with
+// a 503 and the reason. Over MCP it read as a bare internal error: a real Review with AI run whose host was down
+// retried three times, guessed its comment was too long, and never learned the host was the problem. The text is the
+// gateway's own for the same failure, through a real MCP call and a real HTTP error response.
+func TestToolErrorMessage_AFailureWorthRetryingReadsAsOverHTTP(t *testing.T) {
+	for _, failure := range []error{
+		fmt.Errorf("read acme/shop#7 from its git host: %w; nothing was posted", apperrs.Retryable(errors.New("dial tcp: connection refused"))),
+		fmt.Errorf("%w: at most 10 calls a second", apperrs.ErrRateLimited),
+	} {
+		s := fakeServer()
+		s.tools = append(s.tools, mcptool.New("thing_retry", "Retry thing", "Fails as worth retrying. Used by the adapter tests.",
+			mcptool.Hints{ReadOnly: true, Local: true},
+			func(context.Context, struct{}) (any, error) { return nil, failure }))
+		srv := httptest.NewServer(asCaller(s.handler(func(context.Context) (string, error) { return testInstanceURL, nil })))
+		res, err := connect(t, srv.URL+"/mcp", revisions[0]).CallTool(t.Context(), &sdk.CallToolParams{Name: "thing_retry", Arguments: map[string]any{}})
+		srv.Close()
+		require.NoError(t, err)
+		require.True(t, res.IsError)
+
+		rec := httptest.NewRecorder()
+		httpx.WriteError(rec, failure)
+		var overHTTP httpx.Envelope
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &overHTTP))
+		assert.Contains(t, []int{http.StatusServiceUnavailable, http.StatusTooManyRequests}, rec.Code)
+		assert.Equal(t, overHTTP.Message, textOf(t, res), "the same words over MCP as over HTTP")
+		_, internal := toolErrorMessage(failure, "trace-1")
+		assert.False(t, internal, "the caller can act on it, so it is not logged as Nexul's own failure")
+	}
+}
+
+// Nexul's own failure still tells the caller nothing but its trace id: no SQL, path, stack or wrapped cause.
+func TestToolErrorMessage_AnInternalFailureSaysNothingOfItsCause(t *testing.T) {
+	cause := fmt.Errorf("save ticket t-1: %w", fmt.Errorf("sqlite: UNIQUE constraint failed: tickets.number at /data/nexul.db\ngoroutine 12 [running]:\nmain.go:41: %w", sql.ErrConnDone))
+	message, internal := toolErrorMessage(cause, "trace-9")
+	assert.True(t, internal)
+	assert.Equal(t, "internal error (trace trace-9)", message)
 }
 
 func TestResultText(t *testing.T) {
