@@ -201,8 +201,7 @@ func projectFindings(ctx context.Context, w *workspace.Service, t *tickets.Servi
 	return d, err
 }
 
-// projectShipped is project_get with its digest; a member who may open the project but not read its settings still
-// gets the digest and the project itself, as the HTTP route gives them.
+// projectShipped is project_get with its digest.
 func projectShipped(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (projectDetail, error) {
 	window, err := workspace.ShippedWindowOf(in.ShippedSince, in.ShippedUntil, time.Now())
 	if err != nil {
@@ -213,10 +212,6 @@ func projectShipped(ctx context.Context, w *workspace.Service, t *tickets.Servic
 		return projectDetail{}, err
 	}
 	d, err := projectView(ctx, w, t, r, in.ID)
-	if errors.Is(err, apperrs.ErrForbidden) {
-		d = projectDetail{}
-		d.Project, err = getProject(ctx, w, in.ID)
-	}
 	d.Shipped = shipped
 	return d, err
 }
@@ -227,38 +222,29 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		return projectDetail{}, err
 	}
 	d := projectDetail{Project: p}
-	if d.Repositories, err = w.ListRepos(ctx, id); err != nil {
-		return d, err
+	// Each part answers as its own HTTP route does: one the caller may not read is left out, never the whole project.
+	parts := []func() error{
+		func() (err error) { d.Repositories, err = w.ListRepos(ctx, id); return err },
+		func() error { return d.addBoard(ctx, w, id) },
+		func() (err error) { d.Labels, err = projectLabels(ctx, t, id); return err },
+		func() (err error) { d.DocFolders, err = projectDocFolders(ctx, r.folders, id); return err },
+		func() (err error) { d.DocsMirror, err = r.folders.GetMirror(ctx, id); return err },
+		func() (err error) { d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); return err },
+		func() (err error) { d.SecretScans, err = projectSecretScans(ctx, r.scans, id); return err },
+		func() (err error) { d.Views, err = projectViews(ctx, t, p.ID); return err },
+		func() (err error) { d.MailAddress, err = projectMailAddress(ctx, r.mail, id); return err },
+		func() (err error) {
+			d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit})
+			return err
+		},
+		func() (err error) { d.DeleteImpact, err = w.DeleteImpact(ctx, id); return err },
 	}
-	if err := d.addBoard(ctx, w, id); err != nil {
-		return d, err
+	for _, part := range parts {
+		if err := part(); err != nil && !errors.Is(err, apperrs.ErrForbidden) {
+			return d, err
+		}
 	}
-	if d.Labels, err = projectLabels(ctx, t, id); err != nil {
-		return d, err
-	}
-	if d.DocFolders, err = projectDocFolders(ctx, r.folders, id); err != nil {
-		return d, err
-	}
-	if d.DocsMirror, err = r.folders.GetMirror(ctx, id); err != nil {
-		return d, err
-	}
-	if d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); err != nil {
-		return d, err
-	}
-	if d.SecretScans, err = projectSecretScans(ctx, r.scans, id); err != nil {
-		return d, err
-	}
-	if d.Views, err = projectViews(ctx, t, p.ID); err != nil {
-		return d, err
-	}
-	if d.MailAddress, err = projectMailAddress(ctx, r.mail, id); err != nil {
-		return d, err
-	}
-	if d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit}); err != nil {
-		return d, err
-	}
-	d.DeleteImpact, err = w.DeleteImpact(ctx, id)
-	return d, err
+	return d, nil
 }
 
 // getProject names the tool that lists projects when the one asked for is missing.
