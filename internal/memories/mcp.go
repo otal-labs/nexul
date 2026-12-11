@@ -316,7 +316,7 @@ func (in memoryCreateIn) hasText() bool {
 
 func memoryUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("memory_update", "Update memory",
-		"Changes a memory's title, when-to-use line, body, or flags; each save that changes something adds a version, a draft until published. "+
+		"Changes a memory's title, when-to-use line, body, or flags; each save that changes something adds a version, a draft only while its project reviews memory changes. "+
 			"revert_to_version restores an earlier version as a new one; memory_get lists the versions. "+
 			"The interview memory stays always included and its body is capped at 8,000 characters; the decisions log is never always included. "+
 			"answers, add_sources, update_sources, remove_sources, drafts, and dismiss_drafts apply to the interview memory only: answers saves or skips its answers without adding a version, "+
