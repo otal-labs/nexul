@@ -16,9 +16,14 @@ import (
 type fakeScans struct {
 	calls  []string
 	window paging.Window
+	// refused answers Settings as the HTTP route does a reader without the project's repositories.
+	refused bool
 }
 
 func (f *fakeScans) Settings(context.Context, string) ([]secretscan.Setting, error) {
+	if f.refused {
+		return nil, apperrs.ErrForbidden
+	}
 	return []secretscan.Setting{{ProjectID: "p-1", Owner: "acme", Repo: "app", Enabled: true}}, nil
 }
 
@@ -61,6 +66,16 @@ func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 	assert.True(t, d.Findings.HasMore, "past the newest 100 the result says there is more")
 	assert.Equal(t, paging.MaxLimit, scans.window.Limit)
 	assert.Len(t, d.SecretScans, 1)
+}
+
+// TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans: a refused scan read leaves the scans out
+// instead of refusing the whole project.
+func TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans(t *testing.T) {
+	f := newFixture(t)
+	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, &fakeScans{refused: true})
+	got, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1"}`)
+	require.NoError(t, err)
+	assert.Nil(t, got.(projectDetail).SecretScans)
 }
 
 func TestProjectUpdate_SecretScanTurnsOnDismissesAndRestores(t *testing.T) {
