@@ -122,7 +122,7 @@ func assignedLine(title string, p Person) string {
 
 func personName(p Person) string {
 	for _, s := range []string{p.Name, p.Login, p.Username, p.Email} {
-		if strings.TrimSpace(s) != "" {
+		if s = plainLine(s); s != "" {
 			return s
 		}
 	}

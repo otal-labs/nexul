@@ -265,3 +265,19 @@ func TestSink_CopiesAtMostMaxRecordFilesOfOneTicket(t *testing.T) {
 	assert.Equal(t, MaxRecordFiles, got.Report.FilesCopied)
 	assert.Equal(t, 5, got.Report.FilesLinked, "the rest stay links, and a repeated link counts once")
 }
+
+// TestSink_TitlesAndNamesArriveAsOnePlainLine: another tool's title or author is anyone's text there, and a direction
+// override or a line break in it would make a ticket, a doc or a comment's author read as something else here.
+func TestSink_TitlesAndNamesArriveAsOnePlainLine(t *testing.T) {
+	src := fakeSource{tickets: []Ticket{{
+		SourceID: "1", Title: "Pay\u202eroll\nis\x00 late",
+		Comments: []Comment{{SourceID: "c1", Body: "seen", Author: Person{Name: "\u200b\t", Login: "bob\u2066"}}},
+	}}}
+	svc, repo, desk := newDeskService(src, newFakeDesk())
+	runToEnd(t, svc, repo)
+
+	ticket := desk.tickets[derivedID(testWorkspace, "fake", KindTicket, "1")]
+	assert.Equal(t, "Payroll is late", ticket.Title)
+	require.Len(t, desk.comments[ticket.ID], 1)
+	assert.Equal(t, "bob", desk.comments[ticket.ID][0].Name, "a name of only hidden characters falls through to the next")
+}
