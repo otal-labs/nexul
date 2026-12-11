@@ -60,7 +60,7 @@ func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository is owner/name")
 	got, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1","secret_findings":"acme/app"}`)
 	require.NoError(t, err)
-	d := got.(projectDetail)
+	d := got.(ProjectDetail)
 	require.NotNil(t, d.Findings)
 	assert.Equal(t, 130, d.Findings.Total)
 	assert.True(t, d.Findings.HasMore, "past the newest 100 the result says there is more")

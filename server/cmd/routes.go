@@ -117,6 +117,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/search", mentionsRoutes)
 	workspaceRoutes := requireUserID(workspace.NewHandler(svc.workspaceSvc).Routes())
 	mountGateway(apiMux, "/api/projects", workspaceRoutes)
+	// Exact pattern, more specific than the "/api/projects/" subtree: what project_get answers, read by the same function.
+	projectReader := composite.NewProjectReader(svc.workspaceSvc, svc.ticketsSvc, svc.docsSvc, svc.issueSyncSvc, svc.emailSvc, secretScanReader(svc.secretScanSvc))
+	apiMux.Handle("GET /api/projects/{id}/detail", requireUserID(projectDetailHandler(projectReader)))
 	mountGateway(apiMux, "/api/categories", workspaceRoutes)
 	mountGateway(apiMux, "/api/ticket-types", workspaceRoutes)
 	mountGateway(apiMux, "/api/statuses", workspaceRoutes)
@@ -626,6 +629,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("POST", "/api/mentions/resolve", "Resolve mention references to live chips", "mentions")
 	spec.Register("GET", "/api/search", "Search one workspace for everything the caller can open: tickets, docs, pull requests, stacks, automations, channels, and memories, title hits before body hits; kind narrows to one", "mentions")
 	spec.Register("GET", "/api/projects", "List projects", "projects")
+	spec.Register("GET", "/api/projects/{id}/detail", "Get a project with every part the caller may read, as project_get gives it; omitted names the parts left out", "projects")
 	spec.Register("POST", "/api/projects", "Create a project", "projects")
 	spec.Register("GET", "/api/workspaces", "List the caller's workspaces", "workspaces")
 	spec.Register("POST", "/api/workspaces", "Create a workspace; needs workspaces:create in any workspace", "workspaces")
