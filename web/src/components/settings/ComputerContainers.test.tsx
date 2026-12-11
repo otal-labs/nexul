@@ -13,8 +13,9 @@ vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: (e: Erro
 vi.mock("@/components/settings/ComputerMCPToken", () => ({ ComputerMCPToken: () => null }));
 vi.mock("@/hooks/ContainerLogHooks", () => ({ useContainerLogs: mocks.useContainerLogs }));
 
-const laptop = (docker: ComputerFacts["docker"]): Computer =>
+const laptop = (docker: ComputerFacts["docker"], connected = true): Computer =>
   ({
+    runner: { connected, last_seen: "2026-10-01T00:00:00Z", reconnecting: false },
     id: "c-laptop",
     name: "Laptop",
     kind: "t3code",
@@ -65,6 +66,12 @@ describe("ComputerContainers", () => {
     expect(mocks.useContainerLogs).toHaveBeenCalledWith("/pairing/computers/c-laptop/containers/shop-web-1/logs");
   });
 
+  it("asks nothing while the computer's runner is away, which could only answer 503, and says why there is no list", () => {
+    renderDetails(laptop({ available: true, version: "27.3.1" }, false));
+    expect(screen.getByText("Listed while the computer's runner is connected.")).toBeInTheDocument();
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/pairing/computers/c-laptop/containers");
+  });
+
   it("says so when Docker runs nothing", async () => {
     mocks.get.mockResolvedValue({ data: { containers: [] } });
     renderDetails(laptop({ available: true }));
@@ -77,6 +84,6 @@ describe("ComputerContainers", () => {
   ])("shows no Containers section and asks nothing for %s", (_, docker) => {
     renderDetails(laptop(docker));
     expect(screen.queryByText("Containers")).not.toBeInTheDocument();
-    expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/pairing/computers/c-laptop/containers");
   });
 });

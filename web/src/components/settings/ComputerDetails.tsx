@@ -104,7 +104,9 @@ export const ComputerDetails = ({ computer, setup }: ComputerDetailsProps) => {
           </Fact>
         )}
         {computer.facts && <ComputerFactRows computer={computer} facts={computer.facts} factsAt={computer.facts_at} />}
-        {computer.facts?.docker?.available && <ComputerContainers computerId={computer.id} dockerVersion={computer.facts.docker.version} />}
+        {computer.facts?.docker?.available && (
+          <ComputerContainers computerId={computer.id} runnerConnected={computer.runner?.connected === true} dockerVersion={computer.facts.docker.version} />
+        )}
         {computer.runner && <ComputerCommands computer={computer} />}
         {computer.runner && <ComputerSharedRuns computerId={computer.id} />}
         <Fact label="MCP token">
