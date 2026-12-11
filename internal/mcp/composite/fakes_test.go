@@ -164,7 +164,7 @@ func newFixture(t *testing.T) fixture {
 		{ID: "f-main", ProjectID: "p-1", Name: "Main", IsDefault: true},
 		{ID: "f-web", ProjectID: "p-2", Name: "Main", IsDefault: true},
 	}}
-	syncs := issuesync.New(issuesync.Deps{Repo: &issueSyncRepo{}, Repos: issueRepos{projectRepo{w: w}}, Gate: allowGate{}})
+	syncs := issuesync.New(issuesync.Deps{Repo: &issueSyncRepo{}, Repos: issueRepos{projectRepo{w: w}}, Gate: ownerProjectGate{w}})
 	return fixture{w: w, tickets: ts, projects: ws, reviews: reviews, folders: folders, syncs: syncs}
 }
 
@@ -908,6 +908,13 @@ func (g ownerGate) Require(_ context.Context, _ string, action permissions.Actio
 		return apperrs.ErrForbidden
 	}
 	return nil
+}
+
+// ownerProjectGate is ownerGate for a use-case that asks about one project.
+type ownerProjectGate struct{ w *world }
+
+func (g ownerProjectGate) RequireProject(ctx context.Context, _ string, action permissions.Action) error {
+	return ownerGate(g).Require(ctx, "", action)
 }
 
 type ticketProjects struct{ w *world }

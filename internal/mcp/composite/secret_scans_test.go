@@ -60,7 +60,7 @@ func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository is owner/name")
 	got, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1","secret_findings":"acme/app"}`)
 	require.NoError(t, err)
-	d := got.(projectDetail)
+	d := got.(ProjectDetail)
 	require.NotNil(t, d.Findings)
 	assert.Equal(t, 130, d.Findings.Total)
 	assert.True(t, d.Findings.HasMore, "past the newest 100 the result says there is more")
@@ -68,14 +68,16 @@ func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 	assert.Len(t, d.SecretScans, 1)
 }
 
-// TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans: a refused scan read leaves the scans out
-// instead of refusing the whole project.
+// TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans: a refused scan read leaves the scans out,
+// named in omitted, instead of refusing the whole project.
 func TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans(t *testing.T) {
 	f := newFixture(t)
 	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, &fakeScans{refused: true})
 	got, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
-	assert.Nil(t, got.(projectDetail).SecretScans)
+	d := got.(ProjectDetail)
+	assert.Nil(t, d.SecretScans)
+	assert.Contains(t, d.Omitted, "secret_scans", "and names them as left out")
 }
 
 func TestProjectUpdate_SecretScanTurnsOnDismissesAndRestores(t *testing.T) {

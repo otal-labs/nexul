@@ -42,7 +42,7 @@ func TestProjectGet(t *testing.T) {
 
 	got, err := call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
-	d := got.(projectDetail)
+	d := got.(ProjectDetail)
 	assert.Equal(t, "REF", d.Prefix)
 	assert.Equal(t, workspace.TestsLocationSame, d.TestsLocation)
 	assert.Equal(t, []statusResult{
@@ -74,7 +74,7 @@ func TestProjectGet_SetupServiceIsFilledOnlyForAReaderOfStacks(t *testing.T) {
 
 			got, err := call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got.(projectDetail).Setup)
+			assert.Equal(t, tt.want, got.(ProjectDetail).Setup)
 		})
 	}
 }
@@ -225,7 +225,7 @@ func TestProjectUpdate_GitHubIssueSync(t *testing.T) {
 	require.NoError(t, err)
 	view, err := call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
-	assert.Equal(t, []issueSyncResult{{Repository: "otal-labs/nexul", Label: "nexul", Mode: issuesync.ModeAll, Enabled: true}}, view.(projectDetail).IssueSyncs, "an omitted field keeps its value")
+	assert.Equal(t, []issueSyncResult{{Repository: "otal-labs/nexul", Label: "nexul", Mode: issuesync.ModeAll, Enabled: true}}, view.(ProjectDetail).IssueSyncs, "an omitted field keeps its value")
 }
 
 func TestProjectUpdate_FinishesSetup(t *testing.T) {
@@ -347,7 +347,7 @@ func TestProjectUpdate_MakesACategoryACycleThatProjectGetReads(t *testing.T) {
 
 	got, err := call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
-	cats := got.(projectDetail).Categories
+	cats := got.(ProjectDetail).Categories
 	require.Len(t, cats, 2)
 	one, three := 1, 3
 	assert.Equal(t, categoryResult{ID: "c-1", Name: "Sprint 1", Color: colors.Lime, StartsOn: day(-3), EndsOn: day(3), Current: true, Done: &one, Total: &three}, cats[0])
@@ -357,5 +357,5 @@ func TestProjectUpdate_MakesACategoryACycleThatProjectGetReads(t *testing.T) {
 	require.NoError(t, err)
 	got, err = call(t, t.Context(), f.projectTools(), "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
-	assert.Equal(t, categoryResult{ID: "c-1", Name: "Sprint 1", Color: colors.Lime}, got.(projectDetail).Categories[0], "cleared days leave a plain category")
+	assert.Equal(t, categoryResult{ID: "c-1", Name: "Sprint 1", Color: colors.Lime}, got.(ProjectDetail).Categories[0], "cleared days leave a plain category")
 }

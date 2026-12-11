@@ -68,8 +68,26 @@ func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs 
 	return []mcptool.Tool{projectGetTool(w, t, r), projectUpdateTool(w, t, r)}
 }
 
-// projectDetail is everything an agent needs before filing or moving a ticket in a project.
-type projectDetail struct {
+// ProjectReader reads a project with each of its parts through the use-case that part's own HTTP route calls, and is
+// the one place both doors read it from: project_get and GET /api/projects/{id}/detail.
+type ProjectReader struct {
+	w *workspace.Service
+	t *tickets.Service
+	r projectReaders
+}
+
+// NewProjectReader wires a ProjectReader over the same use-cases ProjectTools takes.
+func NewProjectReader(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans) ProjectReader {
+	return ProjectReader{w: w, t: t, r: projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans}}
+}
+
+// Detail is the project with every part its caller may read; a part they may not read is named in Omitted.
+func (p ProjectReader) Detail(ctx context.Context, id string) (ProjectDetail, error) {
+	return projectView(ctx, p.w, p.t, p.r, id)
+}
+
+// ProjectDetail is everything an agent needs before filing or moving a ticket in a project.
+type ProjectDetail struct {
 	*workspace.Project
 	Repositories []workspace.RepoRef               `json:"repositories"`
 	Statuses     []statusResult                    `json:"statuses"`
@@ -86,6 +104,8 @@ type projectDetail struct {
 	Releases     []*tickets.Release                `json:"releases"`
 	DeleteImpact workspace.DeleteImpact            `json:"delete_impact"`
 	Shipped      *workspace.Shipped                `json:"shipped,omitempty"`
+	// Omitted names the parts left out because the caller may not read them, as their own routes refuse them.
+	Omitted []string `json:"omitted,omitempty"`
 }
 
 // viewResult is a saved view ticket_list runs by id; its filter stays out, since running it is how an agent reads it.
@@ -175,25 +195,25 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 				return projectFindings(ctx, w, t, r, in)
 			}
 			if in.ShippedSince+in.ShippedUntil == "" {
-				return projectView(ctx, w, t, r, in.ID)
+				return ProjectReader{w: w, t: t, r: r}.Detail(ctx, in.ID)
 			}
 			return projectShipped(ctx, w, t, r, in)
 		})
 }
 
 // projectFindings is project_get with one repository's secret findings, which take their own right.
-func projectFindings(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (projectDetail, error) {
+func projectFindings(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (ProjectDetail, error) {
 	owner, name, ok := strings.Cut(in.Findings, "/")
 	if !ok {
-		return projectDetail{}, fmt.Errorf("%w: secret_findings is owner/name; project_get lists the project's repositories", apperrs.ErrInvalid)
+		return ProjectDetail{}, fmt.Errorf("%w: secret_findings is owner/name; project_get lists the project's repositories", apperrs.ErrInvalid)
 	}
 	win := paging.Window{Limit: paging.MaxLimit}
 	if r.scans == nil {
-		return projectDetail{}, fmt.Errorf("%w: secret scans are not wired", apperrs.ErrInvalid)
+		return ProjectDetail{}, fmt.Errorf("%w: secret scans are not wired", apperrs.ErrInvalid)
 	}
 	items, total, err := r.scans.Findings(ctx, in.ID, owner, name, true, win)
 	if err != nil {
-		return projectDetail{}, err
+		return ProjectDetail{}, err
 	}
 	d, err := projectView(ctx, w, t, r, in.ID)
 	page := mcptool.PageOf(items, total, win)
@@ -201,64 +221,59 @@ func projectFindings(ctx context.Context, w *workspace.Service, t *tickets.Servi
 	return d, err
 }
 
-// projectShipped is project_get with its digest; a member who may open the project but not read its settings still
-// gets the digest and the project itself, as the HTTP route gives them.
-func projectShipped(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (projectDetail, error) {
+// projectShipped is project_get with its digest.
+func projectShipped(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, in projectGetIn) (ProjectDetail, error) {
 	window, err := workspace.ShippedWindowOf(in.ShippedSince, in.ShippedUntil, time.Now())
 	if err != nil {
-		return projectDetail{}, err
+		return ProjectDetail{}, err
 	}
 	shipped, err := w.Shipped(ctx, in.ID, window)
 	if err != nil {
-		return projectDetail{}, err
+		return ProjectDetail{}, err
 	}
 	d, err := projectView(ctx, w, t, r, in.ID)
-	if errors.Is(err, apperrs.ErrForbidden) {
-		d = projectDetail{}
-		d.Project, err = getProject(ctx, w, in.ID)
-	}
 	d.Shipped = shipped
 	return d, err
 }
 
-func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, id string) (projectDetail, error) {
+func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, r projectReaders, id string) (ProjectDetail, error) {
 	p, err := getProject(ctx, w, id)
 	if err != nil {
-		return projectDetail{}, err
+		return ProjectDetail{}, err
 	}
-	d := projectDetail{Project: p}
-	if d.Repositories, err = w.ListRepos(ctx, id); err != nil {
-		return d, err
+	d := ProjectDetail{Project: p}
+	// Each part answers as its own HTTP route does: one the caller may not read is left out, never the whole project.
+	parts := []struct {
+		name string
+		read func() error
+	}{
+		{"repositories", func() (err error) { d.Repositories, err = w.ListRepos(ctx, id); return err }},
+		{"statuses", func() error { return d.addBoard(ctx, w, id) }},
+		{"labels", func() (err error) { d.Labels, err = projectLabels(ctx, t, id); return err }},
+		{"doc_folders", func() (err error) { d.DocFolders, err = projectDocFolders(ctx, r.folders, id); return err }},
+		{"docs_mirror", func() (err error) { d.DocsMirror, err = r.folders.GetMirror(ctx, id); return err }},
+		{"github_issue_sync", func() (err error) { d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); return err }},
+		{"secret_scans", func() (err error) { d.SecretScans, err = projectSecretScans(ctx, r.scans, id); return err }},
+		{"views", func() (err error) { d.Views, err = projectViews(ctx, t, p.ID); return err }},
+		{"mail_address", func() (err error) { d.MailAddress, err = projectMailAddress(ctx, r.mail, id); return err }},
+		{"releases", func() (err error) {
+			d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit})
+			return err
+		}},
+		{"delete_impact", func() (err error) { d.DeleteImpact, err = w.DeleteImpact(ctx, id); return err }},
 	}
-	if err := d.addBoard(ctx, w, id); err != nil {
-		return d, err
+	for _, part := range parts {
+		// The project itself was read, so a part that answers not found is refused to this caller, not missing.
+		err := part.read()
+		if permissions.Refused(err) {
+			d.Omitted = append(d.Omitted, part.name)
+			continue
+		}
+		if err != nil {
+			return d, err
+		}
 	}
-	if d.Labels, err = projectLabels(ctx, t, id); err != nil {
-		return d, err
-	}
-	if d.DocFolders, err = projectDocFolders(ctx, r.folders, id); err != nil {
-		return d, err
-	}
-	if d.DocsMirror, err = r.folders.GetMirror(ctx, id); err != nil {
-		return d, err
-	}
-	if d.IssueSyncs, err = projectIssueSyncs(ctx, r.syncs, id); err != nil {
-		return d, err
-	}
-	if d.SecretScans, err = projectSecretScans(ctx, r.scans, id); err != nil {
-		return d, err
-	}
-	if d.Views, err = projectViews(ctx, t, p.ID); err != nil {
-		return d, err
-	}
-	if d.MailAddress, err = projectMailAddress(ctx, r.mail, id); err != nil {
-		return d, err
-	}
-	if d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit}); err != nil {
-		return d, err
-	}
-	d.DeleteImpact, err = w.DeleteImpact(ctx, id)
-	return d, err
+	return d, nil
 }
 
 // getProject names the tool that lists projects when the one asked for is missing.
@@ -270,7 +285,7 @@ func getProject(ctx context.Context, w *workspace.Service, id string) (*workspac
 	return p, err
 }
 
-func (d *projectDetail) addBoard(ctx context.Context, w *workspace.Service, id string) error {
+func (d *ProjectDetail) addBoard(ctx context.Context, w *workspace.Service, id string) error {
 	statuses, err := w.ListStatusesByProject(ctx, id)
 	if err != nil {
 		return err
@@ -359,11 +374,7 @@ func projectSecretScans(ctx context.Context, scans SecretScans, projectID string
 	if scans == nil {
 		return nil, nil
 	}
-	all, err := scans.Settings(ctx, projectID)
-	if permissions.Refused(err) {
-		return nil, nil
-	}
-	return all, err
+	return scans.Settings(ctx, projectID)
 }
 
 func projectMailAddress(ctx context.Context, mail MailAddresses, projectID string) (*email.ProjectAddress, error) {
@@ -371,9 +382,6 @@ func projectMailAddress(ctx context.Context, mail MailAddresses, projectID strin
 		return nil, nil
 	}
 	a, err := mail.ProjectAddress(ctx, projectID)
-	if errors.Is(err, apperrs.ErrForbidden) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +557,7 @@ type labelColorIn struct {
 
 type projectUpdateResult struct {
 	Applied []string      `json:"applied"`
-	Project projectDetail `json:"project"`
+	Project ProjectDetail `json:"project"`
 }
 
 func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReaders) mcptool.Tool {
