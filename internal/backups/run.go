@@ -232,6 +232,10 @@ func (s *Service) reconcile(ctx context.Context, found []Object) error {
 		}
 		if known {
 			b.Status, b.Error, b.SizeBytes = StatusCompleted, "", o.Size
+			if b.FinishedAt == nil {
+				now := s.cfg.Now().UTC()
+				b.FinishedAt = &now
+			}
 			if err := s.cfg.Repo.Update(ctx, b); err != nil {
 				return err
 			}

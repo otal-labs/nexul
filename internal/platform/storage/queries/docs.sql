@@ -1,5 +1,10 @@
 -- name: CreateDoc :exec
-INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, archived, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- A doc with no folder goes in its project's default folder, as the use-case files it, so no doc sits outside the tree.
+INSERT INTO docs (id, project_id, folder_id, title, body, body_md, snippet, version, archived, created_by, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(project_id),
+    COALESCE(NULLIF(sqlc.arg(folder_id), ''), (SELECT f.id FROM doc_folders f WHERE f.project_id = sqlc.arg(project_id) AND f.is_default = 1), ''),
+    sqlc.arg(title), sqlc.arg(body), sqlc.arg(body_md), sqlc.arg(snippet), sqlc.arg(version), sqlc.arg(archived), sqlc.arg(created_by),
+    sqlc.arg(created_at), sqlc.arg(updated_at));
 
 -- name: GetDoc :one
 -- A doc in the trash reads as gone; GetTrashedDoc reads it there.

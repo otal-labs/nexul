@@ -198,7 +198,8 @@ func TestReview_AnAcceptedProposalIsAPersonsPublish(t *testing.T) {
 	svc, db := newPublishFixture(t)
 	svc.SetTicketLookup(ticketsLookup{"t-1": {ID: "t-1", Key: "GEN-1", ProjectID: project}, "t-2": {ID: "t-2", Key: "GEN-2", ProjectID: project}})
 	for _, id := range []string{"t-1", "t-2"} {
-		_, err := db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, created_at, updated_at) VALUES (?, ?, 'api crashed', '', 'open', 1, 1)`, id, project)
+		_, err := db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, position, created_at, updated_at)
+VALUES (?1, ?2, 'api crashed', '', 'open', (SELECT COUNT(*) FROM tickets), 1, 1)`, id, project)
 		require.NoError(t, err)
 	}
 	_, err := svc.SetReviewRequired(identitytest.OwnDevice(as("alice")), project, true)

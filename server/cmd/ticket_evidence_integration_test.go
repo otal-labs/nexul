@@ -349,6 +349,7 @@ func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t 
 		ID: "st-app", ProjectID: "project-general", Name: "app", Slug: "app", Machine: "m1", Strategy: deploy.StrategyRun, DockerNetwork: "prod_net",
 		BuildSource:       &deploy.BuildSource{RepoOwner: "acme", RepoName: "app", Branch: "main", Dockerfile: "Dockerfile"},
 		BranchDeployRules: []deploy.BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "qa_net", HostnameTemplate: "{branch}.example.com", Port: 80}},
+		CreatedAt:         time.Now(), UpdatedAt: time.Now(),
 	}))
 	require.NoError(t, f.svc.ticketsSvc.LinkBranch(owner, id, "acme", "app", "feature/login"))
 	// The hostname step needs a gateway on the network, which has nothing to do with what was tested.

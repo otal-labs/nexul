@@ -114,7 +114,7 @@ func TestStatusPage_OnlyAnOwnersWebSessionChangesIt(t *testing.T) {
 	}
 	_, err := rig.db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('project-other', 'Other', 'OTH', 1, 'workspace-default', 1, 1)`)
 	require.NoError(t, err)
-	require.NoError(t, rig.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "svc-other", ProjectID: "project-other", Name: "other", Slug: "other", Machine: "m", Strategy: deploy.StrategyCompose}))
+	require.NoError(t, rig.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "svc-other", ProjectID: "project-other", Name: "other", Slug: "other", Machine: "m", Strategy: deploy.StrategyCompose, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	for _, tt := range bad {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := rig.svc.SaveStatusPage(identitytest.OwnDevice(rig.owner), "project-general", tt.in)

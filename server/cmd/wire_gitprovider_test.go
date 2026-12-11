@@ -20,9 +20,11 @@ func TestPRTicketResolver_ResolvesKeysInTheRepositorysWorkspace(t *testing.T) {
 INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-b', 'B', 'b', 1, 1);
 INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES
     ('p-a', 'A', 'REF', 1, 'workspace-default', 1, 1), ('p-b', 'B', 'REF', 1, 'ws-b', 1, 1);
-INSERT INTO tickets (id, project_id, number, title, status, created_at, updated_at) VALUES
-    ('t-a1', 'p-a', 1, 'A', 's', 1, 1), ('t-b1', 'p-b', 1, 'B', 's', 1, 1), ('t-b2', 'p-b', 2, 'B2', 's', 1, 1),
-    ('t-b3', 'p-b', 3, 'Moved in', 's', 1, 1), ('t-b3-old', 'p-b', 3, 'Kept its number', 's', 2, 2);
+INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES
+    ('s-a', 'p-a', 'Open', 0, 'backlog', '', 1, 1), ('s-b', 'p-b', 'Open', 0, 'backlog', '', 1, 1);
+INSERT INTO tickets (id, project_id, number, title, status, position, created_at, updated_at) VALUES
+    ('t-a1', 'p-a', 1, 'A', 's-a', 0, 1, 1), ('t-b1', 'p-b', 1, 'B', 's-b', 0, 1, 1), ('t-b2', 'p-b', 2, 'B2', 's-b', 1, 1, 1),
+    ('t-b3', 'p-b', 3, 'Moved in', 's-b', 2, 1, 1), ('t-b3-old', 'p-b', 3, 'Kept its number', 's-b', 3, 2, 2);
 INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('p-b', 'acme', 'web', 1);
 `)
 	require.NoError(t, err)

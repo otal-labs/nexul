@@ -18,8 +18,8 @@ func TestPlayRuns_ShowWhatTheTrailByTrailCheckShowed(t *testing.T) {
 	f := listParityFixture(t)
 	_, err := f.db.Exec(`
 INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES ('play-runs', 'workspace-default', 'Check the runbook', 'ticket', 1, 1);
-INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)
-SELECT 'run-' || t.id, 'workspace-default', 'play-runs', 'Check the runbook', 'ticket', t.id, t.project_id, 'u-owner', 'web', 'done', 1700000000 + t.rowid FROM tickets t;
+INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at)
+SELECT 'run-' || t.id, 'workspace-default', 'play-runs', 'Check the runbook', 'ticket', t.id, t.project_id, 'u-owner', 'web', 'done', 1700000000 + t.rowid, 1700000000 + t.rowid FROM tickets t;
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)
 SELECT 'run-' || d.id, 'workspace-default', 'play-runs', 'Check the runbook', 'doc', d.id, d.project_id, 'u-owner', 'web', 'waiting', 1700000500 + d.rowid FROM docs d;`)
 	require.NoError(t, err)
@@ -67,8 +67,8 @@ func TestRows_PlayRunsReadOnlyTheirPage(t *testing.T) {
 	_, err := db.Exec(`
 INSERT INTO plays (id, workspace_id, label, type, enabled, created_at, updated_at) VALUES ('play-busy', 'workspace-default', 'Busy play', 'ticket', 1, 1, 1);
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
-INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at)
-SELECT printf('run-%05d', i), 'workspace-default', 'play-busy', 'Busy play', 'ticket', ?, 'project-general', 'u-owner', 'web', 'done', 1700000000 + i FROM n`, f.ticket.ID)
+INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at)
+SELECT printf('run-%05d', i), 'workspace-default', 'play-busy', 'Busy play', 'ticket', ?, 'project-general', 'u-owner', 'web', 'done', 1700000000 + i, 1700000000 + i FROM n`, f.ticket.ID)
 	require.NoError(t, err)
 	runner := plays.NewRunner(plays.RunnerConfig{Plays: f.store.Plays, Trails: f.store.PlayTrails, Perm: f.svc.accessSvc})
 

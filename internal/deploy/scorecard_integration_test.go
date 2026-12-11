@@ -69,9 +69,10 @@ func newCatalogRig(t *testing.T) *deploy.Service {
 			       ('s-bare', 'project-general', 'worker', 'worker', 'm1', 'compose', 0, 0, '', '', 1, 1),
 			       ('s-other', 'project-other', 'zeta', 'zeta', 'm1', 'compose', 0, 0, '', '', 1, 1)`,
 		`INSERT INTO stack_ownership (stack_id, owner_id, updated_at) VALUES ('s-full', 'u-alice', 1), ('s-bare', '', 1)`,
-		`INSERT INTO docs (id, project_id, title, body, created_at, updated_at, deleted_at)
-			VALUES ('doc-1', 'project-general', 'Restart api', '', 1, 1, NULL), ('doc-trashed', 'project-general', 'Old steps', '', 1, 1, 5),
-			       ('doc-denied', 'project-general', 'Secret steps', '', 1, 1, NULL)`,
+		`INSERT INTO docs (id, project_id, folder_id, title, body, created_at, updated_at, deleted_at, deleted_by)
+			VALUES ('doc-1', 'project-general', 'folder-general-main', 'Restart api', '', 1, 1, NULL, ''),
+			       ('doc-trashed', 'project-general', 'folder-general-main', 'Old steps', '', 1, 1, 5, 'u-alice'),
+			       ('doc-denied', 'project-general', 'folder-general-main', 'Secret steps', '', 1, 1, NULL, '')`,
 		`INSERT INTO stack_runbooks (stack_id, doc_id, created_at) VALUES ('s-full', 'doc-1', 1), ('s-bare', 'doc-trashed', 1), ('s-bare', 'doc-denied', 1)`,
 		`INSERT INTO stack_checks (id, stack_id, kind, name, interval_seconds, enabled, created_at, updated_at)
 			VALUES ('c-on', 's-full', 'heartbeat', 'cron', 60, 1, 1, 1), ('c-off', 's-bare', 'heartbeat', 'cron', 60, 0, 1, 1)`,

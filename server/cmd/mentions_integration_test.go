@@ -150,7 +150,9 @@ func TestIntegration_MentionsOverRealStorage(t *testing.T) {
 		require.NoError(t, s.Projects.Create(ctx, &workspace.Project{
 			ID: "p-erf", Name: "Engineering", Prefix: "ERF", WorkspaceID: "workspace-default", CreatedAt: now, UpdatedAt: now,
 		}))
-		keyTicket := &tickets.Ticket{ID: "tk-erf-1", ProjectID: "p-erf", Title: "Ship the router rewrite", Body: "body", Status: tickets.StatusOpen}
+		columns, err := s.Statuses.ListByProject(ctx, "p-erf")
+		require.NoError(t, err)
+		keyTicket := &tickets.Ticket{ID: "tk-erf-1", ProjectID: "p-erf", Title: "Ship the router rewrite", Body: "body", Status: tickets.Status(columns[0].ID)}
 		require.NoError(t, s.Tickets.Create(ctx, keyTicket)) // first ticket in p-erf, so number 1 -> ERF-1
 		require.NoError(t, s.Access.SetRole(ctx, "project", "p-erf", "role-ticket-reader", permissions.SetOf(permissions.ProjectsOpen), nil))
 

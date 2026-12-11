@@ -153,9 +153,9 @@ func TestRunAgents_StartupRevokesTheRunTokensALostProcessLeft(t *testing.T) {
 func TestRunAgents_DoesNotShowTheOwnerTheTranscript(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
-	_, err := c.db.Exec(`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, harness_session_id, state, started_at, activity, computer_id)
-VALUES ('tr-dave', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1', '', 'conv-1', 'u-dave', 'button', 'th1', 'done', 1, '[{"summary":"read the private notes file"}]', ?),
-       ('tr-alice', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk2', '', 'conv-2', 'u-alice', 'button', 'th2', 'done', 2, '[]', ?)`, c.laptop, c.laptop)
+	_, err := c.db.Exec(`INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, harness_session_id, state, started_at, ended_at, activity, computer_id)
+VALUES ('tr-dave', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk1', '', 'conv-1', 'u-dave', 'button', 'th1', 'done', 1, 1, '[{"summary":"read the private notes file"}]', ?),
+       ('tr-alice', 'workspace-default', 'p1', 'Implement with AI', 'ticket', 'tk2', '', 'conv-2', 'u-alice', 'button', 'th2', 'done', 2, 2, '[]', ?)`, c.laptop, c.laptop)
 	require.NoError(t, err)
 
 	rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers/"+c.laptop+"/shared-runs", c.alice, "")

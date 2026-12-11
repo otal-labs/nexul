@@ -2,6 +2,7 @@
 package migrated
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -71,6 +72,34 @@ func Copy(t testing.TB, path string) {
 	b, err := image()
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, b, 0o600))
+	t.Cleanup(func() { requireInvariants(t, path) })
+}
+
+// broken holds the tests that write a shape the use-cases refuse, to prove a read survives one from older data.
+var broken sync.Map
+
+// PlantsBrokenRows exempts t from the invariant check its database gets when it ends.
+func PlantsBrokenRows(t testing.TB) {
+	broken.Store(t, true)
+}
+
+// requireInvariants fails t on a broken invariant (ADR 0325) under NEXUL_INVARIANTS=1, the train's and sentinel's: it adds a third to small tests.
+func requireInvariants(t testing.TB, path string) {
+	t.Helper()
+	if _, planted := broken.LoadAndDelete(t); planted || t.Failed() || os.Getenv("NEXUL_INVARIANTS") != "1" {
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		return
+	}
+	db, err := storage.OpenReadOnly(path)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	got, err := storage.CheckInvariants(context.Background(), db, true)
+	require.NoError(t, err)
+	for _, v := range got {
+		t.Errorf("database invariant broken: %s", v)
+	}
 }
 
 // DB opens a private copy of the migrated database, closed when the test ends.

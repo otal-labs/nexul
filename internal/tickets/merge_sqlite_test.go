@@ -85,6 +85,7 @@ func TestMerge_ByAnAgent_LeavesAProposalAPersonConfirms(t *testing.T) {
 func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 	m := newMerges(t)
 	m.exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-web', 'Web', 'WEB', 1, 'workspace-default', 1, 1)`)
+	m.exec(`INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, updated_at) VALUES ('web-open', 'p-web', 'Open', 0, 'backlog', '', 1, 1)`)
 	elsewhere, err := m.svc.Create(person(), "p-web", "Login times out", "", "", "")
 	require.NoError(t, err)
 	third := m.ticket(t, "Login fails")

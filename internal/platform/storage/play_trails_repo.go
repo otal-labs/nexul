@@ -68,7 +68,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			TargetType: string(t.TargetType), TargetID: t.TargetID, ProjectID: t.ProjectID, ConversationID: t.ConversationID,
 			StarterID: t.StarterID, Via: string(t.Via), SelectedMemoryIds: memories, CustomInstructions: t.CustomInstructions,
 			HarnessSessionID: t.HarnessSessionID, State: string(t.State),
-			StartedAt: t.StartedAt.Unix(), EndedAt: nullUnixPtr(t.EndedAt), LastError: t.LastError,
+			StartedAt: t.StartedAt.Unix(), EndedAt: trailEnd(t), LastError: t.LastError,
 			ReplyMessageID: t.ReplyMessageID, Activity: activity, ComputerID: t.ComputerID, Provider: t.Provider, Model: t.Model, ModelOptions: options,
 			Question: question, FailureReason: t.FailureReason, HarnessProjectID: t.HarnessProjectID, Worktree: boolToInt(t.Worktree),
 			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), VersionPlayID: t.PlayID,
@@ -124,6 +124,14 @@ func (r *PlayTrailsRepo) GetTrail(ctx context.Context, id string) (*plays.Trail,
 	return toTrail(row)
 }
 
+// trailEnd is a run's end time as stored: one that ended without saying when ends at this write.
+func trailEnd(t *plays.Trail) sql.NullInt64 {
+	if t.EndedAt == nil && !t.State.Active() {
+		return sql.NullInt64{Int64: time.Now().Unix(), Valid: true}
+	}
+	return nullUnixPtr(t.EndedAt)
+}
+
 func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts ...eventbus.OutboxEvent) error {
 	activity, err := marshalActivity(t.Activity)
 	if err != nil {
@@ -136,7 +144,7 @@ func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts .
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdatePlayTrail(ctx, sqlcgen.UpdatePlayTrailParams{
 			ConversationID: t.ConversationID, HarnessSessionID: t.HarnessSessionID, State: string(t.State),
-			EndedAt: nullUnixPtr(t.EndedAt), LastError: t.LastError, ReplyMessageID: t.ReplyMessageID, Activity: activity,
+			EndedAt: trailEnd(t), LastError: t.LastError, ReplyMessageID: t.ReplyMessageID, Activity: activity,
 			Question: question, TeammatesSteer: boolToInt(t.TeammatesSteer), ID: t.ID,
 		})
 		if err != nil {

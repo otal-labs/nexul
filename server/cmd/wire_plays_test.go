@@ -81,7 +81,7 @@ func TestPlaysInterviewAnswers_RoundsLandInOrderAsStoredAnswers(t *testing.T) {
 	t.Parallel()
 	svc, store := newWired(t)
 	ctx := t.Context()
-	require.NoError(t, store.Projects.Create(ctx, &workspace.Project{ID: "p-web", WorkspaceID: "workspace-default", Name: "Web", Prefix: "WEB"}))
+	require.NoError(t, store.Projects.Create(ctx, &workspace.Project{ID: "p-web", WorkspaceID: "workspace-default", Name: "Web", Prefix: "WEB", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	a := playsInterviewAnswers{svc: svc.memoriesSvc}
 
 	require.NoError(t, a.RecordRound(ctx, "p-web", "u-1", []plays.FollowUp{
