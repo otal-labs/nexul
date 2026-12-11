@@ -89,9 +89,8 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"post to a new thread without a workspace", as("u-1"), "message_post", `{"ticket_id":"t-9","body":"hi"}`, apperrs.ErrInvalid},
 		{"list a missing conversation", as("u-1"), "message_list", `{"conversation_id":"nope"}`, apperrs.ErrNotFound},
 		{"post to a missing conversation", as("u-1"), "message_post", `{"conversation_id":"nope","body":"hi"}`, apperrs.ErrNotFound},
-		{"list a doc thread without docs:thread", as("u-1"), "message_list", `{"doc_id":"doc-1"}`, apperrs.ErrForbidden},
-		{"list a doc thread by id without docs:thread", as("u-1"), "message_list", `{"conversation_id":"` + docThread.ID + `"}`, apperrs.ErrForbidden},
-		{"post to a doc thread without docs:thread", as("u-1"), "message_post", `{"doc_id":"doc-1","body":"hi"}`, apperrs.ErrForbidden},
+		{"list it by its conversation id", as("u-1"), "message_list", `{"conversation_id":"` + docThread.ID + `"}`, apperrs.ErrNotFound},
+		{"post to the thread of a doc they cannot read", as("u-1"), "message_post", `{"doc_id":"doc-1","body":"hi"}`, apperrs.ErrNotFound},
 		{"rename a missing conversation", as("u-1"), "conversation_update", `{"id":"nope","name":"eng"}`, apperrs.ErrNotFound},
 		{"delete a doc thread", as("owner"), "conversation_delete", `{"id":"` + docThread.ID + `"}`, apperrs.ErrInvalid},
 		{"list conversations without a caller", context.Background(), "conversation_list", `{"workspace_id":"w-1"}`, apperrs.ErrUnauthorized},
@@ -107,6 +106,13 @@ func TestMCPTools_Errors(t *testing.T) {
 			require.ErrorIs(t, err, tt.wantErr)
 		})
 	}
+	t.Run("the thread of a doc they cannot read lists as a doc with no thread does", func(t *testing.T) {
+		out, err := callTool(as("u-1"), t, s, "message_list", `{"doc_id":"doc-1"}`)
+		require.NoError(t, err)
+		listed, err := json.Marshal(out)
+		require.NoError(t, err)
+		assert.NotContains(t, string(listed), docThread.ID)
+	})
 }
 
 func TestMessageList_AThreadNobodyStartedIsEmptyAndStaysUnstarted(t *testing.T) {

@@ -222,10 +222,14 @@ func (s *Service) requireOwner(ctx context.Context, owner Owner, docAction, memo
 		return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
 	}
 	allowed, err := s.access.Can(ctx, actor.ID, owner.DocID, docAction)
-	if err != nil || !allowed {
-		return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
+	if err == nil && allowed {
+		return actor, nil
 	}
-	return actor, nil
+	// A doc they cannot read answers as one that does not exist, so a refusal never tells them a file is there.
+	if reads, readErr := s.access.Can(ctx, actor.ID, owner.DocID, permissions.DocsRead); readErr != nil || !reads {
+		return identity.Actor{}, fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, owner.DocID)
+	}
+	return identity.Actor{}, fmt.Errorf("%w: no %s permission on doc %s", apperrs.ErrForbidden, docAction, owner.DocID)
 }
 
 func ownersSet(owner Owner) int {

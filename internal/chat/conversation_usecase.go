@@ -129,7 +129,7 @@ func (s *Service) GetOrCreateDocThread(ctx context.Context, workspaceID, docID, 
 		return nil, fmt.Errorf("%w: caller id is required", apperrs.ErrInvalid)
 	}
 	if !s.canThread(ctx, callerID, docID) {
-		return nil, fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, docID)
+		return nil, s.threadRefusal(ctx, callerID, docID)
 	}
 	existing, err := s.repo.GetDocThread(ctx, docID)
 	if err == nil {
@@ -262,7 +262,7 @@ func (s *Service) ExistingThread(ctx context.Context, kind Kind, targetID, calle
 	switch kind {
 	case KindDocThread:
 		if !s.canThread(ctx, callerID, targetID) {
-			return nil, fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, targetID)
+			return nil, s.threadRefusal(ctx, callerID, targetID)
 		}
 		c, err = s.repo.GetDocThread(ctx, targetID)
 	case KindTicketThread:
@@ -387,6 +387,27 @@ func (s *Service) canThread(ctx context.Context, userID, docID string) bool {
 	}
 	ok, err := s.docAccess.Can(ctx, userID, docID, permissions.DocsThread)
 	return err == nil && ok
+}
+
+// threadRefusal is what userID is told without docs:thread on docID: not found for a doc they cannot read, as for one
+// that does not exist, so the answer never tells them it is there (ADR 0148).
+func (s *Service) threadRefusal(ctx context.Context, userID, docID string) error {
+	if s.docAccess != nil && userID != "" {
+		if reads, err := s.docAccess.Can(ctx, userID, docID, permissions.DocsRead); err != nil || !reads {
+			return fmt.Errorf("%w: doc %s", apperrs.ErrNotFound, docID)
+		}
+	}
+	return fmt.Errorf("%w: docs:thread required on doc %s", apperrs.ErrForbidden, docID)
+}
+
+// existingConversation is requireConversation for a read or a change that names a conversation by id: one that does
+// not exist is not found, exactly as one the caller cannot read is.
+func (s *Service) existingConversation(ctx context.Context, conversationID, callerID string) (*Conversation, error) {
+	c, err := s.requireConversation(ctx, conversationID, callerID)
+	if err == nil && c == nil {
+		return nil, fmt.Errorf("%w: conversation %s", apperrs.ErrNotFound, conversationID)
+	}
+	return c, err
 }
 
 // requireConversation gates a conversation's messages behind reading it and returns it; one that doesn't exist yet is

@@ -718,6 +718,11 @@ func TestService_Refusals(t *testing.T) {
 	noDocs := func(repo *fakeRepo) *Service {
 		return newTestServiceWithDocAccess(repo, newFakeDocAccess())
 	}
+	readOnly := func(repo *fakeRepo) *Service {
+		access := newFakeDocAccess("u-1:doc-1")
+		access.denied = map[string]bool{"u-1:doc-1:" + string(permissions.DocsThread): true}
+		return newTestServiceWithDocAccess(repo, access)
+	}
 	tests := []struct {
 		name string
 		svc  func(repo *fakeRepo) *Service
@@ -760,10 +765,14 @@ func TestService_Refusals(t *testing.T) {
 			_, err := s.GetOrCreateDocThread(ctx, "w-1", "doc-1", "u-1")
 			return err
 		}, apperrs.ErrForbidden},
-		{"open a doc thread without docs:thread", noDocs, func(s *Service, _ *Conversation, _ *Message) error {
+		{"open a doc thread without docs:thread", readOnly, func(s *Service, _ *Conversation, _ *Message) error {
 			_, err := s.GetOrCreateDocThread(ctx, "w-1", "doc-1", "u-1")
 			return err
 		}, apperrs.ErrForbidden},
+		{"open the thread of a doc they cannot read", noDocs, func(s *Service, _ *Conversation, _ *Message) error {
+			_, err := s.GetOrCreateDocThread(ctx, "w-1", "doc-1", "u-1")
+			return err
+		}, apperrs.ErrNotFound},
 		{"list conversations without a workspace", nil, func(s *Service, _ *Conversation, _ *Message) error {
 			_, err := s.ListConversations(ctx, "", "u-1")
 			return err
@@ -1174,7 +1183,9 @@ func TestInterviewThread_IsReadThroughItsProjectsMemories(t *testing.T) {
 
 func TestExistingThread(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestServiceWithDocAccess(repo, newFakeDocAccess("u-1:doc-1", "u-1:doc-2"))
+	docAccess := newFakeDocAccess("u-1:doc-1", "u-1:doc-2", "u-2:doc-1")
+	docAccess.denied = map[string]bool{"u-2:doc-1:" + string(permissions.DocsThread): true}
+	s := newTestServiceWithDocAccess(repo, docAccess)
 	ctx := context.Background()
 	doc, err := s.GetOrCreateDocThread(ctx, "w-1", "doc-1", "u-1")
 	require.NoError(t, err)
@@ -1194,6 +1205,7 @@ func TestExistingThread(t *testing.T) {
 		{"blank target", KindTicketThread, " ", "u-1", "", apperrs.ErrInvalid},
 		{"a kind that is not a thread", KindChannel, "c-1", "u-1", "", apperrs.ErrInvalid},
 		{"a doc thread without docs:thread", KindDocThread, "doc-1", "u-2", "", apperrs.ErrForbidden},
+		{"the thread of a doc they cannot read", KindDocThread, "doc-1", "u-3", "", apperrs.ErrNotFound},
 		{"no thread yet is not found and creates none", KindDocThread, "doc-2", "u-1", "", apperrs.ErrNotFound},
 		{"a doc thread", KindDocThread, "doc-1", "u-1", doc.ID, nil},
 		{"a ticket thread", KindTicketThread, "t-1", "u-2", ticket.ID, nil},
@@ -1216,12 +1228,16 @@ func TestExistingThread(t *testing.T) {
 func TestListMessages_DocThread(t *testing.T) {
 	t.Run("a caller without docs:thread is forbidden, not an empty list", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestServiceWithDocAccess(repo, newFakeDocAccess("owner:doc-1"))
+		docAccess := newFakeDocAccess("owner:doc-1", "other-user:doc-1")
+		docAccess.denied = map[string]bool{"other-user:doc-1:" + string(permissions.DocsThread): true}
+		s := newTestServiceWithDocAccess(repo, docAccess)
 		thread, err := s.GetOrCreateDocThread(context.Background(), "w-1", "doc-1", "owner")
 		require.NoError(t, err)
 		_, err = s.ListMessages(context.Background(), thread.ID, "other-user", 50)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
+		_, err = s.ListMessages(context.Background(), thread.ID, "stranger", 50)
+		require.ErrorIs(t, err, apperrs.ErrNotFound, "a doc they cannot read")
 	})
 	t.Run("a caller with docs:thread reads the messages", func(t *testing.T) {
 		repo := newFakeRepo()
@@ -1245,7 +1261,8 @@ func TestListMessages_DocThread(t *testing.T) {
 func TestPostMessage_DocThread(t *testing.T) {
 	t.Run("a caller without docs:thread is forbidden", func(t *testing.T) {
 		repo := newFakeRepo()
-		access := newFakeDocAccess("owner:doc-1")
+		access := newFakeDocAccess("owner:doc-1", "other-user:doc-1")
+		access.denied = map[string]bool{"other-user:doc-1:" + string(permissions.DocsThread): true}
 		s := newTestServiceWithDocAccess(repo, access)
 		thread, err := s.GetOrCreateDocThread(context.Background(), "w-1", "doc-1", "owner")
 		require.NoError(t, err)

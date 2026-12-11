@@ -95,7 +95,7 @@ func TestHandler_Upload(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "exceeds")
 	})
 	t.Run("denied doc is 403", func(t *testing.T) {
-		rec := serve(newHandler(&fakeAccess{can: false}), multipartUpload(t, map[string]string{"doc_id": "d-1"}, "a.png", pngBytes))
+		rec := serve(newHandler(&fakeAccess{reads: true}), multipartUpload(t, map[string]string{"doc_id": "d-1"}, "a.png", pngBytes))
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 	})
 	t.Run("unauthenticated is 401", func(t *testing.T) {
