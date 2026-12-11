@@ -67,15 +67,15 @@ type ShareLinkRepo interface {
 // shareToken is a link's secret: 43 base64url characters, 256 random bits, a length no site id has.
 var shareToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
+var errShareLinkOnOwnDevice = fmt.Errorf("%w: create a share link in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // CreateShareLink gives a doc a read-only link anyone holding it can open for days days (0 for ShareDays). It makes
 // private writing public, so it takes docs:publish and the person's own browser session: a token, an agent's sign-in,
 // MCP or viewing as someone can't, as a link minted there lands in a transcript outside the instance.
-func (s *Service) CreateShareLink(ctx context.Context, docID string, days int) (*CreatedShareLink, error) {
+func (s *Service) CreateShareLink(own identity.OwnDevice, docID string, days int) (*CreatedShareLink, error) {
+	ctx := own.Context()
 	if s.publishing.Links == nil {
 		return nil, fmt.Errorf("%w: share links are not available", apperrs.ErrInvalid)
-	}
-	if !ownSession(ctx) {
-		return nil, fmt.Errorf("%w: create a share link in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 	}
 	if days == 0 {
 		days = ShareDays

@@ -18,6 +18,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
 )
@@ -115,7 +116,7 @@ func reviewFixture(t *testing.T, access fakeAccess) (*fakeRepo, *Service, *Doc, 
 	s := NewService(repo, access, nil)
 	s.now = func() time.Time { return fixedNow }
 	d := mustDoc(t, newTestService(repo), "project-1", "Runbook", "Restart the api first.")
-	folder, err := newTestService(repo).SetFolderReview(sessionCtx(), d.FolderID, true)
+	folder, err := newTestService(repo).SetFolderReview(identitytest.OwnDevice(sessionCtx()), d.FolderID, true)
 	require.NoError(t, err)
 	require.True(t, folder.ReviewRequired)
 	c, err := newTestService(repo).ProposeChange(agentCtx(), d.ID, []textedit.Edit{{Find: "api", Replace: "worker"}})
@@ -142,9 +143,9 @@ func TestAcceptChange_AnyoneButAPersonInTheirOwnBrowser_IsRefusedAndNothingSaves
 		{"viewing as someone", identity.WithActor(context.Background(), identity.Actor{ID: "user-1", Session: true, Viewer: &identity.ViewerRef{ID: "admin"}})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.AcceptChange(tc.ctx, d.ID, c.ID)
+			_, err := s.AcceptChange(identitytest.OwnDevice(tc.ctx), d.ID, c.ID)
 			require.ErrorIs(t, err, apperrs.ErrForbidden)
-			require.ErrorIs(t, s.DeclineChange(tc.ctx, d.ID, c.ID), apperrs.ErrForbidden)
+			require.ErrorIs(t, s.DeclineChange(identitytest.OwnDevice(tc.ctx), d.ID, c.ID), apperrs.ErrForbidden)
 		})
 	}
 	assert.Equal(t, "Restart the api first.", bodyText(t, repo, d.ID))
@@ -154,9 +155,9 @@ func TestAcceptChange_AnyoneButAPersonInTheirOwnBrowser_IsRefusedAndNothingSaves
 func TestAcceptChange_WithoutWriteOnTheDoc_IsRefused(t *testing.T) {
 	// Read and thread, as a doc rule denying docs:write leaves a project writer.
 	repo, s, d, c := reviewFixture(t, fakeAccess{allow: []permissions.Action{permissions.DocsRead, permissions.DocsThread}})
-	_, err := s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	_, err := s.AcceptChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	require.ErrorIs(t, s.DeclineChange(sessionCtx(), d.ID, c.ID), apperrs.ErrForbidden)
+	require.ErrorIs(t, s.DeclineChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID), apperrs.ErrForbidden)
 	assert.Equal(t, ChangeOpen, repo.changes[c.ID].State)
 }
 
@@ -170,7 +171,7 @@ func TestAcceptChange_StaleRequest_IsRefusedWithTheReasonAndSavesNothing(t *test
 	require.Len(t, list.Items, 1)
 	assert.Contains(t, list.Items[0].Stale, "find matches nothing")
 
-	_, err = s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	_, err = s.AcceptChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "stale")
 	assert.Equal(t, "Restart the queue first.", bodyText(t, repo, d.ID))
@@ -180,7 +181,7 @@ func TestAcceptChange_StaleRequest_IsRefusedWithTheReasonAndSavesNothing(t *test
 func TestAcceptChange_SavesTheEditsAsANewVersionAndClosesTheRequest(t *testing.T) {
 	repo, s, d, c := reviewFixture(t, fakeAccess{can: true})
 	base := d.Version
-	saved, err := s.AcceptChange(sessionCtx(), d.ID, c.ID)
+	saved, err := s.AcceptChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID)
 	require.NoError(t, err)
 
 	assert.Equal(t, base+1, saved.Version)
@@ -236,7 +237,7 @@ func TestReviewFolder_TakesADocOnlyFromAPersonInTheirBrowser(t *testing.T) {
 
 func TestSetFolderReview_ByAnythingButAPersonInTheirBrowser_IsRefused(t *testing.T) {
 	_, s, d, _ := reviewFixture(t, fakeAccess{can: true})
-	_, err := s.SetFolderReview(agentCtx(), d.FolderID, false)
+	_, err := s.SetFolderReview(identitytest.OwnDevice(agentCtx()), d.FolderID, false)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	review, err := s.ReviewRequired(agentCtx(), d.ID)
 	require.NoError(t, err)
@@ -373,7 +374,7 @@ func TestChangeRequests_AStoreFailure_SurfacesAndSavesNothing(t *testing.T) {
 	require.ErrorIs(t, err, down)
 	_, err = s.OpenChangeCount(sessionCtx(), d.ID)
 	require.ErrorIs(t, err, down)
-	require.ErrorIs(t, s.DeclineChange(sessionCtx(), d.ID, c.ID), down)
+	require.ErrorIs(t, s.DeclineChange(identitytest.OwnDevice(sessionCtx()), d.ID, c.ID), down)
 	assert.Len(t, repo.events, before)
 }
 

@@ -221,7 +221,11 @@ func (h *Handler) restoreFromTrash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) purge(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Purge(r.Context(), r.PathValue("id")); err != nil {
+	own, ok := httpx.OwnDevice(w, r, errPurgeOnOwnDevice)
+	if !ok {
+		return
+	}
+	if err := h.svc.Purge(own, r.PathValue("id")); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

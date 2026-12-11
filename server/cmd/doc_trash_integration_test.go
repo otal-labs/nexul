@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -77,7 +78,7 @@ func TestDocTrash_HidesTheDocEverywhereUntilRestoredWhole(t *testing.T) {
 	assert.Empty(t, trashIDs(t)(s.PageDocs(as(uReader), docs.DocFilter{Trash: true}, paging.Window{})), "a reader never sees the trash")
 	_, err = s.RestoreFromTrash(as(uReader), "doc-failover")
 	assert.Equal(t, notFound, outcome(err), "nor restores from it")
-	assert.Equal(t, notFound, outcome(s.Purge(signedIn(uReader), "doc-failover")), "nor purges it")
+	assert.Equal(t, notFound, outcome(s.Purge(identitytest.OwnDevice(signedIn(uReader)), "doc-failover")), "nor purges it")
 	trash, _, err := s.PageDocs(as(uOwner), docs.DocFilter{Trash: true}, paging.Window{})
 	require.NoError(t, err)
 	assert.Equal(t, uOwner, trash[0].DeletedBy)

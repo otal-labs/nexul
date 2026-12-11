@@ -18,6 +18,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -136,15 +137,15 @@ func TestMirror_OnlyAPersonsOwnSessionHoldingPublishSetsItUp(t *testing.T) {
 		if name == "without publish" {
 			s.access = fakeAccess{can: true, projectAllow: []permissions.Action{permissions.DocsRead}}
 		}
-		_, err := s.SaveMirror(ctx, "project-1", "acme/app", "docs", true)
+		_, err := s.SaveMirror(identitytest.OwnDevice(ctx), "project-1", "acme/app", "docs", true)
 		require.ErrorIs(t, err, apperrs.ErrForbidden, name)
 		s.access = fakeAccess{can: true}
 	}
 	for _, bad := range []string{"", "/", "..", "docs/../..", ".git", "docs/.git", "docs specs", ".github", ".github/workflows", "docs/.hidden"} {
-		_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", bad, true)
+		_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", bad, true)
 		require.ErrorIs(t, err, apperrs.ErrInvalid, bad)
 	}
-	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/other", "docs", true)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/other", "docs", true)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository the project has not attached")
 	assert.Nil(t, store.m, "no refused call saved a mirror")
 }
@@ -158,7 +159,7 @@ func TestMirror_PushesOnceForEachChangeAndOnlyDocsEveryReaderMayOpen(t *testing.
 	}}
 	access := readerAccess{fakeAccess: fakeAccess{can: true}, denied: map[string][]string{"bob": {"doc-hr-00002"}}}
 	s := mirrorService(store, access, GitPusher{Remote: func(context.Context, string) (string, string, error) { return bare, "", nil }})
-	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs/specs", true)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs/specs", true)
 	require.NoError(t, err)
 
 	require.NoError(t, s.MirrorPass(t.Context()))
@@ -187,7 +188,7 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 	s := mirrorService(store, fakeAccess{can: true}, GitPusher{Remote: func(context.Context, string) (string, string, error) {
 		return "file://" + missing + "?s3cret-token", "s3cret-token", nil
 	}})
-	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", true)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
 	require.NoError(t, err)
 
 	require.NoError(t, s.MirrorPass(t.Context()))
@@ -198,7 +199,7 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 	require.NoError(t, s.MirrorPass(t.Context()))
 	assert.Equal(t, 1, store.records, "an unchanged failure is not retried, so its own write cannot wake the loop forever")
 
-	_, err = s.SyncMirror(sessionCtx(), "project-1")
+	_, err = s.SyncMirror(identitytest.OwnDevice(sessionCtx()), "project-1")
 	require.NoError(t, err)
 	require.NoError(t, s.MirrorPass(t.Context()))
 	assert.Equal(t, 2, store.records, "Sync now tries again")
@@ -267,12 +268,12 @@ func TestMirror_TurningItOnRefusesARepositoryNexulCannotPushTo(t *testing.T) {
 	s := mirrorService(store, fakeAccess{can: true}, GitPusher{Remote: func(context.Context, string) (string, string, error) {
 		return "", "", errors.New("403 Resource not accessible by integration")
 	}})
-	_, err := s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", true)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "Contents: Read and write")
 	assert.Nil(t, store.m, "a mirror Nexul can't push to is not saved")
 
-	_, err = s.SaveMirror(sessionCtx(), "project-1", "acme/app", "docs", false)
+	_, err = s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", false)
 	require.NoError(t, err, "saved switched off, nothing is checked")
 }
 
