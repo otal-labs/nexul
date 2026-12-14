@@ -7,7 +7,11 @@ This file is the visual spec of record for all three surfaces: the web app in
 speak one language. The token values live in `web/src/index.css`,
 `website/src/styles/tokens.css` and `native/src/global.css`; the three carry
 the same token names (the phone spells them `--color-*`) and the same values,
-and a change to one is made to the others in the same change. When a screen and this file disagree, the screen is the
+and a change to one is made to the others in the same change. The server's
+public pages (docs site, feedback board, intake form and its widget, status
+page) draw from `internal/platform/publicweb/tokens.css`, the roles they use
+copied from `web/src/index.css` with the dark ones under
+`prefers-color-scheme`; its test fails when one differs. When a screen and this file disagree, the screen is the
 defect.
 
 Read the shared core before any visual change, then your surface's section.
