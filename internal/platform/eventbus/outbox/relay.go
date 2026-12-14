@@ -100,9 +100,11 @@ func (r *Relay) flush(ctx context.Context) error {
 		delete(r.inflight, id)
 	}
 	r.settled = r.settled[:0]
+	// Rows in flight widen the read by as many, so a topic whose handlers are slow holds back none of the rows behind it.
+	limit := r.batchSize + len(r.inflight)
 	r.mu.Unlock()
 
-	batch, err := r.store.Unpublished(ctx, r.batchSize)
+	batch, err := r.store.Unpublished(ctx, limit)
 	if err != nil {
 		return fmt.Errorf("outbox next batch: %w", err)
 	}

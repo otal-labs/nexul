@@ -161,7 +161,9 @@ the outbox so a crash between commit and publish cannot lose them:
    returned for it: handled, skipped as already seen, or dead-lettered. A
    crash, a shutdown or a failed dead-letter write before that leaves the row
    unpublished, and the relay sends it again; until then it skips a row it
-   has handed out. `docs/verification/outbox/` models this.
+   has handed out, and reads that many rows further, so a topic whose
+   handlers are slow never holds back another's rows behind it.
+   `docs/verification/outbox/` models this.
 4. Consumers are idempotent: they check the processed-events store before
    acting.
 

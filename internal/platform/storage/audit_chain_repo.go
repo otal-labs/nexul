@@ -55,7 +55,8 @@ func toChainRow(row sqlcgen.AuditLog) integrations.ChainRow {
 
 // ReadAuditChain calls read with the chain as one read transaction sees it; a reader never blocks the writer under WAL.
 func (r *AuditRepo) ReadAuditChain(ctx context.Context, read func(integrations.ChainSnapshot) error) (err error) {
-	tx, err := r.db.BeginTx(ctx, nil)
+	// ReadOnly begins deferred: the DSN's _txlock=immediate would make this read wait on every writer for the lock.
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return fmt.Errorf("begin audit chain read: %w", err)
 	}
