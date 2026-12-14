@@ -250,10 +250,10 @@ h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px;overflow-wrap:anywhere}
 form{display:grid;gap:16px;padding:20px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
 label{display:grid;gap:6px;font-size:13px;font-weight:500}
 .hint{font-weight:400;color:var(--muted-foreground)}
-input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--input);border-radius:6px;padding:8px 10px;min-height:40px;width:100%}
+input,textarea{font:inherit;font-size:16px;color:inherit;background:transparent;border:1px solid var(--input);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:140px;resize:vertical}
 input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}
-button{font:inherit;font-weight:500;border:0;border-radius:6px;padding:10px 16px;min-height:40px;background:var(--primary);color:var(--primary-foreground);cursor:pointer;justify-self:start}
+button{font:inherit;font-weight:500;border:0;border-radius:6px;padding:10px 16px;min-height:44px;background:var(--primary);color:var(--primary-foreground);cursor:pointer;justify-self:start}
 .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .note{margin:0 0 16px;padding:12px 16px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
 .error{border-color:var(--destructive);color:var(--destructive)}
