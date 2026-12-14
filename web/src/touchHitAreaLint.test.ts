@@ -29,9 +29,13 @@ describe("the small-button hit-area lint rule", () => {
       'export const RoleInBraces = () => <div role={"button"} className="h-6" />;',
       'export const SometimesHit = ({ on }: { on: boolean }) => <button className={cn("size-6", on && "hit-area")} />;',
       'export const SometimesHitTernary = ({ on }: { on: boolean }) => <button className={on ? "hit-area size-6" : "size-6"} />;',
+      'function sizeOf() { return "size-6"; }',
+      'export const FromFunction = () => <button className={sizeOf()} />;',
+      'export const ObjectKey = ({ on }: { on: boolean }) => <button className={cn("size-6", { "hit-area": on })} />;',
+      'export const Template = ({ tone }: { tone: string }) => <button className={`size-6 ${tone}`} />;',
     ].join("\n");
 
-    expect(await lint(code)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 17, 18, 19]);
+    expect(await lint(code)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15, 16, 17, 18, 19, 21, 22, 23]);
   });
 
   it("passes a button with hit-area, a coarse size of 11 or more, a coarse data-slot, or a drawn size of 44px", async () => {

@@ -76,7 +76,7 @@ export const AttachmentsSection = ({ owner, projectId, className, actionPlacemen
       {error && <ErrorDisplay error={error} />}
       {data && data.length === 0 && !aside && <EmptyRow flush>No files yet.</EmptyRow>}
       {data && data.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
+        <ul className="flex flex-wrap gap-1.5 pointer-coarse:gap-x-4 pointer-coarse:gap-y-7">
           {data.map((attachment) => (
             <AttachmentRow key={attachment.id} attachment={attachment} permission={permission} projectId={projectId} />
           ))}

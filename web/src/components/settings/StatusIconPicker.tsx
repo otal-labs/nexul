@@ -19,7 +19,7 @@ const optionClass = (active: boolean) =>
 // Plain controlled props (not Controller-bound) so both the create form and row-edit can share it.
 // Bare icon targets, no fill/border — selection reads via icon color plus a bottom-border underline.
 export const StatusIconPicker = ({ label, value, onChange }: StatusIconPickerProps) => (
-  <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-0.5">
+  <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-0.5 pointer-coarse:gap-2">
     <button
       type="button"
       role="radio"
