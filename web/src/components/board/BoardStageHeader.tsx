@@ -50,7 +50,7 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
           onClick={toggleDone}
           aria-label={`Show ${column.name}, ${count} tickets`}
           title={`Show ${column.name}`}
-          className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground group-data-[card-drag]/board:bg-accent"
+          className="hit-area flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground group-data-[card-drag]/board:bg-accent"
         >
           <StatusMark status={column} className="size-3.5 shrink-0" />
           <span className="flex min-w-0 items-baseline gap-1.5">
@@ -87,7 +87,7 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
           onClick={toggleDone}
           aria-label={`Fold ${column.name}`}
           title={`Fold ${column.name}`}
-          className="flex size-6 items-center justify-center rounded-md text-muted-foreground/60 transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground"
+          className="hit-area flex size-6 items-center justify-center rounded-md text-muted-foreground/60 pointer-coarse:mr-5.5 transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground"
         >
           <ChevronsRightLeftIcon className="size-3.5" aria-hidden />
         </button>

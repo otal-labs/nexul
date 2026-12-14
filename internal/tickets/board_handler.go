@@ -221,19 +221,21 @@ h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px;overflow-wrap:anywhere}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);margin:32px 0 8px;font-weight:500}
 a{color:inherit}
 ul{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--card)}
-li{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
+li{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
 li:first-child{border-top:0}
 .votes{flex:none;min-width:44px;text-align:center;font-family:var(--font-mono-stack);font-size:13px}
 .votes strong{display:block;font-size:15px}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.name a::after{content:"";position:absolute;inset:0}
+.back{display:inline-flex;align-items:center;min-height:44px}
 .meta{font-size:13px;color:var(--muted-foreground)}
 .state{font-size:12px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;white-space:nowrap}
 .shipped{color:var(--success)}
 .body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px}
 form{display:grid;gap:8px;margin:0}
-input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;width:100%}
+input,textarea{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:96px;resize:vertical}
-button{font:inherit;font-weight:500;justify-self:start;min-height:36px;padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:10px 16px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
 .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .empty{margin:0;font-size:13px;color:var(--muted-foreground)}
 </style>
@@ -258,7 +260,7 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:36px;padding:6
 </form>
 {{template "foot"}}{{end}}
 {{define "request"}}{{template "head" .Request.Title}}
-<p class="meta"><a href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
+<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
 <h1>{{.Request.Title}}</h1>
 <p class="meta"><span class="state {{.Request.State}}">{{state .Request.State}}</span> · {{.Request.Votes}} votes · {{when .Request.CreatedAt}}</p>
 {{if .Request.Body}}<p class="body">{{.Request.Body}}</p>{{end}}

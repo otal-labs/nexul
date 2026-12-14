@@ -222,8 +222,8 @@ a{color:inherit;text-decoration-color:var(--muted-foreground);text-underline-off
 a:hover{text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--foreground);outline-offset:2px;border-radius:4px}
 header{display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid var(--border)}
-header .name{font-weight:600;text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-header input{font:inherit;font-size:13px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:220px;max-width:40vw;min-height:36px}
+header .name{font-weight:600;text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:44px}
+header input{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:220px;max-width:40vw;min-height:44px}
 .layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1200px;margin:0 auto;padding:24px 16px}
 nav ul,aside ul{list-style:none;margin:0;padding:0}
 nav a,aside a{display:block;padding:6px 8px;border-radius:6px;text-decoration:none;font-size:13px;color:var(--muted-foreground)}
@@ -250,6 +250,7 @@ th,td{border:1px solid var(--border);padding:6px 10px;text-align:left}
 .md{display:inline-block;margin-top:32px;font-size:13px;color:var(--muted-foreground)}
 @media (max-width:767px){.layout{grid-template-columns:minmax(0,1fr)}nav{order:2;border-top:1px solid var(--border);padding-top:16px}}
 @media (min-width:1200px){.layout{grid-template-columns:220px minmax(0,1fr) 200px}aside{display:block;position:sticky;top:24px;align-self:start}}
+@media (pointer:coarse){nav a,aside a,.listing a{display:flex;align-items:center;min-height:44px}.listing li{padding:0}.md{display:inline-flex;align-items:center;min-height:44px}}
 .layout.single{grid-template-columns:minmax(0,72ch);justify-content:center}
 @media (min-width:1200px){.layout.single{grid-template-columns:minmax(0,72ch) 200px}}
 </style>

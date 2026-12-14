@@ -20,7 +20,7 @@ export const TicketDetailsToggle = ({ open, onOpenChange, controls, className }:
     onClick={() => onOpenChange(!open)}
     className={cn(
       microheaderClass,
-      "-mx-2 mb-2 flex h-8 items-center gap-1.5 justify-self-start rounded-md px-2 transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground",
+      "hit-area -mx-2 mb-2 flex h-8 items-center gap-1.5 justify-self-start rounded-md px-2 transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground",
       className,
     )}
   >

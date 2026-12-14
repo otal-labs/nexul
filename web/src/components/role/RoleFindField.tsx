@@ -21,7 +21,7 @@ export const RoleFindField = ({ value, onChange, placeholder, label, className }
         type="button"
         aria-label="Clear the search"
         onClick={() => onChange("")}
-        className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="hit-area absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <X aria-hidden className="size-3.5" />
       </button>

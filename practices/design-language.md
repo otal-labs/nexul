@@ -53,6 +53,7 @@ and the site's build in the contributing page `website.md`.
   - [Home page](#home-page)
   - [Changelog](#changelog)
   - [Site motion](#site-motion)
+  - [Pages for people with no account](#pages-for-people-with-no-account)
 - [Phone app](#phone-app)
   - [What the phone adapts](#what-the-phone-adapts)
   - [Phone tokens and type](#phone-tokens-and-type)
@@ -490,7 +491,10 @@ count that stands for hidden items ("+2", "3 of 8 down") is `OverflowCount`
 (`web/src/components/OverflowCount.tsx`): a button named by the items that
 lists them in a popover on a tap or a click, and lint fails a DOM `title`
 or a `TooltipContent` that joins a list, directly or through a variable,
-and a hand-written `+{a - b}` outside `OverflowCount`. Every UI change is
+and a hand-written `+{a - b}` outside `OverflowCount`, and a hand-built
+`<button>` or `role="button"` drawn under 44px (`size-` or `h-` 3 to 10)
+without `hit-area`, a `pointer-coarse:` size of 11 or more, or a `data-slot`
+from the coarse list (`touch/small-button-hit-area`). Every UI change is
 checked once in a touch context and once in light mode, as the web line of
 [AGENTS.md](../AGENTS.md#judgment-the-checks-cant-make) says.
 
@@ -3091,6 +3095,22 @@ Changelog.
   and smooth scrolling plus the wash (slower still).
 - Reduced motion: the release content fades in 150ms with no travel, and the
   wash shortens to 400ms.
+
+### Pages for people with no account
+
+The Go server renders the pages a stranger opens from a link, mostly on a
+phone with no app to fall back on: the intake form
+(`internal/tickets/intake_handler.go`), the feedback board and its request
+pages (`internal/tickets/board_handler.go`), the Feedback widget a team embeds
+on its own site (`internal/tickets/intake_widget.js`), the status page
+(`internal/deploy/status_page_handler.go`), and published docs and share links
+(`internal/docs/public_handler.go`). They are mobile first like `website/`,
+checked at 320, 375 and 768px in both schemes and once in a touch context,
+and never scroll sideways at 320. They keep the touch rules of the web app:
+every field reads at 16px and is drawn 44px tall, every button is 44px tall,
+and a row or link a finger taps takes a 44px hit area. Each handler's test
+reads its page's `<style>` through `internal/platform/publicweb/testutil` and
+fails a field under 16px or a control under 44px.
 
 ## Phone app
 

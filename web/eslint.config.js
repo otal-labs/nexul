@@ -46,6 +46,29 @@ const rawOverflowCount = {
   message: "A count of hidden items is OverflowCount (components/OverflowCount.tsx): it lists them in a popover on a tap.",
 };
 
+// The 44px touch area in index.css reaches a hand-built button only through hit-area or a data-slot from its list.
+const coarseSlots = new Set(["button", "select-trigger", "checkbox", "switch", "radio-group-item", "tabs-trigger", "toggle", "toggle-group-item"]);
+const drawnSmall = /(?:^|[\s"'\x60])(?:size|h)-(?:[3-9](?:\.5)?|10)(?=[\s"'\x60]|$)/;
+const carriesHitArea = /(?:^|[\s"'\x60])hit-area(?=[\s"'\x60]|$)/;
+const coarseSizes = /(?:^|[\s"'\x60])pointer-coarse:(?:min-)?(?:size|h)-(\d+)/g;
+const attribute = (node, name) => node.attributes.find((attr) => attr.type === "JSXAttribute" && attr.name.name === name);
+const smallButtonHitArea = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    JSXOpeningElement: (node) => {
+      if (node.name.type !== "JSXIdentifier" || !/^[a-z]/.test(node.name.name)) return;
+      if (node.name.name !== "button" && attribute(node, "role")?.value?.value !== "button") return;
+      if (coarseSlots.has(attribute(node, "data-slot")?.value?.value)) return;
+      const className = attribute(node, "className");
+      if (!className) return;
+      const text = context.sourceCode.getText(className);
+      if (!drawnSmall.test(text) || carriesHitArea.test(text)) return;
+      if ([...text.matchAll(coarseSizes)].some(([, step]) => Number(step) >= 11)) return;
+      context.report({ node, message: "A button drawn under 44px takes no touch area: add hit-area, or draw it at pointer-coarse:size-11 (practices/design-language.md:476)." });
+    },
+  }),
+};
+
 const containsJoin = (node) =>
   node?.type === "CallExpression" && node.callee.property?.name === "join"
   || Object.entries(node ?? {}).some(([key, value]) => key !== "parent" && (Array.isArray(value) ? value : [value]).some((child) => typeof child?.type === "string" && containsJoin(child)));
@@ -96,9 +119,10 @@ export default tseslint.config(
   // Sizes come from the type scale in index.css, the global :focus-visible outline is the one indicator, and no list hides in a title.
   {
     files: ["src/**/*.{ts,tsx}"],
-    plugins: { touch: { rules: { "tooltip-joined-variable": tooltipJoinedVariable } } },
+    plugins: { touch: { rules: { "tooltip-joined-variable": tooltipJoinedVariable, "small-button-hit-area": smallButtonHitArea } } },
     rules: {
       "touch/tooltip-joined-variable": "error",
+      "touch/small-button-hit-area": "error",
       "no-restricted-syntax": ["error", noElse, noBarrel, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
         { selector: `Literal[value=${pattern}]`, message },
         { selector: `TemplateElement[value.raw=${pattern}]`, message },

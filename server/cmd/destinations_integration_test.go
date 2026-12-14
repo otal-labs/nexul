@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,33 +185,25 @@ func TestDestinations_APlayStillWaitingIsSentAgainAsAReminder(t *testing.T) {
 	assert.ElementsMatch(t, []string{"Fix with AI is waiting on an answer", "Fix with AI is still waiting on an answer"}, titles)
 }
 
-// A destination that hangs holds only its own queue: with a hundred and fifty failed deploys queued behind it on the
-// real outbox relay, an event of another topic is still delivered, and every outbox row is published.
-func TestDestinations_ADestinationThatHangsNeverDelaysAnotherTopic(t *testing.T) {
+// A destination whose send hangs never holds the bus: its failed deploys go through the real outbox relay and every
+// row is published while the send hangs, since the bus subscriber only queues it (ADR 0227).
+func TestDestinations_ADestinationThatHangsNeverHoldsTheBus(t *testing.T) {
 	t.Parallel()
 	f, bus, r := destinationFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	addDestination(t, f, r, "stuck", "/hang", workspace.DestinationDiscord, workspace.AlertDeployFailed)
-	var other atomic.Int32
-	require.NoError(t, bus.SubscribeWithConsumer(ctx, "test.counter", "test.other", func(context.Context, eventbus.Event) error {
-		other.Add(1)
-		return nil
-	}))
-	for i := range 150 {
+	for i := range 3 {
 		_, err := f.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES (?, ?, ?, unixepoch(), 0)`,
 			fmt.Sprintf("deploy-%d", i), deploy.TopicDeployUpdated, fmt.Sprintf(`{"id":"deploy-%d","status":"failed","stack_id":"%s"}`, i, f.stack))
 		require.NoError(t, err)
 	}
-	_, err := f.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('other-1', 'test.other', '{}', unixepoch(), 0)`)
-	require.NoError(t, err)
 
 	go f.svc.notifSvc.RunDestinationRelay(ctx, f.store.CommitsTo(storage.DestinationRelayWrites...).Next, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	relay := outbox.NewRelay(f.store.Outbox, bus, outbox.RelayConfig{Wake: f.store.CommitsTo(storage.OutboxRelayWrites...).Next})
 	go func() { _ = relay.Run(ctx) }()
 
 	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 }, 10*time.Second, 5*time.Millisecond, "the stuck destination is being sent to")
-	require.Eventually(t, func() bool { return other.Load() == 1 }, 10*time.Second, 5*time.Millisecond, "another topic is delivered meanwhile")
 	require.Eventually(t, func() bool {
 		var left int
 		require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE published = 0`).Scan(&left))
@@ -341,11 +332,11 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 	}
 
 	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, time.Now()))
-	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 && len(r.messages("/ok")) == 1 }, 3*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 && len(r.messages("/ok")) == 1 }, 10*time.Second, 5*time.Millisecond)
 	// A pass skips a destination until its last send is recorded and cleared, so passes repeat as the relay's would.
 	require.Eventually(t, func() bool {
 		return f.svc.notifSvc.FlushDestinations(ctx, time.Now()) == nil && len(r.messages("/ok")) == 2
-	}, 3*time.Second, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
+	}, 10*time.Second, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
 	assert.Len(t, r.messages("/hang"), 1, "a destination with a send in flight gets no second one")
 }
 

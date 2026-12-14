@@ -3,6 +3,8 @@ package install
 import (
 	"bufio"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -436,6 +438,42 @@ func TestWaitHealthy_ServerNeverAnswers_TimesOutWithWhereToLook(t *testing.T) {
 	th.HealthTimeout = 20 * time.Millisecond
 	err := th.waitHealthy(t.Context(), 1, th.newUnit(kindServer, "", "v0.2.1"))
 	require.ErrorContains(t, err, "did not answer on port 1; see `journalctl -u nexul-server`")
+}
+
+func TestWaitHealthy_WaitsOnReadinessAndHoldsAnOlderReleaseToTheWebUI(t *testing.T) {
+	notReady := `{"ready":false,"reason":"the database cannot be read"}`
+	tests := []struct {
+		name      string
+		ready     int
+		readyBody string
+		web       int
+		wantErr   string
+	}{
+		{"a ready server passes", http.StatusOK, `{"ready":true}`, http.StatusBadGateway, ""},
+		{"a server that serves pages but cannot read its database fails with its reason", http.StatusServiceUnavailable, notReady, http.StatusOK,
+			"did not answer on port %d (not ready: the database cannot be read); see `journalctl -u nexul-server`"},
+		{"a release whose page catch-all answers /readyz passes on the web UI", http.StatusOK, "<!doctype html><html></html>", http.StatusOK, ""},
+		{"a release whose page catch-all answers /readyz still has to serve the web UI", http.StatusOK, "<!doctype html>", http.StatusBadGateway, "did not answer on port %d; see"},
+		{"a release with no route there passes on the web UI", http.StatusNotFound, "", http.StatusOK, ""},
+		{"a release with no route there still has to serve the web UI", http.StatusNotFound, notReady, http.StatusBadGateway, "did not answer on port %d; see"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			th := newTestHost(t)
+			th.HealthTimeout = 20 * time.Millisecond
+			th.instance.answer("/readyz", tt.ready, tt.readyBody)
+			th.instance.answer("/", tt.web, "")
+			port := th.webPort(t)
+
+			err := th.waitHealthy(t.Context(), port, th.newUnit(kindServer, "", "v0.2.1"))
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, fmt.Sprintf(tt.wantErr, port))
+		})
+	}
 }
 
 func TestLogHint(t *testing.T) {

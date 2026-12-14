@@ -58,7 +58,7 @@ const TokenButton = ({ token, value, onChange }: TokenButtonProps) => {
       aria-label={used ? `${field} is in the format` : `Add ${field}`}
       disabled={used}
       onClick={() => onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}${field}`)}
-      className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-xs text-muted-foreground transition-colors duration-150 ease-standard enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-default disabled:text-foreground"
+      className="hit-area inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-xs text-muted-foreground transition-colors duration-150 ease-standard enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-default disabled:text-foreground"
     >
       <Icon className="size-3" aria-hidden />
       {token}
@@ -92,7 +92,7 @@ export const MentionChipField = ({ id, value, onChange }: MentionChipFieldProps)
         className="field-sizing-content min-h-0 resize-none bg-surface-2 font-mono"
         spellCheck={false}
       />
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pointer-coarse:gap-x-2 pointer-coarse:gap-y-7">
         {TEMPLATE_TOKENS.map((token) => (
           <TokenButton key={token} token={token} value={value} onChange={onChange} />
         ))}

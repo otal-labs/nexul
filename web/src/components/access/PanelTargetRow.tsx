@@ -35,7 +35,7 @@ const RemoveTargetButton = ({ name, shown, onRemove }: RemoveTargetButtonProps) 
       onBlur={() => setArmed(false)}
       onMouseLeave={() => setArmed(false)}
       className={cn(
-        "absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-[opacity,color,background-color] duration-150 ease-standard hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3.5",
+        "hit-area absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-[opacity,color,background-color] duration-150 ease-standard hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [&_svg]:size-3.5",
         !shown && !armed && "opacity-0",
         armed && "bg-destructive/15 text-destructive",
       )}

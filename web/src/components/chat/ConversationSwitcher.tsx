@@ -38,7 +38,7 @@ export const ConversationSwitcher = ({ workspaceId, conversationId, label, leadi
         <button
           type="button"
           aria-label={waiting > 0 ? `${label}, switch conversation, ${waiting} unread elsewhere` : `${label}, switch conversation`}
-          className="-ml-1.5 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 ease-standard hover:bg-accent"
+          className="hit-area -ml-1.5 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 ease-standard hover:bg-accent"
         >
           {leading}
           <span dir="auto" className="min-w-0 truncate text-sm font-semibold">

@@ -11,15 +11,15 @@
 __TOKENS__
 :host{all:initial}
 *{box-sizing:border-box;font:14px/1.5 var(--font-sans-stack)}
-.open,.send,.cancel{border:0;border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer;font-weight:500}
+.open,.send,.cancel{border:0;border-radius:6px;padding:8px 14px;min-height:44px;cursor:pointer;font-weight:500}
 .open{position:fixed;right:16px;bottom:16px;z-index:2147483647;background:var(--primary);color:var(--primary-foreground);box-shadow:var(--shadow-elevated)}
 dialog{border:1px solid var(--border);border-radius:8px;padding:20px;width:min(420px,calc(100vw - 32px));background:var(--card);color:var(--foreground)}
 dialog::backdrop{background:color-mix(in oklab,var(--background) 60%,transparent)}
 form{display:grid;gap:12px}
 h2{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
 label{display:grid;gap:4px;font-size:13px;font-weight:500}
-label.check{display:flex;align-items:center;gap:8px;font-weight:400}
-input:not([type=checkbox]),textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--input);border-radius:6px;padding:8px 10px;min-height:40px;width:100%}
+label.check{display:flex;align-items:center;gap:8px;font-weight:400;min-height:44px}
+input:not([type=checkbox]),textarea{font:inherit;font-size:16px;color:inherit;background:transparent;border:1px solid var(--input);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:100px;resize:vertical}
 .msg{margin:0;font-size:13px}
 .row{display:flex;justify-content:flex-end;gap:8px}
