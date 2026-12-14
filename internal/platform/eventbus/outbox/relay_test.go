@@ -233,11 +233,11 @@ type memStore struct {
 	err   error
 }
 
-func (m *memStore) Unpublished(context.Context, int) ([]outbox.Entry, error) {
+func (m *memStore) Unpublished(_ context.Context, limit int) ([]outbox.Entry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.reads++
-	return slices.Clone(m.rows), m.err
+	return slices.Clone(m.rows[:min(limit, len(m.rows))]), m.err
 }
 
 func (m *memStore) readCount() int {
@@ -251,6 +251,48 @@ func (m *memStore) MarkPublished(_ context.Context, id string) error {
 	defer m.mu.Unlock()
 	m.rows = slices.DeleteFunc(m.rows, func(e outbox.Entry) bool { return e.ID == id })
 	return nil
+}
+
+// heldPublisher records each row it is handed and settles none, as a bus whose handlers are all still running.
+type heldPublisher struct {
+	mu  sync.Mutex
+	ids []string
+}
+
+func (h *heldPublisher) PublishTracked(_ context.Context, id, _ string, _ any, _ func(error)) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.ids = append(h.ids, id)
+	return nil
+}
+
+func (h *heldPublisher) handed() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.ids)
+}
+
+// Rows whose handlers are still running never fill the read: a topic with slow handlers holds back none of the rows
+// behind it, so another topic's row past one batch is still handed out (ADR 0227 saw a hundred stuck rows stop all).
+func TestRelay_RowsStillInFlightLeaveTheReadToTheRowsBehindThem(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memStore{rows: []outbox.Entry{
+			{ID: "deploy-1", Topic: "deploy.updated"}, {ID: "deploy-2", Topic: "deploy.updated"}, {ID: "other-1", Topic: "chat.message.created"},
+		}}
+		pub := &heldPublisher{}
+		var commits wake.Broadcast
+		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{BatchSize: 2, Wake: commits.Next, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }()
+		synctest.Wait()
+		require.Equal(t, []string{"deploy-1", "deploy-2"}, pub.handed())
+
+		commits.Notify()
+		synctest.Wait()
+
+		assert.Equal(t, []string{"deploy-1", "deploy-2", "other-1"}, pub.handed(), "the next read reaches past the rows in flight")
+	})
 }
 
 func TestRelay_Run_ACommitWakesItBeforeTheNextPoll(t *testing.T) {
