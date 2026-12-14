@@ -45,7 +45,7 @@ func startShellRunner(t *testing.T, c privacyCast, srv *httptest.Server, compute
 	require.Eventually(t, func() bool {
 		rn, err := c.svc.computers.ComputerRunner(t.Context(), computerID)
 		return err == nil && rn.Connected
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 }
 
 func shellCast(t *testing.T, shellEnabled bool) (privacyCast, string) {

@@ -63,7 +63,7 @@ func TestIntegration_PlaySteer_ATeammatesSteerJoinsTheRunUnderWay(t *testing.T) 
 	require.Eventually(t, func() bool {
 		got, err := runner.GetTrail(starter, trail.ID)
 		return err == nil && got.State == plays.TrailRunning
-	}, 10*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	_, err = f.svc.chatSvc.PostMessage(as(uOwner), trail.ConversationID, uOwner, "the deploy key is in the vault")
 
 	require.NoError(t, err)

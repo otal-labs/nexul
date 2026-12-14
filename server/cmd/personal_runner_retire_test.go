@@ -50,7 +50,7 @@ func installedComputer(t *testing.T, c privacyCast, srv *httptest.Server, name s
 	require.Eventually(t, func() bool {
 		r, err := c.store.Runners.GetByComputer(t.Context(), id)
 		return err == nil && r.Connected
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	return id, enrolled.Credential, done
 }
 
