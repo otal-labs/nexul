@@ -48,22 +48,44 @@ const rawOverflowCount = {
 
 // The 44px touch area in index.css reaches a hand-built button only through hit-area or a data-slot from its list.
 const coarseSlots = new Set(["button", "select-trigger", "checkbox", "switch", "radio-group-item", "tabs-trigger", "toggle", "toggle-group-item"]);
-const drawnSmall = /(?:^|[\s"'\x60])(?:size|h)-(?:[3-9](?:\.5)?|10)(?=[\s"'\x60]|$)/;
-const carriesHitArea = /(?:^|[\s"'\x60])hit-area(?=[\s"'\x60]|$)/;
-const coarseSizes = /(?:^|[\s"'\x60])pointer-coarse:(?:min-)?(?:size|h)-(\d+)/g;
+// A class with any variants but a child selector ([&_svg]:, *:), and the step it draws at.
+const sizeClasses = /(?:^|\s)((?:[\w@/.=()\[\]-]+:)*)(min-)?(size|h|w)-(\d+(?:\.5)?)(?=\s|$)/g;
+const smallStep = (step) => Number(step) >= 3 && Number(step) <= 10;
+const literalValue = (attr) => attr?.value?.type === "JSXExpressionContainer" ? attr.value.expression.value : attr?.value?.value;
 const attribute = (node, name) => node.attributes.find((attr) => attr.type === "JSXAttribute" && attr.name.name === name);
+
+// Every string a className can hold, following constants and helpers of the same file; a string under a condition is marked so.
+const classStrings = (context, node, conditional = false, seen = new Set()) => {
+  if (!node || typeof node.type !== "string") return [];
+  if (node.type === "Literal") return typeof node.value === "string" ? [{ text: node.value, conditional }] : [];
+  if (node.type === "TemplateElement") return [{ text: node.value.cooked ?? "", conditional }];
+  if (node.type === "Property") return [...classStrings(context, node.key, true, seen), ...classStrings(context, node.value, conditional, seen)];
+  if (node.type === "Identifier") {
+    const variable = context.sourceCode.getScope(node).references.find((ref) => ref.identifier === node)?.resolved;
+    if (!variable || seen.has(variable)) return [];
+    seen.add(variable);
+    return variable.defs.flatMap((def) => def.type === "Variable" ? classStrings(context, def.node.init, conditional, seen) : def.type === "FunctionName" ? classStrings(context, def.node.body, conditional, seen) : []);
+  }
+  const branches = { LogicalExpression: ["left", "right"], ConditionalExpression: ["consequent", "alternate"] }[node.type] ?? [];
+  return Object.entries(node).flatMap(([key, value]) => key === "parent" || key === "test" ? [] : (Array.isArray(value) ? value : [value]).flatMap((child) => classStrings(context, child, conditional || branches.includes(key), seen)));
+};
+
 const smallButtonHitArea = {
   meta: { type: "problem", schema: [] },
   create: (context) => ({
     JSXOpeningElement: (node) => {
       if (node.name.type !== "JSXIdentifier" || !/^[a-z]/.test(node.name.name)) return;
-      if (node.name.name !== "button" && attribute(node, "role")?.value?.value !== "button") return;
-      if (coarseSlots.has(attribute(node, "data-slot")?.value?.value)) return;
-      const className = attribute(node, "className");
-      if (!className) return;
-      const text = context.sourceCode.getText(className);
-      if (!drawnSmall.test(text) || carriesHitArea.test(text)) return;
-      if ([...text.matchAll(coarseSizes)].some(([, step]) => Number(step) >= 11)) return;
+      if (node.name.name !== "button" && literalValue(attribute(node, "role")) !== "button") return;
+      if (coarseSlots.has(literalValue(attribute(node, "data-slot")))) return;
+      const strings = classStrings(context, attribute(node, "className")?.value);
+      const classes = strings.flatMap(({ text, conditional }) => [...text.matchAll(sizeClasses)].map(([, variants, min, axis, step]) => ({ variants, min, axis, step, conditional })));
+      const small = classes.filter(({ min, axis, step }) => !min && axis !== "w" && smallStep(step));
+      if (small.length === 0) return;
+      if (strings.some(({ text, conditional }) => !conditional && /(?:^|\s)hit-area(?=\s|$)/.test(text))) return;
+      // On touch each axis drawn small must reach 44px: size- covers both, h- or min-h- the height, w- or min-w- the width.
+      const coarse = (axes) => classes.some(({ variants, axis, step, conditional }) => !conditional && variants === "pointer-coarse:" && axes.includes(axis) && Number(step) >= 11);
+      const narrow = small.some(({ axis }) => axis === "size");
+      if (coarse(["size", "h"]) && (!narrow || coarse(["size", "w"]))) return;
       context.report({ node, message: "A button drawn under 44px takes no touch area: add hit-area, or draw it at pointer-coarse:size-11 (practices/design-language.md:476)." });
     },
   }),

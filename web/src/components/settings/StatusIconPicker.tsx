@@ -10,7 +10,7 @@ interface StatusIconPickerProps {
 
 const optionClass = (active: boolean) =>
   cn(
-    "inline-flex size-9 items-center justify-center border-b-2 transition-colors duration-150 ease-standard",
+    "inline-flex size-9 items-center justify-center border-b-2 pointer-coarse:size-11 transition-colors duration-150 ease-standard",
     active
       ? "border-foreground text-foreground"
       : "border-transparent text-muted-foreground hover:text-foreground",
