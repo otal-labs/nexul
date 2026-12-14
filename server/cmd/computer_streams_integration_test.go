@@ -79,7 +79,7 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 	require.Eventually(t, func() bool {
 		rn, err := store.Runners.GetByID(ctx, "r-laptop")
 		return err == nil && rn.Connected
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 
 	dials := &countingDialer{next: svc.computers}
 	client := harnessHTTPClient(dials)

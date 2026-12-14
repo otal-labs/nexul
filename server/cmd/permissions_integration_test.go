@@ -94,6 +94,9 @@ func outcome(err error) string {
 	return err.Error()
 }
 
+// loopWait bounds a wait on a background loop, since CI's race run leaves each test about an eighth of a core.
+const loopWait = time.Minute
+
 func as(userID string) context.Context {
 	return withTestMemo(identity.WithActor(context.Background(), identity.Actor{ID: userID}))
 }

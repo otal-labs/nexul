@@ -109,7 +109,7 @@ func TestGitWebhook_ReachesTheAutomationLogOncePerDelivery(t *testing.T) {
 	require.Eventually(t, func() bool {
 		pending, err := store.Outbox.Unpublished(ctx, 10)
 		return err == nil && len(pending) == 0 && delivered.Load() == 1
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 	assert.Equal(t, int32(1), delivered.Load())
 }
 

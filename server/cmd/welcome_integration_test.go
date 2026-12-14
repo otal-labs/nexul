@@ -232,5 +232,5 @@ func TestIntegration_ConfirmingAComputerPublishesTheProgressOfItsOwner(t *testin
 		var n int
 		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE topic = ? AND CAST(payload AS TEXT) = ?`, welcome.TopicProgressChanged, want).Scan(&n))
 		return n == 1
-	}, 5*time.Second, 20*time.Millisecond, "the confirmation reaches the welcome consumer through the outbox")
+	}, loopWait, 20*time.Millisecond, "the confirmation reaches the welcome consumer through the outbox")
 }

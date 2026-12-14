@@ -203,12 +203,12 @@ func TestDestinations_ADestinationThatHangsNeverHoldsTheBus(t *testing.T) {
 	relay := outbox.NewRelay(f.store.Outbox, bus, outbox.RelayConfig{Wake: f.store.CommitsTo(storage.OutboxRelayWrites...).Next})
 	go func() { _ = relay.Run(ctx) }()
 
-	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 }, 10*time.Second, 5*time.Millisecond, "the stuck destination is being sent to")
+	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 }, loopWait, 5*time.Millisecond, "the stuck destination is being sent to")
 	require.Eventually(t, func() bool {
 		var left int
 		require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE published = 0`).Scan(&left))
 		return left == 0
-	}, 10*time.Second, 5*time.Millisecond, "no outbox row waits on the destination")
+	}, loopWait, 5*time.Millisecond, "no outbox row waits on the destination")
 	assert.Len(t, r.messages("/hang"), 1, "the queue behind it waits its turn")
 }
 
@@ -317,7 +317,6 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 	f, _, r := destinationFixture(t)
 	ctx := context.Background()
 	client := r.srv.Client()
-	client.Timeout = 5 * time.Second
 	f.svc.notifSvc.WithDestinations(f.store.Destinations, f.svc.accessSvc, destinationPlaces{stacks: f.store.Stacks, projects: f.store.Projects},
 		workspaceLinks{workspaces: f.store.Workspaces, instance: dnsSettingsAdapter{f.store.Settings}}, client, nil)
 	addDestination(t, f, r, "stuck", "/hang", workspace.DestinationDiscord, workspace.AlertServiceDown)
@@ -331,12 +330,14 @@ func TestDestinations_ASendThatHangsHoldsOnlyItsOwnDestination(t *testing.T) {
 		require.NoError(t, workspace.HandleDestinationAlert(ctx, f.svc.notifSvc, eventOf(fmt.Sprintf("down-%d", i), deploy.TopicContainerStopped, down)))
 	}
 
-	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, time.Now()))
-	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 && len(r.messages("/ok")) == 1 }, 10*time.Second, 5*time.Millisecond)
+	// One clock for every pass, so however long the waits run, no retry of the held send comes due.
+	now := time.Now()
+	require.NoError(t, f.svc.notifSvc.FlushDestinations(ctx, now))
+	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 && len(r.messages("/ok")) == 1 }, loopWait, 5*time.Millisecond)
 	// A pass skips a destination until its last send is recorded and cleared, so passes repeat as the relay's would.
 	require.Eventually(t, func() bool {
-		return f.svc.notifSvc.FlushDestinations(ctx, time.Now()) == nil && len(r.messages("/ok")) == 2
-	}, 10*time.Second, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
+		return f.svc.notifSvc.FlushDestinations(ctx, now) == nil && len(r.messages("/ok")) == 2
+	}, loopWait, 5*time.Millisecond, "the next pass reaches the other destination while one hangs")
 	assert.Len(t, r.messages("/hang"), 1, "a destination with a send in flight gets no second one")
 }
 

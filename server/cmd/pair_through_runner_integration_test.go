@@ -125,7 +125,7 @@ func TestIntegration_PersonalRunnerPairsT3CodeWithNoHumanInput(t *testing.T) {
 			require.Eventually(t, func() bool {
 				got = listComputer(t, c, id)
 				return !got.TokenExpiresAt.IsZero() || got.PairError != ""
-			}, 10*time.Second, 20*time.Millisecond, "paired, or refused, with no one asking")
+			}, loopWait, 20*time.Millisecond, "paired, or refused, with no one asking")
 			assert.Equal(t, tt.want, got.Kind)
 			if tt.refusal != "" {
 				assert.True(t, got.TokenExpiresAt.IsZero(), "the computer is as it was")

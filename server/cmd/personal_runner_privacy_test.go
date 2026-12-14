@@ -235,7 +235,7 @@ func TestAddComputer_ThroughTheRouter_EnrollsItsRunnerOnNoMachine(t *testing.T) 
 	assert.Eventually(t, func() bool {
 		rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", c.alice, "")
 		return strings.Contains(rec.Body.String(), `"name":"alice-laptop"`) && strings.Contains(rec.Body.String(), `"runner":{"connected":false`)
-	}, 5*time.Second, 10*time.Millisecond, "the row shows its runner and the hostname it reported")
+	}, loopWait, 10*time.Millisecond, "the row shows its runner and the hostname it reported")
 	rec = callAPI(t, c.h, http.MethodGet, "/api/machines", c.owner, "")
 	assert.NotContains(t, rec.Body.String(), "alice-laptop")
 	r, err := c.store.Runners.GetByComputer(t.Context(), id)

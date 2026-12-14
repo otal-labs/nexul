@@ -49,7 +49,7 @@ func TestEventDedupe_LivePushAndFanoutWriteNoProcessedRows(t *testing.T) {
 		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM processed_events WHERE event_id LIKE ?`, consumer+":%").Scan(&n))
 		return n
 	}
-	require.Eventually(t, func() bool { return count("notifications") == events }, 5*time.Second, 10*time.Millisecond, "a deduped consumer records every event")
+	require.Eventually(t, func() bool { return count("notifications") == events }, loopWait, 10*time.Millisecond, "a deduped consumer records every event")
 	require.NoError(t, bus.Close())
 
 	assert.Zero(t, count("live.push"))

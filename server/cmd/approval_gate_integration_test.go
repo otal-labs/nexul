@@ -187,7 +187,7 @@ func TestApprovalGate_AHeldCallRunsTheMomentItIsApproved(t *testing.T) {
 			id = page.Items[0].ID
 		}
 		return id != ""
-	}, 10*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	require.Equal(t, http.StatusOK, callAPI(t, c.h, http.MethodPost, "/api/auth/approvals/"+id+"/approve", c.session, "").Code)
 
 	got := <-done
@@ -275,7 +275,7 @@ func TestApprovalGate_AFloodOfAsksStopsAtTheCapAndNotifiesOnce(t *testing.T) {
 	assert.Equal(t, 5, count(`SELECT COUNT(*) FROM tool_approvals`))
 	require.Eventually(t, func() bool {
 		return count(`SELECT COUNT(*) FROM outbox o JOIN processed_events p ON p.event_id = 'notifications:' || o.id WHERE o.topic = 'approval.requested'`) == 5
-	}, 10*time.Second, 10*time.Millisecond, "the notifier has handled every ask")
+	}, loopWait, 10*time.Millisecond, "the notifier has handled every ask")
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM notifications WHERE kind = 'approval.requested'`))
 	assert.Equal(t, 1, count(`SELECT COUNT(*) FROM outbox WHERE topic = 'notification.push_requested'`))
 }

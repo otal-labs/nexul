@@ -52,7 +52,7 @@ func TestSecretsChanged_ARunnersFindingReachesTheStackAndItsViewersUntilADeployC
 	require.Eventually(t, func() bool {
 		_, stack := read(uReader)
 		return len(stack.SecretsChanged) > 0
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	_, stack := read(uReader)
 	assert.Equal(t, []string{"DB_PASSWORD"}, stack.SecretsChanged)
 	assert.NotEqual(t, http.StatusOK, func() int { code, _ := read(uPlain); return code }(), "someone who cannot read the stack is told nothing")
@@ -68,5 +68,5 @@ func TestSecretsChanged_ARunnersFindingReachesTheStackAndItsViewersUntilADeployC
 	require.Eventually(t, func() bool {
 		_, stack := read(uReader)
 		return len(stack.SecretsChanged) == 0
-	}, 5*time.Second, 10*time.Millisecond, "a healthy deploy ends the notice")
+	}, loopWait, 10*time.Millisecond, "a healthy deploy ends the notice")
 }

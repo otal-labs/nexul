@@ -167,7 +167,7 @@ func TestApprovalRuns_AHeldMoveQueuesARunHeldToTheSameTools(t *testing.T) {
 	var held string
 	require.Eventually(t, func() bool {
 		return c.db.QueryRowContext(t.Context(), `SELECT held_to FROM play_queue WHERE target_id = ?`, ticketID).Scan(&held) == nil
-	}, 10*time.Second, 10*time.Millisecond, "the auto play queues a run")
+	}, loopWait, 10*time.Millisecond, "the auto play queues a run")
 	assert.Equal(t, "stack_deploy", held)
 }
 
@@ -203,7 +203,7 @@ func TestApprovalRuns_ANarrowedRunsMoveStartsNoAutoPlay(t *testing.T) {
 	var status, reason string
 	require.Eventually(t, func() bool {
 		return c.db.QueryRowContext(t.Context(), `SELECT status, reason FROM play_queue WHERE target_id = ?`, ticketID).Scan(&status, &reason) == nil
-	}, 10*time.Second, 10*time.Millisecond, "the auto play records the move")
+	}, loopWait, 10*time.Millisecond, "the auto play records the move")
 	assert.Equal(t, string(plays.QueueDidntRun), status)
 	assert.Contains(t, reason, "narrowed toolset")
 }

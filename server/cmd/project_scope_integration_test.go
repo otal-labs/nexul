@@ -253,7 +253,7 @@ func TestProjectScope_ItsChangesStartNoAgentAndRunsStayHeld(t *testing.T) {
 	var status, reason string
 	require.Eventually(t, func() bool {
 		return c.db.QueryRowContext(t.Context(), `SELECT status, reason FROM play_queue WHERE target_id = ?`, c.alphaTicket).Scan(&status, &reason) == nil
-	}, 10*time.Second, 10*time.Millisecond, "the auto play records what it did")
+	}, loopWait, 10*time.Millisecond, "the auto play records what it did")
 	assert.Equal(t, "skipped", status, "a scoped token's change starts no auto play")
 	assert.Contains(t, reason, "held to projects")
 
