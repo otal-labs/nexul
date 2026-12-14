@@ -215,6 +215,7 @@ func TestIntakeHandler_FilesAReportAndShowsARefusedOneAgainAsText(t *testing.T) 
 	script := serve(httptest.NewRequest(http.MethodGet, "/pub/intake/"+site+"/widget.js", nil))
 	require.Equal(t, http.StatusOK, script.Code)
 	assert.Contains(t, script.Body.String(), `"Acme \u003c/script\u003e\u003cscript\u003ealert(1)\u003c/script\u003e"`, "the title cannot close the script")
+	assert.Contains(t, script.Body.String(), "*,::backdrop {", "the widget draws with the shared tokens, on its own elements")
 
 	body, kind := multipartBody(t, map[string]string{"title": "Pay does nothing", "description": "<b>hi</b>", "email": "nobody"}, nil)
 	req := httptest.NewRequest(http.MethodPost, "/pub/intake/"+site, body)

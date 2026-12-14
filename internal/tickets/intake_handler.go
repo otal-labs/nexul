@@ -97,7 +97,10 @@ func (h *IntakeHandler) page(w http.ResponseWriter, r *http.Request) {
 }
 
 //go:embed intake_widget.js
-var intakeWidget string
+var intakeWidgetSource string
+
+// The widget draws in a shadow root on the team's site, where :root is the page's, so its tokens sit on its own elements.
+var intakeWidget = strings.Replace(intakeWidgetSource, "__TOKENS__", strings.ReplaceAll(publicweb.Tokens, ":root", "*,::backdrop"), 1)
 
 // widget serves the form's script for the team's own site, with the form's title as a JSON string, whose encoding
 // escapes <, > and &.
@@ -241,10 +244,9 @@ var intakeTemplate = template.Must(template.New("intake").Parse(`<!doctype html>
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Title}}</title>
 <style>
-:root{color-scheme:light dark;--background:oklch(0.95 0.004 265);--foreground:oklch(0.2 0.01 265);--card:oklch(1 0 0);--muted-foreground:oklch(0.465 0.01 265);--border:oklch(0.2 0.01 265 / 0.1);--input:oklch(0.2 0.01 265 / 0.16);--primary:oklch(0.2 0.01 265);--primary-foreground:oklch(0.97 0.003 265);--success:oklch(0.55 0.13 155);--destructive:oklch(0.55 0.2 25);--font-sans:"Inter Variable",ui-sans-serif,system-ui,sans-serif}
-@media (prefers-color-scheme:dark){:root{--background:oklch(0.13 0.005 265);--foreground:oklch(0.97 0.003 265);--card:oklch(0.21 0.005 265);--muted-foreground:oklch(0.71 0.01 265);--border:oklch(1 0 0 / 0.08);--input:oklch(1 0 0 / 0.14);--primary:oklch(0.97 0.003 265);--primary-foreground:oklch(0.2 0.01 265);--success:oklch(0.72 0.15 155);--destructive:oklch(0.68 0.19 25)}}
+` + publicweb.Tokens + `
 *{box-sizing:border-box}
-body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans)}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans-stack)}
 main{max-width:560px;margin:0 auto;padding:32px 16px 48px}
 h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px;overflow-wrap:anywhere}
 form{display:grid;gap:16px;padding:20px;border:1px solid var(--border);border-radius:8px;background:var(--card)}

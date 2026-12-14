@@ -141,16 +141,15 @@ var statusPageTemplate = template.Must(template.New("status").Funcs(statusFuncs)
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Title}} status</title>
 <style>
-:root{color-scheme:light dark;--background:oklch(0.95 0.004 265);--foreground:oklch(0.2 0.01 265);--card:oklch(1 0 0);--muted-foreground:oklch(0.465 0.01 265);--border:oklch(0.2 0.01 265 / 0.1);--success:oklch(0.55 0.13 155);--warning:oklch(0.62 0.13 75);--destructive:oklch(0.55 0.2 25);--font-sans:"Inter Variable",ui-sans-serif,system-ui,sans-serif;--font-mono:"JetBrains Mono Variable",ui-monospace,"SF Mono",Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--background:oklch(0.13 0.005 265);--foreground:oklch(0.97 0.003 265);--card:oklch(0.21 0.005 265);--muted-foreground:oklch(0.71 0.01 265);--border:oklch(1 0 0 / 0.08);--success:oklch(0.72 0.15 155);--warning:oklch(0.8 0.14 80);--destructive:oklch(0.68 0.19 25)}}
+` + publicweb.Tokens + `
 *{box-sizing:border-box}
-body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans)}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans-stack)}
 main{max-width:720px;margin:0 auto;padding:32px 16px 48px}
 h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);margin:32px 0 8px;font-weight:500}
 .banner{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-weight:600}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--success)}
-.degraded .dot,.dot.degraded{background:var(--warning)}
+.degraded .dot,.dot.degraded{background:var(--warning-mark)}
 .down .dot,.dot.down{background:var(--destructive)}
 ul{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--card)}
 li{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
@@ -158,7 +157,7 @@ li:first-child{border-top:0}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}
 .state{font-size:13px;color:var(--muted-foreground)}
 .incident{display:block}
-.incident p{margin:2px 0 0;font-size:13px;color:var(--muted-foreground);font-family:var(--font-mono)}
+.incident p{margin:2px 0 0;font-size:13px;color:var(--muted-foreground);font-family:var(--font-mono-stack)}
 .empty{margin:0;font-size:13px;color:var(--muted-foreground)}
 footer{margin-top:32px;font-size:12px;color:var(--muted-foreground)}
 </style>
