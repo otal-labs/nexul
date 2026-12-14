@@ -17,7 +17,21 @@ var (
 	// A rule with no braces inside, so a media block's rules read as rules of their own.
 	cssRule = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 	pixels  = regexp.MustCompile(`(\d+(?:\.\d+)?)px`)
+	media   = regexp.MustCompile(`@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*\s*)\}`)
 )
+
+// onPhone keeps the media blocks a phone in a touch context applies, so a size set only for a mouse or a wide screen
+// never counts.
+func onPhone(css string) string {
+	return media.ReplaceAllStringFunc(css, func(block string) string {
+		m := media.FindStringSubmatch(block)
+		cond := strings.ReplaceAll(m[1], " ", "")
+		if strings.Contains(cond, "(pointer:coarse)") || strings.Contains(cond, "(prefers-color-scheme:") {
+			return m[2]
+		}
+		return ""
+	})
+}
 
 // AssertTouchSizes fails when a field selector's font size resolves under 16px, which makes iOS zoom the page on
 // focus, or when a field's or a tap target's min-height is under 44px, the touch floor (practices/design-language.md).
@@ -44,7 +58,7 @@ func AssertTouchSizes(t *testing.T, page string, fields, taps []string) {
 // resolve reads the font size and min-height a selector ends with, taking its rules and "*" in source order.
 // shortcut: source order, not specificity; holds while each page's universal rule comes first.
 func resolve(css, selector string) (size, height string) {
-	for _, m := range cssRule.FindAllStringSubmatch(css, -1) {
+	for _, m := range cssRule.FindAllStringSubmatch(onPhone(css), -1) {
 		if !names(m[1], selector) {
 			continue
 		}
