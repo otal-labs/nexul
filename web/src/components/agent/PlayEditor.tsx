@@ -50,7 +50,7 @@ const PlayProjectsPicker = ({ excluded, onChange, disabled }: PlayProjectsPicker
           type="button"
           aria-label="Projects"
           disabled={disabled}
-          className="flex h-8 w-full max-w-xs items-center justify-between gap-1.5 rounded-md border border-input px-2.5 text-left text-sm shadow-xs transition-[border-color] duration-150 ease-standard hover:border-foreground/25 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/20"
+          className="hit-area flex h-8 w-full max-w-xs items-center justify-between gap-1.5 rounded-md border border-input px-2.5 text-left text-sm shadow-xs transition-[border-color] duration-150 ease-standard hover:border-foreground/25 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/20"
         >
           <span className="truncate">{summary(shown.length, all.length)}</span>
           <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

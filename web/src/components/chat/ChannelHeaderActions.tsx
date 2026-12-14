@@ -27,7 +27,7 @@ const MemberStack = ({ channel, onOpen }: { channel: Conversation; onOpen: (() =
             onClick={onOpen}
             disabled={!onOpen}
             aria-label={label}
-            className="flex h-7 items-center rounded-md px-1.5 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
+            className="hit-area flex h-7 items-center rounded-md px-1.5 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
           >
             <span className="flex -space-x-1">
               {ids.slice(0, SHOWN_MEMBERS).map((id) => (

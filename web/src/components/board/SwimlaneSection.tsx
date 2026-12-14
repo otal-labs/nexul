@@ -56,7 +56,7 @@ export const SwimlaneSection = ({ lane, columns, overflowing = false }: Swimlane
           type="button"
           aria-expanded={!collapsed}
           onClick={() => toggleLane(projectId, lane.key)}
-          className="group/lane flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left transition-colors duration-150 ease-standard hover:bg-accent"
+          className="group/lane hit-area flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left transition-colors duration-150 ease-standard hover:bg-accent"
         >
           {/* Inside the visible strip, so a long name truncates before the progress cluster instead of running under it. */}
           <span className="sticky left-2 flex min-w-0 max-w-[calc(100cqw-15rem)] flex-1 items-baseline gap-2">

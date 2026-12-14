@@ -7,7 +7,7 @@ interface ComposerAttachmentStripProps {
 }
 
 export const ComposerAttachmentStrip = ({ pending, onRemove }: ComposerAttachmentStripProps) => (
-  <div className="flex gap-2 overflow-x-auto px-1 pb-2">
+  <div className="flex gap-2 overflow-x-auto px-1 pb-2 pointer-coarse:gap-4 pointer-coarse:pt-4 pointer-coarse:pr-4">
     {pending.map(({ attachment, previewUrl }) => (
       <ComposerAttachmentThumb
         key={attachment.id}

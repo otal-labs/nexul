@@ -85,7 +85,7 @@ export const DeveloperStack = ({ developers, selected, onToggle }: DeveloperStac
             <button
               type="button"
               aria-label={`${overflow.length} more developers`}
-              className="avatar-more relative size-7 text-micro ring-2 ring-card transition-[background-color] duration-150 ease-standard hover:bg-foreground focus-visible:z-10"
+              className="avatar-more hit-area relative size-7 pointer-coarse:ml-5 text-micro ring-2 ring-card transition-[background-color] duration-150 ease-standard hover:bg-foreground focus-visible:z-10"
             >
               +{overflow.length}
             </button>

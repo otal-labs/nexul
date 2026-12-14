@@ -49,7 +49,7 @@ export const FilterChipRow = ({ title, chips, onClearAll }: FilterChipRowProps) 
       </button>
     ))}
     {onClearAll && (
-      <button type="button" onClick={onClearAll} className="h-9 rounded-full px-2 text-xs text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground">
+      <button type="button" onClick={onClearAll} className="hit-area h-9 rounded-full px-2 text-xs text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground">
         Clear all
       </button>
     )}

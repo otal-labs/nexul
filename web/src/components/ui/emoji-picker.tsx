@@ -60,6 +60,7 @@ function EmojiPickerEmoji({
   ...props
 }: EmojiPickerListEmojiProps) {
   return (
+    // eslint-disable-next-line touch/small-button-hit-area -- in a grid 28px apart, 44px areas would overlap and send a tap to the neighbour.
     <button
       {...props}
       className={cn(
