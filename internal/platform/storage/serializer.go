@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"sync"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -14,7 +13,8 @@ import (
 )
 
 type Serializer struct {
-	mu        sync.Mutex
+	// A channel, not a sync.Mutex: synctest counts a wait on it as durable, so a holder's busy wait on the clock ends.
+	mu        chan struct{}
 	committed wake.Broadcast
 	watches   []*tableWatch
 	// wrote is the writes the open transaction made, per table; unknown means the connection could not report them.
@@ -56,9 +56,14 @@ type preUpdateHooker interface {
 	RegisterPreUpdateHook(sqlite.PreUpdateHookFn)
 }
 
+func newSerializer() *Serializer { return &Serializer{mu: make(chan struct{}, 1)} }
+
+func (s *Serializer) lock()   { s.mu <- struct{}{} }
+func (s *Serializer) unlock() { <-s.mu }
+
 func (s *Serializer) WithTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.lock()
+	defer s.unlock()
 
 	conn, err := db.Conn(ctx)
 	if err != nil {
@@ -156,8 +161,8 @@ func (w *tableWatch) wokenBy(wrote map[string]writeOps) bool {
 
 // watch returns a broadcast that a commit wakes only when it made one of writes.
 func (s *Serializer) watch(writes []TableWrite) *wake.Broadcast {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.lock()
+	defer s.unlock()
 	w := &tableWatch{writes: writes}
 	s.watches = append(s.watches, w)
 	return &w.b
