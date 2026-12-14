@@ -46,13 +46,13 @@ export const ReportFileField = ({ ticketId, field, label, accept, icon: Icon }: 
       {files.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border">
           {files.map((file) => (
-            <li key={file.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+            <li key={file.id} className="flex items-center gap-2 px-3 py-1.5 text-sm pointer-coarse:py-3">
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.name}</span>
               <button
                 type="button"
                 aria-label={`Leave out ${file.name}`}
                 onClick={() => setValue(field, files.filter((s) => s.id !== file.id))}
-                className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-standard hover:bg-muted/50 hover:text-foreground"
+                className="hit-area flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-standard hover:bg-muted/50 hover:text-foreground"
               >
                 <X className="size-3.5" aria-hidden />
               </button>

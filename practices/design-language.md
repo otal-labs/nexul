@@ -486,7 +486,10 @@ count that stands for hidden items ("+2", "3 of 8 down") is `OverflowCount`
 (`web/src/components/OverflowCount.tsx`): a button named by the items that
 lists them in a popover on a tap or a click, and lint fails a DOM `title`
 or a `TooltipContent` that joins a list, directly or through a variable,
-and a hand-written `+{a - b}` outside `OverflowCount`. Every UI change is
+and a hand-written `+{a - b}` outside `OverflowCount`, and a hand-built
+`<button>` or `role="button"` drawn under 44px (`size-` or `h-` 3 to 10)
+without `hit-area`, a `pointer-coarse:` size of 11 or more, or a `data-slot`
+from the coarse list (`touch/small-button-hit-area`). Every UI change is
 checked once in a touch context and once in light mode, as the web line of
 [AGENTS.md](../AGENTS.md#judgment-the-checks-cant-make) says.
 

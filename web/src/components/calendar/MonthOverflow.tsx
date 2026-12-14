@@ -18,9 +18,10 @@ export const MonthOverflow = ({ day, shown: { hiddenDue, hiddenMeetings } }: Mon
       onClick={() => showWeekOf(day)}
       aria-label={`${label}, show the week`}
       title={label}
-      className="h-5 min-w-0 truncate rounded-sm px-1 font-mono leading-5 text-micro text-muted-foreground tabular-nums transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground"
+      className="hit-area flex h-5 min-w-0 justify-center rounded-sm px-1 font-mono leading-5 text-micro text-muted-foreground tabular-nums transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground pointer-coarse:min-w-10"
     >
-      <span className="@max-[55rem]:hidden">{label}</span>
+      {/* The label truncates, not the button, whose own overflow would clip its touch area. */}
+      <span className="truncate @max-[55rem]:hidden">{label}</span>
       <span className="hidden @max-[55rem]:inline">+{hidden}</span>
     </button>
   );

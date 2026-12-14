@@ -23,7 +23,7 @@ const ReactionChip = ({ reaction, mine, names, onToggle }: ReactionChipProps) =>
     title={names}
     onClick={onToggle}
     className={cn(
-      "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors duration-150 ease-standard",
+      "hit-area inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors duration-150 ease-standard",
       mine ? "border-ring/50 bg-accent" : "border-border bg-card hover:bg-accent",
     )}
   >
@@ -37,7 +37,7 @@ const ReactionChipRow = ({ message, reactions }: { message: Message; reactions: 
   const resolvePerson = usePersonLookup(useWorkspaceStore((s) => s.selectedWorkspaceId));
   const toggle = useToggleReaction(message);
   return (
-    <div data-slot="reactions" className="-mt-1 flex flex-wrap gap-1">
+    <div data-slot="reactions" className="-mt-1 flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-7">
       {reactions.map((r) => (
         <ReactionChip
           key={r.emoji}

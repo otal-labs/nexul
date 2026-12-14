@@ -66,7 +66,7 @@ export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, pe
             aria-description={action.reason}
             data-locked
             onClick={(event) => event.preventDefault()}
-            className={cn(pill ? cn(pillClass, "text-muted-foreground") : "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-muted-foreground", "cursor-default")}
+            className={cn(pill ? cn(pillClass, "text-muted-foreground") : "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-muted-foreground", "hit-area cursor-default")}
           >
             {face}
             <LockIcon aria-hidden className="size-3" />
