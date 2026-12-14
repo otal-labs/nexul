@@ -2,7 +2,7 @@ package publicweb
 
 import _ "embed"
 
-// Tokens is the style block every public page opens its <style> with, so a page names roles, never colours.
+// Tokens opens every public page's <style> with the roles of web/src/index.css they use; TestTokens_MatchTheWebApp holds it to them.
 //
 //go:embed tokens.css
 var Tokens string
