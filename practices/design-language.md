@@ -49,6 +49,7 @@ and the site's build in the contributing page `website.md`.
   - [Home page](#home-page)
   - [Changelog](#changelog)
   - [Site motion](#site-motion)
+  - [Pages for people with no account](#pages-for-people-with-no-account)
 - [Phone app](#phone-app)
   - [What the phone adapts](#what-the-phone-adapts)
   - [Phone tokens and type](#phone-tokens-and-type)
@@ -3090,6 +3091,22 @@ Changelog.
   and smooth scrolling plus the wash (slower still).
 - Reduced motion: the release content fades in 150ms with no travel, and the
   wash shortens to 400ms.
+
+### Pages for people with no account
+
+The Go server renders the pages a stranger opens from a link, mostly on a
+phone with no app to fall back on: the intake form
+(`internal/tickets/intake_handler.go`), the feedback board and its request
+pages (`internal/tickets/board_handler.go`), the Feedback widget a team embeds
+on its own site (`internal/tickets/intake_widget.js`), the status page
+(`internal/deploy/status_page_handler.go`), and published docs and share links
+(`internal/docs/public_handler.go`). They are mobile first like `website/`,
+checked at 320, 375 and 768px in both schemes and once in a touch context,
+and never scroll sideways at 320. They keep the touch rules of the web app:
+every field reads at 16px and is drawn 44px tall, every button is 44px tall,
+and a row or link a finger taps takes a 44px hit area. Each handler's test
+reads its page's `<style>` through `internal/platform/publicweb/testutil` and
+fails a field under 16px or a control under 44px.
 
 ## Phone app
 
