@@ -443,8 +443,13 @@ func traceServer(t *testing.T, status int, body string) string {
 
 func TestCloudflareTrace(t *testing.T) {
 	closed := traceServer(t, http.StatusOK, "")
-	unreachable := httptest.NewServer(http.NotFoundHandler())
-	unreachable.Close()
+	// A server that drops every connection, not a closed one: the next server in this table can be handed a closed port.
+	unreachable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(unreachable.Close)
 	tests := []struct {
 		name   string
 		v4, v6 string
