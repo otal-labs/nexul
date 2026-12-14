@@ -189,6 +189,14 @@ func (f *fakeInstance) handler() http.Handler {
 	})
 }
 
+// answer makes a GET of path answer status with body.
+func (f *fakeInstance) answer(path string, status int, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.get[path] = body
+	f.status[path] = status
+}
+
 func (f *fakeInstance) calls(path string) []instanceRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()

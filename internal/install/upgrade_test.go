@@ -86,8 +86,8 @@ func TestUpgrade_ServerNeverAnswers_FailsNamingTheWayBack(t *testing.T) {
 	require.NoError(t, err)
 	u.Version = "v0.2.0"
 	require.NoError(t, th.saveUnit(*u))
-	th.instance.get["/"] = ""
-	th.instance.status["/"] = http.StatusBadGateway
+	th.instance.answer("/", http.StatusBadGateway, "")
+	th.instance.answer("/readyz", http.StatusBadGateway, "")
 	th.HealthTimeout = 20 * time.Millisecond
 
 	err = th.Upgrade(t.Context(), "v0.2.1")
@@ -453,14 +453,13 @@ func TestUpgrade_NewServerNeverAnswers_GoesBackToTheReleaseBefore(t *testing.T) 
 	u, db := th.serverBefore(t)
 	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
 	th.set(u.Exec+" rollback", "put back the database from before the upgrade", nil)
-	th.instance.get["/"] = ""
-	th.instance.status["/"] = http.StatusBadGateway
+	th.instance.answer("/", http.StatusBadGateway, "")
+	th.instance.answer("/readyz", http.StatusBadGateway, "")
 	th.HealthTimeout = 50 * time.Millisecond
 	th.exec.onRun = func(line string) {
 		if strings.HasPrefix(line, u.Exec+" rollback") {
-			th.instance.mu.Lock()
-			delete(th.instance.status, "/") // the release from before answers on the database from before
-			th.instance.mu.Unlock()
+			th.instance.answer("/", http.StatusOK, "") // the release from before answers on the database from before
+			th.instance.answer("/readyz", http.StatusOK, `{"ready":true}`)
 		}
 	}
 
@@ -481,13 +480,37 @@ func TestUpgrade_NewServerNeverAnswers_GoesBackToTheReleaseBefore(t *testing.T) 
 	assert.NotContains(t, th.out.String(), "is running.")
 }
 
+func TestUpgrade_NewServerServesPagesButNeverReady_GoesBackToTheReleaseBefore(t *testing.T) {
+	th := newTestHost(t)
+	u, _ := th.serverBefore(t)
+	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
+	th.set(u.Exec+" rollback", "put back the database from before the upgrade", nil)
+	th.instance.answer("/readyz", http.StatusServiceUnavailable, `{"ready":false,"reason":"the database schema is behind this release"}`)
+	th.HealthTimeout = 50 * time.Millisecond
+	th.exec.onRun = func(line string) {
+		if strings.HasPrefix(line, u.Exec+" rollback") {
+			th.instance.answer("/readyz", http.StatusOK, "<!doctype html>") // the release from before serves its page there
+		}
+	}
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "(not ready: the database schema is behind this release)")
+	require.ErrorContains(t, err, "Rolled back: v0.2.0 is running again (put back the database from before the upgrade)")
+	assert.Equal(t, "old", readFile(t, u.Exec), "the release from before is back in place")
+	require.Len(t, th.exec.callsTo(u.Exec+" rollback"), 1)
+	after, err := th.loadUnit("nexul-server")
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", after.Version)
+}
+
 func TestUpgrade_OldServerWillNotStop_DatabaseNotSwappedUnderIt(t *testing.T) {
 	th := newTestHost(t)
 	u, _ := th.serverBefore(t)
 	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
 	th.set("systemctl is-active nexul-server.service", "active", nil)
-	th.instance.get["/"] = ""
-	th.instance.status["/"] = http.StatusBadGateway
+	th.instance.answer("/", http.StatusBadGateway, "")
+	th.instance.answer("/readyz", http.StatusBadGateway, "")
 	th.HealthTimeout = 50 * time.Millisecond
 
 	err := th.Upgrade(t.Context(), "v0.2.1")

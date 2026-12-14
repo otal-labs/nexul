@@ -36,6 +36,17 @@ upgrade is still rehearsing does the same, so a start on the release the upgrade
 The server also compacts its file after a start that applied migrations, when free pages are a quarter of it and at
 least 64 MiB. Migration 0267 frees 690 MB of a 1.7 GB database, which SQLite would otherwise keep as free pages.
 
+Answering means passing the readiness check, `GET /readyz`, not serving the web app: `GET /` proves only that pages
+render, so a release whose migrated schema breaks ordinary reads would count as up and never roll back. `/readyz`
+answers 200 once every migration the binary embeds is recorded and one row of each core table (users, workspaces,
+projects, tickets, docs, messages) reads back in the columns the binary expects, and 503 with a fixed reason
+otherwise. It takes no sign-in, writes nothing and names no table, row or error, so a stranger learns only whether the
+server is ready. Only `{"ready":true}` counts: a release from before the check serves its web page at `/readyz` (or a
+404), and is held to `GET /` as before, so a downgrade with `nexul upgrade --version` still works; `nexul install`
+waits on the same check. `/readyz` stays outside the public gate (ADR 0255): the gate's instance-wide ceiling could
+refuse the upgrade's own probe and roll back a good release, and what a stranger gets is a few indexed one-row reads
+and a yes or no, no more than `GET /api/about` tells.
+
 Rejected: rolling back inside the server at its start. It would cover a failed migration but not a server that migrates
 and then never answers, and it would have the release that failed decide what to keep. Also rejected: staging the
 snapshot through the restore path (ADR 0229). A restore gives the database a new instance id for a drill on a second
