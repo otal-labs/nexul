@@ -213,28 +213,29 @@ var boardTemplates = template.Must(template.New("feedback").Funcs(boardFuncs).Pa
 <meta name="robots" content="noindex, nofollow">
 <title>{{.}}</title>
 <style>
-:root{color-scheme:light dark;--background:oklch(0.95 0.004 265);--foreground:oklch(0.2 0.01 265);--card:oklch(1 0 0);--muted-foreground:oklch(0.465 0.01 265);--border:oklch(0.2 0.01 265 / 0.1);--primary:oklch(0.2 0.01 265);--primary-foreground:oklch(0.98 0 0);--success:oklch(0.55 0.13 155);--font-sans:"Inter Variable",ui-sans-serif,system-ui,sans-serif;--font-mono:"JetBrains Mono Variable",ui-monospace,"SF Mono",Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--background:oklch(0.13 0.005 265);--foreground:oklch(0.97 0.003 265);--card:oklch(0.21 0.005 265);--muted-foreground:oklch(0.71 0.01 265);--border:oklch(1 0 0 / 0.08);--primary:oklch(0.97 0.003 265);--primary-foreground:oklch(0.13 0.005 265);--success:oklch(0.72 0.15 155)}}
+` + publicweb.Tokens + `
 *{box-sizing:border-box}
-body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans)}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.6 var(--font-sans-stack)}
 main{max-width:720px;margin:0 auto;padding:32px 16px 48px}
 h1{font-size:1.5rem;line-height:1.2;margin:0 0 24px;overflow-wrap:anywhere}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);margin:32px 0 8px;font-weight:500}
 a{color:inherit}
 ul{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--card)}
-li{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
+li{position:relative;display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--border);min-width:0}
 li:first-child{border-top:0}
-.votes{flex:none;min-width:44px;text-align:center;font-family:var(--font-mono);font-size:13px}
+.votes{flex:none;min-width:44px;text-align:center;font-family:var(--font-mono-stack);font-size:13px}
 .votes strong{display:block;font-size:15px}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.name a::after{content:"";position:absolute;inset:0}
+.back{display:inline-flex;align-items:center;min-height:44px}
 .meta{font-size:13px;color:var(--muted-foreground)}
 .state{font-size:12px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;white-space:nowrap}
 .shipped{color:var(--success)}
 .body{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 16px}
 form{display:grid;gap:8px;margin:0}
-input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;width:100%}
+input,textarea{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:96px;resize:vertical}
-button{font:inherit;font-weight:500;justify-self:start;min-height:36px;padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:10px 16px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
 .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .empty{margin:0;font-size:13px;color:var(--muted-foreground)}
 </style>
@@ -259,7 +260,7 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:36px;padding:6
 </form>
 {{template "foot"}}{{end}}
 {{define "request"}}{{template "head" .Request.Title}}
-<p class="meta"><a href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
+<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
 <h1>{{.Request.Title}}</h1>
 <p class="meta"><span class="state {{.Request.State}}">{{state .Request.State}}</span> · {{.Request.Votes}} votes · {{when .Request.CreatedAt}}</p>
 {{if .Request.Body}}<p class="body">{{.Request.Body}}</p>{{end}}

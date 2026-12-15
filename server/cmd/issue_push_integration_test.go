@@ -198,7 +198,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 				"chat.message.created", "chat.message.updated", "chat.message.deleted").Scan(&unhandled))
 			require.NoError(t, db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM github_issue_pushes) + (SELECT COUNT(*) FROM github_comment_pushes)`).Scan(&waiting))
 			return unhandled == 0 && waiting == 0
-		}, 15*time.Second, 10*time.Millisecond, what)
+		}, loopWait, 10*time.Millisecond, what)
 	}
 
 	firstType, err := store.TicketTypes.FirstType(ctx, pGeneral)
@@ -215,7 +215,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 		}
 		ticket, err = svc.ticketsSvc.Get(ctx, link.TicketID)
 		return err == nil
-	}, 10*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	settled("the filed ticket's own events are handled")
 	assert.Empty(t, stub.wrote(), "a ticket filed from GitHub writes nothing back")
 	_, err = svc.ticketsSvc.UpdateTicket(as(uOwner), ticket.ID, "Login fails on Safari, triaged", ticket.Body)
@@ -296,7 +296,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	require.Eventually(t, func() bool {
 		link, err := store.IssueSync.GetLink(ctx, "acme", "tracker", 12)
 		return err == nil && link.Paused
-	}, 10*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	_, err = svc.ticketsSvc.UpdateTicket(as(uOwner), ticket.ID, "Edited while paused", "Body")
 	require.NoError(t, err)
 	settled("the paused ticket's edit is handled")

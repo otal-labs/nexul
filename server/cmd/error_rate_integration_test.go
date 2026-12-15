@@ -92,14 +92,14 @@ func TestErrorRate_AWindowOverTheRuleNotifiesWatchersAndFilesTheCrashTicket(t *t
 			}
 		}
 		return false
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 
 	require.Len(t, inbox(uReader), 1, "a reader watches by default")
 	assert.Equal(t, "5xx at 20% on web over the last 5 minutes, above 5%", inbox(uReader)[0].SubjectTitle)
 	assert.Empty(t, inbox(uPlain), "a member without stacks:read is not told")
 	assert.Equal(t, 1, outboxCount(t, db, deploy.TopicErrorRateCrossed))
 
-	require.Eventually(t, func() bool { return len(projectTickets(t, f)) == before+1 }, 10*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return len(projectTickets(t, f)) == before+1 }, loopWait, 20*time.Millisecond)
 	ts := projectTickets(t, f)
 	assert.Equal(t, "web errors: 5xx at 20%", ts[len(ts)-1].Title)
 

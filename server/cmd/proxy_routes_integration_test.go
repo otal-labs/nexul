@@ -66,6 +66,6 @@ func TestProxyRoutes_ARunnerConnectingGetsItsMachinesProxyRoutes(t *testing.T) {
 
 	require.NoError(t, bus.Publish(ctx, runner.TopicRunnerConnected, runner.RunnerConnectedEvent{RunnerID: "r-1", MachineID: "machine-1"}))
 
-	require.Eventually(t, func() bool { return len(pushed.got()) > 0 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(pushed.got()) > 0 }, loopWait, 10*time.Millisecond)
 	assert.Equal(t, []string{"m1/traefik-1"}, pushed.got(), "only the connecting runner's machine")
 }

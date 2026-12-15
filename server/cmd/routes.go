@@ -362,6 +362,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	userAuth := func(h http.Handler) http.Handler { return svc.authSvc.RequireAuth(viewAs(withIdentity(h))) }
 	// Without this, these fall through to the /api/ catch-all below and 401 before reaching the handler.
 	httpMux.HandleFunc("GET /api/about", aboutHandler)
+	// nexul upgrade polls it from the host to tell a server that reads its migrated database from one that only serves pages.
+	httpMux.HandleFunc("GET /readyz", readyHandler(store.Ready, logger))
 	// Every route a stranger reaches with no credential shares one gate: one budget per address, one ceiling, uncached
 	// and unindexed answers, and a body capped and read whole before it holds a place (ADR 0255, ADR 0270).
 	publicGate := publicweb.NewGate()

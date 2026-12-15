@@ -98,6 +98,7 @@ var otherTopRoutes = map[string]string{
 	`path`:                                                    "MCP sign-in discovery and token endpoint",
 	`"/.well-known/"`:                                         "a plain not found",
 	`"GET /api/about"`:                                        "the web app's shell",
+	`"GET /readyz"`:                                           "nothing: a status for the upgrade, with no data",
 	`"GET /api/branding"`:                                     "the web app's shell",
 	`"GET /api/branding/logo"`:                                "the web app's shell",
 	`"/openapi.json"`:                                         "the web app's shell",

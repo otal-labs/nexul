@@ -142,6 +142,24 @@ func TestAuditRepo_DeleteBefore_PrunesTheChainFromItsStartAndKeepsACheckpoint(t 
 	assert.Equal(t, int64(5), rep.Head.Seq, "a chain pruned to nothing carries on from the checkpoint")
 }
 
+// TestVerifyAuditChain_AWriterHoldingTheLockNeverHoldsUpTheCheck: the check reads a snapshot and takes no write lock,
+// so a purge or an append in its transaction never makes it wait out the busy timeout.
+func TestVerifyAuditChain_AWriterHoldingTheLockNeverHoldsUpTheCheck(t *testing.T) {
+	db := newTestDB(t)
+	s := New(db, testEncKey)
+	appendAt(t, s, "a-1", time.Unix(1000, 0))
+	writer, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = writer.Rollback() })
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	svc := integrations.NewService(integrations.Config{Audit: s.Audit, Perms: auditReader{}, Now: time.Now})
+	rep, err := svc.VerifyAuditChain(ctx, "u-alice", 0)
+	require.NoError(t, err)
+	assert.True(t, rep.Intact)
+}
+
 // TestVerifyAuditChain_APurgeRunningMeanwhileNeverReadsAsABreak races the check, from the start and resumed, against
 // retention deleting the chain's start one row at a time: every answer is intact, as each reads one snapshot.
 func TestVerifyAuditChain_APurgeRunningMeanwhileNeverReadsAsABreak(t *testing.T) {

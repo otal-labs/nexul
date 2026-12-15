@@ -80,7 +80,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 			fresh, err := svc.ticketsSvc.Get(ctx, id)
 			got = fresh
 			return err == nil && ok(fresh)
-		}, 10*time.Second, 10*time.Millisecond, what)
+		}, loopWait, 10*time.Millisecond, what)
 		return got
 	}
 	synced := func() []*tickets.Ticket {
@@ -108,7 +108,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 			ticket = got[0]
 		}
 		return ticket != nil
-	}, 10*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	assert.Equal(t, "Login fails on Safari", ticket.Title)
 	assert.Equal(t, tickets.Status("open"), ticket.Status, "it lands in the first backlog column")
 	assert.Equal(t, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: "alice"}, ticket.Reporter)
@@ -151,7 +151,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 			}
 		}
 		return external != nil
-	}, 10*time.Second, 10*time.Millisecond, "the comment reaches the ticket's thread")
+	}, loopWait, 10*time.Millisecond, "the comment reaches the ticket's thread")
 	require.NotNil(t, external)
 	assert.Equal(t, "Fixed for me in 2.3", external.Body)
 	assert.Equal(t, "carol", external.AuthorName)

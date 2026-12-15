@@ -3,8 +3,10 @@ package install
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -137,33 +139,65 @@ func (h *Host) pickLogsPorts(env map[string]string, webPort int) error {
 	return nil
 }
 
-// waitHealthy polls the web UI until the server answers, so the summary never points at a server still booting.
+// waitHealthy polls the server until it reads its database, so the summary never points at a server still booting.
 func (h *Host) waitHealthy(ctx context.Context, port int, u Unit) error {
 	return h.waitHealthyFor(ctx, port, u, h.HealthTimeout)
 }
 
-// waitHealthyFor is waitHealthy with its own bound, for a start known to take longer.
+// waitHealthyFor is waitHealthy with its own bound; a release from before /readyz serves a page there, held to GET /.
 func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	why := ""
 	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		status, answer, err := h.probe(ctx, base+"/readyz")
 		if err != nil {
 			return err
 		}
-		if resp, err := h.HTTP.Do(req); err == nil {
-			_ = resp.Body.Close() // only the status matters
-			if resp.StatusCode == http.StatusOK {
+		if status == http.StatusOK && answer.Ready {
+			return nil
+		}
+		if status == http.StatusServiceUnavailable && answer.Reason != "" {
+			why = " (not ready: " + answer.Reason + ")"
+		}
+		if status == http.StatusOK || status == http.StatusNotFound {
+			status, _, err = h.probe(ctx, base+"/")
+			if err != nil {
+				return err
+			}
+			if status == http.StatusOK {
 				return nil
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("the server did not answer on port %d; %s", port, h.logHint(u))
+			return fmt.Errorf("the server did not answer on port %d%s; %s", port, why, h.logHint(u))
 		case <-time.After(h.PollInterval):
 		}
 	}
+}
+
+// readiness is what GET /readyz answers; a page or an empty body reads as neither ready nor a reason.
+type readiness struct {
+	Ready  bool   `json:"ready"`
+	Reason string `json:"reason"`
+}
+
+// probe GETs url and returns its status, 0 when nothing answered, with the readiness its body holds.
+func (h *Host) probe(ctx context.Context, url string) (int, readiness, error) {
+	var answer readiness
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, answer, err
+	}
+	resp, err := h.HTTP.Do(req)
+	if err != nil {
+		return 0, answer, nil // not up yet
+	}
+	defer func() { _ = resp.Body.Close() }()                              // only the status and the body's first KiB matter
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&answer) // a page is not JSON and leaves answer empty
+	return resp.StatusCode, answer, nil
 }
 
 // logHint says where a unit's output goes on this OS.

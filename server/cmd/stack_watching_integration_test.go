@@ -52,7 +52,7 @@ func TestStackWatching_AnOutageNotifiesTheWatchersWhoReadTheStack(t *testing.T) 
 				}
 			}
 			return false
-		}, 5*time.Second, 10*time.Millisecond)
+		}, loopWait, 10*time.Millisecond)
 	}
 
 	_, err := svc.deploySvc.SetWatching(as(uPlain), f.stack, false)

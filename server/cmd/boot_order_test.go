@@ -41,7 +41,7 @@ func TestBoot_TheRunnerHandlerListensBeforeTheRelayRuns(t *testing.T) {
 		var n int
 		require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM outbox WHERE id = 'row-1' AND published = 1`).Scan(&n))
 		return n == 1
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	queued := wsHandler.Queue()
 	require.Len(t, queued, 1)
 	require.Equal(t, "d-1", queued[0].ID)

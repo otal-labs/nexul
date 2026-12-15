@@ -71,7 +71,7 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 	require.Eventually(t, func() bool {
 		rn, err := c.store.Runners.GetByID(ctx, "r-laptop")
 		return err == nil && rn.Connected
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	return requests
 }
 

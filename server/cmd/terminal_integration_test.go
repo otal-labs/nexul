@@ -87,7 +87,7 @@ func TestIntegration_TerminalRunsAShellOnAComputer(t *testing.T) {
 	require.Eventually(t, func() bool {
 		rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/commands/"+job.ID, c.alice, "")
 		return strings.Contains(rec.Body.String(), `"status":"failed"`)
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 	rec = callAPI(t, c.h, http.MethodGet, "/api/pairing/commands/"+job.ID, c.alice, "")
 	assert.Contains(t, rec.Body.String(), `"adapter":"terminal"`)
 	assert.Contains(t, rec.Body.String(), `"exit_code":7`)
