@@ -85,7 +85,7 @@ func TestSecretScan_ARecordedPushIsReadThroughTheHost(t *testing.T) {
 	require.Eventually(t, func() bool {
 		found, _, err = svc.Findings(ctx, "project-general", "acme", "app", false, paging.Window{})
 		return err == nil && len(found) == 1
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 	assert.Equal(t, "deploy/.env", found[0].Path)
 	assert.Equal(t, 2, found[0].Line)
 	assert.Equal(t, "c0ffee02", found[0].Commit)

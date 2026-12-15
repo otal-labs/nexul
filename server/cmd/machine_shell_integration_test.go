@@ -76,7 +76,7 @@ func newMachineShellCast(t *testing.T, allowShell bool) machineShellCast {
 	require.Eventually(t, func() bool {
 		rn, err := c.store.Runners.GetByID(t.Context(), enrolled.ID)
 		return err == nil && rn.Connected
-	}, 10*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 	return machineShellCast{privacyCast: c, machineID: m.ID, runnerID: enrolled.ID}
 }
 

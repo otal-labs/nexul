@@ -42,7 +42,7 @@ func TestOutages_TheRunnersContainerEventsReachDeploy(t *testing.T) {
 	require.Eventually(t, func() bool {
 		open, err := svc.deploySvc.OpenOutages(ctx, f.stack)
 		return err == nil && len(open) == 1
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	open, err := svc.deploySvc.OpenOutages(ctx, f.stack)
 	require.NoError(t, err)
 	assert.Equal(t, "web", open[0].Service)
@@ -55,7 +55,7 @@ func TestOutages_TheRunnersContainerEventsReachDeploy(t *testing.T) {
 	require.Eventually(t, func() bool {
 		open, err := svc.deploySvc.OpenOutages(ctx, f.stack)
 		return err == nil && len(open) == 0
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	assert.Equal(t, 1, outboxCount(t, db, deploy.TopicContainerRecovered))
 }
 

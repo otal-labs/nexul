@@ -48,14 +48,14 @@ func TestIntegration_LiveTicket(t *testing.T) {
 
 	t.Run("a commit without a title writes the body and keeps the title", func(t *testing.T) {
 		sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "c25hcA==", BaseSeq: init.Seq, Body: paragraphBody("typed live")})
-		assert.Eventually(t, func() bool { _, body := stored(); return body == paragraphBody("typed live") }, 5*time.Second, 20*time.Millisecond)
+		assert.Eventually(t, func() bool { _, body := stored(); return body == paragraphBody("typed live") }, loopWait, 20*time.Millisecond)
 		got, _ := stored()
 		assert.Equal(t, title, got)
 	})
 
 	t.Run("the renaming client's commit carries the title", func(t *testing.T) {
 		sendCollab(t, editor, collab.ClientMsg{Type: "commit", Update: "cmVuYW1l", BaseSeq: init.Seq, Title: "Renamed live", Body: paragraphBody("typed live")})
-		assert.Eventually(t, func() bool { got, _ := stored(); return got == "Renamed live" }, 5*time.Second, 20*time.Millisecond)
+		assert.Eventually(t, func() bool { got, _ := stored(); return got == "Renamed live" }, loopWait, 20*time.Millisecond)
 	})
 
 	t.Run("a body written from outside resets the room and drops the stale commit", func(t *testing.T) {

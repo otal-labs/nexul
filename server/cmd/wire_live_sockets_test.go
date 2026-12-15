@@ -58,7 +58,7 @@ func gatedHub(t *testing.T) (*live.Hub, *fakeHolders, *wake.Broadcast) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = conn.CloseNow() })
 	}
-	require.Eventually(t, func() bool { return len(hub.Sockets()) == 3 }, 3*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(hub.Sockets()) == 3 }, loopWait, 5*time.Millisecond)
 	return hub, holders, commits
 }
 
@@ -115,7 +115,7 @@ func TestSocketGate_ARemovedAccountRestoredBeforeTheNextFrameKeepsNoSocket(t *te
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
-	require.Eventually(t, func() bool { return len(hub.Sockets()) == 1 }, 3*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(hub.Sockets()) == 1 }, loopWait, 5*time.Millisecond)
 
 	require.NoError(t, store.Users.SetAccountStatus(ctx, "u-alice", auth.AccountRemoved))
 	require.NoError(t, store.Users.SetAccountStatus(ctx, "u-alice", auth.AccountActive))

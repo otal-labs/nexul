@@ -80,7 +80,7 @@ func TestIntegration_StackPlays_RunAsTheirPickerAndStopWhenTheirRightGoes(t *tes
 		now := time.Now()
 		it.Status, it.DecidedAt = plays.QueueCancelled, &now
 		return c.store.PlayQueue.MoveQueueItem(ctx, it, plays.QueueQueued) == nil
-	}, 5*time.Second, 10*time.Millisecond, "the waiting run is out of the way for the next crash")
+	}, loopWait, 10*time.Millisecond, "the waiting run is out of the way for the next crash")
 	first := items[0].ID
 	crash()
 	items, err = c.store.PlayQueue.ListQueueByTarget(ctx, plays.TargetStack, "stack-shop")
@@ -118,7 +118,7 @@ func TestStackPlays_ACrashTheRunnerSeesReachesTheAutoPlayWaitingForIt(t *testing
 
 	require.NoError(t, bus.Publish(ctx, runner.TopicContainerEvent, runner.ContainerEvent{Machine: "m1", Container: "web", Action: runner.ContainerActionDie, ExitCode: 137}))
 
-	require.Eventually(t, func() bool { return outboxCount(t, db, deploy.TopicContainerStopped) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return outboxCount(t, db, deploy.TopicContainerStopped) == 1 }, loopWait, 10*time.Millisecond)
 	// The relay is not running here, so the stored event is handed to the bus as it would deliver it.
 	var payload []byte
 	require.NoError(t, db.QueryRow(`SELECT payload FROM outbox WHERE topic = ?`, deploy.TopicContainerStopped).Scan(&payload))
@@ -129,7 +129,7 @@ func TestStackPlays_ACrashTheRunnerSeesReachesTheAutoPlayWaitingForIt(t *testing
 		var err error
 		items, err = store.PlayQueue.ListQueueByTarget(ctx, plays.TargetStack, f.stack)
 		return err == nil && len(items) == 1
-	}, 5*time.Second, 10*time.Millisecond)
+	}, loopWait, 10*time.Millisecond)
 	open, err := svc.deploySvc.OpenOutages(ctx, f.stack)
 	require.NoError(t, err)
 	require.Len(t, open, 1)

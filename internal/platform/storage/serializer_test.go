@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -17,7 +18,7 @@ import (
 func TestSerializer_CommitsOnSuccess(t *testing.T) {
 	db := newTestDB(t)
 
-	w := &Serializer{}
+	w := newSerializer()
 	err := w.WithTx(context.Background(), db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(context.Background(),
 			`INSERT INTO docs (id, title, body, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -34,7 +35,7 @@ func TestSerializer_CommitsOnSuccess(t *testing.T) {
 func TestSerializer_RollsBackOnError(t *testing.T) {
 	db := newTestDB(t)
 
-	w := &Serializer{}
+	w := newSerializer()
 	err := w.WithTx(context.Background(), db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(context.Background(),
 			`INSERT INTO docs (id, title, body, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -54,7 +55,7 @@ func TestSerializer_WithTx_ClosedDB_Error(t *testing.T) {
 	db := newTestDB(t)
 	require.NoError(t, db.Close())
 
-	w := &Serializer{}
+	w := newSerializer()
 	err := w.WithTx(context.Background(), db, func(tx *sql.Tx) error {
 		return nil
 	})
@@ -93,7 +94,7 @@ func TestSerializer_ReadThenWrite_BesideAnUnserializedWriter_NeverLocked(t *test
 	_, err := db.ExecContext(ctx, `INSERT INTO docs (id, title, body, version, created_at, updated_at) VALUES ('d0', 't', 'b', 1, 1, 1)`)
 	require.NoError(t, err)
 
-	w := &Serializer{}
+	w := newSerializer()
 	var wg sync.WaitGroup
 	errs := make(chan error, 1200)
 	for g := range 4 {
@@ -168,4 +169,35 @@ func TestSerializer_ACommitWakesItsTableWatchesBeforeEveryWaiter(t *testing.T) {
 	assert.Same(t, people, got[0], "the people watch first")
 	assert.Same(t, &s.w.committed, got[1], "every waiter last")
 	assert.NotSame(t, elsewhere, got[0])
+}
+
+// A caller queued behind a transaction waiting out SQLITE_BUSY lets a virtual clock run, so the wait ends.
+func TestSerializer_AQueuedCallerLetsABusyWaitOnAVirtualClockEnd(t *testing.T) {
+	// A reverted fix hangs the bubble for good; fail in a minute with every goroutine's stack instead of at -timeout.
+	stuck := time.AfterFunc(time.Minute, func() { panic("the queued WithTx never got the lock") })
+	defer stuck.Stop()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		db := newTestDB(t)
+		w := newSerializer()
+		insert := func(id string) func(*sql.Tx) error {
+			return func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, `INSERT INTO docs (id, title, body, version, created_at, updated_at) VALUES (?, 't', 'b', 1, 1, 1)`, id)
+				return err
+			}
+		}
+		other, err := db.Conn(ctx)
+		require.NoError(t, err)
+		_, err = other.ExecContext(ctx, `BEGIN IMMEDIATE`)
+		require.NoError(t, err)
+		held := make(chan error, 1)
+		go func() { held <- w.WithTx(ctx, db, insert("held")) }()
+		time.Sleep(time.Millisecond)
+		_, err = other.ExecContext(ctx, `COMMIT`)
+		require.NoError(t, err)
+		require.NoError(t, other.Close())
+
+		require.NoError(t, w.WithTx(ctx, db, insert("queued")))
+		require.NoError(t, <-held)
+	})
 }

@@ -55,7 +55,7 @@ func connectFakeRunner(t *testing.T, store *storage.Store, handler *runner.Handl
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + credential}}})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
-	require.Eventually(t, func() bool { return len(handler.Runners()) == 1 }, 3*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(handler.Runners()) == 1 }, loopWait, 10*time.Millisecond)
 
 	r := &fakeRunner{requests: make(chan runner.Frame, 8), cancelled: make(chan string, 8)}
 	go func() {

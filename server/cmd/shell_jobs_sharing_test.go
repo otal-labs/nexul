@@ -109,7 +109,7 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 		require.Eventually(t, func() bool {
 			status, why := job(id)
 			return status == "cancelled" && why == "access revoked"
-		}, 10*time.Second, 50*time.Millisecond, id)
+		}, loopWait, 50*time.Millisecond, id)
 	}
 	assert.Less(t, time.Since(revoked), 10*time.Second, "no restart or cache wait")
 	assert.Equal(t, http.StatusNotFound, c.runCommand(t, c.dave, "id").Code, "the next start is refused")
@@ -117,7 +117,7 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		status, _ := job(alice)
 		return status == "running"
-	}, 10*time.Second, 50*time.Millisecond, "alice's own command keeps running")
+	}, loopWait, 50*time.Millisecond, "alice's own command keeps running")
 }
 
 func TestGrantee_SeesNoFactsOrOtherPeoplesJobs(t *testing.T) {

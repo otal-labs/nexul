@@ -111,7 +111,7 @@ func TestTicketRestore_SavesTheOpenSittingBeforeTheRestoreReplacesTheRoom(t *tes
 	require.Eventually(t, func() bool {
 		got, err := s.ticketsSvc.Get(as(uWriter), ticket.ID)
 		return err == nil && got.Body == paragraphBody("browser edit")
-	}, 5*time.Second, 20*time.Millisecond)
+	}, loopWait, 20*time.Millisecond)
 
 	_, err = s.ticketsSvc.RestoreVersion(as(uWriter), ticket.ID, 1)
 	require.NoError(t, err)
