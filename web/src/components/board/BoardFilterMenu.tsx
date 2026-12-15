@@ -12,7 +12,7 @@ interface BoardFilterMenuProps {
 }
 
 export const BoardFilterMenu = ({ filterRows, activeCount, onClear }: BoardFilterMenuProps) => (
-  <PopoverContent className="flex w-auto max-w-[min(90vw,32rem)] flex-col gap-3">
+  <PopoverContent className="flex w-auto max-w-[min(90vw,32rem)] flex-col gap-3 pointer-coarse:gap-4">
     {filterRows.map((row) => (
       <FilterChipRow key={row.title} title={row.title} chips={row.chips} />
     ))}
