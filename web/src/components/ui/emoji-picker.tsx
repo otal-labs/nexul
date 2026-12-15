@@ -60,11 +60,11 @@ function EmojiPickerEmoji({
   ...props
 }: EmojiPickerListEmojiProps) {
   return (
-    // eslint-disable-next-line touch/small-button-hit-area -- in a grid 28px apart, 44px areas would overlap and send a tap to the neighbour.
+    // On touch the cell itself is the 44px target: a widened area would overlap its neighbours in a grid this dense.
     <button
       {...props}
       className={cn(
-        "data-[active]:bg-accent flex size-7 items-center justify-center rounded-sm text-base",
+        "data-[active]:bg-accent flex size-7 items-center justify-center rounded-sm text-base pointer-coarse:size-11",
         className
       )}
       data-slot="emoji-picker-emoji"
