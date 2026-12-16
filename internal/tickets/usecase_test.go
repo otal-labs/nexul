@@ -931,6 +931,84 @@ func TestLinkPR(t *testing.T) {
 	})
 }
 
+// countedPRStates counts the instance's reads of a pull request's state.
+type countedPRStates struct{ reads *int }
+
+func (c countedPRStates) PRState(context.Context, string, string, int) (PRState, error) {
+	*c.reads++
+	return PRStateMerged, nil
+}
+
+// readableHost lets the caller read a repository's code only when readable says so, failing the check with err.
+type readableHost struct {
+	healHost
+	readable bool
+	err      error
+}
+
+func (h readableHost) RequireRepo(context.Context, string, string) error {
+	if h.err != nil || h.readable {
+		return h.err
+	}
+	return apperrs.ErrNotFound
+}
+
+func TestLinkPR_ARepositoryCheckThatFails_IsReturnedNotTakenAsARefusal(t *testing.T) {
+	s := newTestService(newFakeRepo())
+	reads := 0
+	s.SetPRStates(countedPRStates{reads: &reads})
+	s.SetProjectRepos(shopRepos{})
+	s.SetPRReviews(readableHost{err: errors.New("database is locked")}, nil)
+	created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
+	require.NoError(t, err)
+
+	err = s.LinkPR(identity.WithActor(context.Background(), identity.Actor{ID: "u-alice"}), created.ID, PRRef{Owner: "acme", Repo: "docs", Number: 7})
+
+	require.ErrorContains(t, err, "database is locked")
+	assert.NotErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Zero(t, reads)
+}
+
+func TestLinkPR_ARepositoryOutsideTheProjectTheCallerCannotRead_IsRefusedBeforeTheInstanceReadsIt(t *testing.T) {
+	member := identity.WithActor(context.Background(), identity.Actor{ID: "u-alice"})
+	tests := []struct {
+		name     string
+		repo     string
+		readable bool
+		refused  bool
+	}{
+		{"outside the project and unreadable", "payroll", false, true},
+		{"the ticket's project's own", "shop", false, false},
+		{"another project's the caller reads", "docs", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newFakeRepo()
+			s := newTestService(repo)
+			reads := 0
+			s.SetPRStates(countedPRStates{reads: &reads})
+			s.SetProjectRepos(shopRepos{})
+			s.SetPRReviews(readableHost{readable: tt.readable}, nil)
+			created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "")
+			require.NoError(t, err)
+
+			err = s.LinkPR(member, created.ID, PRRef{Owner: "acme", Repo: tt.repo, Number: 7})
+
+			links, lerr := repo.ListPRLinks(context.Background(), created.ID)
+			require.NoError(t, lerr)
+			if tt.refused {
+				require.ErrorIs(t, err, apperrs.ErrForbidden)
+				assert.Zero(t, reads, "the instance never asks its git host about a repository the caller cannot read")
+				assert.Empty(t, links)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, 1, reads)
+			assert.Len(t, links, 1)
+		})
+	}
+}
+
 func TestDevStatus(t *testing.T) {
 	t.Run("counts open and merged prs per ticket", func(t *testing.T) {
 		repo := newFakeRepo()

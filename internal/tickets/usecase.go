@@ -101,6 +101,35 @@ func (s *Service) requireProjectRepo(ctx context.Context, projectID string, ref 
 	return nil
 }
 
+// requireReadableRepo refuses a person a repository that is neither one of projectID's nor one they may read, since
+// the instance reads a linked pull request's state through its own connection, which reaches more than they may.
+func (s *Service) requireReadableRepo(ctx context.Context, projectID string, ref PRRef) error {
+	if s.prStates == nil || identity.Internal(ctx) {
+		return nil
+	}
+	if s.repos != nil {
+		ok, err := s.repos.HasRepo(ctx, projectID, ref.Owner, ref.Repo)
+		if err != nil {
+			return fmt.Errorf("check repository %s/%s: %w", ref.Owner, ref.Repo, err)
+		}
+		if ok {
+			return nil
+		}
+	}
+	refused := fmt.Errorf("%w: link a pull request of a repository the ticket's project lists, which project_get shows, or of one you may read", apperrs.ErrForbidden)
+	if s.prHost == nil {
+		return refused
+	}
+	err := s.prHost.RequireRepo(ctx, ref.Owner, ref.Repo)
+	if errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrNotFound) {
+		return refused
+	}
+	if err != nil {
+		return fmt.Errorf("check repository %s/%s: %w", ref.Owner, ref.Repo, err)
+	}
+	return nil
+}
+
 // Gate is the permission check a ticket passes through before the caller touches it (the access domain, ADR 0042).
 type Gate interface {
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
@@ -1249,6 +1278,9 @@ func (s *Service) LinkPR(ctx context.Context, id string, ref PRRef) error {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	if err := s.requireProjectRepo(ctx, t.ProjectID, ref); err != nil {
+		return fmt.Errorf("link pr to ticket %s: %w", id, err)
+	}
+	if err := s.requireReadableRepo(ctx, t.ProjectID, ref); err != nil {
 		return fmt.Errorf("link pr to ticket %s: %w", id, err)
 	}
 	state := s.currentPRState(ctx, ref)
