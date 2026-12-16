@@ -23,7 +23,7 @@ const DEFAULT_OWNER_ROLE_ID = E2E_OWNER_ROLE_ID;
 
 // Seeds a deterministic e2e owner (first_login_done so OnboardingGate lets the app load), bound to the default workspace since every permission flows through workspace membership; default statuses ship in migration 0022 so the board works out of the box.
 export async function setup(): Promise<void> {
-  // The server migrates the DB before it listens, so a live gateway means the schema is complete.
+  // A starting server answers 503 until its migrations are done, so a gateway that answers otherwise has the full schema.
   await waitForServer();
   const db = openDb();
 
@@ -107,17 +107,14 @@ export async function setup(): Promise<void> {
   await waitForMachine();
 }
 
-// The server has no readiness gate in docker-compose.e2e.yml, so retry past a cold-start connection refusal.
+// The server has no readiness gate in docker-compose.e2e.yml, so retry past a cold-start connection refusal and the 503 of its start.
 async function waitForServer(): Promise<void> {
   for (let i = 0; i < 120; i++) {
-    try {
-      await fetch(`${BASE_URL}/api/auth/bootstrap-status`);
-      return;
-    } catch {
-      await sleep(500);
-    }
+    const res = await fetch(`${BASE_URL}/api/auth/bootstrap-status`).catch(() => null);
+    if (res && res.status !== 503) return;
+    await sleep(500);
   }
-  throw new Error("timed out waiting for the server to accept connections");
+  throw new Error("timed out waiting for the server to serve");
 }
 
 // The runner enrolls after the server boots, and a stack names the machine it deploys to, so specs wait for it to be listed.

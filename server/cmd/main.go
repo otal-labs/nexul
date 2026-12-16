@@ -84,7 +84,12 @@ func serve() {
 	}()
 	logger.Info("server starting", "version", version.Version, "http_addr", cfg.HTTPAddr, "otlp_endpoint", cfg.OTLPEndpoint)
 
-	store, encKey, restored := bootstrapStore(cfg, logger)
+	gate := newStartGate(version.Version)
+	httpServer := newHTTPServer(cfg.HTTPAddr, gate, logger)
+	logging.Go(logger, "http server", func() { serveHTTP(httpServer) })
+
+	store, encKey, restored := bootstrapStore(cfg, logger, gate)
+	gate.say("Starting Nexul's services")
 	defer func() {
 		if err := store.Close(); err != nil {
 			logger.Error("close store", "error", err)
@@ -127,9 +132,7 @@ func serve() {
 	liveHub, agentHandler := wireLiveHubAndAgent(ctx, bus, store, svc, logger)
 	startOutboxRelay(ctx, store, bus, svc, logger)
 
-	httpServer := buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger)
-
-	logging.Go(logger, "http server", func() { serveHTTP(httpServer) })
+	gate.open(buildRoutes(cfg, bus, store, svc, wsHandler, runnerSvc, runnerHTTP, automationsDialin, liveHub, agentHandler, logger).Handler)
 
 	if err := wsHandler.Run(ctx); err != nil {
 		fail(fmt.Errorf("ws handler: %w", err))

@@ -71,7 +71,7 @@ import { topologyFollower } from "@/hooks/TopologyHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
 import { runCapsFollower } from "@/hooks/RunCapsHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
-import { notifyIfServerUpdated } from "@/hooks/VersionHooks";
+import { notifyIfServerUpdated, pollServerStart } from "@/hooks/VersionHooks";
 import { voiceFollower } from "@/hooks/VoiceHooks";
 import { welcomeFollower } from "@/hooks/WelcomeHooks";
 import { getMyRoleKey, workspaceFollower } from "@/hooks/WorkspaceHooks";
@@ -213,6 +213,8 @@ export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEven
         void notifyIfServerUpdated(client);
         void client.invalidateQueries();
       },
+      // A restart drops the socket first, so an open tab shows the start's progress before any read of its fails.
+      onDrop: () => void pollServerStart(client),
     });
     const unsubscribe = events.subscribe(dispatch(() => ({ client, ...routerRef.current })));
     events.connect();

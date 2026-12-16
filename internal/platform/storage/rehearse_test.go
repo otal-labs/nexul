@@ -172,7 +172,7 @@ func TestRollBackUpgrade_MigratedThenFailed_PutsItsStartSnapshotBack(t *testing.
 	dir := filepath.Join(filepath.Dir(path), "backups")
 	before := appliedMigrations(t, db)
 	began := time.Now().Add(-time.Second)
-	_, err = MigrateWithBackup(db, dir, "v9.9.9")
+	_, err = MigrateWithBackup(db, dir, "v9.9.9", nil)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	require.NoFileExists(t, filepath.Join(dir, upgradeMarker))

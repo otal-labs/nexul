@@ -456,8 +456,12 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("/swagger", spec.Handler())
 	httpMux.Handle("/", webui.Handler(webui.Assets(), svc.brandingSvc.Index))
 	bounded := httpx.BodyDeadline(httpx.BodyGrace, logging.Observe(logger, httpMux))
+	return newHTTPServer(cfg.HTTPAddr, httpx.TrustProxies(cfg.TrustedProxies, bounded), logger)
+}
+
+func newHTTPServer(addr string, handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
-		Addr: cfg.HTTPAddr, Handler: httpx.TrustProxies(cfg.TrustedProxies, bounded), ReadHeaderTimeout: 10 * time.Second,
+		Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second,
 		// A kept-alive connection with no next request is closed; a socket or a streamed answer is never idle by this.
 		IdleTimeout: 2 * time.Minute,
 		// What net/http itself reports, such as a superfluous WriteHeader, reaches the instance's logs, not stderr alone.

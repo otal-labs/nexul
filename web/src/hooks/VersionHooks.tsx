@@ -1,8 +1,9 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
+import { queryClient } from "@/lib/queryClient";
 import type { Version } from "@/models/Version";
-import { useServerUpdateStore } from "@/stores/serverUpdateStore";
+import { type ServerStart, useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 export const getServerVersionKey = "serverVersion";
 
@@ -40,4 +41,20 @@ export const notifyIfServerUpdated = async (queryClient: QueryClient) => {
   if (reloadPromptShown || !shouldPromptReload(firstVersion, data.version)) return;
   reloadPromptShown = true;
   useServerUpdateStore.getState().setPending(data.version);
+};
+
+// Asks a starting server how far it has got until it serves, then hands over to the updated-version check.
+export const pollServerStart = async (queryClient: QueryClient) => {
+  const res = await api.get<{ starting?: ServerStart }>("/api/starting", { validateStatus: () => true }).catch(() => null);
+  if (res === null || res.status >= 500) {
+    if (res?.data?.starting) useServerUpdateStore.getState().setStarting(res.data.starting);
+    return null;
+  }
+  useServerUpdateStore.getState().setStarting(null);
+  await notifyIfServerUpdated(queryClient);
+  return null;
+};
+
+export const useServerStartPoll = (enabled: boolean) => {
+  useQuery({ queryKey: ["serverStart"], queryFn: () => pollServerStart(queryClient), enabled, refetchInterval: 1000, retry: false, gcTime: 0 });
 };

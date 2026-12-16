@@ -166,4 +166,19 @@ describe("LiveEventsClient", () => {
     sockets[2]?.open();
     expect(onReconnect).toHaveBeenCalledTimes(2);
   });
+
+  it("fires onDrop when the server drops the socket, never when the app closes it", () => {
+    const onDrop = vi.fn();
+    const dropping = new LiveEventsClient("ws://test", { wsFactory: factory, onDrop });
+    dropping.connect();
+    sockets[0]?.open();
+
+    sockets[0]?.closeFromServer();
+    expect(onDrop).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(500);
+    sockets[1]?.open();
+    dropping.close();
+    expect(onDrop).toHaveBeenCalledTimes(1);
+  });
 });

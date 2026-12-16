@@ -1,0 +1,55 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
+	gate := newStartGate("v0.4.0")
+	gate.migrating(12, 71)
+	req := httptest.NewRequest(http.MethodGet, "/tickets/NEXUL-1", nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	rec := httptest.NewRecorder()
+
+	gate.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "a health check must not take the page for a server that serves")
+	assert.Equal(t, "2", rec.Header().Get("Retry-After"))
+	assert.Contains(t, rec.Body.String(), "Updating the database: 12 of 71 changes")
+	assert.Contains(t, rec.Body.String(), "v0.4.0")
+}
+
+func TestStartGate_BeforeTheRoutes_AnAPICallGetsTheStepAsJSON(t *testing.T) {
+	gate := newStartGate("v0.4.0")
+	gate.migrating(0, 71)
+	req := httptest.NewRequest(http.MethodGet, "/api/starting", nil)
+	req.Header.Set("Accept", "text/html") // a page polling its own progress still gets JSON under /api
+	rec := httptest.NewRecorder()
+
+	gate.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	var body struct {
+		Code     string    `json:"code"`
+		Starting startStep `json:"starting"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "STARTING", body.Code)
+	assert.Equal(t, startStep{Version: "v0.4.0", Step: "Saving a copy of the database before updating it", Done: 0, Total: 71}, body.Starting)
+}
+
+func TestStartGate_Opened_HandsEveryRequestToTheRoutes(t *testing.T) {
+	gate := newStartGate("v0.4.0")
+	gate.open(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	rec := httptest.NewRecorder()
+
+	gate.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/starting", nil))
+
+	assert.Equal(t, http.StatusTeapot, rec.Code)
+}

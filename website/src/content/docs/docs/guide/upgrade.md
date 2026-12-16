@@ -20,6 +20,8 @@ An upgrade swaps the binary of every Nexul service on the machine and restarts e
 
 The `instance` runner runs the upgrade on the server, so it keeps going while the server restarts. The section lists three phases, hand off, download and install, and restart, with the time spent on the current one. The page reconnects by itself and shows **Up to date** with the release you upgraded from. The `instance_upgrade` MCP tool does the same.
 
+While the new release starts, everyone keeps a view of it. A browser tab already open shows a bar above the page with the step the server is on, such as **Updating the database: 38 of 71 changes**, then offers to reload once the new release serves. Anyone who opens Nexul during the restart gets a page with the same progress instead of an error, and it opens Nexul by itself when the server is ready. A tab opened before an upgrade to the release that brought this shows only the reload offer, and an API call during the restart gets a `503` with a `Retry-After` header.
+
 The button is missing when the instance is a development build, is already on the newest release, or its `instance` runner is offline or busy. The section says which.
 
 When a newer release is out, a download icon beside the sidebar's collapse toggle opens **Instance version**. Hovering it lists what changed. It shows only for someone whose role can update instance settings, the permission an upgrade needs.

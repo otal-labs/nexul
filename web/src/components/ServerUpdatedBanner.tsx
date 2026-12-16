@@ -1,12 +1,16 @@
 import { RefreshCw, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useServerUpdateStore } from "@/stores/serverUpdateStore";
+import { useServerStartPoll } from "@/hooks/VersionHooks";
+import { type ServerStart, useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 export const ServerUpdatedBanner = () => {
   const version = useServerUpdateStore((s) => s.pendingVersion);
+  const starting = useServerUpdateStore((s) => s.starting);
   const dismiss = useServerUpdateStore((s) => s.dismiss);
+  useServerStartPoll(starting !== null);
 
+  if (starting !== null) return <ServerStartingBanner starting={starting} />;
   if (version === null) return null;
 
   return (
@@ -26,6 +30,41 @@ export const ServerUpdatedBanner = () => {
         <Button size="icon" variant="ghost" className="size-8" aria-label="Dismiss" title="Dismiss" onClick={dismiss}>
           <X className="size-4" aria-hidden />
         </Button>
+      </div>
+    </div>
+  );
+};
+
+const ServerStartingBanner = ({ starting }: { starting: ServerStart }) => {
+  // Copying the database before the first change, and compacting and starting after the last, have no count to show.
+  const busy = starting.done === 0 || starting.done === starting.total;
+  return (
+    <div role="status" aria-live="polite" className="animate-in fade-in-0 slide-in-from-top-1 border-b border-border bg-card px-3 py-2.5 duration-200 ease-out">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <RefreshCw className="size-4 shrink-0 animate-spin text-info motion-reduce:animate-none" aria-hidden />
+        <p className="min-w-0 flex-1 basis-40 text-sm">
+          {starting.total > 0 ? (
+            <>
+              Nexul is updating to <span className="font-mono tabular-nums">{starting.version}</span>.
+            </>
+          ) : (
+            "Nexul is restarting."
+          )}{" "}
+          <span className={busy ? "shimmer-text" : "text-muted-foreground"}>{starting.step}</span>
+        </p>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Server start"
+        aria-valuemin={0}
+        aria-valuemax={starting.total}
+        aria-valuenow={starting.done}
+        className="mt-2 h-1 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className="h-full bg-brand transition-[width] duration-300 ease-standard"
+          style={{ width: `${starting.total > 0 ? (100 * starting.done) / starting.total : 0}%` }}
+        />
       </div>
     </div>
   );
