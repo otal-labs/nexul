@@ -139,6 +139,12 @@ ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_seconds = exclu
 -- name: KeepPendingTrials :many
 UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' RETURNING *;
 
+-- name: TrialsLive :one
+-- Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
+    OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'pending')
+    OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'reverting') AS INTEGER) AS live;
+
 -- name: ListOpenTrials :many
 SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') ORDER BY deadline, id;
 

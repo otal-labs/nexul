@@ -72,6 +72,8 @@ type Repo interface {
 	GetTrial(ctx context.Context, trialID string) (*Trial, error)
 	// ListOpenTrials returns the trials still pending or being reverted, soonest deadline first.
 	ListOpenTrials(ctx context.Context) ([]*Trial, error)
+	// TrialsLive reports whether trials are switched on or one is still pending or being reverted.
+	TrialsLive(ctx context.Context) (bool, error)
 	// ListClosedGatewayIDs returns the gateways a trial may still remove or a failed revert left behind.
 	ListClosedGatewayIDs(ctx context.Context) ([]string, error)
 	// SaveGatewayOnTrial saves a new gateway and, when trials are on at that moment, its trial, in one transaction;

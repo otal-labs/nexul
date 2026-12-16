@@ -1077,6 +1077,20 @@ func (q *Queries) SettleTrial(ctx context.Context, arg SettleTrialParams) (int64
 	return result.RowsAffected()
 }
 
+const trialsLive = `-- name: TrialsLive :one
+SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
+    OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'pending')
+    OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'reverting') AS INTEGER) AS live
+`
+
+// Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+func (q *Queries) TrialsLive(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, trialsLive)
+	var live int64
+	err := row.Scan(&live)
+	return live, err
+}
+
 const updateTunnelStatus = `-- name: UpdateTunnelStatus :exec
 UPDATE dns_tunnels SET status = ? WHERE id = ?
 `

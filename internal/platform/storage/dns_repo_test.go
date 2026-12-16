@@ -72,3 +72,42 @@ func TestDNSRepo_RecordChangedWritesOutboxRow(t *testing.T) {
 	require.NoError(t, json.Unmarshal(row[0].Payload, &got))
 	assert.Equal(t, "deleted", got.Action)
 }
+
+// Exposure work takes the provider slot only while a revert may run, so the read must see each way one can.
+func TestDNSRepo_TrialsLive_OnWhileSwitchedOnOrARevertIsUnderWay(t *testing.T) {
+	repo := newTestStore(t).DNS
+	ctx := t.Context()
+	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	live := func() bool {
+		t.Helper()
+		got, err := repo.TrialsLive(ctx)
+		require.NoError(t, err)
+		return got
+	}
+	setTrials := func(on bool) {
+		t.Helper()
+		require.NoError(t, repo.SaveTrialSettings(ctx, dns.TrialSettings{Enabled: on, WindowSeconds: 60, UpdatedBy: "alice", UpdatedAt: start}))
+	}
+	onTrial := func(id string) {
+		t.Helper()
+		g := dns.Gateway{ID: "gw-" + id, Kind: dns.GatewayProxy, DockerNetwork: "net-" + id, Machine: "host1", CreatedAt: start, UpdatedAt: start}
+		applies, err := repo.SaveGatewayOnTrial(ctx, g, dns.Trial{ID: id, GatewayID: g.ID, Label: id, State: dns.TrialPending, Deadline: start, CreatedAt: start})
+		require.NoError(t, err)
+		require.NotNil(t, applies)
+	}
+
+	assert.False(t, live(), "never switched on")
+	setTrials(true)
+	assert.True(t, live(), "switched on")
+	onTrial("tr-1")
+	setTrials(false)
+	assert.False(t, live(), "switching off confirms the pending trial, so nothing is left to revert")
+
+	setTrials(true)
+	onTrial("tr-2")
+	won, err := repo.ClaimTrial(ctx, "tr-2", start)
+	require.NoError(t, err)
+	require.True(t, won)
+	setTrials(false)
+	assert.True(t, live(), "a revert under way is still live with the switch off")
+}
