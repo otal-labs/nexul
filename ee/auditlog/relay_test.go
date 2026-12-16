@@ -119,6 +119,21 @@ func TestRelay_ADestinationThatDoesNotTake_TheRow_BacksOffAndKeepsIt(t *testing.
 	}
 }
 
+func TestRelay_ADestinationOnTheMetadataAddress_IsDeadAtOnce_NamingTheRuleNotTheAddress(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	h := streamingTo(t, "https://169.254.169.254/latest/meta-data/")
+	h.queue.add(row("a-1", now))
+
+	require.NoError(t, quietRelay(h).Flush(ctx))
+
+	got := h.queue.row("a-1")
+	assert.Equal(t, "dead", got.status, "a refusal is final, never retried")
+	assert.Contains(t, got.reason, "link-local")
+	assert.NotContains(t, got.reason, "169.254", "the reason never names the address the destination resolved to")
+}
+
 // hang is a transport that never answers, until the request gives up.
 type hang struct{}
 

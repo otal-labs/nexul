@@ -128,7 +128,7 @@ const valid = given.length === expected.length && timingSafeEqual(given, expecte
 
 ### Retries and duplicates
 
-A delivery counts as delivered only when the receiver answers with a 2xx. A redirect is not followed. Any other answer, or none within 15 seconds, is retried after 1, 2, 4, 8 and 16 seconds, then every 30. After 8 attempts the row stops and shows under **Deliveries** as failed, with the reason. Fix the receiver, then click **Retry failed** to send those rows again.
+A delivery counts as delivered only when the receiver answers with a 2xx. A redirect is not followed. The receiver may be on your own network or the server itself, but never on a link-local address such as a cloud's metadata service, and Nexul ignores proxy variables when it sends; a refused address fails at once, with the rule named and no retry. Any other answer, or none within 15 seconds, is retried after 1, 2, 4, 8 and 16 seconds, then every 30. After 8 attempts the row stops and shows under **Deliveries** as failed, with the reason. Fix the receiver, then click **Retry failed** to send those rows again.
 
 Delivery is at least once. A row can arrive twice, for example if the server restarts between your 2xx and recording it. A retry can also arrive after newer rows. Dedupe on `id`, which is the same on every attempt, and order by `created_at`. `delivery_id` is new on each attempt.
 

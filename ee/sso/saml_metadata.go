@@ -41,7 +41,7 @@ func fetchOver(hc *http.Client) FetchMetadata {
 		}
 		res, err := hc.Do(req)
 		if err != nil {
-			return nil, fmt.Errorf("%w: cannot reach the metadata URL: %s", apperrs.ErrInvalid, err)
+			return nil, fmt.Errorf("%w: cannot reach the metadata URL: %s", apperrs.ErrInvalid, reachError(err))
 		}
 		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode < 200 || res.StatusCode > 299 {

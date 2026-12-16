@@ -1,6 +1,7 @@
 package sso
 
 import (
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -371,4 +372,22 @@ func TestCheckIssuer(t *testing.T) {
 		err := checkIssuer(issuer)
 		assert.Equal(t, ok, err == nil, issuer)
 	}
+}
+
+func TestNewService_ReachesNoLinkLocalAddress_ForDiscoveryOrMetadata_NorThroughARedirect(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	moved := httptest.NewServer(http.RedirectHandler("https://169.254.169.254/metadata", http.StatusFound))
+	t.Cleanup(moved.Close)
+	svc := NewService(Config{})
+
+	_, err := svc.cfg.Connect(ctx, ConnectConfig{Issuer: "https://169.254.169.254"})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "link-local")
+
+	_, err = svc.cfg.FetchMetadata(ctx, moved.URL)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "link-local", "a redirect is dialled through the same check")
+	assert.NotContains(t, err.Error(), "169.254", "the error never names the address a name resolved to")
 }

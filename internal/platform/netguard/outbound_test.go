@@ -126,3 +126,25 @@ func TestOutboundDialer_RefusesARebindingNameAtTheAddressItConnectsTo(t *testing
 	assert.Contains(t, err.Error(), "127.0.0.1 is on a private network or this host")
 	assert.Zero(t, hits.Load(), "the live server on this host was never reached")
 }
+
+// An admin-set endpoint on this host or the instance's network is reached; one whose redirect leads to the cloud
+// metadata service is refused at that hop.
+func TestClient_SetByAdmin_ReachesThisHost_ButNoRedirectToLinkLocal(t *testing.T) {
+	t.Parallel()
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(ok.Close)
+	moved := httptest.NewServer(http.RedirectHandler("http://169.254.169.254/latest/meta-data/", http.StatusFound))
+	t.Cleanup(moved.Close)
+	c := Client(2*time.Second, SetByAdmin)
+	t.Cleanup(c.CloseIdleConnections)
+	assert.Empty(t, SetByAdmin(netip.MustParseAddrPort("10.1.2.3:443")), "the instance's own network is reachable")
+
+	res, err := c.Get(ok.URL)
+	require.NoError(t, err)
+	_ = res.Body.Close()
+	assert.Equal(t, http.StatusNoContent, res.StatusCode)
+
+	_, err = c.Get(moved.URL)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, RuleOf(err), "link-local")
+}

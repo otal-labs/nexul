@@ -56,6 +56,8 @@ This installs that exact release, newer or older than what runs now. `vX.Y.Z` is
 
 Integration webhooks and notification destinations post to public addresses unless the Owner allows private-network targets in **Settings → Instance**. An instance that already had an integration posting to a webhook keeps the setting on after the upgrade, so a receiver on your own network or on the same host keeps working; the card shows a warning while it is on. Turn it off once every receiver has a public address. A cloud's metadata address is refused either way. Until the Owner sets it themselves, that covers only those integration webhooks: notification destinations stay public-only, as they were before the upgrade.
 
+Single sign-on and the audit stream are not under that setting: their provider and receiver may stay on your own network. They no longer go through a proxy named in `HTTPS_PROXY`, and never reach a link-local address such as a cloud's metadata service.
+
 ## What happens to the database
 
 Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/), once you switch them on, copies it off the machine every night.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"syscall"
@@ -114,5 +115,19 @@ func OutboundDialer(timeout time.Duration, refuse func(netip.AddrPort) string) *
 			return &Refusal{Addr: ap.Addr().Unmap(), Rule: why}
 		}
 		return nil
+	}}
+}
+
+// SetByAdmin is the rule for an endpoint only an instance admin sets, such as a sign-in provider or an audit receiver:
+// these sit on the instance's own network as often as not, so only link-local and non-routable addresses are refused
+// (ADR 0328).
+var SetByAdmin = Outbound(func() bool { return true })
+
+// Client is an HTTP client whose every connection, a redirect's included, dials through OutboundDialer(refuse), and
+// through no proxy, whose address would be the only one checked.
+func Client(timeout time.Duration, refuse func(netip.AddrPort) string) *http.Client {
+	dial := OutboundDialer(timeout, refuse)
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{
+		DialContext: dial.DialContext, Proxy: nil, ForceAttemptHTTP2: true, TLSHandshakeTimeout: timeout, IdleConnTimeout: 90 * time.Second,
 	}}
 }

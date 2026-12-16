@@ -16,6 +16,7 @@ import (
 	"golang.org/x/oauth2"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // discoveryTTL is how long a provider's discovery document and key set serve sign-ins before they are fetched again; a
@@ -65,7 +66,7 @@ func dial(hc *http.Client, secret []byte, now func() time.Time) Connect {
 	return func(ctx context.Context, c ConnectConfig) (IdP, error) {
 		p, err := d.provider(ctx, c.Issuer, c.Fresh)
 		if err != nil {
-			return nil, fmt.Errorf("%w: cannot reach the provider at %s: %s", apperrs.ErrInvalid, c.Issuer, err)
+			return nil, fmt.Errorf("%w: cannot reach the provider at %s: %s", apperrs.ErrInvalid, c.Issuer, reachError(err))
 		}
 		scopes := []string{oidc.ScopeOpenID, "profile", "email"}
 		var meta struct {
@@ -197,4 +198,12 @@ func verified(v any) bool {
 		return v == "true"
 	}
 	return false
+}
+
+// reachError names the rule a refused dial broke rather than the address the provider's name resolved to.
+func reachError(err error) error {
+	if rule := netguard.RuleOf(err); rule != "" {
+		return fmt.Errorf("its address is %s", rule)
+	}
+	return err
 }

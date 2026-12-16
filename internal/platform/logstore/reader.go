@@ -30,7 +30,8 @@ type Config struct {
 	URL      *url.URL
 	Email    string
 	Password string
-	// HTTP is the client searches go through; nil uses one with the search timeout.
+	// HTTP is the client searches go through; nil uses one with the search timeout and no outbound guard, since URL comes
+	// from the server's environment, never from the app (ADR 0328).
 	HTTP *http.Client
 }
 

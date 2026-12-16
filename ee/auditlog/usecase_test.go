@@ -3,7 +3,6 @@ package auditlog
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -96,9 +95,7 @@ func newHarness(t *testing.T, unlocked bool) harness {
 		InstanceURL: func(context.Context) (string, error) { return "https://nexul.example.com", nil },
 		Now:         func() time.Time { return *h.clock },
 	})
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	t.Cleanup(tr.CloseIdleConnections)
-	h.svc.cfg.Client.Transport = tr // a parallel test's httptest.Server.Close closes http.DefaultTransport's connections mid-request
+	t.Cleanup(h.svc.cfg.Client.CloseIdleConnections)
 	return h
 }
 

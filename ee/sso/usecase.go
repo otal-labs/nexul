@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -75,10 +75,10 @@ func NewService(cfg Config) *Service {
 		cfg.Now = time.Now
 	}
 	if cfg.Connect == nil {
-		cfg.Connect = dial(&http.Client{Timeout: 15 * time.Second}, cfg.Secret, cfg.Now)
+		cfg.Connect = dial(netguard.Client(15*time.Second, netguard.SetByAdmin), cfg.Secret, cfg.Now)
 	}
 	if cfg.FetchMetadata == nil {
-		cfg.FetchMetadata = fetchOver(&http.Client{Timeout: 15 * time.Second})
+		cfg.FetchMetadata = fetchOver(netguard.Client(15*time.Second, netguard.SetByAdmin))
 	}
 	return &Service{cfg: cfg}
 }
