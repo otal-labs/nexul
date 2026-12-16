@@ -11,6 +11,7 @@ import (
 )
 
 func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
+	t.Parallel()
 	gate := newStartGate("v0.4.0")
 	gate.migrating(12, 71)
 	req := httptest.NewRequest(http.MethodGet, "/tickets/NEXUL-1", nil)
@@ -26,6 +27,7 @@ func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
 }
 
 func TestStartGate_BeforeTheRoutes_AnAPICallGetsTheStepAsJSON(t *testing.T) {
+	t.Parallel()
 	gate := newStartGate("v0.4.0")
 	gate.migrating(0, 71)
 	req := httptest.NewRequest(http.MethodGet, "/api/starting", nil)
@@ -45,6 +47,7 @@ func TestStartGate_BeforeTheRoutes_AnAPICallGetsTheStepAsJSON(t *testing.T) {
 }
 
 func TestStartGate_Opened_HandsEveryRequestToTheRoutes(t *testing.T) {
+	t.Parallel()
 	gate := newStartGate("v0.4.0")
 	gate.open(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
 	rec := httptest.NewRecorder()
