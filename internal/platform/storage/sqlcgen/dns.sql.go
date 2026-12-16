@@ -1084,6 +1084,7 @@ SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
 `
 
 // Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+// shortcut: the reverting check scans dns_trials, one row per change made on trial; index it if that grows large.
 func (q *Queries) TrialsLive(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, trialsLive)
 	var live int64

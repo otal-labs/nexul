@@ -141,6 +141,7 @@ UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE 
 
 -- name: TrialsLive :one
 -- Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+-- shortcut: the reverting check scans dns_trials, one row per change made on trial; index it if that grows large.
 SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
     OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'pending')
     OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'reverting') AS INTEGER) AS live;
