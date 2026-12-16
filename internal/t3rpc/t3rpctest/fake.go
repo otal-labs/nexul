@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -118,6 +119,25 @@ type clientEnv struct {
 
 // New starts a fake T3 server that t's cleanup stops.
 func New(t testing.TB) *Server {
+	f, mux := newFake(t)
+	f.Server = httptest.NewServer(mux)
+	t.Cleanup(f.Close)
+	return f
+}
+
+// NewInMemory starts the fake over in-memory pipes, so a test can run it inside a synctest bubble on the virtual clock;
+// only its Client reaches it.
+func NewInMemory(t testing.TB) *Server {
+	f, mux := newFake(t)
+	l := &memListener{conns: make(chan net.Conn), closed: make(chan struct{})}
+	f.Server = &httptest.Server{Listener: l, Config: &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}}
+	f.Start()
+	f.Client().Transport = &http.Transport{DialContext: l.dial}
+	t.Cleanup(f.Close)
+	return f
+}
+
+func newFake(t testing.TB) (*Server, *http.ServeMux) {
 	f := &Server{
 		t:               t,
 		bearer:          "bearer-token",
@@ -153,10 +173,47 @@ func New(t testing.TB) *Server {
 	mux.HandleFunc("/.well-known/t3/environment", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(f.descriptor())
 	})
-	f.Server = httptest.NewServer(mux)
-	t.Cleanup(f.Close)
-	return f
+	return f, mux
 }
+
+type memListener struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *memListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *memListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *memListener) Addr() net.Addr { return memAddr{} }
+
+func (l *memListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	client, server := net.Pipe()
+	select {
+	case l.conns <- server:
+		return client, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+type memAddr struct{}
+
+func (memAddr) Network() string { return "mem" }
+func (memAddr) String() string  { return "mem" }
 
 // Session is a session the fake accepts.
 func (f *Server) Session() harness.Session {
