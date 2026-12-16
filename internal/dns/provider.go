@@ -30,8 +30,8 @@ type TunnelProvider interface {
 	GetTunnel(ctx context.Context, tunnelID string) (*Tunnel, error)
 	// DeleteTunnel removes a tunnel; deleting an already-absent one is a no-op success.
 	DeleteTunnel(ctx context.Context, tunnelID string) error
-	// RouteTunnelHostname upserts the ingress rule sending the hostname to the local service (read-modify-write).
-	RouteTunnelHostname(ctx context.Context, tunnelID, hostname, service string) error
+	// RouteTunnelHostname upserts the ingress rule sending the route's hostname to its service (read-modify-write).
+	RouteTunnelHostname(ctx context.Context, tunnelID string, route TunnelRoute) error
 	// RemoveTunnelHostname drops the ingress rule for this hostname (read-modify-write, other routes survive).
 	RemoveTunnelHostname(ctx context.Context, tunnelID, hostname string) error
 	// ListTunnelHostnames returns the ingress rules routing hostnames into the tunnel, catch-all excluded.

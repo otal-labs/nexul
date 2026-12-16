@@ -594,10 +594,10 @@ func (f *fakeTunnelProvider) DeleteTunnel(_ context.Context, tunnelID string) er
 	return nil
 }
 
-func (f *fakeTunnelProvider) RouteTunnelHostname(_ context.Context, tunnelID, hostname, service string) error {
+func (f *fakeTunnelProvider) RouteTunnelHostname(_ context.Context, tunnelID string, route TunnelRoute) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.routeCalls = append(f.routeCalls, routeCall{TunnelID: tunnelID, Hostname: hostname, Service: service})
+	f.routeCalls = append(f.routeCalls, routeCall{TunnelID: tunnelID, Hostname: route.Hostname, Service: route.Service})
 	return f.routeErr
 }
 
