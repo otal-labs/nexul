@@ -13,7 +13,7 @@ Without a key that unlocks it, **Settings → Sign-in providers** shows **Single
 
 1. At your provider, register Nexul as an application (a confidential, web, authorization-code client). Copy the **Redirect URI** from the **Single sign-on** card in **Settings → Sign-in providers** and register it there. It is the instance address followed by `/auth/oidc/callback`.
 2. On the card, click **Set up OpenID Connect** and enter:
-   - **Issuer URL**: the provider's address, such as `https://login.example.com`. It must be https; plain http is taken only for `localhost` while you try it out. Nexul connects to it directly, never through a proxy; it may be on your own network, but never on a link-local address such as a cloud's metadata service, whatever a redirect says.
+   - **Issuer URL**: the provider's address, such as `https://login.example.com`. It must be https; plain http is taken only for `localhost` while you try it out. It may be on your own network, but never on a link-local address such as a cloud's metadata service, whatever a redirect says.
    - **Client ID** and **Client secret**. The secret can be a [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field`. It is never shown again; leave it blank when you edit to keep the saved one.
    - **Name on the button**, up to 40 characters: the button reads "Sign in with Acme SSO".
    - **New people join as**: the role a person gets in the default workspace when their first sign-in makes their account. Owner is not offered.

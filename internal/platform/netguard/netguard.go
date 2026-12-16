@@ -123,11 +123,11 @@ func OutboundDialer(timeout time.Duration, refuse func(netip.AddrPort) string) *
 // (ADR 0328).
 var SetByAdmin = Outbound(func() bool { return true })
 
-// Client is an HTTP client whose every connection, a redirect's included, dials through OutboundDialer(refuse), and
-// through no proxy, whose address would be the only one checked.
+// Client is an HTTP client whose every connection, a redirect's included, dials through OutboundDialer(refuse); a proxy
+// the server's environment names is kept, since whoever runs the server chose it and dropping it could cut sign-in.
 func Client(timeout time.Duration, refuse func(netip.AddrPort) string) *http.Client {
 	dial := OutboundDialer(timeout, refuse)
 	return &http.Client{Timeout: timeout, Transport: &http.Transport{
-		DialContext: dial.DialContext, Proxy: nil, ForceAttemptHTTP2: true, TLSHandshakeTimeout: timeout, IdleConnTimeout: 90 * time.Second,
+		DialContext: dial.DialContext, Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, TLSHandshakeTimeout: timeout, IdleConnTimeout: 90 * time.Second,
 	}}
 }

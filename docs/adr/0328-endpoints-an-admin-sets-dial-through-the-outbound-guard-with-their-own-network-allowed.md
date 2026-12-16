@@ -11,7 +11,9 @@ audit rows to, or read an answer from, the cloud metadata service.
 Decision:
 
 - **The same dial, a fixed rule.** Both dial through `netguard.Client(timeout, netguard.SetByAdmin)`: the check runs at
-  the address each connection is made to, a redirect's included, through no proxy. `SetByAdmin` refuses link-local
+  the address each connection is made to, a redirect's included. A proxy the server's environment names (`HTTPS_PROXY`)
+  is kept: whoever runs the server chose it, and dropping it would cut sign-in on upgrade for an instance that reaches
+  its provider only through one. Through a proxy, the check sees the proxy's address, and the proxy decides the rest. `SetByAdmin` refuses link-local
   (where the metadata service answers) and anything not routable, and allows public addresses, a private network and
   this host.
 - **Why not the Owner's switch.** An identity provider or a log collector on the instance's own network is the usual
