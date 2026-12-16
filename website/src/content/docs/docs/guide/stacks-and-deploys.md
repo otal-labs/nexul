@@ -62,6 +62,8 @@ A service restarts in place instead when it has no hostname, publishes a port on
 
 Saving doesn't redeploy: the running containers keep their old values, and the next deploy starts with the new ones. **Deploy now**, beside **Save**, ships it at once. It builds the stack's branch when a repository is attached, and redeploys the running image of a single container without one. It waits until your changes are saved and takes `deploys:write`.
 
+A stack built from a Dockerfile also gets these values at build time: each variable the Dockerfile declares with `ARG` is passed as that build argument, as a compose file's build reads them from its `.env`. A variable the Dockerfile does not declare stays out of the build.
+
 - Changing the environment takes `stacks:write` on the stack. Someone who can read the stack but not change it sees the names and never the values: the server withholds them from every read, so no part of a page or an API answer carries them. The same goes for the overrides on a branch deploy rule.
 - A copy deployed from a branch has no environment of its own. Its page lists the names, and its values come from the stack and the rule's overrides.
 - Two people editing at once: the page shows the other person's save when it arrives, and saving replaces the whole environment with what your page holds.
