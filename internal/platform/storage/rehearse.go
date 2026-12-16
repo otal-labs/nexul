@@ -65,7 +65,7 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 		return r, err
 	}
 	start := time.Now()
-	if err := applyPending(db, pending); err != nil {
+	if err := applyPending(db, pending, func(int, int) {}); err != nil {
 		return r, err
 	}
 	r.Applied, r.Took = len(pending), time.Since(start)

@@ -40,13 +40,14 @@ func Migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	return applyPending(db, pending)
+	return applyPending(db, pending, func(int, int) {})
 }
 
 // MigrateWithBackup refuses to run against a schema newer than this binary (see checkNotNewer), then — only when
 // a migration is actually pending — snapshots db into dir before applying anything, keeping the newest 5
 // snapshots, and returns how many it applied. An upgrade cut short is finished from the snapshot it already took.
-func MigrateWithBackup(db *sql.DB, dir, version string) (int, error) {
+// progress, when set, hears (0, pending) before the snapshot and the count applied after each migration.
+func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, total int)) (int, error) {
 	if err := ensureMigrationsTable(db); err != nil {
 		return 0, err
 	}
@@ -60,11 +61,15 @@ func MigrateWithBackup(db *sql.DB, dir, version string) (int, error) {
 	if len(pending) == 0 {
 		return 0, nil
 	}
+	if progress == nil {
+		progress = func(int, int) {}
+	}
+	progress(0, len(pending))
 	snapshot, err := snapshotBeforeUpgrade(db, dir, version)
 	if err != nil {
 		return 0, err
 	}
-	if err := applyPending(db, pending); err != nil {
+	if err := applyPending(db, pending, progress); err != nil {
 		return 0, fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
 	}
 	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
@@ -152,8 +157,8 @@ func Pending(db *sql.DB) ([]string, error) {
 	return pending, nil
 }
 
-func applyPending(db *sql.DB, pending []string) error {
-	for _, version := range pending {
+func applyPending(db *sql.DB, pending []string, progress func(done, total int)) error {
+	for i, version := range pending {
 		script, err := migrationFS.ReadFile("migrations/" + version + ".sql")
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", version, err)
@@ -161,6 +166,7 @@ func applyPending(db *sql.DB, pending []string) error {
 		if err := applyMigration(db, version, string(script)); err != nil {
 			return fmt.Errorf("apply migration %s: %w", version, err)
 		}
+		progress(i+1, len(pending))
 	}
 	return nil
 }

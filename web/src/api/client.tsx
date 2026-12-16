@@ -7,6 +7,7 @@ import { forgetAccount } from "@/lib/forgetAccount";
 import { queryClient } from "@/lib/queryClient";
 import { useSessionStore } from "@/stores/sessionStore";
 import { currentSetupPass, useSetupPassStore } from "@/stores/setupPassStore";
+import { type ServerStart, useServerUpdateStore } from "@/stores/serverUpdateStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 
 export interface ApiErrorBody {
@@ -53,7 +54,9 @@ const redirectToLogin = () => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<ApiErrorBody>) => {
+  (error: AxiosError<ApiErrorBody & { starting?: ServerStart }>) => {
+    const starting = error.response?.status === 503 ? error.response.data?.starting : undefined;
+    if (starting) useServerUpdateStore.getState().setStarting(starting);
     const viewing = useViewAsStore.getState().target;
     if (viewing && error.response?.status === 403 && error.response.headers?.["x-view-as"] === "refused") {
       useViewAsStore.getState().exit();

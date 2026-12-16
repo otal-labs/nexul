@@ -23,6 +23,8 @@ export interface LiveEventsClientOptions {
   wsFactory?: (url: string) => LiveSocket;
   // Fired on every open after the first, never the initial connect: frames sent while it was down are lost, so catch up.
   onReconnect?: () => void;
+  // Fired whenever the socket drops on its own, before the retry: a server restarting can say how far it has got.
+  onDrop?: () => void;
 }
 
 const MAX_BACKOFF_MS = 30_000;
@@ -59,6 +61,7 @@ export class LiveEventsClient {
   private readonly handlers = new Set<LiveEventsHandler>();
   private readonly wsFactory: (url: string) => LiveSocket;
   private readonly onReconnect: (() => void) | undefined;
+  private readonly onDrop: (() => void) | undefined;
 
   // url is fixed, or resolved anew on every connect (a ticket each time; see socketAddress).
   constructor(
@@ -67,6 +70,7 @@ export class LiveEventsClient {
   ) {
     this.wsFactory = opts.wsFactory ?? ((u) => new WebSocket(u) as unknown as LiveSocket);
     this.onReconnect = opts.onReconnect;
+    this.onDrop = opts.onDrop;
   }
 
   connect() {
@@ -93,7 +97,10 @@ export class LiveEventsClient {
     socket.onmessage = (ev) => this.handleMessage(ev.data);
     // The URL may carry a ticket, so it stays out of the log; a drop is retried, so it warns.
     socket.onerror = () => console.warn("ws connection error");
-    socket.onclose = () => this.scheduleReconnect();
+    socket.onclose = () => {
+      this.onDrop?.();
+      this.scheduleReconnect();
+    };
   }
 
   subscribe(handler: LiveEventsHandler): () => void {

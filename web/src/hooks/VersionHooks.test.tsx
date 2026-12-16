@@ -2,7 +2,8 @@ import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { shouldPromptReload, useServerVersion } from "@/hooks/VersionHooks";
+import { pollServerStart, shouldPromptReload, useServerVersion } from "@/hooks/VersionHooks";
+import { useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -78,5 +79,34 @@ describe("notifyIfServerUpdated", () => {
 
     expect(client.getQueryData([getServerVersionKey])).toEqual(upgraded);
     expect(useServerUpdateStore.getState().pendingVersion).toBe("v0.2.0-beta-331");
+  });
+});
+
+describe("pollServerStart", () => {
+  const starting = { version: "v0.4.0", step: "Updating the database: 12 of 71 changes", done: 12, total: 71 };
+
+  beforeEach(() => {
+    mocks.get.mockReset();
+    useServerUpdateStore.setState({ starting: { ...starting, done: 3 }, pendingVersion: null });
+  });
+
+  it("keeps the newest step while the server still starts", async () => {
+    mocks.get.mockResolvedValueOnce({ status: 503, data: { starting } });
+    await pollServerStart(new QueryClient());
+    expect(useServerUpdateStore.getState().starting).toEqual(starting);
+  });
+
+  it("keeps waiting through the proxy's 502 and a refused connection", async () => {
+    mocks.get.mockResolvedValueOnce({ status: 502, data: "Bad gateway" }).mockRejectedValueOnce(new Error("Network Error"));
+    await pollServerStart(new QueryClient());
+    await pollServerStart(new QueryClient());
+    expect(useServerUpdateStore.getState().starting?.done).toBe(3);
+  });
+
+  it("hands over to the updated-version banner once the server serves", async () => {
+    mocks.get.mockResolvedValueOnce({ status: 404, data: {} }).mockResolvedValue({ data: { version: "v0.4.0" } });
+    await pollServerStart(new QueryClient());
+    expect(useServerUpdateStore.getState().starting).toBeNull();
+    expect(mocks.get).toHaveBeenLastCalledWith("/api/version");
   });
 });
