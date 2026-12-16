@@ -140,7 +140,7 @@ func TestShellExecutor_MixedEnv_SubstitutesReferencesAndLeavesLiterals(t *testin
 // A command that echoes a resolved value, in its output or its error, must not carry it into the deploy log or the
 // terminal error.
 func TestShellExecutor_ResolvedValue_IsMaskedInCommandOutputAndErrors(t *testing.T) {
-	cmd := &fakeCmd{failNext: 1, err: errors.New("docker run -e DB_PASSWORD=s3cret-pw: exit 125"), stdout: "connecting with s3cret-pw\n"}
+	cmd := &fakeCmd{failNext: 2, err: errors.New("docker run -e DB_PASSWORD=s3cret-pw: exit 125"), stdout: "connecting with s3cret-pw\n"}
 	rec := &frameRecorder{}
 	req := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, StackSlug: "api", Image: "img:1", Strategy: "run",
 		Env: map[string]string{"DB_PASSWORD": "op://Acme/db/password"}}
