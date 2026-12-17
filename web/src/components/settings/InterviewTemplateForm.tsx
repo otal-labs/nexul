@@ -29,6 +29,7 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
   const [view, setView] = useState<"questions" | "markdown">("questions");
   const saveTemplate = useSaveInterviewTemplate();
   const [saved, flash] = useFlash();
+  const dirty = body !== template.body;
   const head = useWorkspaceTemplateHead({
     kind: "interview",
     name: "Interview",
@@ -46,7 +47,7 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
   return (
     <SettingsCard
       {...INTERVIEW_TEMPLATE_CARD}
-      stickyFooter
+      stickyFooter={dirty || saveTemplate.isPending || saved}
       description={head.description}
       aside={head.aside}
       footer={
@@ -54,7 +55,7 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
           permission="memories:template"
           verb="edit the interview template"
           form={FORM_ID}
-          dirty={body !== template.body}
+          dirty={dirty}
           saving={saveTemplate.isPending}
           saved={saved}
           onDiscard={() => setBody(template.body)}

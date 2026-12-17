@@ -98,6 +98,7 @@ in the three token files; this table holds the roles.
 | `scrollbar` / `scrollbar-hover` | `foreground` at 18% / 34% | `foreground` at 22% / 40% | a scroller's thumb at rest and under the pointer | web and site; the site's console sets its own, `console-scrollbar` / `console-scrollbar-hover`, white at 18% / 34% |
 | `media` | `oklch(0.16 0 0)` | `oklch(0.16 0 0)` | behind a camera feed or a shared screen, and the name chip over one (at 80%): it frames media, not the theme, so it stays near-black in every palette and mode | web only |
 | `panel` | `card` 60% into `background` | `card` | the panel, painted opaque as `panel-opaque`; `--panel-opacity` (85%) sets its mix | phone: solid, never frosted (`oklch(0.178 0.005 265)` dark, the same mix precomputed) |
+| `card-tray` | `muted` 30% into `card` | same | a card's footer where it must be opaque: a stuck settings footer, which the body scrolls under | web only |
 | `panel-opaque` | `panel` at `--panel-opacity` over `background` | same | the fill of every panel, and of a band rows scroll under inside one (a list's pinned group row, a record's pinned crumbs) | web only |
 | `card` | `oklch(0.21 0.005 265)` | white | cards and nodes, a step lighter than their panel: in every dark palette at least 0.029 of OKLCH lightness above the panel as it renders | |
 | `popover` | `oklch(0.225 0.006 265)` | white | menus, dialogs, sheets | |
@@ -1502,7 +1503,8 @@ asks them (a mono number, the question, its hint, its options as plain muted tex
 row's Edit, always in view, opening that question's own markdown in place with Remove and Done, an Add question under the list, and a
 segmented Questions | Markdown control over it for editing the whole text at once.
 A card whose body outgrows the view keeps its footer stuck to the bottom (`stickyFooter`), fading the text
-that scrolls under it. Security is one page in the order of the job: Signed-in devices (this
+that scrolls under it, only while there is something to save (a change, a save in flight, the moment of Saved); at rest the
+footer stays at the card's end, so it never covers the last row's controls. Stuck, it fills with the opaque `card-tray`. Security is one page in the order of the job: Signed-in devices (this
 device first with "This device" in ink in the action column, a plain device icon with no tile, the quiet Sign out on each other row, always in view like a token's Revoke, and an outline Sign out everywhere else that turns
 `destructive` on hover), Personal access tokens (revoked ones last), then
 Connect a device as two rows, Phone app and Desktop app, the QR opening under

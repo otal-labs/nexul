@@ -56,7 +56,7 @@ export const StackEnvironmentForm = ({ stack, image, revealed, onReveal, saved, 
       id="environment"
       title="Environment"
       description="Saved changes apply on the next deploy. Saving restarts nothing."
-      stickyFooter
+      stickyFooter={form.formState.isDirty || form.formState.isSubmitting || saved}
       footer={
         <>
           <SettingsSaveBar
