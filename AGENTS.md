@@ -20,7 +20,8 @@ contradicts an ADR, say so instead of quietly overriding it.
   something deterministic (requests, rows, statements) and fails when the fix is reverted.
 - Test error paths first. Coverage (80%) is a floor, not a goal.
 - Comments say only a why, in one line. Knowledge that needs more is an ADR.
-- React: server state lives in the query layer; the react-hooks lint in web and native catches the rest.
+- React: derive what can be derived and keep server state in the query layer; the react-hooks lint
+  (web and native) fails a setState inside an effect.
 - Web is built at 768px first, since phones are the native app (ADR 0080), and checked at 768, 1024
   and 1440px with a mouse, at 768 and 1024 in a touch context (Playwright `hasTouch: true,
   isMobile: true`, asserting `matchMedia('(pointer: coarse)').matches`) and in light mode.
