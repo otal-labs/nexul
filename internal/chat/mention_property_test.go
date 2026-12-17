@@ -1,10 +1,11 @@
 package chat
 
 import (
-	"math/rand/v2"
 	"regexp"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
 var handleChars = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -35,15 +36,14 @@ func FuzzParseMentions_NeedsABoundaryBeforeTheAt(f *testing.F) {
 }
 
 func TestParseMentions_EveryHandleIsFoundOnceInOrder(t *testing.T) {
-	rng := rand.New(rand.NewPCG(1, 2))
-	handles := []string{"alice", "bob", "lena", "sam-2", "carol_x"}
-	for range 300 {
+	handle := rapid.SampledFrom([]string{"alice", "bob", "lena", "sam-2", "carol_x"})
+	lead := rapid.SampledFrom([]string{"hi ", "\n", "(", "cc: ", "note x@mail.example.com "})
+	rapid.Check(t, func(t *rapid.T) {
 		var body strings.Builder
 		var want []string
 		seen := map[string]bool{}
-		for range 1 + rng.IntN(6) {
-			h := handles[rng.IntN(len(handles))]
-			body.WriteString([]string{"hi ", "\n", "(", "cc: ", "note x@mail.example.com "}[rng.IntN(5)])
+		for _, h := range rapid.SliceOfN(handle, 1, 6).Draw(t, "handles") {
+			body.WriteString(lead.Draw(t, "lead"))
 			body.WriteString("@" + h + " ")
 			if !seen[h] {
 				seen[h] = true
@@ -59,5 +59,5 @@ func TestParseMentions_EveryHandleIsFoundOnceInOrder(t *testing.T) {
 				t.Fatalf("%q: got %v, want %v", body.String(), got, want)
 			}
 		}
-	}
+	})
 }

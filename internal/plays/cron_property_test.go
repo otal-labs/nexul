@@ -2,31 +2,33 @@ package plays
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 )
 
 // TestCronNext_IsTheFirstMinuteAfterFromThatTheFieldsAllow checks next against a walk of every minute, in zones with
 // daylight saving, over day-of-month, day-of-week and month fields that skip long stretches.
 func TestCronNext_IsTheFirstMinuteAfterFromThatTheFieldsAllow(t *testing.T) {
-	rng := rand.New(rand.NewPCG(5, 6))
-	pick := func(options ...string) string { return options[rng.IntN(len(options))] }
-	zones := []string{"UTC", "America/New_York", "Europe/London", "Australia/Lord_Howe"}
-	for range 80 {
+	field := func(t *rapid.T, label string, options ...string) string {
+		return rapid.SampledFrom(options).Draw(t, label)
+	}
+	rapid.Check(t, func(t *rapid.T) {
 		expr := fmt.Sprintf("%s %s %s %s %s",
-			pick("0", "15", "59", "30"),
-			pick("*", "0", "1", "2", "3", "23", "*/6", "1,13", "2-4"),
-			pick("*", "*", "1", "15", "31", "1,15", "29"),
-			pick("*", "*", "*", "3", "2", "1-3", "feb,dec"),
-			pick("*", "*", "1", "0", "5", "mon-fri", "7"),
+			field(t, "minute", "0", "15", "59", "30"),
+			field(t, "hour", "*", "0", "1", "2", "3", "23", "*/6", "1,13", "2-4"),
+			field(t, "dom", "*", "1", "15", "31", "1,15", "29"),
+			field(t, "month", "*", "3", "2", "1-3", "feb,dec"),
+			field(t, "dow", "*", "1", "0", "5", "mon-fri", "7"),
 		)
 		spec, err := parseCron(expr)
 		if err != nil {
-			continue
+			return
 		}
-		loc, _ := time.LoadLocation(zones[rng.IntN(len(zones))])
-		from := time.Date(2026+rng.IntN(2), time.Month(1+rng.IntN(12)), 1+rng.IntN(28), rng.IntN(24), rng.IntN(60), 0, 0, time.UTC).In(loc)
+		loc, _ := time.LoadLocation(field(t, "zone", "UTC", "America/New_York", "Europe/London", "Australia/Lord_Howe"))
+		from := time.Date(rapid.IntRange(2026, 2027).Draw(t, "year"), time.Month(rapid.IntRange(1, 12).Draw(t, "month")),
+			rapid.IntRange(1, 28).Draw(t, "day"), rapid.IntRange(0, 23).Draw(t, "hour"), rapid.IntRange(0, 59).Draw(t, "minute"), 0, 0, time.UTC).In(loc)
 
 		got := spec.next(from)
 
@@ -39,10 +41,10 @@ func TestCronNext_IsTheFirstMinuteAfterFromThatTheFieldsAllow(t *testing.T) {
 			}
 		}
 		if want.IsZero() {
-			continue
+			return
 		}
 		if !got.Equal(want) {
 			t.Fatalf("%q in %s after %s: next = %s, a walk of every minute finds %s", expr, loc, from, got, want)
 		}
-	}
+	})
 }

@@ -183,6 +183,10 @@ func withTitle(title string) func(*Ticket) {
   (`NEXUL_TEST_MIGRATED_DB`); replaying every migration costs half a minute under `-race`.
 - Use `t.Cleanup` for teardown, not `defer` (cleanup runs even after
   `t.Fatal`).
+- A property test draws its inputs from `pgregory.net/rapid` (Go) or
+  `fast-check` (TypeScript), never `math/rand` or a seeded loop, so a failure
+  prints a shrunk case. Each runs 100 cases; `RAPID_CHECKS` and
+  `FAST_CHECK_NUM_RUNS` raise that for a longer run.
 
 ---
 
@@ -307,6 +311,7 @@ skipped and lint errors do not.
 | An event payload's empty list is `[]`, never `null` | the contract test above, and `TestInsertOutboxRow_WritesAnEmptyListAsAnArray` |
 | A memoised access check answers what an unmemoised one does, and a commit clears it | `TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall`, `TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo` and `TestIntegration_LiveAudienceMemo_FollowsEveryChange` in `server/cmd/access_memo_test.go` |
 | A list path's access reads stay the same at any length | the `TestStatements_*` guards in `server/cmd/access_memo_test.go` |
+| A joiner's collab replay rebuilds every increment, and a snapshot leaves no row it covers, in any order of updates, snapshots and resets | `TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits` in `internal/platform/storage/collab_model_test.go` |
 | A background loop wakes on a write to every table its pass reads, and on no other | `TestLoopWrites_CoverEveryTableTheLoopsPassReads` and `TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo` in `internal/platform/storage` |
 | A paged list tool shows each viewer what the row-by-row check showed, and reads about one page of rows | `TestListTools_ShowWhatTheRowByRowCheckShowed` and the `TestRows_*` guards in `server/cmd/list_paging_test.go` |
 | Every non-GET route writes an audit row unless it is listed as read-only | `TestAudited_EveryRouteOfTheRouter_IsClassifiedByMethod` in `server/cmd/audit_integration_test.go` |

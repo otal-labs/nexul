@@ -1,25 +1,24 @@
 package chat
 
 import (
-	"math/rand/v2"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 )
 
 // TestNextAfter_IsTheFirstSlotAfterTheTimeWhateverThePast walks every slot from the start, which the repeat's skip over
 // a long past must never step past, across zones with daylight saving and months that lack the start's day.
 func TestNextAfter_IsTheFirstSlotAfterTheTimeWhateverThePast(t *testing.T) {
-	rng := rand.New(rand.NewPCG(21, 34))
-	zones := []string{"UTC", "Europe/London", "America/New_York", "Pacific/Auckland", "Asia/Kolkata", "Nowhere/Land"}
-	repeats := []Repeat{RepeatDaily, RepeatWeekly, RepeatMonthly}
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for range 600 {
+	rapid.Check(t, func(t *rapid.T) {
 		m := &ScheduledMessage{
-			StartsAt: base.Add(time.Duration(rng.IntN(60*24*30)) * time.Hour).Add(time.Duration(rng.IntN(60)) * time.Minute),
-			Repeats:  repeats[rng.IntN(len(repeats))],
-			Timezone: zones[rng.IntN(len(zones))],
+			StartsAt: base.Add(time.Duration(rapid.IntRange(0, 60*24*30-1).Draw(t, "startHours")) * time.Hour).
+				Add(time.Duration(rapid.IntRange(0, 59).Draw(t, "startMinutes")) * time.Minute),
+			Repeats:  rapid.SampledFrom([]Repeat{RepeatDaily, RepeatWeekly, RepeatMonthly}).Draw(t, "repeats"),
+			Timezone: rapid.SampledFrom([]string{"UTC", "Europe/London", "America/New_York", "Pacific/Auckland", "Asia/Kolkata", "Nowhere/Land"}).Draw(t, "zone"),
 		}
-		after := m.StartsAt.Add(time.Duration(rng.IntN(24*365*5)-24*30) * time.Hour)
+		after := m.StartsAt.Add(time.Duration(rapid.IntRange(-24*30, 24*365*5-24*30-1).Draw(t, "afterHours")) * time.Hour)
 
 		got, ok := m.NextAfter(after)
 
@@ -37,10 +36,10 @@ func TestNextAfter_IsTheFirstSlotAfterTheTimeWhateverThePast(t *testing.T) {
 			}
 		}
 		if want.IsZero() {
-			continue
+			return
 		}
 		if !ok || !got.Equal(want) {
 			t.Fatalf("%s %s from %s after %s: got %v (%v), want %v", m.Repeats, m.Timezone, m.StartsAt, after, got, ok, want)
 		}
-	}
+	})
 }

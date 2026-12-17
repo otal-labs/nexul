@@ -1,14 +1,8 @@
 // @vitest-environment node
+import * as fc from "fast-check";
 import { expect, test } from "vitest";
 
 import { parseDiscordMarkdown, type InlinePart } from "@nexul/client-core/discordMarkdown";
-
-const mulberry32 = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 // Pieces of what a bot or a mailed post writes, markup and hostile targets alike.
 const pieces = [
@@ -25,17 +19,17 @@ const walk = (parts: InlinePart[], inLink: boolean, visit: (part: InlinePart, in
   }
 };
 
-test("a post's markup never links anywhere but an http(s) address, and never nests a link in a link's label", () => {
-  const next = mulberry32(1211);
-  for (let i = 0; i < 3000; i++) {
-    const text = Array.from({ length: 1 + Math.floor(next() * 14) }, () => pieces[Math.floor(next() * pieces.length)]!).join("");
-    for (const line of parseDiscordMarkdown(text, ["alice"])) {
-      if (line.kind === "blank") continue;
-      walk(line.parts, false, (part, inLink) => {
-        if (part.kind !== "link" && part.kind !== "url") return;
-        expect(new URL(part.url).protocol, text).toMatch(/^https?:$/);
-        expect(inLink, text).toBe(false);
-      });
-    }
-  }
+test("a post's markup never links anywhere but an http(s) address, and never nests a link in a link's label", async () => {
+  await fc.assert(
+    fc.property(fc.string({ unit: fc.constantFrom(...pieces), minLength: 1, maxLength: 14 }), (text) => {
+      for (const line of parseDiscordMarkdown(text, ["alice"])) {
+        if (line.kind === "blank") continue;
+        walk(line.parts, false, (part, inLink) => {
+          if (part.kind !== "link" && part.kind !== "url") return;
+          expect(new URL(part.url).protocol, text).toMatch(/^https?:$/);
+          expect(inLink, text).toBe(false);
+        });
+      }
+    }),
+  );
 });

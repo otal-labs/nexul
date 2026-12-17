@@ -2,15 +2,15 @@ package richtext
 
 import (
 	"fmt"
-	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
-func genInline(rng *rand.Rand) string {
-	words := []string{"alpha", "ticket_list", "a_b", "x*y", "plain", "C:\\p", "9.", "#tag"}
-	w := words[rng.IntN(len(words))]
-	switch rng.IntN(5) {
+func genInline(t *rapid.T) string {
+	w := rapid.SampledFrom([]string{"alpha", "ticket_list", "a_b", "x*y", "plain", "C:\\p", "9.", "#tag"}).Draw(t, "word")
+	switch rapid.IntRange(0, 4).Draw(t, "mark") {
 	case 0:
 		return "`" + w + "`"
 	case 1:
@@ -21,21 +21,21 @@ func genInline(rng *rand.Rand) string {
 	return strings.NewReplacer("_", "\\_", "*", "\\*", "#", "\\#", "\\p", "\\\\p", "9.", "9\\.").Replace(w)
 }
 
-func genList(rng *rand.Rand, depth int, indent string) string {
-	ordered := rng.IntN(2) == 0
-	start := 1 + rng.IntN(12)
-	if indent != "" {
-		start = 1
+func genList(t *rapid.T, depth int, indent string) string {
+	ordered := rapid.Bool().Draw(t, "ordered")
+	start := 1
+	if indent == "" {
+		start = rapid.IntRange(1, 12).Draw(t, "start")
 	}
 	var lines []string
-	for i := range 1 + rng.IntN(3) {
+	for i := range rapid.IntRange(1, 3).Draw(t, "items") {
 		marker := "- "
 		if ordered {
 			marker = fmt.Sprintf("%d. ", start+i)
 		}
-		lines = append(lines, indent+marker+genInline(rng)+" "+genInline(rng))
-		if depth > 0 && rng.IntN(2) == 0 {
-			lines = append(lines, genList(rng, depth-1, indent+strings.Repeat(" ", len(marker))))
+		lines = append(lines, indent+marker+genInline(t)+" "+genInline(t))
+		if depth > 0 && rapid.Bool().Draw(t, "nested") {
+			lines = append(lines, genList(t, depth-1, indent+strings.Repeat(" ", len(marker))))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -44,18 +44,17 @@ func genList(rng *rand.Rand, depth int, indent string) string {
 // TestMarkdownRoundTrip_NestedListsSettleAfterOneSave builds nested bullet and numbered lists of marked text and holds
 // the markdown a save writes to a fixed point, so a list under a numbered item no longer drifts on the second save.
 func TestMarkdownRoundTrip_NestedListsSettleAfterOneSave(t *testing.T) {
-	rng := rand.New(rand.NewPCG(7, 11))
-	for range 300 {
-		md := "intro " + genInline(rng) + "\n\n" + genList(rng, 2, "")
-		first := mustSave(t, md)
-		second := mustSave(t, first)
+	rapid.Check(t, func(rt *rapid.T) {
+		md := "intro " + genInline(rt) + "\n\n" + genList(rt, 2, "")
+		first := mustSave(rt, md)
+		second := mustSave(rt, first)
 		if first != second {
-			t.Fatalf("source %q\nfirst save  %q\nsecond save %q", md, first, second)
+			rt.Fatalf("source %q\nfirst save  %q\nsecond save %q", md, first, second)
 		}
-	}
+	})
 }
 
-func mustSave(t *testing.T, md string) string {
+func mustSave(t rapid.TB, md string) string {
 	t.Helper()
 	stored, err := Normalize(md)
 	if err != nil {
@@ -71,43 +70,48 @@ func mustSave(t *testing.T, md string) string {
 // TestParagraphText_ReadsBackAsItselfWhatItStartsWith saves a one-run paragraph whose text is built from marker
 // characters, so a leading ">", "-", "+", "<", number-and-dot, indent or "&" reference is tried at the start of a paragraph, a list item and a quote.
 func TestParagraphText_ReadsBackAsItselfWhatItStartsWith(t *testing.T) {
-	rng := rand.New(rand.NewPCG(1, 2))
-	alphabet := []string{"a", "b", " ", "\t", "&", "#3", ";", "-", "+", ">", "#", "1", "9", ".", ")", "*", "_", "`", "|", "[", "]", "(", "\\", "~", "=", ":", "!"}
-	texts := []string{"    code", "\tx", "  two", "&amp; x", "a &#32; b", "&copy;", "\\&amp;", "9. nine", "- dash", "+ plus", "> quote", "-", ">", "1) one", "<b>", "10. ten"}
-	for range 3000 {
-		var b strings.Builder
-		for range 1 + rng.IntN(6) {
-			b.WriteString(alphabet[rng.IntN(len(alphabet))])
+	piece := rapid.SampledFrom([]string{"a", "b", " ", "\t", "&", "#3", ";", "-", "+", ">", "#", "1", "9", ".", ")", "*", "_", "`", "|", "[", "]", "(", "\\", "~", "=", ":", "!"})
+	rapid.Check(t, func(t *rapid.T) {
+		if err := paragraphReadsBack(strings.Join(rapid.SliceOfN(piece, 1, 6).Draw(t, "pieces"), "")); err != "" {
+			t.Fatal(err)
 		}
-		texts = append(texts, b.String())
-	}
-	for _, text := range texts {
-		text = strings.TrimRight(text, " \t")
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		paragraph := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
-		for name, doc := range map[string]Node{
-			"paragraph":   paragraph,
-			"list item":   {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
-			"quote":       {Type: "blockquote", Content: []Node{paragraph}},
-			"numbered":    {Type: "orderedList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
-			"nested item": {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "outer"}}}, {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}}}}}},
-		} {
-			want, _ := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}})
-			md, err := ToMarkdown(want)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := Normalize(md)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != want {
-				t.Fatalf("%s holding %q wrote %q, which reads back as %s, want %s", name, text, md, got, want)
-			}
+	})
+	for _, text := range []string{"    code", "\tx", "  two", "&amp; x", "a &#32; b", "&copy;", "\\&amp;", "9. nine", "- dash", "+ plus", "> quote", "-", ">", "1) one", "<b>", "10. ten"} {
+		if err := paragraphReadsBack(text); err != "" {
+			t.Error(err)
 		}
 	}
+}
+
+// paragraphReadsBack returns how a one-run paragraph holding text, alone or at the start of a list item or a quote,
+// fails to read back as itself after a save.
+func paragraphReadsBack(text string) string {
+	text = strings.TrimRight(text, " \t")
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	paragraph := Node{Type: "paragraph", Content: []Node{{Type: "text", Text: text}}}
+	for name, doc := range map[string]Node{
+		"paragraph":   paragraph,
+		"list item":   {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
+		"quote":       {Type: "blockquote", Content: []Node{paragraph}},
+		"numbered":    {Type: "orderedList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
+		"nested item": {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "outer"}}}, {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}}}}}},
+	} {
+		want, _ := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}})
+		md, err := ToMarkdown(want)
+		if err != nil {
+			return fmt.Sprintf("%s holding %q: %v", name, text, err)
+		}
+		got, err := Normalize(md)
+		if err != nil {
+			return fmt.Sprintf("%s holding %q wrote %q: %v", name, text, md, err)
+		}
+		if got != want {
+			return fmt.Sprintf("%s holding %q wrote %q, which reads back as %s, want %s", name, text, md, got, want)
+		}
+	}
+	return ""
 }
 
 // TestSoftLineBreak_KeepsTheWordsApart reads a paragraph written over two lines as two words, not one run-together word.

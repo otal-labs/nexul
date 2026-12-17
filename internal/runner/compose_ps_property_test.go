@@ -3,21 +3,22 @@ package runner
 import (
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
 // TestContainerRefs_ReadEveryComposePSShape renders the same containers the ways compose versions print them: an
 // object per line, one array, one array per line, indented objects, blank lines and CRLF. Each must list them all.
 func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
-	rng := rand.New(rand.NewPCG(9, 13))
-	for range 200 {
-		want := make([]containerRef, 1+rng.IntN(5))
+	rapid.Check(t, func(rt *rapid.T) {
+		replicas := rapid.SliceOfN(rapid.IntRange(1, 3), 1, 5).Draw(rt, "replicas")
+		want := make([]containerRef, len(replicas))
 		entries := make([]composePSEntry, len(want))
 		for i := range want {
 			svc := fmt.Sprintf("svc%d", i)
-			name := fmt.Sprintf("x-%s-%d", svc, 1+rng.IntN(3))
+			name := fmt.Sprintf("x-%s-%d", svc, replicas[i])
 			want[i] = containerRef{name: svc, containerName: name}
 			entries[i] = composePSEntry{Name: name, Service: svc}
 		}
@@ -50,8 +51,8 @@ func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
 			cmd := &fakeCmd{composePSOut: out}
 			got := newTestExecutor(cmd.run).containerRefs(t.Context(), DeployRequestedEvent{StackSlug: "x", Strategy: "compose"})
 			if fmt.Sprint(got) != fmt.Sprint(want) {
-				t.Fatalf("%s: %q read as %v, want %v", name, out, got, want)
+				rt.Fatalf("%s: %q read as %v, want %v", name, out, got, want)
 			}
 		}
-	}
+	})
 }
