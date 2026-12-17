@@ -13,8 +13,9 @@ contradicts an ADR, say so instead of quietly overriding it.
   fails a list that reads every row without saying why it cannot grow.
 - Domains talk through the EventBus, not by importing each other (`internal/platform/boundaries` fails a new
   cross-domain import; adding an edge there is a design decision, not a fix).
-- Fast by default: a client refetches only what a frame names (a new ticker fails
-  `boundaries/tickers_test.go` until listed). A performance fix ships with a guard test that counts
+- Fast by default: a client refetches only what a frame names; a background loop waits on the
+  commit broadcast (`boundaries/tickers_test.go` fails a new ticker until it says why it isn't a
+  poll). A performance fix ships with a guard test that counts
   something deterministic (requests, rows, statements) and fails when the fix is reverted.
 - Test error paths first. Coverage (80%) is a floor, not a goal.
 - Comments say only a why, in one line. Knowledge that needs more is an ADR.
