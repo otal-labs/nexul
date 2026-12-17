@@ -57,4 +57,10 @@ A run that goes quiet right after its question was answered stalls after 2 minut
 carries on within seconds, and on its first real run a provider's own "stop here" answer left the turn open and
 silent, holding its computer's slot for the whole window. The first sign of life gives it the usual window back.
 
+A run whose starter has a call waiting on their approval (ADR 0236) does not stall while it waits: `approval.requested`
+for the starter holds every live run of theirs open for the 30 minutes an approval stays open plus the usual window,
+and the last `approval.decided` gives the usual window back. The event names a token, not a run, so all the starter's
+runs are held; an unrelated approval only delays a stall, never fails a run, and an expiry publishes nothing, which is
+why the hold is bounded.
+
 Decided 2026-12-10.
