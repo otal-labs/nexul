@@ -20,13 +20,15 @@ jobs_for_changes() {
   changed=$(git diff --name-only "${CI_BASE:-origin/master}"...HEAD) || return 1
   has() { grep -qE "$1" <<<"$changed"; }
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
-  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$' && echo go
+  # internal/mcp's guide table test reads the MCP guide page.
+  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$' && echo go
   has "$all|"'^(web|client-core)/' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
   has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
   has "$all|"'^automations/' && echo automations
   has "$all|"'^(native|client-core)/|^sdk/src/events\.generated\.ts$' && echo native
+  echo repo
   return 0
 }
 
@@ -233,6 +235,8 @@ job_website() { js_job website "bun run test" "build=bun run build"; }
 job_desktop() { ELECTRON_SKIP_BINARY_DOWNLOAD=1 js_job desktop "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "build=bun run build"; }
 job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
 job_automations() { js_job automations "bun run test" "typecheck=bun run typecheck"; }
+# What every change must pass whatever it touches; scripts/public-text.sh takes under a second.
+job_repo() { step repo-public-text scripts/public-text.sh; wait_steps; }
 job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint"; }
 
 case "${1:-}" in

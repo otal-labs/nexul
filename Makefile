@@ -10,7 +10,7 @@ SQLC ?= go tool sqlc
 # golangci-lint type-checks the stdlib of whatever Go runs it; a newer local Go than the one it was built with panics, so lint uses go.mod's toolchain.
 LINT_TOOLCHAIN := $(shell awk '/^toolchain /{print $$2}' go.mod)
 
-.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage ci upgrade-check sqlc sqlc-check live-topics event-schemas permission-catalog clean
+.PHONY: build build-cli build-server build-runner build-web build-single test vet lint vuln coverage ci upgrade-check sqlc sqlc-check live-topics event-schemas permission-catalog migrations-ledger clean
 
 build: build-cli build-server build-runner build-web
 
@@ -80,6 +80,10 @@ event-schemas:
 permission-catalog:
 	go test ./internal/platform/permissions -run TestPermissionActionsFile_MatchesTheCatalog -update-permission-catalog
 	go test ./server/cmd -run TestRoutePermissionsFile_MatchesTheRoutes -update-permission-catalog
+
+# Appends new migrations to the ledger of shipped ones; a shipped migration's line is never rewritten.
+migrations-ledger:
+	go test ./internal/platform/storage -run TestMigrationsLedger -count=1 -update-migrations-ledger
 
 clean:
 	rm -rf $(BIN_DIR) server/webui/dist

@@ -485,6 +485,11 @@ blank imports except for driver registration (`_ "modernc.org/sqlite"`).
   tool's description when a new row shifts later pages.
 - A list index on a soft-deleted table leads with the archive or delete
   column, so live queries scan only live rows.
+- A shipped migration is never edited, renamed or deleted, and a new one is
+  numbered above the highest: a database applies each once, by name.
+  `migrations_ledger_test.go` checks both (`make migrations-ledger` lists a new
+  one), and that a new one changing or dropping rows opens with `-- rewrites rows:`
+  or `-- destructive:` and why.
 - Migrations are idempotent: `CREATE ... IF NOT EXISTS` everywhere, and a
   column add checks `PRAGMA table_info` first, because SQLite has no
   `ADD COLUMN IF NOT EXISTS`.

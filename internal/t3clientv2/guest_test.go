@@ -28,15 +28,15 @@ func TestGuestArgs_GiveTheAgentOnlyNexulWithTheGuestsToken(t *testing.T) {
 func TestGuestInstance_CopiesTheOwnersProviderButNeverItsSecrets(t *testing.T) {
 	own := map[string]providerInstance{"codex_work": {
 		Driver: "codex", Environment: []envVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}},
-		Config: map[string]any{"homePath": "/home/fahad/.codex-work", "launchArgs": "--search"},
+		Config: map[string]any{"homePath": "/home/alice/.codex-work", "launchArgs": "--search"},
 	}}
 
-	inst, err := guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "Onik on Fahad's PC")
+	inst, err := guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC")
 	require.NoError(t, err)
 
 	assert.Equal(t, "codex", inst.Driver)
-	assert.Equal(t, "Onik on Fahad's PC", inst.DisplayName)
-	assert.Equal(t, "/home/fahad/.codex-work", inst.Config["homePath"], "the owner's provider sign-in stays the one it runs on")
+	assert.Equal(t, "Alice on Bob's PC", inst.DisplayName)
+	assert.Equal(t, "/home/alice/.codex-work", inst.Config["homePath"], "the owner's provider sign-in stays the one it runs on")
 	assert.Contains(t, inst.Config["launchArgs"], "--search -c ")
 	assert.Equal(t, []envVar{{Name: "HTTPS_PROXY", Value: "http://proxy:3128"}, {Name: guestTokenEnv, Value: "nxp_guest", Sensitive: true}}, inst.Environment)
 	assert.Equal(t, "nxp_guest", inst.Environment[1].Value, "the token rides in the environment")
@@ -56,7 +56,7 @@ func TestOpenGuest_AddsTheInstanceAndCloseGuestRemovesIt(t *testing.T) {
 	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
 	s := f.Session()
 
-	id, err := h.OpenGuest(t.Context(), s, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "Onik on Fahad's PC")
+	id, err := h.OpenGuest(t.Context(), s, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC")
 	require.NoError(t, err)
 
 	created := <-f.SettingsUpdates

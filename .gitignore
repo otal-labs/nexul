@@ -45,6 +45,9 @@ automations/node_modules
 
 # Native
 native/node_modules
+
+# Every package's dependencies, client-core's test cache among them
+node_modules/
 native/android/
 native/ios/
 native/.expo/
