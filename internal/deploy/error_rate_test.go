@@ -395,7 +395,7 @@ func TestRunRequestCounts_EvaluatesTheRulesAfterEachPoll(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		env.svc.RunRequestCounts(ctx, slog.New(slog.DiscardHandler))
+		env.svc.RunRequestCounts(ctx, noCommits, slog.New(slog.DiscardHandler))
 		close(done)
 	}()
 	cancel()

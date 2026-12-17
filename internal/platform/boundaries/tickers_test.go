@@ -19,7 +19,7 @@ var tickers = map[string]string{
 	"ee/sso/saml_certificates.go:Service.RunSAMLRefreshLoop":       "external API with no push: the identity provider publishes metadata by the clock, read hourly",
 	"internal/automations/dialin.go:DialinHandler.deliverLoop":     "fallback beside the commit wake for a failed attempt, every 5 minutes per open dial-in (NEXUL-166)",
 	"internal/automations/runs.go:RunCleanupLoop":                  "retention by the clock: deletes runs past their age hourly",
-	"internal/deploy/request_counts.go:Service.RunRequestCounts":   "NEXUL-506: minutes settle by the clock and Cloudflare has no push, but it reads routes and rules every minute with nothing counted",
+	"internal/deploy/request_counts.go:Service.RunRequestCounts":   "minutes settle by the clock and Cloudflare has no push; it ticks only while a stack has an error-rate rule, and waits on a commit otherwise",
 	"internal/install/install.go:Host.showElapsed":                 "the install CLI redraws an elapsed-time line each second; reads nothing",
 	"internal/issuesync/sweep.go:Service.RunSweepLoop":             "external API with no push: GitHub never redelivers a missed webhook, so every 15 minutes it lists changed issues",
 	"internal/pairing/shell.go:Service.RunShellUpkeep":             "retention by the clock: empties command output past its age daily",
