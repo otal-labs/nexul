@@ -24,12 +24,15 @@ type ticketHistoryFixture struct {
 	other  *tickets.Ticket
 }
 
-// mergedPRs reports every pull request as merged, so linking one finishes its ticket.
+// mergedPRs reports every pull request as merged, so linking one finishes its ticket, and every repository as the
+// project's, so linking one is allowed.
 type mergedPRs struct{}
 
 func (mergedPRs) PRState(context.Context, string, string, int) (tickets.PRState, error) {
 	return tickets.PRStateMerged, nil
 }
+
+func (mergedPRs) HasRepo(context.Context, string, string, string) (bool, error) { return true, nil }
 
 // newTicketHistoryFixture files two tickets by alice, the first with the body "first".
 func newTicketHistoryFixture(t *testing.T) ticketHistoryFixture {
@@ -39,6 +42,7 @@ func newTicketHistoryFixture(t *testing.T) ticketHistoryFixture {
 	svc.SetGate(allowAll{})
 	svc.SetTicketTypes(s.TicketTypes)
 	svc.SetPRStates(mergedPRs{})
+	svc.SetProjectRepos(mergedPRs{})
 	ticket, err := svc.Create(actor("alice"), "project-general", "Login times out", "first", "", "")
 	require.NoError(t, err)
 	other, err := svc.Create(actor("alice"), "project-general", "Sign-in page", "", "", "")
