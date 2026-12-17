@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 func TestDocsRepo_MirrorDocs_LeavesTrashedAndArchivedOut(t *testing.T) {
@@ -36,6 +37,9 @@ func TestDocsRepo_Mirror_ASettingChangeAsksForAPushAndDeleteRemovesIt(t *testing
 	m := &docs.Mirror{ProjectID: "project-general", Repository: "acme/app", Path: "docs", Enabled: true, UpdatedBy: "alice", UpdatedAt: time.Now()}
 	require.NoError(t, s.Docs.SaveMirror(ctx, m))
 	at := time.Unix(1_800_000_000, 0).UTC()
+	failed := eventbus.OutboxEvent{ID: "e-1", Topic: docs.TopicMirrorPushFailed, Payload: docs.MirrorPushFailedEvent{ProjectID: "project-general", UpdatedBy: "alice"}}
+	require.NoError(t, s.Docs.RecordMirrorTry(ctx, &docs.Mirror{ProjectID: "project-general", TriedHash: "h0", Error: "remote hung up"}, failed))
+	assert.Len(t, outboxPayload(t, s, docs.TopicMirrorPushFailed), 1, "the failure's notice is written with it")
 	require.NoError(t, s.Docs.RecordMirrorTry(ctx, &docs.Mirror{ProjectID: "project-general", TriedHash: "h1", PushedAt: &at, PushedDocs: 3, PushedSHA: "c0ffee"}))
 	enabled, err := s.Docs.EnabledMirrors(ctx)
 	require.NoError(t, err)

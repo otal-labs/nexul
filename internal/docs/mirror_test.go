@@ -17,15 +17,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// memMirrors is a MirrorStore over one project's docs, counting the outcomes written.
+// memMirrors is a MirrorStore over one project's docs, counting the outcomes written and keeping their events.
 type memMirrors struct {
 	m       *Mirror
 	docs    []*Doc
 	records int
+	events  []eventbus.OutboxEvent
 }
 
 func (s *memMirrors) GetMirror(context.Context, string) (*Mirror, error) {
@@ -55,8 +57,9 @@ func (s *memMirrors) RequestMirrorPush(context.Context, string) error {
 	return nil
 }
 
-func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror) error {
+func (s *memMirrors) RecordMirrorTry(_ context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error {
 	s.records++
+	s.events = append(s.events, evts...)
 	c := *m
 	s.m = &c
 	return nil
@@ -192,6 +195,46 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 	require.NoError(t, err)
 	require.NoError(t, s.MirrorPass(t.Context()))
 	assert.Equal(t, 2, store.records, "Sync now tries again")
+}
+
+// scriptedPusher answers each push with the next error in turn, nil for one that lands.
+type scriptedPusher struct{ errs []error }
+
+func (p *scriptedPusher) Push(context.Context, string, string, map[string][]byte, string) (string, error) {
+	err := p.errs[0]
+	p.errs = p.errs[1:]
+	return "c0ffee", err
+}
+
+func (*scriptedPusher) Check(context.Context, string) error { return nil }
+
+// A push that fails after one landed tells whoever set the mirror up, once for the whole streak however its reason
+// changes; a push that lands ends the streak, so the next failure tells them again (NEXUL-407).
+func TestMirror_AFailureStreakTellsWhoSetItUpOnce(t *testing.T) {
+	store := &memMirrors{docs: []*Doc{{ID: "doc-plan-0001", Title: "Launch plan", Body: "Ship it.", Version: 1}}}
+	pusher := &scriptedPusher{errs: []error{errors.New("remote hung up"), errors.New("permission denied"), nil, errors.New("remote hung up")}}
+	s := mirrorService(store, fakeAccess{can: true}, pusher)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
+	require.NoError(t, err)
+	pass := func() {
+		t.Helper()
+		_, err := s.SyncMirror(identitytest.OwnDevice(sessionCtx()), "project-1")
+		require.NoError(t, err)
+		require.NoError(t, s.MirrorPass(t.Context()))
+	}
+
+	pass()
+	require.Len(t, store.events, 1)
+	assert.Equal(t, TopicMirrorPushFailed, store.events[0].Topic)
+	assert.Equal(t, MirrorPushFailedEvent{ProjectID: "project-1", Repository: "acme/app", Path: "docs", Error: "remote hung up", UpdatedBy: store.m.UpdatedBy},
+		store.events[0].Payload)
+	assert.NotEmpty(t, store.m.UpdatedBy)
+	pass()
+	assert.Len(t, store.events, 1, "a different reason in the same streak tells nobody again")
+	pass()
+	assert.Empty(t, store.m.Error)
+	pass()
+	assert.Len(t, store.events, 2, "a failure after a push landed starts a new streak")
 }
 
 func pushTo(bare string) GitPusher {

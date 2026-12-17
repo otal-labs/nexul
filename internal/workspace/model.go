@@ -321,8 +321,10 @@ const (
 	KindMachineThreshold     Kind = "machine.threshold_crossed"
 	KindMachineRecovered     Kind = "machine.threshold_recovered"
 	// KindDestinationOff tells a notification destination's owner it was switched off after its sends kept failing.
-	KindDestinationOff    Kind = "notification.destination_switched_off"
-	KindBackupFailed      Kind = "instance.backup_failed"
+	KindDestinationOff Kind = "notification.destination_switched_off"
+	KindBackupFailed   Kind = "instance.backup_failed"
+	// KindDocsMirrorFailed tells whoever set up a project's docs mirror that its pushes started failing.
+	KindDocsMirrorFailed  Kind = "doc.mirror.push_failed"
 	KindRestoreChanged    Kind = "instance.restore_changed"
 	KindApprovalRequested Kind = "approval.requested"
 	KindMemoryProposed    Kind = "memory.proposed"
@@ -380,6 +382,8 @@ const (
 	SubjectShipped SubjectType = "shipped"
 	// SubjectSecretFindings opens the project's repositories, where each lists its findings; its id is the project's.
 	SubjectSecretFindings SubjectType = "secret_findings"
+	// SubjectDocsMirror opens the project's settings, where its Docs in git card shows the error; its id is the project's.
+	SubjectDocsMirror SubjectType = "docs_mirror"
 	// SubjectConversation opens a chat conversation; its id is the conversation's.
 	SubjectConversation SubjectType = "conversation"
 )

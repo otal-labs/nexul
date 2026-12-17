@@ -277,6 +277,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.Member)
 	case SubjectSecretFindings:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.RepositoriesFindings)
+	case SubjectDocsMirror:
+		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.DocsRead)
 	}
 	return true
 }
@@ -754,6 +756,17 @@ func (s *NotificationService) onSecretsFound(ctx context.Context, e secretsFound
 		return err
 	}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindSecretsFound, userIDs)
+}
+
+// onDocsMirrorFailed tells whoever set up the mirror that it stopped pushing: a doc restricted since may still be in
+// the repository, and nobody else watches the card.
+func (s *NotificationService) onDocsMirrorFailed(ctx context.Context, e docsMirrorFailedEvent) error {
+	title := fmt.Sprintf("Docs in git could not push to %s: %s", e.Repository, e.Error)
+	n, err := s.notice(ctx, SubjectDocsMirror, e.ProjectID, title, e.ProjectID, "")
+	if err != nil {
+		return err
+	}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindDocsMirrorFailed, []string{e.UpdatedBy})
 }
 
 func (s *NotificationService) tellOwners(ctx context.Context, kind Kind, n notice) error {

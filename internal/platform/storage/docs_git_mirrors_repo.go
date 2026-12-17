@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -55,16 +56,20 @@ func (r *DocsRepo) RequestMirrorPush(ctx context.Context, projectID string) erro
 	})
 }
 
-// RecordMirrorTry stores a pass's outcome.
-func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror) error {
+// RecordMirrorTry stores a pass's outcome with its events.
+func (r *DocsRepo) RecordMirrorTry(ctx context.Context, m *docs.Mirror, evts ...eventbus.OutboxEvent) error {
 	var at int64
 	if m.PushedAt != nil {
 		at = m.PushedAt.Unix()
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return r.q.WithTx(tx).RecordDocsGitMirrorTry(ctx, sqlcgen.RecordDocsGitMirrorTryParams{
+		err := r.q.WithTx(tx).RecordDocsGitMirrorTry(ctx, sqlcgen.RecordDocsGitMirrorTryParams{
 			TriedHash: m.TriedHash, LastError: m.Error, PushedAt: at, PushedDocs: int64(m.PushedDocs), PushedSha: m.PushedSHA, ProjectID: m.ProjectID,
 		})
+		if err != nil {
+			return fmt.Errorf("record docs mirror try of project %s: %w", m.ProjectID, err)
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 

@@ -305,6 +305,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", secretscan.TopicFound, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleSecretsFound(ctx, svc.notifSvc, ev)
 	})
+	mustSubscribe(ctx, bus, "notifications", docs.TopicMirrorPushFailed, "", func(ctx context.Context, ev eventbus.Event) error {
+		return workspace.HandleDocsMirrorFailed(ctx, svc.notifSvc, ev)
+	})
 	mustSubscribe(ctx, bus, "notifications", backups.TopicFailed, "", func(ctx context.Context, ev eventbus.Event) error {
 		return workspace.HandleBackupFailed(ctx, svc.notifSvc, ev)
 	})
