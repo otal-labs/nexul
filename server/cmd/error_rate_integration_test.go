@@ -77,7 +77,9 @@ func TestErrorRate_AWindowOverTheRuleNotifiesWatchersAndFilesTheCrashTicket(t *t
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})
 	var running sync.WaitGroup
 	running.Go(func() { _ = relay.Run(runCtx) })
-	running.Go(func() { svc.deploySvc.RunRequestCounts(runCtx, logger) })
+	running.Go(func() {
+		svc.deploySvc.RunRequestCounts(runCtx, store.CommitsTo(storage.RequestCountWrites...).Next, logger)
+	})
 	t.Cleanup(func() { cancel(); running.Wait() })
 
 	inbox := func(user string) []*workspace.Notification {

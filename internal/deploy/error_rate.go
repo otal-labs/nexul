@@ -190,16 +190,16 @@ func (w errorWindow) stayedUnder(limit float64) bool {
 	return true
 }
 
-// evaluateErrorRates checks the rule of every stack that has it on. One stack failing is logged and never stops the
-// others.
-func (s *Service) evaluateErrorRates(ctx context.Context, log *slog.Logger) {
+// evaluateErrorRates checks the rule of every stack that has it on and says whether any does, or true when the list
+// failed, so the loop tries again. One stack failing is logged and never stops the others.
+func (s *Service) evaluateErrorRates(ctx context.Context, log *slog.Logger) bool {
 	if s.errorRates == nil {
-		return
+		return false
 	}
 	stacks, err := s.stacks.ListWithErrorRate(ctx)
 	if err != nil {
 		log.Warn("list stacks with an error-rate rule failed", "error", err)
-		return
+		return true
 	}
 	end := s.now().UTC().Add(-requestLag).Truncate(time.Minute)
 	for _, stack := range stacks {
@@ -207,6 +207,7 @@ func (s *Service) evaluateErrorRates(ctx context.Context, log *slog.Logger) {
 			log.Warn("error-rate evaluation failed", "stack_id", stack.ID, "error", err)
 		}
 	}
+	return len(stacks) > 0
 }
 
 // evaluateErrorRate opens an episode when the window crosses the rule and ends one when every minute of it has stayed

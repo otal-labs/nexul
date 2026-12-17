@@ -130,7 +130,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "licenseSvc.RunRefreshLoop", func(ctx context.Context) { svc.licenseSvc.RunRefreshLoop(ctx, 6*time.Hour, logger) })
 	logging.Loop(ctx, logger, "traceSvc.Run", func(ctx context.Context) { svc.traceSvc.Run(ctx) })
 	logging.Loop(ctx, logger, "ssoSvc.RunSAMLRefreshLoop", func(ctx context.Context) { svc.ssoSvc.RunSAMLRefreshLoop(ctx, time.Hour, logger) })
-	logging.Loop(ctx, logger, "deploySvc.RunRequestCounts", func(ctx context.Context) { svc.deploySvc.RunRequestCounts(ctx, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunRequestCounts", func(ctx context.Context) {
+		svc.deploySvc.RunRequestCounts(ctx, store.CommitsTo(storage.RequestCountWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
 	logging.Loop(ctx, logger, "integrationsSvc.RunAuditRetention", func(ctx context.Context) {
 		svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)

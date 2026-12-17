@@ -164,6 +164,9 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Email.MissedOptedIn(ctx)
 			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
 		}},
+		{"request counts while no stack is counted", RequestCountWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Stacks.ListWithErrorRate(ctx)
+		}},
 		{"ticket claim expiry", ClaimExpiryWrites, nil, func(ctx context.Context, s *Store) {
 			_, _, _ = s.Tickets.NextClaimDeadline(ctx)
 			_, _ = s.Tickets.LapseClaims(ctx, now, func([]*tickets.Ticket) []eventbus.OutboxEvent { return nil })
