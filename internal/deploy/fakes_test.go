@@ -500,6 +500,8 @@ func (f *fakeStackRepo) topics() []string {
 type fakeContainerRepo struct {
 	mu     sync.Mutex
 	stored map[string]*Container
+	// reads counts container listings, each one statement in storage.
+	reads int
 }
 
 func newFakeContainerRepo() *fakeContainerRepo {
@@ -533,9 +535,24 @@ func (f *fakeContainerRepo) Upsert(_ context.Context, svc *Container) error {
 func (f *fakeContainerRepo) ListByStack(_ context.Context, stackID string) ([]*Container, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.reads++
 	var out []*Container
 	for _, svc := range f.stored {
 		if svc.StackID == stackID {
+			cp := *svc
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeContainerRepo) ListByStacks(_ context.Context, stackIDs []string) ([]*Container, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	var out []*Container
+	for _, svc := range f.stored {
+		if slices.Contains(stackIDs, svc.StackID) {
 			cp := *svc
 			out = append(out, &cp)
 		}

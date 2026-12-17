@@ -188,26 +188,27 @@ func (s *Service) routedHostnames(ctx context.Context, due []*Check) (map[string
 	if err != nil {
 		return nil, fmt.Errorf("list routes: %w", err)
 	}
+	var stackIDs []string
 	out := map[string]map[string]bool{}
 	for _, c := range due {
-		if _, done := out[c.StackID]; done || c.Kind != CheckHTTP {
+		if _, seen := out[c.StackID]; seen || c.Kind != CheckHTTP {
 			continue
 		}
-		containers, err := s.services.ListByStack(ctx, c.StackID)
-		if err != nil {
-			return nil, fmt.Errorf("list containers of stack %s: %w", c.StackID, err)
+		out[c.StackID] = map[string]bool{}
+		stackIDs = append(stackIDs, c.StackID)
+	}
+	containers, err := s.services.ListByStacks(ctx, stackIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list containers of %d stacks: %w", len(stackIDs), err)
+	}
+	stackOf := make(map[string]string, len(containers))
+	for _, ct := range containers {
+		stackOf[ct.ID] = ct.StackID
+	}
+	for _, r := range routes {
+		if stackID, ok := stackOf[r.ContainerID]; ok {
+			out[stackID][strings.ToLower(r.Hostname)] = true
 		}
-		mine := map[string]bool{}
-		for _, ct := range containers {
-			mine[ct.ID] = true
-		}
-		hosts := map[string]bool{}
-		for _, r := range routes {
-			if mine[r.ContainerID] {
-				hosts[strings.ToLower(r.Hostname)] = true
-			}
-		}
-		out[c.StackID] = hosts
 	}
 	return out, nil
 }

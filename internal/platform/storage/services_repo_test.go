@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -93,6 +94,32 @@ func TestServicesRepo_ListByStack(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, other, 1)
 	assert.Equal(t, "svc-3", other[0].ID)
+}
+
+// TestServicesRepo_ListByStacks_ReadsEveryStackInOneStatement: a check round or a gateway adoption reads the containers
+// of all its stacks in one statement, however many stacks it names, and only theirs.
+func TestServicesRepo_ListByStacks_ReadsEveryStackInOneStatement(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	ids := make([]string, 12)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("stack-%02d", i)
+		seedStackForContainers(t, s, ids[i])
+		require.NoError(t, s.Services.Create(context.Background(), newTestContainer("svc-"+ids[i], ids[i])))
+	}
+	for _, n := range []int{2, 11} {
+		st.Reset()
+		got, err := s.Services.ListByStacks(context.Background(), ids[:n])
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), st.Count(), "%d stacks", n)
+		require.Len(t, got, n)
+		assert.Equal(t, "svc-"+ids[n-1], got[n-1].ID)
+	}
+	st.Reset()
+	got, err := s.Services.ListByStacks(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Zero(t, st.Count(), "no stacks reads nothing")
 }
 
 func TestServicesRepo_Upsert_InsertsThenUpdatesByStackAndName(t *testing.T) {
