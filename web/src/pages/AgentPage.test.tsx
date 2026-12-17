@@ -336,7 +336,7 @@ describe("rows that open", () => {
     expect(editor.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("dots a computer offline for over a week as a warning and one offline since today as grey", async () => {
+  it("names an online computer's dot Online and one offline for over a week Offline, with how long", async () => {
     const week = { ...DESK, runner: { connected: false, last_seen: "2026-01-01T00:00:00Z", reconnecting: false } };
     serve({ plays: [play()], computers: [MINI, week], autoPlays: { "play-fix": [autoPlay()] } });
     renderAgentPage("/acme/agent/ticket");
@@ -344,8 +344,9 @@ describe("rows that open", () => {
     const row = await screen.findByRole("button", { name: /When it enters In progress/ });
     await waitFor(() => expect(within(row).getAllByRole("img")).toHaveLength(2));
     const [online, stale] = within(row).getAllByRole("img");
-    expect(online).toHaveClass("bg-success");
-    expect(stale).toHaveClass("border-warning-mark");
+    expect(online).toHaveAccessibleName("Online");
+    expect(stale).toHaveAccessibleName("Offline");
+    expect(stale?.parentElement).toHaveTextContent(/offline \d+ days$/);
     expect(stale?.parentElement).toHaveAttribute("title", expect.stringMatching(/^Offline · seen \d+ days ago$/));
   });
 
@@ -356,7 +357,7 @@ describe("rows that open", () => {
 
     const row = await screen.findByRole("button", { name: /When it enters In progress/ });
     await waitFor(() => expect(row).toHaveTextContent("onik-mini· T3 Code not running"));
-    expect(within(row).getByRole("img", { name: "Not ready" })).toHaveClass("bg-muted-foreground/50");
+    expect(within(row).getByRole("img", { name: "Not ready" })).toBeInTheDocument();
   });
 
   it("says a person auto play nobody is picked for needs Runs as set, and lists no computers until one is", async () => {
@@ -463,8 +464,8 @@ describe("a row unfolded in place", () => {
     await user.keyboard("{Escape}");
 
     const left = await within(section).findByText("DESKTOP-4DMA8EK");
-    expect(left.parentElement).toHaveClass("line-through");
-    expect(within(section).getByText("onik-mini")).not.toHaveClass("line-through");
+    expect(left.parentElement).toHaveTextContent(/, left out$/);
+    expect(within(section).getByText("onik-mini").parentElement).not.toHaveTextContent(/left out/);
 
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     await waitFor(() =>

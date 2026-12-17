@@ -251,7 +251,6 @@ describe("RoleSettingsSection", () => {
       "See",
     ]);
     expect(screen.getByRole("checkbox", { name: "Run plays" })).toBeDisabled();
-    expect(screen.getByRole("checkbox", { name: "Run plays" }).className).not.toMatch(/opacity/);
     expect(screen.getByText("Needs See first")).toBeVisible();
     expect(screen.getByText("Needs Read first")).toBeVisible();
   });

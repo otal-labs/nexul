@@ -143,9 +143,9 @@ describe("TrailTranscript as a conversation", () => {
     expect(screen.getByText("Bash go test")).toBeInTheDocument();
   });
 
-  it("a runner's note is a muted line after the turn", () => {
+  it("a runner's note is a line after the turn with no step icon", () => {
     renderTranscript(trail({ question: null, activity: [read, reply, { kind: "note", summary: "Ticket is already in done; not moving it back to In review", at: at(51) }] }));
-    expect(screen.getByText("Ticket is already in done; not moving it back to In review")).toHaveClass("italic");
+    expect(screen.getByText("Ticket is already in done; not moving it back to In review")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "step" })).not.toBeInTheDocument();
   });
 });

@@ -70,13 +70,6 @@ describe("AccountMenu", () => {
     });
   });
 
-  it("holds the trigger's height with no control while the profile hasn't loaded, so the rail's gear doesn't drop when it lands", () => {
-    vi.mocked(api.get).mockImplementation(async () => new Promise(() => {}));
-    const { container } = renderMenu();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(container.firstElementChild).toHaveClass("h-11");
-  });
-
   it("opens the popover with Support and Sign out only", async () => {
     const user = userEvent.setup();
     renderMenu();

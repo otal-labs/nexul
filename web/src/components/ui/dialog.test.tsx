@@ -13,6 +13,7 @@ describe("DialogContent", () => {
       </Dialog>,
     );
 
+    // eslint-disable-next-line no-restricted-syntax -- hit-area is the hook index.css draws the 44px touch area on; jsdom draws no ::after to measure.
     expect(screen.getByRole("button", { name: "Close" })).toHaveClass("hit-area");
   });
 });

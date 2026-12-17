@@ -319,6 +319,9 @@ skipped and lint errors do not.
 | Phone icons import by path; the SDK's event types import as types only | `no-restricted-imports` in `native/eslint.config.js` |
 | Web text sizes come from the type scale, no component writes its own focus ring, and no `Button` takes a `disabled:opacity-` class | `no-restricted-syntax` in `web/eslint.config.js` |
 | Phone text sizes come from the type scale, and no `Button` takes an `opacity-` class | `no-restricted-syntax` in `native/eslint.config.js` |
+| No arbitrary colour class (`bg-[#…]`, `text-[color-mix(…)]`) and no colour literal in a `style` or SVG colour prop, outside the listed palette files | `colourSyntax` and `paletteFiles` in `web/eslint.config.js`; `colourSyntax` in `native/eslint.config.js` |
+| A web test asserts no class name (`toHaveClass`, `.className`, `classList.contains`) | `classAssertions` in `web/eslint.config.js` |
+| No `setState` in an effect or during render, no ref read in render, in web and phone | `react-hooks` recommended (web spreads it; native gets it from `eslint-config-expo`) |
 | Dependency freshness | Dependabot, weekly, grouped per directory |
 | Domains import no other domain beyond the listed edges | `TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges` in `internal/platform/boundaries` |
 | A list tool input named like a row field filters on that field | `TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField` in `server/cmd/list_paging_test.go` |

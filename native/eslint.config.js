@@ -13,6 +13,23 @@ const buttonClassName = String.raw`JSXOpeningElement[name.name=/^(Button|ActionB
 const opacityClass = String.raw`/(^|[\s"'\x60:])opacity-/`;
 const opacityMessage = "Button draws its disabled look without fill in muted-foreground; a lower opacity drops the label near 1.5:1.";
 
+// A colour reaches the phone through a token (global.css, read with useCSSVariable), never a literal.
+const colourClass = String.raw`/(^|[\s"'\x60:])(bg|text|border|ring|fill|stroke|from|to|via|outline|shadow|decoration|caret|accent)-\[(#|rgb|hsl|oklch|color-mix)/`;
+const colourLiteral = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(\s*[\d.]/`;
+const colourClassMessage = "Use a token class (bg-card, text-muted-foreground…), not an arbitrary colour (practices/design-language.md#phone-tokens-and-type).";
+const colourLiteralMessage = "Use a token through useCSSVariable, not a literal colour (practices/design-language.md#phone-tokens-and-type).";
+const styleColour = (scope) => [
+  { selector: `${scope} Property > Literal[value=${colourLiteral}]`, message: colourLiteralMessage },
+  { selector: `${scope} Property > TemplateLiteral > TemplateElement[value.raw=${colourLiteral}]`, message: colourLiteralMessage },
+];
+const colourSyntax = [
+  { selector: `Literal[value=${colourClass}]`, message: colourClassMessage },
+  { selector: `TemplateElement[value.raw=${colourClass}]`, message: colourClassMessage },
+  ...styleColour(`JSXAttribute[name.name="style"]`),
+  ...styleColour(`CallExpression[callee.object.name="StyleSheet"][callee.property.name="create"]`),
+  { selector: `JSXAttribute[name.name=/^(fill|stroke|color|stopColor)$/] Literal[value=${colourLiteral}]`, message: colourLiteralMessage },
+];
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -33,11 +50,11 @@ module.exports = defineConfig([
       "no-restricted-syntax": ["error", noElse, noBarrel],
     },
   },
-  // Sizes come from the type scale in global.css.
+  // Sizes come from the type scale in global.css, colours from its tokens.
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": ["error", noElse, noBarrel,
+      "no-restricted-syntax": ["error", noElse, noBarrel, ...colourSyntax,
         { selector: `Literal[value=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `TemplateElement[value.raw=${arbitraryTextSize}]`, message: typeScaleMessage },
         { selector: `${buttonClassName} Literal[value=${opacityClass}]`, message: opacityMessage },

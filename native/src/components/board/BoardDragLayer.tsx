@@ -97,6 +97,7 @@ export const BoardDragLayer = ({ projectPrefix, ticketTypes }: BoardDragLayerPro
       {drag && lifted && <BoardDropBar />}
       {drag && lifted && (
         <Animated.View pointerEvents="none" style={[{ position: "absolute" }, cardStyle]} className={cn(ticketRowClass, "rounded-lg border border-border bg-card")}>
+          {/* eslint-disable-next-line no-restricted-syntax -- NEXUL-508: the phone has no shadow token yet. */}
           <Animated.View style={[StyleSheet.absoluteFill, shadowStyle, { borderRadius: 8, boxShadow: "0 12px 28px rgba(0, 0, 0, 0.35)" }]} />
           <TicketRowBody
             ticket={lifted.ticket}

@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { ticketMoveRequest } from "@/api/ticketMoveRequest";
-import { labelDotColor } from "@/components/board/ticketTypeColor";
 import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { withOwner } from "@/test/viewer";
@@ -124,11 +123,10 @@ describe("TicketPropertiesPanel", () => {
   });
 
   it("draws a label's configured color on its dot, as the board card does", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: { backend: "orange" } });
+    vi.mocked(api.post).mockResolvedValue({ data: { backend: "#3788bb" } });
     renderPanel();
-    expect(labelDotColor("backend")).not.toBe(labelDotColor("backend", "orange"));
     await vi.waitFor(() => {
-      expect(screen.getByText("backend").closest('[data-slot="label-chip"]')?.querySelector("[aria-hidden]")).toHaveClass(labelDotColor("backend", "orange"));
+      expect(screen.getByText("backend").closest('[data-slot="label-chip"]')?.querySelector("[aria-hidden]")).toHaveStyle({ "--hue": "#3788bb" });
     });
   });
 

@@ -99,11 +99,12 @@ export const ComputersBody = ({ target }: ComputersBodyProps) => {
         aria-label="Computers and run settings"
         tabIndex={-1}
         onClick={onListClick}
-        className={cn("scroll-edge quiet-focus min-h-0 overflow-y-auto border-border pb-6 outline-none [scrollbar-gutter:stable] min-[920px]:border-r", !listShown && "max-[919px]:hidden", listShown && SINGLE_PANE_PLAIN)}
+        data-state={listShown ? "active" : "inactive"}
+        className={cn("scroll-edge quiet-focus min-h-0 overflow-y-auto border-border pb-6 outline-none [scrollbar-gutter:stable] max-[919px]:data-[state=inactive]:hidden min-[920px]:border-r", listShown && SINGLE_PANE_PLAIN)}
       >
         <ComputersList current={current} />
       </nav>
-      <section aria-label="Details" className={cn("scroll-edge min-h-0 overflow-y-auto px-4 pt-4 pb-6 [scrollbar-gutter:stable] sm:px-6 sm:pt-6", listShown && "max-[919px]:hidden")}>
+      <section aria-label="Details" data-state={listShown ? "inactive" : "active"} className="scroll-edge min-h-0 overflow-y-auto px-4 pt-4 pb-6 [scrollbar-gutter:stable] max-[919px]:data-[state=inactive]:hidden sm:px-6 sm:pt-6">
         <Button type="button" variant="ghost" size="sm" className="-ml-2 mb-3 min-[920px]:hidden" onClick={() => setListFor(target)}>
           <ChevronLeftIcon aria-hidden />
           Computers

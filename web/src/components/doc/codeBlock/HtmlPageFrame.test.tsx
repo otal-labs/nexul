@@ -44,7 +44,7 @@ describe("HtmlPageFrame", () => {
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("src")).toBe("/html-page-frame.html");
     expect(frame.hasAttribute("srcdoc")).toBe(false);
-    expect(document.querySelector(".code-block-view__well")).toHaveClass("hidden");
+    expect(document.querySelector(".code-block-view__well")).not.toBeVisible();
   });
 
   it("runs a page in text that may be a stranger's only on the reader's click, named as theirs", async () => {
@@ -109,18 +109,18 @@ describe("HtmlPageFrame", () => {
   it("folds a written page's source while editing until it is asked for", async () => {
     wrap(<RichTextEditor value={page} onChange={() => {}} />);
     await screen.findByTitle("HTML page");
-    expect(document.querySelector(".code-block-view pre")).toHaveClass("hidden");
+    expect(document.querySelector(".code-block-view pre")).not.toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "Show code" }));
 
-    expect(document.querySelector(".code-block-view pre")).not.toHaveClass("hidden");
+    expect(document.querySelector(".code-block-view pre")).toBeVisible();
     expect(screen.getByTitle("HTML page")).toBeInTheDocument();
   });
 
   it("opens a new, empty page on its source so it can be written", () => {
     wrap(<RichTextEditor value={"```html-page\n```"} onChange={() => {}} />);
 
-    expect(document.querySelector(".code-block-view pre")).not.toHaveClass("hidden");
+    expect(document.querySelector(".code-block-view pre")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show code" })).toBeNull();
   });
 

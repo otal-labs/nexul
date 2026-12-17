@@ -20,14 +20,14 @@ contradicts an ADR, say so instead of quietly overriding it.
   something deterministic (requests, rows, statements) and fails when the fix is reverted.
 - Test error paths first. Coverage (80%) is a floor, not a goal.
 - Comments say only a why, in one line. Knowledge that needs more is an ADR.
-- React: no `useState`/`useEffect` where derived values or the query layer do the job.
+- React: server state lives in the query layer; the react-hooks lint in web and native catches the rest.
 - Web is built at 768px first, since phones are the native app (ADR 0080), and checked at 768, 1024
   and 1440px with a mouse, at 768 and 1024 in a touch context (Playwright `hasTouch: true,
   isMobile: true`, asserting `matchMedia('(pointer: coarse)').matches`) and in light mode.
   `website/` and the pages the server renders under `/pub/` are mobile-first: phones get them. A UI
   PR's body ends with `Checked at: <widths> · <themes> · <mouse/touch>`, naming ADR 0080 when it
-  starts at 768, and one without a touch and a light entry is not done. Design tokens only, no
-  one-off colours.
+  starts at 768, and one without a touch and a light entry is not done. Lint rejects a colour
+  literal; a palette class (`bg-red-500`) passes it and is still a one-off.
 - Before calling a feature done, check which surfaces it reaches: HTTP route, events
   (`make event-schemas`), live push (`make live-topics`), web and phone (`client-core/` for shared
   code), search, permissions, the way back out (archive/restore), and the user guide page under

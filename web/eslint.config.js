@@ -70,6 +70,33 @@ const classStrings = (context, node, conditional = false, seen = new Set()) => {
   return Object.entries(node).flatMap(([key, value]) => key === "parent" || key === "test" ? [] : (Array.isArray(value) ? value : [value]).flatMap((child) => classStrings(context, child, conditional || branches.includes(key), seen)));
 };
 
+// A colour reaches a page through a token; a file that holds a palette by design is listed with why.
+const colourClass = String.raw`/(^|[\s"'\x60:])(bg|text|border|ring|fill|stroke|from|to|via|outline|shadow|decoration|caret|accent)-\[(#|rgb|hsl|oklch|color-mix)/`;
+const colourLiteral = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(\s*[\d.]/`;
+const colourClassMessage = "Use a token class (bg-card, text-muted-foreground…), not an arbitrary colour; a mix the design needs is a utility in index.css (practices/design-language.md#tokens).";
+const colourLiteralMessage = "Use a token (var(--brand), a token class), not a literal colour (practices/design-language.md#tokens).";
+const colourSyntax = [
+  { selector: `Literal[value=${colourClass}]`, message: colourClassMessage },
+  { selector: `TemplateElement[value.raw=${colourClass}]`, message: colourClassMessage },
+  { selector: `JSXAttribute[name.name="style"] Property > Literal[value=${colourLiteral}]`, message: colourLiteralMessage },
+  { selector: `JSXAttribute[name.name="style"] Property > TemplateLiteral > TemplateElement[value.raw=${colourLiteral}]`, message: colourLiteralMessage },
+  { selector: `JSXAttribute[name.name=/^(fill|stroke|color|stopColor|floodColor)$/] Literal[value=${colourLiteral}]`, message: colourLiteralMessage },
+];
+const paletteFiles = {
+  "src/components/settings/ColorPanel.tsx": "the colour picker: its swatches and hue field are the colours on offer",
+  "src/components/doc/collab/PointerOverlay.tsx": "a collaborator's cursor in their own presence hue",
+  "src/components/ProviderMarks.tsx": "third-party logos in their owners' brand colours",
+  "src/components/board/ticketTypeColor.tsx": "an owner's label and ticket type hues",
+};
+
+// jsdom loads no stylesheet, so a class assertion checks markup, not what a person sees.
+const classAssertionMessage = "Assert what a person perceives (role, accessible name, data-state, aria-*), or delete a test that only restates markup (clean-test-mode delete rubric).";
+const classAssertions = [
+  { selector: `CallExpression[callee.property.name="toHaveClass"]`, message: classAssertionMessage },
+  { selector: `MemberExpression[property.name="className"]:not(AssignmentExpression > MemberExpression.left)`, message: classAssertionMessage },
+  { selector: `CallExpression[callee.name="expect"] CallExpression[callee.property.name="contains"][callee.object.property.name="classList"]`, message: classAssertionMessage },
+];
+
 const smallButtonHitArea = {
   meta: { type: "problem", schema: [] },
   create: (context) => ({
@@ -106,6 +133,11 @@ const tooltipJoinedVariable = {
     },
   }),
 };
+
+const srcSyntax = [noElse, noBarrel, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+  { selector: `Literal[value=${pattern}]`, message },
+  { selector: `TemplateElement[value.raw=${pattern}]`, message },
+])];
 
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
@@ -145,11 +177,17 @@ export default tseslint.config(
     rules: {
       "touch/tooltip-joined-variable": "error",
       "touch/small-button-hit-area": "error",
-      "no-restricted-syntax": ["error", noElse, noBarrel, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
-        { selector: `Literal[value=${pattern}]`, message },
-        { selector: `TemplateElement[value.raw=${pattern}]`, message },
-      ])],
+      "no-restricted-syntax": ["error", ...srcSyntax],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [...Object.keys(paletteFiles), "**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...srcSyntax, ...colourSyntax] },
+  },
+  {
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...srcSyntax, ...classAssertions] },
   },
   // shadcn primitives are CLI-generated and export their variants beside the component.
   {

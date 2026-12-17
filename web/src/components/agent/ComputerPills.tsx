@@ -49,6 +49,7 @@ const ComputerPill = ({ computer, struck }: ComputerPillProps) => {
       <span className="truncate">{computer.name}</span>
       {!struck && note && <span aria-hidden className="shrink-0 text-muted-foreground">· {note}</span>}
       {!struck && state === "degraded" && <span className="sr-only">, {words}</span>}
+      {struck && <span className="sr-only">, left out</span>}
       {!struck && offline && <span className="sr-only">, offline{state === "stale" ? ` ${days} ${days === 1 ? "day" : "days"}` : ""}</span>}
     </span>
   );

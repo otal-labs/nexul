@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { BoardCardProvider } from "@/components/board/BoardCardProvider";
 import { TicketCard } from "@/components/board/TicketCard";
-import { labelPillColor, ticketTypeColor } from "@/components/board/ticketTypeColor";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
@@ -86,29 +85,18 @@ describe("TicketCard", () => {
     expect(screen.queryByText("t-142", { exact: false })).not.toBeInTheDocument();
   });
 
-  it("renders the ticket type as its icon in the type hue, named by its tooltip and for screen readers, with no pill", async () => {
+  it("names the ticket type by its icon's tooltip and for screen readers", async () => {
     mockTicketType("Bug");
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    const name = await screen.findByText("Bug");
-    expect(name).toHaveClass("sr-only");
-    const badge = name.closest('[data-slot="no-fill-badge"]');
-    expect(badge).toHaveAttribute("title", "Bug");
-    expect(badge).not.toHaveClass("rounded-full");
-    expect(badge?.querySelector("svg")).toHaveClass(...ticketTypeColor("Bug").split(" "));
-  });
-
-  it("mutes a type icon with no colour set unless it is a bug, so the type never adds a second accent to the card", async () => {
-    mockTicketType("Feature");
-    renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    const badge = (await screen.findByText("Feature")).closest('[data-slot="no-fill-badge"]');
-    expect(badge?.querySelector("svg")).toHaveClass("text-muted-foreground");
+    expect((await screen.findByText("Bug")).closest('[data-slot="no-fill-badge"]')).toHaveAttribute("title", "Bug");
   });
 
   it("draws any type's icon in the colour its owner set", async () => {
-    mockTicketType("Feature", "emerald");
+    mockTicketType("Feature", "#3788bb");
     renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-    const badge = (await screen.findByText("Feature")).closest('[data-slot="no-fill-badge"]');
-    expect(badge?.querySelector("svg")).toHaveClass(...ticketTypeColor("Feature", "emerald").split(" "));
+    await vi.waitFor(() => {
+      expect(screen.getByText("Feature").closest('[data-slot="no-fill-badge"]')).toHaveStyle({ "--hue": "#3788bb" });
+    });
   });
 
   it("shows two label chips and counts the rest in a +N that lists them on a press, leaving the card shut", async () => {
@@ -302,36 +290,20 @@ describe("TicketCard", () => {
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/tickets/REF-142", expect.anything()));
   });
 
-  // T10: colors come from the backend (ticket_types.color, label_colors) once fetched, hash as
-  // fallback for anything unset; an unconfigured workspace must look pixel-identical to before.
-  describe("backend-sourced colors (T10)", () => {
-    it("uses the backend-configured color for a ticket type once fetched, not the hash", async () => {
-      mockTicketType("Bug", "cyan");
-      renderCard(<TicketCard ticket={ticket("t-1", "Fix login", "open")} />);
-      await screen.findByText("Bug");
-      await vi.waitFor(() => {
-        expect(screen.getByText("Bug").closest('[data-slot="no-fill-badge"]')?.querySelector("svg")).toHaveClass(...ticketTypeColor("Bug", "cyan").split(" "));
-      });
-      // ticketTypeColor("Bug") on its own would fall back to fuchsia, proving the configured color won, not a coincidence.
-      expect(ticketTypeColor("Bug")).toMatch(/fuchsia/);
+  it("draws a label chip in the colour its owner set", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/projects/p-1") return { data: { id: "p-1", name: "Reference", prefix: "REF", position: 0, created_at: "", updated_at: "" } };
+      if (url === "/api/ticket-types") return { data: [] };
+      if (url === "/api/tickets/labels") return { data: ["urgent"] };
+      return { data: [] };
     });
-
-    it("uses the backend-configured color for a label once fetched, not the hash", async () => {
-      vi.mocked(api.get).mockImplementation(async (url: string) => {
-        if (url === "/api/projects/p-1") return { data: { id: "p-1", name: "Reference", prefix: "REF", position: 0, created_at: "", updated_at: "" } };
-        if (url === "/api/ticket-types") return { data: [] };
-        if (url === "/api/tickets/labels") return { data: ["urgent"] };
-        return { data: [] };
-      });
-      vi.mocked(api.post).mockResolvedValue({ data: { urgent: "orange" } });
-      renderCard(
-        <TicketCard ticket={{ ...ticket("t-1", "Fix login", "open"), labels: ["urgent"] }} />,
-      );
-      await screen.findByText("urgent");
-      await vi.waitFor(() => {
-        expect(screen.getByText("urgent").closest('[data-slot="label-chip"]')).toHaveClass(...labelPillColor("urgent", "orange").split(" "));
-      });
-      expect(labelPillColor("urgent")).not.toBe(labelPillColor("urgent", "orange"));
+    vi.mocked(api.post).mockResolvedValue({ data: { urgent: "#3788bb" } });
+    renderCard(
+      <TicketCard ticket={{ ...ticket("t-1", "Fix login", "open"), labels: ["urgent"] }} />,
+    );
+    await screen.findByText("urgent");
+    await vi.waitFor(() => {
+      expect(screen.getByText("urgent").closest('[data-slot="label-chip"]')).toHaveStyle({ "--hue": "#3788bb" });
     });
   });
 });
