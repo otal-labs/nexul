@@ -20,6 +20,6 @@ describe("requestTimeoutMs", () => {
 describe("timedOutMessage", () => {
   it("tells a read apart from a write, which may not have been saved", () => {
     expect(timedOutMessage("get")).toBe("The server didn't answer in time. Try again.");
-    expect(timedOutMessage("PATCH")).toContain("wasn't saved");
+    expect(timedOutMessage("PATCH")).toContain("may not have saved");
   });
 });

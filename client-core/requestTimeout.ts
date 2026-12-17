@@ -19,8 +19,8 @@ export const requestTimeoutMs = (path: string): number => {
   return fileRoutes.some((pattern) => pattern.test(route)) ? FILE_TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 };
 
-// A write that timed out may or may not have landed, but the person has to assume it didn't.
+// A write that timed out may or may not have landed, so the person checks before sending it again.
 export const timedOutMessage = (method: string | undefined): string =>
   method?.toLowerCase() === "get"
     ? "The server didn't answer in time. Try again."
-    : "The server didn't answer in time, so this wasn't saved. Try again.";
+    : "The server didn't answer in time, so this may not have saved. Check, then try again.";
