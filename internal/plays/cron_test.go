@@ -26,6 +26,8 @@ func TestCronNext(t *testing.T) {
 	require.NoError(t, err)
 	kolkata, err := time.LoadLocation("Asia/Kolkata")
 	require.NoError(t, err)
+	newYork, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
 	tests := []struct {
 		name string
 		expr string
@@ -41,6 +43,7 @@ func TestCronNext(t *testing.T) {
 		{"next month by name", "0 0 1 jan *", time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{"a half-hour zone keeps its hours", "0 23 * * *", time.Date(2026, 11, 8, 21, 10, 0, 0, kolkata), time.Date(2026, 11, 8, 23, 0, 0, 0, kolkata)},
 		{"a skipped spring hour waits a day", "30 1 * * *", time.Date(2026, 3, 29, 0, 0, 0, 0, london), time.Date(2026, 3, 30, 1, 30, 0, 0, london)},
+		{"an hour inside the spring gap moves on to the first one after it", "0 2-4 * * *", time.Date(2027, 3, 14, 0, 30, 0, 0, newYork), time.Date(2027, 3, 14, 3, 0, 0, 0, newYork)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
