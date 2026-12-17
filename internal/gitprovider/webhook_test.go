@@ -100,6 +100,43 @@ func TestWebhookHandler_Opened(t *testing.T) {
 	assert.Equal(t, "onik97", got.PR.Author)
 }
 
+// TestWebhookHandler_ForkLinksOnlyWithStanding: anyone may open a fork's pull request titled with a ticket's key on a
+// public repository, so it links to no ticket, and no play reading a ticket's pull requests ever sees it, unless someone
+// with write standing opened or merged it.
+func TestWebhookHandler_ForkLinksOnlyWithStanding(t *testing.T) {
+	tests := []struct {
+		name, action, association string
+		merged                    bool
+		want                      []string
+	}{
+		{"an outsider's fork", "opened", "NONE", false, []string{}},
+		{"a past contributor's fork", "opened", "CONTRIBUTOR", false, []string{}},
+		{"an outsider's fork closed unmerged", "closed", "FIRST_TIME_CONTRIBUTOR", false, []string{}},
+		{"a collaborator's fork", "opened", "COLLABORATOR", false, []string{"t-42"}},
+		{"an outsider's fork a maintainer merged", "closed", "NONE", true, []string{"t-42"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(prEventPayload(tt.action, tt.merged), &payload))
+			pr := payload["pull_request"].(map[string]any)
+			pr["author_association"] = tt.association
+			pr["head"] = map[string]any{"ref": "REF-42-fix", "sha": "abc123", "repo": map[string]any{"id": 2, "fork": true}}
+			pr["base"] = map[string]any{"ref": "main", "repo": map[string]any{"id": 1}}
+			body, err := json.Marshal(payload)
+			require.NoError(t, err)
+			bus := newFakeBus()
+			h := NewWebhookHandler("shhh", bus).WithTicketResolver(&fakeTicketResolver{ids: map[string]string{"REF-42": "t-42"}})
+
+			rec := serveWebhook(t, h, signedWebhookRequest(t, "shhh", "pull_request", body))
+			require.Equal(t, http.StatusOK, rec.Code)
+			var got PREvent
+			require.NoError(t, json.Unmarshal(bus.lastPublished().Payload, &got))
+			assert.Equal(t, tt.want, got.PR.LinkedTicketIDs)
+		})
+	}
+}
+
 func TestWebhookHandler_Merged(t *testing.T) {
 	bus := newFakeBus()
 	h := NewWebhookHandler("shhh", bus)

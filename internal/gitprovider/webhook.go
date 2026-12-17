@@ -173,7 +173,11 @@ func (h *WebhookHandler) dispatchPullRequest(ctx context.Context, w http.Respons
 		return
 	}
 	pr := prEvent.GetPullRequest()
-	ids, err := h.linkedTicketIDs(ctx, ev.Owner, ev.Repo, TicketKeys(pr.GetTitle(), pr.GetBody(), pr.GetHead().GetRef()))
+	keys := []string{}
+	if linksByKey(pr) {
+		keys = TicketKeys(pr.GetTitle(), pr.GetBody(), pr.GetHead().GetRef())
+	}
+	ids, err := h.linkedTicketIDs(ctx, ev.Owner, ev.Repo, keys)
 	if err != nil {
 		h.failDispatch(ctx, w, err)
 		return
@@ -405,6 +409,19 @@ func mapCheckRunEvent(e *githubapi.CheckRunEvent) (CheckRunEvent, bool) {
 func FromFork(pr *githubapi.PullRequest) bool {
 	head, base := pr.GetHead().GetRepo(), pr.GetBase().GetRepo()
 	return head.GetFork() || (head.GetID() != 0 && base.GetID() != 0 && head.GetID() != base.GetID())
+}
+
+// linksByKey is whether a pull request's keys link it to tickets: anyone may open a fork's on a public repository, so
+// one counts only once someone with write standing opened or merged it, and plays never act on an outsider's code.
+func linksByKey(pr *githubapi.PullRequest) bool {
+	if !FromFork(pr) || pr.GetMerged() {
+		return true
+	}
+	switch pr.GetAuthorAssociation() {
+	case "OWNER", "MEMBER", "COLLABORATOR":
+		return true
+	}
+	return false
 }
 
 // linkedTicketIDs resolves keys to ticket ids, always a list so the event's linked_ticket_ids is [] and never null.
