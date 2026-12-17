@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { SetupTranscript } from "@/components/pairing/SetupTranscript";
+import { loadRichtext } from "@/hooks/useRichtext";
 import { useSetupActivityStore } from "@/stores/setupActivityStore";
 import type { SetupRunRow } from "@/models/Pairing";
 import type { ActivityEntry } from "@/models/Trail";
@@ -24,6 +25,9 @@ const steps: ActivityEntry[] = [
 
 const renderTranscript = (state: SetupRunRow["state"]) =>
   render(<SetupTranscript row={row(state)} />);
+
+// The prose renders through the docs' pipeline, loaded on first use; loading it here leaves no import running when the file ends.
+beforeAll(() => loadRichtext());
 
 describe("SetupTranscript", () => {
   beforeEach(() => useSetupActivityStore.setState({ steps: { t1: steps } }));
