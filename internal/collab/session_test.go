@@ -409,6 +409,26 @@ func TestSessionLeaveBroadcastsAndClearsPresence(t *testing.T) {
 	assert.Equal(t, 11, got.ClientID)
 }
 
+// TestSessionReset_AnUpdateFromAPeerInTheRoomIsDropped guards a server-side write overwritten by an editor who keeps
+// typing on the state before it: an increment carries no base seq, so only the stale mark stops it.
+func TestSessionReset_AnUpdateFromAPeerInTheRoomIsDropped(t *testing.T) {
+	store := NewMemoryStore()
+	s := newTestSession(store)
+	bob, carol := newTestClient("bob"), newTestClient("carol")
+	s.join(bob)
+	s.join(carol)
+
+	s.reset(42)
+	require.Equal(t, msgReset, drain(t, bob).Type)
+	require.Equal(t, msgReset, drain(t, carol).Type)
+	s.handleUpdate(t.Context(), bob, ClientMsg{Type: msgUpdate, Update: "b2xk"})
+
+	replay, err := store.LoadReplay(t.Context(), "doc-1")
+	require.NoError(t, err)
+	assert.Empty(t, replay.Increments, "nothing stored from the pre-reset peer")
+	assert.Empty(t, carol.send, "nothing relayed to the room")
+}
+
 func TestSessionInitReplayShape(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()
