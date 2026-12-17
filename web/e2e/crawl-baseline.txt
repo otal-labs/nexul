@@ -1,7 +1,7 @@
 # What the crawl gate (scripts/ci.sh crawl, web/e2e/crawl.ts --baseline) still finds on the e2e seed: role, config,
 # route, check, element. It only shrinks: a new finding fails the gate, and so does a line here the crawl no longer
-# finds, until the fix deletes it. Tickets: tap-target NEXUL-513; overlap on /default/agent NEXUL-514; overlap and
-# off-token-colour on /default/configuration/interview NEXUL-515.
+# finds, until the fix deletes it. Tickets: tap-target NEXUL-513; overlap and off-token-colour
+# on /default/configuration/interview NEXUL-515.
 member 1024touch / tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
 member 1024touch /default tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
 member 1024touch /default/calendar tap-target div>div>div>button[Previous month]
@@ -16,9 +16,6 @@ member touch / tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-u
 member touch /default tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
 member touch /default/calendar tap-target div>div>div>button[Previous month]
 member touch /settings/booking tap-target div>div>div>input[input]
-owner 1024 /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner 1024 /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner 1024 /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner 1024touch / tap-target div>section[Inbox]>div>a "Open inbox"
 owner 1024touch / tap-target div>section[Plays running]>div>a "Open board"
 owner 1024touch / tap-target div>section[Recently edited docs]>div>a "Open docs"
@@ -41,19 +38,13 @@ owner 1024touch /default/access/roles/none tap-target div>ul[Overview]>li[contex
 owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>div>div>div[Resize list]
 owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>ul[Overview]>li[context-menu-trigger]>a "Compare roles"
 owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>ul[Overview]>li[context-menu-trigger]>a "People without a role"
-owner 1024touch /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner 1024touch /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner 1024touch /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner 1024touch /default/agent tap-target div>div>span>button[Turn this auto play on or off]
 owner 1024touch /default/agent tap-target section[Classify the failure]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/agent tap-target section[Decisions check]>div>div>button "When it enters Done The mover's computer"
-owner 1024touch /default/agent tap-target section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/agent tap-target section[Fix PR with AI]>div>div>button "When it has a pull request a reviewer as"
 owner 1024touch /default/agent tap-target section[Fix PR with AI]>div>div>button "When it has a pull request whose checks "
-owner 1024touch /default/agent tap-target section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/agent tap-target section[Fix with AI]>div>div>button "When it becomes unblocked, stage is Back"
 owner 1024touch /default/agent tap-target section[Fix with AI]>div>div>button "When it enters In progress The developer"
-owner 1024touch /default/agent tap-target section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/agent tap-target section[Heal tests with AI]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/automations tap-target ul>li>div>a "Crash intake"
 owner 1024touch /default/automations tap-target ul>li>div>a "PR opened"
@@ -133,18 +124,9 @@ owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Test with A
 owner 1024touch /settings/templates tap-target ul>li>div>button[Edit To tickets via AI instruc] "To tickets via AI Default"
 owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Update doc via AI instruc] "Update doc via AI Default"
 owner 1440 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner 768 /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner 768 /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner 768 /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner 768 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner light /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner light /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner light /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner light /default/configuration/interview off-token-colour background oklab(0.9835 -0.000104587 -0.00119543)
 owner light /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner light1440 /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner light1440 /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner light1440 /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner light1440 /default/configuration/interview off-token-colour background oklab(0.9835 -0.000104587 -0.00119543)
 owner light1440 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
 owner touch / tap-target div>section[Inbox]>div>a "Open inbox"
@@ -164,17 +146,11 @@ owner touch /default/access/roles/compare tap-target tr>th>span>button "Show # h
 owner touch /default/access/roles/compare tap-target tr>th>span>button[Roles shown: All roles] "All roles"
 owner touch /default/access/roles/none tap-target div>header>div>a[Back to roles] "Roles"
 owner touch /default/access/roles/role-workspace-default-owner tap-target div>header>div>a[Back to roles] "Roles"
-owner touch /default/agent overlap section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix PR with AI]>div[context-menu-trigger] "Fix PR with AI Button on tickets in Revi"
-owner touch /default/agent overlap section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Fix with AI]>div[context-menu-trigger] "Fix with AI Button on tickets in In prog"
-owner touch /default/agent overlap section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play" covered by div>div>section[Heal tests with AI]>div[context-menu-trigger] "Heal tests with AI Button on tickets in "
 owner touch /default/agent tap-target div>div>span>button[Turn this auto play on or off]
 owner touch /default/agent tap-target div>section[Heal tests with AI]>div[context-menu-trigger]>button "Heal tests with AI Button on tickets in "
 owner touch /default/agent tap-target section[Classify the failure]>div>div>button[+ Add auto play] "+ Add auto play"
 owner touch /default/agent tap-target section[Decisions check]>div>div>button "When it enters Done The mover's computer"
-owner touch /default/agent tap-target section[Decisions check]>div>div>button[+ Add auto play] "+ Add auto play"
-owner touch /default/agent tap-target section[Fix PR with AI]>div>div>button[+ Add auto play] "+ Add auto play"
 owner touch /default/agent tap-target section[Fix with AI]>div>div>button "When it enters In progress The developer"
-owner touch /default/agent tap-target section[Fix with AI]>div>div>button[+ Add auto play] "+ Add auto play"
 owner touch /default/agent tap-target section[Heal tests with AI]>div[context-menu-trigger]>span>button[Turn Heal tests with AI on or ]
 owner touch /default/automations tap-target ul>li>div>a "Crash intake"
 owner touch /default/automations tap-target ul>li>div>a "PR opened"
