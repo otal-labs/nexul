@@ -42,10 +42,13 @@ const defaultComposePath = "docker-compose.yml"
 // defaultStackRoot is the checkout root deploy.requested carries; the runner handler swaps in the machine's own at dispatch.
 const defaultStackRoot = "/data/nexul"
 
-// DeployFilter narrows a deploy list to one stack, one status, or both; an empty field narrows nothing.
+// DeployFilter narrows a deploy list to one stack (by id or by name), one status, one workspace's projects, or a mix;
+// an empty field narrows nothing.
 type DeployFilter struct {
-	StackID string
-	Status  Status
+	StackID     string
+	Service     string
+	Status      Status
+	WorkspaceID string
 }
 
 // DeployScope is what access lets a stack or deploy list show: everything with All, otherwise the stacks in ProjectIDs

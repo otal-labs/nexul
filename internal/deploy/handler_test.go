@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -129,6 +130,34 @@ func TestDeployRoutes_ListByStatus_Invalid(t *testing.T) {
 	h := newDeployHandler(t).Routes()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys?status=bogus", nil))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestDeployRoutes_List_PagesOnlyWhenAsked(t *testing.T) {
+	repo := newFakeRepo()
+	for i := range 3 {
+		seedDeploy(t, repo, &Deploy{ID: fmt.Sprintf("d%d", i), StackID: "svc-1", Service: "api", Status: StatusHealthy, CreatedAt: at(i)})
+	}
+	h := NewHandler(newTestService(repo)).Routes()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	var whole []*Deploy
+	decodeDeploy(t, rec, &whole)
+	assert.Len(t, whole, 3)
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys?limit=1&offset=1&workspace_id=ws-1&status=healthy", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	var page deployPage
+	decodeDeploy(t, rec, &page)
+	assert.Equal(t, 3, page.Total)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, DeployFilter{Status: StatusHealthy, WorkspaceID: "ws-1"}, repo.pageFilter)
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys?limit=10&status=bogus", nil))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 

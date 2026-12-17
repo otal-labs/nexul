@@ -83,8 +83,14 @@ func (r *DeploysRepo) Page(ctx context.Context, f deploy.DeployFilter, scope dep
 	if f.StackID != "" {
 		q.where("d.stack_id = ?", f.StackID)
 	}
+	if f.Service != "" {
+		q.where("d.service = ?", f.Service)
+	}
 	if f.Status != "" {
 		q.where("d.status = ?", string(f.Status))
+	}
+	if f.WorkspaceID != "" {
+		q.where("s.project_id IN (SELECT id FROM projects WHERE workspace_id = ?)", f.WorkspaceID)
 	}
 	if !scope.All {
 		cond, args := stackReachClause(scope)

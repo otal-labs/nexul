@@ -15,7 +15,9 @@ exactly what the pages hold.
   default 50 and the maximum 100) and returns the window's items and the total of the filtered list. The MCP tool shapes
   `items`, `total`, `has_more` and `next_offset` from them with `mcptool.PageOf`; its schema is unchanged. An HTTP
   endpoint that serves the same data calls the same use-case: the inbox gained `offset` and `unread_only`, trails
-  `play_id`. Endpoints that return a full list keep doing so.
+  `play_id`. Endpoints that return a full list keep doing so; one whose list grows without bound pages when asked, as
+  `GET /api/deploys` does with `limit`, `offset` or `workspace_id`, and `wholeRoutes` in the list guard says why it
+  still answers the whole list without them.
 - **Paging in SQL.** The repo reads the window with `LIMIT` and `OFFSET` over an index ordered by the sort key and then
   `id`, and counts the same filters. A list with optional filters is one hand-written statement that reads the page's
   ids, and its rows come back by id through sqlc. Offset and not keyset, because `next_offset` is the public contract:

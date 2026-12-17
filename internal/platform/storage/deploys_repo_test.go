@@ -227,6 +227,12 @@ func shownBy(scope deploy.DeployScope, project, stackID string) bool {
 	return scope.All || slices.Contains(scope.ProjectIDs, project) || instance
 }
 
+// keptBy is the filter rule on a deploy whose stack is in project; both of the fixture's projects are in workspace-default.
+func keptBy(f deploy.DeployFilter, d *deploy.Deploy, project string) bool {
+	return (f.StackID == "" || d.StackID == f.StackID) && (f.Status == "" || d.Status == f.Status) &&
+		(f.Service == "" || d.Service == f.Service) && (f.WorkspaceID == "" || f.WorkspaceID == "workspace-default" && project != "")
+}
+
 // TestDeploysRepo_Page_FiltersAndScopesInSQL: each filter and scope keeps exactly the deploys the per-stack rule keeps,
 // newest first, paged once each, with deploys created in the same second.
 func TestDeploysRepo_Page_FiltersAndScopesInSQL(t *testing.T) {
@@ -243,7 +249,7 @@ func TestDeploysRepo_Page_FiltersAndScopesInSQL(t *testing.T) {
 	var all []*deploy.Deploy
 	for i := range 60 {
 		d := newTestDeploy(fmt.Sprintf("dep-%02d", i))
-		d.StackID = stacks[i%4]
+		d.StackID, d.Service = stacks[i%4], stacks[i%4]
 		d.Status = []deploy.Status{deploy.StatusHealthy, deploy.StatusFailed}[i%2]
 		d.CreatedAt = now.Add(time.Duration(i/4) * time.Second)
 		require.NoError(t, s.Deploys.Create(ctx, d))
@@ -260,14 +266,15 @@ func TestDeploysRepo_Page_FiltersAndScopesInSQL(t *testing.T) {
 		"a project only":                  {ProjectIDs: []string{"project-general"}},
 		"nothing":                         {ProjectIDs: []string{}},
 	}
-	filters := []deploy.DeployFilter{{}, {Status: deploy.StatusFailed}, {StackID: "s-gen"}, {StackID: "s-gen", Status: deploy.StatusFailed}}
+	filters := []deploy.DeployFilter{{}, {Status: deploy.StatusFailed}, {StackID: "s-gen"}, {StackID: "s-gen", Status: deploy.StatusFailed},
+		{Service: "s-hid"}, {WorkspaceID: "workspace-default"}, {WorkspaceID: "workspace-default", Status: deploy.StatusFailed}, {WorkspaceID: "workspace-elsewhere"}}
 	for name, scope := range scopes {
 		for _, f := range filters {
 			var want []string
 			for i := len(all) - 1; i >= 0; i-- {
 				d := all[i]
 				project := projectOf[d.StackID]
-				if shownBy(scope, project, d.StackID) && (f.StackID == "" || d.StackID == f.StackID) && (f.Status == "" || d.Status == f.Status) {
+				if shownBy(scope, project, d.StackID) && keptBy(f, d, project) {
 					want = append(want, d.ID)
 				}
 			}
