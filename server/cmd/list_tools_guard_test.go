@@ -41,7 +41,6 @@ var wholeLists = map[string]string{
 	"workspace_list":            "bounded by the team: the workspaces the caller belongs to",
 
 	"internal/deploy/mcp.go:scoredSummaries":                          "NEXUL-405: the catalog filters failing in Go over every stack in scope",
-	"internal/mcp/composite/accounts.go:listOldSignIns":               "NEXUL-499: SignInMoves matches every single sign-on account by email in Go",
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",
 	"internal/mentions/mcp.go:find":                                   "bounded by N: 50 hits of one kind, or findPerKind of each",

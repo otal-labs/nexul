@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
@@ -270,6 +271,49 @@ func TestRows_MachineListsReadOnlyTheMachinesTheCallerSees(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, runners, 5)
 	assert.Less(t, st.Rows(), int64(100), "rows handed back for the runner list")
+}
+
+// TestRows_OldSignInsReadOnlyTheirPage: over 5,000 accounts still on the old single sign-on protocol, half with an
+// account the new one made under the same email, a page of account_list old_sign_in hands back about its own rows and
+// matches each exactly as the moves page's whole list does.
+func TestRows_OldSignInsReadOnlyTheirPage(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	require.NoError(t, f.store.SSO.Set(t.Context(), sso.Settings{IssuerURL: "https://login.example.com", ClientID: "client-1", ClientSecret: "s", DisplayName: "Acme SSO", JoinRoleID: "role-member"}))
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+INSERT INTO users (id, login, name, created_at, updated_at)
+SELECT printf('u-old-%05d', i), printf('old%05d', i), '', 1, 1 FROM n UNION ALL
+SELECT printf('u-new-%05d', i), printf('new%05d', i), '', 1, 1 FROM n WHERE i % 2 = 0;
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+INSERT INTO user_identities (user_id, provider, provider_user_id, login, created_at)
+SELECT printf('u-old-%05d', i), 'saml', printf('old#%05d', i), printf('person%05d@example.com', i / 2), 1 FROM n UNION ALL
+SELECT printf('u-new-%05d', i), 'oidc', printf('new#%05d', i), printf('Person%05d@example.com', i / 2), 1 FROM n WHERE i % 2 = 0`)
+	require.NoError(t, err)
+	accountList := tool(t, composite.AccountTools(f.svc.authSvc, f.svc.tenancySvc, f.svc.ssoSvc), "account_list")
+
+	st.Reset()
+	ids, page := callPage(t, f.svc.accessSvc, accountList, uOwner, `{"old_sign_in":true,"offset":100}`)
+	assert.Len(t, ids, 50)
+	assert.Equal(t, 5000, page.Total)
+	assert.Less(t, st.Rows(), int64(250), "rows handed back for one page")
+
+	moves, err := f.svc.ssoSvc.SignInMoves(as(uOwner))
+	require.NoError(t, err)
+	for i, item := range page.Items {
+		var got struct {
+			ID    string `json:"id"`
+			Match *struct {
+				ID string `json:"id"`
+			} `json:"match"`
+		}
+		require.NoError(t, json.Unmarshal(item, &got))
+		want := moves.People[100+i]
+		assert.Equal(t, want.ID, got.ID)
+		assert.Equal(t, want.Match == nil, got.Match == nil, want.ID)
+		if want.Match != nil && got.Match != nil {
+			assert.Equal(t, want.Match.ID, got.Match.ID, want.ID)
+		}
+	}
 }
 
 // explain is SQLite's query plan for query, its detail lines joined.

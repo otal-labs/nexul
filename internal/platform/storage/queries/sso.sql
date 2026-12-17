@@ -36,6 +36,38 @@ WHERE i.provider = sqlc.arg(current_provider) AND u.account_status = 'active'
   AND NOT EXISTS (SELECT 1 FROM user_identities o WHERE o.user_id = u.id AND o.provider <> sqlc.arg(current_provider))
 ORDER BY i.login COLLATE NOCASE, u.id;
 
+-- name: CountSSOOldSignIns :one
+SELECT COUNT(*) FROM user_identities i JOIN users u ON u.id = i.user_id
+WHERE i.provider IN ('oidc', 'saml') AND i.provider <> sqlc.arg(current_provider) AND u.account_status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM user_identities c WHERE c.user_id = u.id AND c.provider = sqlc.arg(current_provider));
+
+-- name: PageSSOOldSignIns :many
+-- One window of ListSSOOldSignIns, each with its expected sign-in and its match: the n-th old sign-in under an email,
+-- ignoring case, pairs with the n-th account only current signs in under it, as matching them one by one in order does.
+WITH old AS (
+    SELECT u.id, u.login, u.name, u.display_name, u.created_at, i.login AS email,
+           ROW_NUMBER() OVER (PARTITION BY lower(i.login) ORDER BY u.id) AS n
+    FROM user_identities i JOIN users u ON u.id = i.user_id
+    WHERE i.provider IN ('oidc', 'saml') AND i.provider <> sqlc.arg(current_provider) AND u.account_status = 'active'
+      AND NOT EXISTS (SELECT 1 FROM user_identities c WHERE c.user_id = u.id AND c.provider = sqlc.arg(current_provider))
+), only_on AS (
+    SELECT u.id, u.login, u.name, u.display_name, u.created_at, i.login AS email,
+           ROW_NUMBER() OVER (PARTITION BY lower(i.login) ORDER BY u.id) AS n
+    FROM user_identities i JOIN users u ON u.id = i.user_id
+    WHERE i.provider = sqlc.arg(current_provider) AND u.account_status = 'active'
+      AND NOT EXISTS (SELECT 1 FROM user_identities o WHERE o.user_id = u.id AND o.provider <> sqlc.arg(current_provider))
+), page AS (
+    SELECT * FROM old ORDER BY email COLLATE NOCASE, id LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off)
+)
+SELECT p.id, p.login, p.name, p.display_name, p.created_at, p.email, CAST(COALESCE(e.email, '') AS TEXT) AS expected_email,
+       CAST(COALESCE(m.id, '') AS TEXT) AS match_id, CAST(COALESCE(m.login, '') AS TEXT) AS match_login,
+       CAST(COALESCE(m.name, '') AS TEXT) AS match_name, m.display_name AS match_display_name,
+       CAST(COALESCE(m.created_at, 0) AS INTEGER) AS match_created_at, CAST(COALESCE(m.email, '') AS TEXT) AS match_email
+FROM page p
+LEFT JOIN only_on m ON lower(m.email) = lower(p.email) AND m.n = p.n
+LEFT JOIN sso_expected_links e ON e.user_id = p.id
+ORDER BY p.email COLLATE NOCASE, p.id;
+
 -- name: ListSSOExpectedLinks :many
 SELECT e.user_id, e.email, e.created_by, e.created_at, u.login, u.name, u.display_name
 FROM sso_expected_links e JOIN users u ON u.id = e.user_id

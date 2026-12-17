@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 type fakeMoves struct {
@@ -32,6 +33,12 @@ func newMoves() *fakeMoves {
 
 func (m *fakeMoves) OldSignIns(context.Context, string) ([]MoveAccount, error) { return m.old, m.err }
 func (m *fakeMoves) OnlyOn(context.Context, string) ([]MoveAccount, error)     { return m.only, m.err }
+func (m *fakeMoves) PageOldSignIns(ctx context.Context, _ string, w paging.Window) ([]OldSignIn, int, error) {
+	expected, err := m.ExpectedLinks(ctx)
+	people, _ := matchOldSignIns(m.old, m.only, expected)
+	start := min(w.Offset, len(people))
+	return people[start:min(start+w.Limit, len(people))], len(people), err
+}
 func (m *fakeMoves) ExpectedLinks(context.Context) ([]ExpectedLink, error) {
 	out := []ExpectedLink{}
 	for _, l := range m.links {
@@ -308,4 +315,28 @@ func TestComplete_WithALapsedKey_NoExpectedSignInIsUsed(t *testing.T) {
 
 	require.ErrorIs(t, err, errLapsed)
 	assert.Len(t, h.moves.links, 1)
+}
+
+func TestPageOldSignIns_RefusedEmptyOrOneWindow(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, true)
+	h.svc.cfg.Gate = fakeGate{err: apperrs.ErrForbidden}
+	_, _, err := h.svc.PageOldSignIns(asActor(t), paging.Window{})
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+
+	h = newHarness(t, true)
+	h.repo.st = Settings{}
+	h.moves.old = []MoveAccount{{ID: "u-alice"}}
+	people, total, err := h.svc.PageOldSignIns(asActor(t), paging.Window{})
+	require.NoError(t, err)
+	assert.Empty(t, people, "with no provider saved nobody is on the other one")
+	assert.Zero(t, total)
+
+	h = newHarness(t, true)
+	h.moves.old = []MoveAccount{{ID: "u-alice", Email: "alice@example.com"}, {ID: "u-bob", Email: "bob@example.com"}}
+	people, total, err = h.svc.PageOldSignIns(asActor(t), paging.Window{Offset: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, people, 1, "the window is clamped to the default size")
+	assert.Equal(t, "u-bob", people[0].ID)
 }

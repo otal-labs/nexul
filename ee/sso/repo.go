@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Repo stores the instance's one provider; implemented in internal/platform/storage.
@@ -55,6 +56,9 @@ type Moves interface {
 	OldSignIns(ctx context.Context, current string) ([]MoveAccount, error)
 	// OnlyOn lists the active accounts whose one sign-in is current's single sign-on.
 	OnlyOn(ctx context.Context, current string) ([]MoveAccount, error)
+	// PageOldSignIns reads one window of OldSignIns, each with its expected sign-in and the account it matches, and how
+	// many there are.
+	PageOldSignIns(ctx context.Context, current string, w paging.Window) ([]OldSignIn, int, error)
 	ExpectedLinks(ctx context.Context) ([]ExpectedLink, error)
 	// Expect saves the account's expected sign-in, replacing its earlier one; ErrNotFound for no account, ErrInvalid for
 	// a removed one, ErrConflict when it signs in through current already or another account expects that email.
