@@ -27,6 +27,8 @@ type fakeRepo struct {
 	getErr    error
 	listErr   error
 	deleteErr error
+	// gets and lists count reads, for the tests that guard how many one check makes.
+	gets, lists int
 }
 
 func newFakeRepo() *fakeRepo { return &fakeRepo{items: map[string]*Attachment{}} }
@@ -41,6 +43,7 @@ func (f *fakeRepo) Create(_ context.Context, a *Attachment) error {
 }
 
 func (f *fakeRepo) GetByID(_ context.Context, id string) (*Attachment, error) {
+	f.gets++
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
@@ -52,6 +55,7 @@ func (f *fakeRepo) GetByID(_ context.Context, id string) (*Attachment, error) {
 }
 
 func (f *fakeRepo) ListByOwner(_ context.Context, owner Owner) ([]*Attachment, error) {
+	f.lists++
 	if f.listErr != nil {
 		return nil, f.listErr
 	}

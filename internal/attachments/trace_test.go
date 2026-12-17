@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,4 +168,31 @@ func TestParseTrace_StepTextIsPlain(t *testing.T) {
 	got, err := ParseTrace(t.Context(), traceZip(t, map[string]string{"trace.trace": line}))
 	require.NoError(t, err)
 	assert.Equal(t, "click gnp.exe", got.Steps[0].Title)
+}
+
+// TestRequireImages_OneReadNamesTheIDThatIsNoImageOnTheTicket: a test result's screenshots are checked from one read of
+// the ticket's attachments, and the refusal names the id that is missing, on another ticket, or no image.
+func TestRequireImages_OneReadNamesTheIDThatIsNoImageOnTheTicket(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo, &fakeAccess{can: true})
+	var shots []string
+	for range 3 {
+		a, err := s.Upload(testCtx(), Owner{TicketID: "t-1"}, "a.png", pngBytes)
+		require.NoError(t, err)
+		shots = append(shots, a.ID)
+	}
+	text, err := s.Upload(testCtx(), Owner{TicketID: "t-1"}, "notes.txt", []byte("plain words"))
+	require.NoError(t, err)
+	other, err := s.Upload(testCtx(), Owner{TicketID: "t-2"}, "b.png", pngBytes)
+	require.NoError(t, err)
+
+	for _, bad := range []string{"att-9", text.ID, other.ID} {
+		err := s.RequireImages(testCtx(), "t-1", append(slices.Clone(shots), bad))
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.Contains(t, err.Error(), bad)
+		assert.Contains(t, err.Error(), "attachment_create")
+	}
+	repo.gets, repo.lists = 0, 0
+	require.NoError(t, s.RequireImages(testCtx(), "t-1", shots))
+	assert.Equal(t, [2]int{0, 1}, [2]int{repo.gets, repo.lists}, "one list read per result, never one read per id")
 }

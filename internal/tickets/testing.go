@@ -47,8 +47,8 @@ type TraceFiles interface {
 
 // ScreenshotFiles checks the images a test result shows, without importing attachments (ADR 0017).
 type ScreenshotFiles interface {
-	// RequireImage refuses an attachment that is not an image attached to the ticket.
-	RequireImage(ctx context.Context, ticketID, attachmentID string) error
+	// RequireImages refuses the first attachment id that is not an image attached to the ticket, in one lookup.
+	RequireImages(ctx context.Context, ticketID string, attachmentIDs []string) error
 }
 
 // Testing is what the testing step needs from other domains, wired in the composition root.
@@ -322,14 +322,11 @@ func (s *Service) checkScreenshots(ctx context.Context, ticketID string, r TestR
 		if !attachmentID.MatchString(id) {
 			return fmt.Errorf("%w: screenshot %q is not an attachment id", apperrs.ErrInvalid, id)
 		}
-		if s.testing.Screenshots == nil {
-			continue
-		}
-		if err := s.testing.Screenshots.RequireImage(ctx, ticketID, id); err != nil {
-			return err
-		}
 	}
-	return nil
+	if s.testing.Screenshots == nil {
+		return nil
+	}
+	return s.testing.Screenshots.RequireImages(ctx, ticketID, r.Screenshots)
 }
 
 // linkTraces checks the result's files: each screenshot is an image on this ticket, and each named trace, once, is a
