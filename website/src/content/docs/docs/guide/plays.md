@@ -236,7 +236,7 @@ Its auto play, "When a ticket **enters Review**", if the ticket has a linked pul
 
 ## Ask before a risky call
 
-A run reaches Nexul with its computer's token. Mark tools on that token **Ask first** and every run on that computer stops before calling them until you approve the exact call in the web app's Inbox; a denial tells the agent why. Once any tool is ticked, the run also asks before running commands, starting other plays or @Agent turns, pairing computers or granting access, and cannot set up a computer or hand out a sign-in. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call).
+A run reaches Nexul with its computer's token. Mark tools on that token **Ask first** and every run on that computer stops before calling them until you approve the exact call in the web app's Inbox; a denial tells the agent why. While a call waits on you, the run is not failed for going quiet: it gets the 30 minutes an approval stays open, then the usual 15 minutes to carry on. Once any tool is ticked, the run also asks before running commands, starting other plays or @Agent turns, pairing computers or granting access, and cannot set up a computer or hand out a sign-in. An auto play the run sets off, by moving a ticket for example, is held to the same tools. See [Ask before a risky call](/docs/guide/mcp-server/#ask-before-a-risky-call).
 
 ## Investigate a crash
 

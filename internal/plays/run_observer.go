@@ -38,6 +38,8 @@ type trailObserver struct {
 	waitingSteers int
 	// answered is set from an answer until the harness next shows life, while the shorter answer window runs, under mu.
 	answered bool
+	// asked holds the starter's approvals waiting while the run is going, which hold its window open, under mu.
+	asked map[string]bool
 }
 
 // signalOpen tells a waiting Continue how the turn opened; only the first word counts.
@@ -96,6 +98,9 @@ func (o *trailObserver) resetSilence() {
 		return
 	}
 	o.answered = false
+	if len(o.asked) > 0 {
+		return
+	}
 	o.timer.Reset(o.r.silence)
 }
 
@@ -105,8 +110,12 @@ func (o *trailObserver) awaitLifeAfterAnswer() {
 	o.timer.Reset(o.window())
 }
 
-// window is the silence the run is allowed now: the answer window right after an answer, else the usual one.
+// window is the silence the run is allowed now: an approval's wait and the usual one after it while a call waits on
+// the starter, the answer window right after an answer, else the usual one.
 func (o *trailObserver) window() time.Duration {
+	if len(o.asked) > 0 {
+		return approvalWait + o.r.silence
+	}
 	if o.answered {
 		return min(o.r.silence, AnswerSilenceTimeout)
 	}
@@ -216,6 +225,9 @@ func (o *trailObserver) onSilence() {
 	reason := stalledError + formatDuration(o.window())
 	if o.answered {
 		reason += " after its question was answered"
+	}
+	if len(o.asked) > 0 {
+		reason += " while a call waited for its starter's approval"
 	}
 	o.r.finish(o.ctx, o.trail, o.targetTitle, harness.TurnResult{State: harness.TurnError, LastError: reason}, "", "Run failed: "+reason)
 	ctx, cancel := context.WithTimeout(o.ctx, silenceInterruptTimeout)
