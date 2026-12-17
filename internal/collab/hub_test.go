@@ -344,3 +344,32 @@ func TestHubRefusesAnEditJoinItsWriterGates(t *testing.T) {
 	dialExpectError(t, srv, "/ws/collab/doc-1?mode=edit", http.StatusForbidden)
 	recv(t, dial(t, srv, "/ws/collab/doc-1?mode=view"))
 }
+
+// TestHubCommitTellsTheCommitterItsSeq: an editor alone hears no peer frames, so only the commit's own reply moves its
+// base; without it every later snapshot is based below the stored one and refused, and the log is never trimmed again.
+func TestHubCommitTellsTheCommitterItsSeq(t *testing.T) {
+	store := NewMemoryStore()
+	hub := NewHub(testLogger(), store, &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
+	srv := serveHub(t, hub, "alice")
+	alice := dial(t, srv, "/ws/collab/doc-1?mode=edit")
+	recv(t, alice) // init
+	require.Equal(t, msgSeed, recv(t, alice).Type)
+
+	sendJSON(t, alice, ClientMsg{Type: msgUpdate, Update: "YQ=="})
+	sendJSON(t, alice, ClientMsg{Type: msgCommit, Update: "czE=", BaseSeq: 1, Body: `{"type":"doc"}`})
+	first := recv(t, alice)
+	require.Equal(t, msgCommit, first.Type)
+	require.Positive(t, first.Seq)
+	assert.Empty(t, first.Title, "the committer's own title never comes back over a newer edit")
+
+	sendJSON(t, alice, ClientMsg{Type: msgUpdate, Update: "Yg=="})
+	sendJSON(t, alice, ClientMsg{Type: msgCommit, Update: "czI=", BaseSeq: first.Seq + 1, Body: `{"type":"doc","n":2}`})
+	second := recv(t, alice)
+	assert.Greater(t, second.Seq, first.Seq, "the second snapshot is stored, not refused as behind the first")
+
+	replay, err := store.LoadReplay(t.Context(), "doc-1")
+	require.NoError(t, err)
+	require.NotNil(t, replay.Snapshot)
+	assert.Equal(t, "czI=", replay.Snapshot.Payload)
+	assert.Empty(t, replay.Increments)
+}

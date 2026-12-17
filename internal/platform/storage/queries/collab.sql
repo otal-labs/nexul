@@ -11,6 +11,9 @@ ON CONFLICT(doc_id) DO UPDATE SET last_seq = excluded.last_seq;
 -- name: GetLatestCollabSnapshot :one
 SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'snapshot' ORDER BY seq DESC LIMIT 1;
 
+-- name: GetLatestCollabSnapshotSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM collab_updates WHERE doc_id = ? AND kind = 'snapshot';
+
 -- name: ListCollabIncrements :many
 SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'update' ORDER BY seq;
 

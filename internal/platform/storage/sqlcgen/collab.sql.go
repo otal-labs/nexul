@@ -112,6 +112,17 @@ func (q *Queries) GetLatestCollabSnapshot(ctx context.Context, docID string) (Co
 	return i, err
 }
 
+const getLatestCollabSnapshotSeq = `-- name: GetLatestCollabSnapshotSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM collab_updates WHERE doc_id = ? AND kind = 'snapshot'
+`
+
+func (q *Queries) GetLatestCollabSnapshotSeq(ctx context.Context, docID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getLatestCollabSnapshotSeq, docID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listCollabIncrements = `-- name: ListCollabIncrements :many
 SELECT doc_id, seq, kind, actor_id, payload, created_at FROM collab_updates WHERE doc_id = ? AND kind = 'update' ORDER BY seq
 `

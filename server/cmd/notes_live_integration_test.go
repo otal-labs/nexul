@@ -90,6 +90,7 @@ func TestIntegration_LiveNote(t *testing.T) {
 		require.Equal(t, "update", relayed.Type)
 		sendCollab(t, alice, collab.ClientMsg{Type: "commit", Update: "c25hcA==", BaseSeq: relayed.Seq, Body: paragraphBody("second draft")})
 		require.Equal(t, "commit", readCollab(t, bob).Type)
+		require.Equal(t, "commit", readCollab(t, alice).Type, "the committer hears its own commit's seq")
 		assert.Equal(t, "second draft", strings.TrimSpace(file()))
 		assert.Equal(t, before+1, noteUpdates(t, f, note.ID), "the commit publishes chat.message.updated")
 	})
