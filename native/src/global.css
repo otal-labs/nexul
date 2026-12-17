@@ -35,6 +35,11 @@
   --spacing-hairline: hairlineWidth();
 }
 
+/* Shadows differ per mode, so the utility reads the mode's value below. */
+@theme inline {
+  --shadow-elevated: var(--shadow-elevated);
+}
+
 @layer theme {
   :root {
     @variant dark {
@@ -76,6 +81,8 @@
       --color-field-warm: oklch(0.68 0.2 35 / 0.34);
       --color-field-pink: oklch(0.6 0.17 350 / 0.12);
       --color-field-cool: oklch(0.55 0.16 255 / 0.3);
+
+      --shadow-elevated: 0 4px 8px oklch(0 0 0 / 0.4), 0 16px 36px oklch(0 0 0 / 0.45);
     }
 
     @variant light {
@@ -116,6 +123,8 @@
       --color-field-warm: oklch(0.565 0.19 35 / 0.3);
       --color-field-pink: oklch(0.75 0.14 350 / 0.2);
       --color-field-cool: oklch(0.72 0.12 250 / 0.3);
+
+      --shadow-elevated: 0 2px 4px oklch(0.2 0.02 265 / 0.08), 0 12px 28px oklch(0.2 0.02 265 / 0.12);
     }
   }
 }
