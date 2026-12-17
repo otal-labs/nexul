@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -882,10 +883,13 @@ func TestChatRepo_PageConversations_ListsWhatThePageLetsThrough(t *testing.T) {
 		{"joined ticket threads of the projects", chat.ConversationPage{TicketProjects: general}, []string{"ct-joined"}},
 		{"joined ticket threads outside them", chat.ConversationPage{TicketProjects: []string{"p-other"}}, []string{}},
 		{"every joined ticket thread", chat.ConversationPage{AllTickets: true}, []string{"ct-joined"}},
+		// DocsWith and CallerProjects span every workspace the caller is in, so only the page keeps another's threads out.
+		{"doc threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", Docs: &permissions.DocReach{ProjectIDs: general}}, []string{}},
+		{"ticket threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", AllTickets: true}, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.page.WorkspaceID, tt.page.UserID = "workspace-default", "u-1"
+			tt.page.WorkspaceID, tt.page.UserID = cmp.Or(tt.page.WorkspaceID, "workspace-default"), "u-1"
 			got, total, err := s.Chat.PageConversations(ctx, tt.page, paging.Window{Limit: 50})
 			require.NoError(t, err)
 			ids := make([]string, 0, len(got))
