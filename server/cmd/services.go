@@ -347,7 +347,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	pairingHandler := pairing.NewHandler(pairingSvc)
 	// tenancy and roles need each other, so roles starts with a nil member gate, closed via SetMemberGate below.
 	rolesSvc := roles.NewService(store.Roles, nil)
-	chatSvc := chat.NewService(store.Chat)
+	chatSvc := chat.NewService(store.Chat, chatThreadGate{projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
 	// voice never imports chat or connectors directly (ADR 0017); ephemeral occupancy publishes onto bus, not the outbox.
 	voiceSvc := voice.NewService(voice.Config{
 		Conversations: voiceConversations{svc: chatSvc, repo: store.Chat, users: store.Users},
@@ -395,7 +395,6 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	chatSvc.SetReviewFolders(docsSvc)
 	chatSvc.SetGate(accessSvc)
 	chatSvc.SetMembership(membershipGate{members: store.WorkspaceMembers})
-	chatSvc.SetThreadGate(chatThreadGate{projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
 	chatSvc.SetStanding(accessSvc)
 	attachmentsSvc.SetConversations(chatAttachmentConversations{svc: chatSvc, gate: accessSvc})
 	botwebhookSvc := botwebhook.NewService(botwebhook.Config{

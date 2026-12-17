@@ -86,9 +86,6 @@ func (s *Service) noteThreadFor(ctx context.Context, conversationID, callerID st
 	if c.Kind != KindTicketThread {
 		return nil, fmt.Errorf("%w: only a ticket's thread takes a note's file, not a %s", apperrs.ErrInvalid, c.Kind)
 	}
-	if s.threads == nil {
-		return c, s.require(ctx, c.WorkspaceID, action)
-	}
 	return c, s.threads.RequireTicket(ctx, c.TicketID, action)
 }
 

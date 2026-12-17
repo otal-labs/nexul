@@ -598,6 +598,20 @@ func (allowAll) CallerProjects(context.Context, permissions.Action) ([]string, b
 	return nil, true, nil
 }
 
+func (allowAll) RequireTicket(context.Context, string, permissions.Action) error { return nil }
+
+func (allowAll) RequireTickets(_ context.Context, ticketIDs []string, _ permissions.Action) (map[string]bool, error) {
+	out := make(map[string]bool, len(ticketIDs))
+	for _, id := range ticketIDs {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func (allowAll) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, true, nil
+}
+
 func outboxPayload(t *testing.T, s *Store, topic string) []map[string]any {
 	t.Helper()
 	rows, err := s.db.QueryContext(t.Context(), `SELECT payload FROM outbox WHERE topic = ? ORDER BY created_at`, topic)
@@ -619,7 +633,7 @@ func TestChatChannels_EveryChangeIsWrittenToTheOutboxWithIt(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	seedChatUser(t, s, "u-1")
-	svc := chat.NewService(s.Chat)
+	svc := chat.NewService(s.Chat, allowAll{})
 	svc.SetGate(allowAll{})
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "u-1"})
 

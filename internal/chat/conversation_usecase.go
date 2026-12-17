@@ -342,7 +342,7 @@ func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conv
 		switch {
 		case c.Kind == KindDocThread:
 			out[c.ID] = docs[c.DocID]
-		case c.Kind == KindTicketThread && tickets != nil:
+		case c.Kind == KindTicketThread:
 			out[c.ID] = tickets[c.TicketID]
 		case projectThread(c.Kind):
 			err := s.requireGate(ctx, c)
@@ -355,8 +355,7 @@ func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conv
 	return out, nil
 }
 
-// threadTargets is which of cs's thread docs userID holds docs:thread on and which thread tickets they read; tickets
-// is nil without a thread gate, leaving each ticket thread to its workspace check.
+// threadTargets is which of cs's thread docs userID holds docs:thread on and which thread tickets they read.
 func (s *Service) threadTargets(ctx context.Context, userID string, cs []*Conversation) (docs, tickets map[string]bool, err error) {
 	var docIDs, ticketIDs []string
 	for _, c := range cs {
@@ -371,7 +370,7 @@ func (s *Service) threadTargets(ctx context.Context, userID string, cs []*Conver
 	if s.docAccess != nil && userID != "" && len(docIDs) > 0 {
 		docs = s.docAccess.CanDocs(ctx, userID, "", docIDs, permissions.DocsThread)
 	}
-	if s.threads == nil || len(ticketIDs) == 0 {
+	if len(ticketIDs) == 0 {
 		return docs, nil, nil
 	}
 	tickets, err = s.threads.RequireTickets(ctx, ticketIDs, permissions.TicketsRead)
@@ -462,30 +461,9 @@ func (s *Service) HasTicketThreads(ctx context.Context, ticketIDs []string) (map
 	if err != nil {
 		return nil, fmt.Errorf("has ticket threads: %w", err)
 	}
-	if s.threads != nil {
-		visible, err := s.threads.RequireTickets(ctx, slices.Collect(maps.Keys(out)), permissions.TicketsRead)
-		if err != nil {
-			return nil, fmt.Errorf("has ticket threads: %w", err)
-		}
-		return visible, nil
-	}
-	threads := make([]*Conversation, 0, len(out))
-	for ticketID := range out {
-		thread, err := s.repo.GetTicketThread(ctx, ticketID)
-		if err != nil {
-			return nil, fmt.Errorf("has ticket threads: %w", err)
-		}
-		threads = append(threads, thread)
-	}
-	visible := make(map[string]bool, len(threads))
-	for _, c := range threads {
-		err := s.requireGate(ctx, c)
-		if err != nil && !permissions.Refused(err) {
-			return nil, fmt.Errorf("has ticket threads: %w", err)
-		}
-		if err == nil {
-			visible[c.TicketID] = true
-		}
+	visible, err := s.threads.RequireTickets(ctx, slices.Collect(maps.Keys(out)), permissions.TicketsRead)
+	if err != nil {
+		return nil, fmt.Errorf("has ticket threads: %w", err)
 	}
 	return visible, nil
 }
@@ -625,7 +603,7 @@ func (s *Service) PageConversations(ctx context.Context, workspaceID, userID str
 	if err != nil {
 		return nil, 0, err
 	}
-	p := ConversationPage{WorkspaceID: workspaceID, UserID: userID, Checked: make([]string, 0, len(checked)), AllTickets: s.threads == nil}
+	p := ConversationPage{WorkspaceID: workspaceID, UserID: userID, Checked: make([]string, 0, len(checked))}
 	for _, c := range checked {
 		p.Checked = append(p.Checked, c.ID)
 	}
@@ -636,10 +614,8 @@ func (s *Service) PageConversations(ctx context.Context, workspaceID, userID str
 		}
 		p.Docs = &reach
 	}
-	if s.threads != nil {
-		if p.TicketProjects, p.AllTickets, err = s.threads.TicketProjects(ctx, permissions.TicketsRead); err != nil {
-			return nil, 0, fmt.Errorf("ticket threads of %s: %w", userID, err)
-		}
+	if p.TicketProjects, p.AllTickets, err = s.threads.TicketProjects(ctx, permissions.TicketsRead); err != nil {
+		return nil, 0, fmt.Errorf("ticket threads of %s: %w", userID, err)
 	}
 	cs, total, err := s.repo.PageConversations(ctx, p, w)
 	if err != nil {

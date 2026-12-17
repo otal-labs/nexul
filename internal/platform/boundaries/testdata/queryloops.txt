@@ -5,7 +5,6 @@ internal/attachments/usecase.go:Service.CopyAttachmentsWithIDs 1 # one file's by
 internal/auth/approvals.go:Service.await 1 # one read per wake while a call waits on its approval, not per row
 internal/auth/external.go:Service.InstanceOwnerHasPasskey 1 # the instance's active owners, a handful
 internal/automations/seeding.go:Seeder.SeedWorkspace 1 # the default automations defined in code
-internal/chat/conversation_usecase.go:Service.HasTicketThreads 1 # runs only with no thread gate, which production always sets (server/cmd/services.go)
 internal/connectors/secrets.go:Service.StoredSecrets 1 # the connectors registered in code
 internal/connectors/secrets.go:Service.Warm 1 # the connectors registered in code
 internal/connectors/usecase.go:Service.List 1 # the connectors registered in code

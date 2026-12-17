@@ -681,7 +681,7 @@ func (f *fakeRepo) eventsFor(topic string) []eventbus.OutboxEvent {
 }
 
 func newTestService(repo *fakeRepo) *Service {
-	s := NewService(repo)
+	s := NewService(repo, fakeThreads{})
 	s.SetGate(allowGate{})
 	s.now = func() time.Time { return fixedNow }
 	return s
@@ -1156,7 +1156,7 @@ func TestGetOrCreateStackThread(t *testing.T) {
 		require.NoError(t, err)
 		s := newTestService(repo)
 		s.SetGate(projectMemoriesGate{})
-		s.SetThreadGate(projectMemoriesGate{})
+		s.threads = projectMemoriesGate{}
 		actor := identity.WithActor(ctx, identity.Actor{ID: "u-2"})
 
 		_, err = s.GetConversation(actor, thread.ID)
@@ -1208,7 +1208,7 @@ func TestInterviewThread_IsReadThroughItsProjectsMemories(t *testing.T) {
 	require.NoError(t, err)
 	s := newTestService(repo)
 	s.SetGate(projectMemoriesGate{})
-	s.SetThreadGate(projectMemoriesGate{})
+	s.threads = projectMemoriesGate{}
 	ctx := identity.WithActor(context.Background(), identity.Actor{ID: "u-2"})
 
 	_, err = s.GetConversation(ctx, thread.ID)
