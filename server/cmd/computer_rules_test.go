@@ -65,7 +65,7 @@ func TestComputerRules_OwnerOrEveryBitRoleWithoutARuleGetsNotFound(t *testing.T)
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	for who, token := range map[string]string{"workspace Owner": c.owner, "every bit": c.everyBits} {
 		for _, call := range []struct{ method, path, body string }{
@@ -109,7 +109,7 @@ func TestComputerRules_ANamedPersonHoldsExactlyWhatIsGranted(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave","u-bob"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	for _, user := range []string{"u-dave", "u-bob"} {
 		held, err := c.held(t, user)
@@ -155,7 +155,7 @@ func TestComputerRules_OnlyTheOwnerWrites(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	for who, token := range map[string]string{"grantee": c.dave, "workspace Owner": c.owner, "every bit": c.everyBits} {
 		for _, write := range []string{
@@ -211,14 +211,14 @@ func TestComputerRules_RevokeIsImmediate(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_agents"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	ctx := as("u-dave")
 	_, held, err := c.svc.accessSvc.ComputerPermissions(ctx, "u-dave", c.laptop)
 	require.NoError(t, err)
 	assert.True(t, held.Has(permissions.ComputersAgents))
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"fallback"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	_, _, err = c.svc.accessSvc.ComputerPermissions(ctx, "u-dave", c.laptop)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "taking See off takes both Runs with it, at once")
 	rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers", c.dave, "")
@@ -229,7 +229,7 @@ func TestComputerRules_EndWhenNoWorkspaceIsSharedOrAnAccountIsDisabled(t *testin
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave","u-carol"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	rec := callAPI(t, c.h, http.MethodDelete, "/api/workspaces/workspace-default/members/u-dave", c.owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
@@ -249,7 +249,7 @@ func TestComputerRules_EndWhenNoWorkspaceIsSharedOrAnAccountIsDisabled(t *testin
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "reactivating brings no rule back")
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	rec = callAPI(t, c.h, http.MethodPost, "/api/auth/accounts/u-alice/disable", c.owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	_, err = c.held(t, "u-dave")
@@ -259,7 +259,7 @@ func TestComputerRules_EndWhenNoWorkspaceIsSharedOrAnAccountIsDisabled(t *testin
 	rec = callAPI(t, c.h, http.MethodPost, "/api/auth/accounts/u-alice/reactivate", c.owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	rec = callAPI(t, c.h, http.MethodDelete, "/api/pairing/computers/"+c.laptop, c.alice, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Zero(t, computerRules(t, c), "removing the computer deletes its rules")
@@ -269,7 +269,7 @@ func TestComputerRules_EventsReachOnlyTheOwnerAndTheGrantee(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	rec := callAPI(t, c.h, http.MethodDelete, "/api/workspaces/workspace-default/members/u-dave", c.owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.Eventually(t, func() bool { return computerRules(t, c) == 0 }, loopWait, 10*time.Millisecond)

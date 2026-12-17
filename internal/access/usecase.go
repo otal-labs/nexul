@@ -826,11 +826,29 @@ type Targets struct {
 	RoleIDs []string
 }
 
-// ruleWrite is one rule on one resource as it will be stored, naming a person or a role; existed is whether it was.
+// ruleWrite is one rule on one resource as it will be stored, naming a person or a role; existed is whether it was, and
+// wasAllow and wasDeny what it held.
 type ruleWrite struct {
 	resourceID, target, targetID string
 	allow, deny                  permissions.Set
 	existed                      bool
+	wasAllow, wasDeny            permissions.Set
+}
+
+// changed is whether storing w leaves the rule different from what it was.
+func (w ruleWrite) changed() bool {
+	return !w.existed || !slices.Equal(w.allow, w.wasAllow) || !slices.Equal(w.deny, w.wasDeny)
+}
+
+// rule is w as the write's answer names it.
+func (w ruleWrite) rule() ChangedRule {
+	r := ChangedRule{ResourceID: w.resourceID, Target: w.target, Allow: w.allow, Deny: w.deny}
+	if w.target == TargetRole {
+		r.RoleID = w.targetID
+		return r
+	}
+	r.UserID = w.targetID
+	return r
 }
 
 // SetRules sets actions to state on every resource for every target, checking every write before storing any: the
@@ -838,22 +856,29 @@ type ruleWrite struct {
 // access on a project, stacks:write on a stack, channels:write on a channel), each action is one the resource's rules may set, each role is the
 // resource's workspace's, and the actor holds there each action the write allows or lifts a Deny on (ADR 0088).
 func (s *Service) SetRules(ctx context.Context, actorID, resourceType string, resourceIDs []string, to Targets, actions []permissions.Action, state string) error {
+	_, err := s.ApplyRules(ctx, actorID, resourceType, resourceIDs, to, actions, state)
+	return err
+}
+
+// ApplyRules is SetRules answering with each rule the write left different, so a revoke where no rule is reads as no change.
+func (s *Service) ApplyRules(ctx context.Context, actorID, resourceType string, resourceIDs []string, to Targets, actions []permissions.Action, state string) (Changes, error) {
 	if err := checkWrite(actorID, resourceType, resourceIDs, to, actions, state); err != nil {
-		return err
+		return Changes{}, err
 	}
 	if resourceType == resourceTypeComputer {
 		if err := checkComputerWrite(to, state); err != nil {
-			return err
+			return Changes{}, err
 		}
 	}
 	writes := make([]ruleWrite, 0, len(resourceIDs)*(len(to.UserIDs)+len(to.RoleIDs)))
 	for _, id := range resourceIDs {
 		planned, err := s.planRules(ctx, actorID, resourceType, id, to, actions, state)
 		if err != nil {
-			return err
+			return Changes{}, err
 		}
 		writes = append(writes, planned...)
 	}
+	out := Changes{Rules: []ChangedRule{}}
 	for _, w := range writes {
 		event := GrantEvent{ResourceType: resourceType, ResourceID: w.resourceID, Target: w.target, ActorID: actorID}
 		if w.target == TargetRole {
@@ -867,10 +892,14 @@ func (s *Service) SetRules(ctx context.Context, actorID, resourceType string, re
 			outbox = computerGrantEvent(w.resourceID, actorID, w.targetID, actorID, w.allow)
 		}
 		if err := s.store(ctx, resourceType, w, outbox); err != nil {
-			return fmt.Errorf("set overwrite %s/%s/%s: %w", resourceType, w.resourceID, w.targetID, err)
+			return out, fmt.Errorf("set overwrite %s/%s/%s: %w", resourceType, w.resourceID, w.targetID, err)
+		}
+		if w.changed() {
+			out.Rules = append(out.Rules, w.rule())
 		}
 	}
-	return nil
+	out.Changed = len(out.Rules)
+	return out, nil
 }
 
 // checkWrite refuses a write missing what it needs, or setting what the resource's rules may not.
@@ -1068,6 +1097,7 @@ func (s *Service) nextRule(ctx context.Context, actorID, resourceType, resourceI
 	}
 	if err == nil {
 		w.allow, w.deny, w.existed = existing.Allow, existing.Deny, true
+		w.wasAllow, w.wasDeny = existing.Allow, existing.Deny
 	}
 	for _, a := range actions {
 		allow, deny := moveTo(w.allow, w.deny, a, state)

@@ -114,6 +114,27 @@ func TestGrantUpdate_SetsAState(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrNotFound, "fallback on the only action leaves no rule")
 }
 
+func TestGrantUpdate_AnswersWithWhatItChanged(t *testing.T) {
+	t.Parallel()
+	svc, _ := newGrantsHarness(t)
+	update := func(actions string, grant bool) Changes {
+		t.Helper()
+		args := fmt.Sprintf(`{"resource_type": "doc", "resource_ids": ["doc-1"], "user_ids": ["alice"], "actions": %s, "grant": %t}`, actions, grant)
+		out, err := callGrantTool(t, svc, "owner", "permission_overwrite_update", args)
+		require.NoError(t, err)
+		raw, err := json.Marshal(out)
+		require.NoError(t, err)
+		var got Changes
+		require.NoError(t, json.Unmarshal(raw, &got))
+		return got
+	}
+
+	assert.Equal(t, Changes{Rules: []ChangedRule{}}, update(`["docs:read"]`, false), "revoking where no rule is writes nothing")
+	want := ChangedRule{ResourceID: "doc-1", Target: TargetPerson, UserID: "alice", Allow: permissions.SetOf(permissions.DocsRead)}
+	assert.Equal(t, Changes{Changed: 1, Rules: []ChangedRule{want}}, update(`["docs:read"]`, true))
+	assert.Equal(t, Changes{Rules: []ChangedRule{}}, update(`["docs:read"]`, true), "granting what is held changes nothing")
+}
+
 func TestGrantList_ShowsEachUsersOverwrite(t *testing.T) {
 	t.Parallel()
 	svc, repo := newGrantsHarness(t)

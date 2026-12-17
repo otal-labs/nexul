@@ -120,27 +120,24 @@ func accessGrantUpdateTool(s *Service) mcptool.Tool {
 			"workspace with you, never a role; fallback takes a person off it and deny is refused, and only the "+
 			"computer's owner writes its rules. On a machine only a rule gives machines:see, without which the machine is not found. "+
 			"An instance area's rule hands out that area alone, such as dns:write on dns, and never denies an Owner. "+
-			"Only the named actions change, and nothing changes unless every check passes; "+
-			"permission_overwrite_list shows the result.",
+			"Only the named actions change, and nothing changes unless every check passes. "+
+			"Returns the rules it changed, changed 0 when none did.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in accessGrantUpdateIn) (any, error) {
-			if err := setGrants(ctx, s, in); err != nil {
-				return nil, err
-			}
-			return in, nil
+			return setGrants(ctx, s, in)
 		})
 }
 
-func setGrants(ctx context.Context, s *Service, in accessGrantUpdateIn) error {
+func setGrants(ctx context.Context, s *Service, in accessGrantUpdateIn) (Changes, error) {
 	actions, err := parseActions(in.Actions)
 	if err != nil {
-		return fmt.Errorf("%w; a permission is <domain>:<action>, for example docs:read", err)
+		return Changes{}, fmt.Errorf("%w; a permission is <domain>:<action>, for example docs:read", err)
 	}
 	state, err := in.state()
 	if err != nil {
-		return err
+		return Changes{}, err
 	}
-	return s.SetRules(ctx, actorIDFromCtx(ctx), in.ResourceType, in.ResourceIDs, Targets{UserIDs: in.UserIDs, RoleIDs: in.RoleIDs}, actions, state)
+	return s.ApplyRules(ctx, actorIDFromCtx(ctx), in.ResourceType, in.ResourceIDs, Targets{UserIDs: in.UserIDs, RoleIDs: in.RoleIDs}, actions, state)
 }
 
 func actorIDFromCtx(ctx context.Context) string {

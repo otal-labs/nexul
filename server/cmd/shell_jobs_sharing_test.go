@@ -34,11 +34,11 @@ func TestShellJobs_GranteeNeedsRunCommands(t *testing.T) {
 	t.Parallel()
 	c := sharedShellCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, http.StatusNotFound, c.runCommand(t, c.dave, "id").Code, "See alone runs nothing")
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	got := callToolResult(t, c.h, c.dave, "command_run", `{"computer_id":"`+c.laptop+`","command":"echo as-dave"}`)
 	assert.Contains(t, got, `\"status\":\"succeeded\"`)
 	assert.Contains(t, got, "as-dave")
@@ -54,7 +54,7 @@ func TestShellJobs_FollowTheGranteesIdentity(t *testing.T) {
 	t.Parallel()
 	c := sharedShellCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	rec := c.runCommand(t, c.dave, "true")
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
@@ -76,7 +76,7 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 	t.Parallel()
 	c := sharedShellCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	start := func(token string) string {
 		rec := c.runCommand(t, token, "sleep 60")
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
@@ -102,7 +102,7 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 	}
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"fallback"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	revoked := time.Now()
 	for _, id := range ids {
@@ -124,7 +124,7 @@ func TestGrantee_SeesNoFactsOrOtherPeoplesJobs(t *testing.T) {
 	t.Parallel()
 	c := sharedShellCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	require.Equal(t, http.StatusAccepted, c.runCommand(t, c.alice, "echo alices-secret").Code)
 	require.Equal(t, http.StatusAccepted, c.runCommand(t, c.dave, "echo daves-own").Code)
 

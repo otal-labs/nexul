@@ -55,7 +55,7 @@ func TestInstanceAreas_BobManagesDNSButNotConnectors(t *testing.T) {
 	update := tool(t, access.MCPTools(s.accessSvc), "permission_overwrite_update")
 	list := tool(t, access.MCPTools(s.accessSvc), "permission_overwrite_list")
 
-	require.Equal(t, http.StatusNoContent, status(t, permissionRoutes, uOwner, http.MethodPut, "/api/permissions",
+	require.Equal(t, http.StatusOK, status(t, permissionRoutes, uOwner, http.MethodPut, "/api/permissions",
 		`{"resource_type":"instance_area","resource_ids":["dns"],"user_ids":["`+uPlain+`"],"actions":["dns:read","dns:write"],"state":"allow"}`))
 	_, err := update.Call(as(uOwner), json.RawMessage(`{"resource_type":"instance_area","resource_ids":["connector:github"],"role_ids":["role-plain"],"actions":["connectors:read"],"state":"allow"}`))
 	require.NoError(t, err)
@@ -138,7 +138,7 @@ func TestInstanceAreas_OnlyTheInstanceOwnerWrites(t *testing.T) {
 	me, err := s.authSvc.Me(as(uOwner), uOwner)
 	require.NoError(t, err)
 	assert.True(t, me.InstanceOwner, "/api/auth/me shows the instance Owner the access sections")
-	assert.Equal(t, http.StatusNoContent, status(t, routes, uOwner, http.MethodPut, "/api/permissions", body))
+	assert.Equal(t, http.StatusOK, status(t, routes, uOwner, http.MethodPut, "/api/permissions", body))
 	assert.Equal(t, http.StatusOK, status(t, routes, uOwner, http.MethodGet, "/api/permissions?resource_type=instance_area&resource_id=dns", ""))
 	assert.Equal(t, http.StatusNotFound, status(t, routes, uOwner, http.MethodPut, "/api/permissions",
 		`{"resource_type":"instance_area","resource_ids":["billing"],"user_ids":["`+uPlain+`"],"actions":["dns:read"],"state":"allow"}`))
@@ -203,7 +203,7 @@ func TestInstanceAreas_AnotherWorkspacesOwnerHoldsNoArea(t *testing.T) {
 
 	t.Run("a rule for one area gives that area alone", func(t *testing.T) {
 		permissionRoutes := access.NewHandler(s.accessSvc).Routes()
-		require.Equal(t, http.StatusNoContent, status(t, permissionRoutes, uOwner, http.MethodPut, "/api/permissions",
+		require.Equal(t, http.StatusOK, status(t, permissionRoutes, uOwner, http.MethodPut, "/api/permissions",
 			`{"resource_type":"instance_area","resource_ids":["dns"],"user_ids":["`+uOtherOwner+`"],"actions":["dns:read"],"state":"allow"}`))
 
 		assert.Equal(t, http.StatusOK, status(t, dnsRoutes, uOtherOwner, http.MethodGet, "/api/dns/gateways", ""))

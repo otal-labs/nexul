@@ -56,7 +56,7 @@ func TestRunAgents_RunTokenIsTheStartersAndExpires(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:run_agents"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	client := &guestClient{}
 
 	target, closeRun, err := c.openGuestRun(t, "u-dave", client)
@@ -75,7 +75,7 @@ func TestRunAgents_NeedsThePermission(t *testing.T) {
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see","computers:run_commands"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	_, _, err := c.openGuestRun(t, "u-dave", &guestClient{})
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "See and Run commands without Run agents start no agent")

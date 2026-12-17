@@ -24,19 +24,19 @@ func TestComputerRules_ReadLogsIsOffByDefaultImpliesSeeAndGoesWithIt(t *testing.
 	t.Parallel()
 	c := newSharingCast(t)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	held, err := c.held(t, "u-dave")
 	require.NoError(t, err)
 	assert.False(t, held.Has(permissions.ComputersLogs), "a share is See alone until the owner adds more")
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-bob"],"actions":["computers:read_logs"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	held, err = c.held(t, "u-bob")
 	require.NoError(t, err)
 	assert.Equal(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersLogs), held, "Read logs alone brings See along")
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-bob"],"actions":["computers:see"],"state":"fallback"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 	_, err = c.held(t, "u-bob")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "taking See off takes Read logs with it")
 }
@@ -74,7 +74,7 @@ func TestComputerReadLogs_OwnerOrAShareThatAllowsIt(t *testing.T) {
 	requests := connectRecordingComputerRunner(t, c.privacyCast, srv, c.laptop, seen.add)
 	reportDocker(t, c.privacyCast, c.laptop, true)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	containers := "/api/pairing/computers/" + c.laptop + "/containers"
 	containerLogs := containers + "/shop-web-1/logs?tail=5"
@@ -117,7 +117,7 @@ func TestComputerReadLogs_OwnerOrAShareThatAllowsIt(t *testing.T) {
 	})
 
 	code, body = c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:read_logs"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	t.Run("a share that allows Read logs reads the runner's log, the containers and their logs, masked", func(t *testing.T) {
 		rec := callAPI(t, c.h, http.MethodGet, runnerLogs, c.dave, "")
@@ -155,7 +155,7 @@ func TestComputerReadLogs_OwnerOrAShareThatAllowsIt(t *testing.T) {
 
 	t.Run("Read logs stops with the share's See", func(t *testing.T) {
 		code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:see"],"state":"fallback"`)
-		require.Equal(t, http.StatusNoContent, code, body)
+		require.Equal(t, http.StatusOK, code, body)
 		for _, path := range []string{runnerLogs, containers, containerLogs} {
 			rec := callAPI(t, c.h, http.MethodGet, path, c.dave, "")
 			assert.Equal(t, http.StatusNotFound, rec.Code, path)
@@ -171,7 +171,7 @@ func TestComputerReadLogs_ARunnerLogNeedsNoDockerButTheContainersDo(t *testing.T
 	connectComputerRunner(t, c.privacyCast, srv, c.laptop)
 	reportDocker(t, c.privacyCast, c.laptop, false)
 	code, body := c.share(t, c.alice, `"user_ids":["u-dave"],"actions":["computers:read_logs"],"state":"allow"`)
-	require.Equal(t, http.StatusNoContent, code, body)
+	require.Equal(t, http.StatusOK, code, body)
 
 	rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/computers/"+c.laptop+"/runner/logs", c.dave, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
