@@ -8,23 +8,30 @@ import (
 	"github.com/otal-labs/nexul/internal/livekit"
 )
 
-// pollInterval is the reconciliation poll's cadence; the sole presence feed on localhost/dev.
+// pollInterval is the reconciliation poll's cadence while anyone is in a call; the sole presence feed on localhost/dev.
 const pollInterval = 30 * time.Second
 
-// RunReconciliation polls LiveKit and corrects occupancy drift until ctx is done.
-// ponytail: polls unconditionally, no subscriber-presence gate; live.Hub has no cheap count and volume is negligible.
+// RunReconciliation corrects occupancy drift from LiveKit until ctx is done: once at start, which finds the calls a
+// restart forgot, then every pollInterval while anyone is in a call. With nobody in one it reads nothing until a join,
+// since every call starts with a token this server mints, which tracks its caller at once.
 func (s *Service) RunReconciliation(ctx context.Context, logger *slog.Logger) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
 	for {
+		s.reconcileOnce(ctx, logger)
+		joined := s.occupancy.joined.Next()
+		if s.occupancy.isEmpty() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-joined:
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			s.reconcileOnce(ctx, logger)
+		case <-time.After(pollInterval):
 		}
 	}
 }

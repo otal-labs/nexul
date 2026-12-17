@@ -35,7 +35,6 @@ var tickers = map[string]string{
 	"internal/runner/t3code.go:Client.factsLoop":                   "the runner restates its computer's facts every 6 hours beside the on-change report",
 	"internal/runner/t3code.go:t3Keeper.run":                       "the runner probes its local T3 Code, which has no push, to restart it when it dies",
 	"internal/t3rpc/conn.go:Conn.keepalive":                        "heartbeat: a ping finds a socket a tunnel cut without a close frame",
-	"internal/voice/poller.go:Service.RunReconciliation":           "NEXUL-505: LiveKit has no push on localhost, but it reads the connector every 30 s with nobody in voice",
 }
 
 // TestTickers_EveryOneIsListedWithWhyItIsNotAPoll: a loop that wakes on a clock reads while nothing happens and adds its

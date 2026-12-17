@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -69,9 +70,11 @@ func (f *fakeConversations) MembersOnly(_ context.Context, conversationID string
 type fakeCredentials struct {
 	client livekit.Client
 	err    error
+	asked  atomic.Int32
 }
 
 func (f *fakeCredentials) LiveKit(context.Context) (livekit.Client, error) {
+	f.asked.Add(1)
 	if f.err != nil {
 		return livekit.Client{}, f.err
 	}
