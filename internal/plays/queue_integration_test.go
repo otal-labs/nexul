@@ -257,6 +257,8 @@ func TestQueue_Moments_MatchTheirAutoPlays(t *testing.T) {
 			map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": project}, "to": "", "actor": mover}, false},
 		{"created", plays.MomentTicketCreated, "ticket.created",
 			map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": project, "reporter": map[string]any{"kind": "user", "login": "login-u-tester"}}}, true},
+		{"created from a synced issue whose GitHub login is a member's Nexul login", plays.MomentTicketCreated, "ticket.created",
+			map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": project, "reporter": map[string]any{"kind": "github", "login": "login-u-tester"}}}, false},
 		{"test failed", plays.MomentTicketTestFailed, "ticket.test_failed",
 			map[string]any{"ticket": map[string]any{"id": "t-1", "project_id": project}, "tester": "login-u-tester"}, true},
 	}

@@ -251,6 +251,9 @@ type momentPayload struct {
 // mailedReporter files a ticket for a received mail, whose text a stranger wrote (ADR 0243).
 const mailedReporter = "email"
 
+// syncedReporter files a ticket for a GitHub issue an issue sync brought in, naming its author by GitHub login.
+const syncedReporter = "github"
+
 // strangerSkip is why no auto play or automation runs a play on a ticket a stranger wrote; a person may still run one
 // on it (ADR 0253, ADR 0262).
 const strangerSkip = "a stranger wrote its text, in an email, a public form or a chat post no person wrote; run a play on it yourself to work on it"
@@ -389,6 +392,10 @@ func (r *Runner) created(ctx context.Context, ticket moment, p momentPayload) (m
 		ticket.refused = instanceReason
 	}
 	ticket.actor(p.Ticket.Reporter.Kind, "")
+	// A synced issue's login is a GitHub login, which an outsider may share with a member's Nexul login.
+	if p.Ticket.Reporter.Kind == syncedReporter {
+		return ticket, ticket.targetID != "", nil
+	}
 	return r.withLogin(ctx, ticket, p.Ticket.Reporter.Login)
 }
 
