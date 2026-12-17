@@ -552,14 +552,16 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services})
 }
 
-// pull fetches the image fresh from its registry; one only this machine holds (a repo build, a retag) has no
-// registry to come from, so when the pull fails the copy already here starts instead.
+// pull fetches the image fresh from its registry. An image built on this machine has no registry to come from, so when
+// its pull fails the copy already here starts; one that came from a registry still fails, so a registry outage never
+// starts a stale copy.
 func (e *ShellExecutor) pull(ctx context.Context, image string, logs *logStream) error {
 	err := e.runStreamed(ctx, "", logs, "docker pull "+image, "docker", "pull", image)
 	if err == nil {
 		return nil
 	}
-	if e.runStreamed(ctx, "", logs, "docker image inspect "+image, "docker", "image", "inspect", "--format", "{{.Id}}", image) != nil {
+	digests, inspectErr := e.output(ctx, "docker", "image", "inspect", "--format", "{{len .RepoDigests}}", image)
+	if inspectErr != nil || digests != "0" {
 		return err
 	}
 	return nil
