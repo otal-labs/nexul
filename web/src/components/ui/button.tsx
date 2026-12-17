@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 // No tint under a disabled label: any share of ink drops muted text under its floor on some palette (themeContrast.test.ts); the hairline keeps the shape.
 export const disabledFillClass = "disabled:not-aria-busy:bg-transparent disabled:not-aria-busy:ring-1 disabled:not-aria-busy:ring-border disabled:not-aria-busy:ring-inset";
 
+// hit-area as a class, not only the data-slot: a Radix trigger wrapping a Button with asChild replaces its data-slot.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out outline-none disabled:pointer-events-none disabled:not-aria-busy:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-busy:[&>svg:not([data-slot=spinner])]:hidden [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "hit-area inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale] duration-150 ease-out outline-none disabled:pointer-events-none disabled:not-aria-busy:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-busy:[&>svg:not([data-slot=spinner])]:hidden [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

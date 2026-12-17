@@ -479,7 +479,13 @@ those hooks fails `TestStableSelectors_StayInTheWebSource`.
 Touch. A tablet or a phone browser gets the same layout, with what a finger
 needs, and it is all keyed to `pointer: coarse`, never to width. Every control
 keeps its drawn size but takes a 44px hit area through an invisible `::before`
-(the `ui/` controls by their `data-slot`, a hand-built one by `hit-area`).
+(the `ui/` controls by their `data-slot`, a hand-built one by `hit-area`; a
+`Button` carries `hit-area` too, since a Radix trigger wrapping it with
+`asChild` replaces its `data-slot`). A hit area clipped by its parent's
+overflow, or crossing a neighbour's, does not count: a link that truncates
+truncates a span inside it, a horizontal tab list is drawn 48px tall, rows
+stacked without a gap are drawn 48px tall, and neighbours sit far enough apart
+that their areas never cross (16px beside a 28px avatar).
 A text field can't hold a `::before`, so it is drawn 44px tall instead.
 A field set under 16px reads at 16px, or iOS zooms the page on focus. There
 is no grey tap flash and no double-tap zoom, the page never bounces, and the

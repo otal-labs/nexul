@@ -80,7 +80,7 @@ export const CardPerson = ({ ticket, person, shown, assignable }: CardPersonProp
               type="button"
               aria-label={label}
               {...cardIsolation}
-              className="relative shrink-0 cursor-pointer rounded-full transition-[box-shadow] duration-150 ease-standard after:absolute after:-inset-1 after:content-[''] hover:ring-2 hover:ring-muted-foreground/40 data-[state=open]:ring-2 data-[state=open]:ring-muted-foreground/40"
+              className="hit-area relative shrink-0 cursor-pointer rounded-full transition-[box-shadow] duration-150 ease-standard after:absolute after:-inset-1 after:content-[''] hover:ring-2 hover:ring-muted-foreground/40 data-[state=open]:ring-2 data-[state=open]:ring-muted-foreground/40"
             >
               <CardPersonFace login={person.login} shown={shown} label={label} />
             </button>

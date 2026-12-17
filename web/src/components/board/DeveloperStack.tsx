@@ -33,7 +33,7 @@ const DeveloperStackAvatar = ({ developer, active, dimmed, onToggle }: Developer
     aria-label={`Developer ${personLabel(person)}`}
     onClick={() => onToggle(developer.key)}
     className={cn(
-      "relative rounded-full ring-2 ring-card transition-[transform,opacity,box-shadow] duration-150 ease-standard hover:z-10 hover:scale-110 focus-visible:z-10",
+      "hit-area relative rounded-full ring-2 ring-card transition-[transform,opacity,box-shadow] duration-150 ease-standard hover:z-10 hover:scale-110 focus-visible:z-10",
       active && "z-10 ring-primary",
       dimmed && "opacity-50 hover:opacity-100",
     )}
@@ -69,7 +69,7 @@ export const DeveloperStack = ({ developers, selected, onToggle }: DeveloperStac
   const anySelected = selected.length > 0;
 
   return (
-    <div role="group" aria-label="Filter by developer" className="flex items-center -space-x-1">
+    <div role="group" aria-label="Filter by developer" className="flex items-center -space-x-1 pointer-coarse:space-x-4">
       {visible.map((developer) => (
         <DeveloperStackAvatar
           key={developer.key}
@@ -85,7 +85,7 @@ export const DeveloperStack = ({ developers, selected, onToggle }: DeveloperStac
             <button
               type="button"
               aria-label={`${overflow.length} more developers`}
-              className="avatar-more hit-area relative size-7 pointer-coarse:ml-5 text-micro ring-2 ring-card transition-[background-color] duration-150 ease-standard hover:bg-foreground focus-visible:z-10"
+              className="avatar-more hit-area relative size-7 text-micro ring-2 ring-card transition-[background-color] duration-150 ease-standard hover:bg-foreground focus-visible:z-10"
             >
               +{overflow.length}
             </button>
