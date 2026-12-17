@@ -17,6 +17,7 @@ import { BrandingSection } from "@/ee/components/BrandingSection";
 import { LicenseSection } from "@/ee/components/LicenseSection";
 import { SignInMovesPanel } from "@/ee/components/SignInMovesPanel";
 import { SsoSection } from "@/ee/components/SsoSection";
+import { useSamlSettings, useSsoSettings } from "@/ee/hooks/SsoHooks";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import type { SettingsSection } from "@/components/settings/SettingsNav";
 import { SignInProvidersPanel } from "@/components/settings/SignInProvidersPanel";
@@ -25,10 +26,12 @@ import { TemplateRolesSection } from "@/components/templates/TemplateRolesSectio
 import { TeamSection } from "@/components/team/TeamSection";
 import { useHasInstancePermission, useIsInstanceOwner } from "@/hooks/AccessHooks";
 import { useFetchSettings } from "@/hooks/AuthHooks";
+import { answered } from "@/lib/queryAnswered";
 
 // The version reads its own endpoint, so it shows whether or not the instance settings load.
 const InstancePanel = () => {
-  const { data: settings, isPending, error } = useFetchSettings();
+  const query = useFetchSettings();
+  const { data: settings, isPending, error } = query;
   const readsAudit = useHasInstancePermission("audit:read");
   const owner = useIsInstanceOwner();
   return (
@@ -45,29 +48,42 @@ const InstancePanel = () => {
         </SettingsCard>
       )}
       {settings && <InstanceUrlSection settings={settings} />}
-      <LicenseSection />
-      <BrandingSection />
-      <AuditLogSection />
-      {readsAudit && <AuditChainSection />}
-      <BackupsSection />
-      <PlayTracesSection />
-      {owner && <PrivateNetworkTargetsSection />}
+      {/* The cards under the address wait for it, so it never lands above them and pushes them down. */}
+      {answered(query) && (
+        <>
+          <LicenseSection />
+          <BrandingSection />
+          <AuditLogSection />
+          {readsAudit && <AuditChainSection />}
+          <BackupsSection />
+          <PlayTracesSection />
+          {owner && <PrivateNetworkTargetsSection />}
+          <ArchivedWorkspacesSection />
+          <InstanceAccessSection section="instance" />
+        </>
+      )}
     </>
   );
 };
 
+// One loader until the providers and single sign-on are both in, so neither lands above the other and the Access card.
 const SignInPanel = () => {
-  const { data: settings, isPending, error } = useFetchSettings();
+  const query = useFetchSettings();
+  const { data: settings, error } = query;
+  const oidc = useSsoSettings();
+  const saml = useSamlSettings();
+  const loading = !answered(query) || !answered(oidc) || !answered(saml);
   return (
     <>
-      {isPending && <LoadingDisplay />}
-      {error && (
+      {loading && <LoadingDisplay />}
+      {!loading && error && (
         <SettingsCard id="sign-in" title="Sign-in providers">
           <ErrorDisplay error={error} />
         </SettingsCard>
       )}
-      {settings && <SignInProvidersPanel settings={settings} />}
-      <SsoSection />
+      {!loading && settings && <SignInProvidersPanel settings={settings} />}
+      {!loading && <SsoSection />}
+      {!loading && <InstanceAccessSection section="sign-in" />}
     </>
   );
 };
@@ -78,11 +94,11 @@ interface InstanceSettingsContentProps {
   moving?: boolean;
 }
 
-// No permission gate here: the Settings page only selects a section the viewer may open. Connectors keeps Access in a tab.
+// No permission gate here: the Settings page only selects a section the viewer may open. Connectors keeps Access in a tab;
+// Instance and Sign-in place theirs once their own cards are in.
 export const InstanceSettingsContent = ({ section, moving = false }: InstanceSettingsContentProps) => (
   <>
     {section === "instance" && <InstancePanel />}
-    {section === "instance" && <ArchivedWorkspacesSection />}
     {section === "sign-in" && !moving && <SignInPanel />}
     {section === "sign-in" && moving && <SignInMovesPanel />}
     {section === "connectors" && <ConnectorsSettingsPanel />}
@@ -92,6 +108,6 @@ export const InstanceSettingsContent = ({ section, moving = false }: InstanceSet
     {section === "team" && <TeamSection />}
     {section === "templates" && <InstanceTemplatesSection />}
     {section === "templates" && <TemplateRolesSection />}
-    {section !== "connectors" && <InstanceAccessSection section={section} />}
+    {!["connectors", "instance", "sign-in"].includes(section) && <InstanceAccessSection section={section} />}
   </>
 );

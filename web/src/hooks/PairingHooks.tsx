@@ -31,6 +31,7 @@ import { ownComputers } from "@/models/SharedComputer";
 import { notViewing } from "@/stores/viewAsStore";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { RunFrame } from "@/models/Trail";
+import { answered } from "@/lib/queryAnswered";
 
 export const getComputersKey = "getComputers";
 export const getPairingDefaultsKey = "getPairingDefaults";
@@ -171,17 +172,26 @@ export const useFetchPresence = () =>
     enabled: notViewing,
   });
 
+// Whether readiness has answered, for a page that holds its layout until the note above its play buttons is known.
+export const useHarnessReadinessAnswered = (projectId: string, enabled: boolean) => {
+  const resolve = useQuery({ ...resolveQuery(projectId, false), enabled });
+  const presence = useFetchPresence();
+  return answered(resolve) && (!enabled || answered(presence));
+};
+
 // Joins the read-only resolve route, where a pressed play would land now (ADR 0165), with presence: ready needs both a
 // computer and a connected session.
 // Returns undefined while either query is loading, so callers never flash "offline" before presence has an answer.
 // tests is a play that works in the project's tests repository, which can land in another checkout (ADR 0204).
+const resolveQuery = (projectId: string | undefined, tests: boolean) => ({
+  queryKey: [getHarnessResolveKey, projectId ?? null, tests],
+  queryFn: async () =>
+    (await api.get<ResolveResponse>("/api/pairing/resolve", { params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }) } }))
+      .data,
+});
+
 export const useHarnessReadiness = (projectId?: string, tests = false): HarnessReadiness | undefined => {
-  const resolve = useQuery({
-    queryKey: [getHarnessResolveKey, projectId ?? null, tests],
-    queryFn: async () =>
-      (await api.get<ResolveResponse>("/api/pairing/resolve", { params: { ...(projectId && { project_id: projectId }), ...(tests && { tests: true }) } }))
-        .data,
-  });
+  const resolve = useQuery(resolveQuery(projectId, tests));
   const presence = useFetchPresence();
 
   if (resolve.isPending || presence.isPending || !resolve.data) {
