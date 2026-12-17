@@ -114,3 +114,16 @@ SELECT EXISTS (
 -- name: WakePlayQueuePlay :exec
 UPDATE play_queue SET not_before = sqlc.arg(now)
 WHERE status = 'queued' AND play_id = sqlc.arg(play_id) AND not_before > sqlc.arg(now);
+
+-- name: ListPlayQueuePlaysByTarget :many
+-- The plays with an item on a target: what a page of its queue checks readability against, bounded by the plays.
+SELECT DISTINCT play_id FROM play_queue WHERE target_type = ? AND target_id = ?;
+
+-- name: PagePlayQueueByTarget :many
+SELECT * FROM play_queue
+WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND play_id IN (SELECT value FROM json_each(sqlc.arg(play_ids)))
+ORDER BY queued_at DESC, id DESC LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+
+-- name: CountPlayQueueByTarget :one
+SELECT COUNT(*) FROM play_queue
+WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND play_id IN (SELECT value FROM json_each(sqlc.arg(play_ids)));

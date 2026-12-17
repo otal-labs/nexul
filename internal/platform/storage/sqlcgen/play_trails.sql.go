@@ -423,6 +423,106 @@ func (q *Queries) ListPlayRunsByIDs(ctx context.Context, ids interface{}) ([]Lis
 	return items, nil
 }
 
+const listPlayTrailPlaysByTarget = `-- name: ListPlayTrailPlaysByTarget :many
+SELECT DISTINCT workspace_id, play_id FROM play_trails WHERE target_type = ? AND target_id = ?
+`
+
+type ListPlayTrailPlaysByTargetParams struct {
+	TargetType string
+	TargetID   string
+}
+
+type ListPlayTrailPlaysByTargetRow struct {
+	WorkspaceID string
+	PlayID      string
+}
+
+// The plays that ran on a target, by workspace: what a page of its runs checks readability against, bounded by the plays.
+func (q *Queries) ListPlayTrailPlaysByTarget(ctx context.Context, arg ListPlayTrailPlaysByTargetParams) ([]ListPlayTrailPlaysByTargetRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlayTrailPlaysByTarget, arg.TargetType, arg.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlayTrailPlaysByTargetRow
+	for rows.Next() {
+		var i ListPlayTrailPlaysByTargetRow
+		if err := rows.Scan(&i.WorkspaceID, &i.PlayID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlayTrailsByIDs = `-- name: ListPlayTrailsByIDs :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) ListPlayTrailsByIDs(ctx context.Context, ids interface{}) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listPlayTrailsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayTrail
+	for rows.Next() {
+		var i PlayTrail
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ProjectID,
+			&i.ConversationID,
+			&i.StarterID,
+			&i.Via,
+			&i.SelectedMemoryIds,
+			&i.CustomInstructions,
+			&i.HarnessSessionID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.LastError,
+			&i.ReplyMessageID,
+			&i.Activity,
+			&i.ComputerID,
+			&i.Provider,
+			&i.Model,
+			&i.Question,
+			&i.FailureReason,
+			&i.ModelOptions,
+			&i.HarnessProjectID,
+			&i.Worktree,
+			&i.PassedOver,
+			&i.InstructionsVersion,
+			&i.Toolset,
+			&i.HeldTo,
+			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
+			&i.Inputs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlayTrailsByTarget = `-- name: ListPlayTrailsByTarget :many
 SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails WHERE target_type = ? AND target_id = ? ORDER BY started_at DESC, id DESC
 `

@@ -149,3 +149,84 @@ func TestPlaysRepo_RunHealth_NoPlaysReadsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+// TestPlayTrailsRepo_PageTrailsByTarget_ListsWhatTheFilterLetsThrough: one target's runs, the caller's own and those of
+// the plays given, in the projects given or in none, newest first, one window at a time.
+func TestPlayTrailsRepo_PageTrailsByTarget_ListsWhatTheFilterLetsThrough(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	for i, tr := range []struct{ id, playID, starter, projectID, targetID string }{
+		{"mine", "play-hidden", "u-1", "proj-1", "t-1"},
+		{"seen", "play-1", "u-2", "proj-1", "t-1"},
+		{"hidden", "play-hidden", "u-2", "proj-1", "t-1"},
+		{"closed", "play-1", "u-2", "proj-closed", "t-1"},
+		{"no-project", "play-1", "u-2", "", "t-1"},
+		{"elsewhere", "play-1", "u-1", "proj-1", "t-2"},
+	} {
+		trail := newTestTrail(tr.id, runsBase.Add(time.Duration(i)*time.Minute))
+		trail.PlayID, trail.StarterID, trail.ProjectID, trail.TargetID = tr.playID, tr.starter, tr.projectID, tr.targetID
+		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), trail))
+	}
+	ran, err := s.PlayTrails.TrailPlaysOnTarget(t.Context(), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"play-1", "play-hidden"}, ran["ws-1"])
+
+	base := plays.TargetRuns{TargetType: plays.TargetTicket, TargetID: "t-1", Mine: "u-1", Plays: []string{"play-1"}, Projects: plays.ProjectScope{ProjectIDs: []string{"proj-1"}}}
+	tests := []struct {
+		name string
+		edit func(*plays.TargetRuns)
+		want []string
+	}{
+		{"the caller's own and the seen plays' in open projects or none", func(*plays.TargetRuns) {}, []string{"no-project", "seen", "mine"}},
+		{"every project", func(f *plays.TargetRuns) { f.Projects.All = true }, []string{"no-project", "closed", "seen", "mine"}},
+		{"one play", func(f *plays.TargetRuns) { f.PlayID = "play-hidden" }, []string{"mine"}},
+		{"no play seen and no run of theirs", func(f *plays.TargetRuns) { f.Plays, f.Mine = nil, "u-3" }, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := base
+			tt.edit(&f)
+			list, total, err := s.PlayTrails.PageTrailsByTarget(t.Context(), f, paging.Window{Limit: 50})
+			require.NoError(t, err)
+			ids := make([]string, 0, len(list))
+			for _, tr := range list {
+				ids = append(ids, tr.ID)
+			}
+			assert.Equal(t, tt.want, ids)
+			assert.Len(t, tt.want, total)
+		})
+	}
+	list, total, err := s.PlayTrails.PageTrailsByTarget(t.Context(), base, paging.Window{Offset: 1, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "seen", list[0].ID)
+	assert.Equal(t, 3, total)
+}
+
+// TestPlayQueueRepo_PageQueueByTarget_ListsThePlaysGiven: one target's queue, only the plays given, newest first, with
+// a count of every match.
+func TestPlayQueueRepo_PageQueueByTarget_ListsThePlaysGiven(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	_, err := s.db.ExecContext(t.Context(), `
+INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment, via, priority, status, trail_id, queued_at, not_before)
+VALUES ('q-1', 'ws-1', 'p-web', 'ticket', 't-1', 'play-1', 'Fix', 'ap-1', 'developer', 'ticket.entered_stage', 'web', 0, 'started', '', 1, 1),
+       ('q-2', 'ws-1', 'p-web', 'ticket', 't-1', 'play-2', 'Review', 'ap-2', 'developer', 'ticket.entered_stage', 'web', 0, 'skipped', '', 2, 2),
+       ('q-3', 'ws-1', 'p-web', 'ticket', 't-1', 'play-1', 'Fix', 'ap-3', 'developer', 'ticket.entered_stage', 'web', 0, 'cancelled', '', 3, 3),
+       ('q-4', 'ws-1', 'p-web', 'ticket', 't-2', 'play-1', 'Fix', 'ap-1', 'developer', 'ticket.entered_stage', 'web', 0, 'started', '', 4, 4)`)
+	require.NoError(t, err)
+	queued, err := s.PlayQueue.QueuePlaysOnTarget(t.Context(), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"play-1", "play-2"}, queued)
+
+	items, total, err := s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", []string{"play-1"}, paging.Window{Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, "q-3", items[0].ID, "newest first")
+	assert.Equal(t, 2, total)
+
+	items, total, err = s.PlayQueue.PageQueueByTarget(t.Context(), plays.TargetTicket, "t-1", nil, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Empty(t, items, "no play seen")
+	assert.Zero(t, total)
+}

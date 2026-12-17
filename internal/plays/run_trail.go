@@ -9,6 +9,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -115,6 +116,49 @@ func (r *Runner) ListTrails(ctx context.Context, targetType TargetType, targetID
 		return nil, err
 	}
 	return slices.DeleteFunc(list, func(t *Trail) bool { return playID != "" && t.PlayID != playID }), nil
+}
+
+// PageTrails is one window of ListTrails, with the plays and projects that decide what the caller reads applied in SQL
+// (ADR 0140); the target's own check still refuses the whole list.
+func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID, playID string, w paging.Window) ([]*Trail, int, error) {
+	targetID = strings.TrimSpace(targetID)
+	if !targetType.valid() || targetID == "" {
+		return nil, 0, fmt.Errorf("%w: target type (ticket, doc, interview, or stack) and target id are required", apperrs.ErrInvalid)
+	}
+	ran, err := r.trails.TrailPlaysOnTarget(ctx, targetType, targetID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list the plays run on %s %s: %w", targetType, targetID, err)
+	}
+	actor := actorID(ctx)
+	f := TargetRuns{TargetType: targetType, TargetID: targetID, PlayID: strings.TrimSpace(playID), Mine: actor, Plays: []string{}}
+	for workspaceID, playIDs := range ran {
+		for id, sees := range r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs) {
+			if sees {
+				f.Plays = append(f.Plays, id)
+			}
+		}
+	}
+	if f.Projects.ProjectIDs, f.Projects.All, err = r.perm.CallerProjects(ctx, permissions.Member); err != nil {
+		return nil, 0, fmt.Errorf("list the projects the caller may open: %w", err)
+	}
+	list, total, err := r.trails.PageTrailsByTarget(ctx, f, w.Clamped())
+	if err != nil {
+		return nil, 0, fmt.Errorf("page trails for %s %s: %w", targetType, targetID, err)
+	}
+	if total == 0 {
+		return []*Trail{}, 0, nil
+	}
+	for workspaceID := range ran {
+		if err := r.requireThread(ctx, workspaceID, targetType, targetID); err != nil {
+			return nil, 0, err
+		}
+	}
+	for _, t := range list {
+		if t.StarterID != actor {
+			t.PassedOver = nil
+		}
+	}
+	return list, total, nil
 }
 
 // backgroundTargets takes only targets already checked readable, since the harness's report carries no access of its own.
