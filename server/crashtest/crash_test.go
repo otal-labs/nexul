@@ -30,6 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
 
@@ -449,7 +450,7 @@ ORDER BY p.position, p.id LIMIT 1`).Scan(&project, &workspace))
 }
 
 func readOnly(t *testing.T, path string) *sql.DB {
-	db, err := storage.OpenReadOnly(path)
+	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
 	return db
 }
@@ -702,7 +703,7 @@ func waitFor(t *testing.T, srv *server, cond func() bool) {
 }
 
 func appliedCount(t *testing.T, path string) int {
-	db, err := storage.OpenReadOnly(path)
+	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	var n int

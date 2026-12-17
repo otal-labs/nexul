@@ -1,5 +1,5 @@
 import { ActionButton } from "@/components/action/ActionButton";
-import { TemplateResetButton } from "@/components/templates/TemplateOriginLine";
+import { TemplateResetButton } from "@/components/templates/TemplateResetButton";
 import { useCloneTemplateDialog } from "@/hooks/useCloneTemplateDialog";
 import type { TemplateKind } from "@/models/Template";
 

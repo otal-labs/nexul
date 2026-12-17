@@ -60,7 +60,7 @@ func newLogsService(t *testing.T, src *fakeLogSource, env map[string]string, con
 		c.StackID = stack.ID
 		require.NoError(t, repo.Create(t.Context(), &c))
 	}
-	s := newTestServiceWith(newFakeRepo(), stacks, repo, newFakeProjects(), newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, repo, newFakeProjects())
 	s.SetLogSource(src)
 	return s
 }

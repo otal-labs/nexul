@@ -173,7 +173,7 @@ func newOutageEnv(t *testing.T) *outageEnv {
 	stack := validStack()
 	require.NoError(t, stacks.Create(t.Context(), &stack))
 	rows := newFakeContainerRepo()
-	svc := newTestServiceWith(deploys, stacks, rows, newFakeProjects(), newFakeBus())
+	svc := newTestServiceWith(deploys, stacks, rows, newFakeProjects())
 	repo := &fakeOutageRepo{}
 	svc.SetOutageRepo(repo)
 	return &outageEnv{svc: svc, repo: repo, deploys: deploys, stacks: stacks, rows: rows}

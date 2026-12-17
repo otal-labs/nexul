@@ -319,11 +319,6 @@ func (a liveAudience) frame(topic string, payload any) liveCheck {
 	return rule(a, raw)
 }
 
-// allows is frame's check for one person.
-func (a liveAudience) allows(ctx context.Context, topic string, payload any) bool {
-	return a.frame(topic, payload)(ctx)
-}
-
 func decode(raw json.RawMessage, v any) bool {
 	return json.Unmarshal(raw, v) == nil
 }

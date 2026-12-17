@@ -34,7 +34,7 @@ func decodeReview(t *testing.T, rec *httptest.ResponseRecorder) *CodeReview {
 
 func TestReviewsHandler_ListByTicket(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 	h := NewHandler(s).Routes()
 	created, err := s.Create(context.Background(), "acme/app", 42)
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestReviewsHandler_ListByTicket(t *testing.T) {
 }
 
 func TestReviewsHandler_ListByPR(t *testing.T) {
-	s := newTestService(newFakeRepo(), newFakeBus())
+	s := newTestService(newFakeRepo())
 	h := NewHandler(s).Routes()
 	_, err := s.Create(context.Background(), "acme/app", 42)
 	require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestReviewsHandler_ListByPR(t *testing.T) {
 }
 
 func TestReviewsHandler_Get(t *testing.T) {
-	s := newTestService(newFakeRepo(), newFakeBus())
+	s := newTestService(newFakeRepo())
 	h := NewHandler(s).Routes()
 	created, err := s.Create(context.Background(), "acme/app", 42)
 	require.NoError(t, err)

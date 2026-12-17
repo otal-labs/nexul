@@ -94,7 +94,7 @@ func requireInvariants(t testing.TB, path string) {
 	if head, err := os.ReadFile(path); err != nil || !bytes.HasPrefix(head, []byte("SQLite format 3\x00")) {
 		return
 	}
-	db, err := storage.OpenReadOnly(path)
+	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	got, err := storage.CheckInvariants(context.Background(), db, true)

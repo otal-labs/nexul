@@ -144,7 +144,7 @@ func TestDestinations_SendAFailedDeployOncePerDestinationAndKeepTheReceipt(t *te
 	require.Len(t, r.messages("/ok"), 1, "twenty log batches of one failed deploy send once")
 	require.Len(t, r.messages("/slack"), 1)
 	got := r.messages("/ok")[0]
-	assert.True(t, webhooksig.Verify(signed.NewSecret, got.body, got.signature))
+	assert.Equal(t, webhooksig.Sign(signed.NewSecret, got.body), got.signature)
 	var msg struct{ Event, Title, URL string }
 	require.NoError(t, json.Unmarshal(got.body, &msg))
 	assert.Equal(t, "deploy_failed", msg.Event)

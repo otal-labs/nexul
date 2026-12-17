@@ -57,7 +57,7 @@ func TestTest_SendsOneSignedSampleToTheFormsDestination_AndQueuesNothing(t *test
 	require.Len(t, got, 1)
 	assert.Equal(t, "test", got[0].Action)
 	assert.Equal(t, "owner-1", got[0].ActorID)
-	assert.True(t, webhooksig.Verify("typed", rc.bodies[0], rc.sigs[0]))
+	assert.Equal(t, webhooksig.Sign("typed", rc.bodies[0]), rc.sigs[0])
 	stats, err := h.queue.Stats(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, stats.Pending)

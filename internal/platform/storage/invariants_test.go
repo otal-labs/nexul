@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 )
 
 // NEXUL_INVARIANTS_DB names a database to report on: counts per invariant only, never row content.
@@ -17,7 +18,7 @@ func TestCheckInvariants_OnDatabase(t *testing.T) {
 	if path == "" {
 		t.Skip("NEXUL_INVARIANTS_DB is not set")
 	}
-	db, err := OpenReadOnly(path)
+	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	ctx := context.Background()

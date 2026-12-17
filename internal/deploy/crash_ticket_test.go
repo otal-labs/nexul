@@ -90,7 +90,7 @@ func newCrashFixture(t *testing.T, mutate ...func(*Stack)) crashFixture {
 		m(&stack)
 	}
 	requireStack(t, stacks, stack)
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects(), newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects())
 	f := crashFixture{s: s, desk: newFakeDesk(), links: &fakeCrashLinks{links: map[string]string{}}, stacks: stacks}
 	s.SetCrashTickets(f.desk, f.links)
 	return f

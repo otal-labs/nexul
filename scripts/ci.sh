@@ -22,7 +22,7 @@ jobs_for_changes() {
   has() { grep -qE "$1" <<<"$changed"; }
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
   # internal/mcp's guide table test reads the MCP guide page.
-  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$' && echo go
+  has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$|^scripts/deadcode-allow\.txt$' && echo go
   has "$all|"'^(web|client-core)/' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
@@ -271,12 +271,31 @@ wait_steps() {
   return $rc
 }
 
+go_deadcode() { # every function is reachable from a main or a test; one only tests reach is listed with its reason
+  local pkgs out
+  pkgs=$(go list ./... | grep -v /node_modules/) || return 1
+  # shellcheck disable=SC2086 # one argument per package
+  out=$(go tool deadcode -test $pkgs) || return 1
+  [ -z "$out" ] || { echo "$out"; echo "--- nothing calls these, not even a test: delete them"; return 1; }
+  # shellcheck disable=SC2086
+  out=$(go tool deadcode -f='{{range .Funcs}}{{$.Path}}.{{.Name}}{{"\n"}}{{end}}' $pkgs) || return 1
+  # Test-helper packages (testutil, *test) exist for tests, so the pass without tests leaves them out.
+  diff <(grep -v '^#' scripts/deadcode-allow.txt | cut -f1 | sort) \
+    <(echo "${out//github.com\/otal-labs\/nexul\//}" | grep -vE '^$|(^|/)(testutil|[a-z0-9]+test)(/|\.[A-Za-z])' | sort) &&
+    return 0
+  echo "--- > only tests reach it: delete it, move it into a _test.go file, or list it with why in scripts/deadcode-allow.txt"
+  echo "--- < listed, but no longer reached only by tests: remove its line"
+  return 1
+}
+
 job_go() {
   step go-sqlc-vet go tool sqlc vet
   step go-sqlc-diff go tool sqlc diff
   step go-build-vet sh -c 'go build ./... && go vet ./...'
   step go-lint golangci-lint run --allow-parallel-runners ./...
   step go-vuln go tool govulncheck ./...
+  # Both deadcode passes take about 20s.
+  step go-deadcode go_deadcode
   step go-coverage coverage
   step go-stress stress_go
   wait_steps
@@ -295,9 +314,10 @@ js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs 
 }
 
 jsargs=${CI_JS_TEST_ARGS:-}
+# knip (web/knip.jsonc, native/knip.jsonc) fails a file, export or dependency nothing uses; it takes about 2s.
 job_web() {
   local rc=0
-  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" || rc=1
+  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "knip=bunx knip --no-progress" || rc=1
   step web-stress stress_web
   wait_steps || rc=1
   return $rc
@@ -308,7 +328,7 @@ job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
 job_automations() { js_job automations "bun run test" "typecheck=bun run typecheck"; }
 # What every change must pass whatever it touches; scripts/public-text.sh takes under a second.
 job_repo() { step repo-public-text scripts/public-text.sh; wait_steps; }
-job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint"; }
+job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "knip=bunx knip --no-progress"; }
 
 # The crawl gate (web/e2e/crawl.ts): the built app on a fresh seeded database at every width, theme and pointer, failing
 # on a deterministic finding web/e2e/crawl-baseline.txt lacks. Budget: 15 minutes for a full crawl; a change that only

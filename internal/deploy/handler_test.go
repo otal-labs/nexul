@@ -23,7 +23,7 @@ func newDeployHandler(t *testing.T) *Handler {
 	projects.exists["proj-1"] = true
 	stack := validStack()
 	requireStack(t, stacks, stack)
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 	return NewHandler(s)
 }
 
@@ -80,7 +80,7 @@ func TestDeployRoutes_Log(t *testing.T) {
 	t.Run("a deploy with no output is an empty array, not null", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
-		h := NewHandler(newTestService(repo, newFakeBus())).Routes()
+		h := NewHandler(newTestService(repo)).Routes()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys/d1/log", nil))
 		assert.Equal(t, http.StatusOK, rec.Code)
@@ -90,7 +90,7 @@ func TestDeployRoutes_Log(t *testing.T) {
 	t.Run("lines come back in time order with their seq, phase and text", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "d1", Phase: "checkout", Log: "Cloning into '/data/repo'...", TS: 1695379028112})}))
 		h := NewHandler(s).Routes()
 		rec := httptest.NewRecorder()
@@ -102,7 +102,7 @@ func TestDeployRoutes_Log(t *testing.T) {
 	t.Run("after a seq, only the lines a live client has not fetched come back", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		for _, line := range []string{"Step 1/2", "Step 2/2"} {
 			require.NoError(t, s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "d1", Phase: "build", Log: line, TS: 1})}))
 		}
@@ -116,7 +116,7 @@ func TestDeployRoutes_Log(t *testing.T) {
 	t.Run("an after that is not a seq is a 400", func(t *testing.T) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
-		h := NewHandler(newTestService(repo, newFakeBus())).Routes()
+		h := NewHandler(newTestService(repo)).Routes()
 		for _, after := range []string{"abc", "-1"} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys/d1/log?after="+after, nil))
@@ -138,7 +138,7 @@ func TestDeployRoutes_Cancel(t *testing.T) {
 	t.Run("queued deploy returns 202", func(t *testing.T) {
 		repo := newFakeRepo()
 		seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: StatusPending, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-		svc := newTestService(repo, newFakeBus())
+		svc := newTestService(repo)
 		h := NewHandler(svc).Routes()
 
 		rec := httptest.NewRecorder()
@@ -153,7 +153,7 @@ func TestDeployRoutes_Cancel(t *testing.T) {
 	t.Run("terminal deploy is a conflict", func(t *testing.T) {
 		repo := newFakeRepo()
 		seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: StatusHealthy, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-		h := NewHandler(newTestService(repo, newFakeBus())).Routes()
+		h := NewHandler(newTestService(repo)).Routes()
 
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/deploys/d1/cancel", nil))
@@ -248,7 +248,7 @@ func TestStackRoutes(t *testing.T) {
 		derived.DerivedFrom = "svc-1"
 		derived.Branch = "feature/x"
 		requireStack(t, stacks, derived)
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		h := NewHandler(s).Routes()
 
 		rec := httptest.NewRecorder()
@@ -271,7 +271,7 @@ func TestStackRoutes(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		requireStack(t, stacks, validStack())
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		h := NewHandler(s).Routes()
 
 		body := `{"project_id":"proj-1","name":"api-v2","machine":"10.0.0.1:22","strategy":"compose","compose_path":"/srv/api/docker-compose.yml"}`
@@ -287,7 +287,7 @@ func TestStackRoutes(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		requireStack(t, stacks, validStack())
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		h := NewHandler(s).Routes()
 
 		body := `{"project_id":"proj-1","name":"api","machine":"10.0.0.1:22","strategy":"compose","crash_tickets":true}`
@@ -312,7 +312,7 @@ func TestStackRoutes(t *testing.T) {
 		repo := newFakeRepo()
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Image: "img:v1", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		h := NewHandler(s).Routes()
 
 		rec := httptest.NewRecorder()
@@ -327,7 +327,7 @@ func TestStackRoutes(t *testing.T) {
 		repo := newFakeRepo()
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Image: "img:v1", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		h := NewHandler(s).Routes()
 
 		rec := httptest.NewRecorder()
@@ -343,7 +343,7 @@ func TestStackRoutes(t *testing.T) {
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d2", StackID: "svc-2", Service: "web", Status: StatusFailed, CreatedAt: now, UpdatedAt: now}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		h := NewHandler(s).Routes()
 
 		rec := httptest.NewRecorder()
@@ -358,7 +358,7 @@ func TestStackRoutes(t *testing.T) {
 		repo := newFakeRepo()
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		h := NewHandler(s).Routes()
 
 		rec := httptest.NewRecorder()
@@ -384,7 +384,7 @@ func TestStackRoutes(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		requireStack(t, stacks, validStack())
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		h := NewHandler(s).Routes()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, withActor(httptest.NewRequest(http.MethodDelete, "/api/stacks/svc-1", nil)))

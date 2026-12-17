@@ -168,7 +168,7 @@ func newRequestEnv(t *testing.T, routes ...RequestRoute) *requestEnv {
 	stack.ErrorRate = ErrorRateRule{Enabled: true, Percent: 5, Minutes: 5, MinRequests: 20}
 	require.NoError(t, stacks.Create(t.Context(), &stack))
 	require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-web", StackID: "svc-1", Name: "web"}))
-	svc := newTestServiceWith(newFakeRepo(), stacks, containers, newFakeProjects(), newFakeBus())
+	svc := newTestServiceWith(newFakeRepo(), stacks, containers, newFakeProjects())
 	env := &requestEnv{svc: svc, repo: newFakeRequestRepo(), sources: &fakeRequestSources{routes: routes}, now: time.Date(2026, 10, 16, 10, 42, 30, 0, time.UTC)}
 	svc.now = func() time.Time { return env.now }
 	svc.SetRequestCounts(env.sources, env.repo)

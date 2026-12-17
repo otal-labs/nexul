@@ -188,7 +188,7 @@ func TestWatchRoutes(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		requireStack(t, stacks, validStack())
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		repo := &fakeWatchRepo{out: map[string]bool{}}
 		s.SetStackWatchRepo(repo)
 		return NewHandler(s).Routes(), repo

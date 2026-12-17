@@ -17,8 +17,3 @@ func Sign(secret string, payload []byte) string {
 	_, _ = mac.Write(payload) // a hash's Write never fails
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
-
-// Verify reports whether header is payload's signature under secret, in constant time.
-func Verify(secret string, payload []byte, header string) bool {
-	return hmac.Equal([]byte(header), []byte(Sign(secret, payload)))
-}

@@ -2,7 +2,6 @@ package deploy
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -629,28 +628,6 @@ func (f *fakeProjects) RepoInProject(_ context.Context, projectID, owner, name s
 		}
 	}
 	return false, nil
-}
-
-// fakeBus records published events, mirroring the topology/gitprovider fakes.
-type fakeBus struct {
-	mu         sync.Mutex
-	published  []eventbus.Event
-	publishErr error
-}
-
-func newFakeBus() *fakeBus {
-	return &fakeBus{}
-}
-
-func (f *fakeBus) Publish(_ context.Context, topic string, payload any) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.publishErr != nil {
-		return f.publishErr
-	}
-	b, _ := json.Marshal(payload)
-	f.published = append(f.published, eventbus.Event{Topic: topic, Payload: b})
-	return nil
 }
 
 func (f *fakeRepo) Orphaned(context.Context) ([]*Deploy, error) { return nil, nil }

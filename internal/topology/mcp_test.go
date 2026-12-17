@@ -26,7 +26,7 @@ func callTool(t *testing.T, s *Service, name, args string) (any, error) {
 func seededService(t *testing.T) (*Service, *fakeRepo) {
 	t.Helper()
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 	_, err := s.AddServiceNode(t.Context(), validNode())
 	require.NoError(t, err)
 	_, err = s.AddNode(t.Context(), "ws-a", validNetworkNode())
@@ -90,7 +90,7 @@ func TestTopologyGet(t *testing.T) {
 	t.Run("a storage failure surfaces", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.getErr = errors.New("boom")
-		_, err := callTool(t, newTestService(repo, newFakeBus()), "topology_get", `{"workspace_id":"ws-a"}`)
+		_, err := callTool(t, newTestService(repo), "topology_get", `{"workspace_id":"ws-a"}`)
 		require.Error(t, err)
 	})
 }

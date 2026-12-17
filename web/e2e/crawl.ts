@@ -9,7 +9,7 @@
 // any finding, or with --baseline (the CI gate, scripts/ci.sh crawl) only on a gated finding the baseline lacks or a
 // baseline line the crawled pages no longer show. --changed crawls only the routes whose pages import a changed file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 import { compare, GATED, keyOf, pagesReaching, patternOf, routeFilter, scopeOf, type Finding } from "./crawl-gate.ts";
 

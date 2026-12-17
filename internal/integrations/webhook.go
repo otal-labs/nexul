@@ -239,11 +239,6 @@ func (r *Relay) flush(ctx context.Context) error {
 	return nil
 }
 
-// FlushOnce runs a single poll of the due queue for tests; production uses Run.
-func (r *Relay) FlushOnce(ctx context.Context) error {
-	return r.flush(ctx)
-}
-
 // deliver POSTs one signed delivery and advances its state.
 func (r *Relay) deliver(ctx context.Context, d *Delivery) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, bytes.NewReader(d.Payload))
