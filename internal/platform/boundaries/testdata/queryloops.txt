@@ -1,0 +1,36 @@
+# Reads inside a loop body, per function: "path:Func count # why". queryloop_test.go holds each count here; it may
+# only go down. A line naming a ticket is an N+1 to fix; any other names the small fixed set the loop runs over.
+internal/agent/attachments.go:bodyImages 1 # the images one message embeds, each read once and stopped by the size budget
+internal/attachments/usecase.go:Service.CopyAttachmentsWithIDs 1 # one file's bytes at a time, so a clone never holds every attachment in memory
+internal/auth/approvals.go:Service.await 1 # one read per wake while a call waits on its approval, not per row
+internal/auth/external.go:Service.InstanceOwnerHasPasskey 1 # the instance's active owners, a handful
+internal/automations/seeding.go:Seeder.SeedWorkspace 1 # the default automations defined in code
+internal/chat/conversation_usecase.go:Service.HasTicketThreads 1 # runs only with no thread gate, which production always sets (server/cmd/services.go)
+internal/connectors/secrets.go:Service.StoredSecrets 1 # the connectors registered in code
+internal/connectors/secrets.go:Service.Warm 1 # the connectors registered in code
+internal/connectors/usecase.go:Service.List 1 # the connectors registered in code
+internal/deploy/branch.go:Service.HandleBranchDeleted 1 # the stacks one repository deploys, one derived clone looked up each
+internal/deploy/checks_run.go:Service.routedHostnames 1 # NEXUL-510 containers read per stack of a check batch
+internal/deploy/import.go:Service.containerTargets 1 # NEXUL-510 containers read per stack of the project on the machine
+internal/dns/accounts.go:Service.tunnelProviderFor 1 # the DNS provider's API, not the database: one tunnel lookup per connected account
+internal/dns/exposure_usecase.go:Service.DeleteExposuresForStack 1 # the containers of one stack being removed
+internal/dns/exposure_usecase.go:Service.ReconcileExposures 1 # the containers one deploy reported running
+internal/dns/tunnel_usecase.go:Service.tunnelRecords 1 # the DNS provider's API, not the database: its records come per zone
+internal/imports/source_github.go:GitHubSource.Import 2 # GitHub's API, not the database: issues come a page at a time, comments per issue
+internal/imports/source_github.go:GitHubSource.Scan 1 # GitHub's API, not the database: issues come a page at a time
+internal/issuesync/push.go:Service.findIssue 1 # GitHub's API, not the database: issues come a page at a time
+internal/issuesync/sweep.go:Service.sweep 1 # GitHub's API, not the database: issues come a page at a time
+internal/mcp/composite/workspaces.go:workspaceWithRoles 3 # reads only for the one workspace the call names; the loop finds it
+internal/platform/storage/invitations_repo.go:invitationGrantActions 1 # the roles one invitation grants in one workspace
+internal/platform/storage/invitations_repo.go:readInvitation 2 # the roles and workspaces one invitation grants
+internal/platform/storage/rehearse.go:pageCounts 1 # three pragmas
+internal/platform/storage/ticket_merges_repo.go:notMerged 1 # the two tickets of one merge
+internal/platform/storage/tickets_repo.go:TicketsRepo.ListByKey 1 # the tickets sharing one key across projects with the same prefix, a few
+internal/repository/parse_env.go:scanEnvKeys 1 # the git host's API, not the database: one file per .env example found
+internal/tenancy/usecase.go:Service.freeSlug 1 # one read per taken slug candidate until a free one
+internal/tickets/consumers.go:Service.handlePRState 1 # the tickets one pull request links
+internal/tickets/evidence.go:Service.HandleChecksChanged 1 # the tickets one pull request links
+internal/tickets/usecase.go:Service.ListByPR 1 # the tickets one pull request links
+internal/tickets/usecase.go:Service.readableIDs 1 # NEXUL-509 one ticket read per board card
+server/cmd/wire_ownership.go:codeOwnersReader.ReadCodeOwners 1 # the git host's API, not the database: the three places a CODEOWNERS file can be
+server/cmd/wire_repo_webhooks.go:repoWebhooks.catchUp 1 # the git host's API, not the database: one pull request per open link, once per webhook gap
