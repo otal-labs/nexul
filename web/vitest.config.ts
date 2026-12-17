@@ -9,6 +9,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       // routePermissions.test.ts in client-core reads the apps' sources with the compiler, which only this app installs.
       typescript: path.resolve(__dirname, "./node_modules/typescript"),
+      // The shared modules' property tests resolve fast-check from this app too.
+      "fast-check": path.resolve(__dirname, "./node_modules/fast-check"),
       "@nexul/client-core": path.resolve(__dirname, "../client-core"),
     },
   },

@@ -8,12 +8,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/collab"
 )
 
 // collabUpdatesFor inspects the raw rows behind the repo, so tests pin which rows a snapshot replaces.
-func collabUpdatesFor(t *testing.T, s *Store, docID string) []collab.StoredUpdate {
+func collabUpdatesFor(t rapid.TB, s *Store, docID string) []collab.StoredUpdate {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT seq, kind, actor_id, payload, created_at FROM collab_updates WHERE doc_id = ? ORDER BY seq`, docID)
 	require.NoError(t, err)

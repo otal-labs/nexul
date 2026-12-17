@@ -1,4 +1,8 @@
+import { configureGlobal } from "fast-check";
 import { afterEach, beforeEach, vi } from "vitest";
+
+// FAST_CHECK_NUM_RUNS raises every property's run count for a longer run; a pull request keeps fast-check's 100.
+configureGlobal({ numRuns: Number(import.meta.env.FAST_CHECK_NUM_RUNS) || 100 });
 
 // Every store made with create() goes back to its initial state after each test, so no test reads what another left.
 const storeResets = vi.hoisted(() => new Set<() => void>());

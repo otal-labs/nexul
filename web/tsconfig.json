@@ -20,7 +20,8 @@
       "@nexul/client-core/*": ["../client-core/*"],
       // The shared modules' tests run under this app's vitest and resolve it from here.
       "vitest": ["./node_modules/vitest"],
-      "typescript": ["./node_modules/typescript"]
+      "typescript": ["./node_modules/typescript"],
+      "fast-check": ["./node_modules/fast-check/lib/fast-check.d.ts"]
     }
   },
   "include": ["src", "../client-core"]
