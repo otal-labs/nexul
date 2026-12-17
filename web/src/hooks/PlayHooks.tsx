@@ -52,18 +52,24 @@ export const useCreateAutoPlay = (workspaceId: string, playId: string) => {
 export const useUpdateAutoPlay = (workspaceId: string, playId: string) => {
   const client = useQueryClient();
   const key = [getAutoPlaysKey, workspaceId, playId];
+  const plays = [getWorkspacePlaysKey, workspaceId];
   return useMutation({
     mutationFn: requires("autoplays:write", async ({ id, input }: { id: string; input: SaveAutoPlayRequest }) =>
       (await api.patch<AutoPlay>(`${autoPlaysPath(workspaceId, playId)}/${id}`, input)).data),
-    // The switch answers at once; a refused save puts the list back as it was.
+    // The switch answers at once, in the play's own list and in the plays list the Agent page reads; a refused save
+    // puts both back as they were.
     onMutate: async ({ id, input }) => {
-      await client.cancelQueries({ queryKey: key, exact: true });
+      await Promise.all([client.cancelQueries({ queryKey: key, exact: true }), client.cancelQueries({ queryKey: plays, exact: true })]);
       const previous = client.getQueryData<AutoPlay[]>(key);
-      client.setQueryData<AutoPlay[]>(key, (list) => list?.map((a) => (a.id === id ? { ...a, ...input } : a)));
-      return { previous };
+      const previousPlays = client.getQueryData<WorkspacePlay[]>(plays);
+      const edit = (list: AutoPlay[]) => list.map((a) => (a.id === id ? { ...a, ...input } : a));
+      client.setQueryData<AutoPlay[]>(key, (list) => list && edit(list));
+      client.setQueryData<WorkspacePlay[]>(plays, (list) => list?.map((p) => (p.id === playId && p.auto_plays ? { ...p, auto_plays: edit(p.auto_plays) } : p)));
+      return { previous, previousPlays };
     },
     onSuccess: (saved, _, context) => {
-      const before = context.previous?.find((a) => a.id === saved.id);
+      const was = context.previous ?? context.previousPlays?.find((p) => p.id === playId)?.auto_plays;
+      const before = was?.find((a) => a.id === saved.id);
       if (before && before.enabled !== saved.enabled) {
         toast.success(saved.enabled ? "Auto play switched on" : "Auto play switched off");
         return;
@@ -72,6 +78,7 @@ export const useUpdateAutoPlay = (workspaceId: string, playId: string) => {
     },
     onError: (error, _, context) => {
       client.setQueryData(key, context?.previous);
+      client.setQueryData(plays, context?.previousPlays);
       toast.error(errorMessage(error));
     },
     onSettled: () => Promise.all([client.invalidateQueries({ queryKey: key, exact: true }), refetchPlaysList(client, workspaceId)]),
@@ -202,7 +209,7 @@ export const useDeletePlay = (workspaceId: string) => {
   });
 };
 
-// The plays page's list carries each play's count of switched-on auto plays, so an auto play's change refreshes it too.
+// The plays page's list carries each play's auto plays and the count switched on, so an auto play's change refreshes it too.
 const refetchPlaysList = (client: QueryClient, workspaceId: string) =>
   client.invalidateQueries({ queryKey: [getWorkspacePlaysKey, workspaceId], exact: true });
 
@@ -223,7 +230,7 @@ export const playFollower: LiveFollower = {
   "auto_play.deleted": ({ play_id, workspace_id }: { play_id: string; workspace_id: string }, { client }) =>
     Promise.all([refetchAutoPlays(client, workspace_id, play_id), refetchPlaysList(client, workspace_id)]),
   "memory.deleted": ({ workspace_id }: { workspace_id: string }, { client }) =>
-    client.invalidateQueries({ queryKey: [getAutoPlaysKey, workspace_id] }),
+    Promise.all([client.invalidateQueries({ queryKey: [getAutoPlaysKey, workspace_id] }), refetchPlaysList(client, workspace_id)]),
   // A play's rule decides who sees it; its frame names no workspace, so every workspace's play lists refetch.
   "access.grant.changed": ({ resource_type }: { resource_type: string }, { client }) =>
     resource_type === "play" &&

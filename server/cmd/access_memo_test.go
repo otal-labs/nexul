@@ -357,7 +357,7 @@ func addPlays(t *testing.T, f permFixture, n int) {
 }
 
 // TestStatements_PlayRulesCostTheSameAtAnyLength: rules for every role and the reader on every play cost the plays list,
-// the run menus, play_list, a play's queued runs and runs, and a ticket's trails no statement more than none do, at a few plays or
+// the run menus, play_list, a play's and the workspace's queued runs, a play's runs, and a ticket's trails no statement more than none do, at a few plays or
 // many, since the play rules reaching a person come in one read.
 func TestStatements_PlayRulesCostTheSameAtAnyLength(t *testing.T) {
 	t.Parallel()
@@ -379,6 +379,10 @@ func TestStatements_PlayRulesCostTheSameAtAnyLength(t *testing.T) {
 		},
 		"a play's queued runs": func(ctx context.Context, f permFixture) error {
 			_, err := runnerOf(f).QueuedForPlay(ctx, guardPlay)
+			return err
+		},
+		"the workspace's queued runs": func(ctx context.Context, f permFixture) error {
+			_, err := runnerOf(f).QueuedInWorkspace(ctx, wsDefault)
 			return err
 		},
 		"a ticket's trails": func(ctx context.Context, f permFixture) error {

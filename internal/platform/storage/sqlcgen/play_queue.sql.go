@@ -615,6 +615,78 @@ func (q *Queries) ListQueuedPlayQueueByTargets(ctx context.Context, arg ListQueu
 	return items, nil
 }
 
+const listQueuedPlayQueueByWorkspace = `-- name: ListQueuedPlayQueueByWorkspace :many
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue
+WHERE status = 'queued' AND workspace_id = ?1
+  AND (?2 OR project_id IN (SELECT value FROM json_each(?3)))
+ORDER BY priority DESC, queued_at, sweep_position, id
+`
+
+type ListQueuedPlayQueueByWorkspaceParams struct {
+	WorkspaceID string
+	AllProjects interface{}
+	ProjectIds  interface{}
+}
+
+func (q *Queries) ListQueuedPlayQueueByWorkspace(ctx context.Context, arg ListQueuedPlayQueueByWorkspaceParams) ([]PlayQueue, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedPlayQueueByWorkspace, arg.WorkspaceID, arg.AllProjects, arg.ProjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayQueue
+	for rows.Next() {
+		var i PlayQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.AutoPlayID,
+			&i.PersonID,
+			&i.RunOn,
+			&i.Moment,
+			&i.Via,
+			&i.Priority,
+			&i.Status,
+			&i.Reason,
+			&i.TrailID,
+			&i.QueuedAt,
+			&i.DecidedAt,
+			&i.NotBefore,
+			&i.AutomationID,
+			&i.HarnessProjectID,
+			&i.Service,
+			&i.OutageID,
+			&i.WaitingOn,
+			&i.SweepID,
+			&i.SweepPosition,
+			&i.StartBy,
+			&i.LockKey,
+			&i.Repository,
+			&i.PullRequest,
+			&i.HeadSha,
+			&i.Wake,
+			&i.HeldTo,
+			&i.DeployID,
+			&i.OwnDevice,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextPlayQueueNotBefore = `-- name: NextPlayQueueNotBefore :one
 SELECT MIN(not_before) FROM play_queue WHERE status = 'queued' AND not_before > ?
   AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = play_queue.workspace_id AND w.archived_at IS NOT NULL)

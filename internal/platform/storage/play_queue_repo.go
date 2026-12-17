@@ -146,6 +146,16 @@ func (r *PlayQueueRepo) ListQueuedByPlay(ctx context.Context, playID string, sco
 	return toQueueItems(rows), nil
 }
 
+func (r *PlayQueueRepo) ListQueuedByWorkspace(ctx context.Context, workspaceID string, scope plays.ProjectScope) ([]*plays.QueueItem, error) {
+	rows, err := r.q.ListQueuedPlayQueueByWorkspace(ctx, sqlcgen.ListQueuedPlayQueueByWorkspaceParams{
+		WorkspaceID: workspaceID, AllProjects: scope.All, ProjectIds: idsJSON(scope.ProjectIDs),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the queued runs of workspace %s: %w", workspaceID, err)
+	}
+	return toQueueItems(rows), nil
+}
+
 func (r *PlayQueueRepo) QueuedPeople(ctx context.Context, now time.Time) ([]string, error) {
 	return r.q.ListPlayQueuePeople(ctx, now.Unix())
 }

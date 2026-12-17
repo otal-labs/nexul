@@ -224,7 +224,8 @@ func (s *Service) ListApplicable(ctx context.Context, workspaceID, userID, proje
 	return slices.DeleteFunc(s.listed(ctx, userID, workspaceID, out), func(l Listed) bool { return !l.CanRun }), nil
 }
 
-// listed keeps the plays of list userID can see, each with whether they can run it, from one read of the rules on them.
+// listed keeps the plays of list userID can see, each with whether they can run and edit it, from one read of the rules
+// per action.
 func (s *Service) listed(ctx context.Context, userID, workspaceID string, list []*Play) []Listed {
 	ids := make([]string, 0, len(list))
 	for _, p := range list {
@@ -232,10 +233,11 @@ func (s *Service) listed(ctx context.Context, userID, workspaceID string, list [
 	}
 	sees := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRead, ids)
 	runs := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysRun, ids)
+	writes := s.perm.PlaysWith(ctx, userID, workspaceID, permissions.PlaysWrite, ids)
 	out := make([]Listed, 0, len(list))
 	for _, p := range list {
 		if sees[p.ID] {
-			out = append(out, Listed{Play: *p, CanRun: runs[p.ID]})
+			out = append(out, Listed{Play: *p, CanRun: runs[p.ID], CanWrite: writes[p.ID]})
 		}
 	}
 	return out

@@ -76,7 +76,7 @@ func TestHandler_AutoPlayRunsAsAPersonAndRunAsMePicksTheCaller(t *testing.T) {
 	assert.Equal(t, http.StatusOK, do(t, routes, http.MethodPatch, tpath, `{"enabled":true,"moment":"ticket.created","run_on":"person","run_as_me":true}`, "editor").Code)
 }
 
-func TestHandler_ListCountsTheAutoPlaysSwitchedOn(t *testing.T) {
+func TestHandler_List_CarriesTheAutoPlaysTheirCountAndWhetherTheCallerMayEdit(t *testing.T) {
 	s, _, ps := autoPlayFixture(t)
 	routes := NewHandler(s).Routes()
 	path := "/api/workspaces/" + workspaceID + "/plays"
@@ -88,26 +88,39 @@ func TestHandler_ListCountsTheAutoPlaysSwitchedOn(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	type row struct {
+		On       *int
+		Listed   *int
+		CanWrite bool
+	}
 	tests := []struct {
 		name string
 		user string
-		want map[string]*int
+		want map[string]row
 	}{
-		{"a reader of auto plays gets the enabled ones counted, 0 for a play with none", "editor", map[string]*int{ticket: ptr(2), ps[TypeDoc].ID: ptr(0)}},
-		{"a caller without autoplays:read gets no field", "player", map[string]*int{ticket: nil, ps[TypeDoc].ID: nil}},
+		{"a reader of auto plays gets them listed and the enabled ones counted, none for a play with none", "editor",
+			map[string]row{ticket: {ptr(2), ptr(3), false}, ps[TypeDoc].ID: {ptr(0), ptr(0), false}}},
+		{"a caller without autoplays:read gets neither field, and plays:write says they may edit", "player",
+			map[string]row{ticket: {CanWrite: true}, ps[TypeDoc].ID: {CanWrite: true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := do(t, routes, http.MethodGet, path, "", tt.user)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var rows []struct {
-				ID          string `json:"id"`
-				AutoPlaysOn *int   `json:"auto_plays_on"`
+				ID          string             `json:"id"`
+				AutoPlaysOn *int               `json:"auto_plays_on"`
+				AutoPlays   *[]json.RawMessage `json:"auto_plays"`
+				CanWrite    bool               `json:"can_write"`
 			}
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rows))
-			got := map[string]*int{}
-			for _, row := range rows {
-				got[row.ID] = row.AutoPlaysOn
+			got := map[string]row{}
+			for _, r := range rows {
+				var listed *int
+				if r.AutoPlays != nil {
+					listed = ptr(len(*r.AutoPlays))
+				}
+				got[r.ID] = row{r.AutoPlaysOn, listed, r.CanWrite}
 			}
 			for id, want := range tt.want {
 				assert.Equal(t, want, got[id], id)
@@ -116,7 +129,7 @@ func TestHandler_ListCountsTheAutoPlaysSwitchedOn(t *testing.T) {
 	}
 
 	raw := do(t, routes, http.MethodGet, path, "", "player").Body.String()
-	assert.NotContains(t, raw, "auto_plays_on", "the key is left out, not null")
+	assert.NotContains(t, raw, "auto_plays", "the keys are left out, not null")
 }
 
 func ptr(n int) *int { return &n }

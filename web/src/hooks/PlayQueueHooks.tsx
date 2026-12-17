@@ -14,7 +14,7 @@ import { hasPlayQueue, threadQueueEvents, type ThreadQueueEvent } from "@/utils/
 import { followEach, type LiveFollower } from "@/lib/live";
 
 export const getPlayQueueKey = "getPlayQueue";
-export const getPlayQueuedKey = "getPlayQueued";
+export const getWorkspaceQueuedKey = "getWorkspaceQueued";
 
 // A ticket's or doc's auto runs; the queue frames keep it live.
 export const useFetchPlayQueue = (targetType: PlayType, targetId: string) =>
@@ -25,11 +25,13 @@ export const useFetchPlayQueue = (targetType: PlayType, targetId: string) =>
     enabled: targetId !== "" && hasPlayQueue(targetType),
   });
 
-export const useFetchPlayQueued = (playId: string) =>
+// What waits for one play, picked from its workspace's queue: a list of plays reads every play's in one request.
+export const useFetchWorkspaceQueued = (workspaceId: string, playId: string) =>
   useQuery({
-    queryKey: [getPlayQueuedKey, playId],
-    queryFn: async () => (await api.get<PlayQueueItem[]>("/api/plays/queued", { params: { play_id: playId } })).data,
-    enabled: playId !== "",
+    queryKey: [getWorkspaceQueuedKey, workspaceId],
+    queryFn: async () => (await api.get<PlayQueueItem[]>("/api/plays/queued", { params: { workspace_id: workspaceId } })).data,
+    select: (items) => items.filter((item) => item.play_id === playId),
+    enabled: workspaceId !== "",
   });
 
 export const useQueueEvents = (targetType: PlayType, targetId: string): ThreadQueueEvent[] => {
@@ -45,7 +47,7 @@ export const useThreadQueueEvents = (conversation: Conversation): ThreadQueueEve
 const refreshQueues = (client: ReturnType<typeof useQueryClient>, item: PlayQueueItem) =>
   Promise.all([
     client.invalidateQueries({ queryKey: [getPlayQueueKey, item.target_type, item.target_id], exact: true }),
-    client.invalidateQueries({ queryKey: [getPlayQueuedKey, item.play_id], exact: true }),
+    client.invalidateQueries({ queryKey: [getWorkspaceQueuedKey, item.workspace_id], exact: true }),
   ]);
 
 export const useCancelQueuedRun = () => {

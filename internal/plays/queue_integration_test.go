@@ -837,6 +837,42 @@ func TestQueuedForPlay_ListsWhatWaitsWhereTheCallerMayLook(t *testing.T) {
 	assert.Empty(t, items, "a project the caller may not open shows nothing")
 }
 
+func TestQueuedInWorkspace_ListsEveryPlaysQueueWhereTheCallerMayLook(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	other := r.play(t, "Other")
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked)
+	r.autoPlay(t, other.ID, plays.MomentTicketUnblocked)
+	for _, id := range []string{"t-1", "t-2"} {
+		r.ticket(id)
+		r.unblock(t, id)
+	}
+	ctx := as(t.Context(), dev)
+
+	_, err := r.Runner.QueuedInWorkspace(ctx, ws)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "autoplays:read is required")
+	r.GrantRead(dev)
+	_, err = r.Runner.QueuedInWorkspace(ctx, " ")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+
+	items, err := r.Runner.QueuedInWorkspace(ctx, ws)
+	require.NoError(t, err)
+	assert.Len(t, items, 4, "both plays' runs on both tickets, in one read")
+
+	r.Hide(dev, other.ID)
+	items, err = r.Runner.QueuedInWorkspace(ctx, ws)
+	require.NoError(t, err)
+	for _, it := range items {
+		assert.Equal(t, fix.ID, it.PlayID, "a play the caller can't see keeps its runs to itself")
+	}
+	assert.Len(t, items, 2)
+
+	r.HideProject(dev, project)
+	items, err = r.Runner.QueuedInWorkspace(ctx, ws)
+	require.NoError(t, err)
+	assert.Empty(t, items, "a project the caller may not open shows nothing")
+}
+
 // The loop recovers a start a crash cut short, starts what is due, and wakes on its own for an offline retry.
 func TestRunQueue_RecoversAtBootAndRetriesOffline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -1013,6 +1049,10 @@ func TestQueueSurfaces_HTTP(t *testing.T) {
 	var waiting []plays.QueueItem
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &waiting))
 	assert.Len(t, waiting, 1)
+	rec = call(http.MethodGet, "/api/plays/queued?workspace_id="+ws, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &waiting))
+	assert.Len(t, waiting, 1, "workspace_id answers every play's queue")
 	assert.Equal(t, http.StatusOK, call(http.MethodPost, "/api/plays/queue/"+q.Items[0].ID+"/cancel", "").Code)
 	assert.Equal(t, http.StatusNotFound, call(http.MethodPost, "/api/plays/queue/missing/cancel", "").Code)
 }

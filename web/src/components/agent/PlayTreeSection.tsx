@@ -13,26 +13,25 @@ import { RowChevron } from "@/components/agent/RowChevron";
 import { stopRowClick, treeRowClass } from "@/components/agent/treeRow";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { useAreaAccess } from "@/hooks/AccessHooks";
-import { useFetchAutoPlays, useUpdatePlay } from "@/hooks/PlayHooks";
+import { useUpdatePlay } from "@/hooks/PlayHooks";
 import { useOpenRow } from "@/hooks/useOpenRow";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
-import { useEntityActions } from "@/hooks/useEntityActions";
-import { type WorkspacePlay, playToFormData, type Play } from "@/models/Play";
+import { type WorkspacePlay, playToFormData } from "@/models/Play";
 import { cn } from "@/lib/utils";
 
 interface PlayEnabledSwitchProps {
-  play: Play;
+  play: WorkspacePlay;
 }
 
-// Saves at once with the play's other values as they are, so a play's on or off never waits for its editor.
+// Saves at once with the play's other values as they are, so a play's on or off never waits for its editor; the list
+// says whether the viewer may edit it, so no row asks the server on its own.
 const PlayEnabledSwitch = ({ play }: PlayEnabledSwitchProps) => {
-  const answer = useEntityActions("play", play.id);
   const update = useUpdatePlay(play.workspace_id);
 
   return (
     <ActionSwitch
       permission="plays:write"
-      answer={answer("plays:write")}
+      answer={{ allowed: play.can_write, source: { sentence: "", kind: "role" } }}
       verb="edit plays"
       aria-label={`Turn ${play.label} on or off`}
       checked={play.enabled}
@@ -95,7 +94,7 @@ export const PlayTreeSection = ({ play }: { play: WorkspacePlay }) => {
   const can = useAreaAccess();
   const [historyOpen, setHistoryOpen] = useState(false);
   const branch = play.type !== "interview" && !!can?.("autoPlays");
-  const { data: autoPlays } = useFetchAutoPlays(play.workspace_id, branch ? play.id : "");
+  const autoPlays = play.auto_plays;
 
   return (
     <section aria-label={play.label} className="group/play relative">

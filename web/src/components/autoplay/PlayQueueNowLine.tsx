@@ -1,6 +1,6 @@
 import { personLabel } from "@nexul/client-core/person";
 
-import { useFetchPlayQueued } from "@/hooks/PlayQueueHooks";
+import { useFetchWorkspaceQueued } from "@/hooks/PlayQueueHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import type { Play } from "@/models/Play";
 import { waitingGroups } from "@/utils/PlayQueueUtility";
@@ -13,7 +13,7 @@ const whyText = (why: string) => (why === "next in line" ? "waiting their turn" 
 
 // What this play has queued now, by whose computers each run waits for and why: "2 queued for Alice's computers, waiting their turn".
 export const PlayQueueNowLine = ({ play }: { play: Play }) => {
-  const { data: queued } = useFetchPlayQueued(play.id);
+  const { data: queued } = useFetchWorkspaceQueued(play.workspace_id, play.id);
   const person = usePersonLookup(play.workspace_id);
   const groups = waitingGroups(queued ?? []);
   const rest = groups.slice(NAMED).reduce((n, g) => n + g.count, 0);

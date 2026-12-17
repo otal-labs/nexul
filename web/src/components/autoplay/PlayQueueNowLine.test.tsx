@@ -33,17 +33,18 @@ const renderLine = (queued: PlayQueueItem[]) => {
 beforeEach(() => vi.resetAllMocks());
 
 describe("PlayQueueNowLine", () => {
-  it("counts what waits for the play and on whom, naming two people and counting the rest", async () => {
+  it("counts what waits for the play, not its workspace's other plays, and on whom, naming two people and counting the rest", async () => {
     renderLine([
       queueItem({ id: "q-1", reason: "offline" }),
       queueItem({ id: "q-2", target_id: "t-2", reason: "offline" }),
       queueItem({ id: "q-3", person_id: "u-bob", reason: "no_computer_ready" }),
       queueItem({ id: "q-4", person_id: "u-sam", reason: "ticket busy" }),
+      queueItem({ id: "q-5", play_id: "play-2", person_id: "u-sam" }),
     ]);
     expect(await screen.findByText(/queued/, { selector: "p" })).toHaveTextContent(
       "4 queued: 2 for Alice Moreau's computers (computer offline) · 1 for bob's computers (no computer can take it) · 1 more",
     );
-    expect(api.get).toHaveBeenCalledWith("/api/plays/queued", { params: { play_id: "play-1" } });
+    expect(api.get).toHaveBeenCalledWith("/api/plays/queued", { params: { workspace_id: "ws-1" } });
   });
 
   it("says in one sentence whose computers every run waits for when they all wait on one person for one reason", async () => {
