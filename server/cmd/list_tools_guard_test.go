@@ -45,8 +45,6 @@ var wholeLists = map[string]string{
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",
 	"internal/mentions/mcp.go:find":                                   "bounded by N: 50 hits of one kind, or findPerKind of each",
-	"internal/plays/run_mcp.go:listTrails":                            "NEXUL-498: reads every run the target ever had",
-	"internal/plays/run_mcp.go:toQueuePage":                           "NEXUL-498: reads every queue entry the target ever had",
 	"internal/workspace/notification_mcp.go:destinationList":          "bounded by N: a workspace's destinations, or one destination's last DeliveryLogSize sends",
 }
 

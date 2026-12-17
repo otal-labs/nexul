@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 func TestRunMCPTools_ErrorPaths(t *testing.T) {
@@ -210,4 +211,46 @@ func TestTrailUpdate_Continue(t *testing.T) {
 	req.Observer.OnStarted("th-1")
 	assert.Equal(t, TrailRunning, (<-outs).(trailSummary).State)
 	assert.Equal(t, ViaWeb, f.trails.all()[0].Via, "the trail keeps who started it; continue starts nothing new")
+}
+
+// TestTrailList_PagesWhatTheCallerReadsOnATarget: a target's runs page with an honest total, the caller's own runs and
+// those of plays they see, in projects they may open; someone else's computers stay theirs, and a refused thread
+// refuses the list only once there is a run to show.
+func TestTrailList_PagesWhatTheCallerReadsOnATarget(t *testing.T) {
+	f := newRunnerFixture()
+	f.perm.hide(starter, "play-hidden")
+	f.perm.denyResource(starter, resourceTypeProject, otherProj)
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	for i, tr := range []Trail{
+		{ID: "tr-mine", PlayID: "play-hidden", StarterID: starter, ProjectID: projectID},
+		{ID: "tr-seen", PlayID: fixPlayID, StarterID: "u-2", ProjectID: projectID, PassedOver: []PassedOver{{ComputerID: "c-2"}}},
+		{ID: "tr-hidden", PlayID: "play-hidden", StarterID: "u-2", ProjectID: projectID},
+		{ID: "tr-closed", PlayID: fixPlayID, StarterID: "u-2", ProjectID: otherProj},
+	} {
+		tr.WorkspaceID, tr.TargetType, tr.TargetID, tr.StartedAt = "ws-1", TargetDoc, docID, at.Add(time.Duration(i)*time.Minute)
+		f.trails.byID[tr.ID] = &tr
+	}
+	tools := RunMCPTools(f.runner)
+
+	out, err := callTool(t, tools, ctxAs(starter), "trail_list", `{"target_type":"doc","target_id":"d-1","limit":1}`)
+	require.NoError(t, err)
+	page := out.(mcptool.Page[trailSummary])
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "tr-seen", page.Items[0].ID, "newest first")
+	assert.Equal(t, 2, page.Total)
+	assert.Equal(t, 1, page.NextOffset)
+	list, _, err := f.runner.PageTrails(ctxAs(starter), TargetDoc, docID, "", paging.Window{Limit: 1})
+	require.NoError(t, err)
+	assert.Empty(t, list[0].PassedOver, "another person's computers")
+
+	out, err = callTool(t, tools, ctxAs(starter), "trail_list", `{"target_type":"doc","target_id":"d-1","play_id":"play-hidden"}`)
+	require.NoError(t, err)
+	assert.Equal(t, 1, out.(mcptool.Page[trailSummary]).Total, "their own run of a play they can't see")
+
+	f.perm.denyResource(starter, resourceTypeDoc, docID)
+	_, err = callTool(t, tools, ctxAs(starter), "trail_list", `{"target_type":"doc","target_id":"d-1"}`)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	out, err = callTool(t, tools, ctxAs(starter), "trail_list", `{"target_type":"doc","target_id":"d-empty"}`)
+	require.NoError(t, err)
+	assert.Zero(t, out.(mcptool.Page[trailSummary]).Total)
 }

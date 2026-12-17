@@ -184,11 +184,12 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 }
 
 func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
-	q, err := r.GetQueue(ctx, in.TargetType, in.TargetID)
+	w := in.Window()
+	q, err := r.PageQueue(ctx, in.TargetType, in.TargetID, w)
 	if err != nil {
 		return nil, err
 	}
-	return toQueuePage(q, in.PageArgs), nil
+	return queuePage{Page: mcptool.PageOf(q.Items, q.Total, w), Breakers: q.Breakers}, nil
 }
 
 // cancelQueued is trail_update on the queue: a queued run's cancel or a breaker's reset, each taking only id.
@@ -206,10 +207,6 @@ func cancelQueued(ctx context.Context, r *Runner, in trailUpdateIn) (any, error)
 type queuePage struct {
 	mcptool.Page[*QueueItem]
 	Breakers []*Breaker `json:"breakers"`
-}
-
-func toQueuePage(q *Queue, page mcptool.PageArgs) queuePage {
-	return queuePage{Page: mcptool.Paginate(q.Items, page), Breakers: q.Breakers}
 }
 
 // assignPlay is play_run's queue: the play assigned to a ticket, waiting for the caller's computer.
@@ -335,7 +332,8 @@ func listTrails(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 		return nil, fmt.Errorf("%w: pass id for one trail, or target_type (ticket, doc, interview, or stack) and target_id "+
 			"for a target's trails, which play_id only narrows, or play_id alone for that play's runs; ticket_list, doc_list, and project_list give target ids", apperrs.ErrInvalid)
 	}
-	list, err := r.ListTrails(ctx, in.TargetType, in.TargetID, in.PlayID)
+	w := in.Window()
+	list, total, err := r.PageTrails(ctx, in.TargetType, in.TargetID, in.PlayID, w)
 	if err != nil {
 		return nil, err
 	}
@@ -343,5 +341,5 @@ func listTrails(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 	for _, t := range list {
 		out = append(out, toTrailSummary(t))
 	}
-	return mcptool.Paginate(out, in.PageArgs), nil
+	return mcptool.PageOf(out, total, w), nil
 }

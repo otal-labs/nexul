@@ -10,6 +10,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -113,6 +114,41 @@ func (r *Runner) GetQueue(ctx context.Context, targetType TargetType, targetID s
 		return nil, err
 	}
 	return &Queue{Items: r.seenItems(ctx, workspaceID, items), Breakers: breakers}, nil
+}
+
+// QueuePage is one window of a target's queue, how many items it holds in all, and every breaker tripped there.
+type QueuePage struct {
+	Items    []*QueueItem
+	Total    int
+	Breakers []*Breaker
+}
+
+// PageQueue is one window of GetQueue, the plays the caller sees applied in SQL (ADR 0140).
+func (r *Runner) PageQueue(ctx context.Context, targetType TargetType, targetID string, w paging.Window) (*QueuePage, error) {
+	_, workspaceID, err := r.queueTarget(ctx, targetType, targetID)
+	if err != nil {
+		return nil, err
+	}
+	targetID = strings.TrimSpace(targetID)
+	queued, err := r.queue.QueuePlaysOnTarget(ctx, targetType, targetID)
+	if err != nil {
+		return nil, fmt.Errorf("list the plays queued on %s %s: %w", targetType, targetID, err)
+	}
+	seen := []string{}
+	for id, sees := range r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, queued) {
+		if sees {
+			seen = append(seen, id)
+		}
+	}
+	items, total, err := r.queue.PageQueueByTarget(ctx, targetType, targetID, seen, w.Clamped())
+	if err != nil {
+		return nil, fmt.Errorf("page the queue of %s %s: %w", targetType, targetID, err)
+	}
+	breakers, err := r.trippedBreakers(ctx, workspaceID, targetType, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return &QueuePage{Items: ownersOnly(ctx, items), Total: total, Breakers: breakers}, nil
 }
 
 // QueuedForPlay returns what waits for a play, in queue order, where the caller may open the project (autoplays:read).
