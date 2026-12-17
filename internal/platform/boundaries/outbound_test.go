@@ -1,0 +1,271 @@
+package boundaries_test
+
+import (
+	"cmp"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fixedDestinations are the HTTP clients and transports made outside netguard, by "path:Func", each with the host it
+// dials and why no person or admin can aim it elsewhere. A URL a person or admin sets dials through netguard (ADR 0306,
+// 0328); a reason that starts with a ticket key is a client that should and does not, and goes when the ticket is fixed.
+var fixedDestinations = map[string]string{
+	"ee/license/refresh.go:portalClient":                             "dials only the license portal, PortalURL, set in code; WithPortal is for tests",
+	"internal/auth/service.go:NewService":                            "dials only GitHub's, Google's and Discord's sign-in and user endpoints, set in code",
+	"internal/auth/setup.go:newCloudflareTrace":                      "dials only Cloudflare's trace endpoint, traceURLv4 and traceURLv6, set in code",
+	"internal/botwebhook/media.go:newMediaClient":                    "dials through the netguard.Dialer(..., PublicAddr) its one caller, NewHandler, passes in",
+	"internal/connectors/cloudflare/client.go:New":                   "dials only Cloudflare's OAuth and API hosts, set in code",
+	"internal/connectors/cloudflare/verify.go:NewTokenVerifier":      "dials only Cloudflare's API, apiBaseURL, set in code",
+	"internal/connectors/github/client.go:New":                       "NEXUL-502: VerifyApp and VerifyKey dial an admin-set GitHub Enterprise base URL",
+	"internal/dns/cloudflare/client.go:New":                          "dials only Cloudflare's API, defaultBaseURL; WithBaseURL is for tests",
+	"internal/imports/notion_client.go:NewNotionClient":              "dials only Notion's API, notionBaseURL, the only base production passes",
+	"internal/imports/rest.go:newRestAPI":                            "dials only Trello's and Asana's APIs, TrelloAPI and AsanaAPI, the bases its two callers pass",
+	"internal/imports/source_linear.go:NewLinearSource":              "dials only Linear's API, LinearAPI, the only endpoint production passes",
+	"internal/install/host.go:NewHost":                               "the install CLI, run by the operator on their own machine, dials release and installer hosts and the instance they type",
+	"internal/livekit/client.go:httpClient":                          "NEXUL-501: posts to the LiveKit server URL an admin sets on the connector",
+	"internal/platform/freshdns/freshdns.go:Resolver.Client":         "NEXUL-503: setup's instance-URL check dials the URL the person setting up pastes",
+	"internal/platform/githubapp/manifest.go:ManifestClient.Convert": "dials only api.github.com, DefaultAPIBase, set in code",
+	"internal/platform/logstore/reader.go:New":                       "dials the log store the server's environment names, never the app (ADR 0328)",
+	"internal/platform/release/release.go:New":                       "dials only api.github.com, or the API root the install CLI's operator names",
+	"internal/platform/turnstile/turnstile.go:client":                "dials only Cloudflare's Turnstile verify endpoint, set in code",
+	"internal/plays/traces/traces.go:NewService":                     "dials the OTLP endpoint the server's environment names, never the app (ADR 0328)",
+	"internal/push/push.go:New":                                      "dials only Expo's push API, ExpoEndpoint; Endpoint is for tests",
+	"internal/runner/requestcounts.go:hostMetricsFetch":              "the runner reads Traefik metrics at a gateway container's address on its own host, found by docker ps",
+	"internal/runner/t3code.go:Client.probeT3":                       "the runner reads T3 Code's descriptor at the loopback address it found on its own computer",
+	"internal/runner/update.go:applyUpdate":                          "the runner downloads its update from the URL its own paired server sends",
+	"internal/t3rpc/conn.go:httpClient":                              "the nil default only tests reach: the server passes harnessHTTPClient and the runner probeT3's loopback client",
+	"runner/cmd/main.go:main":                                        "the runner enrolls with its own server, the URL whoever installed it on that computer gave",
+	"server/cmd/services.go:wireCoreServices":                        "the GitHub App check and manifest conversion dial only api.github.com, DefaultAPIBase",
+	"server/cmd/wire_computer_streams.go:harnessHTTPClient":          "dials a computer's T3 Code only through its runner and refuses every other address (ADR 0146)",
+}
+
+// TestOutbound_EveryClientDialsThroughNetguardOrIsListed: an HTTP client built anywhere else reaches whatever address its
+// URL resolves to, the cloud metadata service included, so each one either dials through netguard or is listed.
+func TestOutbound_EveryClientDialsThroughNetguardOrIsListed(t *testing.T) {
+	found := map[string]string{}
+	eachGuardedGoFile(t, func(rel string, fset *token.FileSet, file *ast.File) {
+		for _, s := range outboundSites(fset, file, rel) {
+			found[s.key] = cmp.Or(found[s.key], s.at)
+		}
+	})
+	var unlisted, stale []string
+	for key, at := range found {
+		if _, ok := fixedDestinations[key]; !ok {
+			unlisted = append(unlisted, key+" ("+at+")")
+		}
+	}
+	for key := range fixedDestinations {
+		if _, ok := found[key]; !ok {
+			stale = append(stale, key)
+		}
+	}
+	slices.Sort(unlisted)
+	slices.Sort(stale)
+	if len(unlisted) > 0 {
+		t.Errorf("these build an HTTP client or transport outside netguard: dial a URL a person sets through netguard.Client(timeout, netguard.Outbound(...)), one an admin sets through netguard.SetByAdmin (ADR 0306, 0328); a host fixed in code goes in fixedDestinations with that host:\n%s", strings.Join(unlisted, "\n"))
+	}
+	if len(stale) > 0 {
+		t.Errorf("fixedDestinations lists what builds no client any more: delete these entries:\n%s", strings.Join(stale, "\n"))
+	}
+}
+
+// TestOutboundGuard_FlagsEachWayToBuildAClient runs the guard over source it must flag and source it must let through,
+// so a guard that stopped looking fails here and not in a review.
+func TestOutboundGuard_FlagsEachWayToBuildAClient(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		flag      bool
+	}{
+		{"a client literal", `func f() { _ = &http.Client{Timeout: time.Second} }`, true},
+		{"a client value", `func f() { _ = http.Client{} }`, true},
+		{"new client", `func f() { _ = new(http.Client) }`, true},
+		{"the default client", `func f() { _, _ = http.DefaultClient.Do(nil) }`, true},
+		{"the default transport cloned", `func f() { _ = http.DefaultTransport.(*http.Transport).Clone() }`, true},
+		{"a bare transport", `func f() { _ = &http.Transport{} }`, true},
+		{"http.Get", `func f() { _, _ = http.Get("https://example.com") }`, true},
+		{"http.PostForm", `func f() { _, _ = http.PostForm("https://example.com", nil) }`, true},
+		{"a package client", `var c = &http.Client{}`, true},
+		{"a transport whose dialer is not netguard's", `func f() { d := &net.Dialer{}; _ = &http.Client{Transport: &http.Transport{DialContext: d.DialContext}} }`, true},
+		{"netguard's dialer in another function", `func g() { d := netguard.Dialer(0, nil); _ = d }
+func f() { _ = &http.Transport{DialContext: d.DialContext} }`, true},
+		{"netguard's client", `func f() { _ = netguard.Client(time.Second, netguard.SetByAdmin) }`, false},
+		{"a transport on netguard's dialer", `func f() { d := netguard.OutboundDialer(0, nil); _ = &http.Client{Transport: &http.Transport{DialContext: d.DialContext}} }`, false},
+		{"netguard's dialer inline", `func f() { _ = &http.Client{Transport: &http.Transport{DialContext: netguard.Dialer(0, nil).DialContext}} }`, false},
+		{"a client on netguard's transport", `func f() { _ = &http.Client{Transport: netguard.Client(0, nil).Transport} }`, false},
+		{"a request on a client it was given", `func f(c *http.Client) { _, _ = c.Do(nil) }`, false},
+	} {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, "p.go", "package p\n"+tc.src, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := len(outboundSites(fset, file, "p.go")) > 0; got != tc.flag {
+			t.Errorf("%s: flagged %v, want %v", tc.name, got, tc.flag)
+		}
+	}
+}
+
+// fakeDirs hold fixtures and fakes only tests import; matched by the directory's own name, so internal/automations stays.
+var fakeDirs = regexp.MustCompile(`^(testdata|node_modules)$|test$|testutil$`)
+
+// eachGuardedGoFile parses every non-test Go file under goRoots outside fakeDirs.
+func eachGuardedGoFile(t *testing.T, visit func(rel string, fset *token.FileSet, file *ast.File)) {
+	t.Helper()
+	repo := filepath.Join("..", "..", "..")
+	for _, dir := range goRoots {
+		err := filepath.WalkDir(filepath.Join(repo, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && fakeDirs.MatchString(d.Name()) {
+				return filepath.SkipDir
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, err := filepath.Rel(repo, path)
+			if err != nil {
+				return err
+			}
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			visit(filepath.ToSlash(rel), fset, file)
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", dir, err)
+		}
+	}
+}
+
+// siteDecls names each top-level declaration the way the allowlists key it: Func, Type.Method, or a package var.
+func siteDecls(file *ast.File) map[string]ast.Node {
+	decls := map[string]ast.Node{}
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			name := d.Name.Name
+			if d.Recv != nil && len(d.Recv.List) > 0 {
+				recv := d.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if id, ok := recv.(*ast.Ident); ok {
+					name = id.Name + "." + name
+				}
+			}
+			decls[name] = d
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				if vs, ok := spec.(*ast.ValueSpec); ok {
+					decls[vs.Names[0].Name] = vs
+				}
+			}
+		}
+	}
+	return decls
+}
+
+type outboundSite struct{ key, at string }
+
+// outboundSites finds every client, transport, default client and package-level request that does not dial through
+// netguard, keyed by the declaration it is in.
+func outboundSites(fset *token.FileSet, file *ast.File, rel string) []outboundSite {
+	if strings.HasPrefix(rel, "internal/platform/netguard/") {
+		return nil
+	}
+	var sites []outboundSite
+	for name, decl := range siteDecls(file) {
+		fromGuard := map[string]bool{}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if outboundNode(n, fromGuard) {
+				sites = append(sites, outboundSite{key: rel + ":" + name, at: fmt.Sprintf("line %d", fset.Position(n.Pos()).Line)})
+			}
+			return true
+		})
+	}
+	return sites
+}
+
+// outboundNode reports a node that builds or reaches a client off netguard, and records names assigned from netguard.
+func outboundNode(n ast.Node, fromGuard map[string]bool) bool {
+	switch x := n.(type) {
+	case *ast.AssignStmt:
+		for i, r := range x.Rhs {
+			if id, ok := x.Lhs[min(i, len(x.Lhs)-1)].(*ast.Ident); ok && dialsThroughNetguard(r, fromGuard) {
+				fromGuard[id.Name] = true
+			}
+		}
+	case *ast.CompositeLit:
+		return named(x.Type, "http", "Client") && !guardedClient(x, fromGuard) ||
+			named(x.Type, "http", "Transport") && !guardedTransport(x, fromGuard)
+	case *ast.CallExpr:
+		return outboundCall(x)
+	case *ast.SelectorExpr:
+		return named(x, "http", "DefaultClient") || named(x, "http", "DefaultTransport")
+	}
+	return false
+}
+
+// outboundCall reports new(http.Client) and the package's own Get, Head, Post and PostForm, which use DefaultClient.
+func outboundCall(x *ast.CallExpr) bool {
+	fn, isIdent := x.Fun.(*ast.Ident)
+	return isIdent && fn.Name == "new" && len(x.Args) == 1 && named(x.Args[0], "http", "Client") ||
+		slices.ContainsFunc([]string{"Get", "Head", "Post", "PostForm"}, func(f string) bool { return named(x.Fun, "http", f) })
+}
+
+// dialsThroughNetguard reports an expression rooted at a call into netguard, or at a name assigned from one.
+func dialsThroughNetguard(e ast.Expr, fromGuard map[string]bool) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.CallExpr:
+			e = x.Fun
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.Ident:
+			return x.Name == "netguard" || fromGuard[x.Name]
+		default:
+			return false
+		}
+	}
+}
+
+func litField(lit *ast.CompositeLit, field string) ast.Expr {
+	for _, e := range lit.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			if id, ok := kv.Key.(*ast.Ident); ok && id.Name == field {
+				return kv.Value
+			}
+		}
+	}
+	return nil
+}
+
+func guardedTransport(lit *ast.CompositeLit, fromGuard map[string]bool) bool {
+	dial, ok := litField(lit, "DialContext").(*ast.SelectorExpr)
+	return ok && dial.Sel.Name == "DialContext" && dialsThroughNetguard(dial.X, fromGuard)
+}
+
+func guardedClient(lit *ast.CompositeLit, fromGuard map[string]bool) bool {
+	tr := litField(lit, "Transport")
+	if u, ok := tr.(*ast.UnaryExpr); ok {
+		tr = u.X
+	}
+	if inner, ok := tr.(*ast.CompositeLit); ok && named(inner.Type, "http", "Transport") {
+		return guardedTransport(inner, fromGuard)
+	}
+	return tr != nil && dialsThroughNetguard(tr, fromGuard)
+}

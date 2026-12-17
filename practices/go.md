@@ -269,6 +269,9 @@ func CtxWithLogger(ctx context.Context, l *slog.Logger) context.Context {
   costs a read on every tick while nothing happens, and still adds its
   interval to every delivery. Take `Next()` before reading, so a commit that
   lands during the read wakes the next wait instead of being lost.
+- Every `time.NewTicker` is listed in `internal/platform/boundaries/tickers_test.go` with why it is
+  not a poll, and every HTTP client built outside `netguard` in `outbound_test.go` with the one host
+  it dials; a loop that reads while idle, or a URL a person or admin sets, is a ticket, not an entry.
 - Each loop waits on `store.CommitsTo` with the writes that can give it work,
   listed in `internal/platform/storage/loop_writes.go`, so a heartbeat or a
   cursor write wakes no loop that never reads it. A loop that reads a new
