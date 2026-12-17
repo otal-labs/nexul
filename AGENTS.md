@@ -8,7 +8,8 @@ contradicts an ADR, say so instead of quietly overriding it.
 
 - One behavior, two adapters. The HTTP gateway (browser) and the MCP server (agents) both call
   the same use-case; business rules live there, never in `handler.go` or `mcp.go`. A capability
-  the browser has and agents don't is half shipped. Extend an existing MCP tool before adding one.
+  the browser has and agents don't is half shipped: each API route's MCP path is a row in
+  `server/cmd/testdata/mcp_parity.txt`, which a test enforces.
 - SQLite is the only store. Lists page in SQL (ADR 0140); `server/cmd/list_tools_guard_test.go`
   fails a list that reads every row without saying why it cannot grow.
 - Domains talk through the EventBus, not by importing each other (`internal/platform/boundaries` fails a new
@@ -27,7 +28,7 @@ contradicts an ADR, say so instead of quietly overriding it.
   PR's body ends with `Checked at: <widths> · <themes> · <mouse/touch>`, naming ADR 0080 when it
   starts at 768, and one without a touch and a light entry is not done. Design tokens only, no
   one-off colours.
-- Before calling a feature done, check which surfaces it reaches: HTTP route, MCP tool, events
+- Before calling a feature done, check which surfaces it reaches: HTTP route, events
   (`make event-schemas`), live push (`make live-topics`), web and phone (`client-core/` for shared
   code), search, permissions, the way back out (archive/restore), and the user guide page under
   `website/src/content/docs/docs/guide/`.

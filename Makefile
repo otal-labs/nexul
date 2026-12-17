@@ -85,5 +85,10 @@ permission-catalog:
 migrations-ledger:
 	go test ./internal/platform/storage -run TestMigrationsLedger -count=1 -update-migrations-ledger
 
+# Adds a row for every new API route to the MCP parity ledger as unclassified, for its builder to choose.
+.PHONY: mcp-parity
+mcp-parity:
+	go test ./server/cmd -run TestMCPParity -update-mcp-parity
+
 clean:
 	rm -rf $(BIN_DIR) server/webui/dist
