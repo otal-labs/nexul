@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -201,23 +202,26 @@ func TestConn_Keepalive_PingsThroughAnIdleCutAndEndsWhenUnanswered(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			f := t3rpctest.New(t)
-			f.IdleDrop = 200 * time.Millisecond
-			f.IgnorePings = tt.ignorePings
-			c, err := Connect(testCtx(t), f.Session(), Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second, PingEvery: 20 * time.Millisecond})
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = c.Close() })
+			// The virtual clock keeps a loaded machine from stretching a ping's round trip past the next ping or the cut.
+			synctest.Test(t, func(t *testing.T) {
+				f := t3rpctest.NewInMemory(t)
+				f.IdleDrop = 200 * time.Millisecond
+				f.IgnorePings = tt.ignorePings
+				c, err := Connect(testCtx(t), f.Session(), Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second, PingEvery: 20 * time.Millisecond})
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = c.Close() })
 
-			if tt.wantErr != "" {
-				t3rpctest.WaitFor(t, c.Done(), "the session to end")
-				assert.ErrorContains(t, c.Err(), tt.wantErr)
-				return
-			}
-			for range 12 {
-				t3rpctest.WaitFor(t, f.Pings, "a ping")
-			}
-			_, err = c.Call(testCtx(t), "server.getConfig", nil)
-			require.NoError(t, err, "still up after more than its idle cut")
+				if tt.wantErr != "" {
+					t3rpctest.WaitFor(t, c.Done(), "the session to end")
+					assert.ErrorContains(t, c.Err(), tt.wantErr)
+					return
+				}
+				for range 12 {
+					t3rpctest.WaitFor(t, f.Pings, "a ping")
+				}
+				_, err = c.Call(testCtx(t), "server.getConfig", nil)
+				require.NoError(t, err, "still up after more than its idle cut")
+			})
 		})
 	}
 }
