@@ -57,10 +57,12 @@ func (h *Handler) Routes() http.Handler {
 	return mux
 }
 
-// listedJSON is the plays list's wire row: a listed play, plus how many of its auto plays are switched on for a caller who reads them.
+// listedJSON is the plays list's wire row: a listed play, plus its auto plays and how many are switched on, for a caller
+// who reads them.
 type listedJSON struct {
 	Listed
-	AutoPlaysOn *int `json:"auto_plays_on,omitempty"`
+	AutoPlaysOn *int         `json:"auto_plays_on,omitempty"`
+	AutoPlays   *[]*AutoPlay `json:"auto_plays,omitempty"`
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +102,8 @@ func (h *Handler) withAutoPlaysOn(r *http.Request, workspaceID string, list []Li
 				}
 			}
 			row.AutoPlaysOn = &on
+			autoPlays := byPlay[p.ID]
+			row.AutoPlays = &autoPlays
 		}
 		out = append(out, row)
 	}

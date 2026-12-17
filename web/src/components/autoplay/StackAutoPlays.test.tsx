@@ -64,7 +64,7 @@ let autoPlays: AutoPlay[] = [];
 const serve = () =>
   mocks.get.mockImplementation(async (url: string, config?: AxiosRequestConfig) => {
     const projectId = (config?.params as { project_id?: string } | undefined)?.project_id;
-    if (url === "/api/workspaces/ws-1/plays") return { data: [current] };
+    if (url === "/api/workspaces/ws-1/plays") return { data: [{ ...current, can_write: true, auto_plays: autoPlays }] };
     if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Member", permissions: WRITE } };
     if (url === "/api/workspaces/ws-1/plays/pl-1/auto-plays") return { data: autoPlays };
     if (url === "/api/workspaces/ws-1/plays/pl-1/queued") return { data: [] };

@@ -65,6 +65,8 @@ type QueueRepo interface {
 	ListQueuedByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*QueueItem, error)
 	// ListQueuedByPlay returns a play's queued items in the projects of scope, highest priority then oldest first.
 	ListQueuedByPlay(ctx context.Context, playID string, scope ProjectScope) ([]*QueueItem, error)
+	// ListQueuedByWorkspace returns a workspace's queued items in the projects of scope, in the same order.
+	ListQueuedByWorkspace(ctx context.Context, workspaceID string, scope ProjectScope) ([]*QueueItem, error)
 	QueueDispatchRepo
 	SweepRepo
 	CapsRepo

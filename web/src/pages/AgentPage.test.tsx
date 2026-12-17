@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -84,18 +85,20 @@ const OWNER_ME = {
 const asOwner = (rest: (url: string) => unknown) => asViewer(OWNER_ME, rest, { instance_permissions: [], instance_owner: true });
 
 interface World {
-  plays: unknown[];
+  plays: { id: string }[];
   autoPlays?: Record<string, unknown[]>;
+  // Whether the plays list says the viewer may edit each play.
+  canWrite?: boolean;
   computers?: unknown[];
   renameImpact?: { count: number; automations: string[] };
 }
 
 const noRuns = (days: number) => ({ days, runs: 0, succeeded: 0, redone: 0, failed: 0, stopped: 0, median_seconds: null });
 
-const rest = ({ plays, autoPlays = {}, computers = [], renameImpact = { count: 0, automations: [] } }: World) => (url: string) => {
+const rest = ({ plays, autoPlays = {}, canWrite = true, computers = [], renameImpact = { count: 0, automations: [] } }: World) => (url: string) => {
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: {} };
-  if (url === "/api/workspaces/ws-1/plays") return plays;
+  if (url === "/api/workspaces/ws-1/plays") return plays.map((p) => ({ can_write: canWrite, auto_plays: autoPlays[p.id] ?? [], ...p }));
   if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme", slug: "acme" }];
   if (url === "/api/projects") return [{ id: "p-1", name: "Website" }];
   if (url.endsWith("/rename-impact")) return renameImpact;
@@ -254,7 +257,7 @@ describe("the tree", () => {
     { name: "locks", showLocked: true },
   ])("$name a reader's way to add an auto play and shows the switches disabled", async ({ showLocked }) => {
     mocks.get.mockImplementation(
-      asReader({ showLocked, permissions: ["plays:read", "autoplays:read"] }, rest({ plays: [play()], autoPlays: { "play-fix": [autoPlay()] } })),
+      asReader({ showLocked, permissions: ["plays:read", "autoplays:read"] }, rest({ plays: [play()], autoPlays: { "play-fix": [autoPlay()] }, canWrite: false })),
     );
     renderAgentPage("/acme/agent/ticket");
     await screen.findByRole("button", { name: /When it enters In progress/ });
@@ -266,6 +269,45 @@ describe("the tree", () => {
       ],
       showLocked,
     );
+  });
+});
+
+describe("the load", () => {
+  // Every row's facts come with the plays list or one workspace-wide read, so the page's reads don't grow with its plays.
+  it("sends as many reads with five plays and their auto plays as with one", async () => {
+    const readsWith = async (count: number) => {
+      const plays = Array.from({ length: count }, (_, i) => play({ id: `play-${i}`, label: `Play ${i}` }));
+      serve({ plays, autoPlays: Object.fromEntries(plays.map((p) => [p.id, [autoPlay({ id: `ap-${p.id}`, play_id: p.id })]])) });
+      renderAgentPage("/acme/agent/ticket");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: /When it enters In progress/ })).toHaveLength(count));
+      await settle();
+      const reads = mocks.get.mock.calls.map(([url]) => url as string);
+      cleanup();
+      mocks.get.mockClear();
+      return reads;
+    };
+
+    const one = await readsWith(1);
+    const five = await readsWith(5);
+    expect(five).toHaveLength(one.length);
+  });
+});
+
+describe("an auto play's switch", () => {
+  it("turns at once in the tree, before the server answers, and says what changed once it does", async () => {
+    const user = userEvent.setup();
+    serve({ plays: [play()], autoPlays: { "play-fix": [autoPlay()] } });
+    let answer: (value: unknown) => void = () => {};
+    mocks.patch.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderAgentPage("/acme/agent/ticket");
+
+    const toggle = await screen.findByRole("switch", { name: /Turn When it enters In progress on or off/ });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+    answer({ data: autoPlay({ enabled: false }) });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Auto play switched off"));
   });
 });
 

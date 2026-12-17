@@ -146,6 +146,30 @@ func (r *Runner) QueuedForPlay(ctx context.Context, playID string) ([]*QueueItem
 	return ownersOnly(ctx, items), nil
 }
 
+// QueuedInWorkspace returns what waits for any play of a workspace, in queue order, in the projects the caller may open
+// and of the plays they can see (autoplays:read), so a plays list reads every play's queue in one request.
+func (r *Runner) QueuedInWorkspace(ctx context.Context, workspaceID string) ([]*QueueItem, error) {
+	workspaceID = strings.TrimSpace(workspaceID)
+	if workspaceID == "" {
+		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
+	}
+	if r.queue == nil {
+		return nil, fmt.Errorf("%w: auto plays are not running on this server", apperrs.ErrNotFound)
+	}
+	if !r.perm.HasPermission(ctx, actorID(ctx), workspaceID, permissions.AutoplaysRead, "", "") {
+		return nil, fmt.Errorf("%w: %s required", apperrs.ErrForbidden, permissions.AutoplaysRead)
+	}
+	projectIDs, all, err := r.perm.CallerProjects(ctx, permissions.Member)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects the caller may open: %w", err)
+	}
+	items, err := r.queue.ListQueuedByWorkspace(ctx, workspaceID, ProjectScope{All: all, ProjectIDs: projectIDs})
+	if err != nil {
+		return nil, fmt.Errorf("list the queued runs of workspace %s: %w", workspaceID, err)
+	}
+	return r.seenItems(ctx, workspaceID, items), nil
+}
+
 // CancelQueued drops a queued item before it starts: the person it runs on or an autoplays:write holder may.
 func (r *Runner) CancelQueued(ctx context.Context, id string) (*QueueItem, error) {
 	id = strings.TrimSpace(id)

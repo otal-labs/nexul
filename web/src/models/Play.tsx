@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { PLAY_STAGES, type PlayRunHealth, type PlayStage } from "@nexul/client-core/plays";
 
+import type { AutoPlay } from "@/models/AutoPlay";
+
 // An interview play runs on a project's Interview page; its run target id is the project id. A stack play runs on a stack.
 export const PLAY_TYPES = ["ticket", "doc", "interview", "stack"] as const;
 export type PlayType = (typeof PLAY_TYPES)[number];
@@ -111,8 +113,12 @@ export interface ListedPlay extends Play {
   can_run: boolean;
 }
 
-// A play on the workspace's plays list, which alone carries what its runs say about it.
-export interface WorkspacePlay extends ListedPlay, PlayRunHealth {}
+// A play on the workspace's plays list, which alone carries what its runs say about it, whether the viewer may edit it,
+// and its auto plays for someone who reads them.
+export interface WorkspacePlay extends ListedPlay, PlayRunHealth {
+  can_write: boolean;
+  auto_plays?: AutoPlay[];
+}
 
 // show_when_stage is "" for no stage (any play but a ticket play) rather than null, so it plugs straight into FormSelect's
 // empty-value sentinel; the refine below is the client-side half of the same rule the API enforces.

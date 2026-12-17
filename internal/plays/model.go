@@ -88,6 +88,8 @@ const (
 type Listed struct {
 	Play
 	CanRun bool `json:"can_run"`
+	// CanWrite is whether the caller may edit it, so a list's switches need no permission read per row.
+	CanWrite bool `json:"can_write"`
 	RunHealth
 }
 

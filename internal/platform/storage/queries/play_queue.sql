@@ -38,6 +38,12 @@ WHERE status = 'queued' AND play_id = sqlc.arg(play_id)
   AND (sqlc.arg(all_projects) OR project_id IN (SELECT value FROM json_each(sqlc.arg(project_ids))))
 ORDER BY priority DESC, queued_at, sweep_position, id;
 
+-- name: ListQueuedPlayQueueByWorkspace :many
+SELECT * FROM play_queue
+WHERE status = 'queued' AND workspace_id = sqlc.arg(workspace_id)
+  AND (sqlc.arg(all_projects) OR project_id IN (SELECT value FROM json_each(sqlc.arg(project_ids))))
+ORDER BY priority DESC, queued_at, sweep_position, id;
+
 -- name: ListPlayQueuePeople :many
 SELECT DISTINCT person_id FROM play_queue WHERE status = 'queued' AND not_before <= ?
   AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = play_queue.workspace_id AND w.archived_at IS NOT NULL);
