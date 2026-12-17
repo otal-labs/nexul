@@ -37,7 +37,7 @@ func FuzzStranger(f *testing.F) {
 	f.Add("```\nbreak out\n```")
 	f.Add("~~~\n````x\n  ```")
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, out := range []string{Mailed("ACME-1", text), External("Slack", text), MessageText("bot", "email", text), Asked(AskedOwnReply, text), Unreviewed(text)} {
+		for _, out := range []string{Mailed("ACME-1", text), External("Slack", text), MessageText("bot", "email", text), Asked(AskedOwnReply, text), Unreviewed(text), Fenced("OUTPUT", "Output.", text)} {
 			lines := strings.Split(out, "\n")
 			end := lines[len(lines)-1]
 			if !strings.HasPrefix(end, "----- END ") {

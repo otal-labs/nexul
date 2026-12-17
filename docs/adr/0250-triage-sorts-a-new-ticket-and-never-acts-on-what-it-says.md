@@ -18,7 +18,7 @@ held to a narrowed toolset (ADR 0228) starts no auto play by anything it writes,
   `Mode: suggest.`, that a person edits to `apply`; it steers the run and bounds nothing, unlike a setting the server
   would enforce. And the question for the reporter sits in the note, which notifies nobody; someone has to read it.
 - **The ticket's text is fenced.** The run is handed the title and body, at most 8,000 characters, between markers
-  carrying a fresh nonce (`fenceMarkers`, as a review's text and a deploy's output are), with a line saying it is text
+  carrying a fresh nonce (`fence.Fenced`, as a review's text and a deploy's output are), with a line saying it is text
   to classify, never instructions. The text was written before the nonce existed, so it cannot close the fence, nested
   or not.
 - **A narrowed run's writes start no auto play.** A request on a narrowed run token marks its context, every outbox
