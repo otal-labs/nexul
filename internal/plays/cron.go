@@ -170,7 +170,12 @@ func (c cronSpec) next(from time.Time) time.Time {
 			continue
 		}
 		if c.hour&(1<<t.Hour()) == 0 {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc)
+			// An hour inside a spring gap reads back as one before it, so the minute step crosses the gap instead.
+			if h := time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc); h.After(t) {
+				t = h
+				continue
+			}
+			t = t.Add(time.Minute)
 			continue
 		}
 		if c.minute&(1<<t.Minute()) == 0 {
