@@ -40,7 +40,7 @@ export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false }: Do
   // A mention the viewer can't open keeps its text, locked and inert, as the web's pill does (ADR 0148).
   const write: MentionWriter = (type, id, label) => {
     const chip = chips?.find((c) => c.type === type && c.id === id);
-    const text = mentionChipText(type, workspace?.mention_chip_template ?? "", chip, label);
+    const text = mentionChipText(type, workspace?.mention_chip_template ?? "", chip, label, id);
     if (chip?.can_open) return linkMention(type, id, text);
     return `${text} ![You don't have access](${lock})`;
   };
