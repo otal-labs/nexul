@@ -473,7 +473,7 @@ func newHTTPServer(addr string, handler http.Handler, logger *slog.Logger) *http
 func shutdownServer(httpServer *http.Server) {
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = httpServer.Shutdown(shutdown)
+	_ = httpServer.Shutdown(shutdown) //nolint:errcheck // past the window the process exits and drops what is left
 }
 
 // registerOpenAPIRoutes adds mounted operations and applies the maintained summaries.

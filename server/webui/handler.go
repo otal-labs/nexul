@@ -142,6 +142,6 @@ func serveTransformed(ctx context.Context, w http.ResponseWriter, assets fs.FS, 
 		return false
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(out)
+	_, _ = w.Write(out) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 	return true
 }

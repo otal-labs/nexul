@@ -66,7 +66,7 @@ func copyFile(src, dest string) error {
 	if err != nil {
 		return fmt.Errorf("open %s: %w", src, err)
 	}
-	defer func() { _ = in.Close() }() // read-only
+	defer func() { _ = in.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	tmp := dest + ".download"
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 	if err != nil {

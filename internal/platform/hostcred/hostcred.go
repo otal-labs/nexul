@@ -155,13 +155,13 @@ func WriteCodeFile(path, code string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }() // a no-op once the rename has moved it
+	defer func() { _ = os.Remove(tmp.Name()) }() //nolint:errcheck // a no-op once the rename has moved it
 	if _, err := tmp.WriteString(code); err != nil {
-		_ = tmp.Close() // the write error is the one worth returning
+		_ = tmp.Close() //nolint:errcheck // the write error is the one worth returning
 		return err
 	}
 	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close() // the chmod error is the one worth returning
+		_ = tmp.Close() //nolint:errcheck // the chmod error is the one worth returning
 		return err
 	}
 	if err := tmp.Close(); err != nil {

@@ -206,7 +206,7 @@ func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time
 
 func toHost(row sqlcgen.AutomationHost) *automations.Host {
 	managers := []automations.HostManager{}
-	_ = json.Unmarshal([]byte(row.Managers), &managers) // only SetHostManagers writes the column, always valid JSON
+	_ = json.Unmarshal([]byte(row.Managers), &managers) //nolint:errcheck // only SetHostManagers writes the column, always valid JSON
 	return &automations.Host{
 		ID: row.ID, Name: row.Name, Machine: row.Machine, OS: row.Os, Arch: row.Arch, Version: row.Version,
 		LastSeen: time.Unix(row.LastSeen, 0).UTC(), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Managers: managers,

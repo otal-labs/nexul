@@ -37,7 +37,7 @@ func (h *Host) installDocker(ctx context.Context) error {
 	if err := h.download(ctx, h.DockerScriptURL, script, 0o700); err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(script) }() // a leftover temp script is harmless
+	defer func() { _ = os.Remove(script) }() //nolint:errcheck // a leftover temp script is harmless
 	if _, err := h.Exec.Run(ctx, "sh", script); err != nil {
 		return fmt.Errorf("install docker: %w", err)
 	}

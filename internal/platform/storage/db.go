@@ -32,6 +32,6 @@ func idsJSON(ids []string) string {
 	if ids == nil {
 		ids = []string{}
 	}
-	b, _ := json.Marshal(ids) // a []string always encodes
+	b, _ := json.Marshal(ids) //nolint:errcheck // a []string always encodes
 	return string(b)
 }

@@ -93,7 +93,7 @@ func (s *Service) checkReachable(ctx context.Context, hostname string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("%w: %s does not answer yet: %w", apperrs.ErrInvalid, hostname, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // nothing is read from the body
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // nothing is read from the body
 	if resp.StatusCode >= http.StatusInternalServerError {
 		return "", fmt.Errorf("%w: %s answered HTTP %d, so the tunnel is not serving it yet", apperrs.ErrInvalid, hostname, resp.StatusCode)
 	}

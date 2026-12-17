@@ -170,7 +170,7 @@ func (h *Host) hostWorkspace(ctx context.Context, u *Unit, slug string) (hostWor
 	if err != nil {
 		return hostWorkspaceLookup{}, fmt.Errorf("ask the instance which workspace %s is: %w", slug, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // read-only response body
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return hostWorkspaceLookup{}, fmt.Errorf("ask the instance which workspace %s is: %w", slug, err)

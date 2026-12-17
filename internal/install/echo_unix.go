@@ -20,5 +20,5 @@ func hideEcho(f *os.File) (func(), error) {
 	if err := unix.IoctlSetTermios(fd, setTermios, &quiet); err != nil {
 		return nil, err
 	}
-	return func() { _ = unix.IoctlSetTermios(fd, setTermios, old) }, nil // a terminal that went away has nothing to restore
+	return func() { _ = unix.IoctlSetTermios(fd, setTermios, old) }, nil //nolint:errcheck // a terminal that went away has nothing to restore
 }

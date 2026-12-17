@@ -41,7 +41,7 @@ func (h *Host) fetchChecksum(ctx context.Context, url, name string) (string, err
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = body.Close() }() // read-only response body
+	defer func() { _ = body.Close() }() //nolint:errcheck // read-only response body
 	data, err := io.ReadAll(io.LimitReader(body, 1<<20))
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", url, err)
@@ -79,7 +79,7 @@ func replaceFile(src, dest string) error {
 		return wrapInstall(dest, err)
 	}
 	old := dest + ".old"
-	_ = os.Remove(old) // a leftover from the previous replace, or nothing
+	_ = os.Remove(old) //nolint:errcheck // a leftover from the previous replace, or nothing
 	if err := os.Rename(dest, old); err != nil {
 		return wrapInstall(dest, err)
 	}
@@ -98,7 +98,7 @@ func (h *Host) download(ctx context.Context, url, dest string, mode os.FileMode)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = body.Close() }() // read-only response body
+	defer func() { _ = body.Close() }() //nolint:errcheck // read-only response body
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(dest), err)
 	}
@@ -141,7 +141,7 @@ func (h *Host) getOnce(ctx context.Context, url string) (io.ReadCloser, bool, er
 		return nil, ctx.Err() == nil, fmt.Errorf("download %s: %w", url, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		_ = resp.Body.Close() // the error below is what matters
+		_ = resp.Body.Close() //nolint:errcheck // the error below is what matters
 		retry := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
 		return nil, retry, fmt.Errorf("download %s: %s", url, resp.Status)
 	}
@@ -153,7 +153,7 @@ func fileSHA256(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("open %s: %w", path, err)
 	}
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	hash := sha256.New()
 	if _, err := io.Copy(hash, f); err != nil {
 		return "", fmt.Errorf("hash %s: %w", path, err)

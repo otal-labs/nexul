@@ -156,7 +156,7 @@ func (g *Gate) readBody(w http.ResponseWriter, r *http.Request, addr string, max
 func RefuseUnread(w http.ResponseWriter, r *http.Request, msg string, code int) {
 	if r.ContentLength != 0 {
 		w.Header().Set("Connection", "close")
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now()) //nolint:errcheck // a writer that cannot take a deadline still closes the connection after the answer
 	}
 	http.Error(w, msg, code)
 }
@@ -171,11 +171,11 @@ func readWhole(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, 
 	var body bytes.Buffer
 	chunk := make([]byte, 32<<10)
 	for {
-		_ = rc.SetReadDeadline(start.Add(allowance(r.ContentLength, int64(body.Len()))))
+		_ = rc.SetReadDeadline(start.Add(allowance(r.ContentLength, int64(body.Len())))) //nolint:errcheck // a connection that cannot take a deadline is read under the server's own timeouts
 		n, err := src.Read(chunk)
 		body.Write(chunk[:n])
 		if err == io.EOF {
-			_ = rc.SetReadDeadline(time.Time{})
+			_ = rc.SetReadDeadline(time.Time{}) //nolint:errcheck // a connection that cannot take a deadline never had one
 			return body.Bytes(), nil
 		}
 		if err != nil {

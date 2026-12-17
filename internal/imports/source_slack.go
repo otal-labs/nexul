@@ -43,7 +43,7 @@ func openFile(file string) (io.ReaderAt, int64, io.Closer, error) {
 	}
 	st, err := f.Stat()
 	if err != nil {
-		_ = f.Close()
+		_ = f.Close() //nolint:errcheck // the stat error is the one to report
 		return nil, 0, nil, err
 	}
 	return f, st.Size(), f, nil
@@ -139,16 +139,16 @@ func (s *SlackSource) read(job Job) (*slackExport, error) {
 	}
 	zr, err := zip.NewReader(ra, size)
 	if err != nil {
-		_ = closer.Close()
+		_ = closer.Close() //nolint:errcheck // the zip error is the one to report
 		return nil, fmt.Errorf("%w: the file is not a readable zip archive", apperrs.ErrInvalid)
 	}
 	if limit := cmp.Or(s.maxEntries, MaxExportEntries); len(zr.File) > limit {
-		_ = closer.Close()
+		_ = closer.Close() //nolint:errcheck // the refusal is the one to report
 		return nil, fmt.Errorf("%w: the export holds %d files, more than the %d one import reads", apperrs.ErrInvalid, len(zr.File), limit)
 	}
 	ex := &slackExport{zr: zr, closer: closer, days: map[string][]*zip.File{}, names: map[string]string{}}
 	if err := ex.load(); err != nil {
-		_ = closer.Close()
+		_ = closer.Close() //nolint:errcheck // the load error is the one to report
 		return nil, err
 	}
 	return ex, nil
@@ -192,7 +192,7 @@ func (ex *slackExport) decodeFile(name string, into any) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // an entry opened only to read has nothing to flush on close
 	r := &capped{r: f, inflated: &ex.inflated, entry: maxListBytes, window: maxListBytes, name: name}
 	if err := json.NewDecoder(r).Decode(into); err != nil {
 		return cmp.Or(invalid(err), fmt.Errorf("%w: %s is not what a Slack export holds", apperrs.ErrInvalid, name))
@@ -214,7 +214,7 @@ func (ex *slackExport) each(f *zip.File, fn func(slackMessage) error) error {
 	if err != nil {
 		return fmt.Errorf("%w: %s cannot be read", apperrs.ErrInvalid, f.Name)
 	}
-	defer func() { _ = rc.Close() }()
+	defer func() { _ = rc.Close() }() //nolint:errcheck // an entry opened only to read has nothing to flush on close
 	r := &capped{r: rc, inflated: &ex.inflated, entry: maxEntryBytes, window: maxMessageBytes, name: f.Name}
 	dec := json.NewDecoder(r)
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
@@ -249,7 +249,7 @@ func (s *SlackSource) Scan(ctx context.Context, job Job) (Scan, error) {
 	if err != nil {
 		return Scan{}, err
 	}
-	defer func() { _ = ex.closer.Close() }()
+	defer func() { _ = ex.closer.Close() }() //nolint:errcheck // an export opened only to read has nothing to flush on close
 	found := Scan{From: job.From}
 	authors := map[string]bool{}
 	for _, c := range ex.channels {
@@ -288,7 +288,7 @@ func (s *SlackSource) Import(ctx context.Context, job Job, sink Sink) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = ex.closer.Close() }()
+	defer func() { _ = ex.closer.Close() }() //nolint:errcheck // an export opened only to read has nothing to flush on close
 	passed := job.Cursor == ""
 	for _, c := range ex.channels {
 		if c.IsArchived {
@@ -368,6 +368,6 @@ func slackTime(ts string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	us, _ := strconv.ParseInt((frac + "000000")[:6], 10, 64)
+	us, _ := strconv.ParseInt((frac + "000000")[:6], 10, 64) //nolint:errcheck // the fraction was cut to six digits; one that is not a number reads as whole seconds
 	return time.Unix(s, us*1000).UTC()
 }

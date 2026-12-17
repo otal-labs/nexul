@@ -112,7 +112,7 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	// A message keeps the ?v= it was posted with yet follows the bot's current avatar, so no copy lives long.
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) // the status is already sent; a failed write only means the client went away
+	_, _ = w.Write(data) //nolint:errcheck // the status is already sent; a failed write only means the client went away
 }
 
 // Discord's per-bot and per-address limits, a minute each.
@@ -195,7 +195,7 @@ func (h *ExecuteHandler) execute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeQuota(w.Header(), q)
-	if wait, _ := strconv.ParseBool(r.URL.Query().Get("wait")); !wait {
+	if wait, _ := strconv.ParseBool(r.URL.Query().Get("wait")); !wait { //nolint:errcheck // anything but a true value answers without waiting
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

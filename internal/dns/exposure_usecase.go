@@ -95,7 +95,7 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
 		return nil, err
 	}
-	// The exposure is saved; if the routes miss the gateway now, the runner's next connect sends them again.
+	//nolint:errcheck // The exposure is saved; if the routes miss the gateway now, the runner's next connect sends them again.
 	_ = s.syncProxyRoutes(ctx, g)
 	return e, nil
 }
@@ -340,7 +340,7 @@ func (s *Service) joinGatewayNetworks(ctx context.Context, g *Gateway, target *E
 	if gatewayContainer == "" {
 		return nil
 	}
-	// Every network, recorded or not, since an earlier join may never have reached the runner; best-effort, as before.
+	//nolint:errcheck // Every network, recorded or not, since an earlier join may never have reached the runner; best-effort, as before.
 	_ = s.runnerJoin.JoinNetworks(ctx, g.Machine, gatewayContainer, target.Networks)
 	return nil
 }
@@ -672,7 +672,7 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 	if err := s.deleteExposureRow(ctx, e.ID, how.trialID, evt); err != nil {
 		return fmt.Errorf("delete exposure %s: %w", e.ID, err)
 	}
-	// Deleted; if the routes miss the gateway now, the runner's next connect sends them again.
+	//nolint:errcheck // Deleted; if the routes miss the gateway now, the runner's next connect sends them again.
 	_ = s.syncProxyRoutes(ctx, g)
 	return nil
 }

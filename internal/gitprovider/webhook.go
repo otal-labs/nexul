@@ -113,7 +113,7 @@ func (h *WebhookHandler) normalizeProviderEvent(eventType, deliveryID string, bo
 		Action     string         `json:"action"`
 		Repository repositoryBody `json:"repository"`
 	}
-	// Extraction is best-effort: a delivery missing action/repository still publishes, fields empty, rather than failing.
+	//nolint:errcheck // Extraction is best-effort: a delivery missing action/repository still publishes, fields empty, rather than failing.
 	_ = json.Unmarshal(body, &meta)
 
 	var repo *RepositoryRef

@@ -115,7 +115,7 @@ func (h *Host) ensureBrew(ctx context.Context) (string, error) {
 	if err := h.download(ctx, h.BrewInstallURL, script, 0o700); err != nil {
 		return "", err
 	}
-	defer func() { _ = os.Remove(script) }() // a leftover temp script is harmless
+	defer func() { _ = os.Remove(script) }() //nolint:errcheck // a leftover temp script is harmless
 	if err := h.Exec.RunAttached(ctx, "/bin/bash", script); err != nil {
 		return "", fmt.Errorf("install Homebrew: %w", err)
 	}

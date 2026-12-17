@@ -249,7 +249,7 @@ func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Sess
 		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
 	if pat.LastUsedAt == nil || s.cfg.Now().Sub(*pat.LastUsedAt) >= patTouchInterval {
-		// Best-effort last-used stamp; a write failure must not reject an otherwise valid request.
+		//nolint:errcheck // Best-effort last-used stamp; a write failure must not reject an otherwise valid request.
 		_ = s.cfg.PATs.TouchLastUsed(ctx, pat.ID)
 	}
 	return user, nil, pat, nil

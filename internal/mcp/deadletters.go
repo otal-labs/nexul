@@ -85,7 +85,7 @@ func shapeDeadLetters(letters []deadletter.DeadLetter) []deadLetterResult {
 	for _, dl := range letters {
 		payload := json.RawMessage(dl.Payload)
 		if !json.Valid(payload) {
-			payload, _ = json.Marshal(string(dl.Payload)) // marshalling a string cannot fail
+			payload, _ = json.Marshal(string(dl.Payload)) //nolint:errcheck // marshalling a string cannot fail
 		}
 		out = append(out, deadLetterResult{
 			ID: dl.ID, Topic: dl.Topic, Payload: payload, Error: dl.Error, Attempts: dl.Attempts, CreatedAt: dl.CreatedAt,

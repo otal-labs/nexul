@@ -115,7 +115,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", cacheControl(a))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(a.Data)
+	_, _ = w.Write(a.Data) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 // trace returns a Playwright trace's step list as JSON, so the zip itself is only ever downloaded, never opened here.

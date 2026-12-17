@@ -41,7 +41,8 @@ func (h *Host) runUpgrade(ctx context.Context, args []string) error {
 // writeUpgradeReport tells whoever started a detached upgrade how it ended; the rename keeps a reader from seeing
 // half a message.
 func writeUpgradeReport(path string, upgradeErr error) error {
-	if _, ok := errors.AsType[*ExitCodeError](upgradeErr); ok {
+	var exitErr *ExitCodeError
+	if errors.As(upgradeErr, &exitErr) {
 		// Windows re-runs a switched binary as a child, which already wrote the report with the real error.
 		return upgradeErr
 	}
@@ -133,7 +134,7 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 	if err := h.releaseAsset(ctx, tag, h.assetName(binaryFor(u.Kind)), next); err != nil {
 		return "", err
 	}
-	defer func() { _ = os.Remove(next) }() // already renamed into place unless the upgrade stopped before
+	defer func() { _ = os.Remove(next) }() //nolint:errcheck // already renamed into place unless the upgrade stopped before
 	started := time.Now()
 	rehearsed, err := h.rehearse(ctx, u, next, dbPath)
 	// The start snapshots, migrates and compacts what the rehearsal copied and migrated: a database whose start
@@ -167,7 +168,7 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 	if err := h.serverAnswers(ctx, u, wait); err != nil {
 		return "", failed(err)
 	}
-	_ = os.Remove(previous) // best-effort: only a rollback reads it, and the next upgrade overwrites it
+	_ = os.Remove(previous) //nolint:errcheck // best-effort: only a rollback reads it, and the next upgrade overwrites it
 	return tag + rehearsed, nil
 }
 
@@ -201,7 +202,7 @@ func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string
 	if _, err := os.Stat(dbPath); err != nil {
 		return "", nil // a server that never started has no database to migrate
 	}
-	if help, _ := h.Exec.Run(ctx, bin, "help"); !strings.Contains(help, "rehearse") { // help's exit code says nothing
+	if help, _ := h.Exec.Run(ctx, bin, "help"); !strings.Contains(help, "rehearse") { //nolint:errcheck // help's exit code says nothing
 		return "", nil
 	}
 	out, err := h.Exec.Run(ctx, bin, "rehearse", "--db", dbPath)
@@ -467,8 +468,8 @@ func (h *Host) removeFiles(dir string, purge bool) (string, error) {
 			return "", fmt.Errorf("remove %s: %w", path, err)
 		}
 	}
-	_ = os.Remove(filepath.Dir(h.Paths.Config)) // removes the config directory only when nothing else lives in it
-	_ = os.Remove(h.Paths.UnitRoot)             // likewise, once every unit directory is gone
+	_ = os.Remove(filepath.Dir(h.Paths.Config)) //nolint:errcheck // removes the config directory only when nothing else lives in it
+	_ = os.Remove(h.Paths.UnitRoot)             //nolint:errcheck // removes the unit root only when nothing else lives in it
 	kept := ""
 	if h.GOOS == "windows" {
 		kept = "; delete " + filepath.Join(h.Paths.BinDir, h.commandName()) + " yourself"
@@ -513,10 +514,10 @@ func (h *Host) Status(ctx context.Context) error {
 	}
 	h.printf("\n")
 	tw := tabwriter.NewWriter(h.Out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  KIND\tNAME\tSTATE\tVERSION\t") // terminal writes have nowhere to report failure
+	_, _ = fmt.Fprintln(tw, "  KIND\tNAME\tSTATE\tVERSION\t") //nolint:errcheck // terminal writes have nowhere to report failure
 	for _, u := range units {
-		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\n", u.Kind, u.Name, h.services().state(ctx, u), u.Version, u.tokenNote())
+		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\n", u.Kind, u.Name, h.services().state(ctx, u), u.Version, u.tokenNote()) //nolint:errcheck // terminal writes have nowhere to report failure
 	}
-	_ = tw.Flush() // likewise
+	_ = tw.Flush() //nolint:errcheck // terminal writes have nowhere to report failure
 	return nil
 }

@@ -177,7 +177,7 @@ func (h *Harness) connect(ctx context.Context, s harness.Session) (*t3rpc.Conn, 
 		return nil, err
 	}
 	if err := refusal(where, c.Protocol()); err != nil {
-		_ = c.Close() // the refusal is the error worth reporting
+		_ = c.Close() //nolint:errcheck // the refusal is the error worth reporting
 		return nil, err
 	}
 	return c, nil

@@ -30,9 +30,9 @@ func rehearseCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "%d migrations ran on a copy in %s\n", r.Applied, r.Took.Round(100*time.Millisecond)) // best-effort: the exit code says it worked
+	_, _ = fmt.Fprintf(out, "%d migrations ran on a copy in %s\n", r.Applied, r.Took.Round(100*time.Millisecond)) //nolint:errcheck // best-effort: the exit code says it worked
 	for _, v := range r.Violations {
-		_, _ = fmt.Fprintf(out, "warning: %s\n", v) // a rule broken before the upgrade must not stop the one that may repair it
+		_, _ = fmt.Fprintf(out, "warning: %s\n", v) //nolint:errcheck // a rule broken before the upgrade must not stop the one that may repair it
 	}
 	return nil
 }
@@ -49,10 +49,10 @@ func rollbackCommand(args []string, out io.Writer) error {
 		return err
 	}
 	if keptAs == "" {
-		_, _ = fmt.Fprintln(out, "the upgrade changed nothing in the database") // best-effort: the exit code says it worked
+		_, _ = fmt.Fprintln(out, "the upgrade changed nothing in the database") //nolint:errcheck // best-effort: the exit code says it worked
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "put back the database from before the upgrade; the one it replaced is kept as %s\n", // best-effort: the exit code says it worked
+	_, _ = fmt.Fprintf(out, "put back the database from before the upgrade; the one it replaced is kept as %s\n", //nolint:errcheck // best-effort: the exit code says it worked
 		filepath.Join(filepath.Dir(dbPath), "backups", keptAs))
 	return nil
 }

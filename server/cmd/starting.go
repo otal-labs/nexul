@@ -69,12 +69,12 @@ func (g *startGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") && strings.Contains(r.Header.Get("Accept"), "text/html") {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_ = startPage.Execute(w, step) // best-effort: the client polls and reloads either way
+		_ = startPage.Execute(w, step) //nolint:errcheck // best-effort: the client polls and reloads either way
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusServiceUnavailable)
-	_ = json.NewEncoder(w).Encode(map[string]any{"code": "STARTING", "message": step.Step, "starting": step}) // best-effort: a client retries a 503
+	_ = json.NewEncoder(w).Encode(map[string]any{"code": "STARTING", "message": step.Step, "starting": step}) //nolint:errcheck // best-effort: a client retries a 503
 }
 
 var startPage = template.Must(template.New("start").Parse(`<!doctype html>

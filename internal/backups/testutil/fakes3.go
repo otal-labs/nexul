@@ -209,7 +209,7 @@ func readBody(r *http.Request) ([]byte, error) {
 func s3Error(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/xml")
 	w.WriteHeader(status)
-	_ = xml.NewEncoder(w).Encode(struct { // best-effort: a client that hung up gets nothing either way
+	_ = xml.NewEncoder(w).Encode(struct { //nolint:errcheck // best-effort: a client that hung up gets nothing either way
 		XMLName xml.Name `xml:"Error"`
 		Code    string
 		Message string
@@ -218,5 +218,5 @@ func s3Error(w http.ResponseWriter, status int, code, message string) {
 
 func writeXML(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/xml")
-	_ = xml.NewEncoder(w).Encode(v) // best-effort: a client that hung up gets nothing either way
+	_ = xml.NewEncoder(w).Encode(v) //nolint:errcheck // best-effort: a client that hung up gets nothing either way
 }

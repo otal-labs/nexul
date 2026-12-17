@@ -130,5 +130,5 @@ func (h *Handler) spMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/samlmetadata+xml")
-	_, _ = w.Write(body)
+	_, _ = w.Write(body) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }

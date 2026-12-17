@@ -116,7 +116,7 @@ func (h *HostsHandler) assignments(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errHostRemoved) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(HostRemovedRefusal)) // the status alone already refuses; the body is the reason
+		_, _ = w.Write([]byte(HostRemovedRefusal)) //nolint:errcheck // the status alone already refuses; the body is the reason
 		return
 	}
 	if err != nil {

@@ -676,7 +676,7 @@ func (t *turn) close() {
 	if t.conn == nil {
 		return
 	}
-	// The turn is over with this connection either way; a close error on a dead socket says nothing new.
+	//nolint:errcheck // The turn is over with this connection either way; a close error on a dead socket says nothing new.
 	_ = t.conn.Close()
 	t.conn = nil
 }

@@ -116,6 +116,6 @@ func stepsJSON(steps []string) string {
 	if len(steps) == 0 {
 		return "[]"
 	}
-	b, _ := json.Marshal(steps) // a []string always marshals
+	b, _ := json.Marshal(steps) //nolint:errcheck // a []string always marshals
 	return string(b)
 }

@@ -78,7 +78,7 @@ func (s *Service) writeZip(ctx context.Context, e *Export, part string) (Counts,
 	if err != nil {
 		return Counts{}, 0, fmt.Errorf("create export file: %w", err)
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // the Sync below already reports whether the bytes reached the disk
 	a := &archive{s: s, zip: zip.NewWriter(f), lines: map[string]*os.File{}, files: s.gate.RequireProject(ctx, p.ID, attachmentsRead) == nil}
 	defer a.dropLines()
 	for _, name := range streams {
@@ -290,7 +290,7 @@ func (a *archive) finish(e *Export, p Project) error {
 
 func (a *archive) dropLines() {
 	for _, tmp := range a.lines {
-		_ = tmp.Close()
+		_ = tmp.Close() //nolint:errcheck // scratch files removed right after; their lines are already in the archive or not needed
 		removeQuietly(tmp.Name())
 	}
 }

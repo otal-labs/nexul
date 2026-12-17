@@ -446,7 +446,7 @@ func networksListJSON(networks []string) string {
 
 func networksListFromJSON(raw string) []string {
 	var out []string
-	_ = json.Unmarshal([]byte(raw), &out)
+	_ = json.Unmarshal([]byte(raw), &out) //nolint:errcheck // only this server writes the column; a bad value reads as no networks
 	return out
 }
 

@@ -386,8 +386,8 @@ func (h *RunHandler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *RunHandler) playRuns(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	runs, total, err := h.runner.ListPlayRuns(r.Context(), q.Get("play_id"), q.Get("state") == string(TrailWaiting), paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
 		httpx.WriteError(w, err)

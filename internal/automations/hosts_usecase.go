@@ -659,5 +659,5 @@ func (h *HostsService) removeInstanceEnrollFile() {
 	if h.enrollDir == "" {
 		return
 	}
-	_ = os.Remove(filepath.Join(h.enrollDir, instanceHostEnrollFile))
+	_ = os.Remove(filepath.Join(h.enrollDir, instanceHostEnrollFile)) //nolint:errcheck // best-effort: a leftover file only holds a code that no longer enrolls anything
 }

@@ -323,7 +323,7 @@ func unlink(n ast.Node) {
 
 func inlineText(n ast.Node, src []byte) string {
 	var b strings.Builder
-	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
 		if !entering {
 			return ast.WalkContinue, nil
 		}

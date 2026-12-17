@@ -335,7 +335,7 @@ func (c *Client) t3Probe(ctx context.Context) t3Probed {
 	}
 	if err == nil {
 		if version, err := c.probeT3(ctx, addr); err == nil {
-			ap, _ := netip.ParseAddrPort(addr) // t3Runtime joined a loopback IP and a valid port
+			ap, _ := netip.ParseAddrPort(addr) //nolint:errcheck // t3Runtime joined a loopback IP and a valid port
 			return t3Probed{facts: T3Facts{State: T3Answering, Install: install, Port: int(ap.Port()), Version: version}, serviceManaged: serviceManaged}
 		}
 	}
@@ -372,7 +372,7 @@ func findT3Desktop() bool {
 			continue
 		}
 		root := filepath.Join(base, place[1])
-		if apps, _ := filepath.Glob(filepath.Join(root, t3DesktopFolder, "T3 Code*.exe")); len(apps) > 0 { // a bad pattern is the only error, and this one is fixed
+		if apps, _ := filepath.Glob(filepath.Join(root, t3DesktopFolder, "T3 Code*.exe")); len(apps) > 0 { //nolint:errcheck // a bad pattern is the only error, and this one is fixed
 			return true
 		}
 	}

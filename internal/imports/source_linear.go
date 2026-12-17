@@ -454,7 +454,7 @@ func (l *LinearSource) post(ctx context.Context, key string, payload []byte, out
 		}
 		return 0, apperrs.Retryable(fmt.Errorf("reach linear: %w", err))
 	}
-	defer func() { _ = resp.Body.Close() }() // a read-only body: nothing to lose on close
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a read-only body: nothing to lose on close
 	body, err := io.ReadAll(io.LimitReader(resp.Body, linearMaxBody))
 	if err != nil {
 		return 0, apperrs.Retryable(fmt.Errorf("read linear's answer: %w", err))

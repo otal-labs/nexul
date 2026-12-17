@@ -44,6 +44,7 @@ func main() {
 }
 
 func usage(w io.Writer) {
+	//nolint:errcheck // terminal writes have nowhere to report failure
 	_, _ = fmt.Fprint(w, `Usage: nexul <command> [flags]
 
 Commands:

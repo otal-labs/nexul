@@ -115,6 +115,6 @@ func (r *AccessRepo) SaveGrid(ctx context.Context, workspaceID string, rules []*
 
 // rulesJSON is rows as one JSON array; a slice of plain fields always encodes.
 func rulesJSON(rows []gridRule) string {
-	b, _ := json.Marshal(rows)
+	b, _ := json.Marshal(rows) //nolint:errcheck // a slice of plain fields always encodes
 	return string(b)
 }

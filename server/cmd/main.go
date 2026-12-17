@@ -57,6 +57,7 @@ func subcommand(name string, args []string) error {
 }
 
 func usage(w io.Writer) {
+	//nolint:errcheck // terminal writes have nowhere to report failure
 	_, _ = fmt.Fprint(w, `Usage: nexul-server [version | restore <backup file> | rehearse | rollback]
 
 Runs the Nexul server: the web UI, the API, both WebSockets and MCP on NEXUL_HTTP_ADDR.

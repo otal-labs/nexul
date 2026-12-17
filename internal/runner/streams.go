@@ -59,7 +59,7 @@ func (w *streamWaiter) deliver(r dialResult) bool {
 		return true
 	case <-w.done:
 		if r.conn != nil {
-			_ = r.conn.Close()
+			_ = r.conn.Close() //nolint:errcheck // nobody waits for this stream; the close only frees it
 		}
 		if r.terminal != nil {
 			r.terminal.Close()
@@ -210,7 +210,7 @@ func (h *Handler) ServeStream(w http.ResponseWriter, r *http.Request) {
 		waiter.deliver(dialResult{err: apperrs.Retryable(fmt.Errorf("accept stream: %w", err))})
 		return
 	}
-	defer func() { _ = ws.CloseNow() }()
+	defer func() { _ = ws.CloseNow() }() //nolint:errcheck // the stream is over either way
 	if waiter.raw {
 		if !waiter.deliver(dialResult{terminal: &terminalStream{conn: ws, cancel: cancel}}) {
 			return
@@ -297,7 +297,7 @@ func (c *Client) dialT3(ctx context.Context) (net.Conn, error) {
 
 // stream opens stream id to the server and copies bytes between it and local until either side closes.
 func (c *Client) stream(ctx context.Context, id string, local net.Conn) {
-	defer func() { _ = local.Close() }()
+	defer func() { _ = local.Close() }() //nolint:errcheck // the stream is over either way
 	dialCtx, cancel := context.WithTimeout(ctx, c.cfg.ConnectTimeout)
 	ws, _, err := websocket.Dial(dialCtx, c.cfg.StreamURL+"/"+url.PathEscape(id), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.cfg.Credential}},
@@ -317,14 +317,14 @@ func (c *Client) splice(id string, a, b net.Conn) {
 	var once sync.Once
 	closeBoth := func() {
 		once.Do(func() {
-			_ = a.Close()
-			_ = b.Close()
+			_ = a.Close() //nolint:errcheck // the splice is over either way
+			_ = b.Close() //nolint:errcheck // the splice is over either way
 		})
 	}
 	pipe := func(dst, src net.Conn) {
 		defer closeBoth()
 		defer c.recoverStream(id)
-		_, _ = io.Copy(dst, src)
+		_, _ = io.Copy(dst, src) //nolint:errcheck // either side closing ends the copy; closeBoth ends the other
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() {

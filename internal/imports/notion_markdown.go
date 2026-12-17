@@ -64,7 +64,7 @@ func (b *notionBlock) UnmarshalJSON(data []byte) error {
 	if !ok || string(raw) == "{}" {
 		return nil
 	}
-	// A payload this import does not read, such as a column's, decodes to nothing rather than failing the page.
+	//nolint:errcheck // A payload this import does not read, such as a column's, decodes to nothing rather than failing the page.
 	_ = json.Unmarshal(raw, &b.Content)
 	return nil
 }
@@ -238,7 +238,7 @@ func (w *notionWriter) textBlock(blk notionBlock) (string, listKind, bool) {
 	case "paragraph", "toggle":
 		return joinBlocks(lineStart(w.text(c.RichText)), w.blocks(blk.Children)), listNone, true
 	case "heading_1", "heading_2", "heading_3":
-		level, _ := strconv.Atoi(strings.TrimPrefix(blk.Type, "heading_"))
+		level, _ := strconv.Atoi(strings.TrimPrefix(blk.Type, "heading_")) //nolint:errcheck // the case above admits only heading_1 to heading_3
 		return joinBlocks(strings.Repeat("#", level)+" "+strings.ReplaceAll(w.text(c.RichText), "\\\n", " "), w.blocks(blk.Children)), listNone, true
 	case "bulleted_list_item":
 		return listItem("- ", w.text(c.RichText), w.blocks(blk.Children)), listBullet, true

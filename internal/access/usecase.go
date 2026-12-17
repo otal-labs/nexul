@@ -232,7 +232,7 @@ func (s *Service) layers(ctx context.Context, userID, workspaceID, projectID str
 	if pinned, viewing := viewedWorkspace(ctx); viewing && workspaceID != pinned {
 		return workspaceLayers{userID: userID, workspaceID: workspaceID}.in(projectID, nil)
 	}
-	// A failed read counts as no rule, as a check's always has, and the memo keeps nothing built on one.
+	//nolint:errcheck // A failed read counts as no rule, as a check's always has, and the memo keeps nothing built on one.
 	ws, _ := remember(ctx, layersKey{userID, workspaceID, projectID}, func() (workspaceLayers, error) {
 		return s.readLayers(ctx, userID, workspaceID, projectID)
 	})
@@ -527,7 +527,7 @@ func (s *Service) canDocs(ctx context.Context, userID, projectID string, docIDs 
 	ctx = s.memoized(ctx)
 	scopes := s.docScopesIn(ctx, projectID, docIDs)
 	for workspaceID, projectIDs := range projectsByWorkspace(scopes) {
-		// Read up front so the docs' projects cost one read per workspace, not one each; a failure reads again per check.
+		//nolint:errcheck // Read up front so the docs' projects cost one read per workspace, not one each; a failure reads again per check.
 		_, _ = s.layerRules(ctx, userID, workspaceID, s.roleIDsIn(ctx, userID, workspaceID), projectIDs)
 	}
 	var own map[string]*DocRules
@@ -686,7 +686,7 @@ func (s *Service) folderScope(ctx context.Context, folderID string) DocScope {
 	if s.docWorkspace == nil {
 		return DocScope{}
 	}
-	scope, _ := remember(ctx, folderKey{folderID}, func() (DocScope, error) {
+	scope, _ := remember(ctx, folderKey{folderID}, func() (DocScope, error) { //nolint:errcheck // an unresolved folder is the empty scope, which no workspace's rules reach
 		return s.docWorkspace.FolderScope(ctx, folderID)
 	})
 	return scope
@@ -711,7 +711,7 @@ func (s *Service) stackScopeOf(ctx context.Context, stackID string) (StackScope,
 
 // stackScope is where stackID lives; empty when it can't be resolved.
 func (s *Service) stackScope(ctx context.Context, stackID string) StackScope {
-	scope, _ := s.stackScopeOf(ctx, stackID)
+	scope, _ := s.stackScopeOf(ctx, stackID) //nolint:errcheck // an unresolved stack is the empty scope, which no workspace's rules reach
 	return scope
 }
 
@@ -1070,10 +1070,10 @@ func (s *Service) workspaceOf(ctx context.Context, resourceType, resourceID stri
 	case resourceTypePlay:
 		return s.resolvePlayWorkspace(ctx, resourceID)
 	case resourceTypeChannel:
-		scope, _ := s.channelScope(ctx, resourceID)
+		scope, _ := s.channelScope(ctx, resourceID) //nolint:errcheck // an unresolved channel lives in no workspace, which grants nothing
 		return scope.WorkspaceID
 	case resourceTypeProject:
-		workspaceID, _ := s.projectWorkspace(ctx, resourceID)
+		workspaceID, _ := s.projectWorkspace(ctx, resourceID) //nolint:errcheck // an unresolved project lives in no workspace, which grants nothing
 		return workspaceID
 	}
 	workspaceID, _ := s.resolveDoc(ctx, resourceID)
@@ -1134,7 +1134,7 @@ func moveTo(allow, deny permissions.Set, a permissions.Action, state string) (pe
 // holds is whether actorID holds action on the doc, folder, play, project, stack, instance area, computer, or machine, its own rules included.
 func (s *Service) holds(ctx context.Context, actorID, resourceType, resourceID string, action permissions.Action) bool {
 	if resourceType == resourceTypeInstanceArea {
-		held, _ := s.HoldsArea(ctx, actorID, resourceID, action)
+		held, _ := s.HoldsArea(ctx, actorID, resourceID, action) //nolint:errcheck // a failed read holds nothing: access fails closed
 		return held
 	}
 	if resourceType == resourceTypeComputer {
@@ -1147,7 +1147,7 @@ func (s *Service) holds(ctx context.Context, actorID, resourceType, resourceID s
 	if resourceType != resourceTypeDoc {
 		return s.HasPermission(ctx, actorID, s.workspaceOf(ctx, resourceType, resourceID), action, resourceType, resourceID)
 	}
-	can, _ := s.Can(ctx, actorID, resourceID, action)
+	can, _ := s.Can(ctx, actorID, resourceID, action) //nolint:errcheck // a failed read holds nothing: access fails closed
 	return can
 }
 

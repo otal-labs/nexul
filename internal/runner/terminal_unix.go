@@ -24,11 +24,11 @@ func terminalShell() (string, []string, error) {
 // releaseTty closes this process's copy of the terminal's tty, so reading the terminal ends once the shell exits.
 func releaseTty(p pty.Pty) {
 	if u, ok := p.(pty.UnixPty); ok {
-		_ = u.Slave().Close()
+		_ = u.Slave().Close() //nolint:errcheck // this process's copy only; the shell holds its own
 	}
 }
 
 // killTerminal kills the shell's session: the shell leads it, so everything it started goes too.
 func killTerminal(pid int) {
-	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	_ = syscall.Kill(-pid, syscall.SIGKILL) //nolint:errcheck // fails only when the session already exited
 }

@@ -137,5 +137,5 @@ func (h *Handler) logo(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("v") != "" {
 		hdr.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }

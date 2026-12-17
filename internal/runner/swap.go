@@ -100,7 +100,7 @@ func (e *ShellExecutor) imageHasHealthcheck(ctx context.Context, image string) b
 func (e *ShellExecutor) swapRun(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
 	old := req.StackSlug
 	next := old + "-next"
-	// Leftovers of a swap the runner died in the middle of; a missing container is the normal answer.
+	//nolint:errcheck // Leftovers of a swap the runner died in the middle of; a missing container is the normal answer.
 	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", next, old+"-old")
 	e.ensureNetwork(ctx, req.Network)
 	label := "start new: docker run --name " + next + " " + req.Image
@@ -127,7 +127,7 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 	if err := e.cmd(ctx, "", stream, "docker", "rename", next, old); err != nil {
 		// Give the old container its name back, so it goes on serving under it.
 		cctx, cancel := cleanupCtx(ctx)
-		_ = e.cmd(cctx, "", stream, "docker", "rename", retired, old)
+		_ = e.cmd(cctx, "", stream, "docker", "rename", retired, old) //nolint:errcheck // its output goes to the deploy log; the rename error above is the one returned
 		cancel()
 		e.removeContainer(ctx, next)
 		return fmt.Errorf("swap %s: %w", old, err)
@@ -385,7 +385,7 @@ func (e *ShellExecutor) serviceContainers(ctx context.Context, project, service 
 // swapCompose scales the service to two, the second built from the new config, and swaps that one in.
 func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream, s composeSwap) error {
 	// A stopped leftover of a swap the runner died in would otherwise be restarted as the second container.
-	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", s.old+"-old")
+	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", s.old+"-old") //nolint:errcheck // a missing container is the normal answer
 	args := composeArgs(req, "up", "-d", "--no-deps", "--no-recreate", "--scale", s.service+"=2", s.service)
 	if err := e.runStreamed(ctx, checkout, logs, "start new: "+cmdString("docker", args), "docker", args...); err != nil {
 		e.removeNewReplicas(ctx, req.StackSlug, s)

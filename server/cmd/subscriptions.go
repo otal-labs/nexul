@@ -448,7 +448,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 
 	// Live-only and naming nobody: open Team pages refetch, which applies the Team's own scoping to who is online.
 	svc.presenceKeeper.SetOnlineChanged(func(string) {
-		// A nil payload cannot fail to marshal, and a failed write already drops that browser.
+		//nolint:errcheck // A nil payload cannot fail to marshal, and a failed write already drops that browser.
 		_ = liveHub.Publish(ctx, topicPresenceChanged, nil)
 	})
 

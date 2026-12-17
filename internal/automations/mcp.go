@@ -59,7 +59,7 @@ func fencedRun(run *Run) *Run {
 	for i, st := range run.Steps {
 		st.Error = fenceOutput("this step's error", st.Error)
 		if len(st.Result) > 0 {
-			st.Result, _ = json.Marshal(fenceOutput("this step's result", string(st.Result)))
+			st.Result, _ = json.Marshal(fenceOutput("this step's result", string(st.Result))) //nolint:errcheck // marshalling a string cannot fail
 		}
 		out.Steps[i] = st
 	}
@@ -211,7 +211,7 @@ func updateAutomation(ctx context.Context, s *Service, in automationUpdateIn) (*
 		return &mcptool.PartialError{Applied: applied, Err: err}
 	}
 	if in.ConfigValues != nil {
-		raw, _ := json.Marshal(in.ConfigValues) // re-encoding decoded JSON cannot fail
+		raw, _ := json.Marshal(in.ConfigValues) //nolint:errcheck // re-encoding decoded JSON cannot fail
 		var err error
 		if a, err = s.UpdateConfigValues(ctx, actor, in.ID, raw); err != nil {
 			return nil, err

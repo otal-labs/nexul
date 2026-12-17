@@ -50,7 +50,7 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 // search returns the autocomplete entries for the @ picker.
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	results, err := h.svc.Search(r.Context(), q, r.URL.Query().Get("workspace_id"), limit)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -62,7 +62,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 // find answers the workspace search box with every kind's hits in one response.
 func (h *Handler) find(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	limit, _ := strconv.Atoi(q.Get("limit")) //nolint:errcheck // not a number reads as the default size
 	found, err := h.svc.Find(r.Context(), q.Get("q"), q.Get("workspace_id"), q.Get("kind"), limit)
 	if err != nil {
 		httpx.WriteError(w, err)

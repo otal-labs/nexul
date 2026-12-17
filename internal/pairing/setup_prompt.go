@@ -31,7 +31,7 @@ func setupBlocker(p harness.Provider) string {
 		return ""
 	}
 	var major, minor int
-	if n, _ := fmt.Sscanf(p.Version, "%d.%d", &major, &minor); n != 2 {
+	if n, _ := fmt.Sscanf(p.Version, "%d.%d", &major, &minor); n != 2 { //nolint:errcheck // the count of fields read is the answer; fewer than two is no version
 		return ""
 	}
 	if major == 0 && minor < piMCPMinMinor {

@@ -233,7 +233,7 @@ func blockTable(v *gast.Table, source []byte) (Node, error) {
 // blockFallback flattens unhandled nodes to their text so content is never silently dropped (task lists, raw HTML).
 func blockFallback(n ast.Node, source []byte) Node {
 	var b bytes.Buffer
-	_ = ast.Walk(n, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(n, func(node ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
 		if !entering {
 			return ast.WalkContinue, nil
 		}
@@ -407,7 +407,7 @@ func inlineRawHTML(v *ast.RawHTML, source []byte, marks []Mark) []Node {
 // inlineFallback flattens unknown inline nodes to text (images).
 func inlineFallback(child ast.Node, source []byte, marks []Mark) []Node {
 	var b bytes.Buffer
-	_ = ast.Walk(child, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(child, func(node ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walker never returns an error
 		if !entering {
 			return ast.WalkContinue, nil
 		}

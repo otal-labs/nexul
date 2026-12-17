@@ -130,7 +130,10 @@ func (s *Service) spKeyPair(ctx context.Context, now time.Time) (string, string,
 	if err != nil {
 		return "", "", err
 	}
-	u, _ := url.Parse(sp.EntityID)
+	u, err := url.Parse(sp.EntityID)
+	if err != nil {
+		return "", "", fmt.Errorf("parse the instance url: %w", err)
+	}
 	return newSPKeyPair(u.Hostname(), now)
 }
 

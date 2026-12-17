@@ -273,7 +273,7 @@ func (a CallArgs) is(path, raw string) bool {
 
 func (a CallArgs) str(path string) string {
 	var s string
-	_ = json.Unmarshal(a.field(path), &s) // a value that is not a string reads as none
+	_ = json.Unmarshal(a.field(path), &s) //nolint:errcheck // a value that is not a string reads as none
 	return s
 }
 
@@ -308,7 +308,7 @@ func publishesFolder(a CallArgs) bool {
 			Public *bool `json:"public"`
 		} `json:"update"`
 	}
-	_ = json.Unmarshal(a.field("doc_folders"), &folders) // a malformed block publishes nothing the tool would accept
+	_ = json.Unmarshal(a.field("doc_folders"), &folders) //nolint:errcheck // a malformed block publishes nothing the tool would accept
 	return slices.ContainsFunc(folders.Update, func(u struct {
 		Public *bool `json:"public"`
 	}) bool {

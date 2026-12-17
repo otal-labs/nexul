@@ -72,7 +72,7 @@ func (c *RunnerConfig) enrollOnce(ctx context.Context, hc *http.Client, version 
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = resp.Body.Close() }() // read-only response body
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return "", err

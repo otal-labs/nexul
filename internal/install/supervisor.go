@@ -111,7 +111,7 @@ func (s *childSupervisor) runOnce(ctx context.Context, c childSpec) error {
 	}
 	s.live[c.name] = cmd.Process
 	if ctx.Err() != nil { // a stop that came after the check above found nothing live to signal
-		_ = cmd.Process.Signal(syscall.SIGTERM) // fails only when it already exited, which Wait reports
+		_ = cmd.Process.Signal(syscall.SIGTERM) //nolint:errcheck // fails only when it already exited, which Wait reports
 	}
 	s.mu.Unlock()
 	s.log.Info("child started", "child", c.name, "pid", cmd.Process.Pid)
@@ -126,6 +126,6 @@ func (s *childSupervisor) signalAll(sig os.Signal) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, p := range s.live {
-		_ = p.Signal(sig) // fails only when it already exited, which its Wait reports
+		_ = p.Signal(sig) //nolint:errcheck // fails only when it already exited, which its Wait reports
 	}
 }

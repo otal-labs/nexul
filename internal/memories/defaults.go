@@ -109,7 +109,7 @@ func CheckSkillFile(text string) error {
 
 // SkillFileName is the title a default memory's text carries, "" for one that doesn't parse.
 func SkillFileName(text string) string {
-	f, _ := ParseSkillFile(text) // an unparsable text has no title to show
+	f, _ := ParseSkillFile(text) //nolint:errcheck // an unparsable text has no title to show
 	return f.Name
 }
 

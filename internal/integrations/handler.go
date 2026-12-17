@@ -165,7 +165,7 @@ func (h *Handler) scopes(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	entries, err := h.svc.ListAudit(r.Context(), ActorID(r), limit)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -175,7 +175,7 @@ func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) verifyAudit(w http.ResponseWriter, r *http.Request) {
-	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64) //nolint:errcheck // not a number reads as 0, the chain's start
 	rep, err := h.svc.VerifyAuditChain(r.Context(), ActorID(r), max(after, 0))
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -207,13 +207,13 @@ type idleDeadline struct {
 }
 
 func (d idleDeadline) Write(p []byte) (int, error) {
-	// A writer with no connection, as in tests, cannot take a deadline and needs none.
+	//nolint:errcheck // A writer with no connection, as in tests, cannot take a deadline and needs none.
 	_ = d.rc.SetWriteDeadline(time.Now().Add(exportIdle))
 	return d.w.Write(p)
 }
 
 func (h *Handler) computerActivity(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	rows, err := h.svc.ListComputerActivity(r.Context(), ActorID(r), limit)
 	if err != nil {
 		httpx.WriteError(w, err)

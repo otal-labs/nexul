@@ -150,7 +150,7 @@ var nestedFirst = regexp.MustCompile(`(labels|relations|inverseRelations)\(first
 // page cuts size of n records at the cursor after, which names the index of the last one sent.
 func page(n int, after string, size int) (from, to int, info map[string]any) {
 	if after != "" {
-		i, _ := strconv.Atoi(strings.TrimPrefix(after, "cursor-"))
+		i, _ := strconv.Atoi(strings.TrimPrefix(after, "cursor-")) //nolint:errcheck // a test fake: a cursor it did not mint starts at the first page
 		from = i + 1
 	}
 	to = min(from+size, n)
@@ -168,7 +168,7 @@ func (s *LinearStub) issuesPage(query string, team any, after string) any {
 	}
 	first := map[string]int{}
 	for _, m := range nestedFirst.FindAllStringSubmatch(query, -1) {
-		first[m[1]], _ = strconv.Atoi(m[2])
+		first[m[1]], _ = strconv.Atoi(m[2]) //nolint:errcheck // the pattern matched only digits
 	}
 	from, to, info := page(len(s.Issues), after, pageSize)
 	nodes := []any{}
@@ -275,5 +275,5 @@ func gqlError(msg, code string) map[string]any {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v) // a test stub: a broken pipe fails the caller's read
+	_ = json.NewEncoder(w).Encode(v) //nolint:errcheck // a test stub: a broken pipe fails the caller's read
 }

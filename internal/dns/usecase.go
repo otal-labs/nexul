@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -543,7 +544,9 @@ func (s *Service) recordChanged(ctx context.Context, ev RecordChangedEvent) {
 	if s.repo == nil {
 		return
 	}
-	_ = s.repo.RecordChanged(ctx, s.recordEvent(ev))
+	if err := s.repo.RecordChanged(ctx, s.recordEvent(ev)); err != nil {
+		slog.WarnContext(ctx, "record a dns record change", "zone_id", ev.ZoneID, "record_id", ev.RecordID, "error", err)
+	}
 }
 
 func (s *Service) recordEvent(ev RecordChangedEvent) eventbus.OutboxEvent {

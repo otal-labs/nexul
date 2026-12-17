@@ -337,10 +337,10 @@ func (k *Keeper) maintain(ctx context.Context, userID string, p *presence, self 
 			}
 			select {
 			case <-ctx.Done():
-				_ = conn.Close()
+				_ = conn.Close() //nolint:errcheck // shutting down; the connection ends either way
 				return
 			case <-conn.Done():
-				_ = conn.Close()
+				_ = conn.Close() //nolint:errcheck // the connection is already done; this frees what it holds
 				k.setState(userID, computer.ID, self, StateConnecting)
 			}
 		}

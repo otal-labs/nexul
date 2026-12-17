@@ -54,7 +54,7 @@ func (s systemd) install(ctx context.Context, u Unit) error {
 }
 
 func (s systemd) remove(ctx context.Context, u Unit) error {
-	// disable --now fails for a unit already gone; the removals below are what matter.
+	//nolint:errcheck // disable --now fails for a unit already gone; the removals below are what matter.
 	_, _ = s.h.Exec.Run(ctx, "systemctl", "disable", "--now", u.Name+".service")
 	if err := os.Remove(s.path(u)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove %s: %w", s.path(u), err)
@@ -64,7 +64,7 @@ func (s systemd) remove(ctx context.Context, u Unit) error {
 }
 
 func (s systemd) state(ctx context.Context, u Unit) string {
-	out, _ := s.h.Exec.Run(ctx, "systemctl", "is-active", u.Name+".service") // exits non-zero for every state but active; the output is the answer
+	out, _ := s.h.Exec.Run(ctx, "systemctl", "is-active", u.Name+".service") //nolint:errcheck // exits non-zero for every state but active; the output is the answer
 	return firstLine(out, "unknown")
 }
 
@@ -145,7 +145,7 @@ func (l launchd) install(ctx context.Context, u Unit) error {
 	if err := os.WriteFile(l.path(u), []byte(launchdPlist(l.label(u), u, l.logPath(u))), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", l.path(u), err)
 	}
-	// bootout fails when the agent is not loaded yet, which is the first install.
+	//nolint:errcheck // bootout fails when the agent is not loaded yet, which is the first install.
 	_, _ = l.h.Exec.Run(ctx, "launchctl", "bootout", l.target(u))
 	if _, err := l.h.Exec.Run(ctx, "launchctl", "enable", l.target(u)); err != nil {
 		return err
@@ -155,7 +155,7 @@ func (l launchd) install(ctx context.Context, u Unit) error {
 }
 
 func (l launchd) remove(ctx context.Context, u Unit) error {
-	_, _ = l.h.Exec.Run(ctx, "launchctl", "bootout", l.target(u)) // fails for an agent already unloaded
+	_, _ = l.h.Exec.Run(ctx, "launchctl", "bootout", l.target(u)) //nolint:errcheck // fails for an agent already unloaded
 	if err := os.Remove(l.path(u)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove %s: %w", l.path(u), err)
 	}
@@ -221,7 +221,7 @@ func launchdPlist(label string, u Unit, logPath string) string {
 
 func xmlText(s string) string {
 	var b strings.Builder
-	_ = xml.EscapeText(&b, []byte(s)) // a strings.Builder never fails a write
+	_ = xml.EscapeText(&b, []byte(s)) //nolint:errcheck // a strings.Builder never fails a write
 	return b.String()
 }
 
@@ -262,7 +262,7 @@ func (s scm) remove(ctx context.Context, u Unit) error {
 
 // stop asks the service to stop and waits until it has, because sc.exe returns while it is still stopping.
 func (s scm) stop(ctx context.Context, u Unit) {
-	_, _ = s.h.Exec.Run(ctx, "sc.exe", "stop", u.Name) // fails when it is already stopped
+	_, _ = s.h.Exec.Run(ctx, "sc.exe", "stop", u.Name) //nolint:errcheck // fails when it is already stopped
 	ctx, cancel := context.WithTimeout(ctx, s.h.HealthTimeout)
 	defer cancel()
 	for s.state(ctx, u) != "stopped" {
@@ -342,7 +342,7 @@ func (l logonTask) remove(ctx context.Context, u Unit) error {
 	if _, err := l.h.Exec.Run(ctx, "schtasks.exe", "/query", "/tn", u.Name); err != nil {
 		return nil
 	}
-	_, _ = l.h.Exec.Run(ctx, "schtasks.exe", "/end", "/tn", u.Name) // fails when it is not running
+	_, _ = l.h.Exec.Run(ctx, "schtasks.exe", "/end", "/tn", u.Name) //nolint:errcheck // fails when it is not running
 	_, err := l.h.Exec.Run(ctx, "schtasks.exe", "/delete", "/tn", u.Name, "/f")
 	return err
 }

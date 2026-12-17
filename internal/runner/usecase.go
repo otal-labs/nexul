@@ -749,5 +749,5 @@ func (s *Service) publish(ctx context.Context, topic string, payload any) {
 	if s.bus == nil {
 		return
 	}
-	_ = s.bus.Publish(ctx, topic, payload)
+	_ = s.bus.Publish(ctx, topic, payload) //nolint:errcheck // the in-process bus fails only once closed at shutdown
 }

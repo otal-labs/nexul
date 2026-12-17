@@ -42,7 +42,7 @@ func (c ManifestClient) Convert(ctx context.Context, code string) (ManifestApp, 
 	if err != nil {
 		return out, fmt.Errorf("%w: GitHub registration is unavailable", apperrs.ErrRetryable)
 	}
-	defer func() { _ = resp.Body.Close() }() // A read-only response has no pending write to lose on close.
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // A read-only response has no pending write to lose on close.
 	if resp.StatusCode != http.StatusCreated {
 		return out, fmt.Errorf("%w: GitHub could not complete registration, start again (status %d)", apperrs.ErrInvalid, resp.StatusCode)
 	}

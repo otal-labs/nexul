@@ -48,7 +48,7 @@ func memoryUsage(path string) (used, total int64) {
 	if err != nil {
 		return 0, 0
 	}
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	fields := map[string]int64{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {

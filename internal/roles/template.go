@@ -34,7 +34,7 @@ type ShippedTemplate struct {
 
 // JSON is the body as stored.
 func (b TemplateBody) JSON() string {
-	out, _ := json.Marshal(b) // strings and string lists always encode
+	out, _ := json.Marshal(b) //nolint:errcheck // strings and string lists always encode
 	return string(out)
 }
 
@@ -85,7 +85,7 @@ func CheckTemplate(body string) error {
 
 // TemplateName is the role name a Template role's body carries, "" for one that doesn't parse.
 func TemplateName(body string) string {
-	t, _ := ParseTemplate(body) // an unparsable body has no name to show
+	t, _ := ParseTemplate(body) //nolint:errcheck // an unparsable body has no name to show
 	return t.Name
 }
 

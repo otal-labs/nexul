@@ -41,8 +41,8 @@ type backupPage struct {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) // not a number reads as the first page
-	limit, _ := strconv.Atoi(q.Get("limit"))   // not a number reads as the default size
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	win := paging.Window{Offset: offset, Limit: limit}.Clamped()
 	items, total, err := h.svc.Page(r.Context(), win)
 	if err != nil {

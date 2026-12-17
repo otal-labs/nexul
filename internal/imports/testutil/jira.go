@@ -102,8 +102,8 @@ func (s *JiraStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m := jiraComment.FindStringSubmatch(r.URL.Path); m != nil {
-		start, _ := strconv.Atoi(rec.StartAt)
-		size, _ := strconv.Atoi(q.Get("maxResults"))
+		start, _ := strconv.Atoi(rec.StartAt)        //nolint:errcheck // a test fake: no number reads as the first page
+		size, _ := strconv.Atoi(q.Get("maxResults")) //nolint:errcheck // a test fake: no number reads as no page size
 		writeJSON(w, http.StatusOK, s.commentsOf(m[1], start, size))
 		return
 	}
@@ -139,7 +139,7 @@ func (s *JiraStub) search(w http.ResponseWriter, jql, maxResults string) {
 		}
 	}
 	slices.SortFunc(matched, func(a, b JiraIssue) int { return keyNumber(a.Key) - keyNumber(b.Key) })
-	size, _ := strconv.Atoi(maxResults)
+	size, _ := strconv.Atoi(maxResults) //nolint:errcheck // a test fake: no number reads as no page size
 	if s.PageSize > 0 {
 		size = min(size, s.PageSize)
 	}
@@ -227,7 +227,7 @@ func splitKey(key string) (string, int) {
 
 func keyNumber(key string) int {
 	_, n, _ := strings.Cut(key, "-")
-	v, _ := strconv.Atoi(n)
+	v, _ := strconv.Atoi(n) //nolint:errcheck // a test fake: a key without a number sorts first
 	return v
 }
 

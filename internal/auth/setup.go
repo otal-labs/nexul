@@ -304,7 +304,7 @@ func (c cloudflareTrace) fetch(ctx context.Context, url string, family func(neti
 	if err != nil {
 		return ""
 	}
-	defer func() { _ = resp.Body.Close() }() // read-only body; a close error changes nothing
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only body; a close error changes nothing
 	if resp.StatusCode != http.StatusOK {
 		return ""
 	}

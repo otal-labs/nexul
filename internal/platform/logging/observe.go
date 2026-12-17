@@ -63,7 +63,7 @@ func (o *observed) NoteCause(err error) string {
 }
 
 func (o *observed) Flush() {
-	_ = http.NewResponseController(o.ResponseWriter).Flush()
+	_ = http.NewResponseController(o.ResponseWriter).Flush() //nolint:errcheck // a writer that cannot flush sends at the end instead
 }
 
 func (o *observed) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -86,8 +86,8 @@ func (o *observed) finish(logger *slog.Logger, r *http.Request, mux *httpx.Serve
 	logger.Error("http handler panicked", "request_id", o.id, "route", route(r, mux), "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
 	if o.hijacked != nil {
 		// A WebSocket close frame with 1001 (going away), so the client reconnects instead of reading a reset.
-		_, _ = o.hijacked.Write([]byte{0x88, 0x02, 0x03, 0xe9})
-		_ = o.hijacked.Close()
+		_, _ = o.hijacked.Write([]byte{0x88, 0x02, 0x03, 0xe9}) //nolint:errcheck // the handler panicked; a client that misses the frame reads the reset
+		_ = o.hijacked.Close()                                  //nolint:errcheck // the handler panicked; the connection ends either way
 		return
 	}
 	if o.status != 0 {

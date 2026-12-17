@@ -117,7 +117,7 @@ func (h *IntakeHandler) widget(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
-	_, _ = io.WriteString(w, strings.Replace(intakeWidget, "__TITLE__", string(title), 1))
+	_, _ = io.WriteString(w, strings.Replace(intakeWidget, "__TITLE__", string(title), 1)) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 // admit spends the address's submit budget and checks the size it declares before the gate reads a byte of the body.
@@ -193,7 +193,7 @@ func readSubmission(r *http.Request) (IntakeSubmission, error) {
 	if err := r.ParseMultipartForm(intakeTextFieldSize); err != nil {
 		return sub, err
 	}
-	defer func() { _ = r.MultipartForm.RemoveAll() }()
+	defer func() { _ = r.MultipartForm.RemoveAll() }() //nolint:errcheck // best-effort: the form's temp files are the system's to clear
 	sub.Title, sub.Description, sub.Email = r.PostFormValue("title"), r.PostFormValue("description"), r.PostFormValue("email")
 	sub.PageURL = r.PostFormValue("page_url")
 	for _, fh := range r.MultipartForm.File["files"] {
@@ -208,7 +208,7 @@ func readSubmission(r *http.Request) (IntakeSubmission, error) {
 			return sub, err
 		}
 		data, err := io.ReadAll(io.LimitReader(file, MaxIntakeFileBytes+1))
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // a file opened only to read has nothing to flush on close
 		if err != nil {
 			return sub, err
 		}

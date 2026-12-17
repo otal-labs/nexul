@@ -67,8 +67,8 @@ func NewProber() Prober {
 		if err != nil {
 			return ProbeResult{Status: CheckUnreachable}
 		}
-		defer func() { _ = resp.Body.Close() }()                            // a probe keeps nothing of the body, so a failed close loses nothing
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, probeReadCap)) // drained to the cap only to end the exchange cleanly
+		defer func() { _ = resp.Body.Close() }()                            //nolint:errcheck // a probe keeps nothing of the body, so a failed close loses nothing
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, probeReadCap)) //nolint:errcheck // drained to the cap only to end the exchange cleanly
 		out := ProbeResult{Status: CheckDown, Code: resp.StatusCode}
 		if resp.StatusCode < 400 {
 			out.Status = CheckUp

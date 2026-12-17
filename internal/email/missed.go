@@ -127,7 +127,7 @@ func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []It
 		}
 		m = withReplyTo(m, replyTo)
 	}
-	// deliver logs a refusal and records it as mail.failed and on Settings; the batch is done either way.
+	//nolint:errcheck // deliver logs a refusal and records it as mail.failed and on Settings; the batch is done either way.
 	_ = s.deliver(ctx, m, p.UserID)
 	return s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
 }

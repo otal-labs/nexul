@@ -126,7 +126,7 @@ func (h *PublicHandler) show(w http.ResponseWriter, r *http.Request, st *Site, i
 	}
 	if asMarkdown {
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-		_, _ = w.Write([]byte("# " + p.Doc.Title + "\n\n" + p.Markdown + "\n"))
+		_, _ = w.Write([]byte("# " + p.Doc.Title + "\n\n" + p.Markdown + "\n")) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 		return
 	}
 	body, toc, err := h.svc.siteLinks(r.Context(), st).forDoc(p.Doc.ID).html(p.Markdown)
@@ -148,7 +148,7 @@ func (h *PublicHandler) llms(w http.ResponseWriter, _ *http.Request, st *Site) {
 		fmt.Fprintf(&b, "- [%s](%s%s.md)\n", oneLine(d.Title), st.Base, d.ID)
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write([]byte(b.String())) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 func (h *PublicHandler) file(w http.ResponseWriter, r *http.Request, st *Site) {
@@ -164,7 +164,7 @@ func (h *PublicHandler) file(w http.ResponseWriter, r *http.Request, st *Site) {
 	w.Header().Set("Content-Type", f.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(f.Data)))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": f.Name}))
-	_, _ = w.Write(f.Data)
+	_, _ = w.Write(f.Data) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 // serveMCP takes one JSON-RPC message per request: a batch would read many pages for one count of the limit.

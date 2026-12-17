@@ -279,7 +279,7 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 	out := &Explanation{ResourceType: resourceType, ResourceID: resourceID, RoleID: roleID, Effective: make([]Answer, 0, len(e.actions))}
 	private := false
 	if e.kind == resourceTypeChannel {
-		scope, _ := s.channelScope(ctx, e.id)
+		scope, _ := s.channelScope(ctx, e.id) //nolint:errcheck // an unreadable scope explains the channel as not private; an explanation grants nothing
 		private = scope.Private
 	}
 	roleView := func(ctx context.Context, machineID string) (machineView, error) {
@@ -378,7 +378,7 @@ func roleAnswer(ws workspaceLayers, e entity, roleID string, action permissions.
 
 // RefuseDoc is the forbidden answer to userID's action on docID, naming the rule or role that refused it.
 func (s *Service) RefuseDoc(ctx context.Context, userID, docID string, action permissions.Action) error {
-	// A doc always resolves to an entity; one that doesn't exist answers from no layers at all.
+	//nolint:errcheck // A doc always resolves to an entity; one that doesn't exist answers from no layers at all.
 	e, _ := s.entityOf(ctx, resourceTypeDoc, docID)
 	_, src := s.answer(ctx, userID, e, action, true)
 	return s.refusal(ctx, action, src)
@@ -451,7 +451,7 @@ func (n *namer) resolve(entityType, id string) (string, bool) {
 	case entityType == resourceTypeInstanceArea:
 		name = n.areaLabel(id)
 	case n.names != nil && id != "":
-		name, _ = n.names.Name(n.ctx, entityType, id)
+		name, _ = n.names.Name(n.ctx, entityType, id) //nolint:errcheck // a failed read shows the placeholder, as name says: an id is not a name
 	}
 	n.seen[key] = name
 	return name, name != ""

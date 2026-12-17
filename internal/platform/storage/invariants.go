@@ -74,7 +74,7 @@ func checkInvariant(ctx context.Context, db *sql.DB, inv Invariant) (Violation, 
 	if err != nil {
 		return v, err
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read; closing read-only rows loses nothing
 	cols, err := rows.Columns()
 	if err != nil {
 		return v, err
@@ -138,7 +138,7 @@ func deriveSchemaInvariants(ctx context.Context, db *sql.DB) ([]Invariant, error
 	if err != nil {
 		return nil, fmt.Errorf("read schema: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read; closing read-only rows loses nothing
 	var times, jsons []string
 	for rows.Next() {
 		var table, col, typ, dflt string

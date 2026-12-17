@@ -39,8 +39,8 @@ func (h *NotificationHandler) list(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))   //nolint:errcheck // not a number reads as the default size
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // not a number reads as the first page
 	f := InboxFilter{WorkspaceID: r.URL.Query().Get("workspace_id"), UnreadOnly: r.URL.Query().Get("unread_only") == "true"}
 	ns, _, err := h.svc.Page(r.Context(), userID, f, paging.Window{Offset: offset, Limit: limit})
 	if err != nil {

@@ -335,9 +335,9 @@ func mirrorFile(d *Doc) ([]byte, error) {
 
 func filesHash(m *Mirror, files map[string][]byte) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s\x00%s\x00", m.Repository, m.Path)
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00", m.Repository, m.Path) //nolint:errcheck // a hash never fails a write
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", name, len(files[name]))
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", name, len(files[name])) //nolint:errcheck // a hash never fails a write
 		_, _ = h.Write(files[name])
 	}
 	return hex.EncodeToString(h.Sum(nil))
@@ -384,7 +384,7 @@ func (g GitPusher) push(ctx context.Context, repository, dir string, files map[s
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = os.RemoveAll(work) }()
+	defer func() { _ = os.RemoveAll(work) }() //nolint:errcheck // best-effort: a leftover clone holds no token and sits in the system's temp dir
 	git := gitRunner(ctx, work, token)
 	if _, err := git(nil, "init", "-q"); err != nil {
 		return "", err

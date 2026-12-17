@@ -171,7 +171,7 @@ func (r *Reader) do(ctx context.Context, method, path string, payload []byte) ([
 	if err != nil {
 		return nil, 0, r.unavailable(ctx, "reach", err)
 	}
-	defer func() { _ = resp.Body.Close() }() // read-only response body
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
 		return nil, 0, r.unavailable(ctx, "read answer", err)

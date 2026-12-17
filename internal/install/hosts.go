@@ -241,7 +241,7 @@ func (h *Host) enroll(ctx context.Context, server string, o HostOptions, tag str
 	if err != nil {
 		return enrollResponse{}, fmt.Errorf("enroll with %s: %w", server, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // read-only response body
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return enrollResponse{}, fmt.Errorf("enroll with %s: %w", server, err)
@@ -276,7 +276,7 @@ func enrollRefusal(resp *http.Response, data []byte, o HostOptions) error {
 		Message string `json:"message"`
 		Code    string `json:"code"`
 	}
-	_ = json.Unmarshal(data, &refusal) // a body that is not the error envelope leaves both empty
+	_ = json.Unmarshal(data, &refusal) //nolint:errcheck // a body that is not the error envelope leaves both empty
 	crossed := refusal.Code == "computer_code" || refusal.Code == "runner_code"
 	if refusal.Message != "" && (o.Kind == kindComputer || crossed) {
 		return fmt.Errorf("the instance refused the enrollment code: %s", refusal.Message)
@@ -386,7 +386,7 @@ func (h *Host) tellInstance(ctx context.Context, u Unit) string {
 	if err != nil {
 		return "; the instance was not told (" + err.Error() + ")"
 	}
-	_ = resp.Body.Close() // only the status matters
+	_ = resp.Body.Close() //nolint:errcheck // only the status matters
 	if resp.StatusCode == http.StatusUnauthorized {
 		return "; the instance had already removed it"
 	}

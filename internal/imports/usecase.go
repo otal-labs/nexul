@@ -295,7 +295,7 @@ func (s *Service) Upload(ctx context.Context, projectID string, r io.Reader) (st
 		return "", fmt.Errorf("make the uploads folder: %w", err)
 	}
 	if err := saveExport(path, r); err != nil {
-		_ = os.Remove(path) // best effort: a partial file is never read, as no import names it
+		_ = os.Remove(path) //nolint:errcheck // best effort: a partial file is never read, as no import names it
 		return "", err
 	}
 	return id, nil
@@ -308,9 +308,9 @@ func saveExport(path string, r io.Reader) error {
 		return fmt.Errorf("keep the export: %w", err)
 	}
 	head := make([]byte, len(zipMagic))
-	read, _ := io.ReadFull(r, head)
+	read, _ := io.ReadFull(r, head) //nolint:errcheck // a short file compares unequal to the magic below
 	if !bytes.Equal(head[:read], zipMagic) {
-		_ = f.Close()
+		_ = f.Close() //nolint:errcheck // the refusal is the one to report
 		return fmt.Errorf("%w: the file is not a zip archive; upload the export as the service made it", apperrs.ErrInvalid)
 	}
 	n, err := io.Copy(f, io.MultiReader(bytes.NewReader(head), io.LimitReader(r, MaxExportBytes+1-int64(read))))

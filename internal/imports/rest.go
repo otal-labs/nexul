@@ -77,7 +77,7 @@ func (c *restClient) get(ctx context.Context, path string, query url.Values, out
 			c.next = c.next.Add(c.pause(resp.Header))
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
-			_ = resp.Body.Close() // nothing to read from a refusal
+			_ = resp.Body.Close() //nolint:errcheck // nothing to read from a refusal
 			if waits >= maxRateWaits {
 				return fmt.Errorf("%w: %s kept refusing for its rate limit", apperrs.ErrRetryable, c.title)
 			}
@@ -108,7 +108,7 @@ func (c *restClient) do(ctx context.Context, u string) (*http.Response, error) {
 }
 
 func (c *restClient) decode(resp *http.Response, path string, out any) error {
-	defer func() { _ = resp.Body.Close() }() // a read-only body: nothing to lose on close
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a read-only body: nothing to lose on close
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("%w: %s refused the credential; check it can read what the import names", apperrs.ErrUnauthorized, c.title)

@@ -70,7 +70,7 @@ func (s wsStream) Write(ctx context.Context, typ websocket.MessageType, p []byte
 	return s.conn.Write(ctx, typ, p)
 }
 
-func (s wsStream) Close() { _ = s.conn.CloseNow() }
+func (s wsStream) Close() { _ = s.conn.CloseNow() } //nolint:errcheck // the read loop sees the close and ends the stream
 
 // TerminalOpener opens job's terminal on its runner.
 type TerminalOpener func(ctx context.Context, job Job, size TerminalSize) (TerminalStream, error)
@@ -242,7 +242,7 @@ func resize(p []byte) []byte {
 	if json.Unmarshal(p, &s) != nil || !s.Valid() {
 		return nil
 	}
-	b, _ := json.Marshal(s)
+	b, _ := json.Marshal(s) //nolint:errcheck // a valid size of two ints always marshals
 	return b
 }
 
