@@ -85,7 +85,6 @@ func (h *RunHandler) queue(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, queue)
 }
 
-// queued answers what waits in the queue for one play, for its settings page.
 // queued answers one play's queue, or with workspace_id every play's in the workspace.
 func (h *RunHandler) queued(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
