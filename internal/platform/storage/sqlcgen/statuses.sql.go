@@ -145,17 +145,6 @@ func (q *Queries) ReorderStatusPosition(ctx context.Context, arg ReorderStatusPo
 	return result.RowsAffected()
 }
 
-const statusExists = `-- name: StatusExists :one
-SELECT COUNT(*) FROM statuses WHERE id = ?
-`
-
-func (q *Queries) StatusExists(ctx context.Context, id string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, statusExists, id)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const updateStatus = `-- name: UpdateStatus :execrows
 UPDATE statuses SET name = ?, kind = ?, icon = ?, updated_at = ? WHERE id = ?
 `

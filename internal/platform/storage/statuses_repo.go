@@ -9,6 +9,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -104,13 +105,17 @@ func (r *StatusesRepo) CountTickets(ctx context.Context, statusID string) (int, 
 	return int(n), nil
 }
 
-// Exists reports whether a status id is a configured column; satisfies tickets' consumer-side StatusStore seam.
-func (r *StatusesRepo) Exists(ctx context.Context, id string) (bool, error) {
-	n, err := r.q.StatusExists(ctx, id)
+// Columns lists the project's status columns in board order; satisfies tickets' StatusStore seam.
+func (r *StatusesRepo) Columns(ctx context.Context, projectID string) ([]tickets.Column, error) {
+	rows, err := r.q.ListStatusesByProject(ctx, projectID)
 	if err != nil {
-		return false, fmt.Errorf("check status %s: %w", id, err)
+		return nil, fmt.Errorf("columns of project %s: %w", projectID, err)
 	}
-	return n > 0, nil
+	out := make([]tickets.Column, len(rows))
+	for i, row := range rows {
+		out[i] = tickets.Column{ID: row.ID, Name: row.Name}
+	}
+	return out, nil
 }
 
 // Name returns a status column's name; satisfies tickets' StatusStore seam.

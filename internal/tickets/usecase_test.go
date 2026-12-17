@@ -465,12 +465,14 @@ func (f fakePRStates) PRState(context.Context, string, string, int) (PRState, er
 	return f.state, f.err
 }
 
-// fakeStatusStore accepts the seeded status columns; a non-existent status is rejected.
+// fakeStatusStore gives every project the known columns, or the four built-in statuses when none are known; byProject
+// overrides a project's columns.
 type fakeStatusStore struct {
-	known    map[Status]bool
-	err      error
-	first    string
-	firstErr error
+	known     map[Status]bool
+	byProject map[string][]Column
+	err       error
+	first     string
+	firstErr  error
 }
 
 func (f fakeStatusStore) Name(_ context.Context, id string) (string, error) { return id, nil }
@@ -479,14 +481,21 @@ func (f fakeStatusStore) FirstStatus(context.Context, string) (string, error) {
 	return f.first, f.firstErr
 }
 
-func (f fakeStatusStore) Exists(_ context.Context, id string) (bool, error) {
+func (f fakeStatusStore) Columns(_ context.Context, projectID string) ([]Column, error) {
 	if f.err != nil {
-		return false, f.err
+		return nil, f.err
+	}
+	if cols, ok := f.byProject[projectID]; ok {
+		return cols, nil
 	}
 	if len(f.known) == 0 {
-		return id == string(StatusOpen) || id == string(StatusInProgress) || id == string(StatusDone) || id == string(StatusClosed), nil
+		return []Column{{ID: string(StatusOpen), Name: "Open"}, {ID: string(StatusInProgress), Name: "In progress"}, {ID: string(StatusDone), Name: "Done"}, {ID: string(StatusClosed), Name: "Closed"}}, nil
 	}
-	return f.known[Status(id)], nil
+	cols := make([]Column, 0, len(f.known))
+	for id := range f.known {
+		cols = append(cols, Column{ID: string(id), Name: string(id)})
+	}
+	return cols, nil
 }
 
 func (f *fakeRepo) UpdateType(_ context.Context, id, typeID string, _ []Change) error {
@@ -835,6 +844,47 @@ func TestUpdateStatus(t *testing.T) {
 			_, err = s.UpdateStatus(context.Background(), created.ID, to)
 			require.ErrorIs(t, err, apperrs.ErrInvalid, "status %q", to)
 		}
+	})
+	t.Run("another project's column is refused, naming this project's, and nothing moves", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := NewService(repo, fakeStatusStore{byProject: map[string][]Column{
+			"p-1": {{ID: "c-backlog", Name: "Backlog"}, {ID: "c-done", Name: "Done"}},
+			"p-2": {{ID: "done", Name: "Done"}},
+		}}, nil)
+		s.SetGate(allowGate{})
+		created, err := s.Create(context.Background(), "p-1", "ticket", "", "", "", CreateOptions{Status: "c-backlog"})
+		require.NoError(t, err)
+
+		_, err = s.UpdateStatus(context.Background(), created.ID, "done")
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "Backlog (c-backlog), Done (c-done)")
+		got, err := s.Get(context.Background(), created.ID)
+		require.NoError(t, err)
+		assert.Equal(t, Status("c-backlog"), got.Status)
+		assert.Empty(t, repo.eventsFor(TopicStatusChanged))
+
+		_, err = s.Create(context.Background(), "p-1", "ticket", "", "", "", CreateOptions{Status: "done"})
+		require.ErrorIs(t, err, apperrs.ErrInvalid, "a new ticket cannot land in another project's column either")
+	})
+	t.Run("a ticket already holding another project's column moves back onto its own board", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := NewService(repo, fakeStatusStore{byProject: map[string][]Column{"p-1": {{ID: "c-backlog", Name: "Backlog"}}}}, nil)
+		s.SetGate(allowGate{})
+		repo.tickets["t-stray"] = &Ticket{ID: "t-stray", ProjectID: "p-1", Title: "stray", Status: "done"}
+
+		got, err := s.UpdateStatus(context.Background(), "t-stray", "c-backlog")
+		require.NoError(t, err)
+		assert.Equal(t, Status("c-backlog"), got.Status)
+	})
+	t.Run("a project without columns refuses every status", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := NewService(repo, fakeStatusStore{byProject: map[string][]Column{"p-1": nil}}, nil)
+		s.SetGate(allowGate{})
+		repo.tickets["t-1"] = &Ticket{ID: "t-1", ProjectID: "p-1", Title: "ticket", Status: StatusOpen}
+
+		_, err := s.UpdateStatus(context.Background(), "t-1", StatusDone)
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "no columns")
 	})
 	t.Run("same status is a no-op with no event", func(t *testing.T) {
 		repo := newFakeRepo()

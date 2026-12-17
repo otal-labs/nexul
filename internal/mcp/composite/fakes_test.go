@@ -624,9 +624,12 @@ func (r ticketRepo) UnclearedBlockers(_ context.Context, scope tickets.TicketSco
 
 type statusStore struct{ w *world }
 
-func (s statusStore) Exists(_ context.Context, id string) (bool, error) {
-	_, err := s.w.statuses.get(id)
-	return err == nil, nil
+func (s statusStore) Columns(_ context.Context, projectID string) ([]tickets.Column, error) {
+	var out []tickets.Column
+	for _, st := range s.w.statuses.where(func(st *workspace.Status) bool { return st.ProjectID == projectID }) {
+		out = append(out, tickets.Column{ID: st.ID, Name: st.Name})
+	}
+	return out, nil
 }
 
 func (s statusStore) Name(_ context.Context, id string) (string, error) {
