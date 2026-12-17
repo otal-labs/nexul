@@ -33,7 +33,15 @@ with its roles, its last sign-in and its live tokens, stale first.
 - **No MCP tool yet.** The MCP text budget is at its cap and agents already have `account_list`; reading another
   person's tokens over MCP would be new text and a new exposure, so it waits for a budget decision.
 
+- **Other credentials, for the Owner alone (NEXUL-377).** `GET /api/auth/access-review/credentials` pages every live
+  credential no person signs in with: integration tokens, automation tokens, unexpired doc share links on docs not in
+  the trash, published folders, calendar feeds, notification destinations, CI report tokens, email bots and status
+  pages, each with its place, its maker (a status page's last editor) and its last use where the instance records one
+  (integration tokens, share links, CI reports, email bot posts). Stale is recorded use, or the making when never used,
+  older than the window; a kind whose use isn't recorded is never stale. It is one statement, a union cut and counted
+  in SQL. Unlike the people, it answers the instance Owner only: it names docs, folders, projects and channels of
+  every workspace, which an Administrator of one workspace may not read. Each row links to the page that already
+  removes its kind; nothing new removes anything.
+
 This is the first part of the doc's first version. It isn't a scheduled play that writes a review doc. Not covered
-yet: a stored sign-off with reviewer and date, a monthly reminder to Owners, export, and these credential kinds:
-integration tokens, automation tokens, doc share links, published folders, calendar feeds, notification
-destinations, CI report tokens and email bots.
+yet: a stored sign-off with reviewer and date, a monthly reminder to Owners, and export.

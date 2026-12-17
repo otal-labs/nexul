@@ -6,7 +6,9 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { settingsListClass } from "@/components/settings/SettingsRow";
+import { AccessReviewCredentialsSection } from "@/components/team/AccessReviewCredentialsSection";
 import { AccessReviewRow } from "@/components/team/AccessReviewRow";
+import { useIsInstanceOwner } from "@/hooks/AccessHooks";
 import { useFetchAccessReview } from "@/hooks/AccessReviewHooks";
 import { STALE_DAYS } from "@/models/AccessReview";
 
@@ -17,6 +19,7 @@ export const AccessReviewFeed = () => {
   const staleDays = STALE_DAYS.find((days) => days === asked) ?? STALE_DAYS[0];
   const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useFetchAccessReview(staleDays);
   const people = data?.pages.flatMap((page) => page.items) ?? [];
+  const owner = useIsInstanceOwner();
 
   const choose = (next: string) =>
     next &&
@@ -56,6 +59,7 @@ export const AccessReviewFeed = () => {
           Show more
         </Button>
       )}
+      {owner && <AccessReviewCredentialsSection staleDays={staleDays} />}
     </div>
   );
 };
