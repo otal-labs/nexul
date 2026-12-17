@@ -64,7 +64,8 @@ jest.mock("@legendapp/list/react-native", () => {
       ) => {
         useImperativeHandle(ref as never, () => ({ scrollToEnd: mockList.scrollToEnd }));
         mockList.props = props;
-        return props.data.map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never));
+        // The real list draws only the rows on screen, so a 2,000-line tail renders a screenful, not every row.
+        return props.data.slice(-50).map((item) => createElement(Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }) as never));
       },
     ),
   };

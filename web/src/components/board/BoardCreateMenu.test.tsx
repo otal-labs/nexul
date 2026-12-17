@@ -115,7 +115,8 @@ describe("BoardCreateMenu", () => {
     await user.click(await screen.findByRole("button", { name: "Report a bug" }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByLabelText("Body")).toHaveTextContent("Steps to reproduce"));
-    await user.type(within(dialog).getByRole("textbox", { name: "Title" }), "random crash");
+    await user.click(within(dialog).getByRole("textbox", { name: "Title" }));
+    await user.paste("random crash");
     await user.click(within(dialog).getByRole("button", { name: "Report bug" }));
     expect(await within(dialog).findByText("Pick the ticket this bug was found in, or tick Origin unknown")).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
@@ -139,7 +140,8 @@ describe("BoardCreateMenu", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
     await user.click(await screen.findByRole("button", { name: "Report a bug" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(await within(dialog).findByRole("textbox", { name: "Title" }), "books 500s");
+    await user.click(await within(dialog).findByRole("textbox", { name: "Title" }));
+    await user.paste("books 500s");
     await user.click(within(dialog).getByRole("button", { name: "Found in…" }));
     await user.click(await screen.findByRole("button", { name: /BKS-1/ }));
     expect(await within(dialog).findByRole("button", { name: "Found in BKS-1" })).toBeInTheDocument();
