@@ -56,7 +56,8 @@ type Config struct {
 	Repo   Repo
 	Trails Trails
 	Gate   Gate
-	// Store is where the instance's own logs go; an empty Endpoint means there is no log store and nothing is sent.
+	// Store is where the instance's own logs go; an empty Endpoint means there is no log store and nothing is sent. It
+	// comes from the server's environment, never from the app, so Client needs no outbound guard (ADR 0328).
 	Store  logging.OTLP
 	Client *http.Client
 	Log    *slog.Logger

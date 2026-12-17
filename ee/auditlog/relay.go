@@ -2,9 +2,12 @@ package auditlog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 const (
@@ -82,7 +85,7 @@ func (r *Relay) deliver(ctx context.Context, st Settings, row Pending) {
 		return
 	}
 	attempts := row.Attempts + 1
-	if attempts >= relayMaxAttempts {
+	if attempts >= relayMaxAttempts || errors.Is(err, netguard.ErrRefused) {
 		r.log.Warn("audit delivery dead", "audit_id", row.ID, "attempts", attempts, "error", err)
 		if err := r.svc.cfg.Queue.MarkDead(ctx, row.ID, attempts, err.Error()); err != nil {
 			r.log.Error("mark audit delivery dead", "audit_id", row.ID, "error", err)

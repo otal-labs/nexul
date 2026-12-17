@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -48,7 +49,8 @@ type Config struct {
 	Secrets  Secrets
 	// InstanceURL is the instance's public address, which each delivery names.
 	InstanceURL func(context.Context) (string, error)
-	// Client posts deliveries; nil is one with a 15-second timeout that follows no redirect.
+	// Client posts deliveries; nil is one with a 15-second timeout that follows no redirect and dials by
+	// netguard.SetByAdmin (ADR 0328).
 	Client *http.Client
 	Now    func() time.Time
 	// Changed returns a channel the next commit to what Streaming reads closes (its settings, the key, the instance
@@ -79,7 +81,8 @@ func NewService(cfg Config) *Service {
 		cfg.Now = time.Now
 	}
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: deliveryTimeout, CheckRedirect: refuseRedirect}
+		cfg.Client = netguard.Client(deliveryTimeout, netguard.SetByAdmin)
+		cfg.Client.CheckRedirect = refuseRedirect
 	}
 	return &Service{cfg: cfg}
 }

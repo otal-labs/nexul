@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
@@ -143,8 +144,12 @@ func (s *Service) send(ctx context.Context, st Settings, row Pending) (int, erro
 	return resp.StatusCode, nil
 }
 
-// reachError says why no answer came, without the URL, which a client error repeats.
+// reachError says why no answer came, without the URL, which a client error repeats, or the address a refused dial
+// resolved to.
 func reachError(err error) error {
+	if rule := netguard.RuleOf(err); rule != "" {
+		return fmt.Errorf("%w: the destination's address is %s", netguard.ErrRefused, rule)
+	}
 	var uerr *url.Error
 	if errors.As(err, &uerr) {
 		if uerr.Timeout() {

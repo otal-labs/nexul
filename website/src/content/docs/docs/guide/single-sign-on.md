@@ -13,7 +13,7 @@ Without a key that unlocks it, **Settings → Sign-in providers** shows **Single
 
 1. At your provider, register Nexul as an application (a confidential, web, authorization-code client). Copy the **Redirect URI** from the **Single sign-on** card in **Settings → Sign-in providers** and register it there. It is the instance address followed by `/auth/oidc/callback`.
 2. On the card, click **Set up OpenID Connect** and enter:
-   - **Issuer URL**: the provider's address, such as `https://login.example.com`. It must be https; plain http is taken only for `localhost` while you try it out.
+   - **Issuer URL**: the provider's address, such as `https://login.example.com`. It must be https; plain http is taken only for `localhost` while you try it out. It may be on your own network, but never on a link-local address such as a cloud's metadata service, whatever a redirect says.
    - **Client ID** and **Client secret**. The secret can be a [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field`. It is never shown again; leave it blank when you edit to keep the saved one.
    - **Name on the button**, up to 40 characters: the button reads "Sign in with Acme SSO".
    - **New people join as**: the role a person gets in the default workspace when their first sign-in makes their account. Owner is not offered.
@@ -33,7 +33,7 @@ Use SAML when your provider speaks nothing else. An instance holds one provider:
    - After the first save, Nexul's **metadata** at that same `/auth/saml/metadata` address, which carries its signing certificate. Give the provider the link if it reads metadata, or the certificate if it wants requests signed.
 2. Tell the provider to sign its assertions (or the whole response), to send a **persistent** NameID (Entra's default; in Okta, "Persistent" or the user's id, not "Transient"), and to send the person's email as an attribute.
 3. On the card, click **Set up SAML** and enter:
-   - The provider's **metadata**: its **Metadata URL** (https; Nexul reads it now and once a day), or the **Metadata XML** pasted or read from its file (kept as it is; upload again to replace it).
+   - The provider's **metadata**: its **Metadata URL** (https; Nexul reads it now and once a day, on the same terms as an issuer URL), or the **Metadata XML** pasted or read from its file (kept as it is; upload again to replace it).
    - **Email attribute**: the attribute the address comes in, `email` unless you change it. Entra sends a long claim name such as `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress`; any name works.
    - **Name attribute**, if the provider sends one for the person's display name.
    - **Name on the button** and **New people join as**, as above.
