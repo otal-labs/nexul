@@ -1,12 +1,17 @@
 package dns
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 type routesFragment struct {
@@ -83,6 +88,25 @@ func TestService_ProxyExposure_RoutesFollowCreateAndDelete(t *testing.T) {
 
 	require.Len(t, joiner.routes, 2)
 	assert.JSONEq(t, `{"routers":{},"services":{}}`, joiner.routes[1].Routes, "the deleted exposure's route is gone")
+}
+
+func TestService_ProxyExposure_AFailedRouteReadIsLoggedAndTheNextSyncSendsIt(t *testing.T) {
+	s, repo, joiner, g := proxyFixture(t)
+	in := webExposure
+	in.GatewayID = g.ID
+	var logs bytes.Buffer
+	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+	repo.routesReadErr = errors.New("database is locked")
+
+	_, err := s.CreateExposure(ctx, in)
+	require.NoError(t, err, "the exposure is saved, so the create still succeeds")
+	assert.Empty(t, joiner.routes)
+	assert.Contains(t, logs.String(), "database is locked")
+
+	repo.routesReadErr = nil
+	require.NoError(t, s.SyncMachineRoutes(t.Context(), "host1"), "the runner's next connect")
+	require.Len(t, joiner.routes, 1)
+	assert.Contains(t, joiner.routes[0].Routes, "web.example.com")
 }
 
 func TestService_TunnelExposure_SendsNoRoutes(t *testing.T) {

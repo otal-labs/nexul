@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -95,8 +96,10 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
 		return nil, err
 	}
-	//nolint:errcheck // The exposure is saved; if the routes miss the gateway now, the runner's next connect sends them again.
-	_ = s.syncProxyRoutes(ctx, g)
+	// The exposure is saved; routes that miss the gateway now go with its next sync, at the latest the runner's next connect.
+	if err := s.syncProxyRoutes(ctx, g); err != nil {
+		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
+	}
 	return e, nil
 }
 
@@ -672,8 +675,10 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 	if err := s.deleteExposureRow(ctx, e.ID, how.trialID, evt); err != nil {
 		return fmt.Errorf("delete exposure %s: %w", e.ID, err)
 	}
-	//nolint:errcheck // Deleted; if the routes miss the gateway now, the runner's next connect sends them again.
-	_ = s.syncProxyRoutes(ctx, g)
+	// Deleted; routes that miss the gateway now go with its next sync, at the latest the runner's next connect.
+	if err := s.syncProxyRoutes(ctx, g); err != nil {
+		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
+	}
 	return nil
 }
 
