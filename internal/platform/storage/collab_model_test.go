@@ -22,7 +22,6 @@ type collabModel struct {
 	// snapBase is the newest snapshot's base, or the reset's seq, below which no later commit is taken.
 	snapBase int64
 	snapped  bool
-	reset    bool
 }
 
 // snapshotOf stands in for a Y.js state: the payloads of every increment the author had applied up to base.
@@ -71,14 +70,10 @@ func TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits(t *te
 			if err != nil {
 				t.Fatal(err)
 			}
-			// shortcut: the first seq after a reset can be at or below the reset's (NEXUL-511); drop m.reset once fixed.
-			if seq <= m.seq && !m.reset {
+			if seq <= m.seq {
 				t.Fatalf("seq %d after %d", seq, m.seq)
 			}
-			if m.reset {
-				m.snapBase = min(m.snapBase, seq)
-			}
-			m.seq, m.reset = seq, false
+			m.seq = seq
 			return seq
 		}
 		t.Repeat(map[string]func(*rapid.T){
@@ -97,15 +92,14 @@ func TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits(t *te
 			"snapshot": func(t *rapid.T) {
 				base := rapid.Int64Range(m.snapBase, m.seq).Draw(t, "base")
 				appended(s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindSnapshot, m.snapshotOf(base), base))
-				// A snapshot trims only below its own seq, which NEXUL-511 can put under its base.
-				m.snapBase, m.snapped = min(base, m.seq), true
+				m.snapBase, m.snapped = base, true
 			},
 			"reset": func(t *rapid.T) {
 				seq, err := s.Collab.Reset(ctx, "doc-1")
 				if err != nil {
 					t.Fatal(err)
 				}
-				*m = collabModel{seq: seq, snapBase: seq, reset: true}
+				*m = collabModel{seq: seq, snapBase: seq}
 			},
 			"": func(t *rapid.T) {
 				checkCollabReplay(ctx, t, s, "doc-1", m)

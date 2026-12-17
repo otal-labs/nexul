@@ -141,7 +141,7 @@ func TestCollabRepo_UpdateLogCascadesWithDocDelete(t *testing.T) {
 }
 
 // TestCollabRepo_ResetDropsLogAndRaisesSeq pins what a reset promises the hub: nothing left to replay, and a seq no
-// pre-reset client can have seen, which later appends never fall below.
+// pre-reset client can have seen, which every later append is above (NEXUL-511).
 func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -164,7 +164,7 @@ func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 
 	next, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==", 0)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, next, seq)
+	assert.Greater(t, next, seq, "a commit based on the reset would otherwise trim this update")
 
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-untouched")))
 	first, err := s.Collab.Reset(ctx, "doc-untouched")

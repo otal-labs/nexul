@@ -21,7 +21,8 @@ type CollabRepo struct {
 }
 
 // AppendUpdate stores one payload and returns its seq. The snapshot and increment kinds share one per-doc counter, so
-// replay ordering is total; a snapshot replaces the older snapshots and the increments at or below baseSeq.
+// replay ordering is total; a snapshot replaces the older snapshots and the increments at or below baseSeq. The seq
+// is above the doc's session seq too, which a reset raises past every row (NEXUL-511).
 func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, kind collab.UpdateKind, payload string, baseSeq int64) (int64, error) {
 	now := time.Now().Unix()
 	var seq int64
@@ -98,21 +99,20 @@ func toStoredUpdate(row sqlcgen.CollabUpdate) *collab.StoredUpdate {
 	}
 }
 
-// Reset deletes a doc's whole update log and raises its session seq past every seq the log held.
+// Reset deletes a doc's whole update log and raises its session seq past every stored seq, where the next append
+// starts.
 func (r *CollabRepo) Reset(ctx context.Context, docID string) (int64, error) {
 	var seq int64
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if err := q.DeleteCollabUpdates(ctx, docID); err != nil {
-			return fmt.Errorf("delete updates for doc %s: %w", docID, err)
-		}
-		err := q.BumpCollabSessionSeq(ctx, sqlcgen.BumpCollabSessionSeqParams{DocID: docID, LastCommitAt: time.Now().Unix()})
+		// Bumped before the delete, so the seq is above the doc's rows even where an older build left last_seq below them.
+		var err error
+		seq, err = q.BumpCollabSessionSeq(ctx, sqlcgen.BumpCollabSessionSeqParams{DocID: docID, LastCommitAt: time.Now().Unix()})
 		if err != nil {
 			return fmt.Errorf("bump collab session %s: %w", docID, classifyWriteErr(err))
 		}
-		seq, err = q.GetCollabSessionSeq(ctx, docID)
-		if err != nil {
-			return fmt.Errorf("load session seq for doc %s: %w", docID, err)
+		if err := q.DeleteCollabUpdates(ctx, docID); err != nil {
+			return fmt.Errorf("delete updates for doc %s: %w", docID, err)
 		}
 		return nil
 	})
