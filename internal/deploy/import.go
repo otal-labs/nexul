@@ -258,21 +258,22 @@ func (s *Service) containerTargets(ctx context.Context, projectID, machineName s
 	if err != nil {
 		return nil, fmt.Errorf("list stacks for project %s: %w", projectID, err)
 	}
-	targets := map[string]string{}
+	var stackIDs []string
 	for _, st := range stacks {
-		if st.Machine != machineName {
-			continue
+		if st.Machine == machineName {
+			stackIDs = append(stackIDs, st.ID)
 		}
-		rows, err := s.services.ListByStack(ctx, st.ID)
-		if err != nil {
-			return nil, fmt.Errorf("list containers for stack %s: %w", st.Slug, err)
+	}
+	rows, err := s.services.ListByStacks(ctx, stackIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list containers for project %s on %s: %w", projectID, machineName, err)
+	}
+	targets := map[string]string{}
+	for _, r := range rows {
+		if r.ContainerName != "" {
+			targets[r.ContainerName] = r.ID
 		}
-		for _, r := range rows {
-			if r.ContainerName != "" {
-				targets[r.ContainerName] = r.ID
-			}
-			targets[r.Name] = r.ID
-		}
+		targets[r.Name] = r.ID
 	}
 	return targets, nil
 }

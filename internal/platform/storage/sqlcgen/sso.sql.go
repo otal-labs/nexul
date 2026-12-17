@@ -26,6 +26,19 @@ func (q *Queries) CountSSOIdentitiesOfProvider(ctx context.Context, arg CountSSO
 	return count, err
 }
 
+const countSSOOldSignIns = `-- name: CountSSOOldSignIns :one
+SELECT COUNT(*) FROM user_identities i JOIN users u ON u.id = i.user_id
+WHERE i.provider IN ('oidc', 'saml') AND i.provider <> ?1 AND u.account_status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM user_identities c WHERE c.user_id = u.id AND c.provider = ?1)
+`
+
+func (q *Queries) CountSSOOldSignIns(ctx context.Context, currentProvider string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSSOOldSignIns, currentProvider)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteSSOExpectedLink = `-- name: DeleteSSOExpectedLink :execrows
 DELETE FROM sso_expected_links WHERE user_id = ?
 `
@@ -285,6 +298,93 @@ func (q *Queries) MoveSSOIdentity(ctx context.Context, arg MoveSSOIdentityParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const pageSSOOldSignIns = `-- name: PageSSOOldSignIns :many
+WITH old AS (
+    SELECT u.id, u.login, u.name, u.display_name, u.created_at, i.login AS email,
+           ROW_NUMBER() OVER (PARTITION BY lower(i.login) ORDER BY u.id) AS n
+    FROM user_identities i JOIN users u ON u.id = i.user_id
+    WHERE i.provider IN ('oidc', 'saml') AND i.provider <> ?1 AND u.account_status = 'active'
+      AND NOT EXISTS (SELECT 1 FROM user_identities c WHERE c.user_id = u.id AND c.provider = ?1)
+), only_on AS (
+    SELECT u.id, u.login, u.name, u.display_name, u.created_at, i.login AS email,
+           ROW_NUMBER() OVER (PARTITION BY lower(i.login) ORDER BY u.id) AS n
+    FROM user_identities i JOIN users u ON u.id = i.user_id
+    WHERE i.provider = ?1 AND u.account_status = 'active'
+      AND NOT EXISTS (SELECT 1 FROM user_identities o WHERE o.user_id = u.id AND o.provider <> ?1)
+), page AS (
+    SELECT id, login, name, display_name, created_at, email, n FROM old ORDER BY email COLLATE NOCASE, id LIMIT ?3 OFFSET ?2
+)
+SELECT p.id, p.login, p.name, p.display_name, p.created_at, p.email, CAST(COALESCE(e.email, '') AS TEXT) AS expected_email,
+       CAST(COALESCE(m.id, '') AS TEXT) AS match_id, CAST(COALESCE(m.login, '') AS TEXT) AS match_login,
+       CAST(COALESCE(m.name, '') AS TEXT) AS match_name, m.display_name AS match_display_name,
+       CAST(COALESCE(m.created_at, 0) AS INTEGER) AS match_created_at, CAST(COALESCE(m.email, '') AS TEXT) AS match_email
+FROM page p
+LEFT JOIN only_on m ON lower(m.email) = lower(p.email) AND m.n = p.n
+LEFT JOIN sso_expected_links e ON e.user_id = p.id
+ORDER BY p.email COLLATE NOCASE, p.id
+`
+
+type PageSSOOldSignInsParams struct {
+	CurrentProvider string
+	Off             int64
+	Lim             int64
+}
+
+type PageSSOOldSignInsRow struct {
+	ID               string
+	Login            string
+	Name             string
+	DisplayName      sql.NullString
+	CreatedAt        int64
+	Email            string
+	ExpectedEmail    string
+	MatchID          string
+	MatchLogin       string
+	MatchName        string
+	MatchDisplayName sql.NullString
+	MatchCreatedAt   int64
+	MatchEmail       string
+}
+
+// One window of ListSSOOldSignIns, each with its expected sign-in and its match: the n-th old sign-in under an email,
+// ignoring case, pairs with the n-th account only current signs in under it, as matching them one by one in order does.
+func (q *Queries) PageSSOOldSignIns(ctx context.Context, arg PageSSOOldSignInsParams) ([]PageSSOOldSignInsRow, error) {
+	rows, err := q.db.QueryContext(ctx, pageSSOOldSignIns, arg.CurrentProvider, arg.Off, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PageSSOOldSignInsRow
+	for rows.Next() {
+		var i PageSSOOldSignInsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Name,
+			&i.DisplayName,
+			&i.CreatedAt,
+			&i.Email,
+			&i.ExpectedEmail,
+			&i.MatchID,
+			&i.MatchLogin,
+			&i.MatchName,
+			&i.MatchDisplayName,
+			&i.MatchCreatedAt,
+			&i.MatchEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setSSOSettings = `-- name: SetSSOSettings :exec

@@ -166,6 +166,7 @@ func TestPageDeploys_AsksForWhatTheCallerReads(t *testing.T) {
 		{"their projects and the instance's stacks", scopeGate{projects: []string{"p-1"}}, DeployFilter{}, DeployScope{ProjectIDs: []string{"p-1"}, Anywhere: true}, false},
 		{"their projects only, without the action anywhere", scopeGate{projects: []string{"p-1"}, anywhereErr: refused}, DeployFilter{}, DeployScope{ProjectIDs: []string{"p-1"}}, false},
 		{"a stack they read shows its whole history", scopeGate{}, DeployFilter{StackID: "svc-1"}, DeployScope{All: true}, false},
+		{"one workspace leaves the instance's stacks out", scopeGate{projects: []string{"p-1"}}, DeployFilter{WorkspaceID: "ws-1"}, DeployScope{ProjectIDs: []string{"p-1"}}, false},
 		{"a failed read of the projects fails the list", scopeGate{projectsErr: errors.New("database is locked")}, DeployFilter{}, DeployScope{}, true},
 		{"a failed anywhere check fails the list", scopeGate{anywhereErr: errors.New("database is locked")}, DeployFilter{}, DeployScope{}, true},
 	}

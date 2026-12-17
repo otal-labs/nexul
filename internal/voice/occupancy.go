@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/livekit"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // connectGrace is how long a join LiveKit has not seen yet stays an occupant through a reconciliation poll.
@@ -16,6 +17,8 @@ type occupancyStore struct {
 	mu         sync.Mutex
 	rooms      map[string]map[string]Occupant  // conversationID -> identity -> Occupant
 	connecting map[string]map[string]time.Time // conversationID -> identity -> when its token was minted
+	// joined wakes the reconciliation poll, which sleeps while nobody is in a call.
+	joined wake.Broadcast
 }
 
 func newOccupancyStore() *occupancyStore {
@@ -53,6 +56,7 @@ func (s *occupancyStore) join(room string, o Occupant) ([]Occupant, bool) {
 		return snapshotRoom(occupants), false
 	}
 	occupants[o.Identity] = o
+	s.joined.Notify()
 	return snapshotRoom(occupants), true
 }
 

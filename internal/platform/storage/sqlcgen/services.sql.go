@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const createContainer = `-- name: CreateContainer :exec
@@ -121,6 +122,55 @@ SELECT id, stack_id, name, declared, container_name, image, status, networks, po
 
 func (q *Queries) ListContainersByStack(ctx context.Context, stackID string) ([]Service, error) {
 	rows, err := q.db.QueryContext(ctx, listContainersByStack, stackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Service
+	for rows.Next() {
+		var i Service
+		if err := rows.Scan(
+			&i.ID,
+			&i.StackID,
+			&i.Name,
+			&i.Declared,
+			&i.ContainerName,
+			&i.Image,
+			&i.Status,
+			&i.Networks,
+			&i.Ports,
+			&i.ObservedAt,
+			&i.Healthcheck,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listContainersByStacks = `-- name: ListContainersByStacks :many
+SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck FROM services WHERE stack_id IN (/*SLICE:stack_ids*/?) ORDER BY stack_id, name
+`
+
+func (q *Queries) ListContainersByStacks(ctx context.Context, stackIds []string) ([]Service, error) {
+	query := listContainersByStacks
+	var queryParams []interface{}
+	if len(stackIds) > 0 {
+		for _, v := range stackIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:stack_ids*/?", strings.Repeat(",?", len(stackIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:stack_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

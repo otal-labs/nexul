@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // Handler adapts the deploy use-cases to the HTTP/JSON gateway (ADR 0019).
@@ -99,7 +100,19 @@ func stackOrServiceID(r *http.Request) string {
 	return r.URL.Query().Get("service_id")
 }
 
+// deployPage is one window of GET /api/deploys, asked for with limit, offset or workspace_id.
+type deployPage struct {
+	Items []*Deploy `json:"items"`
+	Total int       `json:"total"`
+}
+
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	// Without a paging parameter the route answers the whole list, as callers before paging expect.
+	if q.Has("limit") || q.Has("offset") || q.Has("workspace_id") {
+		h.page(w, r)
+		return
+	}
 	switch {
 	case r.URL.Query().Get("service") != "":
 		ds, err := h.svc.ListByService(r.Context(), r.URL.Query().Get("service"))
@@ -133,6 +146,19 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		httpx.WriteJSON(w, http.StatusOK, ds)
 	}
+}
+
+func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+	f := DeployFilter{StackID: stackOrServiceID(r), Service: q.Get("service"), Status: Status(q.Get("status")), WorkspaceID: q.Get("workspace_id")}
+	ds, total, err := h.svc.PageDeploys(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, deployPage{Items: ds, Total: total})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

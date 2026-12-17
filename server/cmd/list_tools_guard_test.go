@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -41,13 +42,18 @@ var wholeLists = map[string]string{
 	"workspace_list":            "bounded by the team: the workspaces the caller belongs to",
 
 	"internal/deploy/mcp.go:scoredSummaries":                          "NEXUL-405: the catalog filters failing in Go over every stack in scope",
-	"internal/mcp/composite/accounts.go:listOldSignIns":               "NEXUL-499: SignInMoves matches every single sign-on account by email in Go",
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",
 	"internal/mentions/mcp.go:find":                                   "bounded by N: 50 hits of one kind, or findPerKind of each",
 	"internal/plays/run_mcp.go:listTrails":                            "NEXUL-498: reads every run the target ever had",
 	"internal/plays/run_mcp.go:toQueuePage":                           "NEXUL-498: reads every queue entry the target ever had",
 	"internal/workspace/notification_mcp.go:destinationList":          "bounded by N: a workspace's destinations, or one destination's last DeliveryLogSize sends",
+}
+
+// wholeRoutes names each HTTP list route that still answers its whole list when asked without paging parameters, with
+// why; ADR 0140 lets those stand, and each is a route in testdata/mcp_parity.txt.
+var wholeRoutes = map[string]string{
+	"GET /api/deploys": "opt-in paging: limit, offset or workspace_id answer one window; without them the route answers every deploy the caller reads, as callers before paging expect",
 }
 
 // The trees whose non-test Go may page a list in memory.
@@ -80,6 +86,18 @@ func TestListTools_EachReadsItsPageInSQLOrSaysWhyItIsWhole(t *testing.T) {
 		_, isTool := registered[key]
 		_, pages := paginated[key]
 		assert.Truef(t, pages || (isTool && !counted[key]), "wholeLists[%q] names no uncounted list tool and no mcptool.Paginate call: delete the entry", key)
+	}
+}
+
+// TestWholeRoutes_EachIsARoute: no wholeRoutes entry outlives the route it names.
+func TestWholeRoutes_EachIsARoute(t *testing.T) {
+	t.Parallel()
+	ledger, err := os.ReadFile(filepath.Join("testdata", "mcp_parity.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for route := range wholeRoutes {
+		assert.Containsf(t, "\n"+string(ledger), "\n"+route+" ", "wholeRoutes[%q] names no route: delete the entry", route)
 	}
 }
 

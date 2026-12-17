@@ -21,6 +21,9 @@ SELECT * FROM services WHERE id = ?;
 -- name: ListContainersByStack :many
 SELECT * FROM services WHERE stack_id = ? ORDER BY name;
 
+-- name: ListContainersByStacks :many
+SELECT * FROM services WHERE stack_id IN (sqlc.slice('stack_ids')) ORDER BY stack_id, name;
+
 -- name: DeleteContainersByStack :exec
 DELETE FROM services WHERE stack_id = ?;
 

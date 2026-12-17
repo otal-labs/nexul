@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -50,6 +51,34 @@ func (r *SSORepo) OnlyOn(ctx context.Context, current string) ([]sso.MoveAccount
 		out = append(out, sso.MoveAccount{ID: row.ID, Login: row.Login, Name: moveName(row.Name, row.DisplayName), Email: row.Email, CreatedAt: time.Unix(row.CreatedAt, 0).UTC()})
 	}
 	return out, nil
+}
+
+// PageOldSignIns reads one window of OldSignIns, each with its expected sign-in and its match, and how many there are.
+func (r *SSORepo) PageOldSignIns(ctx context.Context, current string, w paging.Window) ([]sso.OldSignIn, int, error) {
+	total, err := r.q.CountSSOOldSignIns(ctx, current)
+	if err != nil {
+		return nil, 0, fmt.Errorf("count old sign-ins: %w", err)
+	}
+	if total <= int64(w.Offset) {
+		return []sso.OldSignIn{}, int(total), nil
+	}
+	rows, err := r.q.PageSSOOldSignIns(ctx, sqlcgen.PageSSOOldSignInsParams{CurrentProvider: current, Off: int64(w.Offset), Lim: int64(w.Limit)})
+	if err != nil {
+		return nil, 0, fmt.Errorf("page old sign-ins: %w", err)
+	}
+	out := make([]sso.OldSignIn, 0, len(rows))
+	for _, row := range rows {
+		o := sso.OldSignIn{
+			MoveAccount:   sso.MoveAccount{ID: row.ID, Login: row.Login, Name: moveName(row.Name, row.DisplayName), Email: row.Email, CreatedAt: time.Unix(row.CreatedAt, 0).UTC()},
+			ExpectedEmail: row.ExpectedEmail,
+		}
+		if row.MatchID != "" {
+			o.Match = &sso.MoveAccount{ID: row.MatchID, Login: row.MatchLogin, Name: moveName(row.MatchName, row.MatchDisplayName), Email: row.MatchEmail,
+				CreatedAt: time.Unix(row.MatchCreatedAt, 0).UTC()}
+		}
+		out = append(out, o)
+	}
+	return out, int(total), nil
 }
 
 // ExpectedLinks lists every expected sign-in, by email.

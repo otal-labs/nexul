@@ -41,6 +41,18 @@ func (r *ServicesRepo) ListByStack(ctx context.Context, stackID string) ([]*depl
 	return toContainers(rows)
 }
 
+// ListByStacks reads the containers of every stack in stackIDs in one statement, by stack then name.
+func (r *ServicesRepo) ListByStacks(ctx context.Context, stackIDs []string) ([]*deploy.Container, error) {
+	if len(stackIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListContainersByStacks(ctx, stackIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list services for %d stacks: %w", len(stackIDs), err)
+	}
+	return toContainers(rows)
+}
+
 // ListContainerNamesByMachine names every container a stack on the machine already tracks, managed or
 // adopted; machine discovery hides these so the import door only offers what Nexul does not know yet.
 func (r *ServicesRepo) ListContainerNamesByMachine(ctx context.Context, machine string) ([]string, error) {

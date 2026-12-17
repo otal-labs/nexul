@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/welcome"
 )
@@ -66,14 +67,17 @@ func (f *fakeTeam) MoveSignIn(_ context.Context, fromID, toID string) error {
 	return f.record("sso " + fromID + ">" + toID)
 }
 
-func (f *fakeTeam) SignInMoves(context.Context) (sso.SignInMoves, error) {
+// PageOldSignIns answers a window of two old sign-ins, the first matched and the second expected elsewhere.
+func (f *fakeTeam) PageOldSignIns(_ context.Context, w paging.Window) ([]sso.OldSignIn, int, error) {
 	if err := f.record("moves"); err != nil {
-		return sso.SignInMoves{}, err
+		return nil, 0, err
 	}
-	return sso.SignInMoves{People: []sso.OldSignIn{
+	people := []sso.OldSignIn{
 		{MoveAccount: sso.MoveAccount{ID: "alice", Login: "alice", Email: "alice@example.com"}, Match: &sso.MoveAccount{ID: "dup", Email: "alice@example.com"}},
 		{MoveAccount: sso.MoveAccount{ID: "bob", Email: "bob@example.com"}, ExpectedEmail: "robert@example.com"},
-	}}, nil
+	}
+	start := min(w.Offset, len(people))
+	return people[start:min(start+w.Limit, len(people))], len(people), nil
 }
 
 func (f *fakeTeam) ExpectSignIn(_ context.Context, accountID, email string) (sso.ExpectedLink, error) {
