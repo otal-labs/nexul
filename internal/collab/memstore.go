@@ -42,6 +42,9 @@ func (m *MemoryStore) AppendUpdate(_ context.Context, roomID, actorID string, ki
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.room(roomID)
+	if kind == KindSnapshot && r.snapshot != nil && baseSeq < r.snapshot.Seq {
+		return 0, ErrSnapshotBehind
+	}
 	r.seq++
 	u := StoredUpdate{Seq: r.seq, Kind: kind, ActorID: actorID, Payload: payload, CreatedAt: time.Now().UTC()}
 	if kind == KindSnapshot {

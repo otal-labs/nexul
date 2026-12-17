@@ -21,13 +21,23 @@ type CollabRepo struct {
 }
 
 // AppendUpdate stores one payload and returns its seq. The snapshot and increment kinds share one per-doc counter, so
-// replay ordering is total; a snapshot replaces the older snapshots and the increments at or below baseSeq. The seq
-// is above the doc's session seq too, which a reset raises past every row (NEXUL-511).
+// replay ordering is total; a snapshot replaces the older snapshots and the increments at or below baseSeq, unless
+// baseSeq is below the stored snapshot's seq (collab.ErrSnapshotBehind). The seq is above the doc's session seq too,
+// which a reset raises past every row (NEXUL-511).
 func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, kind collab.UpdateKind, payload string, baseSeq int64) (int64, error) {
 	now := time.Now().Unix()
 	var seq int64
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if kind == collab.KindSnapshot {
+			stored, err := q.GetLatestCollabSnapshotSeq(ctx, docID)
+			if err != nil {
+				return fmt.Errorf("load snapshot seq for doc %s: %w", docID, err)
+			}
+			if baseSeq < stored {
+				return fmt.Errorf("snapshot of doc %s based at %d, below %d: %w", docID, baseSeq, stored, collab.ErrSnapshotBehind)
+			}
+		}
 		var err error
 		seq, err = q.AppendCollabUpdate(ctx, sqlcgen.AppendCollabUpdateParams{
 			DocID: docID, Kind: string(kind), ActorID: actorID, Payload: payload, CreatedAt: now,

@@ -313,6 +313,31 @@ func TestSessionCommit_AJoinerReplaysAnUpdateThatLandedAfterTheCommitsBase(t *te
 	assert.Equal(t, "Ym9i", replay.Increments[0].Payload)
 }
 
+// A lone editor never hears its own commit, so its next commit is based below the stored snapshot: the store keeps that
+// snapshot, which may hold what the newer one lacks (NEXUL-512), and the body is still written.
+func TestSessionCommit_ACommitBasedBelowTheStoredSnapshotStillWritesTheBody(t *testing.T) {
+	store := NewMemoryStore()
+	writer := &fakeWriter{}
+	s := newTestSession(store)
+	s.writer = writer
+	alice, bob := newTestClient("alice"), newTestClient("bob")
+	s.join(alice)
+	s.join(bob)
+	ctx := t.Context()
+
+	s.handleCommit(ctx, alice, ClientMsg{Type: msgCommit, Update: "Zmlyc3Q=", BaseSeq: 0, Body: `{"v":1}`})
+	drain(t, bob)
+	s.handleCommit(ctx, alice, ClientMsg{Type: msgCommit, Update: "c2Vjb25k", BaseSeq: 0, Body: `{"v":2}`})
+
+	require.Equal(t, 2, writer.count())
+	assert.Equal(t, `{"v":2}`, writer.calls[1].body)
+	assert.Equal(t, msgCommit, drain(t, bob).Type)
+	replay, err := store.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	require.NotNil(t, replay.Snapshot)
+	assert.Equal(t, "Zmlyc3Q=", replay.Snapshot.Payload)
+}
+
 func TestSessionCommitDedupesIdenticalBody(t *testing.T) {
 	writer := &fakeWriter{}
 	s := newTestSession(newFakeStore())

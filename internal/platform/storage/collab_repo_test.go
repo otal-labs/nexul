@@ -128,6 +128,27 @@ func TestCollabRepo_ASnapshotKeepsAnIncrementAboveItsBase(t *testing.T) {
 	assert.Equal(t, "bmV4dA==", rows[0].Payload)
 }
 
+// TestCollabRepo_ASnapshotBasedBelowTheStoredOneIsRefused: alice committed before carol's update reached her, after
+// bob's snapshot had trimmed it, so taking alice's snapshot would drop carol's update from every replay (NEXUL-512).
+func TestCollabRepo_ASnapshotBasedBelowTheStoredOneIsRefused(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
+	carol, err := s.Collab.AppendUpdate(ctx, "doc-1", "carol", collab.KindUpdate, "Y2Fyb2w=", 0)
+	require.NoError(t, err)
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindSnapshot, "Ym9iK2Nhcm9s", carol)
+	require.NoError(t, err)
+
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "YWxpY2U=", carol-1)
+
+	replay, loadErr := s.Collab.LoadReplay(ctx, "doc-1")
+	require.NoError(t, loadErr)
+	require.NotNil(t, replay.Snapshot)
+	assert.Equal(t, "Ym9iK2Nhcm9s", replay.Snapshot.Payload, "bob's snapshot, the only place carol's update lives, stays")
+	require.ErrorIs(t, err, collab.ErrSnapshotBehind)
+}
+
 func TestCollabRepo_UpdateLogCascadesWithDocDelete(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

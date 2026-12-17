@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,9 +20,11 @@ import (
 type collabModel struct {
 	increments []collab.StoredUpdate
 	seq        int64
-	// snapBase is the newest snapshot's base, or the reset's seq, below which no later commit is taken.
+	// snapBase is the stored snapshot's base: no increment at or below it stays stored.
 	snapBase int64
-	snapped  bool
+	// snapSeq is the stored snapshot's seq, below which a commit's base is refused.
+	snapSeq int64
+	snapped bool
 }
 
 // snapshotOf stands in for a Y.js state: the payloads of every increment the author had applied up to base.
@@ -88,10 +91,16 @@ func TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits(t *te
 					t.Fatal(err)
 				}
 			},
-			// shortcut: a base below the newest snapshot's loses what that snapshot trimmed (NEXUL-512); drawn from it up.
 			"snapshot": func(t *rapid.T) {
-				base := rapid.Int64Range(m.snapBase, m.seq).Draw(t, "base")
-				appended(s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindSnapshot, m.snapshotOf(base), base))
+				base := rapid.Int64Range(0, m.seq).Draw(t, "base")
+				seq, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindSnapshot, m.snapshotOf(base), base)
+				if base < m.snapSeq {
+					if !errors.Is(err, collab.ErrSnapshotBehind) {
+						t.Fatalf("a snapshot based at %d, below the stored one at %d, was taken: seq %d, %v", base, m.snapSeq, seq, err)
+					}
+					return
+				}
+				m.snapSeq = appended(seq, err)
 				m.snapBase, m.snapped = base, true
 			},
 			"reset": func(t *rapid.T) {

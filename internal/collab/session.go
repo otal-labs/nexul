@@ -218,6 +218,11 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
+	// The stored snapshot and the increments after it already replay everything, so only the body write is left to do.
+	if errors.Is(err, ErrSnapshotBehind) {
+		s.log.Info("collab: kept the stored snapshot over a commit based below it", "doc", s.docID, "user", c.id)
+		err = nil
+	}
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
 		return
