@@ -256,9 +256,12 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 			label: "docker build " + tag,
 			run: func(ctx context.Context, logf func(string)) error {
 				args := []string{"build"}
+				dockerfile := "Dockerfile"
 				if req.Dockerfile != "" {
 					args = append(args, "-f", req.Dockerfile)
+					dockerfile = req.Dockerfile
 				}
+				args = append(args, buildArgs(filepath.Join(checkout, dockerfile), req.Env)...)
 				args = append(args, "-t", tag, ".")
 				return e.cmd(ctx, checkout, logf, "docker", args...)
 			},
@@ -267,6 +270,33 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 		return nil, fmt.Errorf("unsupported build strategy %q", req.Strategy)
 	}
 	return steps, nil
+}
+
+// buildArgs passes the stack's value for each ARG the Dockerfile declares, as a compose build reads them from its
+// .env; a value the Dockerfile does not declare, a secret among them, never reaches the build.
+func buildArgs(dockerfile string, env map[string]string) []string {
+	data, err := os.ReadFile(dockerfile)
+	if err != nil {
+		return nil // docker build reports a missing Dockerfile itself.
+	}
+	var args []string
+	passed := map[string]bool{}
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.EqualFold(fields[0], "ARG") {
+			continue
+		}
+		for _, f := range fields[1:] {
+			name, _, _ := strings.Cut(f, "=")
+			value, ok := env[name]
+			if !ok || passed[name] {
+				continue
+			}
+			passed[name] = true
+			args = append(args, "--build-arg", name+"="+value)
+		}
+	}
+	return args
 }
 
 // checkoutStep clones once, then fetches and force-checks out the ref in place on every later build — the

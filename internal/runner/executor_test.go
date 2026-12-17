@@ -303,6 +303,27 @@ func TestShellExecutor_Build_RepoDriven_RunStrategy(t *testing.T) {
 	assert.Equal(t, FrameDeployResult, all[len(all)-1].Type, "nothing is sent after the terminal result")
 }
 
+// A frontend reads VITE_ values at build time, so a run stack's build needs the env values its Dockerfile declares
+// as ARG, the way a compose build reads them from .env; an undeclared value, a secret among them, stays out.
+func TestShellExecutor_Build_RunStrategy_PassesTheDeclaredArgsFromTheStackEnv(t *testing.T) {
+	cmd := &fakeCmd{}
+	e := newTestExecutor(cmd.run)
+	req := buildRequest(t, "b1")
+	req.Env = map[string]string{"VITE_API_URL": "https://api.example.com", "A": "1", "B": "2", "DB_PASSWORD": "s3cret"}
+	checkout := filepath.Join(req.StackRoot, "stacks", "api", "repo")
+	require.NoError(t, os.MkdirAll(filepath.Join(checkout, ".git"), 0o755))
+	dockerfile := "ARG BASE=alpine\nFROM ${BASE}\n  arg VITE_API_URL\nARG A B=x\nARG VITE_API_URL\nRUN echo $A\n"
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "Dockerfile"), []byte(dockerfile), 0o600))
+
+	e.Build(context.Background(), req, (&frameRecorder{}).send)
+
+	assert.Equal(t, []string{
+		"build", "-f", "Dockerfile",
+		"--build-arg", "VITE_API_URL=https://api.example.com", "--build-arg", "A=1", "--build-arg", "B=2",
+		"-t", "api:b1", ".",
+	}, cmd.argsFor("docker")[0])
+}
+
 func TestShellExecutor_Build_RepoDriven_ComposeStrategy(t *testing.T) {
 	cmd := &fakeCmd{
 		composePSOut: `{"Name":"api-web-1","Service":"web"}` + "\n" + `{"Name":"api-worker-1","Service":"worker"}` + "\n",
