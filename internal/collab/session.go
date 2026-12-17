@@ -251,6 +251,10 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		out.Title = m.Title
 	}
 	s.broadcast(c, out)
+	// The committer learns its snapshot's seq too, so its next commit's base is not refused as behind it (NEXUL-512).
+	if seq > 0 {
+		_ = s.send(c, ServerMsg{Type: msgCommit, From: c.id, Seq: seq}) //nolint:errcheck // a committer gone mid-commit rejoins from init
+	}
 }
 
 // writeBody pushes a converged state into the canonical doc, firing doc.updated per commit, not per keystroke.
