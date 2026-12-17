@@ -168,10 +168,10 @@ func newFake(t testing.TB) (*Server, *http.ServeMux) {
 			http.NotFound(w, nil)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"permissions": f.SessionPermissions})
+		_ = json.NewEncoder(w).Encode(map[string]any{"permissions": f.SessionPermissions}) //nolint:errcheck // a test fake: a client that hung up fails its own read
 	})
 	mux.HandleFunc("/.well-known/t3/environment", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(f.descriptor())
+		_ = json.NewEncoder(w).Encode(f.descriptor()) //nolint:errcheck // a test fake: a client that hung up fails its own read
 	})
 	return f, mux
 }
@@ -237,10 +237,10 @@ func (f *Server) handleExchange(w http.ResponseWriter, r *http.Request) {
 	f.pairMu.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"}) //nolint:errcheck // a test fake: a client that hung up fails its own read
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": f.bearer, "token_type": "Bearer", "expires_in": 2592000})
+	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": f.bearer, "token_type": "Bearer", "expires_in": 2592000}) //nolint:errcheck // a test fake: a client that hung up fails its own read
 }
 
 func (f *Server) handleTicket(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +248,7 @@ func (f *Server) handleTicket(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{f.TicketField: f.ticket})
+	_ = json.NewEncoder(w).Encode(map[string]any{f.TicketField: f.ticket}) //nolint:errcheck // a test fake: a client that hung up fails its own read
 }
 
 // refuseProtocol answers a dial from another protocol the way T3 does, before it looks at the ticket.
@@ -258,7 +258,7 @@ func (f *Server) refuseProtocol(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUpgradeRequired)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a test fake: a client that hung up fails its own read
 		"code":                         "orchestration_protocol_incompatible",
 		"message":                      fmt.Sprintf("Update this client to one that supports orchestration protocol %d.", f.Protocol),
 		"orchestrationProtocolVersion": f.Protocol,
@@ -290,7 +290,7 @@ func (f *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	for {
 		var env clientEnv
 		if err := f.read(r.Context(), conn, &env); err != nil {
-			_ = conn.CloseNow()
+			_ = conn.CloseNow() //nolint:errcheck // a test fake: the read failed, so the connection is over
 			return
 		}
 		if env.Tag == "Ping" {
@@ -629,7 +629,7 @@ func (f *Server) Write(v any) {
 func (f *Server) Drop() {
 	f.connMu.Lock()
 	defer f.connMu.Unlock()
-	_ = f.conn.CloseNow()
+	_ = f.conn.CloseNow() //nolint:errcheck // a test fake: dropping the socket is the point
 }
 
 // WriteRaw pushes arbitrary bytes as one text frame, for malformed-frame tests.

@@ -394,10 +394,10 @@ func (s *Service) leftBy(ctx context.Context, t *Trial) (*Exposure, *Gateway) {
 	var e *Exposure
 	var g *Gateway
 	if t.ExposureID != "" {
-		e, _ = s.repo.GetExposure(ctx, t.ExposureID)
+		e, _ = s.repo.GetExposure(ctx, t.ExposureID) //nolint:errcheck // only names what a failed trial left; one that cannot be read counts as gone, as leftBy says
 	}
 	if t.GatewayID != "" {
-		g, _ = s.repo.GetGateway(ctx, t.GatewayID)
+		g, _ = s.repo.GetGateway(ctx, t.GatewayID) //nolint:errcheck // only names what a failed trial left; one that cannot be read counts as gone, as leftBy says
 	}
 	return e, g
 }

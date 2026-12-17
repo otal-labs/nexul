@@ -363,7 +363,7 @@ func toOverwrites(rows []sqlcgen.PermissionOverwrite) ([]*access.Overwrite, erro
 
 // setJSON is the stored form of a permission set; marshalling a string slice cannot fail.
 func setJSON(s permissions.Set) string {
-	b, _ := json.Marshal(s)
+	b, _ := json.Marshal(s) //nolint:errcheck // marshalling a string slice cannot fail
 	return string(b)
 }
 

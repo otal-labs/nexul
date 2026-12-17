@@ -57,7 +57,7 @@ func (h *Host) installOpenObserve(ctx context.Context, dest string) error {
 	if err := h.download(ctx, url, archive, 0o600); err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(archive) }() // only the extracted binary is kept
+	defer func() { _ = os.Remove(archive) }() //nolint:errcheck // only the extracted binary is kept
 	got, err := fileSHA256(archive)
 	if err != nil {
 		return err
@@ -105,12 +105,12 @@ func openInZip(archive, name string) (io.Reader, func(), error) {
 		}
 		rc, err := f.Open()
 		if err != nil {
-			_ = r.Close() // the open error is the one to report
+			_ = r.Close() //nolint:errcheck // the open error is the one to report
 			return nil, nil, fmt.Errorf("open %s in %s: %w", name, archive, err)
 		}
-		return rc, func() { _ = rc.Close(); _ = r.Close() }, nil // read-only
+		return rc, func() { _ = rc.Close(); _ = r.Close() }, nil //nolint:errcheck // a file opened only to read has nothing to flush on close
 	}
-	_ = r.Close() // read-only
+	_ = r.Close() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	return nil, nil, fmt.Errorf("%s holds no %s", archive, name)
 }
 
@@ -121,10 +121,10 @@ func openInTarGz(archive, name string) (io.Reader, func(), error) {
 	}
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		_ = f.Close() // the gzip error is the one to report
+		_ = f.Close() //nolint:errcheck // the gzip error is the one to report
 		return nil, nil, fmt.Errorf("read %s: %w", archive, err)
 	}
-	closeAll := func() { _ = gz.Close(); _ = f.Close() } // read-only
+	closeAll := func() { _ = gz.Close(); _ = f.Close() } //nolint:errcheck // a file opened only to read has nothing to flush on close
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()

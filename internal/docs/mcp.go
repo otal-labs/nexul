@@ -533,9 +533,9 @@ func placeDoc(ctx context.Context, s *Service, in docUpdateIn, d *Doc, applied [
 // updatedFields are the fields a successful update applied: every one the call sent, edits counted as body.
 func updatedFields(in docUpdateIn) []string {
 	in.Restore, in.RevokeShareLink, in.Edits = false, "", nil
-	b, _ := json.Marshal(in)
+	b, _ := json.Marshal(in) //nolint:errcheck // re-encoding a decoded input cannot fail
 	var sent map[string]json.RawMessage
-	_ = json.Unmarshal(b, &sent) // a struct always marshals to an object
+	_ = json.Unmarshal(b, &sent) //nolint:errcheck // a struct always marshals to an object
 	delete(sent, "id")
 	return slices.Sorted(maps.Keys(sent))
 }

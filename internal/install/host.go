@@ -125,7 +125,7 @@ func NewHost() *Host {
 	if releaseURL == "" {
 		releaseURL = "https://github.com/otal-labs/nexul/releases/download"
 	}
-	home, _ := os.UserHomeDir() // empty only on a host without a home, where the Linux defaults below apply anyway
+	home, _ := os.UserHomeDir() //nolint:errcheck // empty only on a host without a home, where the Linux defaults below apply anyway
 	return &Host{
 		Exec:            execCommander{},
 		HTTP:            &http.Client{Timeout: 10 * time.Minute},
@@ -143,7 +143,7 @@ func NewHost() *Host {
 		Paths:           pathsFor(runtime.GOOS, home, os.Getenv),
 		Home:            home,
 		PrependPath: func(dir string) {
-			_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH")) // Setenv fails only on an invalid key
+			_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH")) //nolint:errcheck // Setenv fails only on an invalid key
 		},
 		GOOS:          runtime.GOOS,
 		GOARCH:        runtime.GOARCH,
@@ -223,7 +223,7 @@ func (h *Host) printf(format string, a ...any) {
 	h.outMu.Lock()
 	defer h.outMu.Unlock()
 	h.running = nil
-	_, _ = fmt.Fprintf(h.Out, format, a...)
+	_, _ = fmt.Fprintf(h.Out, format, a...) //nolint:errcheck // terminal writes have nowhere to report failure
 }
 
 // checkUser refuses a user the platform's tools cannot work as: Linux needs root for Docker and systemd, and macOS
@@ -254,7 +254,7 @@ func (h *Host) PublicIP() string {
 	if err != nil {
 		return "localhost"
 	}
-	defer func() { _ = conn.Close() }() // a UDP socket that sent nothing has nothing to flush
+	defer func() { _ = conn.Close() }() //nolint:errcheck // a UDP socket that sent nothing has nothing to flush
 	addr, ok := conn.LocalAddr().(*net.UDPAddr)
 	if !ok {
 		return "localhost"
@@ -267,7 +267,7 @@ func portFree(port int) bool {
 	if err != nil {
 		return false
 	}
-	_ = l.Close() // the probe listener accepted nothing
+	_ = l.Close() //nolint:errcheck // the probe listener accepted nothing
 	return true
 }
 
@@ -277,7 +277,7 @@ func localPort() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("find a free local port: %w", err)
 	}
-	defer func() { _ = l.Close() }() // the probe listener accepted nothing
+	defer func() { _ = l.Close() }() //nolint:errcheck // the probe listener accepted nothing
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 

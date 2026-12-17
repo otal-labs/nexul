@@ -72,7 +72,7 @@ func probe(ctx context.Context, bucket Bucket, check string) error {
 	if err != nil {
 		return fmt.Errorf("write the probe: %w", err)
 	}
-	defer func() { _ = os.Remove(file.Name()) }() // best-effort: a temp file the system clears anyway
+	defer func() { _ = os.Remove(file.Name()) }() //nolint:errcheck // best-effort: a temp file the system clears anyway
 	if _, err := file.WriteString("nexul backup check"); err != nil {
 		return errors.Join(fmt.Errorf("write the probe: %w", err), file.Close())
 	}
@@ -86,13 +86,13 @@ func probe(ctx context.Context, bucket Bucket, check string) error {
 	if check == CheckDelete {
 		return bucket.Delete(ctx, name)
 	}
-	// best-effort from here: a key that cannot delete fails the delete check, which says the probes were left
+	//nolint:errcheck // best-effort from here: a key that cannot delete fails the delete check, which says the probes were left
 	defer func() { _ = bucket.Delete(context.WithoutCancel(ctx), name) }()
 	if check == CheckWrite {
 		return nil
 	}
 	stored, err := bucket.Get(ctx, name, file.Name()+".read")
-	defer func() { _ = os.Remove(file.Name() + ".read") }() // best-effort, as above
+	defer func() { _ = os.Remove(file.Name() + ".read") }() //nolint:errcheck // best-effort: a temp file the system clears anyway
 	if err == nil && stored != check {
 		return errors.New("the storage did not return the checksum stored with the object, so a download could not be checked")
 	}

@@ -48,7 +48,7 @@ func UseLoginPath(ctx context.Context, log *slog.Logger) {
 // lookTool finds name on the PATH a process started now would get, so a tool installed after the Nexul app started is
 // found without restarting it.
 func lookTool(name string) (string, error) {
-	_ = refreshPath() // unreadable, the runner's own PATH is still the best one it has; UseLoginPath logged it at start
+	_ = refreshPath() //nolint:errcheck // unreadable, the runner's own PATH is still the best one it has; UseLoginPath logged it at start
 	return exec.LookPath(name)
 }
 

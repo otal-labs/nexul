@@ -116,7 +116,7 @@ func (r *traceReader) read(ctx context.Context, f *zip.File) error {
 	if err != nil {
 		return fmt.Errorf("%w: not a Playwright trace: %s cannot be opened", apperrs.ErrInvalid, f.Name)
 	}
-	defer func() { _ = rc.Close() }()
+	defer func() { _ = rc.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	lr := &io.LimitedReader{R: rc, N: r.bytes}
 	sc := bufio.NewScanner(lr)
 	sc.Buffer(r.buf, 16<<20)

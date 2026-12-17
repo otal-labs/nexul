@@ -60,7 +60,7 @@ func (b *s3Bucket) Get(ctx context.Context, name, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = obj.Close() }() // best-effort: the read below already reported what failed
+	defer func() { _ = obj.Close() }() //nolint:errcheck // best-effort: the read below already reported what failed
 	info, err := obj.Stat()
 	if err != nil {
 		return "", err
@@ -73,12 +73,12 @@ func (b *s3Bucket) Get(ctx context.Context, name, file string) (string, error) {
 		return "", fmt.Errorf("create the download: %w", err)
 	}
 	if _, err := io.Copy(out, obj); err != nil {
-		_ = out.Close()     // best-effort: the copy's error is the one to report
-		_ = os.Remove(file) // best-effort: a partial download must not stay
+		_ = out.Close()     //nolint:errcheck // best-effort: the copy's error is the one to report
+		_ = os.Remove(file) //nolint:errcheck // best-effort: a partial download must not stay
 		return "", err
 	}
 	if err := out.Close(); err != nil {
-		_ = os.Remove(file) // best-effort, as above
+		_ = os.Remove(file) //nolint:errcheck // best-effort: a partial download must not stay
 		return "", fmt.Errorf("write the download: %w", err)
 	}
 	for k, v := range info.UserMetadata {

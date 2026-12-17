@@ -131,8 +131,8 @@ func (h *TrackingHandler) Routes() http.Handler {
 
 func (h *TrackingHandler) get(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset")) // a bad number reads as the first page, as Clamped does with any other
-	limit, _ := strconv.Atoi(q.Get("limit"))   // likewise the default page size
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // a bad number reads as the first page, as Clamped does with any other
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // a bad number reads as the default page size, as Clamped does with any other
 	t, err := h.svc.Tracking(r.Context(), r.PathValue("id"), q.Get("archived") == "true", paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
 		httpx.WriteError(w, err)

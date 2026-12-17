@@ -359,8 +359,8 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		// sendFrame logs and swallows write failures rather than returning them, so Upgrade always runs to its
 		// terminal frame; the error return exists for Upgrade's own early-return control flow, not for this call.
 		go func() {
-			defer c.contained(f, func(msg string) { _ = send(upgradeFailed(f, msg)) })
-			_ = c.cfg.Executor.Upgrade(jobCtx, f, send)
+			defer c.contained(f, func(msg string) { _ = send(upgradeFailed(f, msg)) }) //nolint:errcheck // send logs a write it loses
+			_ = c.cfg.Executor.Upgrade(jobCtx, f, send)                                //nolint:errcheck // Upgrade reports its outcome in its own terminal frame
 		}()
 		return
 	}
@@ -498,7 +498,7 @@ func (c *Client) pingLoop(ctx context.Context, conn *websocket.Conn) {
 			continue
 		}
 		c.log.Warn("runner connection dead: the server stopped answering pings; reconnecting", "runner", c.cfg.Name, "waited", (pingMisses * c.hb).String(), "error", err)
-		_ = conn.CloseNow() // ends the read in runOnce, whose loop dials again
+		_ = conn.CloseNow() //nolint:errcheck // ends the read in runOnce, whose loop dials again
 		return
 	}
 }

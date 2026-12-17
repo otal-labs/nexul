@@ -79,7 +79,7 @@ func NewHeartbeatHandler(svc *Service) *HeartbeatHandler {
 // one; only a full limiter or a failed write answers otherwise.
 func (h *HeartbeatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, pingBodyCap)
-	defer func() { _, _ = io.Copy(io.Discard, r.Body) }() // drained to the cap only so the connection is reused
+	defer func() { _, _ = io.Copy(io.Discard, r.Body) }() //nolint:errcheck // drained to the cap only so the connection is reused
 	if !h.limit.Allow(r) {
 		w.Header().Set("Retry-After", "1")
 		w.WriteHeader(http.StatusTooManyRequests)

@@ -41,7 +41,7 @@ func siteverify(ctx context.Context, secret, token string) (answer, error) {
 	if err != nil {
 		return answer{}, fmt.Errorf("reach Cloudflare Turnstile: %w", err)
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() { _ = res.Body.Close() }() //nolint:errcheck // read-only response body
 	if res.StatusCode != http.StatusOK {
 		return answer{}, fmt.Errorf("cloudflare turnstile answered %s", res.Status)
 	}

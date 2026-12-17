@@ -39,8 +39,8 @@ func (h *HTTPHandler) runCommand(w http.ResponseWriter, r *http.Request) {
 
 func (h *HTTPHandler) listCommands(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
 	win := paging.Window{Limit: limit, Offset: offset}.Clamped()
 	jobs, total, err := h.svc.ListShellJobs(r.Context(), r.PathValue("id"), win)
 	if err != nil {

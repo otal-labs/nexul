@@ -131,7 +131,7 @@ func applyUpdate(ctx context.Context, frame Frame, credential, exe string) (err 
 
 	oldExe := exe + ".old"
 	if err := os.Rename(exe, oldExe); err != nil {
-		_ = os.Remove(newExe)
+		_ = os.Remove(newExe) //nolint:errcheck // best-effort: the rename error is the one to report
 		return fmt.Errorf("rename current binary: %w", err)
 	}
 	if err := os.Rename(newExe, exe); err != nil {
@@ -152,18 +152,18 @@ func downloadTo(path string, body io.Reader, want string) error {
 	_, copyErr := io.Copy(io.MultiWriter(f, h), body)
 	closeErr := f.Close()
 	if copyErr != nil {
-		_ = os.Remove(path)
+		_ = os.Remove(path) //nolint:errcheck // best-effort: the copy error is the one to report
 		return fmt.Errorf("write %s: %w", path, copyErr)
 	}
 	if closeErr != nil {
-		_ = os.Remove(path)
+		_ = os.Remove(path) //nolint:errcheck // best-effort: the close error is the one to report
 		return fmt.Errorf("close %s: %w", path, closeErr)
 	}
 	if want == "" {
 		return nil
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		_ = os.Remove(path)
+		_ = os.Remove(path) //nolint:errcheck // best-effort: the checksum error is the one to report
 		return fmt.Errorf("checksum mismatch: got %s want %s", got, want)
 	}
 	return nil

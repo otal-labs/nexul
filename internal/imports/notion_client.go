@@ -88,7 +88,7 @@ func (c *NotionClient) call(ctx context.Context, token, method, path string, bod
 			return fmt.Errorf("%w: reach Notion: %v", apperrs.ErrRetryable, err)
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		_ = resp.Body.Close() // a read-only body: nothing to lose on close
+		_ = resp.Body.Close() //nolint:errcheck // a read-only body: nothing to lose on close
 		if err != nil {
 			return fmt.Errorf("%w: read Notion's answer: %v", apperrs.ErrRetryable, err)
 		}
@@ -120,7 +120,7 @@ func notionError(status int, data []byte) error {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
-	_ = json.Unmarshal(data, &e) // a body that is not Notion's error shape leaves the status to speak
+	_ = json.Unmarshal(data, &e) //nolint:errcheck // a body that is not Notion's error shape leaves the status to speak
 	switch {
 	case status == http.StatusUnauthorized:
 		return fmt.Errorf("%w: Notion refused the token; copy the internal integration secret again", apperrs.ErrUnauthorized)

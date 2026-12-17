@@ -351,7 +351,7 @@ func (r *MeetingsRepo) withInvitees(ctx context.Context, rows []sqlcgen.Meeting)
 
 func toMeeting(row sqlcgen.Meeting) *calendar.Meeting {
 	links := []calendar.NoteLink{}
-	// A row this server wrote always decodes; a bad one shows no links rather than hiding the meeting.
+	//nolint:errcheck // A row this server wrote always decodes; a bad one shows no links rather than hiding the meeting.
 	_ = json.Unmarshal([]byte(row.CallNoteLinks), &links)
 	return &calendar.Meeting{
 		CallNotes: row.CallNotes, CallNoteLinks: links, CallNotesBy: row.CallNotesBy, CallNotesAt: unixPtrFromNull(row.CallNotesAt),

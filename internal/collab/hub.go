@@ -106,14 +106,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if h.missedReset(docID, r.URL.Query().Get("since")) {
 		h.log.Info("collab rejoin predates a reset", "doc", docID, "user", actor.ID)
-		_ = writeFrame(conn, []byte(`{"type":"`+msgReset+`"}`)) // the close below ends the exchange either way
-		_ = conn.Close(websocket.StatusNormalClosure, "reset")
+		_ = writeFrame(conn, []byte(`{"type":"`+msgReset+`"}`)) //nolint:errcheck // the close below ends the exchange either way
+		_ = conn.Close(websocket.StatusNormalClosure, "reset")  //nolint:errcheck // the reset frame was the message; the connection ends either way
 		return
 	}
 
 	c := &client{
 		id: actor.ID, mode: mode, send: make(chan []byte, sendBuffer), done: make(chan struct{}),
-		hangUp: func() { _ = conn.CloseNow() }, // the read loop sees the close and ends the connection
+		hangUp: func() { _ = conn.CloseNow() }, //nolint:errcheck // the read loop sees the close and ends the connection
 	}
 	s := h.session(docID)
 	s.join(c)
@@ -128,7 +128,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.sendInit(r.Context(), c); err != nil {
 		h.log.Warn("collab replay failed", "doc", docID, "user", actor.ID, "error", err)
-		_ = conn.Close(websocket.StatusInternalError, "replay failed")
+		_ = conn.Close(websocket.StatusInternalError, "replay failed") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.dispatch(r.Context(), c, s, data)
 	}
-	_ = conn.Close(websocket.StatusNormalClosure, "")
+	_ = conn.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 }
 
 // pump writes until the connection's request ends or a write fails, then closes done so blocking session sends give
@@ -157,7 +157,7 @@ func (h *Hub) pump(ctx context.Context, c *client, conn *websocket.Conn, s *sess
 			h.log.Warn("collab write failed; dropping client", "user", c.id, "error", err)
 			s.leave(c)
 			close(c.done)
-			_ = conn.Close(websocket.StatusPolicyViolation, "write failed")
+			_ = conn.Close(websocket.StatusPolicyViolation, "write failed") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 			return
 		}
 	}

@@ -100,6 +100,6 @@ func pixelsOf(v string) float64 {
 	if m == nil || m[0] != v {
 		return 0
 	}
-	n, _ := strconv.ParseFloat(m[1], 64)
+	n, _ := strconv.ParseFloat(m[1], 64) //nolint:errcheck // the pattern matched only a number
 	return n
 }

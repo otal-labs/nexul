@@ -178,7 +178,7 @@ func clearMarker(marker string) error {
 	if err := removeIfPresent(marker); err != nil {
 		return fmt.Errorf("remove %s: %w", marker, err)
 	}
-	_ = os.Remove(filepath.Dir(marker)) // fails while the runner's files are in it, which is when it stays
+	_ = os.Remove(filepath.Dir(marker)) //nolint:errcheck // fails while the runner's files are in it, which is when it stays
 	return nil
 }
 
@@ -480,7 +480,7 @@ func (h *Host) dropUserUnit(ctx context.Context, p person) error {
 		return nil
 	}
 	runtime := "XDG_RUNTIME_DIR=/run/user/" + strconv.Itoa(p.uid)
-	_, _ = h.Exec.Run(ctx, "runuser", "-u", p.name, "--", "env", runtime, "systemctl", "--user", "disable", "--now", computerUnit+".service") // a user manager that is not running has nothing running to stop
+	_, _ = h.Exec.Run(ctx, "runuser", "-u", p.name, "--", "env", runtime, "systemctl", "--user", "disable", "--now", computerUnit+".service") //nolint:errcheck // a user manager that is not running has nothing running to stop
 	_, err := h.Exec.Run(ctx, "runuser", "-u", p.name, "--", "rm", "-f", path)
 	return err
 }
@@ -570,7 +570,7 @@ func (h *Host) loadCleanupDaemon(ctx context.Context, p person) error {
 	if err := os.WriteFile(path, []byte(cleanupPlist(h.cleanupExe(), p.name, h.Paths.Requests)), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	_, _ = h.Exec.Run(ctx, "launchctl", "bootout", cleanupTarget) // fails when it is not loaded yet, the first install
+	_, _ = h.Exec.Run(ctx, "launchctl", "bootout", cleanupTarget) //nolint:errcheck // fails when it is not loaded yet, the first install
 	_, err := h.Exec.Run(ctx, "launchctl", "bootstrap", "system", path)
 	return err
 }
@@ -585,7 +585,7 @@ func (h *Host) removeCleanup(ctx context.Context) error {
 		return nil
 	}
 	if h.GOOS != "darwin" {
-		_, _ = h.Exec.Run(ctx, "systemctl", "disable", "--now", cleanupUnit+".path") // fails once the unit is gone
+		_, _ = h.Exec.Run(ctx, "systemctl", "disable", "--now", cleanupUnit+".path") //nolint:errcheck // fails once the unit is gone
 	}
 	paths := []string{h.cleanupPath(".path"), h.cleanupPath(".service"), h.cleanupExe()}
 	if h.GOOS == "darwin" {
@@ -600,7 +600,7 @@ func (h *Host) removeCleanup(ctx context.Context) error {
 		return fmt.Errorf("remove %s: %w", h.Paths.Requests, err)
 	}
 	if h.GOOS == "darwin" {
-		_, _ = h.Exec.Run(ctx, "launchctl", "bootout", cleanupTarget) // fails once it is unloaded
+		_, _ = h.Exec.Run(ctx, "launchctl", "bootout", cleanupTarget) //nolint:errcheck // fails once it is unloaded
 		return nil
 	}
 	_, err := h.Exec.Run(ctx, "systemctl", "daemon-reload")

@@ -66,7 +66,7 @@ func (h *HTTPHandler) computerSteps(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	_, _ = io.WriteString(w, steps)
+	_, _ = io.WriteString(w, steps) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 func (h *HTTPHandler) list(w http.ResponseWriter, r *http.Request) {

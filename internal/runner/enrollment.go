@@ -532,7 +532,7 @@ func (s *Service) removeInstanceEnrollFile() {
 	if s.enrollDir == "" {
 		return
 	}
-	_ = os.Remove(filepath.Join(s.enrollDir, instanceEnrollFile))
+	_ = os.Remove(filepath.Join(s.enrollDir, instanceEnrollFile)) //nolint:errcheck // best-effort: a leftover file only holds a code that no longer enrolls anything
 }
 
 // enrolledMachine picks the code's machine, then the hostname the installer reported, then the runner's own name, so

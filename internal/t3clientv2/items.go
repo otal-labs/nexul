@@ -201,7 +201,7 @@ func answerValue(raw json.RawMessage, options []harness.QuestionOption) harness.
 		return harness.AnswerValue{Selected: many}
 	}
 	var one string
-	_ = json.Unmarshal(raw, &one) // any other shape reads as no answer
+	_ = json.Unmarshal(raw, &one) //nolint:errcheck // any other shape reads as no answer
 	for _, o := range options {
 		if one == o.Label {
 			return harness.AnswerValue{Selected: []string{one}}

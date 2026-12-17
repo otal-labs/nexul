@@ -23,7 +23,7 @@ func proxyRoutes(exps []*Exposure) string {
 			"loadBalancer": map[string]any{"servers": []map[string]string{{"url": tunnelOrigin(e.Service, e.Port)}}},
 		}
 	}
-	// Maps of strings, string slices and ints cannot fail to marshal.
+	//nolint:errcheck // Maps of strings, string slices and ints cannot fail to marshal.
 	b, _ := json.Marshal(map[string]any{"routers": routers, "services": services})
 	return string(b)
 }
@@ -75,7 +75,7 @@ func (s *Service) sendProxyRoutes(ctx context.Context, g *Gateway, container str
 	if err != nil {
 		return fmt.Errorf("list exposures for gateway %s: %w", g.ID, err)
 	}
-	// A runner that is not connected is no error, as for the network join: the runner's next connect sends the routes again.
+	//nolint:errcheck // A runner that is not connected is no error, as for the network join: the runner's next connect sends the routes again.
 	_ = s.runnerJoin.SetRoutes(ctx, g.Machine, container, proxyRoutes(exps))
 	return nil
 }

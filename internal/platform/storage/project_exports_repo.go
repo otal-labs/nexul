@@ -202,7 +202,7 @@ ORDER BY d.created_at, d.id LIMIT ?`
 	if err != nil {
 		return nil, after, fmt.Errorf("page docs: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read; closing read-only rows loses nothing
 	var out []exports.Doc
 	var created, updated int64
 	for rows.Next() {

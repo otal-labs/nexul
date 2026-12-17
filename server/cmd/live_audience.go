@@ -358,7 +358,7 @@ func readsRow(load func(context.Context, string) (func(context.Context) error, e
 	)
 	return func(ctx context.Context) bool {
 		if !loaded {
-			check, _ = load(ctx, id) // a failed load leaves check nil
+			check, _ = load(ctx, id) //nolint:errcheck // a failed load leaves check nil
 			loaded = true
 		}
 		return check != nil && check(ctx) == nil

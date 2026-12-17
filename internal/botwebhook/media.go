@@ -124,7 +124,7 @@ func fetchMedia(ctx context.Context, client *http.Client, u *url.URL) (string, [
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %w", errMediaRefused, err)
 	}
-	defer func() { _ = resp.Body.Close() }() // a read-only body; nothing is lost if closing it fails
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a read-only body; nothing is lost if closing it fails
 	if resp.StatusCode != http.StatusOK {
 		return "", nil, fmt.Errorf("%w: the host answered %d", errMediaRefused, resp.StatusCode)
 	}
@@ -168,5 +168,5 @@ func (h *Handler) media(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) // the status is already sent; a failed write only means the client went away
+	_, _ = w.Write(data) //nolint:errcheck // the status is already sent; a failed write only means the client went away
 }

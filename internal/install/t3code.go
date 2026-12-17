@@ -104,7 +104,7 @@ func (h *Host) t3DesktopInstalled(p person) bool {
 		roots = append(roots, programFiles)
 	}
 	for _, root := range roots {
-		if apps, _ := filepath.Glob(filepath.Join(root, t3DesktopFolder, "T3 Code*.exe")); len(apps) > 0 { // a bad pattern is the only error, and this one is fixed
+		if apps, _ := filepath.Glob(filepath.Join(root, t3DesktopFolder, "T3 Code*.exe")); len(apps) > 0 { //nolint:errcheck // a bad pattern is the only error, and this one is fixed
 			return true
 		}
 	}
@@ -153,7 +153,7 @@ func (h *Host) runT3Installer(ctx context.Context, p person) error {
 	if err != nil {
 		return fmt.Errorf("make a folder for T3 Code's installer: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(dir) }()     // a leftover copy of a public script harms nothing
+	defer func() { _ = os.RemoveAll(dir) }()     //nolint:errcheck // a leftover copy of a public script harms nothing
 	if err := os.Chmod(dir, 0o755); err != nil { // the person, not root, reads the installer
 		return fmt.Errorf("open %s to %s: %w", dir, p.name, err)
 	}
@@ -293,7 +293,7 @@ func (h *Host) t3Answers(ctx context.Context, port int) bool {
 	if err != nil {
 		return false
 	}
-	_ = res.Body.Close() // only the status matters
+	_ = res.Body.Close() //nolint:errcheck // only the status matters
 	return res.StatusCode == http.StatusOK
 }
 

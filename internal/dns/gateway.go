@@ -226,7 +226,7 @@ func dynamicConfig(domain, origin string) string {
 			"loadBalancer": map[string]any{"servers": []server{{URL: origin}}},
 		}},
 	}}
-	// Maps of strings and string slices cannot fail to marshal.
+	//nolint:errcheck // Maps of strings and string slices cannot fail to marshal.
 	b, _ := json.Marshal(cfg)
 	return string(b)
 }

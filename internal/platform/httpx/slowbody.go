@@ -51,7 +51,7 @@ func (d bodyDeadline) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cut: func(arrived int64, waited time.Duration) {
 			cmp.Or(d.log, slog.Default()).Warn("request body cut", "method", r.Method, "path", r.URL.Path, "client", ClientAddr(r), "arrived", arrived, "waited", waited.Round(time.Millisecond))
 		}}
-	// A handler that answers without reading leaves the server to wait for the body itself, under this deadline.
+	//nolint:errcheck // A handler that answers without reading leaves the server to wait for the body itself, under this deadline.
 	_ = body.conn.SetReadDeadline(time.Now().Add(d.grace))
 	r.Body = body
 	d.next.ServeHTTP(w, r)
@@ -85,12 +85,12 @@ func (b *timedBody) Read(p []byte) (int, error) {
 	start := time.Now()
 	// What its bytes have earned, never past the ceiling, and never more than the grace without a byte arriving.
 	left := min(b.grace+time.Duration(b.arrived)*time.Second/BodyRate, b.ceiling) - b.waited
-	_ = b.conn.SetReadDeadline(start.Add(min(left, b.grace)))
+	_ = b.conn.SetReadDeadline(start.Add(min(left, b.grace))) //nolint:errcheck // a connection that cannot take a deadline is read without one, as before this guard
 	n, err := b.ReadCloser.Read(p)
 	b.arrived += int64(n)
 	b.waited += time.Since(start)
 	if err == io.EOF {
-		_ = b.conn.SetReadDeadline(time.Time{})
+		_ = b.conn.SetReadDeadline(time.Time{}) //nolint:errcheck // a connection that cannot take a deadline never had one
 	}
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		if b.cut != nil {

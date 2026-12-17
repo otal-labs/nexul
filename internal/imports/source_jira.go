@@ -304,7 +304,7 @@ func JiraTicket(site string, i jiraIssue) Ticket {
 		if c.Author != nil {
 			author, avatar = Person{Email: c.Author.EmailAddress, Name: c.Author.DisplayName}, c.Author.AvatarURLs["48x48"]
 		}
-		at, _ := time.Parse("2006-01-02T15:04:05.000-0700", c.Created) // an unreadable time posts as now
+		at, _ := time.Parse("2006-01-02T15:04:05.000-0700", c.Created) //nolint:errcheck // an unreadable time posts as now
 		t.Comments = append(t.Comments, Comment{SourceID: c.ID, Body: adfMarkdown(c.Body), Author: author, AvatarURL: avatar, At: at.UTC()})
 	}
 	return t

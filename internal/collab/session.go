@@ -281,7 +281,7 @@ func (s *session) leave(c *client) {
 	s.mu.Unlock()
 	s.broadcast(nil, ServerMsg{Type: msgLeave, ClientID: c.clientID})
 	if next != nil {
-		_ = s.send(next, ServerMsg{Type: msgSeed}) // a peer gone mid-handoff leaves the next join to claim the seed
+		_ = s.send(next, ServerMsg{Type: msgSeed}) //nolint:errcheck // a peer gone mid-handoff leaves the next join to claim the seed
 	}
 }
 

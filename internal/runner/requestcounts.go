@@ -136,7 +136,7 @@ func hostMetricsFetch(ctx context.Context, url string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("get %s: %w", url, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("get %s: status %d", url, resp.StatusCode)
 	}

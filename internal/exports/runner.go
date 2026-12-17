@@ -149,7 +149,7 @@ func failureReason(err error) string {
 
 // removeQuietly deletes a file that may not exist; a failure leaves it for the next sweep.
 func removeQuietly(path string) {
-	_ = os.Remove(path)
+	_ = os.Remove(path) //nolint:errcheck // a failure leaves the file for the next sweep
 }
 
 func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}) bool {

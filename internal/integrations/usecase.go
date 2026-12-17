@@ -187,7 +187,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Install, 
 		return nil, nil, apperrs.ErrUnauthorized
 	}
 	if token.LastUsedAt == nil || s.cfg.Now().Sub(*token.LastUsedAt) >= tokenTouchInterval {
-		_ = s.cfg.Tokens.TouchLastUsed(ctx, token.ID)
+		_ = s.cfg.Tokens.TouchLastUsed(ctx, token.ID) //nolint:errcheck // best-effort last-used stamp; a write failure must not reject an otherwise valid request
 	}
 	return install, token, nil
 }

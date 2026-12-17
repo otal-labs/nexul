@@ -108,8 +108,8 @@ func (s *NotificationService) post(ctx context.Context, d *Destination, row *Del
 	if err != nil {
 		return 0, errUnreachable
 	}
-	defer func() { _ = resp.Body.Close() }() // the body was read or is not needed; a close error changes nothing
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	defer func() { _ = resp.Body.Close() }()                      //nolint:errcheck // the body was read or is not needed; a close error changes nothing
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10)) //nolint:errcheck // drained only so the connection is reused; the status decides
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return resp.StatusCode, fmt.Errorf("the destination answered %d", resp.StatusCode)
 	}

@@ -31,7 +31,7 @@ func lockSupervisor(dir string) (release func(), err error) {
 	if _, err := f.WriteString(strconv.Itoa(os.Getpid())); err != nil {
 		return nil, errors.Join(fmt.Errorf("write the supervisor's pid: %w", err), f.Close())
 	}
-	return func() { _ = f.Close() }, nil // closing the file drops the lock; nothing else to flush
+	return func() { _ = f.Close() }, nil //nolint:errcheck // closing the file drops the lock; nothing else to flush
 }
 
 // supervisorPID is the pid of the supervisor holding dir's lock, and false when none does.
@@ -40,7 +40,7 @@ func supervisorPID(dir string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err == nil {
 		return 0, false
 	}
@@ -48,7 +48,7 @@ func supervisorPID(dir string) (int, bool) {
 	if err != nil {
 		return 0, true
 	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(data))) // a holder that has not written its pid yet reads as 0
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(data))) //nolint:errcheck // a holder that has not written its pid yet reads as 0
 	return pid, true
 }
 

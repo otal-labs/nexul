@@ -127,7 +127,7 @@ func (h *DialinHandler) Disconnect(automationID, reason string) {
 		return
 	}
 	h.log.Info("automation connection force-closed", "automation_id", automationID, "reason", reason)
-	_ = c.ws.CloseNow()
+	_ = c.ws.CloseNow() //nolint:errcheck // force-closing: the read loop sees the close and ends the connection
 }
 
 // CloseAll drops every live connection, e.g. on server shutdown.
@@ -140,7 +140,7 @@ func (h *DialinHandler) CloseAll(reason string) {
 	h.mu.Unlock()
 	for _, c := range conns {
 		h.log.Info("automation connection force-closed", "automation_id", c.id, "reason", reason)
-		_ = c.ws.CloseNow()
+		_ = c.ws.CloseNow() //nolint:errcheck // force-closing: the read loop sees the close and ends the connection
 	}
 }
 
@@ -173,7 +173,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 	replaced := make(chan struct{})
 	close(replaced)
 	if old != nil {
-		_ = old.ws.CloseNow()
+		_ = old.ws.CloseNow() //nolint:errcheck // the replaced connection's read loop sees the close and ends it
 		replaced = old.gone
 	}
 	defer func() {
@@ -193,13 +193,13 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 	frame, err := ParseFrame(raw)
 	if err != nil || frame.Type != FrameAnnounce {
 		h.log.Warn("automation did not announce first", "automation_id", automationID, "error", err)
-		_ = ws.Close(websocket.StatusPolicyViolation, "expected announce frame")
+		_ = ws.Close(websocket.StatusPolicyViolation, "expected announce frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
 	automation, err := h.svc.SyncFromCode(ctx, automationID, frame.Name, frame.Description, frame.Subscriptions, frame.ConfigSchema)
 	if err != nil {
 		h.log.Warn("automation sync from code failed", "automation_id", automationID, "error", err)
-		_ = ws.Close(websocket.StatusPolicyViolation, "invalid announce")
+		_ = ws.Close(websocket.StatusPolicyViolation, "invalid announce") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
 
@@ -253,7 +253,7 @@ func (h *DialinHandler) readLoop(ctx context.Context, c *automationConn) {
 			h.recordRun(cleanupCtx, c.id, a, RunOutcomeCrash, "connection closed", "")
 			cancel()
 		}
-		_ = c.ws.Close(websocket.StatusNormalClosure, "")
+		_ = c.ws.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 	}()
 	for {
 		var raw json.RawMessage
@@ -263,7 +263,7 @@ func (h *DialinHandler) readLoop(ctx context.Context, c *automationConn) {
 		frame, err := ParseFrame(raw)
 		if err != nil {
 			h.log.Warn("invalid frame from automation", "automation_id", c.id, "error", err)
-			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame")
+			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 			return
 		}
 		if err := h.dispatchFrame(ctx, c, *frame); err != nil {
@@ -560,7 +560,7 @@ func (h *DialinHandler) endOverlongRun(ctx context.Context, c *automationConn, a
 		h.recordRun(ctx, c.id, a, RunOutcomeFailure, fmt.Sprintf("run went past %s", h.cfg.MaxRunLength), "")
 	}
 	h.log.Warn("automation run went past its length cap", "automation_id", c.id, "run_id", a.id)
-	_ = c.ws.Close(websocket.StatusPolicyViolation, "run went past its length cap")
+	_ = c.ws.Close(websocket.StatusPolicyViolation, "run went past its length cap") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 }
 
 // sendFrame writes one frame under the write timeout; writeMu serializes the delivery loop and the hello handshake.

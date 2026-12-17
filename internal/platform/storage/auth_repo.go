@@ -563,7 +563,7 @@ func (r *SettingsRepo) SetProviderOAuth(ctx context.Context, provider auth.Provi
 		if err != nil {
 			return fmt.Errorf("%s: %w", op, err)
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n, _ := res.RowsAffected(); n == 0 { //nolint:errcheck // the SQLite driver always counts rows affected
 			return fmt.Errorf("%s: %w", op, apperrs.ErrNotFound)
 		}
 		st, err = r.readSettings(ctx, q)

@@ -231,11 +231,11 @@ func (s *Spec) Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(doc)
+		_, _ = w.Write(doc) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 	})
 	mux.HandleFunc("/swagger", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(swaggerUIHTML))
+		_, _ = w.Write([]byte(swaggerUIHTML)) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 	})
 	return mux
 }

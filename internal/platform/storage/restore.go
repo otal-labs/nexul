@@ -131,7 +131,7 @@ func copyWithLog(src, dst string) error {
 // discardCopy removes a copy and whatever SQLite left beside it; best-effort, since the caller reports why.
 func discardCopy(dst string) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		_ = os.Remove(dst + suffix) // a partial copy must not stay on the database's disk
+		_ = os.Remove(dst + suffix) //nolint:errcheck // a partial copy must not stay on the database's disk
 	}
 }
 

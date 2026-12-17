@@ -351,7 +351,7 @@ func cutReplies(out []Handoff, size int) {
 }
 
 func jsonLen(s string) int {
-	raw, _ := json.Marshal(s) // marshalling a string cannot fail
+	raw, _ := json.Marshal(s) //nolint:errcheck // marshalling a string cannot fail
 	return len(raw)
 }
 

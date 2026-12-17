@@ -110,8 +110,8 @@ desktop/                 # Electron desktop shell (see practices/typescript.md)
   results (`practices/mcp.md`, section 8). A handler that
   writes its own status for a sentinel has put the mapping in two places.
 - **Never** call `log.Fatal` or `os.Exit` outside `cmd/main.go`.
-- **Never** swallow an error with `_ = someFunc()`. If ignoring an error is
-  intentional, add a comment explaining why.
+- A dropped error carries `//nolint:errcheck // <why losing it is fine>`;
+  `make lint` (errcheck `check-blank`, nolintlint) refuses one without it.
 
 ### Retryable vs Fatal (event handlers)
 

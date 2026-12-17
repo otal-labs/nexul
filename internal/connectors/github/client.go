@@ -182,7 +182,7 @@ func (c *OAuthClient) Revoke(ctx context.Context, accessToken string) (err error
 	defer func() {
 		err = errors.Join(err, resp.Body.Close())
 	}()
-	_, _ = io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, resp.Body) //nolint:errcheck // drained only so the connection is reused; the status decides
 	if resp.StatusCode >= 500 {
 		return apperrs.Retryable(fmt.Errorf("github revoke token: status %d", resp.StatusCode))
 	}

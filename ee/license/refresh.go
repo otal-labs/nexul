@@ -111,7 +111,7 @@ func (s *Service) askPortal(ctx context.Context, key string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("ask the license portal: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
 	switch resp.StatusCode {
 	case http.StatusNoContent, http.StatusNotFound:
 		return "", nil

@@ -150,7 +150,7 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 	// The URL carries a content hash, so a changed picture is a new URL and this copy never goes stale.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) // the status is already sent; a failed write only means the client went away
+	_, _ = w.Write(data) //nolint:errcheck // the status is already sent; a failed write only means the client went away
 }
 
 // team is scoped by the use-case: everything for a holder of accounts:read, else only the workspaces the caller manages.

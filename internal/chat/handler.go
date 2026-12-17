@@ -320,7 +320,7 @@ func (h *Handler) ticketNotes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listMessages(w http.ResponseWriter, r *http.Request) {
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	ms, err := h.svc.ListMessages(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), limit)
 	if err != nil {
 		httpx.WriteError(w, err)

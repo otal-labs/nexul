@@ -54,8 +54,8 @@ func (h *Handler) ReleaseRoutes() http.Handler {
 }
 
 func window(r *http.Request) paging.Window {
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	return paging.Window{Offset: offset, Limit: limit}
 }
 

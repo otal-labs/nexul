@@ -30,7 +30,7 @@ func loadImage() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = os.RemoveAll(dir) }() //nolint:errcheck // a test helper: a leftover temp dir is the system's to clear
 	out := filepath.Join(dir, "migrated.db")
 	if err := Build(out); err != nil {
 		return nil, err
@@ -41,12 +41,12 @@ func loadImage() ([]byte, error) {
 // Build writes a migrated database seeded with the general project to path.
 func Build(path string) error {
 	source := path + ".source"
-	defer func() { _ = os.Remove(source) }()
+	defer func() { _ = os.Remove(source) }() //nolint:errcheck // a test helper: a leftover source copy is the system's to clear
 	db, err := storage.OpenDB(source)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // migrations ran or failed above; the close has nothing left to report
 	if err := storage.Migrate(db); err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func requireInvariants(t testing.TB, path string) {
 	}
 	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a read-only database has nothing to flush on close
 	got, err := storage.CheckInvariants(context.Background(), db, true)
 	require.NoError(t, err)
 	for _, v := range got {

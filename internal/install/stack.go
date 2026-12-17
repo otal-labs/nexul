@@ -195,8 +195,8 @@ func (h *Host) probe(ctx context.Context, url string) (int, readiness, error) {
 	if err != nil {
 		return 0, answer, nil // not up yet
 	}
-	defer func() { _ = resp.Body.Close() }()                              // only the status and the body's first KiB matter
-	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&answer) // a page is not JSON and leaves answer empty
+	defer func() { _ = resp.Body.Close() }()                              //nolint:errcheck // only the status and the body's first KiB matter
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&answer) //nolint:errcheck // a page is not JSON and leaves answer empty
 	return resp.StatusCode, answer, nil
 }
 

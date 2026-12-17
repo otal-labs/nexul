@@ -56,7 +56,7 @@ func certificates(st SAMLSettings, now time.Time) []CertificateView {
 		add(CertificateSPPrevious, block.Bytes)
 	}
 	for _, c := range st.IdP.Certificates {
-		der, _ := base64.StdEncoding.DecodeString(c)
+		der, _ := base64.StdEncoding.DecodeString(c) //nolint:errcheck // a value that is not base64 fails to parse below and is left out, as certificates says
 		add(CertificateIdP, der)
 	}
 	return out

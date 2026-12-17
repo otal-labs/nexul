@@ -188,7 +188,7 @@ func Connect(ctx context.Context, s harness.Session, opts Options) (*Conn, error
 
 	config, err := c.Call(ctx, "server.getConfig", nil)
 	if err != nil {
-		_ = c.Close()
+		_ = c.Close() //nolint:errcheck // the handshake error is the one worth reporting
 		return nil, fmt.Errorf("server.getConfig handshake: %w", err)
 	}
 	var handshake struct {
@@ -238,7 +238,7 @@ func protocolMismatch(body io.Reader) *ProtocolMismatchError {
 	var refusal struct {
 		Version int `json:"orchestrationProtocolVersion"`
 	}
-	// An unreadable body is still a refusal; Version stays 0, meaning unknown.
+	//nolint:errcheck // An unreadable body is still a refusal; Version stays 0, meaning unknown.
 	_ = json.NewDecoder(body).Decode(&refusal)
 	return &ProtocolMismatchError{Version: refusal.Version}
 }
@@ -358,7 +358,7 @@ func (c *Conn) handleEnvelope(data []byte) {
 		c.fail(fmt.Errorf("t3 server defect: %s", Snippet(env.Defect)))
 	case "Ping":
 		// Ping is documented as client→server only, but T3's Effect patch adds ping/pong hooks; answer just in case.
-		_ = c.send(c.ctx, controlEnvelope{Tag: "Pong"})
+		_ = c.send(c.ctx, controlEnvelope{Tag: "Pong"}) //nolint:errcheck // a pong is a courtesy; a dead connection fails the next call
 	case "Pong":
 		c.unanswered.Store(false)
 	default:
@@ -491,7 +491,7 @@ func (c *Conn) Call(ctx context.Context, method string, payload any) (json.RawMe
 				return decodeExit(method, in.Exit, chunkResult)
 			}
 		case <-ctx.Done():
-			_ = c.send(c.ctx, interruptEnvelope{Tag: "Interrupt", RequestID: id})
+			_ = c.send(c.ctx, interruptEnvelope{Tag: "Interrupt", RequestID: id}) //nolint:errcheck // best-effort: the call already fails with the context's error
 			return nil, fmt.Errorf("%s: %w", method, ctx.Err())
 		case <-c.done:
 			return nil, c.lost(method)
@@ -545,7 +545,7 @@ func (s *Stream) Next(ctx context.Context) ([]json.RawMessage, error) {
 // Close stops the stream; the Interrupt is best-effort, since a dead connection has already ended it.
 func (s *Stream) Close() {
 	s.c.unregister(s.id)
-	_ = s.c.send(s.c.ctx, interruptEnvelope{Tag: "Interrupt", RequestID: s.id})
+	_ = s.c.send(s.c.ctx, interruptEnvelope{Tag: "Interrupt", RequestID: s.id}) //nolint:errcheck // best-effort, as Close says: a dead connection has already ended the stream
 }
 
 // ExitError is an RPC that ended in an Effect Failure; it matches apperrs.ErrInvalid.
@@ -607,7 +607,7 @@ func (e *ExitError) Message(errorTag string) string {
 
 func newExitError(method string, cause json.RawMessage) *ExitError {
 	e := &ExitError{Method: method, cause: cause}
-	// An undecodable cause still fails the call; only the typed checks lose it, and Error keeps the raw text.
+	//nolint:errcheck // An undecodable cause still fails the call; only the typed checks lose it, and Error keeps the raw text.
 	_ = json.Unmarshal(cause, &e.Causes)
 	return e
 }

@@ -124,7 +124,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 // Discover scans this host's docker containers and networks (spec §3); selfID (os.Hostname()) excludes the
 // runner's own container and its compose project from the report.
 func (e *ShellExecutor) Discover(ctx context.Context) (DiscoverReport, error) {
-	selfID, _ := os.Hostname()
+	selfID, _ := os.Hostname() //nolint:errcheck // without a hostname the report also lists the runner's own container, which is harmless
 	return discoverHost(ctx, e.cmd, selfID)
 }
 
@@ -420,7 +420,7 @@ func composeArgs(req DeployRequestedEvent, verb ...string) []string {
 // The label names the container and image but never the args: env values ride `-e` and are secrets.
 func (e *ShellExecutor) replaceContainer(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
 	// The -next and -old leftovers of a swap the runner died in would otherwise keep running beside it.
-	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old")
+	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old") //nolint:errcheck // a missing container is the normal answer
 	e.ensureNetwork(ctx, req.Network)
 	label := "docker run --name " + req.StackSlug + " " + req.Image
 	if err := e.runStreamed(ctx, "", logs, label, "docker", runArgsNamed(req, req.StackSlug)...); err != nil {
@@ -442,7 +442,7 @@ func (e *ShellExecutor) ensureNetwork(ctx context.Context, network string) {
 	if network == "" {
 		return
 	}
-	_ = e.cmd(ctx, "", discardLog, "docker", "network", "create", network)
+	_ = e.cmd(ctx, "", discardLog, "docker", "network", "create", network) //nolint:errcheck // already exists is the normal answer; a real failure surfaces at docker run
 }
 
 // writeComposeEnv puts the stack's env values in a .env file beside the compose file, which is where compose

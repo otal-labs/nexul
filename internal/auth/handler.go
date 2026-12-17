@@ -810,8 +810,8 @@ type approvalsPage struct {
 // listApprovals pages the caller's approvals newest first; waiting=true keeps the ones still waiting for an answer.
 func (h *Handler) listApprovals(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	items, total, err := h.svc.ListApprovals(r.Context(), currentUserID(r), q.Get("token_id"), q.Get("waiting") == "true", paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -1198,9 +1198,9 @@ type accessReviewPage struct {
 // accessReview pages every account, stale first; stale_days sets how long unused counts as stale.
 func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	staleDays, _ := strconv.Atoi(q.Get("stale_days")) // not a number reads as the default
+	offset, _ := strconv.Atoi(q.Get("offset"))        //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))          //nolint:errcheck // not a number reads as the default size
+	staleDays, _ := strconv.Atoi(q.Get("stale_days")) //nolint:errcheck // not a number reads as the default
 	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
 	items, total, err := h.svc.AccessReview(r.Context(), currentUserID(r), staleDays, window)
 	if err != nil {
@@ -1224,9 +1224,9 @@ type accessReviewCredentialsPage struct {
 // accessReviewCredentials pages every live credential no person signs in with, stale first, for the instance Owner.
 func (h *Handler) accessReviewCredentials(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	staleDays, _ := strconv.Atoi(q.Get("stale_days")) // not a number reads as the default
+	offset, _ := strconv.Atoi(q.Get("offset"))        //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))          //nolint:errcheck // not a number reads as the default size
+	staleDays, _ := strconv.Atoi(q.Get("stale_days")) //nolint:errcheck // not a number reads as the default
 	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
 	items, total, err := h.svc.AccessReviewCredentials(r.Context(), currentUserID(r), staleDays, window)
 	if err != nil {

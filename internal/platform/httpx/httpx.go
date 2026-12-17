@@ -42,7 +42,7 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = w.Write(b)
+	_, _ = w.Write(b) //nolint:errcheck // a failed write only means the client went away; the status is already sent
 }
 
 // WriteError maps a domain error to its status + envelope and writes it.

@@ -158,7 +158,7 @@ func (s Server) open(ctx context.Context) (*smtp.Client, error) {
 }
 
 func closeQuietly(c *smtp.Client) {
-	// The message is already sent or refused by now; a failed close changes neither.
+	//nolint:errcheck // The message is already sent or refused by now; a failed close changes neither.
 	_ = c.Close()
 }
 

@@ -133,6 +133,6 @@ func CheckInterviewTemplate(body string) error {
 
 // TemplateQuestions parses for display: a template stored before the format existed shows what it can.
 func TemplateQuestions(body string) []Question {
-	qs, _ := ParseInterviewTemplate(body) // the save path refuses; a read never fails on stored text
+	qs, _ := ParseInterviewTemplate(body) //nolint:errcheck // the save path refuses; a read never fails on stored text
 	return qs
 }

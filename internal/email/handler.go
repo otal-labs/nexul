@@ -172,7 +172,7 @@ func (h *Handler) setProjectAddress(w http.ResponseWriter, r *http.Request) {
 
 // receive hands the relay's mail to the use-case, which checks the switch and the signed headers before reading it.
 func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
-	// The server sets only a header timeout, so a slow sender could hold the read open; a test recorder cannot set one.
+	//nolint:errcheck // The server sets only a header timeout, so a slow sender could hold the read open; a test recorder cannot set one.
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(readWindow))
 	res, err := h.svc.Receive(r.Context(), Delivery{
 		Timestamp: r.Header.Get("X-Nexul-Timestamp"), Recipient: r.Header.Get("X-Nexul-Recipient"),

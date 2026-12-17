@@ -47,7 +47,7 @@ func parseTally(markdown string) tally {
 	for line := range strings.SplitSeq(markdown, "\n") {
 		line = strings.TrimSpace(line)
 		if v, ok := strings.CutPrefix(line, reportsKey); ok {
-			t.reports, _ = strconv.Atoi(v) // an edited count that isn't a number restarts from zero
+			t.reports, _ = strconv.Atoi(v) //nolint:errcheck // an edited count that isn't a number restarts from zero
 		}
 		if v, ok := strings.CutPrefix(line, versionsKey); ok {
 			t.versions = splitList(v)

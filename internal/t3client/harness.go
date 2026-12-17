@@ -217,13 +217,13 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 	if threadID == "" {
 		threadID, err = h.createThread(ctx, client, target, title)
 		if err != nil {
-			_ = client.Close()
+			_ = client.Close() //nolint:errcheck // the create error is the one worth reporting
 			return harness.StartResult{}, err
 		}
 		prompt, attachments = prompts.Full, prompts.Attachments
 	}
 	if usedStored && prompts.Answer != nil && h.answeredInT3(ctx, client, threadID, prompts.Answer.RequestID) {
-		_ = client.Close() // nothing was sent on it; the close error says nothing about the result
+		_ = client.Close() //nolint:errcheck // nothing was sent on it; the close error says nothing about the result
 		return answeredTurn(threadID), nil
 	}
 
@@ -233,14 +233,14 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 		logger(h.Options).Info("t3client: reused thread failed, creating a new one", "thread", threadID, "error", err)
 		threadID, err = h.createThread(ctx, client, target, title)
 		if err != nil {
-			_ = client.Close()
+			_ = client.Close() //nolint:errcheck // the create error is the one worth reporting
 			return harness.StartResult{}, err
 		}
 		// The fresh replacement thread has no context: send the full prompt.
 		sub, err = h.subscribeAndStart(ctx, client, threadID, "", prompts.Full, prompts.Attachments)
 	}
 	if err != nil {
-		_ = client.Close()
+		_ = client.Close() //nolint:errcheck // the start error is the one worth reporting
 		return harness.StartResult{}, err
 	}
 
@@ -347,7 +347,7 @@ func (h *Harness) pump(ctx context.Context, s harness.Session, client rpcConn, t
 	for {
 		h.forward(ctx, client, threadID, sub, out)
 		sub.Close()
-		// The turn's connection is finished with either way; a close error on a dead socket says nothing new.
+		//nolint:errcheck // The turn's connection is finished with either way; a close error on a dead socket says nothing new.
 		_ = client.Close()
 		dropped := sub.Dropped()
 		if dropped == nil {
@@ -406,7 +406,7 @@ func (h *Harness) resume(ctx context.Context, deadline time.Time, s harness.Sess
 	}
 	sub, err := client.ResumeThread(ctx, threadID, w)
 	if err != nil {
-		_ = client.Close() // the resume error is the one worth reporting
+		_ = client.Close() //nolint:errcheck // the resume error is the one worth reporting
 		return nil, nil, err
 	}
 	return client, sub, nil
@@ -436,7 +436,7 @@ func (h *Harness) forward(ctx context.Context, client rpcConn, threadID string, 
 		case u.Activity != nil:
 			out <- harness.Update{Activity: u.Activity}
 		case u.Approval != nil:
-			// The full-access default auto-declines stray approvals; the pipeline layer turns this into a system message.
+			//nolint:errcheck // The full-access default auto-declines stray approvals; the pipeline layer turns this into a system message.
 			_ = client.RespondApproval(ctx, threadID, u.Approval.RequestID, DecisionDecline)
 			out <- harness.Update{Approval: &harness.Approval{Kind: u.Approval.Kind, Summary: u.Approval.Summary}}
 		case u.Question != nil:
@@ -458,12 +458,12 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 	}
 	sub, err := client.ResumeThread(ctx, target.SessionID, &turnWatch{follow: true})
 	if err != nil {
-		_ = client.Close() // the subscribe error is the one worth reporting
+		_ = client.Close() //nolint:errcheck // the subscribe error is the one worth reporting
 		return harness.StartResult{}, fmt.Errorf("subscribe t3 thread: %w", err)
 	}
 	if err := sub.Ready(ctx); err != nil {
 		sub.Close()
-		_ = client.Close() // the watch error is the one worth reporting
+		_ = client.Close() //nolint:errcheck // the watch error is the one worth reporting
 		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", target.SessionID, err)
 	}
 	updates := make(chan harness.Update, 16)
@@ -480,7 +480,7 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) error {
 	if err != nil {
 		return fmt.Errorf("connect t3: %w", err)
 	}
-	defer func() { _ = client.Close() }()
+	defer func() { _ = client.Close() }() //nolint:errcheck // the call's own error is the one worth reporting
 	if err := client.Interrupt(ctx, target.SessionID); err != nil {
 		return fmt.Errorf("interrupt t3 thread: %w", err)
 	}
@@ -497,7 +497,7 @@ func (h *Harness) Answer(ctx context.Context, target harness.Target, requestID s
 	if err != nil {
 		return fmt.Errorf("connect t3: %w", err)
 	}
-	defer func() { _ = client.Close() }()
+	defer func() { _ = client.Close() }() //nolint:errcheck // the call's own error is the one worth reporting
 	if err := client.RespondUserInput(ctx, target.SessionID, requestID, answer); err != nil {
 		return fmt.Errorf("answer t3 question: %w", err)
 	}
@@ -513,7 +513,7 @@ func (h *Harness) Settle(ctx context.Context, target harness.Target) error {
 	if err != nil {
 		return fmt.Errorf("connect t3: %w", err)
 	}
-	defer func() { _ = client.Close() }()
+	defer func() { _ = client.Close() }() //nolint:errcheck // the call's own error is the one worth reporting
 	if err := client.Settle(ctx, target.SessionID); err != nil {
 		return fmt.Errorf("settle t3 thread: %w", err)
 	}

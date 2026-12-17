@@ -62,7 +62,7 @@ func (h *Harness) WatchSessions(ctx context.Context, s harness.Session, onUpdate
 	}
 	stream, err := c.Stream(ctx, subscribeShell, nil)
 	if err != nil {
-		_ = c.Close() // the subscribe error is the one worth reporting
+		_ = c.Close() //nolint:errcheck // the subscribe error is the one worth reporting
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)

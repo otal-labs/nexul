@@ -43,7 +43,7 @@ func fetchOver(hc *http.Client) FetchMetadata {
 		if err != nil {
 			return nil, fmt.Errorf("%w: cannot reach the metadata URL: %s", apperrs.ErrInvalid, reachError(err))
 		}
-		defer func() { _ = res.Body.Close() }()
+		defer func() { _ = res.Body.Close() }() //nolint:errcheck // read-only response body
 		if res.StatusCode < 200 || res.StatusCode > 299 {
 			return nil, fmt.Errorf("%w: the metadata URL answered %s", apperrs.ErrInvalid, res.Status)
 		}

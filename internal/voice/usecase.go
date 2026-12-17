@@ -78,7 +78,7 @@ func (s *Service) Join(ctx context.Context, conversationID, userID string) (Join
 	}
 	// Optimistic presence: register now, don't wait on the webhook/poll; a publish failure must not fail the join.
 	occupants, changed := s.occupancy.joinConnecting(t.conversationID, Occupant{Identity: t.userID, Name: name}, s.now())
-	_ = s.publishIfChanged(ctx, t.conversationID, occupants, changed)
+	_ = s.publishIfChanged(ctx, t.conversationID, occupants, changed) //nolint:errcheck // a publish failure must not fail the join; the webhook publishes the same occupancy
 	return JoinToken{WSURL: t.client.WSURL, Token: token}, nil
 }
 

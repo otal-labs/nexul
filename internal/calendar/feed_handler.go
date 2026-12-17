@@ -97,5 +97,5 @@ func (h *FeedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// private: the feed is one person's; no ETag, whose changes would tell a watcher when their calendar did.
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-	_, _ = w.Write(body) // the client has gone; nothing to tell it
+	_, _ = w.Write(body) //nolint:errcheck // the client has gone; nothing to tell it
 }

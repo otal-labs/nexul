@@ -76,7 +76,7 @@ func verifySlug(ctx context.Context, hc *http.Client, apiBase, clientID, slug st
 
 // verifySecret checks a throwaway token via /applications/{client_id}/token: 401 means bad client credentials, 404 means the credentials were accepted and the token merely unknown.
 func verifySecret(ctx context.Context, hc *http.Client, apiBase, clientID, clientSecret string) (err error) {
-	body, _ := json.Marshal(map[string]string{"access_token": "nexul-verify"})
+	body, _ := json.Marshal(map[string]string{"access_token": "nexul-verify"}) //nolint:errcheck // a map of strings always marshals
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiBase+"/applications/"+url.PathEscape(clientID)+"/token", bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build token check request: %w", err)

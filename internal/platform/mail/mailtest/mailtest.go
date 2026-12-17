@@ -44,7 +44,7 @@ func Start(t testing.TB) *Sink {
 		}
 	})
 	t.Cleanup(func() {
-		_ = ln.Close() // ends the accept loop; a close error leaves nothing to clean up
+		_ = ln.Close() //nolint:errcheck // ends the accept loop; a close error leaves nothing to clean up
 		s.wg.Wait()
 	})
 	return s
@@ -63,9 +63,9 @@ func (s *Sink) Mails() []Mail {
 }
 
 func (s *Sink) serve(conn net.Conn) {
-	defer func() { _ = conn.Close() }() // the session is over either way
+	defer func() { _ = conn.Close() }() //nolint:errcheck // the session is over either way
 	r := bufio.NewReader(conn)
-	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) }
+	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) } //nolint:errcheck // a test fake: a client that hung up fails its own read
 	say("220 mailtest")
 	var to string
 	for {

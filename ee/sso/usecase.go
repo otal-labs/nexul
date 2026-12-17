@@ -288,7 +288,7 @@ func (s *Service) checkIssuerReaches(ctx context.Context, st Settings) (string, 
 	if _, err := s.connect(ctx, st, "", true); err != nil {
 		return "", err
 	}
-	u, _ := url.Parse(st.IssuerURL)
+	u, _ := url.Parse(st.IssuerURL) //nolint:errcheck // connect above already reached this URL, so it parses
 	return "Found the sign-in endpoints at " + u.Host, nil
 }
 

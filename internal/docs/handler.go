@@ -142,7 +142,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	results, err := h.svc.Search(r.Context(), q, limit)
 	if err != nil {
 		httpx.WriteError(w, err)
@@ -201,8 +201,8 @@ type trashPage struct {
 // listTrash pages the docs in the trash the caller may delete, newest deleted first, in project_id when it is set.
 func (h *Handler) listTrash(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	items, total, err := h.svc.PageDocs(r.Context(), DocFilter{ProjectID: q.Get("project_id"), Trash: true}, paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
 		httpx.WriteError(w, err)

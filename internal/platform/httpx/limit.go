@@ -56,6 +56,6 @@ func addrKey(addr string) netip.Prefix {
 	if ip.Is4() {
 		return netip.PrefixFrom(ip, 32)
 	}
-	p, _ := ip.Prefix(64) // a valid IPv6 address always has a /64
+	p, _ := ip.Prefix(64) //nolint:errcheck // a valid IPv6 address always has a /64
 	return p
 }

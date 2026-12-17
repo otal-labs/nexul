@@ -105,7 +105,7 @@ func (h *Hub) Drop(ended func(Socket) bool) int {
 	h.mu.Unlock()
 	for _, c := range drop {
 		h.remove(c)
-		_ = c.ws.CloseNow() // the read loop sees the close and ends the connection
+		_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
 	}
 	return len(drop)
 }
@@ -140,7 +140,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.remove(c)
-	_ = conn.Close(websocket.StatusNormalClosure, "")
+	_ = conn.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 }
 
 // Publish queues a frame for every browser its audience allows; a client too far behind is dropped and reconnects
@@ -182,7 +182,7 @@ func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 		default:
 			h.log.Warn("browser ws too far behind; dropping client", "user_id", c.userID)
 			h.remove(c)
-			_ = c.ws.CloseNow() // the read loop sees the close and ends the connection
+			_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
 		}
 	}
 	return nil
@@ -226,7 +226,7 @@ func (h *Hub) writeLoop(ctx context.Context, c *client) {
 			if err != nil {
 				h.log.Warn("browser ws write failed; dropping client", "error", err)
 				h.remove(c)
-				_ = c.ws.CloseNow() // the read loop sees the close and ends the connection
+				_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
 				return
 			}
 		}

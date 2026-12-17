@@ -272,7 +272,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request) (rn *Runner, mac
 	if cred.Revoked {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(RemovedRefusal)) // the status alone already refuses; the body is the reason
+		_, _ = w.Write([]byte(RemovedRefusal)) //nolint:errcheck // the status alone already refuses; the body is the reason
 		return nil, "", false
 	}
 	rn, err = h.repo.GetByID(r.Context(), cred.RunnerID)
@@ -328,7 +328,7 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 	h.mu.Lock()
 	if old, ok := h.conns[c.id]; ok {
 		old.cancel()
-		_ = old.ws.Close(websocket.StatusGoingAway, "replaced by new connection")
+		_ = old.ws.Close(websocket.StatusGoingAway, "replaced by new connection") //nolint:errcheck // the replaced connection's read loop sees the close and ends it
 	}
 	h.conns[c.id] = c
 	h.mu.Unlock()
@@ -689,7 +689,7 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.cfg.WriteTimeout)
 		defer cancel()
 		// Close last: its handshake waits up to 5s on a peer that stopped reading, and the writes below must not.
-		defer func() { _ = c.ws.Close(websocket.StatusNormalClosure, "") }()
+		defer func() { _ = c.ws.Close(websocket.StatusNormalClosure, "") }() //nolint:errcheck // the connection is over either way
 		current := h.removeConn(c)
 		h.endLogSubs(c)
 		h.endShellSubs(c)
@@ -723,7 +723,7 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		}
 		if err != nil {
 			h.log.Warn("invalid frame from runner", "runner_id", c.id, "error", err)
-			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame")
+			_ = c.ws.Close(websocket.StatusPolicyViolation, "invalid frame") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 			return
 		}
 		if err := h.dispatchFrame(ctx, c, *frame); err != nil {
@@ -1005,7 +1005,7 @@ func (h *Handler) watchdog(c *runnerConn) {
 		case <-ticker.C:
 			if time.Since(c.lastBeat()) > window {
 				h.log.Warn("runner heartbeat timeout", "runner_id", c.id)
-				_ = c.ws.Close(websocket.StatusPolicyViolation, "heartbeat timeout")
+				_ = c.ws.Close(websocket.StatusPolicyViolation, "heartbeat timeout") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 				return
 			}
 		}
@@ -1022,7 +1022,7 @@ func (h *Handler) closeAll(reason string) {
 	h.mu.Unlock()
 	for _, c := range conns {
 		c.cancel()
-		_ = c.ws.Close(websocket.StatusGoingAway, reason)
+		_ = c.ws.Close(websocket.StatusGoingAway, reason) //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 	}
 	h.closeStreams("")
 }
@@ -1169,7 +1169,7 @@ func (h *Handler) Uninstall(ctx context.Context, runnerID string) {
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUninstall}); err != nil {
 		h.log.Warn("uninstall frame send failed", "runner_id", runnerID, "error", err)
 	}
-	logging.Go(h.log, "runner close", func() { _ = c.ws.Close(websocket.StatusNormalClosure, "runner removed") }) // the read loop sees the close either way
+	logging.Go(h.log, "runner close", func() { _ = c.ws.Close(websocket.StatusNormalClosure, "runner removed") }) //nolint:errcheck // the read loop sees the close either way
 }
 
 // sendFrame writes one frame; safe for concurrent callers (writeMu serializes frames).

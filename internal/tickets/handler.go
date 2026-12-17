@@ -345,8 +345,8 @@ type ticketRowsPage struct {
 // rows, and how many they keep in all: the home's lists, which read a few rows where the board reads the whole project.
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	f := TicketFilter{ProjectID: q.Get("project_id"), WaitingOn: q.Get("waiting_on"), ViewID: q.Get("view_id"), ParentID: q.Get("parent_id"), ReleaseID: q.Get("release_id"),
 		Ready: q.Get("ready") == "true", SimilarTo: q.Get("similar_to")}
 	if ids := q.Get("ids"); ids != "" {
@@ -389,8 +389,8 @@ type lanePage struct {
 // lane serves one page of a lane for waiting_on (me when absent) in a project or workspace, with every lane's count.
 func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
 	f := TicketFilter{ProjectID: q.Get("project_id"), WorkspaceID: q.Get("workspace_id"), WaitingOn: q.Get("waiting_on"), Lane: Lane(q.Get("lane"))}
 	page, err := h.svc.PageLane(r.Context(), f, paging.Window{Offset: offset, Limit: limit})
 	if err != nil {
@@ -774,7 +774,7 @@ func (h *Handler) linkBranch(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) unlinkPR(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	number, _ := strconv.Atoi(q.Get("number"))
+	number, _ := strconv.Atoi(q.Get("number")) //nolint:errcheck // not a number is 0, which UnlinkPR refuses as invalid
 	if err := h.svc.UnlinkPR(r.Context(), r.PathValue("id"), PRRef{Owner: q.Get("owner"), Repo: q.Get("repo"), Number: number}); err != nil {
 		httpx.WriteError(w, err)
 		return

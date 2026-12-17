@@ -251,7 +251,7 @@ func (f *BackupFiles) Stage(_ context.Context, path string, req backups.RestoreR
 func (f *BackupFiles) Discard(path string) {
 	// best-effort: the next snapshot or download clears a leftover. SQLite's journal or log of a copy cut short sits beside it.
 	for _, suffix := range []string{"", "-journal", "-wal", "-shm"} {
-		_ = os.Remove(path + suffix)
+		_ = os.Remove(path + suffix) //nolint:errcheck // best-effort: the next snapshot or download clears a leftover
 	}
 }
 

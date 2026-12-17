@@ -73,7 +73,7 @@ func (r *ShippedRepo) ShippedDeploys(ctx context.Context, projectIDs []string, s
 	if err != nil {
 		return nil, fmt.Errorf("list shipped deploys: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read; closing read-only rows loses nothing
 	out := []workspace.ShippedDeploy{}
 	for rows.Next() {
 		var d workspace.ShippedDeploy
@@ -110,7 +110,7 @@ func (r *ShippedRepo) ShippedCounts(ctx context.Context, ticketProjects, deployP
 	if err != nil {
 		return nil, fmt.Errorf("count shipped deploys: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read; closing read-only rows loses nothing
 	for rows.Next() {
 		var projectID string
 		var n int

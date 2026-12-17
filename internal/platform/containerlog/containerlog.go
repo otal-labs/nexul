@@ -165,7 +165,7 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
 		err = wsjson.Write(writeCtx, conn, Lines{Lines: lines})
 		cancel()
 		if err != nil {
-			_ = conn.CloseNow() // the viewer is gone or stuck; nothing is left to tell it
+			_ = conn.CloseNow() //nolint:errcheck // the viewer is gone or stuck; nothing is left to tell it
 			return
 		}
 	}
@@ -174,16 +174,16 @@ func ServeSocket(w http.ResponseWriter, r *http.Request, open Open) {
 // closeSocket tells the viewer why its stream ended; a close frame's reason is capped at 123 bytes.
 func closeSocket(conn *websocket.Conn, err error) {
 	if errors.Is(err, io.EOF) {
-		_ = conn.Close(websocket.StatusNormalClosure, "the stream ended")
+		_ = conn.Close(websocket.StatusNormalClosure, "the stream ended") //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 		return
 	}
 	if errors.Is(err, context.Canceled) {
-		_ = conn.CloseNow() // the viewer closed first
+		_ = conn.CloseNow() //nolint:errcheck // the viewer closed first
 		return
 	}
 	reason := err.Error()
 	if len(reason) > 120 {
 		reason = reason[:120]
 	}
-	_ = conn.Close(websocket.StatusTryAgainLater, reason)
+	_ = conn.Close(websocket.StatusTryAgainLater, reason) //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 }

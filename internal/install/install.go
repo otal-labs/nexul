@@ -553,7 +553,7 @@ func (h *Host) redraw(e *elapsed, shown string) {
 		return
 	}
 	pad := strings.Repeat(" ", max(0, len(e.shown)-len(shown)))
-	_, _ = fmt.Fprintf(h.Out, "\r%s%s%s\r%s%s", e.line, shown, pad, e.line, shown) // terminal writes have nowhere to report failure
+	_, _ = fmt.Fprintf(h.Out, "\r%s%s%s\r%s%s", e.line, shown, pad, e.line, shown) //nolint:errcheck // terminal writes have nowhere to report failure
 	e.shown = shown
 }
 

@@ -43,13 +43,13 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "%s passed its checks: %d bytes, schema %s.\n"+
+	_, _ = fmt.Fprintf(out, "%s passed its checks: %d bytes, schema %s.\n"+ //nolint:errcheck // terminal writes have nowhere to report failure
 		"Restoring it replaces everything in %s at the server's next start.\n"+
 		"The database it replaces is moved into %s, not deleted.\n",
 		fs.Arg(0), cp.Size, cp.SchemaVersion, *dbPath, filepath.Join(filepath.Dir(*dbPath), "backups")) // best-effort: the prompt below still decides
 	if !*yes {
 		if err := confirmRestore(in, out); err != nil {
-			_ = os.Remove(cp.Path) // best-effort: the next restore overwrites a leftover copy
+			_ = os.Remove(cp.Path) //nolint:errcheck // best-effort: the next restore overwrites a leftover copy
 			return err
 		}
 	}
@@ -57,13 +57,13 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 	if err := storage.StageRestore(*dbPath, cp.Path, req); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintln(out, "Staged. The server swaps it in the next time it starts.") // best-effort: the exit code says it worked
+	_, _ = fmt.Fprintln(out, "Staged. The server swaps it in the next time it starts.") //nolint:errcheck // best-effort: the exit code says it worked
 	return nil
 }
 
 func confirmRestore(in io.Reader, out io.Writer) error {
-	_, _ = fmt.Fprint(out, "Type restore to go on: ") // best-effort: an unseen prompt reads as a refusal below
-	answer, _ := bufio.NewReader(in).ReadString('\n') // a closed input reads as an empty answer, which is a refusal
+	_, _ = fmt.Fprint(out, "Type restore to go on: ") //nolint:errcheck // best-effort: an unseen prompt reads as a refusal below
+	answer, _ := bufio.NewReader(in).ReadString('\n') //nolint:errcheck // a closed input reads as an empty answer, which is a refusal
 	if strings.TrimSpace(answer) != "restore" {
 		return errors.New("restore cancelled; nothing was changed")
 	}

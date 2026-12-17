@@ -94,7 +94,7 @@ func (s *terminalStream) Write(ctx context.Context, typ websocket.MessageType, p
 }
 
 func (s *terminalStream) Close() {
-	_ = s.conn.CloseNow()
+	_ = s.conn.CloseNow() //nolint:errcheck // the read loop sees the close and ends the stream
 	s.cancel()
 }
 
@@ -144,7 +144,7 @@ func (c *Client) startTerminal(streamCtx, ctx context.Context, control *websocke
 			c.log.Warn("terminal stream dial failed", "runner", c.cfg.Name, "stream", f.ID, "error", err)
 			return
 		}
-		defer func() { _ = ws.CloseNow() }()
+		defer func() { _ = ws.CloseNow() }() //nolint:errcheck // the terminal is over either way
 		ws.SetReadLimit(shelljob.MaxTerminalInput)
 		term.relay(streamCtx, ws)
 	})
@@ -172,13 +172,13 @@ func startPty(f Frame) (*ptyTerminal, error) {
 		return nil, fmt.Errorf("open a pseudo-terminal: %w", err)
 	}
 	if err := p.Resize(f.Cols, f.Rows); err != nil {
-		_ = p.Close()
+		_ = p.Close() //nolint:errcheck // the resize error is the one to report
 		return nil, err
 	}
 	cmd := p.Command(name, args...)
 	cmd.Dir, cmd.Env = dir, append(shellEnv(os.Environ()), "TERM=xterm-256color")
 	if err := cmd.Start(); err != nil {
-		_ = p.Close()
+		_ = p.Close() //nolint:errcheck // the start error is the one to report
 		return nil, fmt.Errorf("start %s: %w", name, err)
 	}
 	releaseTty(p)
@@ -189,7 +189,7 @@ func startPty(f Frame) (*ptyTerminal, error) {
 func (t *ptyTerminal) close() {
 	t.once.Do(func() {
 		killTerminal(t.cmd.Process.Pid)
-		_ = t.pty.Close()
+		_ = t.pty.Close() //nolint:errcheck // the shell was killed above; the close only frees the terminal
 	})
 }
 
@@ -231,9 +231,9 @@ func (t *ptyTerminal) relay(ctx context.Context, ws *websocket.Conn) {
 		case <-output:
 		case <-time.After(exitGrace):
 		}
-		b, _ := json.Marshal(shelljob.TerminalExit{Exit: code})
-		_ = ws.Write(ctx, websocket.MessageText, b)
-		_ = ws.Close(websocket.StatusNormalClosure, "")
+		b, _ := json.Marshal(shelljob.TerminalExit{Exit: code}) //nolint:errcheck // a struct of one int always marshals
+		_ = ws.Write(ctx, websocket.MessageText, b)             //nolint:errcheck // a viewer that is gone has nothing to tell
+		_ = ws.Close(websocket.StatusNormalClosure, "")         //nolint:errcheck // the close frame is a courtesy; the connection ends either way
 	case <-ctx.Done():
 	}
 	t.close()
@@ -256,7 +256,7 @@ func (t *ptyTerminal) input(ctx context.Context, ws *websocket.Conn, cancel cont
 		}
 		var s shelljob.TerminalSize
 		if json.Unmarshal(p, &s) == nil && s.Valid() {
-			_ = t.pty.Resize(s.Cols, s.Rows)
+			_ = t.pty.Resize(s.Cols, s.Rows) //nolint:errcheck // a resize that fails keeps the old size; the next resize tries again
 		}
 	}
 }

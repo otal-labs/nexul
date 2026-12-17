@@ -121,7 +121,7 @@ func (g *GitHubSource) Import(ctx context.Context, job Job, sink Sink) error {
 	if err != nil {
 		return err
 	}
-	page, _ := strconv.Atoi(job.Cursor) // an empty or unreadable cursor starts at the first page
+	page, _ := strconv.Atoi(job.Cursor) //nolint:errcheck // an empty or unreadable cursor starts at the first page
 	// A sub-issue names its parent by number, and a ticket's source id is the issue's id; a parent this run has not
 	// listed is read once.
 	idOf := map[int]string{}

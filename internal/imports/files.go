@@ -81,7 +81,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string, hosts []string, head
 	if err != nil {
 		return "", nil, err
 	}
-	defer func() { _ = resp.Body.Close() }() // a read-only body: nothing to lose on close
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a read-only body: nothing to lose on close
 	if resp.StatusCode != http.StatusOK {
 		return "", nil, fmt.Errorf("download answered %s", resp.Status)
 	}

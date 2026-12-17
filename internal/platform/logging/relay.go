@@ -67,7 +67,7 @@ func (r *Relay) Emit(ctx context.Context, s Stamp, recs []Record) {
 		out.AddAttrs(slog.String("source", s.Source), slog.String("name", s.Name), slog.String("source_id", s.ID),
 			slog.String("machine", s.Machine), slog.String("version", s.Version))
 		out.AddAttrs(payloadAttrs(rec.Attrs)...)
-		_ = r.h.Handle(ctx, out) // best-effort, as the exporter's own drops are
+		_ = r.h.Handle(ctx, out) //nolint:errcheck // best-effort, as the exporter's own drops are
 	}
 }
 
@@ -111,7 +111,7 @@ func flatten(prefix string, m map[string]any, out *[]slog.Attr) {
 		case bool:
 			*out = append(*out, slog.Bool(key, v))
 		default:
-			b, _ := json.Marshal(v) // a value that cannot be encoded is written empty
+			b, _ := json.Marshal(v) //nolint:errcheck // a value that cannot be encoded is written empty
 			*out = append(*out, slog.String(key, cut(redact.Tokens(string(b)))))
 		}
 	}
@@ -156,7 +156,7 @@ func (w queueWriter) Write(p []byte) (int, error) {
 		return 0, fmt.Errorf("decode log line: %w", err)
 	}
 	rec := Record{Level: strings.ToLower(asString(line[slog.LevelKey])), Message: asString(line[slog.MessageKey])}
-	rec.Time, _ = time.Parse(time.RFC3339Nano, asString(line[slog.TimeKey]))
+	rec.Time, _ = time.Parse(time.RFC3339Nano, asString(line[slog.TimeKey])) //nolint:errcheck // a line without a readable time keeps the zero time
 	for _, k := range []string{slog.TimeKey, slog.LevelKey, slog.MessageKey} {
 		delete(line, k)
 	}
@@ -191,7 +191,7 @@ func (q *Queue) add(rec Record) {
 }
 
 func recordSize(rec Record) int {
-	b, _ := json.Marshal(rec) // the record held only decoded JSON values, so it encodes
+	b, _ := json.Marshal(rec) //nolint:errcheck // the record held only decoded JSON values, so it encodes
 	return len(b)
 }
 

@@ -161,7 +161,7 @@ func Hash(f TicketFields) string {
 		assignee = f.Assignees[0]
 	}
 	labels := slices.Sorted(slices.Values(f.Labels))
-	raw, _ := json.Marshal([]any{f.Title, f.Body, state, labels, assignee}) // strings and a string slice always marshal
+	raw, _ := json.Marshal([]any{f.Title, f.Body, state, labels, assignee}) //nolint:errcheck // strings and a string slice always marshal
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
