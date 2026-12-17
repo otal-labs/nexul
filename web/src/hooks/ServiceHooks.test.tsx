@@ -27,8 +27,8 @@ describe("the service follower", () => {
       [["getServices", "all"], []],
       [["getServices", "proj-1"], []],
       [["getServices", "proj-2"], []],
-      [["getServiceDeploys", "svc-1"], [deploy]],
-      [["getServiceDeploys", "svc-2"], []],
+      [["getServiceDeploys", "svc-1"], { items: [deploy], total: 1, last_healthy: null }],
+      [["getServiceDeploys", "svc-2"], { items: [], total: 0, last_healthy: null }],
     ]);
   const keys = [["getServices", "all"], ["getServices", "proj-1"], ["getServices", "proj-2"]];
 
