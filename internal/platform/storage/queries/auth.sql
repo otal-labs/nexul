@@ -90,6 +90,9 @@ SELECT * FROM users WHERE lower(login) = lower(?);
 -- name: ListUsers :many
 SELECT * FROM users ORDER BY login;
 
+-- name: ListUsersByIDs :many
+SELECT * FROM users WHERE id IN (SELECT value FROM json_each(sqlc.arg(user_ids)));
+
 -- name: AddAllowlistMember :exec
 INSERT INTO allowlist (login, added_at) VALUES (?, ?);
 

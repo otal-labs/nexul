@@ -416,6 +416,19 @@ func (r *UsersRepo) ListUsers(ctx context.Context) ([]*auth.User, error) {
 	return out, nil
 }
 
+// UsersByID reads the accounts with ids, so a list that names people reads only theirs.
+func (r *UsersRepo) UsersByID(ctx context.Context, ids []string) ([]*auth.User, error) {
+	rows, err := r.q.ListUsersByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list users by id: %w", err)
+	}
+	out := make([]*auth.User, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toUser(row))
+	}
+	return out, nil
+}
+
 // userRow wraps a single-user query result the way every UsersRepo lookup but GetUserByID does (no id in the message).
 func userRow(row sqlcgen.User, err error) (*auth.User, error) {
 	if err != nil {

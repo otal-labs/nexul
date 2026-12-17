@@ -155,6 +155,29 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 	}
 }
 
+// TestRows_PermissionOverwriteListReadsOnlyItsRulesPeople: on an instance of 1,000 accounts, a project's rules read
+// the accounts they name, and each target's name once.
+func TestRows_PermissionOverwriteListReadsOnlyItsRulesPeople(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+INSERT INTO users (id, login, created_at, updated_at) SELECT 'u-load-' || i, 'load' || i, 1, 1 FROM n`)
+	require.NoError(t, err)
+
+	st.Reset()
+	out, err := tool(t, access.MCPTools(f.svc.accessSvc), "permission_overwrite_list").Call(
+		access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo()),
+		json.RawMessage(`{"resource_type":"project","resource_id":"project-general"}`))
+	require.NoError(t, err)
+	raw, err := json.Marshal(out)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(raw), `"user_id":"u-overwrite","login":"u-overwrite"`)
+	assert.Contains(t, string(raw), `"role_id":"role-reader","role_name":"Reader"`)
+	assert.Less(t, st.Rows(), int64(100), "rows handed back for one project's rules, where reading every account took 1,043")
+	assert.LessOrEqual(t, st.Count(), int64(16), "statements, where naming each role a second time took 25")
+}
+
 // TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage: over 3,000 error groups on a stack and 3,000 dead letters, a page
 // of 50 of either hands back about its own rows and a count of all of them.
 func TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage(t *testing.T) {

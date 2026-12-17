@@ -52,6 +52,7 @@ type Repo interface {
 // Users lets access use the auth user store without importing auth (ADR 0017).
 type Users interface {
 	ListUsers(ctx context.Context) ([]*User, error)
+	UsersByID(ctx context.Context, ids []string) ([]*User, error)
 }
 
 // RoleResolver feeds HasPermission's Owner-bypass and role-set layers without importing roles/tenancy (ADR 0017).

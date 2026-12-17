@@ -368,6 +368,21 @@ func newFakeUsers(users ...*User) *fakeUsers {
 	return &fakeUsers{byID: byID}
 }
 
+func (f *fakeUsers) UsersByID(_ context.Context, ids []string) ([]*User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	out := make([]*User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := f.byID[id]; ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeUsers) ListUsers(_ context.Context) ([]*User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

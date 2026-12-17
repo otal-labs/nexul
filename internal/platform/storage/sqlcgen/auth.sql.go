@@ -492,6 +492,45 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	return items, nil
 }
 
+const listUsersByIDs = `-- name: ListUsersByIDs :many
+SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) ListUsersByIDs(ctx context.Context, userIds interface{}) ([]User, error) {
+	rows, err := q.db.QueryContext(ctx, listUsersByIDs, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Login,
+			&i.Name,
+			&i.AvatarUrl,
+			&i.FirstLoginDone,
+			&i.DisplayName,
+			&i.AvatarOverrideUrl,
+			&i.AccountStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Timezone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersWithFirstRunDone = `-- name: ListUsersWithFirstRunDone :many
 SELECT id FROM users WHERE first_login_done = 1 AND id IN (SELECT value FROM json_each(?1))
 `

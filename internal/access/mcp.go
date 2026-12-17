@@ -74,22 +74,21 @@ func accessGrantListTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			accounts, err := s.accountsByID(ctx)
+			accounts, err := s.accountsOf(ctx, rules)
 			if err != nil {
 				return nil, err
 			}
-			names := s.namer(ctx)
 			out := make([]grantResult, 0, len(rules))
 			for _, g := range rules {
-				out = append(out, toGrantResult(g, accounts, names))
+				out = append(out, toGrantResult(g, accounts))
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
 		})
 }
 
-func toGrantResult(g *Overwrite, accounts map[string]*User, names *namer) grantResult {
+func toGrantResult(g *Overwrite, accounts map[string]*User) grantResult {
 	if g.Target == TargetRole {
-		return grantResult{Target: TargetRole, RoleID: g.RoleID, RoleName: names.targetName(g), Allow: g.Allow, Deny: g.Deny}
+		return grantResult{Target: TargetRole, RoleID: g.RoleID, RoleName: g.TargetName, Allow: g.Allow, Deny: g.Deny}
 	}
 	r := grantResult{Target: TargetPerson, UserID: g.UserID, Allow: g.Allow, Deny: g.Deny}
 	if u, ok := accounts[g.UserID]; ok {

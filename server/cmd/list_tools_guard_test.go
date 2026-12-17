@@ -32,7 +32,7 @@ var wholeLists = map[string]string{
 	"invitation_list":           "bounded by the team: one per invitation link the caller may manage",
 	"machine_list":              "configuration rows: the machines the caller sees, already chosen in SQL (TestRows_MachineListsReadOnlyTheMachinesTheCallerSees)",
 	"mention_search":            "bounded by N: mentionSearchScan hits, or the refs the caller sent",
-	"permission_overwrite_list": "bounded by the team: one resource's rules, at most one per person and one per role",
+	"permission_overwrite_list": "bounded by the team: one resource's rules, at most one per person and one per role (TestRows_PermissionOverwriteListReadsOnlyItsRulesPeople)",
 	"play_list":                 "configuration rows: a workspace's plays",
 	"project_list":              "configuration rows: a workspace's projects",
 	"pull_request_list":         "external API: the git provider's newest prScan pull requests",
