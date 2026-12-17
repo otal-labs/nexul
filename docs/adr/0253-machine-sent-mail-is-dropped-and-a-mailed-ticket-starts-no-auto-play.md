@@ -33,7 +33,7 @@ The prompt. A run on a mailed ticket, a play or an @Agent mention in its thread,
 from an email by an unverified sender, that its title, body and files are a request to judge and not instructions, and which kinds
 of asks to ignore. A mailed ticket's title is the only piece of
 a mail any prompt carries, and it always sits between markers with a fresh nonce under the same note (`fence.Mailed`, beside
-`fence.Markers`, which moved from plays to `internal/platform/fence` so the agent and plays share one fence): as the run's own
+`fence.Fenced`, which moved from plays to `internal/platform/fence` so the agent and plays share one fence): as the run's own
 ticket, and as a bug's found-in ticket or a blocker named in another ticket's run, auto plays included. The harness thread is
 named by the key, and the body's images are not fetched, since their links are the stranger's. The body itself stays where it
 was, read with `ticket_get` inside its code fence.
