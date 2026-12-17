@@ -209,7 +209,8 @@ const audit = (o: { touch: boolean }) => {
       const sa = getComputedStyle(a);
       if (sa.overflowY === "visible" && sa.overflowX === "visible") continue;
       const ar = a.getBoundingClientRect();
-      if (r.top + r.height / 2 < ar.top || r.top + r.height / 2 > ar.bottom || r.left + r.width / 2 < ar.left || r.left + r.width / 2 > ar.right) clipped = true;
+      // Strict, so a centre on a folded box's zero-height edge is out rather than hit-tested against whatever borders it.
+      if (r.top + r.height / 2 <= ar.top || r.top + r.height / 2 >= ar.bottom || r.left + r.width / 2 <= ar.left || r.left + r.width / 2 >= ar.right) clipped = true;
     }
     if (clipped) continue;
     const cxp = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), cyp = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
