@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -603,4 +604,46 @@ func (s *Service) ListConversations(ctx context.Context, workspaceID, userID str
 		return nil, fmt.Errorf("list conversations for user %s: %w", userID, err)
 	}
 	return s.listed(ctx, userID, cs)
+}
+
+// PageConversations is one window of ListConversations. Doc and ticket threads, which grow with the workspace's docs
+// and the tickets a person joins, are decided by access in SQL; the rest, sized by the team, are checked row by row
+// before paging so the total counts what the pages hold (ADR 0140).
+func (s *Service) PageConversations(ctx context.Context, workspaceID, userID string, w paging.Window) ([]*Conversation, int, error) {
+	workspaceID, userID = strings.TrimSpace(workspaceID), strings.TrimSpace(userID)
+	if workspaceID == "" || userID == "" {
+		return nil, 0, fmt.Errorf("%w: workspace id and user id are required", apperrs.ErrInvalid)
+	}
+	if err := s.require(ctx, workspaceID, permissions.Member); err != nil {
+		return nil, 0, err
+	}
+	members, err := s.repo.ListMemberConversationsForUser(ctx, workspaceID, userID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list conversations for user %s: %w", userID, err)
+	}
+	checked, err := s.listed(ctx, userID, members)
+	if err != nil {
+		return nil, 0, err
+	}
+	p := ConversationPage{WorkspaceID: workspaceID, UserID: userID, Checked: make([]string, 0, len(checked)), AllTickets: s.threads == nil}
+	for _, c := range checked {
+		p.Checked = append(p.Checked, c.ID)
+	}
+	if s.docAccess != nil {
+		reach, err := s.docAccess.DocsWith(ctx, userID, "", permissions.DocsThread)
+		if err != nil {
+			return nil, 0, fmt.Errorf("doc threads of %s: %w", userID, err)
+		}
+		p.Docs = &reach
+	}
+	if s.threads != nil {
+		if p.TicketProjects, p.AllTickets, err = s.threads.TicketProjects(ctx, permissions.TicketsRead); err != nil {
+			return nil, 0, fmt.Errorf("ticket threads of %s: %w", userID, err)
+		}
+	}
+	cs, total, err := s.repo.PageConversations(ctx, p, w)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page conversations for user %s: %w", userID, err)
+	}
+	return cs, total, nil
 }

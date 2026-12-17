@@ -292,6 +292,28 @@ func (f *fakeRepo) ListConversationsForUser(_ context.Context, workspaceID, user
 	return out, nil
 }
 
+func (f *fakeRepo) ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error) {
+	all, err := f.ListConversationsForUser(ctx, workspaceID, userID)
+	return slices.DeleteFunc(all, func(c *Conversation) bool { return c.Kind == KindDocThread || c.Kind == KindTicketThread }), err
+}
+
+// PageConversations mirrors the real repo's filter with a doc reach of named docs alone, which is all fakeDocAccess grants.
+func (f *fakeRepo) PageConversations(_ context.Context, p ConversationPage, w paging.Window) ([]*Conversation, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Conversation
+	for _, c := range f.conversations {
+		doc := c.Kind == KindDocThread && c.WorkspaceID == p.WorkspaceID && p.Docs != nil && slices.Contains(p.Docs.Allowed, c.DocID)
+		ticket := c.Kind == KindTicketThread && c.WorkspaceID == p.WorkspaceID && f.participants[c.ID][p.UserID] && p.AllTickets
+		if slices.Contains(p.Checked, c.ID) || doc || ticket {
+			out = append(out, f.withParticipants(c))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	start := min(w.Offset, len(out))
+	return out[start:min(start+w.Limit, len(out))], len(out), nil
+}
+
 func (f *fakeRepo) CreateMessage(_ context.Context, m *Message, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -702,6 +724,18 @@ func (f *fakeDocAccess) CanDocs(ctx context.Context, userID, _ string, docIDs []
 		out[id] = ok && err == nil
 	}
 	return out
+}
+
+// DocsWith reaches exactly the docs allowed names for userID, with no project.
+func (f *fakeDocAccess) DocsWith(_ context.Context, userID, _ string, action permissions.Action) (permissions.DocReach, error) {
+	reach := permissions.DocReach{}
+	for key := range f.allowed {
+		docID, ok := strings.CutPrefix(key, userID+":")
+		if ok && !f.denied[key+":"+string(action)] {
+			reach.Allowed = append(reach.Allowed, docID)
+		}
+	}
+	return reach, f.err
 }
 
 func newTestServiceWithDocAccess(repo *fakeRepo, access DocAccess) *Service {
@@ -1149,6 +1183,10 @@ func (projectMemoriesGate) Require(_ context.Context, _ string, action permissio
 
 func (projectMemoriesGate) RequireTickets(context.Context, []string, permissions.Action) (map[string]bool, error) {
 	return map[string]bool{}, nil
+}
+
+func (projectMemoriesGate) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, true, nil
 }
 
 func (projectMemoriesGate) RequireProject(_ context.Context, projectID string, _ permissions.Action) error {

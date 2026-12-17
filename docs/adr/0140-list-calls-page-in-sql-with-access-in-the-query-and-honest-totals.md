@@ -43,9 +43,9 @@ Lists that still page in memory: those that arrive whole from GitHub or Cloudfla
 `project_list`, `account_list`, `invitation_list`, `permission_overwrite_list`, `automation_list`,
 `play_list`, `stack_list`, `machine_list`, `computer_list`, `gateway_list`, `exposure_list`, `botwebhook_list`);
 `mention_search`, whose results are bounded; `trail_list` on one target, bounded by its runs (with `play_id` alone it
-pages one play's runs on every target in SQL); and `conversation_list`, whose
-private channels, DMs, and threads are each checked per kind in one batch before paging, as the sidebar needs the whole
-list anyway.
+pages one play's runs on every target in SQL). `conversation_list` pages in SQL
+too: doc and ticket threads are decided by access in the query, and its channels, DMs, and project threads, which the
+team sizes, are checked row by row before paging; the sidebar's HTTP list stays whole.
 
 Amends ADR 0135, whose `ProjectsWith` the list calls reach through `CallerProjects`, `ProjectsAnywhere`, and
 `DocsWith`, and ADR 0097, whose restricted member's lists now filter by Project access in SQL. Decided 2026-10-09.

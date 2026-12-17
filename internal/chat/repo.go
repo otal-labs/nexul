@@ -15,6 +15,22 @@ type DocAccess interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for each of docIDs at the cost of one check; an empty projectID reads where each doc lives.
 	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
+	// DocsWith is what a list filters docs by in SQL for action: a doc passes exactly when CanDocs would.
+	DocsWith(ctx context.Context, userID, projectID string, action permissions.Action) (permissions.DocReach, error)
+}
+
+// ConversationPage is what PageConversations filters by: the conversations checked row by row, and the access that
+// decides doc and ticket threads in SQL.
+type ConversationPage struct {
+	WorkspaceID string
+	UserID      string
+	// Checked are the channels, DMs and project threads the per-row checks let through.
+	Checked []string
+	// Docs reaches the doc threads listed; nil lists none.
+	Docs *permissions.DocReach
+	// TicketProjects holds the ticket threads UserID joined to those projects, unless AllTickets lists every one.
+	TicketProjects []string
+	AllTickets     bool
 }
 
 // ReviewFolders answers whether the caller's edits to a doc wait for review there, false on a person's own session (ADR 0274).
@@ -51,6 +67,10 @@ type Repo interface {
 	GetStackThread(ctx context.Context, stackID string) (*Conversation, error)
 	// ListConversationsForUser includes every workspace channel plus conversations with an explicit participant row.
 	ListConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
+	// ListMemberConversationsForUser is ListConversationsForUser without its doc and ticket threads.
+	ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
+	// PageConversations reads one window of the conversations p lets through, oldest first, and how many there are.
+	PageConversations(ctx context.Context, p ConversationPage, w paging.Window) ([]*Conversation, int, error)
 
 	// SetAgentThread is set on the first agent turn, and again if the backend transparently recreates a gone thread.
 	SetAgentThread(ctx context.Context, conversationID, threadID string) error

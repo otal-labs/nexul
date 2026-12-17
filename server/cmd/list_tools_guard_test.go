@@ -24,7 +24,6 @@ var wholeLists = map[string]string{
 	"automation_list":           "configuration rows: a workspace's defaults and the automations its people wrote",
 	"botwebhook_list":           "bounded by N: one conversation's bots, at most ten live, and those people deleted by hand",
 	"computer_list":             "configuration rows: the caller's own paired computers",
-	"conversation_list":         "NEXUL-497: reads every doc thread in the workspace and every thread the caller joined",
 	"dns_record_list":           "external API: one zone's records as Cloudflare answers them",
 	"dns_tunnel_list":           "configuration rows: the tunnels Nexul manages, or with id the one asked for",
 	"dns_zone_list":             "external API: the zones the connected Cloudflare account can edit",

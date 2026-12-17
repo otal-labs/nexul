@@ -50,6 +50,8 @@ type ThreadGate interface {
 	// RequireTickets is RequireTicket for many tickets: the ids it lets through, each refused ticket left out.
 	RequireTickets(ctx context.Context, ticketIDs []string, action permissions.Action) (map[string]bool, error)
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
+	// TicketProjects is the projects whose tickets RequireTickets lets through for action, all for every project.
+	TicketProjects(ctx context.Context, action permissions.Action) (projectIDs []string, all bool, err error)
 }
 
 // SetThreadGate wires the per-project thread check; unset, a thread is checked in its workspace instead.

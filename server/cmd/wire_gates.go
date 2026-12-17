@@ -19,6 +19,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -521,6 +522,14 @@ type chatThreadGate struct {
 
 func (g chatThreadGate) RequireProject(ctx context.Context, projectID string, action permissions.Action) error {
 	return g.access.RequireProject(ctx, projectID, action)
+}
+
+// TicketProjects is the projects RequireTickets lets a thread's ticket through in, for a list that filters in SQL.
+func (g chatThreadGate) TicketProjects(ctx context.Context, action permissions.Action) ([]string, bool, error) {
+	if identity.Internal(ctx) {
+		return nil, true, nil
+	}
+	return g.access.CallerProjects(ctx, action)
 }
 
 // chatAttachmentConversations lets attachments read a conversation-owned file through reading the conversation, and its
