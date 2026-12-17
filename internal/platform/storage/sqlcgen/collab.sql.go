@@ -9,8 +9,11 @@ import (
 	"context"
 )
 
-const appendCollabUpdate = `-- name: AppendCollabUpdate :execlastid
-INSERT INTO collab_updates (doc_id, kind, actor_id, payload, created_at) VALUES (?, ?, ?, ?, ?)
+const appendCollabUpdate = `-- name: AppendCollabUpdate :one
+INSERT INTO collab_updates (seq, doc_id, kind, actor_id, payload, created_at) VALUES (
+  MAX((SELECT COALESCE(MAX(seq), 0) FROM collab_updates), (SELECT COALESCE(MAX(last_seq), 0) FROM collab_sessions WHERE doc_id = ?1)) + 1,
+  ?1, ?2, ?3, ?4, ?5
+) RETURNING seq
 `
 
 type AppendCollabUpdateParams struct {
@@ -22,22 +25,25 @@ type AppendCollabUpdateParams struct {
 }
 
 func (q *Queries) AppendCollabUpdate(ctx context.Context, arg AppendCollabUpdateParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, appendCollabUpdate,
+	row := q.db.QueryRowContext(ctx, appendCollabUpdate,
 		arg.DocID,
 		arg.Kind,
 		arg.ActorID,
 		arg.Payload,
 		arg.CreatedAt,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.LastInsertId()
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
 }
 
-const bumpCollabSessionSeq = `-- name: BumpCollabSessionSeq :exec
-INSERT INTO collab_sessions (doc_id, last_seq, last_commit_at) VALUES (?, 1, ?)
-ON CONFLICT(doc_id) DO UPDATE SET last_seq = collab_sessions.last_seq + 1
+const bumpCollabSessionSeq = `-- name: BumpCollabSessionSeq :one
+INSERT INTO collab_sessions (doc_id, last_seq, last_commit_at) VALUES (
+  ?1,
+  MAX((SELECT COALESCE(MAX(seq), 0) FROM collab_updates), (SELECT COALESCE(MAX(last_seq), 0) FROM collab_sessions WHERE doc_id = ?1)) + 1,
+  ?2
+) ON CONFLICT(doc_id) DO UPDATE SET last_seq = excluded.last_seq
+RETURNING last_seq
 `
 
 type BumpCollabSessionSeqParams struct {
@@ -45,9 +51,11 @@ type BumpCollabSessionSeqParams struct {
 	LastCommitAt int64
 }
 
-func (q *Queries) BumpCollabSessionSeq(ctx context.Context, arg BumpCollabSessionSeqParams) error {
-	_, err := q.db.ExecContext(ctx, bumpCollabSessionSeq, arg.DocID, arg.LastCommitAt)
-	return err
+func (q *Queries) BumpCollabSessionSeq(ctx context.Context, arg BumpCollabSessionSeqParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, bumpCollabSessionSeq, arg.DocID, arg.LastCommitAt)
+	var last_seq int64
+	err := row.Scan(&last_seq)
+	return last_seq, err
 }
 
 const deleteCollabUpdates = `-- name: DeleteCollabUpdates :exec
