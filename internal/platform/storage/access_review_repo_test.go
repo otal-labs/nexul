@@ -146,3 +146,72 @@ func TestUsersRepo_AccessReview_ReadsAPageInTheSameStatementsAtAnySize(t *testin
 	}
 	assert.Equal(t, read(3), read(40), "statements for 3 and 40 people with two tokens, a role and a project each")
 }
+
+// One of every credential kind, plus a revoked, expired or deleted one of each kind that has such a state.
+func TestUsersRepo_AccessReviewCredentials_ListsEveryLiveKindStaleFirstInOneStatement(t *testing.T) {
+	t.Parallel()
+	s, st := newCountedStore(t)
+	reviewPerson(t, s, "alice", "active", 300, 1)
+	reviewProject(t, s, "project-a", "ACME")
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := s.db.ExecContext(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO integration_installs (id, name, trust_tier, webhook_url, webhook_secret, scopes, created_by, created_at) VALUES ('int-1', 'Acme CRM', 'basic', '', 'whsec', '[]', 'alice', ?)`, daysAgo(100))
+	exec(`INSERT INTO integration_tokens (id, install_id, token_hash, prefix, created_at, last_used_at) VALUES ('itok-1', 'int-1', 'hash-i1', 'nxi_x', ?, ?)`, daysAgo(100), daysAgo(40))
+	exec(`INSERT INTO integration_tokens (id, install_id, token_hash, prefix, created_at, revoked_at) VALUES ('itok-revoked', 'int-1', 'hash-i2', 'nxi_y', ?, ?)`, daysAgo(100), daysAgo(1))
+	exec(`INSERT INTO automations (id, name, kind, token_hash, created_by, created_at, updated_at, workspace_id) VALUES ('auto-1', 'Close stale', 'custom', 'hash-a1', 'alice', ?, ?, 'workspace-default')`, daysAgo(10), daysAgo(10))
+	exec(`INSERT INTO automations (id, name, kind, token_hash, token_revoked_at, created_at, updated_at, workspace_id) VALUES ('auto-revoked', 'Old', 'custom', 'hash-a2', ?, ?, ?, 'workspace-default')`, daysAgo(1), daysAgo(10), daysAgo(10))
+	exec(`INSERT INTO docs (id, title, body, created_at, updated_at, project_id) VALUES ('doc-1', 'Runbook', '', 1, 1, 'project-a'), ('doc-gone', 'Gone', '', 1, 1, 'project-a')`)
+	exec(`UPDATE docs SET deleted_at = 1 WHERE id = 'doc-gone'`)
+	exec(`INSERT INTO doc_share_links (id, doc_id, token_hash, created_by, created_at, expires_at, last_used_on) VALUES ('share-1', 'doc-1', 'h1', 'alice', ?, ?, '2026-12-09')`, daysAgo(5), daysAgo(-5))
+	exec(`INSERT INTO doc_share_links (id, doc_id, token_hash, created_by, created_at, expires_at) VALUES ('share-expired', 'doc-1', 'h2', 'alice', ?, ?)`, daysAgo(5), daysAgo(1))
+	exec(`INSERT INTO doc_share_links (id, doc_id, token_hash, created_by, created_at, expires_at) VALUES ('share-trashed', 'doc-gone', 'h3', 'alice', ?, ?)`, daysAgo(5), daysAgo(-5))
+	exec(`INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES ('folder-1', 'project-a', 'Handbook', 1, 1)`)
+	exec(`INSERT INTO doc_publications (folder_id, site, published_by, published_at) VALUES ('folder-1', 'handbook', 'alice', ?)`, daysAgo(3))
+	exec(`INSERT INTO calendar_feeds (user_id, secret_hash, created_at) VALUES ('alice', 'feed-hash', ?)`, daysAgo(2))
+	exec(`INSERT INTO notification_destinations (id, workspace_id, name, kind, url, owner_id, created_at, updated_at) VALUES ('dest-1', 'workspace-default', 'Ops hook', 'webhook', 'https://example.com/hook', 'alice', ?, ?)`, daysAgo(4), daysAgo(4))
+	exec(`INSERT INTO ci_report_tokens (project_id, token_hash, created_by, created_at) VALUES ('project-a', 'ci-hash', 'alice', ?)`, daysAgo(200))
+	exec(`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('chan-1', 'workspace-default', 'channel', 'support', 'alice', 1, 1)`)
+	exec(`INSERT INTO botwebhooks (id, conversation_id, name, token, created_by, created_at, updated_at, kind) VALUES ('bot-mail', 'chan-1', 'Support inbox', 't1', 'alice', ?, ?, 'email'), ('bot-hook', 'chan-1', 'Deploy hook', 't2', 'alice', ?, ?, 'webhook'), ('bot-deleted', 'chan-1', 'Old inbox', 't3', 'alice', ?, ?, 'email')`,
+		daysAgo(6), daysAgo(6), daysAgo(6), daysAgo(6), daysAgo(6), daysAgo(6))
+	exec(`UPDATE botwebhooks SET deleted_at = 1 WHERE id = 'bot-deleted'`)
+	exec(`INSERT INTO status_pages (project_id, title, updated_by, updated_at) VALUES ('project-a', 'Acme status', 'gone-user', ?)`, daysAgo(7))
+
+	cutoff, _ := reviewWindow()
+	got, total, err := s.Users.AccessReviewCredentials(t.Context(), reviewNow, cutoff, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, 9, total)
+	byKind := map[string]auth.AccessReviewCredential{}
+	order := make([]string, len(got))
+	for i, c := range got {
+		byKind[c.Kind], order[i] = c, c.ID
+	}
+	assert.Equal(t, []string{"project-a", "itok-1", "auto-1", "alice", "share-1", "bot-mail", "dest-1", "folder-1", "project-a"}, order,
+		"the CI token unused since it was made and the integration token unused for 40 days first, then by kind")
+	assert.True(t, byKind["ci_report_token"].Stale)
+	assert.True(t, byKind["integration_token"].Stale)
+	assert.Equal(t, time.Unix(daysAgo(40), 0).UTC(), *byKind["integration_token"].LastUsedAt)
+	assert.Equal(t, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), *byKind["doc_share_link"].LastUsedAt)
+	assert.False(t, byKind["doc_share_link"].Stale)
+	assert.Equal(t, auth.AccessReviewCredential{
+		Kind: "doc_share_link", ID: "share-1", Name: "Runbook", Place: "project-a", WorkspaceSlug: "default", ProjectID: "project-a", TargetID: "doc-1",
+		MadeBy: &auth.AccessReviewMaker{ID: "alice", Login: "alice", Name: "Name alice"}, CreatedAt: time.Unix(daysAgo(5), 0).UTC(),
+		TracksUse: true, LastUsedAt: byKind["doc_share_link"].LastUsedAt,
+	}, byKind["doc_share_link"])
+	assert.False(t, byKind["automation_token"].TracksUse, "an automation token's use is not recorded")
+	assert.False(t, byKind["automation_token"].Stale, "so it is never called stale")
+	assert.Nil(t, byKind["status_page"].MadeBy, "a maker whose account is gone shows none")
+	assert.Equal(t, "chan-1", byKind["email_bot"].TargetID)
+
+	page, total, err := s.Users.AccessReviewCredentials(t.Context(), reviewNow, cutoff, paging.Window{Offset: 8, Limit: 5})
+	require.NoError(t, err)
+	assert.Equal(t, 9, total)
+	require.Len(t, page, 1)
+
+	st.Reset()
+	_, _, err = s.Users.AccessReviewCredentials(t.Context(), reviewNow, cutoff, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), st.Count(), "one statement reads the page and its total")
+}

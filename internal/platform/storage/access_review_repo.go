@@ -67,6 +67,34 @@ func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff, grantAfter ti
 	return people, int(total), nil
 }
 
+// AccessReviewCredentials reads one page of every live credential no person signs in with, and their total, in one
+// statement; the total rides on each row, so a page past the end reads zero.
+func (r *UsersRepo) AccessReviewCredentials(ctx context.Context, now, cutoff time.Time, w paging.Window) ([]auth.AccessReviewCredential, int, error) {
+	rows, err := r.q.ListAccessReviewCredentials(ctx, sqlcgen.ListAccessReviewCredentialsParams{
+		Now: now.Unix(), Cutoff: cutoff.Unix(), Lim: int64(w.Limit), Off: int64(w.Offset),
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("list access review credentials: %w", err)
+	}
+	out := make([]auth.AccessReviewCredential, len(rows))
+	total := 0
+	for i, row := range rows {
+		c := auth.AccessReviewCredential{
+			Kind: row.Kind, ID: row.ID, Name: row.Name, Place: row.Place, WorkspaceSlug: row.WorkspaceSlug, ProjectID: row.ProjectID,
+			TargetID: row.TargetID, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), TracksUse: row.TracksUse != 0, Stale: row.Stale != 0,
+		}
+		if row.MakerLogin != "" {
+			c.MadeBy = &auth.AccessReviewMaker{ID: row.MakerID, Login: row.MakerLogin, Name: row.MakerName}
+		}
+		if row.LastUsedAt > 0 {
+			used := time.Unix(row.LastUsedAt, 0).UTC()
+			c.LastUsedAt = &used
+		}
+		out[i], total = c, int(row.Total)
+	}
+	return out, total, nil
+}
+
 // nameProjects fills each token's project keys from one read of every project the page's tokens hold.
 func (r *UsersRepo) nameProjects(ctx context.Context, people []auth.AccessReviewPerson) error {
 	projectIDs := map[string]bool{}

@@ -260,6 +260,7 @@ func (h *Handler) ProtectedRoutes() http.Handler {
 	mux.HandleFunc("DELETE /api/auth/members/{login}", h.removeMember)
 	mux.HandleFunc("GET /api/auth/accounts", h.listAccounts)
 	mux.HandleFunc("GET /api/auth/access-review", h.accessReview)
+	mux.HandleFunc("GET /api/auth/access-review/credentials", h.accessReviewCredentials)
 	mux.HandleFunc("POST /api/auth/accounts/{id}/disable", h.disableAccount)
 	mux.HandleFunc("POST /api/auth/accounts/{id}/reactivate", h.reactivateAccount)
 	mux.HandleFunc("PATCH /api/auth/accounts/{id}", h.updateAccountStatus)
@@ -1208,6 +1209,32 @@ func (h *Handler) accessReview(w http.ResponseWriter, r *http.Request) {
 	}
 	next := window.Offset + len(items)
 	httpx.WriteJSON(w, http.StatusOK, accessReviewPage{
+		Items: items, Total: total, StaleDays: cmp.Or(staleDays, DefaultStaleDays), HasMore: next < total, NextOffset: next,
+	})
+}
+
+type accessReviewCredentialsPage struct {
+	Items      []AccessReviewCredential `json:"items"`
+	Total      int                      `json:"total"`
+	StaleDays  int                      `json:"stale_days"`
+	HasMore    bool                     `json:"has_more"`
+	NextOffset int                      `json:"next_offset"`
+}
+
+// accessReviewCredentials pages every live credential no person signs in with, stale first, for the instance Owner.
+func (h *Handler) accessReviewCredentials(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	staleDays, _ := strconv.Atoi(q.Get("stale_days")) // not a number reads as the default
+	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	items, total, err := h.svc.AccessReviewCredentials(r.Context(), currentUserID(r), staleDays, window)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	next := window.Offset + len(items)
+	httpx.WriteJSON(w, http.StatusOK, accessReviewCredentialsPage{
 		Items: items, Total: total, StaleDays: cmp.Or(staleDays, DefaultStaleDays), HasMore: next < total, NextOffset: next,
 	})
 }
