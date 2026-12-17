@@ -187,7 +187,7 @@ func TestPersonalRunner_TheLogOfARunnerWithoutOneIsRefused(t *testing.T) {
 			cancel, done := runClient(t, c)
 			got := <-answers
 			cancel()
-			<-done
+			assert.NoError(t, <-done)
 			assert.Equal(t, Frame{Type: FrameLogsEnd, ID: "l1", Error: "this runner keeps no log of its own"}, got)
 		})
 	}

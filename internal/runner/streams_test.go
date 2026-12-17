@@ -291,7 +291,7 @@ func TestPersonalRunner_RefusesDeployFrames(t *testing.T) {
 
 	assert.Equal(t, want, <-answers, "each frame is answered as failed, in order, by the read loop itself")
 	cancel()
-	<-done
+	assert.NoError(t, <-done)
 	assert.Empty(t, exec.buildIDs())
 	assert.Empty(t, exec.deploys)
 	assert.Empty(t, exec.upgrades)
@@ -357,7 +357,7 @@ func refusedDial(t *testing.T, home string) (Frame, []string) {
 	cancel, done := runClient(t, c)
 	got := <-refused
 	cancel()
-	<-done
+	assert.NoError(t, <-done)
 	return got, rec.dialed()
 }
 
@@ -471,7 +471,7 @@ func TestRunner_APanicInOneStreamLeavesTheOthersRunning(t *testing.T) {
 		_ = conn.Close()
 	}
 	cancel()
-	<-done
+	assert.NoError(t, <-done)
 }
 
 func TestStream_IdleWebSocketStaysOpenForThirtyMinutes(t *testing.T) {

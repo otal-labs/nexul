@@ -180,7 +180,7 @@ func TestClient_SamplesOnlyOnceTheServerAsks(t *testing.T) {
 				t.Fatal("the server heard nothing from the runner")
 			}
 			cancel()
-			<-done
+			assert.NoError(t, <-done)
 			assert.Equal(t, tc.ask != nil, reads.Load() > 0, "the host is read only once the server asks")
 			assert.Equal(t, tc.stats != nil, slices.ContainsFunc(docker.outputs, func(a []string) bool { return a[0] == "stats" }),
 				"docker stats runs only for a server that wants them")

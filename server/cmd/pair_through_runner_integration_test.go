@@ -79,7 +79,7 @@ func startPersonalRunner(t *testing.T, c privacyCast, srv *httptest.Server, enro
 	go func() { stopped <- personal.Run(ctx) }()
 	t.Cleanup(func() {
 		stop()
-		<-stopped
+		assert.NoError(t, <-stopped)
 	})
 }
 

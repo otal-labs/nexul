@@ -58,7 +58,7 @@ func TestPersonalRunner_WithDocker_AnswersContainerFrames(t *testing.T) {
 
 	got := <-answers
 	cancel()
-	<-done
+	assert.NoError(t, <-done)
 	assert.ElementsMatch(t, []Frame{
 		{Type: FrameDeployResult, ID: "d1", Status: DeployStatusFailed, Error: "a personal runner does not run this"},
 		{Type: FrameDiscoverResult, ID: "x1", Containers: []DiscoveredContainer{{Name: "shop-web-1", Image: "shop:1", Status: "running"}}},

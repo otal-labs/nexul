@@ -74,7 +74,7 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 	go func() { stopped <- personal.Run(runCtx) }()
 	t.Cleanup(func() {
 		stop()
-		<-stopped
+		assert.NoError(t, <-stopped)
 	})
 	require.Eventually(t, func() bool {
 		rn, err := store.Runners.GetByID(ctx, "r-laptop")

@@ -40,7 +40,7 @@ func startShellRunner(t *testing.T, c privacyCast, srv *httptest.Server, compute
 	go func() { stopped <- personal.Run(ctx) }()
 	t.Cleanup(func() {
 		stop()
-		<-stopped
+		assert.NoError(t, <-stopped)
 	})
 	require.Eventually(t, func() bool {
 		rn, err := c.svc.computers.ComputerRunner(t.Context(), computerID)

@@ -68,8 +68,8 @@ func TestLocks_ASlowWriteHoldsUpOnlyItsOwnIssue(t *testing.T) {
 		}()
 		synctest.Wait()
 		select {
-		case <-same:
-			require.FailNow(t, "#7's webhook applied halfway through #7's write")
+		case err := <-same:
+			require.FailNow(t, "#7's webhook applied halfway through #7's write", "it returned %v", err)
 		default:
 		}
 
@@ -101,8 +101,8 @@ func TestLocks_AnIssueBeingMadeIsAppliedOnlyOnceItsLinkIsStored(t *testing.T) {
 		go func() { applied <- f.svc.HandleIssue(t.Context(), "acme", "app", "opened", made, "alice-gh") }()
 		synctest.Wait()
 		select {
-		case <-applied:
-			require.FailNow(t, "the issue was applied before the write that made it stored its link")
+		case err := <-applied:
+			require.FailNow(t, "the issue was applied before the write that made it stored its link", "it returned %v", err)
 		default:
 		}
 

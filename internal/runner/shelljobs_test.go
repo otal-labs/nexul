@@ -133,7 +133,7 @@ func TestPersonalRunner_ReportsCommandsOffAndRefusesThem(t *testing.T) {
 	c := newTestClient(wsURL(srv), &fakeExecutor{})
 	c.cfg.Personal = true
 	cancel, done := runClient(t, c)
-	defer func() { cancel(); <-done }()
+	defer func() { cancel(); assert.NoError(t, <-done) }()
 
 	assert.Equal(t, &ShellFacts{Enabled: false}, (<-facts).Shell)
 	f := <-answer
@@ -158,7 +158,7 @@ func TestMachineRunner_RefusesCommandsWithoutItsOperatorsOptIn(t *testing.T) {
 	})
 	c := newTestClient(wsURL(srv), &fakeExecutor{})
 	cancel, done := runClient(t, c)
-	defer func() { cancel(); <-done }()
+	defer func() { cancel(); assert.NoError(t, <-done) }()
 
 	f := <-answer
 	assert.Equal(t, ShellStatusRefused, f.Status)
