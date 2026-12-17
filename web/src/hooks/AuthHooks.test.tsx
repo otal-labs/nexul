@@ -14,8 +14,13 @@ import {
   authFollower,
 } from "@/hooks/AuthHooks";
 import type { MeResponse } from "@/models/User";
+import { useAccessSetupStore } from "@/stores/accessSetupStore";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
+import { useHiddenThreadStore } from "@/stores/hiddenThreadStore";
+import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { useSessionStore } from "@/stores/sessionStore";
+import { useViewAsStore } from "@/stores/viewAsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
@@ -134,12 +139,15 @@ describe("the auth follower", () => {
 });
 
 describe("useLogout", () => {
-  it("leaves none of the account's reads or workspace for the next sign-in in the tab, even when the session delete fails", async () => {
+  it("leaves none of the account's reads, workspace or sidebar state for the next sign-in in the tab, even when the session delete fails", async () => {
     vi.mocked(api.delete).mockRejectedValue(new Error("offline"));
     const client = new QueryClient();
     client.setQueryData(["getWorkspaces"], [{ id: "ws-1", slug: "acme", name: "Acme" }]);
     useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
     useWorkspaceStore.getState().selectProject("p-1");
+    useHiddenThreadStore.getState().toggleHidden("ws-1", "thread-1");
+    usePinnedDocStore.getState().togglePin("ws-1", "doc-1");
+    useAccessSetupStore.getState().markRedirected("ws-1");
     useSessionStore.getState().login("tok-alice");
     const { result } = renderHook(() => useLogout(), {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -155,5 +163,42 @@ describe("useLogout", () => {
     expect(client.getQueryCache().getAll()).toEqual([]);
     expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "", selectedWorkspaceSlug: "", selectedProjectId: "" });
     expect(localStorage.getItem("workspace")).toBeNull();
+    expect(useHiddenThreadStore.getState().hidden).toEqual({});
+    expect(usePinnedDocStore.getState().pinned).toEqual({});
+    expect(useAccessSetupStore.getState().redirected).toEqual([]);
+  });
+});
+
+describe("useFetchMe and chat drafts", () => {
+  const readMeAs = async (id: string) => {
+    vi.mocked(api.get).mockResolvedValue({ data: { ...me, user: { ...user, id } } });
+    const { result } = renderHook(() => useFetchMe(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  };
+
+  beforeEach(() => {
+    useChatDraftStore.setState({ drafts: {}, agentComputers: {}, owner: "" });
+    useViewAsStore.setState({ target: null });
+  });
+
+  it("keeps a signed-out account's drafts for its own next sign-in and shows another account none of them", async () => {
+    await readMeAs("alice");
+    useChatDraftStore.getState().setDraft("c-1", "half a thought");
+    useChatDraftStore.getState().setAgentComputer("c-1", "laptop");
+
+    await readMeAs("alice");
+    expect(useChatDraftStore.getState().drafts).toEqual({ "c-1": "half a thought" });
+
+    await readMeAs("bob");
+    expect(useChatDraftStore.getState()).toMatchObject({ drafts: {}, agentComputers: {}, owner: "bob" });
+  });
+
+  it("keeps the drafts while viewing as someone, whose id the read answers with", async () => {
+    await readMeAs("alice");
+    useChatDraftStore.getState().setDraft("c-1", "half a thought");
+    useViewAsStore.setState({ target: { userId: "bob", workspaceId: "ws-1", workspaceName: "Acme", name: "Bob", avatarUrl: "" } });
+
+    await readMeAs("bob");
+    expect(useChatDraftStore.getState()).toMatchObject({ drafts: { "c-1": "half a thought" }, owner: "alice" });
   });
 });

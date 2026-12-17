@@ -8,6 +8,10 @@ export type ChatDraftStore = {
   // The computer @Agent turns run on per conversation id; absent is the run order.
   agentComputers: Record<string, string>;
   setAgentComputer: (conversationId: string, computerId: string) => void;
+  // The account id the drafts belong to; empty until the first signed-in read claims them.
+  owner: string;
+  // Hands the drafts to accountId, dropping them first when another account wrote them.
+  claim: (accountId: string) => void;
 };
 
 const without = (record: Record<string, string>, key: string) => Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
@@ -29,7 +33,14 @@ export const useChatDraftStore = create<ChatDraftStore>()(
           if (computerId === "") return { agentComputers: rest };
           return { agentComputers: { ...rest, [conversationId]: computerId } };
         }),
+      owner: "",
+      claim: (accountId) =>
+        set((s) => {
+          if (s.owner === accountId) return s;
+          if (s.owner === "") return { owner: accountId };
+          return { owner: accountId, drafts: {}, agentComputers: {} };
+        }),
     }),
-    { name: "chat-drafts", partialize: (s) => ({ drafts: s.drafts, agentComputers: s.agentComputers }) },
+    { name: "chat-drafts", partialize: (s) => ({ drafts: s.drafts, agentComputers: s.agentComputers, owner: s.owner }) },
   ),
 );
