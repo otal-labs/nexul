@@ -1,0 +1,52 @@
+name: Nightly
+
+# Checks too slow for a pull request, each part a job of its own; scripts/ci.sh nightly <part> runs the same locally.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each timeout is about twice the expected run: the plain Go suite plus a third, 24 fuzz targets at ~70 s,
+        # gremlins ~4 min, Stryker's 4,600 client-core mutants ~25 min.
+        include:
+          - part: invariants
+            minutes: 60
+          - part: fuzz
+            minutes: 60
+          - part: gremlins
+            minutes: 20
+          - part: web
+            minutes: 60
+    name: nightly-${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.part != 'web'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.part == 'web'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: scripts/ci.sh nightly ${{ matrix.part }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      # A fuzz target's new failing inputs, and the mutation reports, for a person to turn into seeds and tests.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.part }}
+          path: |
+            .ci/fuzz/
+            .ci/*.json
+          if-no-files-found: ignore

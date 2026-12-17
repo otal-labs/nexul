@@ -15,6 +15,9 @@
     // The scripts call its tsc by path (node_modules/@typescript/native/bin/tsc), which knip cannot follow.
     "@typescript/native",
     // @livekit/components-react pins the version it is built against; a second listing could drift from it.
-    "@livekit/components-core"
+    "@livekit/components-core",
+    // The nightly run starts stryker by path from client-core (scripts/ci.sh nightly web), and it loads its runner itself.
+    "@stryker-mutator/core",
+    "@stryker-mutator/vitest-runner"
   ]
 }

@@ -6,6 +6,7 @@
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
 #   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
+#   scripts/ci.sh nightly [invariants|fuzz|gremlins|web]...  the nightly parts, every one when none is named
 # Every step logs to .ci/<step>.log and prints PASS or FAIL with its time; the exit status is non-zero on any FAIL.
 # On a shared machine, CI_JS_TEST_ARGS adds to the JavaScript test runs (--maxWorkers=8) and CI_GO_PROCS caps the Go test processes.
 set -uo pipefail
@@ -358,6 +359,83 @@ job_crawl() {
   step crawl crawl_gate
   wait_steps
 }
+
+# The nightly parts (.github/workflows/nightly.yml), too slow for a pull request: each is red on what it breaks and
+# writes what a person should act on to the job summary. Mutation scores are reported, not gated, for their first month.
+SUMMARY=${GITHUB_STEP_SUMMARY:-$LOG/nightly-summary.md}
+GREMLINS_VERSION=0.9.2
+MUTATED_GO=${MUTATED_GO:-internal/platform/fence internal/platform/redact internal/platform/netguard internal/platform/identity}
+
+nightly_invariants() { # the Go suite with every test database checked against the invariants (ADR 0325), rapid at 1,000 checks
+  local rc=0
+  # go test's own ten-minute timeout bounds a package process here: the checks add to every test the gate times.
+  NEXUL_INVARIANTS=1 RAPID_CHECKS=${RAPID_CHECKS:-1000} PLAIN_BUDGET=600 plain_tests || rc=1
+  { echo "### Go suite with NEXUL_INVARIANTS=1"
+    grep -hE -- '--- FAIL|database invariant broken' "$LOG"/plain/*.log || echo "Every test passed and kept every invariant."
+  } >>"$SUMMARY"
+  return $rc
+}
+
+nightly_fuzz() { # every fuzz target for FUZZ_TIME; a failing input Go writes is copied to .ci/fuzz for the artifact
+  local dir target f rc=0
+  rm -rf "$LOG/fuzz"
+  echo "### Fuzz targets, ${FUZZ_TIME:-60s} each" >>"$SUMMARY"
+  for dir in $(grep -rlE --include='*_test.go' --exclude-dir=node_modules '^func Fuzz' . | xargs dirname | sort -u); do
+    for target in $(go test -list '^Fuzz' "$dir" | grep '^Fuzz'); do
+      go test -run '^$' -fuzz "^$target\$" -fuzztime "${FUZZ_TIME:-60s}" "$dir" && continue
+      rc=1
+      echo "- \`$dir\` $target failed" >>"$SUMMARY"
+    done
+  done
+  # Go writes a failing input under its package's testdata/fuzz/<target>/; the committed seeds are tracked, a new one is not.
+  for f in $(git ls-files --others --exclude-standard -- '*testdata/fuzz/*'); do
+    mkdir -p "$LOG/fuzz/${f%/*}" && cp "$f" "$LOG/fuzz/$f" && echo "- new failing input \`$f\`, in the fuzz artifact" >>"$SUMMARY"
+  done
+  [ $rc = 1 ] || echo "Every target ran clean." >>"$SUMMARY"
+  return $rc
+}
+
+nightly_gremlins() { # Go mutation testing of the guard packages; lists every mutant their tests let live
+  local p
+  # gremlins needs a newer Go to build than the repository pins; it runs the tests with the pinned one.
+  GOTOOLCHAIN=$GOTOOLCHAIN+auto GOBIN=$ROOT/$LOG/bin go install "github.com/go-gremlins/gremlins/cmd/gremlins@v$GREMLINS_VERSION" || return 1
+  echo "### Go mutation testing" >>"$SUMMARY"
+  for p in $MUTATED_GO; do
+    "$LOG/bin/gremlins" unleash --output "$LOG/gremlins-${p##*/}.json" "./$p" || return 1
+    jq -r --arg p "$p" '"\n**\($p)**: test efficacy \(.test_efficacy | floor)%, mutant coverage \(.mutations_coverage | floor)%\n",
+      (.files[] | .file_name as $f | .mutations[] | select(.status == "LIVED" or .status == "NOT COVERED")
+        | "- `\($p)/\($f):\(.line):\(.column)` \(.status) \(.type)")' "$LOG/gremlins-${p##*/}.json" >>"$SUMMARY" || return 1
+  done
+}
+
+nightly_web() { # client-core's properties at 1,000 runs, then Stryker on client-core through web's vitest
+  local rc=0
+  (cd web && bun install --frozen-lockfile >/dev/null) || return 1
+  (cd web && FAST_CHECK_NUM_RUNS=${FAST_CHECK_NUM_RUNS:-1000} bun run test -- property) || rc=1
+  # In place, since a sandbox copy of client-core would lose web's node_modules; Stryker restores every file it mutated.
+  (cd client-core && ../web/node_modules/.bin/stryker run) || return 1
+  echo "### TypeScript mutation testing (client-core)" >>"$SUMMARY"
+  jq -r '[.files[].mutants[].status] as $s | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $k
+    | ($s | map(select(. == "Survived" or . == "NoCoverage")) | length) as $l
+    | "Mutation score \(if $k + $l > 0 then $k * 100 / ($k + $l) | floor else 0 end)%: \($k) killed, \($l) lived\n",
+      (.files | to_entries[] | .key as $f | .value.mutants[] | select(.status == "Survived" or .status == "NoCoverage")
+        | "- `client-core/\($f):\(.location.start.line):\(.location.start.column)` \(.status) \(.mutatorName): `\(.replacement // "" | gsub("[\n`]"; " ") | .[0:80])`")' \
+    "$LOG/stryker.json" >>"$SUMMARY" || rc=1
+  return $rc
+}
+
+if [ "${1:-}" = nightly ]; then
+  shift
+  parts=("$@")
+  [ ${#parts[@]} -gt 0 ] || parts=(invariants fuzz gremlins web)
+  rc=0
+  for p in "${parts[@]}"; do
+    declare -F "nightly_$p" >/dev/null || { echo "unknown nightly part: $p"; exit 2; }
+    step "nightly-$p" "nightly_$p"
+    wait_steps || rc=1
+  done
+  exit $rc
+fi
 
 case "${1:-}" in
 jobs)

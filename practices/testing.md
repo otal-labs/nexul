@@ -330,6 +330,7 @@ skipped and lint errors do not.
 | A web test asserts no class name (`toHaveClass`, `.className`, `classList.contains`) | `classAssertions` in `web/eslint.config.js` |
 | No `setState` in an effect or during render, no ref read in render, in web and phone | `react-hooks` recommended (web spreads it; native gets it from `eslint-config-expo`) |
 | Dependency freshness | Dependabot, weekly, grouped per directory |
+| Every test database keeps the invariants (ADR 0325), fuzz targets find nothing past their seeds, and the guard packages' and `client-core/`'s tests kill their mutants | `.github/workflows/nightly.yml` nightly and by hand, each part a `scripts/ci.sh nightly` part: the Go suite with `NEXUL_INVARIANTS=1` and rapid at 1,000 checks, every `Fuzz*` target for 60 s, gremlins and Stryker scores with the lived mutants in the job summary (not gated yet) |
 | Domains import no other domain beyond the listed edges | `TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges` in `internal/platform/boundaries` |
 | A list tool input named like a row field filters on that field | `TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField` in `server/cmd/list_paging_test.go` |
 | No sequence of use-case calls by any kind of caller breaks a rule the model holds, and each sequence that once did stays fixed | `TestSimulation_FixedSeeds_BreakNoRule` and `TestSimulation_Regressions_StayFixed` in `server/cmd` (ADR 0305); `-sim.seeds`, `-sim.steps` and `-sim.procs` run a range of seeds for hours |
