@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { AgentStreamBubble } from "@/components/chat/AgentStreamBubble";
+import { loadRichtext } from "@/hooks/useRichtext";
 import type { ActivityEntry } from "@/models/Trail";
 import type { AgentStreamFrame } from "@/stores/agentStreamStore";
 
@@ -21,6 +22,9 @@ const frame = (overrides: Partial<AgentStreamFrame>): AgentStreamFrame => ({
 const at = new Date().toISOString();
 const said = (text: string): ActivityEntry => ({ kind: "text", summary: text, detail: text, at });
 const docUpdate = (kind: "tool_call" | "tool_result"): ActivityEntry => ({ kind, call_id: "t1", tool: "nexul · doc_update", summary: "doc_update", at });
+
+// The prose renders through the docs' pipeline, loaded on first use; loading it here leaves no import running when the file ends.
+beforeAll(() => loadRichtext());
 
 describe("AgentStreamBubble", () => {
   it("says the Agent is thinking once its last step has finished", () => {
