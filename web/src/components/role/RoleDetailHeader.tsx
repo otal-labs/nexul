@@ -18,7 +18,7 @@ interface RoleDetailHeaderProps {
 }
 
 // Pinned only where there is room (the pin variant), so the reach links stay in reach without crowding the holders.
-const backClass = "-ml-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden";
+const backClass = "hit-area -ml-1 inline-flex pointer-coarse:min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden";
 
 export const RoleDetailHeader = ({ ref, title, line, owner = false, actions, tally, backAlways = false }: RoleDetailHeaderProps) => {
   const wsPath = useWorkspacePath();

@@ -222,7 +222,9 @@ const audit = (o: { touch: boolean }) => {
     if (o.touch && !(el as HTMLButtonElement).disabled && !(el.tagName === "A" && getComputedStyle(el).display === "inline")) {
       // design-mode's touch probe: 21.5px out from the centre in four directions must still land on the control.
       const own = (h: Element | null) => !!h && (el.contains(h) || [...((el as HTMLInputElement).labels ?? [])].some((l) => l.contains(h)));
-      const ok = [[0, -21.5], [0, 21.5], [-21.5, 0], [21.5, 0]].every(([dx, dy]) => own(document.elementFromPoint(cxp + dx, cyp + dy)));
+      // A probe past the window's edge lands on nothing: the fold cuts the control, a scroll away, not its size.
+      const offScreen = (x: number, y: number) => x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
+      const ok = [[0, -21.5], [0, 21.5], [-21.5, 0], [21.5, 0]].every(([dx, dy]) => offScreen(cxp + dx, cyp + dy) || own(document.elementFromPoint(cxp + dx, cyp + dy)));
       if (!ok) add("tap-target", `${Math.round(r.width)}x${Math.round(r.height)} ${path(el)}`);
     }
   }

@@ -48,7 +48,7 @@ export const InstanceTemplateRow = ({ template, onLeave }: InstanceTemplateRowPr
           aria-expanded={open}
           aria-label={editLabel}
           onClick={() => setOpen(!open)}
-          className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 text-left transition-[background-color] duration-150 ease-standard hover:bg-accent"
+          className="hit-area -mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 text-left transition-[background-color] duration-150 ease-standard hover:bg-accent"
         >
           <span className="block min-w-0 flex-1 truncate text-sm font-medium first-letter:uppercase">{label}</span>
           <TemplateEditedLine template={template} />

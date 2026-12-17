@@ -9,7 +9,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { AutomationAttention, automationAttentions, automationLastRunFailed, automationPoolUnresolvable, type Automation } from "@/models/Automation";
 import { runOutcomes } from "@/models/AutomationRun";
 
-const chipLinkClass = "group inline-flex rounded-sm";
+const chipLinkClass = "group hit-area inline-flex rounded-sm";
 // Ink and a dotted underline set a problem apart from the plain facts before it, and say it can be followed.
 const chipClass = "text-foreground underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 group-hover:decoration-solid group-hover:decoration-current";
 

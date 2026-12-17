@@ -29,9 +29,9 @@ export const AutomationRow = ({ item: { automation, state, attention } }: Automa
         <Link
           to={wsPath(`/automations/${automation.id}`)}
           title={automation.name}
-          className={cn("min-w-0 truncate text-sm font-medium hover:underline", !automation.enabled && "font-normal text-muted-foreground")}
+          className={cn("hit-area min-w-0 text-sm font-medium hover:underline", !automation.enabled && "font-normal text-muted-foreground")}
         >
-          {automation.name}
+          <span className="block truncate">{automation.name}</span>
         </Link>
         <AutomationAttentionChip automation={automation} attention={attention} muted={failing} />
       </div>

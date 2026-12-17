@@ -377,9 +377,12 @@ body {
       transform: translate(-50%, -50%);
     }
     /* An input can't hold a ::before, so a text field is drawn at the 44px instead: the input, or the group that borders a borderless one. */
-    [data-slot="input"]:not(.border-0),
-    :has(> [data-slot="input"].border-0) {
+    [data-slot="input"]:not(.border-0) {
       min-height: 44px;
+    }
+    /* The group's own border sits outside its input, so the group adds it to leave the input inside the 44px. */
+    :has(> [data-slot="input"].border-0) {
+      min-height: 46px;
     }
     /* Nav rows sit two pixels apart, too close to share widened hit areas, so on touch each is drawn at the 44px. */
     .nav-row {
@@ -396,6 +399,10 @@ body {
 @media (pointer: coarse) {
   :is(input, textarea, select, [contenteditable="true"]):is(.text-initial, .text-micro, .text-xs, .text-row, .text-sm) {
     font-size: 1rem;
+  }
+  /* A textarea that grows from one line is drawn at the 44px too; unlayered, so it beats its own min-h step. */
+  [data-slot="textarea"] {
+    min-height: 44px;
   }
 }
 

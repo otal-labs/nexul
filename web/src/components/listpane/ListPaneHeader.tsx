@@ -37,7 +37,7 @@ export const ListPaneHeader = ({ title, count, hideZeroCount = false, newLabel, 
         {title}
         {(count > 0 || !hideZeroCount) && <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{count}</span>}
       </h1>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pointer-coarse:gap-4">
         {controls}
         {onNew && newPermission && newVerb && newLabel && (
         <ActionButton

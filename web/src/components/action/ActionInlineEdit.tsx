@@ -26,7 +26,7 @@ export const ActionInlineEdit = ({ permission, projectId, answer, verb, label, o
     <>
       {action.state === "hidden" && <span className={cn(BASE, className)}>{children}</span>}
       {action.state === "live" && (
-        <button type="button" aria-label={label} onClick={onEdit} className={cn(BASE, "hover:bg-accent/60", className, liveClassName)} {...props}>
+        <button type="button" aria-label={label} onClick={onEdit} className={cn(BASE, "hit-area hover:bg-accent/60", className, liveClassName)} {...props}>
           {children}
           {pencil && <PencilIcon aria-hidden className={AFFORDANCE} />}
         </button>
@@ -40,7 +40,7 @@ export const ActionInlineEdit = ({ permission, projectId, answer, verb, label, o
             aria-description={action.reason}
             data-locked
             onClick={(event) => event.preventDefault()}
-            className={cn(BASE, "cursor-default", className)}
+            className={cn(BASE, "hit-area cursor-default", className)}
           >
             {children}
             <LockIcon aria-hidden className={AFFORDANCE} />
