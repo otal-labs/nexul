@@ -339,7 +339,7 @@ func (rt *roundTrip) sent() []string {
 	return append([]string{}, rt.ids...)
 }
 
-func TestRelayRun_SendsAtStart_OnACommit_AndEvery5Seconds(t *testing.T) {
+func TestRelayRun_SendsAtStart_OnACommit_AndWhenARetryComesDue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := streamingTo(t, "https://logs.example.com")
 		rt := &roundTrip{}
@@ -374,15 +374,79 @@ func TestRelayRun_SendsAtStart_OnACommit_AndEvery5Seconds(t *testing.T) {
 		synctest.Wait()
 		assert.Equal(t, []string{"a-1", "a-2"}, rt.sent(), "a commit wakes the relay at once")
 
-		h.queue.add(row("a-3", time.Now()))
-		time.Sleep(relayInterval - time.Millisecond)
+		h.queue.add(row("a-3", time.Now().Add(10*time.Second)))
+		commit()
 		synctest.Wait()
-		assert.Len(t, rt.sent(), 2)
-		time.Sleep(time.Millisecond)
+		time.Sleep(10*time.Second - time.Nanosecond)
 		synctest.Wait()
-		assert.Equal(t, []string{"a-1", "a-2", "a-3"}, rt.sent(), "the fallback poll finds what no commit announced")
+		assert.Len(t, rt.sent(), 2, "not before its time")
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		assert.Equal(t, []string{"a-1", "a-2", "a-3"}, rt.sent(), "sent when its time comes")
 
 		cancel()
 		<-done
 	})
+}
+
+// NEXUL-504: an idle relay used to read the stream settings, and the queue while on, every 5 seconds.
+func TestRelayRun_AnIdleRelayReadsNothingUntilACommit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		on     bool
+		queued bool
+	}{
+		{"on with nothing queued", true, false},
+		{"off with rows queued", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := streamingTo(t, "https://logs.example.com")
+				h.repo.st.StreamEnabled = tc.on
+				h.svc.cfg.Client = &http.Client{Transport: &roundTrip{}}
+				h.svc.cfg.Now = time.Now
+				if tc.queued {
+					h.queue.add(row("a-1", time.Now()))
+				}
+				var commits wake.Broadcast
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				go h.svc.NewRelay(commits.Next, slog.New(slog.DiscardHandler)).Run(ctx)
+				synctest.Wait()
+				gets, reads := h.repo.gets.Load(), h.queue.readCount()
+
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				assert.Equal(t, gets, h.repo.gets.Load(), "no settings read in an idle hour")
+				assert.Equal(t, reads, h.queue.readCount(), "no queue read in an idle hour")
+			})
+		})
+	}
+}
+
+func TestRelayPass_WaitsForTheNextRetry_ACommit_OrTheIntervalAfterAFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		arrange func(h harness)
+		want    time.Duration
+		wantErr bool
+	}{
+		{"the settings read fails", func(h harness) { h.repo.err = assertErr }, relayInterval, true},
+		{"the stream is off", func(h harness) { h.repo.st.StreamEnabled = false; h.queue.add(row("a-1", now)) }, -1, false},
+		{"nothing is queued", func(harness) {}, -1, false},
+		{"a retry waits a minute", func(h harness) { h.queue.add(row("a-1", now.Add(time.Minute))) }, time.Minute, false},
+		{"a row is still due after its mark failed", func(h harness) {
+			h.queue.add(row("a-1", now))
+			h.queue.failDelivered = assertErr
+		}, relayInterval, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := streamingTo(t, "https://logs.example.com")
+			h.svc.cfg.Client = &http.Client{Transport: &roundTrip{}}
+			tc.arrange(h)
+			wait, err := quietRelay(h).pass(t.Context())
+			assert.Equal(t, tc.wantErr, err != nil, "err: %v", err)
+			assert.Equal(t, tc.want, wait)
+		})
+	}
 }

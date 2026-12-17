@@ -196,6 +196,18 @@ func (q *Queries) MarkAuditStreamFailed(ctx context.Context, arg MarkAuditStream
 	return err
 }
 
+const nextAuditStreamAttempt = `-- name: NextAuditStreamAttempt :one
+SELECT MIN(d.next_attempt_at) FROM audit_stream_deliveries d JOIN audit_log a ON a.id = d.audit_id WHERE d.status = 'pending'
+`
+
+// When the earliest row AuditStreamDue would read comes due.
+func (q *Queries) NextAuditStreamAttempt(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextAuditStreamAttempt)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
 const retryAuditStreamDead = `-- name: RetryAuditStreamDead :execrows
 UPDATE audit_stream_deliveries SET status = 'pending', attempts = 0, next_attempt_at = ? WHERE status = 'dead'
 `

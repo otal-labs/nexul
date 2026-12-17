@@ -263,6 +263,18 @@ func (q *Queries) MarkIntegrationDeliveryFailed(ctx context.Context, arg MarkInt
 	return result.RowsAffected()
 }
 
+const nextIntegrationDeliveryAttempt = `-- name: NextIntegrationDeliveryAttempt :one
+SELECT MIN(next_attempt_at) FROM integration_deliveries WHERE status IN ('pending', 'failed')
+`
+
+// When the earliest row ListDueIntegrationDeliveries would read comes due.
+func (q *Queries) NextIntegrationDeliveryAttempt(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextIntegrationDeliveryAttempt)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
 const removeIntegrationSubscription = `-- name: RemoveIntegrationSubscription :execrows
 DELETE FROM integration_subscriptions WHERE install_id = ? AND topic = ?
 `

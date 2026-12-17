@@ -408,6 +408,9 @@ func (e *errorDeliveryStore) Create(ctx context.Context, d *Delivery) error { re
 func (e *errorDeliveryStore) Due(ctx context.Context, limit int, now int64) ([]*Delivery, error) {
 	return nil, fmt.Errorf("boom")
 }
+func (e *errorDeliveryStore) NextAttempt(context.Context) (time.Time, bool, error) {
+	return time.Time{}, false, nil
+}
 func (e *errorDeliveryStore) MarkDelivered(ctx context.Context, id string, at int64) error {
 	return nil
 }

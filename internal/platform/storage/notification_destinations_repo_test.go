@@ -74,6 +74,10 @@ func TestNotificationDestinationsRepo_SealsMatchesAndQueuesInOrder(t *testing.T)
 	q1.Attempts, q1.NextAttemptAt, q1.Error = 1, at(100), "the destination answered 500"
 	require.NoError(t, s.Destinations.RecordAttempt(ctx, q1, 0, false))
 	assert.Equal(t, []string{"q3"}, heads(at(10)), "a send waiting out its backoff holds the sends behind it")
+	next, ok, err := s.Destinations.NextAttempt(ctx)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, at(3), next, "the earliest head; q2 behind q1's backoff is not next")
 	q1.Status, q1.Attempts = workspace.DeliverySent, 2
 	require.NoError(t, s.Destinations.RecordAttempt(ctx, q1, 0, false))
 	assert.Equal(t, []string{"q2", "q3"}, heads(at(10)))

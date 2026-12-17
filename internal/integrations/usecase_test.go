@@ -211,6 +211,18 @@ func (f *fakeDeliveryStore) Due(ctx context.Context, limit int, now int64) ([]*D
 	return out, nil
 }
 
+func (f *fakeDeliveryStore) NextAttempt(context.Context) (time.Time, bool, error) {
+	f.d.mu.Lock()
+	defer f.d.mu.Unlock()
+	var next time.Time
+	for _, d := range f.d.deliveries {
+		if (d.Status == DeliveryPending || d.Status == DeliveryFailed) && (next.IsZero() || d.NextAttemptAt.Before(next)) {
+			next = d.NextAttemptAt
+		}
+	}
+	return next, !next.IsZero(), nil
+}
+
 func (f *fakeDeliveryStore) MarkDelivered(ctx context.Context, id string, at int64) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()

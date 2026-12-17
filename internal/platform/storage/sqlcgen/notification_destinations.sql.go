@@ -389,6 +389,25 @@ func (q *Queries) ListNotificationDestinationsFor(ctx context.Context, arg ListN
 	return items, nil
 }
 
+const nextNotificationDeliveryAttempt = `-- name: NextNotificationDeliveryAttempt :one
+SELECT MIN(d.next_attempt_at) FROM notification_deliveries d
+JOIN notification_destinations n ON n.id = d.destination_id
+WHERE d.status = 'pending' AND n.enabled = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM notification_deliveries e
+    WHERE e.destination_id = d.destination_id AND e.status = 'pending'
+      AND (e.created_at < d.created_at OR (e.created_at = d.created_at AND e.id < d.id))
+  )
+`
+
+// When the earliest send DueNotificationDeliveries would read comes due.
+func (q *Queries) NextNotificationDeliveryAttempt(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextNotificationDeliveryAttempt)
+	var min interface{}
+	err := row.Scan(&min)
+	return min, err
+}
+
 const setNotificationDestinationFailures = `-- name: SetNotificationDestinationFailures :exec
 UPDATE notification_destinations SET failures = ?, enabled = enabled AND ? WHERE id = ?
 `

@@ -202,6 +202,12 @@ func (r *NotificationDestinationsRepo) DueDeliveries(ctx context.Context, now ti
 	return toDestinationDeliveries(rows), nil
 }
 
+// NextAttempt is when the earliest send DueDeliveries would read comes due, false when none waits.
+func (r *NotificationDestinationsRepo) NextAttempt(ctx context.Context) (time.Time, bool, error) {
+	v, err := r.q.NextNotificationDeliveryAttempt(ctx)
+	return nextAt(v, err, "next destination send")
+}
+
 // RecordAttempt saves the send's outcome and the destination's count of sends given up, in one transaction.
 func (r *NotificationDestinationsRepo) RecordAttempt(ctx context.Context, d *workspace.Delivery, failures int, switchOff bool, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {

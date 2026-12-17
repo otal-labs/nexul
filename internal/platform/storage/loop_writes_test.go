@@ -94,6 +94,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		}},
 		{"webhook relay", WebhookRelayWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.IntegrationDeliveries.Due(ctx, 50, now.Unix())
+			_, _, _ = s.IntegrationDeliveries.NextAttempt(ctx)
 		}},
 		{"automation dial-in", DialinWrites, []string{"automation_cursors"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Automations.Get(ctx, "auto-acme")
@@ -131,6 +132,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.AuditSettings.Get(ctx)
 			_, _ = s.License.Key(ctx)
 			_, _ = s.AuditStream.Due(ctx, 50, now)
+			_, _, _ = s.AuditStream.NextAttempt(ctx)
 		}},
 		{"audit streaming answer", AuditStreamingReads, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.AuditSettings.Get(ctx)
@@ -139,6 +141,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		}},
 		{"notification destination relay", DestinationRelayWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Destinations.DueDeliveries(ctx, now, 50)
+			_, _, _ = s.Destinations.NextAttempt(ctx)
 			_, _ = s.Destinations.GetDestination(ctx, "dest-1")
 		}},
 		{"scheduled messages", ScheduleWrites, nil, func(ctx context.Context, s *Store) {

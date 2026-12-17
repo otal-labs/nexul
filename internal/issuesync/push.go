@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // Quiet is how long a ticket's changes rest before they are written to its issue, so a burst of edits makes one write.
@@ -148,34 +149,17 @@ func (s *Service) MessageChanged(ctx context.Context, conversationID, messageID 
 }
 
 // RunPushLoop writes what waits for GitHub once it is due, woken by the commit that queues it and by the next due.
-func (s *Service) RunPushLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *Service) RunPushLoop(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.Push(ctx)
 		if err != nil {
 			logger.Warn("github issue push", "error", err)
 		}
-		if !sleep(ctx, wait, committed) {
+		if !wake.Sleep(ctx, wait, committed) {
 			return
 		}
 	}
-}
-
-// sleep waits out wait (forever when negative) or a commit, and reports false once ctx ends.
-func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}) bool {
-	var timeout <-chan time.Time
-	if wait >= 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timeout:
-	case <-committed:
-	}
-	return true
 }
 
 // Push writes every due ticket and comment and returns how long until the next is due, -1 when nothing waits; one

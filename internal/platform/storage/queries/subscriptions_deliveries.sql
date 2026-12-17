@@ -20,6 +20,10 @@ SELECT * FROM integration_deliveries
 WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?
 ORDER BY next_attempt_at LIMIT ?;
 
+-- name: NextIntegrationDeliveryAttempt :one
+-- When the earliest row ListDueIntegrationDeliveries would read comes due.
+SELECT MIN(next_attempt_at) FROM integration_deliveries WHERE status IN ('pending', 'failed');
+
 -- name: MarkIntegrationDeliveryDelivered :execrows
 UPDATE integration_deliveries SET status = 'delivered', delivered_at = ? WHERE id = ?;
 

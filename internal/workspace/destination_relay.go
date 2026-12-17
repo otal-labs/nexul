@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
-	// relayInterval is the fallback for a retry whose wait has passed; a commit to the queue wakes the relay sooner.
+	// relayInterval is how long the relay waits to read again after a failed pass.
 	relayInterval = 5 * time.Second
 	// relayBatch is how many destinations one pass sends to at once, each its oldest due send.
 	relayBatch       = 50
@@ -20,31 +21,47 @@ const (
 	sendBackoffMax   = 10 * time.Minute
 )
 
-// RunDestinationRelay sends the destination queue at start, after every commit that wakes it, and every few seconds
-// for the retries whose time has come, until ctx is cancelled (ADR 0227). A failed pass is logged and the next one
-// tries again; a send never runs on the event bus, so a destination that hangs holds only its own queue.
-func (s *NotificationService) RunDestinationRelay(ctx context.Context, wake func() <-chan struct{}, log *slog.Logger) {
+// RunDestinationRelay sends the destination queue at start, after every commit that wakes it, and when the next retry
+// comes due, until ctx is cancelled (ADR 0227), so an idle relay reads nothing. A failed pass is logged and tried again
+// after relayInterval; a send never runs on the event bus, so a destination that hangs holds only its own queue.
+func (s *NotificationService) RunDestinationRelay(ctx context.Context, commits func() <-chan struct{}, log *slog.Logger) {
 	if s.dest == nil {
 		return
 	}
 	s.dest.sends.mu.Lock()
 	s.dest.sends.log = log
 	s.dest.sends.mu.Unlock()
-	ticker := time.NewTicker(relayInterval)
-	defer ticker.Stop()
 	for {
-		committed := wake()
-		if err := s.FlushDestinations(ctx, s.now()); err != nil {
+		committed := commits()
+		wait, err := s.destinationPass(ctx)
+		if err != nil {
 			log.Warn("notification destination relay", "error", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !wake.Sleep(ctx, wait, committed) {
 			s.WaitDestinationSends()
 			return
-		case <-ticker.C:
-		case <-committed:
 		}
 	}
+}
+
+// destinationPass starts what is due and returns how long until the next retry comes due, -1 when none waits. A send
+// still due after the pass is in flight, whose outcome commits, or failed to record, so it waits the interval.
+func (s *NotificationService) destinationPass(ctx context.Context) (time.Duration, error) {
+	now := s.now()
+	if err := s.FlushDestinations(ctx, now); err != nil {
+		return relayInterval, err
+	}
+	next, ok, err := s.dest.repo.NextAttempt(ctx)
+	if err != nil {
+		return relayInterval, fmt.Errorf("read the next destination send: %w", err)
+	}
+	if !ok {
+		return -1, nil
+	}
+	if wait := next.Sub(now); wait > 0 {
+		return wait, nil
+	}
+	return relayInterval, nil
 }
 
 // sends tracks the sends in flight, one per destination at most, so a pass never waits on one that hangs.

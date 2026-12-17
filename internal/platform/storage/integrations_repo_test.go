@@ -192,6 +192,10 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix())
 		require.NoError(t, err)
 		assert.Empty(t, due)
+		next, ok, err := deliveryRepo.NextAttempt(ctx)
+		require.NoError(t, err)
+		assert.True(t, ok)
+		assert.Equal(t, now.Add(time.Hour), next, "the relay's next read is when the retry comes due")
 	})
 
 	t.Run("mark delivered", func(t *testing.T) {
@@ -200,6 +204,9 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, integrations.DeliveryDelivered, got[0].Status)
 		require.NotNil(t, got[0].DeliveredAt)
+		_, ok, err := deliveryRepo.NextAttempt(ctx)
+		require.NoError(t, err)
+		assert.False(t, ok, "nothing waits once it is delivered")
 	})
 
 	t.Run("mark dead bumps attempts and keeps why", func(t *testing.T) {

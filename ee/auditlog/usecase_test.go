@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,9 +23,13 @@ type fakeRepo struct {
 	st     Settings
 	events []eventbus.OutboxEvent
 	err    error
+	gets   atomic.Int32
 }
 
-func (r *fakeRepo) Get(context.Context) (Settings, error) { return r.st, r.err }
+func (r *fakeRepo) Get(context.Context) (Settings, error) {
+	r.gets.Add(1)
+	return r.st, r.err
+}
 func (r *fakeRepo) Set(_ context.Context, s Settings, e ...eventbus.OutboxEvent) error {
 	r.st = s
 	r.events = append(r.events, e...)

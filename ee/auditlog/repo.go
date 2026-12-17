@@ -20,6 +20,8 @@ type Repo interface {
 type Queue interface {
 	// Due returns up to limit pending rows due by now, oldest audit row first.
 	Due(ctx context.Context, limit int, now time.Time) ([]Pending, error)
+	// NextAttempt is when the earliest row Due would read comes due, false when none waits.
+	NextAttempt(ctx context.Context) (time.Time, bool, error)
 	MarkDelivered(ctx context.Context, auditID string, at time.Time) error
 	// MarkFailed keeps the row pending until next, with the failure's reason.
 	MarkFailed(ctx context.Context, auditID string, attempts int, next time.Time, reason string) error
