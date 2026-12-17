@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -112,6 +113,31 @@ func TestContinue_Refusals(t *testing.T) {
 	_, err = f.runner.Continue(ctxAs(starter), "tr-old", "more", ViaWeb)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "another run on the target is going")
 	assert.Len(t, f.turns.reqs, 1, "nothing was sent")
+}
+
+// TestContinue_TicketAStrangersTextReachedSinceTheRunEnded_OnlyAPersonOnTheirOwnDeviceContinues: a merge can hand an
+// ended run's ticket a stranger's text, and a continue or a mention is a run's next turn there as much as a press is (ADR 0281).
+func TestContinue_TicketAStrangersTextReachedSinceTheRunEnded_OnlyAPersonOnTheirOwnDeviceContinues(t *testing.T) {
+	f := newRunnerFixture()
+	trail := endedRun(t, f)
+	f.runner.facts = &fakeFacts{byID: map[string]Facts{ticketID: {Stranger: true}}}
+
+	_, err := f.runner.Continue(ctxAs(starter), trail.ID, "more", ViaMCP)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token continuing is an agent pressing")
+	assert.Contains(t, err.Error(), "open the ticket and run the play yourself")
+	m := agent.Mention{ConversationID: trail.ConversationID, ThreadID: "th-1", UserID: starter, Message: "@Agent carry on"}
+	assert.False(t, f.runner.ContinueThread(t.Context(), m), "a mention carries no signed-in device")
+	assert.Len(t, f.turns.reqs, 1, "nothing was sent")
+
+	person := identity.WithActor(t.Context(), identity.Actor{ID: starter, Session: true})
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.runner.Continue(person, trail.ID, "more", ViaWeb)
+		done <- err
+	}()
+	<-f.turns.done
+	f.turns.last().Observer.OnStarted("th-1")
+	require.NoError(t, <-done, "a person in the app reads it and continues")
 }
 
 func TestContinue_ThreadGone_StartingAgainNeedsALocation_SaysItDidNotStart(t *testing.T) {
