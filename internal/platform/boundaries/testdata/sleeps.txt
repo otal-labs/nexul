@@ -1,0 +1,20 @@
+# Wall-clock time.Sleep calls in Go test files, outside a testing/synctest bubble: "path count why".
+# TestSleeps_WallClockSleepsInTestsOnlyGoDown fails when a count rises and when it falls without its line here.
+internal/dns/trial_test.go 1 debt: waits 200ms to show the loop does not poll; a synctest bubble would show it exactly
+internal/install/step_test.go 4 false positive: the steps' run funcs are table values called only inside synctest.Test
+internal/platform/httpx/slowbody_test.go 2 a slow peer: paces bytes on a real socket, which a bubble cannot wait on
+internal/platform/live/hub_test.go 1 debt: polls the hub's client list until the real websocket registers
+internal/platform/publicweb/gate_test.go 1 debt: a goroutine frees a slot 50ms later so a waiting request gets it
+internal/platform/publicweb/upload_test.go 3 a slow peer: stalled uploads on real sockets pass the gate's wait, which a bubble cannot fake
+internal/platform/secretref/cache_flight_test.go 1 debt: gives the other callers 20ms to join the flight before it lands
+internal/platform/secretref/managers_test.go 1 debt: waits 30ms to show a rejected token is not retried
+internal/runner/fakes_test.go 1 debt: the package's eventually helper polls every 10ms
+internal/runner/metrics_sqlite_test.go 1 false positive: the minutes helper is called only inside synctest.Test
+internal/runner/shelljobs_test.go 1 a real child process: waits out the shell's own sleep to show the child was killed
+internal/runner/shelljobs_windows_test.go 1 a real child process: waits out the PowerShell child's own sleep to show it was killed
+server/cmd/consent_routes_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
+server/cmd/edits_race_integration_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
+server/cmd/project_scope_integration_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
+server/cmd/sim_test.go 2 false positive: the wait op and the clock move run only inside the simulation's synctest.Test
+server/cmd/sim_tests_test.go 2 false positive: the test-report ops run only inside the simulation's synctest.Test
+server/crashtest/crash_test.go 4 a real server process: kills it at a random moment and polls it across a restart

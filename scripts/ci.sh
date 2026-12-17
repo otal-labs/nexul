@@ -5,6 +5,7 @@
 #   scripts/ci.sh jobs        print the jobs the changed paths need
 #   scripts/ci.sh coverage    the Go tests and the coverage gate (make coverage)
 #   scripts/ci.sh test        the Go tests without -race or coverage, as the merge gate runs them
+#   scripts/ci.sh stress      the Go and web tests the change adds or touches, many times each, as the flake gate runs them
 # Every step logs to .ci/<step>.log and prints PASS or FAIL with its time; the exit status is non-zero on any FAIL.
 # On a shared machine, CI_JS_TEST_ARGS adds to the JavaScript test runs (--maxWorkers=8) and CI_GO_PROCS caps the Go test processes.
 set -uo pipefail
@@ -200,6 +201,68 @@ plain_tests() { # the Go tests without -race or coverage, as the merge gate runs
   return $rc
 }
 
+# The flake gate: the tests a change adds or touches run many times before merge, so a new flaky test fails its own PR
+# (practices/testing.md section 9); a package whose tests the change leaves alone costs nothing.
+STRESS_CAP=40
+stress_base() { # the merge base the change is measured from; GitHub checks out with fetch-depth 0 for it
+  git merge-base "${CI_BASE:-origin/master}" HEAD 2>/dev/null && return 0
+  echo "no merge base with ${CI_BASE:-origin/master}: fetch it, or set CI_BASE" >&2
+  return 1
+}
+touched_go_tests() { # prints "<package dir> <Test name>" for each Test function in a changed hunk; a new file counts whole
+  local base=$1 f
+  git diff --name-only --diff-filter=AM "$base" HEAD -- '*_test.go' | grep -vE '(^|/)(testdata|node_modules)/' |
+    while read -r f; do
+      awk -v dir="$(dirname "$f")" '
+        NR == FNR {
+          if ($0 ~ /^--- \/dev\/null/) { s[++h] = 1; e[h] = 1e9 }
+          if ($0 ~ /^@@ /) { split(substr($3, 2), p, ","); n = (2 in p) ? p[2] : 1; s[++h] = p[1]; e[h] = p[1] + (n > 0 ? n : 1) - 1 }
+          next
+        }
+        /^func Test[A-Za-z0-9_]*\(/ { name = $2; sub(/\(.*/, "", name); start = FNR }
+        /^}/ && name != "" { for (i = 1; i <= h; i++) if (s[i] <= FNR && e[i] >= start) { print dir, name; break }; name = "" }
+      ' <(git diff -U0 "$base" HEAD -- "$f") <(git show "HEAD:$f")
+    done | sort -u
+}
+stress_unit() { # stress_unit <package dir> <run regex>: one package's touched tests, repeated in one process
+  local dir=$1 flags=(-race -count=8) log
+  # server/cmd and storage skip -race as the coverage run does (a -race server/cmd binary takes ~3 GB); server/cmd runs 5.
+  case $dir in server/cmd) flags=(-count=5) ;; internal/platform/storage) flags=(-count=8) ;; esac
+  log=$LOG/stress/$(tr '/.' '__' <<<"$dir").log
+  if ! go test "${flags[@]}" -run "$2" "./$dir" >"$log" 2>&1; then
+    echo "--- FAIL $dir: a test this change adds or touches failed in one of its repeated runs (${flags[*]}); it is flaky"
+    cat "$log"
+    return 1
+  fi
+  # go test prints the process's seconds, build excluded, on its ok line.
+  awk -v budget="$BUDGET" -v f="${flags[*]}" '$1 == "ok" { print; if ($3 + 0 > budget) {
+    print "--- " $2 " took " $3 " for " f ", over the " budget "s budget for one test process: speed its slowest test up"; over = 1 } }
+    END { exit over }' "$log"
+}
+export -f stress_unit
+stress_go() {
+  local base dir names
+  base=$(stress_base) || return 1
+  rm -rf "$LOG/stress" && mkdir -p "$LOG/stress" || return 1
+  touched_go_tests "$base" >"$LOG/stress/tests" || return 1
+  [ -s "$LOG/stress/tests" ] || { echo "no Go test function added or changed"; return 0; }
+  for dir in $(cut -d' ' -f1 "$LOG/stress/tests" | uniq); do
+    names=$(awk -v d="$dir" '$1 == d { print $2 }' "$LOG/stress/tests")
+    [ "$(wc -l <<<"$names")" -gt "$STRESS_CAP" ] && echo "$dir: $(wc -l <<<"$names") touched tests, stressing the first $STRESS_CAP" >&2
+    echo "$dir ^($(head -n "$STRESS_CAP" <<<"$names" | paste -sd'|'))\$"
+  done >"$LOG/stress/units"
+  xargs -P "${CI_GO_PROCS:-$(nproc)}" -L 1 bash -c 'stress_unit "$@"' _ <"$LOG/stress/units"
+}
+stress_web() { # the changed web and client-core test files, each test run 5 times
+  local base files
+  base=$(stress_base) || return 1
+  files=$(git diff --name-only --diff-filter=AM "$base" HEAD | grep -E '^(web/src/.*\.test\.tsx?|client-core/.*\.test\.ts)$' |
+    grep -v /node_modules/ | sed 's|^web/||; s|^client-core/|../client-core/|')
+  [ -n "$files" ] || { echo "no web test file added or changed"; return 0; }
+  # shellcheck disable=SC2086 # one argument per file
+  (cd web && bun run test -- --repeats 4 --maxWorkers=3 $files)
+}
+
 wait_steps() {
   local rc=0 p
   for p in "${pids[@]}"; do wait "$p" || rc=1; done
@@ -214,6 +277,7 @@ job_go() {
   step go-lint golangci-lint run --allow-parallel-runners ./...
   step go-vuln go tool govulncheck ./...
   step go-coverage coverage
+  step go-stress stress_go
   wait_steps
 }
 
@@ -230,7 +294,13 @@ js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs 
 }
 
 jsargs=${CI_JS_TEST_ARGS:-}
-job_web() { js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build"; }
+job_web() {
+  local rc=0
+  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" || rc=1
+  step web-stress stress_web
+  wait_steps || rc=1
+  return $rc
+}
 job_website() { js_job website "bun run test" "build=bun run build"; }
 job_desktop() { ELECTRON_SKIP_BINARY_DOWNLOAD=1 js_job desktop "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "build=bun run build"; }
 job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
@@ -251,6 +321,13 @@ coverage)
 test)
   plain_tests
   exit $?
+  ;;
+stress)
+  (cd web && bun install --frozen-lockfile >/dev/null) || exit 1
+  stress_go
+  rc=$?
+  stress_web || rc=1
+  exit $rc
   ;;
 esac
 
