@@ -21,7 +21,9 @@ import (
 
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -54,7 +56,8 @@ type MirrorStore interface {
 	EnabledMirrors(ctx context.Context) ([]*Mirror, error)
 	SaveMirror(ctx context.Context, m *Mirror) error
 	RequestMirrorPush(ctx context.Context, projectID string) error
-	RecordMirrorTry(ctx context.Context, m *Mirror) error
+	// RecordMirrorTry stores a try's outcome with its events in one transaction.
+	RecordMirrorTry(ctx context.Context, m *Mirror, evts ...eventbus.OutboxEvent) error
 	DeleteMirror(ctx context.Context, projectID string) error
 	// MirrorDocs is the project's live, unarchived docs with their bodies.
 	MirrorDocs(ctx context.Context, projectID string) ([]*Doc, error)
@@ -230,7 +233,8 @@ func (s *Service) mirrorOne(ctx context.Context, m *Mirror) {
 	s.recordTry(ctx, m, hash, len(files), err)
 }
 
-// recordTry writes only a changed outcome, as the write wakes the loop again.
+// recordTry writes only a changed outcome, as the write wakes the loop again; a failure after a landed push, or after
+// the mirror was set up, tells whoever set it up, since a push that should have removed a restricted doc may be the one.
 func (s *Service) recordTry(ctx context.Context, m *Mirror, hash string, n int, err error) {
 	msg := ""
 	if err != nil {
@@ -239,12 +243,18 @@ func (s *Service) recordTry(ctx context.Context, m *Mirror, hash string, n int, 
 	if hash == m.TriedHash && msg == m.Error {
 		return
 	}
+	var evts []eventbus.OutboxEvent
+	if msg != "" && m.Error == "" {
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMirrorPushFailed, Payload: MirrorPushFailedEvent{
+			ProjectID: m.ProjectID, Repository: m.Repository, Path: m.Path, Error: msg, UpdatedBy: m.UpdatedBy,
+		}})
+	}
 	m.TriedHash, m.Error = hash, msg
 	if err == nil {
 		at := s.now().UTC()
 		m.PushedAt, m.PushedDocs = &at, n
 	}
-	if werr := s.mirrors.RecordMirrorTry(ctx, m); werr != nil {
+	if werr := s.mirrors.RecordMirrorTry(ctx, m, evts...); werr != nil {
 		slog.Default().Error("record docs mirror try", "project_id", m.ProjectID, "error", werr)
 	}
 }

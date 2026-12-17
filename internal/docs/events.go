@@ -38,6 +38,9 @@ const (
 	TopicChangeProposed = "doc.change_proposed"
 	TopicChangeAccepted = "doc.change_accepted"
 	TopicChangeDeclined = "doc.change_declined"
+
+	// TopicMirrorPushFailed is the first failed push of a streak, so its notice goes out once until a push lands.
+	TopicMirrorPushFailed = "doc.mirror.push_failed"
 )
 
 // Topics returns every topic the docs domain publishes.
@@ -67,6 +70,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicChangeProposed, Payload: ChangeRequestEvent{}, Description: "Someone proposed an edit to a doc as a change request, which leaves the doc as it is until a person accepts it; the edits never travel."},
 		{Name: TopicChangeAccepted, Payload: ChangeRequestEvent{}, Description: "A person accepted a doc's change request, saving its edits as a new version; doc.updated carries the new text."},
 		{Name: TopicChangeDeclined, Payload: ChangeRequestEvent{}, Description: "A person declined a doc's change request; the doc is unchanged."},
+		{Name: TopicMirrorPushFailed, Payload: MirrorPushFailedEvent{}, Description: "A project's docs mirror failed to push after its last push landed, or after it was set up; later failures of the same streak send nothing until a push lands."},
 	}
 }
 
@@ -216,4 +220,13 @@ type ChangeRequestEvent struct {
 	State           string     `json:"state" jsonschema:"open, accepted or declined."`
 	ProposedBy      string     `json:"proposed_by" jsonschema:"Who proposed it, by user id."`
 	ActorID         string     `json:"actor_id,omitempty" jsonschema:"Who proposed, accepted or declined it."`
+}
+
+// MirrorPushFailedEvent is the payload for doc.mirror.push_failed.
+type MirrorPushFailedEvent struct {
+	ProjectID  string `json:"project_id"`
+	Repository string `json:"repository" jsonschema:"The repository the mirror writes to, as owner/name."`
+	Path       string `json:"path" jsonschema:"The folder in the repository the mirror writes."`
+	Error      string `json:"error" jsonschema:"Why the push failed."`
+	UpdatedBy  string `json:"updated_by" jsonschema:"Who last set the mirror up, whom the failure is told to."`
 }

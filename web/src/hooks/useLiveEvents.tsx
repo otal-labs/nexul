@@ -19,6 +19,7 @@ import { deployFollower } from "@/hooks/DeployHooks";
 import { dnsFollower } from "@/hooks/DnsHooks";
 import { docFolderFollower } from "@/hooks/DocFolderHooks";
 import { docShareLinkFollower } from "@/hooks/DocShareLinkHooks";
+import { docsMirrorFollower } from "@/hooks/DocsMirrorHooks";
 import { docFollower } from "@/hooks/DocHooks";
 import { docTrashFollower } from "@/hooks/DocTrashHooks";
 import { exportFollower } from "@/hooks/ExportHooks";
@@ -121,6 +122,7 @@ const followers: LiveFollower[] = [
   dnsFollower,
   docFolderFollower,
   docShareLinkFollower,
+  docsMirrorFollower,
   docFollower,
   docTrashFollower,
   errorFollower,

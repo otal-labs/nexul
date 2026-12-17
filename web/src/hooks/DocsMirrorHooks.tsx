@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import type { LiveFollower } from "@/lib/live";
 import type { DocsMirror } from "@/models/DocsMirror";
 
 const getDocsMirrorKey = "getDocsMirror";
@@ -49,4 +50,9 @@ export const useDeleteDocsMirror = (projectId: string) => {
     onSuccess: () => client.setQueryData([getDocsMirrorKey, projectId], null),
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+// A push that started failing refetches that project's card, which shows why.
+export const docsMirrorFollower: LiveFollower = {
+  "doc.mirror.push_failed": ({ project_id }: { project_id: string }, { client }) => client.invalidateQueries({ queryKey: [getDocsMirrorKey, project_id] }),
 };

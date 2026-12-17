@@ -15,6 +15,7 @@ import { BackupsNoticeDetail } from "@/components/notifications/BackupsNoticeDet
 import { RunCapsNoticeDetail } from "@/components/notifications/RunCapsNoticeDetail";
 import { ConversationNoticeDetail } from "@/components/notifications/ConversationNoticeDetail";
 import { SecretFindingsNoticeDetail } from "@/components/notifications/SecretFindingsNoticeDetail";
+import { DocsMirrorNoticeDetail } from "@/components/notifications/DocsMirrorNoticeDetail";
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
 import { ShippedNoticeDetail } from "@/components/notifications/ShippedNoticeDetail";
 import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
@@ -79,6 +80,7 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
     {selected && selected.subject_type === SubjectType.MailAddress && <MailNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Shipped && <ShippedNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.SecretFindings && <SecretFindingsNoticeDetail notification={selected} />}
+    {selected && selected.subject_type === SubjectType.DocsMirror && <DocsMirrorNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Conversation && <ConversationNoticeDetail notification={selected} />}
   </div>
 );

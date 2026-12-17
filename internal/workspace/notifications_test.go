@@ -1371,6 +1371,29 @@ func TestHandleSecretsFound_TellsManagersWhoMaySeeFindings(t *testing.T) {
 	require.ErrorIs(t, HandleSecretsFound(t.Context(), s, notifEvFor(t, "secret_scan.found", map[string]any{"project_id": "p-1"})), apperrs.ErrFatal)
 }
 
+// TestHandleDocsMirrorFailed_TellsWhoSetItUpWhileTheyReadTheDocs: a docs mirror's failed push reaches the person who
+// set it up, once however often it is delivered, and nobody once they may no longer read the project's docs.
+func TestHandleDocsMirrorFailed_TellsWhoSetItUpWhileTheyReadTheDocs(t *testing.T) {
+	repo := newFakeNotifRepo()
+	access := &fakeAccessChecker{denyAction: map[string]bool{"u2:" + string(permissions.DocsRead): true}}
+	s := newTestNotifServiceWith(repo, newFakeNotifUsers(), nil, access)
+	ev := notifEvFor(t, "doc.mirror.push_failed", map[string]any{"project_id": "p-1", "repository": "acme/app", "path": "docs", "error": "remote hung up", "updated_by": "u1"})
+
+	require.NoError(t, HandleDocsMirrorFailed(t.Context(), s, ev))
+	require.NoError(t, HandleDocsMirrorFailed(t.Context(), s, ev))
+
+	require.Len(t, repo.notifsFor("u1"), 1)
+	n := repo.notifsFor("u1")[0]
+	assert.Equal(t, []any{KindDocsMirrorFailed, SubjectDocsMirror, "p-1"}, []any{n.Kind, n.SubjectType, n.SubjectID})
+	assert.Equal(t, "Docs in git could not push to acme/app: remote hung up", n.SubjectTitle)
+	assert.Empty(t, repo.notifsFor("u3"))
+
+	gone := notifEvFor(t, "doc.mirror.push_failed", map[string]any{"project_id": "p-1", "repository": "acme/app", "error": "x", "updated_by": "u2"})
+	require.NoError(t, HandleDocsMirrorFailed(t.Context(), s, gone))
+	assert.Empty(t, repo.notifsFor("u2"), "who lost the project's docs learns nothing of its repository")
+	require.ErrorIs(t, HandleDocsMirrorFailed(t.Context(), s, notifEvFor(t, "doc.mirror.push_failed", map[string]any{"updated_by": "u1"})), apperrs.ErrFatal)
+}
+
 func TestHandleBackupAndRestoreEvents_AMalformedEventIsFatal(t *testing.T) {
 	s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())
 	for _, handle := range []func(context.Context, *NotificationService, eventbus.Event) error{HandleBackupFailed, HandleRestoreChanged} {

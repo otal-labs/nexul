@@ -4724,6 +4724,39 @@
       "previous_parent_id"
     ]
   },
+  "doc.mirror.push_failed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "repository": {
+        "type": "string",
+        "description": "The repository the mirror writes to, as owner/name."
+      },
+      "path": {
+        "type": "string",
+        "description": "The folder in the repository the mirror writes."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why the push failed."
+      },
+      "updated_by": {
+        "type": "string",
+        "description": "Who last set the mirror up, whom the failure is told to."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's docs mirror failed to push after its last push landed, or after it was set up; later failures of the same streak send nothing until a push lands.",
+    "required": [
+      "project_id",
+      "repository",
+      "path",
+      "error",
+      "updated_by"
+    ]
+  },
   "doc.moved": {
     "type": "object",
     "properties": {

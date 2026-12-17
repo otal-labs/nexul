@@ -76,6 +76,7 @@
   "doc.folder.created",
   "doc.folder.deleted",
   "doc.folder.updated",
+  "doc.mirror.push_failed",
   "doc.moved",
   "doc.restored",
   "doc.share_link.created",

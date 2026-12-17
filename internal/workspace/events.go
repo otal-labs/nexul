@@ -799,6 +799,26 @@ func HandleSecretsFound(ctx context.Context, svc *NotificationService, ev eventb
 	return svc.onSecretsFound(CtxWithEventKey(ctx, ev.ID), e)
 }
 
+// docsMirrorFailedEvent is the slice of doc.mirror.push_failed the notifier reads.
+type docsMirrorFailedEvent struct {
+	ProjectID  string `json:"project_id"`
+	Repository string `json:"repository"`
+	Error      string `json:"error"`
+	UpdatedBy  string `json:"updated_by"`
+}
+
+// HandleDocsMirrorFailed tells whoever set up a project's docs mirror that its pushes started failing.
+func HandleDocsMirrorFailed(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	var e docsMirrorFailedEvent
+	if err := json.Unmarshal(ev.Payload, &e); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse doc.mirror.push_failed: %w", err))
+	}
+	if e.ProjectID == "" {
+		return apperrs.Fatal(errors.New("doc.mirror.push_failed missing its project"))
+	}
+	return svc.onDocsMirrorFailed(CtxWithEventKey(ctx, ev.ID), e)
+}
+
 // backupFailedEvent is the slice of instance.backup_failed the notifier reads.
 type backupFailedEvent struct {
 	Name  string `json:"name"`

@@ -32,6 +32,8 @@ export const NotificationKind = {
   MachineThresholdRecovered: "machine.threshold_recovered",
   DestinationSwitchedOff: "notification.destination_switched_off",
   BackupFailed: "instance.backup_failed",
+  // A project's docs mirror started failing to push; told to who set it up.
+  DocsMirrorFailed: "doc.mirror.push_failed",
   RestoreChanged: "instance.restore_changed",
   ApprovalRequested: "approval.requested",
   MemoryProposed: "memory.proposed",
@@ -81,6 +83,8 @@ export const SubjectType = {
   Shipped: "shipped",
   // Opens the project's repositories, where each lists its secret findings; the id is the project's.
   SecretFindings: "secret_findings",
+  // Opens the project's settings, where its Docs in git card shows the push error; the id is the project's.
+  DocsMirror: "docs_mirror",
   // Opens a chat conversation; the id is the conversation's.
   Conversation: "conversation",
 } as const;

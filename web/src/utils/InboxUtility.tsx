@@ -34,6 +34,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.MachineThresholdRecovered]: "disk back under the limit",
   [NotificationKind.DestinationSwitchedOff]: "destination switched off",
   [NotificationKind.BackupFailed]: "backup failed",
+  [NotificationKind.DocsMirrorFailed]: "docs push failed",
   [NotificationKind.RestoreChanged]: "restore",
   [NotificationKind.ApprovalRequested]: "needs your approval",
   [NotificationKind.MemoryProposed]: "memory proposed",
