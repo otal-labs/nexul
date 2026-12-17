@@ -22,6 +22,22 @@ type Overwrite struct {
 	TargetName string `json:"target_name,omitempty"`
 }
 
+// Changes is what one write of rules changed: Changed counts Rules, and a write that changed nothing has none.
+type Changes struct {
+	Changed int           `json:"changed"`
+	Rules   []ChangedRule `json:"rules"`
+}
+
+// ChangedRule is one rule a write left different, as it now stands; empty allow and deny mean it is gone.
+type ChangedRule struct {
+	ResourceID string          `json:"resource_id"`
+	Target     string          `json:"target"`
+	UserID     string          `json:"user_id,omitempty"`
+	RoleID     string          `json:"role_id,omitempty"`
+	Allow      permissions.Set `json:"allow"`
+	Deny       permissions.Set `json:"deny"`
+}
+
 // ProjectHeld is one project someone is in and the project-area actions they hold there.
 type ProjectHeld struct {
 	ProjectID string

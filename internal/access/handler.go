@@ -168,11 +168,12 @@ func (h *Handler) setGrants(w http.ResponseWriter, r *http.Request) {
 		resourceType, resourceIDs = resourceTypeDoc, req.DocIDs
 	}
 	to := Targets{UserIDs: req.UserIDs, RoleIDs: req.RoleIDs}
-	if err := h.svc.SetRules(r.Context(), actorID(r), resourceType, resourceIDs, to, actions, req.state(resourceType)); err != nil {
+	changes, err := h.svc.ApplyRules(r.Context(), actorID(r), resourceType, resourceIDs, to, actions, req.state(resourceType))
+	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.WriteJSON(w, http.StatusOK, changes)
 }
 
 func parseActions(raw []string) ([]permissions.Action, error) {

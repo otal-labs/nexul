@@ -143,10 +143,17 @@ func TestHandler_SetGrants(t *testing.T) {
 	setOverwrite(repo, resourceTypeDoc, "doc-1", "owner", permissions.CreatorGrant)
 	h := NewHandler(svc).Routes()
 
+	t.Run("a revoke where no rule is answers that nothing changed", func(t *testing.T) {
+		rec := serveAccess(t, h, identity.Actor{ID: "owner"}, http.MethodPut, "/api/permissions",
+			`{"doc_ids":["doc-1"],"user_ids":["alice"],"actions":["docs:read"],"grant":false}`)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.JSONEq(t, `{"changed":0,"rules":[]}`, rec.Body.String())
+	})
 	t.Run("owner bulk applies", func(t *testing.T) {
 		rec := serveAccess(t, h, identity.Actor{ID: "owner"}, http.MethodPut, "/api/permissions",
 			`{"doc_ids":["doc-1"],"user_ids":["alice"],"actions":["docs:read","docs:write"],"grant":true}`)
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.JSONEq(t, `{"changed":1,"rules":[{"resource_id":"doc-1","target":"person","user_id":"alice","allow":["docs:read","docs:write"],"deny":[]}]}`, rec.Body.String())
 		g, err := repo.Get(context.Background(), resourceTypeDoc, "doc-1", "alice")
 		require.NoError(t, err)
 		assert.Equal(t, permissions.SetOf(permissions.DocsRead, permissions.DocsWrite), g.Allow)
@@ -154,7 +161,7 @@ func TestHandler_SetGrants(t *testing.T) {
 	t.Run("a state wins over grant", func(t *testing.T) {
 		rec := serveAccess(t, h, identity.Actor{ID: "owner"}, http.MethodPut, "/api/permissions",
 			`{"doc_ids":["doc-1"],"user_ids":["alice"],"actions":["docs:write"],"grant":true,"state":"deny"}`)
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, http.StatusOK, rec.Code)
 		g, err := repo.Get(context.Background(), resourceTypeDoc, "doc-1", "alice")
 		require.NoError(t, err)
 		assert.Equal(t, permissions.SetOf(permissions.DocsRead), g.Allow)
@@ -189,7 +196,7 @@ func TestHandler_SetGrants_Play(t *testing.T) {
 	t.Run("plays:write holder denies a user's plays:run", func(t *testing.T) {
 		rec := serveAccess(t, h, identity.Actor{ID: "owner"}, http.MethodPut, "/api/permissions",
 			`{"resource_type":"play","resource_ids":["play-1"],"user_ids":["alice"],"actions":["plays:run"],"grant":false}`)
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, http.StatusOK, rec.Code)
 		g, err := repo.Get(context.Background(), resourceTypePlay, "play-1", "alice")
 		require.NoError(t, err)
 		assert.Equal(t, permissions.SetOf(permissions.PlaysRun), g.Deny)
