@@ -107,7 +107,7 @@ func worldService(t *testing.T, store *storage.Store, w *world, prov *trialProvi
 		Now: func() time.Time { return now },
 	})
 	s.SetGate(allowGate{})
-	_, err := s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: true})
+	_, err := s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: true})
 	require.NoError(t, err)
 	return s
 }
@@ -142,7 +142,7 @@ func TestTrial_ASwitchFlippedOffWhileACreateIsAtTheProviderStartsNoTrial(t *test
 	s := worldService(t, store, w, prov, trialStart)
 	g := seedGateway(t, store, dns.GatewayProxy)
 	w.duringCreate = func() error {
-		_, err := s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: false})
+		_, err := s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: false})
 		return err
 	}
 
@@ -319,9 +319,7 @@ func TestTrial_APersonKeepsWhatAFailedRevertLeftAndItsGatewayOpens(t *testing.T)
 	g := failedTrialGateway(t, store, prov)
 	s := trialService(store, prov, trialStart.Add(dns.TrialWindow+3*time.Hour))
 
-	_, err := s.ConfirmTrial(asPerson(false), g.Trial.ID)
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "keeping it is a person's decision, as on a pending trial")
-	tr, err := s.ConfirmTrial(asPerson(true), g.Trial.ID)
+	tr, err := s.ConfirmTrial(aliceOwn(), g.Trial.ID)
 	require.NoError(t, err)
 	assert.Equal(t, dns.TrialConfirmed, tr.State)
 

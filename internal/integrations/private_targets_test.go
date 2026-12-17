@@ -13,6 +13,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
@@ -36,20 +37,17 @@ func (o ownerIs) IsInstanceOwner(_ context.Context, userID string) (bool, error)
 	return userID == string(o), nil
 }
 
-// Only the Owner reads or changes the switch, and changes it only from a browser session: a token, even the Owner's,
-// is refused, since allowing posts into the server's own network is a person's decision.
-func TestPrivateTargets_OnlyTheOwnerChangesItFromTheirBrowser(t *testing.T) {
+// Only the Owner reads or changes the switch; a member's own browser session does not do (a token's refusal is the
+// handler's, TestConsentRoutes_RefuseATokenBeforeTheUseCase).
+func TestPrivateTargets_OnlyTheOwnerChangesIt(t *testing.T) {
 	store := &privateStore{}
 	p := NewPrivateTargets(store, ownerIs("u-owner"), testDiscardLogger())
-	browser := identity.WithActor(context.Background(), identity.Actor{ID: "u-owner", Session: true})
-	token := identity.WithActor(context.Background(), identity.Actor{ID: "u-owner"})
-	member := identity.WithActor(context.Background(), identity.Actor{ID: "u-member"})
+	browser := identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u-owner", Session: true}))
+	member := identity.WithActor(context.Background(), identity.Actor{ID: "u-member", Session: true})
 
-	_, err := p.Set(member, true)
+	_, err := p.Set(identitytest.OwnDevice(member), true)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	_, err = p.View(member)
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	_, err = p.Set(token, true)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
 	assert.False(t, store.on)
 
@@ -92,7 +90,7 @@ func TestPrivateTargets_AnUpgradeOpensItForTheRelayOnlyUntilTheOwnerSetsIt(t *te
 	assert.True(t, reaches(relay), "the relay keeps reaching the receiver it reached before the upgrade")
 	assert.False(t, reaches(destination), "a destination reaches no further than before the upgrade")
 
-	owner := identity.WithActor(context.Background(), identity.Actor{ID: "u-owner", Session: true})
+	owner := identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: "u-owner", Session: true}))
 	_, err = p.Set(owner, false)
 	require.NoError(t, err)
 	assert.False(t, reaches(relay))

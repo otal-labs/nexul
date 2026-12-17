@@ -50,7 +50,7 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   to new exposures, because its stack may already be gone. A failed trial stays in the banner with what it left until
   a person retries the revert (`failed` → `reverting`, which the loop then runs once) or keeps what is left
   (`failed` → `confirmed`, the same person-only keep), which opens the gateway again.
-- **Who keeps it.** DNS write, from a person's own browser session (`Actor.OnOwnDevice`). A working session is the proof
+- **Who keeps it.** DNS write, from a person's own browser session (`identity.OwnDevice`). A working session is the proof
   the change left the instance reachable, which a token or an agent cannot give.
 - **The timer is the server's.** One loop sleeps until the soonest pending deadline and wakes on a commit to
   `dns_trials`, never polling; at start it reads the stored deadlines. A restart past a deadline reverts at once.

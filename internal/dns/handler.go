@@ -428,7 +428,11 @@ func (h *Handler) listTrials(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) confirmTrial(w http.ResponseWriter, r *http.Request) {
-	t, err := h.svc.ConfirmTrial(r.Context(), r.PathValue("trialID"))
+	own, ok := httpx.OwnDevice(w, r, errConfirmTrialOnOwnDevice)
+	if !ok {
+		return
+	}
+	t, err := h.svc.ConfirmTrial(own, r.PathValue("trialID"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -460,7 +464,11 @@ func (h *Handler) setTrialSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	st, err := h.svc.SetTrialSettings(r.Context(), req)
+	own, ok := httpx.OwnDevice(w, r, errTrialSettingsOnOwnDevice)
+	if !ok {
+		return
+	}
+	st, err := h.svc.SetTrialSettings(own, req)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
