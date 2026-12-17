@@ -413,7 +413,8 @@ nightly_web() { # client-core's properties at 1,000 runs, then Stryker on client
   (cd web && bun install --frozen-lockfile >/dev/null) || return 1
   (cd web && FAST_CHECK_NUM_RUNS=${FAST_CHECK_NUM_RUNS:-1000} bun run test -- property) || rc=1
   # In place, since a sandbox copy of client-core would lose web's node_modules; Stryker restores every file it mutated.
-  (cd client-core && ../web/node_modules/.bin/stryker run) || return 1
+  # Stryker runs the tests in its own process, so web's vitest env never sets the locale the date tests read.
+  (cd client-core && LC_ALL=en_GB.UTF-8 LANG=en_GB.UTF-8 ../web/node_modules/.bin/stryker run) || return 1
   echo "### TypeScript mutation testing (client-core)" >>"$SUMMARY"
   jq -r '[.files[].mutants[].status] as $s | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $k
     | ($s | map(select(. == "Survived" or . == "NoCoverage")) | length) as $l
