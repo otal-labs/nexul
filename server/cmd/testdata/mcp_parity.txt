@@ -1,0 +1,742 @@
+# How an agent does what each API route does: the browser and agents are peers, so a route without an MCP path is a
+# choice made here, not an omission. One row per route in the router's OpenAPI document, checked by
+# TestMCPParity_EveryRouteSaysHowAnAgentDoesIt; `make mcp-parity` adds a new route as `unclassified`.
+#
+#   METHOD /path tool <name>     the MCP tool that does the same; extend an existing tool before adding one
+#   METHOD /path session <why>   a person's decision, which only their own device may take (ADR 0309)
+#   METHOD /path browser <why>   needs a browser: a download, a socket, a sign-in, a redirect
+#   METHOD /path legacy          predates this ledger unanswered; never added, only reclassified
+#
+GET /api/about legacy
+POST /api/agent/conversations/{id}/answer session AnswerFromChat takes identity.OwnDevice
+POST /api/agent/conversations/{id}/interrupt legacy
+POST /api/agent/conversations/{id}/secret legacy
+POST /api/agent/conversations/{id}/steer legacy
+GET /api/attachments legacy
+POST /api/attachments tool attachment_create
+DELETE /api/attachments/{id} legacy
+GET /api/attachments/{id} tool attachment_get
+GET /api/attachments/{id}/trace legacy
+GET /api/audit legacy
+GET /api/audit/computer-activity legacy
+GET /api/audit/proof browser a file download
+GET /api/audit/verify legacy
+GET /api/auth/access-review legacy
+GET /api/auth/access-review/credentials legacy
+GET /api/auth/accounts legacy
+DELETE /api/auth/accounts/{id} tool account_delete
+PATCH /api/auth/accounts/{id} legacy
+POST /api/auth/accounts/{id}/disable legacy
+POST /api/auth/accounts/{id}/reactivate legacy
+POST /api/auth/accounts/{id}/restore legacy
+GET /api/auth/approvals legacy
+GET /api/auth/approvals/{id} legacy
+POST /api/auth/approvals/{id}/approve session DecideApproval takes identity.OwnDevice
+POST /api/auth/approvals/{id}/deny session DecideApproval takes identity.OwnDevice
+POST /api/auth/bootstrap legacy
+GET /api/auth/bootstrap-status legacy
+POST /api/auth/bootstrap/verify legacy
+POST /api/auth/connect-codes legacy
+POST /api/auth/connect-codes/exchange legacy
+POST /api/auth/connection-token legacy
+DELETE /api/auth/github-link legacy
+GET /api/auth/github-link legacy
+GET /api/auth/identities legacy
+POST /api/auth/identities/link browser sets a sign-in cookie
+DELETE /api/auth/identities/{provider} legacy
+GET /api/auth/me legacy
+GET /api/auth/members legacy
+POST /api/auth/members legacy
+GET /api/auth/members/lookup legacy
+DELETE /api/auth/members/{login} legacy
+GET /api/auth/oauth/authorize legacy
+POST /api/auth/oauth/authorize legacy
+POST /api/auth/onboarding/owner legacy
+POST /api/auth/onboarding/profile legacy
+GET /api/auth/passkeys legacy
+POST /api/auth/passkeys legacy
+POST /api/auth/passkeys/login/finish legacy
+POST /api/auth/passkeys/login/start legacy
+POST /api/auth/passkeys/start legacy
+DELETE /api/auth/passkeys/{id} legacy
+PATCH /api/auth/passkeys/{id} legacy
+PUT /api/auth/profile legacy
+GET /api/auth/sessions legacy
+DELETE /api/auth/sessions/current legacy
+PUT /api/auth/sessions/current/push-token legacy
+DELETE /api/auth/sessions/others legacy
+DELETE /api/auth/sessions/{id} legacy
+GET /api/auth/settings legacy
+PUT /api/auth/settings legacy
+PUT /api/auth/settings/oauth/{provider} legacy
+POST /api/auth/socket-tickets legacy
+GET /api/auth/sso legacy
+PUT /api/auth/timezone legacy
+GET /api/auth/tokens legacy
+POST /api/auth/tokens legacy
+DELETE /api/auth/tokens/{id} legacy
+PATCH /api/auth/tokens/{id} session SetAskTools and SetProjects take identity.OwnDevice
+POST /api/auth/tokens/{id}/deny-waiting session DenyWaitingApprovals takes identity.OwnDevice
+GET /api/automation-hosts legacy
+POST /api/automation-hosts/enroll legacy
+POST /api/automation-hosts/enrollments legacy
+GET /api/automation-hosts/self/assignments legacy
+POST /api/automation-hosts/self/logs legacy
+POST /api/automation-hosts/self/managers legacy
+POST /api/automation-hosts/self/remove legacy
+GET /api/automation-hosts/self/workspace legacy
+DELETE /api/automation-hosts/{id} legacy
+GET /api/automation-secrets legacy
+DELETE /api/automation-secrets/{name} legacy
+PUT /api/automation-secrets/{name} legacy
+GET /api/automations tool automation_list
+POST /api/automations tool automation_create
+DELETE /api/automations/{id} tool automation_delete
+GET /api/automations/{id} tool automation_list
+PATCH /api/automations/{id}/config tool automation_update
+PATCH /api/automations/{id}/enabled tool automation_update
+GET /api/automations/{id}/history legacy
+PATCH /api/automations/{id}/host tool automation_update
+GET /api/automations/{id}/runs legacy
+GET /api/automations/{id}/runs/{runID} tool automation_list
+DELETE /api/automations/{id}/token tool automation_update
+POST /api/automations/{id}/token tool automation_token_create
+GET /api/automations/{id}/versions legacy
+POST /api/automations/{id}/versions legacy
+GET /api/automations/{id}/versions/diff legacy
+GET /api/automations/{id}/versions/{versionID} legacy
+POST /api/automations/{id}/versions/{versionID}/merge legacy
+POST /api/automations/{id}/versions/{versionID}/rollback legacy
+GET /api/booking-page tool booking_page_get
+PATCH /api/booking-page tool booking_page_update
+GET /api/booking-pages/{slug} legacy
+POST /api/booking-pages/{slug}/bookings legacy
+POST /api/bookings/{id}/cancel legacy
+POST /api/bookings/{id}/reschedule legacy
+POST /api/bookings/{id}/view legacy
+GET /api/botwebhooks/media legacy
+DELETE /api/botwebhooks/{id} legacy
+PATCH /api/botwebhooks/{id} tool botwebhook_update
+GET /api/botwebhooks/{id}/avatar legacy
+POST /api/botwebhooks/{id}/{token} legacy
+GET /api/branding legacy
+GET /api/branding/logo legacy
+POST /api/browser-reports legacy
+DELETE /api/calendar-feed session DeleteFeed takes identity.OwnDevice
+GET /api/calendar-feed session Feed takes identity.OwnDevice
+PUT /api/calendar-feed session MakeFeed takes identity.OwnDevice
+GET /api/calendar-feeds/{file} legacy
+GET /api/categories tool project_get
+POST /api/categories tool project_update
+POST /api/categories/reorder tool project_update
+DELETE /api/categories/tickets/{ticketID} tool ticket_update
+DELETE /api/categories/{id} tool project_update
+GET /api/categories/{id} legacy
+PATCH /api/categories/{id} tool project_update
+POST /api/categories/{id}/tickets/{ticketID} tool ticket_update
+POST /api/chat/channels legacy
+GET /api/chat/conversations tool conversation_list
+DELETE /api/chat/conversations/{id} tool conversation_delete
+PATCH /api/chat/conversations/{id} tool conversation_update
+POST /api/chat/conversations/{id}/leave tool conversation_update
+POST /api/chat/conversations/{id}/members tool conversation_update
+DELETE /api/chat/conversations/{id}/members/{userID} tool conversation_update
+GET /api/chat/conversations/{id}/messages legacy
+POST /api/chat/conversations/{id}/messages tool message_post
+PUT /api/chat/conversations/{id}/private tool conversation_update
+POST /api/chat/conversations/{id}/read legacy
+GET /api/chat/conversations/{id}/scheduled-messages tool message_list
+POST /api/chat/conversations/{id}/scheduled-messages tool message_post
+POST /api/chat/dms legacy
+GET /api/chat/docs/{docID}/comments legacy
+POST /api/chat/docs/{docID}/thread tool message_post
+DELETE /api/chat/messages/{id} legacy
+PATCH /api/chat/messages/{id} legacy
+PUT /api/chat/messages/{id}/ask session DecideAsk takes identity.OwnDevice
+PUT /api/chat/messages/{id}/note tool message_post
+PUT /api/chat/messages/{id}/reactions tool message_post
+PUT /api/chat/messages/{id}/resolved tool message_post
+POST /api/chat/projects/{projectID}/interview-thread tool message_post
+DELETE /api/chat/scheduled-messages/{id} tool message_post
+PATCH /api/chat/scheduled-messages/{id} tool message_post
+POST /api/chat/scheduled-messages/{id}/send tool message_post
+GET /api/chat/tickets/thread-status legacy
+GET /api/chat/tickets/{ticketID}/notes legacy
+POST /api/chat/tickets/{ticketID}/thread tool message_post
+GET /api/chat/unread legacy
+POST /api/chat/voice-channels legacy
+POST /api/ci-reports legacy
+GET /api/connectors legacy
+GET /api/connectors/managers legacy
+GET /api/connectors/{id}/app-config legacy
+PUT /api/connectors/{id}/app-config legacy
+POST /api/connectors/{id}/disconnect legacy
+POST /api/connectors/{id}/manual legacy
+POST /api/connectors/{id}/manual/verify legacy
+GET /api/connectors/{id}/oauth/start browser sets a sign-in cookie
+DELETE /api/connectors/{id}/private-key legacy
+PUT /api/connectors/{id}/private-key legacy
+POST /api/connectors/{id}/private-key/verify legacy
+GET /api/conversations/{id}/botwebhooks tool botwebhook_list
+POST /api/conversations/{id}/botwebhooks tool botwebhook_create
+POST /api/crash-reports legacy
+GET /api/deploys legacy
+POST /api/deploys tool stack_deploy
+GET /api/deploys/{id} tool deploy_list
+POST /api/deploys/{id}/cancel tool deploy_cancel
+GET /api/deploys/{id}/log legacy
+POST /api/deploys/{id}/retry tool stack_deploy
+GET /api/dns/exposures tool exposure_list
+POST /api/dns/exposures tool exposure_create
+DELETE /api/dns/exposures/{exposureID} tool exposure_delete
+GET /api/dns/exposures/{exposureID} legacy
+GET /api/dns/gateways tool gateway_list
+POST /api/dns/gateways tool gateway_create
+DELETE /api/dns/gateways/{gatewayID} tool gateway_delete
+GET /api/dns/gateways/{gatewayID} legacy
+POST /api/dns/instance-proxy tool gateway_create
+POST /api/dns/instance-record legacy
+GET /api/dns/resolve legacy
+POST /api/dns/reverse-proxy legacy
+GET /api/dns/service-hostnames legacy
+POST /api/dns/service-hostnames legacy
+DELETE /api/dns/service-hostnames/{service} legacy
+GET /api/dns/service-hostnames/{service} legacy
+GET /api/dns/services/{service}/exposures legacy
+GET /api/dns/trial-settings legacy
+PUT /api/dns/trial-settings session SetTrialSettings takes identity.OwnDevice
+GET /api/dns/trials legacy
+POST /api/dns/trials/{trialID}/confirm session ConfirmTrial takes identity.OwnDevice
+POST /api/dns/trials/{trialID}/revert legacy
+GET /api/dns/tunnels tool dns_tunnel_list
+POST /api/dns/tunnels tool dns_tunnel_create
+DELETE /api/dns/tunnels/{tunnelID} tool dns_tunnel_delete
+GET /api/dns/tunnels/{tunnelID} legacy
+POST /api/dns/tunnels/{tunnelID}/agent legacy
+POST /api/dns/tunnels/{tunnelID}/rotate tool dns_tunnel_update
+POST /api/dns/tunnels/{tunnelID}/route tool dns_tunnel_update
+GET /api/dns/tunnels/{tunnelID}/status tool dns_tunnel_list
+POST /api/dns/tunnels/{tunnelID}/verify legacy
+POST /api/dns/verify legacy
+GET /api/dns/zones tool dns_zone_list
+GET /api/dns/zones/{zoneID}/records tool dns_record_list
+POST /api/dns/zones/{zoneID}/records tool dns_record_create
+DELETE /api/dns/zones/{zoneID}/records/{recordID} tool dns_record_delete
+PATCH /api/dns/zones/{zoneID}/records/{recordID} tool dns_record_update
+GET /api/dns/zones/{zoneID}/records/{recordID}/propagation legacy
+GET /api/docs legacy
+POST /api/docs tool doc_create
+GET /api/docs/folders legacy
+POST /api/docs/folders legacy
+DELETE /api/docs/folders/{id} legacy
+PUT /api/docs/folders/{id} legacy
+POST /api/docs/folders/{id}/move legacy
+DELETE /api/docs/folders/{id}/publication legacy
+PUT /api/docs/folders/{id}/publication legacy
+PUT /api/docs/folders/{id}/review session SetFolderReview takes identity.OwnDevice
+POST /api/docs/import legacy
+DELETE /api/docs/mirror session DeleteMirror takes identity.OwnDevice
+GET /api/docs/mirror legacy
+PUT /api/docs/mirror session SaveMirror takes identity.OwnDevice
+POST /api/docs/mirror/sync session SyncMirror takes identity.OwnDevice
+GET /api/docs/publishing legacy
+GET /api/docs/search legacy
+GET /api/docs/trash tool doc_list
+DELETE /api/docs/trash/{id} session Purge takes identity.OwnDevice
+POST /api/docs/trash/{id}/restore tool doc_update
+DELETE /api/docs/{id} tool doc_delete
+GET /api/docs/{id} tool doc_get
+PUT /api/docs/{id} legacy
+POST /api/docs/{id}/archive legacy
+GET /api/docs/{id}/change-requests legacy
+POST /api/docs/{id}/change-requests tool doc_update
+POST /api/docs/{id}/change-requests/{requestId}/accept session AcceptChange takes identity.OwnDevice
+POST /api/docs/{id}/change-requests/{requestId}/decline session DeclineChange takes identity.OwnDevice
+GET /api/docs/{id}/clarification legacy
+POST /api/docs/{id}/clarification/close tool doc_update
+DELETE /api/docs/{id}/clarification/questions/{questionId} legacy
+PUT /api/docs/{id}/clarification/questions/{questionId} legacy
+PUT /api/docs/{id}/clarification/rounds/{round}/anything-else legacy
+POST /api/docs/{id}/clone tool doc_create
+GET /api/docs/{id}/export legacy
+GET /api/docs/{id}/history tool doc_get
+POST /api/docs/{id}/lock tool doc_update
+POST /api/docs/{id}/move tool doc_update
+POST /api/docs/{id}/restore legacy
+GET /api/docs/{id}/share-links tool doc_get
+POST /api/docs/{id}/share-links session CreateShareLink takes identity.OwnDevice
+POST /api/docs/{id}/share-links/{linkId}/revoke tool doc_update
+POST /api/docs/{id}/unlock tool doc_update
+GET /api/docs/{id}/versions legacy
+POST /api/docs/{id}/versions legacy
+GET /api/docs/{id}/versions/{version} tool doc_get
+POST /api/docs/{id}/versions/{version}/restore tool doc_update
+GET /api/docs/{id}/watchers legacy
+DELETE /api/docs/{id}/watchers/me tool doc_update
+PUT /api/docs/{id}/watchers/me tool doc_update
+GET /api/email legacy
+PATCH /api/email session Update takes identity.OwnDevice
+GET /api/email/preference legacy
+PUT /api/email/preference legacy
+POST /api/email/test legacy
+POST /api/email/unsubscribe legacy
+PATCH /api/error-groups/{id} tool error_group_update
+GET /api/events/catalog legacy
+GET /api/exports legacy
+POST /api/exports legacy
+GET /api/exports/{id} legacy
+GET /api/exports/{id}/download session Download takes identity.OwnDevice
+GET /api/heartbeats/{token} legacy
+POST /api/heartbeats/{token} legacy
+GET /api/imports legacy
+POST /api/imports tool import_run
+POST /api/imports/uploads legacy
+GET /api/imports/{id} legacy
+POST /api/imports/{id}/cancel tool import_run
+POST /api/imports/{id}/confirm tool import_run
+POST /api/inbound-email legacy
+DELETE /api/instance/audit legacy
+GET /api/instance/audit legacy
+PUT /api/instance/audit session Update takes identity.OwnDevice
+POST /api/instance/audit/stream/retry legacy
+POST /api/instance/audit/stream/rotate-secret legacy
+POST /api/instance/audit/stream/test legacy
+GET /api/instance/backups legacy
+POST /api/instance/backups legacy
+DELETE /api/instance/backups/settings legacy
+GET /api/instance/backups/settings legacy
+PUT /api/instance/backups/settings session Update takes identity.OwnDevice
+POST /api/instance/backups/settings/verify legacy
+POST /api/instance/backups/{id}/restore legacy
+DELETE /api/instance/branding legacy
+GET /api/instance/branding legacy
+PATCH /api/instance/branding legacy
+DELETE /api/instance/branding/logo legacy
+PUT /api/instance/branding/logo legacy
+DELETE /api/instance/license legacy
+GET /api/instance/license legacy
+PUT /api/instance/license legacy
+PUT /api/instance/license/auto-refresh legacy
+GET /api/instance/logs tool instance_get
+GET /api/instance/play-traces legacy
+PUT /api/instance/play-traces legacy
+GET /api/instance/private-network-targets legacy
+PUT /api/instance/private-network-targets session the handler takes httpx.OwnDevice
+DELETE /api/instance/saml legacy
+GET /api/instance/saml legacy
+PUT /api/instance/saml legacy
+POST /api/instance/saml/retire legacy
+POST /api/instance/saml/rotate legacy
+POST /api/instance/saml/verify legacy
+DELETE /api/instance/sso legacy
+GET /api/instance/sso legacy
+PUT /api/instance/sso legacy
+DELETE /api/instance/sso/expected/{account_id} legacy
+PUT /api/instance/sso/expected/{account_id} legacy
+POST /api/instance/sso/move legacy
+GET /api/instance/sso/moves legacy
+POST /api/instance/sso/moves legacy
+POST /api/instance/sso/verify legacy
+GET /api/instance/upgrade tool instance_get
+POST /api/instance/upgrade tool instance_upgrade
+GET /api/integrations legacy
+POST /api/integrations session Install takes identity.OwnDevice
+GET /api/integrations/scopes legacy
+DELETE /api/integrations/{id} legacy
+GET /api/integrations/{id} legacy
+GET /api/integrations/{id}/deliveries legacy
+GET /api/integrations/{id}/subscriptions legacy
+POST /api/integrations/{id}/subscriptions session Subscribe takes identity.OwnDevice
+DELETE /api/integrations/{id}/subscriptions/{topic} legacy
+GET /api/invitations tool invitation_list
+POST /api/invitations tool invitation_create
+POST /api/invitations/acceptance legacy
+POST /api/invitations/oauth browser sets a sign-in cookie
+POST /api/invitations/preview legacy
+POST /api/invitations/redeem legacy
+DELETE /api/invitations/{invitationID} tool invitation_delete
+POST /api/invitations/{invitationID}/send legacy
+POST /api/logs legacy
+GET /api/machines tool machine_list
+GET /api/machines/deployable legacy
+DELETE /api/machines/{id} legacy
+PATCH /api/machines/{id} tool machine_update
+GET /api/machines/{id}/commands tool machine_list
+POST /api/machines/{id}/discover legacy
+POST /api/machines/{id}/import tool machine_import
+GET /api/machines/{id}/metrics tool machine_list
+PUT /api/machines/{id}/shell legacy
+GET /api/me/welcome legacy
+POST /api/me/welcome/first-run legacy
+DELETE /api/me/welcome/{step}/skip legacy
+POST /api/me/welcome/{step}/skip legacy
+GET /api/meetings/{id} legacy
+PATCH /api/meetings/{id} tool meeting_update
+PUT /api/meetings/{id}/call-notes tool meeting_update
+PUT /api/meetings/{id}/reply tool meeting_update
+GET /api/memories legacy
+POST /api/memories tool memory_create
+POST /api/memories/interview tool memory_create
+GET /api/memories/interview-answers tool memory_get
+PUT /api/memories/interview-answers tool memory_update
+POST /api/memories/interview-answers/clear legacy
+POST /api/memories/interview-answers/skip tool memory_update
+GET /api/memories/interview-drafts tool memory_get
+DELETE /api/memories/interview-drafts/{id} tool memory_update
+GET /api/memories/interview-sources tool memory_get
+POST /api/memories/interview-sources tool memory_update
+DELETE /api/memories/interview-sources/{id} tool memory_update
+PATCH /api/memories/interview-sources/{id} tool memory_update
+GET /api/memories/interview-template legacy
+PUT /api/memories/interview-template legacy
+GET /api/memories/proposals legacy
+POST /api/memories/proposals tool memory_create
+DELETE /api/memories/proposals/{id} legacy
+POST /api/memories/proposals/{id}/accept session AcceptProposal takes identity.OwnDevice
+GET /api/memories/review legacy
+PUT /api/memories/review session SetReviewRequired takes identity.OwnDevice
+DELETE /api/memories/{id} tool memory_delete
+GET /api/memories/{id} tool memory_get
+PUT /api/memories/{id} tool memory_update
+POST /api/memories/{id}/clone tool memory_create
+POST /api/memories/{id}/discard session Discard takes identity.OwnDevice
+GET /api/memories/{id}/history tool memory_get
+POST /api/memories/{id}/publish session Publish takes identity.OwnDevice
+GET /api/memories/{id}/versions/{version} tool memory_get
+POST /api/memories/{id}/versions/{version}/restore tool memory_update
+POST /api/mentions/resolve legacy
+GET /api/mentions/search tool mention_search
+DELETE /api/notification-destinations/{id} legacy
+PATCH /api/notification-destinations/{id} session UpdateDestination takes identity.OwnDevice
+GET /api/notification-destinations/{id}/deliveries tool notification_list
+POST /api/notification-destinations/{id}/test legacy
+GET /api/notifications tool notification_list
+POST /api/notifications/read-all tool notification_update
+GET /api/notifications/shipped-digest legacy
+PUT /api/notifications/shipped-digest tool notification_update
+GET /api/notifications/unread-count legacy
+POST /api/notifications/{id}/read tool notification_update
+POST /api/notifications/{id}/unread tool notification_update
+GET /api/pairing/commands/{jobID} tool computer_list
+POST /api/pairing/commands/{jobID}/cancel legacy
+GET /api/pairing/computers tool computer_list
+POST /api/pairing/computers legacy
+POST /api/pairing/computers/enrollments session AddComputer and EnrollComputer take identity.OwnDevice
+PUT /api/pairing/computers/order legacy
+POST /api/pairing/computers/tunnel legacy
+DELETE /api/pairing/computers/{id} tool computer_delete
+PATCH /api/pairing/computers/{id} tool computer_pair
+GET /api/pairing/computers/{id}/commands tool computer_list
+POST /api/pairing/computers/{id}/commands legacy
+GET /api/pairing/computers/{id}/containers tool computer_list
+GET /api/pairing/computers/{id}/containers/{name}/logs legacy
+POST /api/pairing/computers/{id}/git-identity tool computer_pair
+DELETE /api/pairing/computers/{id}/mcp-token tool computer_mcp_token_delete
+GET /api/pairing/computers/{id}/mcp-token tool computer_list
+POST /api/pairing/computers/{id}/mcp-token tool computer_mcp_token_create
+DELETE /api/pairing/computers/{id}/order tool computer_pair
+POST /api/pairing/computers/{id}/order tool computer_pair
+POST /api/pairing/computers/{id}/pair tool computer_pair
+GET /api/pairing/computers/{id}/projects tool computer_list
+POST /api/pairing/computers/{id}/projects tool computer_project_create
+GET /api/pairing/computers/{id}/providers legacy
+POST /api/pairing/computers/{id}/repair legacy
+POST /api/pairing/computers/{id}/restart tool computer_pair
+GET /api/pairing/computers/{id}/runner/logs legacy
+GET /api/pairing/computers/{id}/setup tool computer_list
+PUT /api/pairing/computers/{id}/setup/choices legacy
+DELETE /api/pairing/computers/{id}/setup/providers/{provider} tool computer_setup_run
+POST /api/pairing/computers/{id}/setup/providers/{provider}/retry tool computer_setup_run
+POST /api/pairing/computers/{id}/setup/providers/{provider}/stop tool computer_setup_run
+POST /api/pairing/computers/{id}/setup/runs tool computer_setup_run
+POST /api/pairing/computers/{id}/setup/skills tool computer_setup_run
+GET /api/pairing/computers/{id}/shared-runs tool computer_list
+POST /api/pairing/computers/{id}/terminals legacy
+POST /api/pairing/computers/{id}/tools tool computer_pair
+GET /api/pairing/computers/{id}/tunnel/status legacy
+GET /api/pairing/computers/{id}/tunnel/token legacy
+GET /api/pairing/defaults legacy
+PUT /api/pairing/defaults legacy
+GET /api/pairing/git-identity legacy
+GET /api/pairing/presence legacy
+GET /api/pairing/projects tool computer_list
+DELETE /api/pairing/projects/{id} legacy
+GET /api/pairing/projects/{id} legacy
+PUT /api/pairing/projects/{id} legacy
+GET /api/pairing/projects/{id}/placement tool computer_list
+GET /api/pairing/resolve legacy
+GET /api/people/{userID}/avatar legacy
+GET /api/permissions tool permission_overwrite_list
+PUT /api/permissions tool permission_overwrite_update
+GET /api/permissions/catalog tool permission_overwrite_list
+GET /api/permissions/explain tool permission_overwrite_list
+GET /api/permissions/users legacy
+POST /api/plays/breakers/{breakerID}/reset tool trail_update
+GET /api/plays/caps legacy
+PATCH /api/plays/caps legacy
+POST /api/plays/decisions-check tool play_run
+POST /api/plays/dry-run tool play_update
+GET /api/plays/latest-choices legacy
+GET /api/plays/queue tool trail_list
+POST /api/plays/queue legacy
+POST /api/plays/queue/{itemID}/cancel tool trail_update
+GET /api/plays/queued legacy
+GET /api/plays/runs tool trail_list
+GET /api/plays/runs/active legacy
+GET /api/plays/runs/running legacy
+GET /api/plays/runs/{trailID} tool trail_list
+PATCH /api/plays/runs/{trailID} tool trail_update
+POST /api/plays/runs/{trailID}/answer session Answer takes identity.OwnDevice
+POST /api/plays/runs/{trailID}/continue tool trail_update
+POST /api/plays/runs/{trailID}/steer tool trail_update
+POST /api/plays/runs/{trailID}/stop tool trail_update
+GET /api/plays/sweeps legacy
+GET /api/plays/sweeps/{sweepID} legacy
+POST /api/plays/{id}/assign tool play_run
+GET /api/plays/{id}/history tool play_list
+POST /api/plays/{id}/run tool play_run
+GET /api/plays/{id}/versions/{n} tool play_list
+POST /api/plays/{id}/versions/{n}/restore tool play_update
+GET /api/projects tool project_list
+POST /api/projects tool project_create
+POST /api/projects/reorder tool project_update
+DELETE /api/projects/repos/{owner}/{name} tool project_update
+DELETE /api/projects/{id} tool project_delete
+GET /api/projects/{id} tool project_get
+PATCH /api/projects/{id} tool project_update
+GET /api/projects/{id}/access legacy
+GET /api/projects/{id}/ci-reports legacy
+PUT /api/projects/{id}/ci-reports legacy
+GET /api/projects/{id}/ci-tests legacy
+GET /api/projects/{id}/detail tool project_get
+GET /api/projects/{id}/feedback-board legacy
+PUT /api/projects/{id}/feedback-board session SaveFeedbackBoard takes identity.OwnDevice
+PUT /api/projects/{id}/feedback-board/requests/{request_id} session ArchiveFeedbackRequest takes identity.OwnDevice
+POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket session PromoteFeedbackRequest takes identity.OwnDevice
+GET /api/projects/{id}/impact tool project_get
+GET /api/projects/{id}/intake-form legacy
+PUT /api/projects/{id}/intake-form session SaveIntakeForm takes identity.OwnDevice
+GET /api/projects/{id}/issue-sync legacy
+PUT /api/projects/{id}/issue-sync legacy
+GET /api/projects/{id}/mail-address legacy
+PUT /api/projects/{id}/mail-address legacy
+POST /api/projects/{id}/prefix tool project_update
+GET /api/projects/{id}/repos tool project_get
+POST /api/projects/{id}/repos tool project_update
+GET /api/projects/{id}/secret-findings legacy
+DELETE /api/projects/{id}/secret-findings/{finding}/dismiss legacy
+POST /api/projects/{id}/secret-findings/{finding}/dismiss legacy
+GET /api/projects/{id}/secret-scans legacy
+PUT /api/projects/{id}/secret-scans legacy
+PUT /api/projects/{id}/setup tool project_update
+GET /api/projects/{id}/shipped tool project_get
+GET /api/projects/{id}/status-page legacy
+PUT /api/projects/{id}/status-page session SaveStatusPage takes identity.OwnDevice
+PUT /api/projects/{id}/status-page/incidents/{incident_id} session SaveIncidentSummary takes identity.OwnDevice
+PUT /api/projects/{id}/tests-location tool project_update
+GET /api/projects/{id}/ticket-counts legacy
+POST /api/projects/{id}/tickets/{ticketID} tool ticket_update
+GET /api/projects/{projectID}/people legacy
+GET /api/releases tool project_get
+POST /api/releases tool release_update
+GET /api/releases/{id} legacy
+PATCH /api/releases/{id} tool release_update
+POST /api/releases/{id}/notes tool release_update
+GET /api/releases/{id}/tickets legacy
+GET /api/repos/{owner}/{repo} legacy
+GET /api/repos/{owner}/{repo}/change-context tool pull_request_get
+GET /api/repos/{owner}/{repo}/prs tool pull_request_list
+GET /api/repos/{owner}/{repo}/prs/{number} tool pull_request_get
+GET /api/repositories tool repository_list
+GET /api/repositories/install-url legacy
+GET /api/repositories/installations tool repository_list
+DELETE /api/repositories/installations/{account}/workspaces/{workspaceID} legacy
+PUT /api/repositories/installations/{account}/workspaces/{workspaceID} legacy
+POST /api/repositories/scan legacy
+GET /api/reviews tool ticket_get
+GET /api/reviews/{id} legacy
+GET /api/runners tool machine_list
+GET /api/runners/commands/{jobID} tool machine_list
+POST /api/runners/commands/{jobID}/cancel legacy
+GET /api/runners/computer-steps/{token} legacy
+GET /api/runners/download/{target} browser a file download
+POST /api/runners/enroll legacy
+GET /api/runners/enrollments tool machine_list
+POST /api/runners/enrollments legacy
+DELETE /api/runners/enrollments/{id} legacy
+GET /api/runners/latest-version legacy
+GET /api/runners/queue tool machine_list
+POST /api/runners/self/remove legacy
+GET /api/runners/streams/{id} browser a live socket
+DELETE /api/runners/{id} legacy
+POST /api/runners/{id}/commands legacy
+POST /api/runners/{id}/terminals legacy
+GET /api/search tool mention_search
+POST /api/setup/github-app/callback legacy
+POST /api/setup/github-app/start legacy
+PUT /api/setup/instance-url legacy
+GET /api/setup/public-address legacy
+POST /api/setup/unlock legacy
+GET /api/stacks tool stack_list
+POST /api/stacks tool stack_create
+GET /api/stacks/catalog legacy
+DELETE /api/stacks/{id} tool stack_delete
+GET /api/stacks/{id} tool stack_get
+PATCH /api/stacks/{id} tool stack_update
+GET /api/stacks/{id}/checks tool stack_get
+POST /api/stacks/{id}/checks tool stack_update
+DELETE /api/stacks/{id}/checks/{check_id} tool stack_update
+PATCH /api/stacks/{id}/checks/{check_id} tool stack_update
+GET /api/stacks/{id}/deploys legacy
+GET /api/stacks/{id}/episodes/{episode_id} tool stack_get
+DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement session UnacknowledgeEpisode takes identity.OwnDevice
+PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement session AcknowledgeEpisode takes identity.OwnDevice
+POST /api/stacks/{id}/episodes/{episode_id}/retrospective legacy
+GET /api/stacks/{id}/errors tool error_group_list
+PUT /api/stacks/{id}/errors tool error_group_update
+GET /api/stacks/{id}/ownership tool stack_get
+PUT /api/stacks/{id}/ownership tool stack_update
+GET /api/stacks/{id}/requests tool stack_get
+POST /api/stacks/{id}/rollback tool stack_deploy
+DELETE /api/stacks/{id}/runbooks/{doc_id} tool stack_update
+PUT /api/stacks/{id}/runbooks/{doc_id} tool stack_update
+GET /api/stacks/{id}/services tool stack_get
+GET /api/stacks/{id}/services/{name}/logs legacy
+GET /api/stacks/{id}/stats tool stack_get
+DELETE /api/stacks/{id}/watchers/me tool stack_update
+PUT /api/stacks/{id}/watchers/me tool stack_update
+GET /api/statuses tool project_get
+POST /api/statuses tool project_update
+POST /api/statuses/reorder tool project_update
+DELETE /api/statuses/{id} tool project_update
+GET /api/statuses/{id} legacy
+PATCH /api/statuses/{id} tool project_update
+GET /api/team legacy
+GET /api/templates legacy
+POST /api/templates/clone tool template_update
+POST /api/templates/delete tool template_update
+POST /api/templates/reset tool template_update
+DELETE /api/templates/{kind} tool template_update
+GET /api/templates/{kind} tool template_get
+PUT /api/templates/{kind} tool template_update
+GET /api/ticket-types tool project_get
+POST /api/ticket-types tool project_update
+POST /api/ticket-types/reorder tool project_update
+DELETE /api/ticket-types/{id} tool project_update
+GET /api/ticket-types/{id} legacy
+PATCH /api/ticket-types/{id} tool project_update
+PUT /api/ticket-types/{id}/done-checklist tool project_update
+PUT /api/ticket-types/{id}/template tool project_update
+GET /api/ticket-views tool project_get
+POST /api/ticket-views legacy
+DELETE /api/ticket-views/{id} legacy
+PATCH /api/ticket-views/{id} legacy
+GET /api/tickets tool ticket_list
+POST /api/tickets tool ticket_create
+GET /api/tickets/blockers legacy
+POST /api/tickets/dev-status legacy
+POST /api/tickets/doc-feedback tool ticket_create
+GET /api/tickets/due legacy
+GET /api/tickets/evidence legacy
+POST /api/tickets/from-message tool ticket_create
+GET /api/tickets/labels tool project_get
+POST /api/tickets/labels/colors tool project_update
+DELETE /api/tickets/labels/colors/{label} tool project_update
+PUT /api/tickets/labels/{label}/color tool project_update
+GET /api/tickets/lanes tool ticket_list
+GET /api/tickets/search legacy
+GET /api/tickets/sub-progress legacy
+DELETE /api/tickets/{id} tool ticket_delete
+GET /api/tickets/{id} tool ticket_get
+PATCH /api/tickets/{id} tool ticket_update
+POST /api/tickets/{id}/blocked-by tool ticket_update
+DELETE /api/tickets/{id}/blocked-by/{blockerId} tool ticket_update
+DELETE /api/tickets/{id}/branches tool ticket_update
+POST /api/tickets/{id}/branches tool ticket_update
+DELETE /api/tickets/{id}/claim tool ticket_update
+PUT /api/tickets/{id}/claim tool ticket_update
+PATCH /api/tickets/{id}/developer tool ticket_update
+PATCH /api/tickets/{id}/due-date tool ticket_update
+GET /api/tickets/{id}/evidence tool ticket_get
+DELETE /api/tickets/{id}/found-in tool ticket_update
+PUT /api/tickets/{id}/found-in legacy
+GET /api/tickets/{id}/history tool ticket_get
+GET /api/tickets/{id}/labels legacy
+POST /api/tickets/{id}/labels tool ticket_update
+DELETE /api/tickets/{id}/labels/{label} tool ticket_update
+GET /api/tickets/{id}/links tool ticket_get
+DELETE /api/tickets/{id}/merge session Unmerge takes identity.OwnDevice
+POST /api/tickets/{id}/merge legacy
+DELETE /api/tickets/{id}/merge-proposal legacy
+DELETE /api/tickets/{id}/parent legacy
+PUT /api/tickets/{id}/parent legacy
+PATCH /api/tickets/{id}/position tool ticket_update
+PATCH /api/tickets/{id}/priority tool ticket_update
+DELETE /api/tickets/{id}/prs tool ticket_update
+POST /api/tickets/{id}/prs tool ticket_update
+GET /api/tickets/{id}/release legacy
+PUT /api/tickets/{id}/release tool ticket_update
+POST /api/tickets/{id}/reviews tool ticket_review_report
+PATCH /api/tickets/{id}/source tool ticket_update
+PATCH /api/tickets/{id}/status tool ticket_update
+GET /api/tickets/{id}/test-target tool ticket_get
+POST /api/tickets/{id}/test/fail tool ticket_test_report
+POST /api/tickets/{id}/test/pass tool ticket_test_report
+PATCH /api/tickets/{id}/tester tool ticket_update
+PUT /api/tickets/{id}/tests/{resultID}/classification tool ticket_test_report
+GET /api/tickets/{id}/ticket-links tool ticket_get
+PATCH /api/tickets/{id}/type tool ticket_update
+GET /api/tickets/{id}/versions/{version} tool ticket_get
+POST /api/tickets/{id}/versions/{version}/restore tool ticket_update
+GET /api/topology tool topology_get
+PUT /api/topology legacy
+POST /api/topology/edges tool topology_update
+DELETE /api/topology/edges/{id} tool topology_update
+POST /api/topology/nodes tool topology_update
+DELETE /api/topology/nodes/{id} tool topology_update
+GET /api/version tool instance_get
+GET /api/voice/occupancy legacy
+POST /api/voice/{conversationID}/leave legacy
+POST /api/voice/{conversationID}/listen legacy
+POST /api/voice/{conversationID}/token legacy
+GET /api/workspaces legacy
+POST /api/workspaces legacy
+GET /api/workspaces/archived legacy
+PATCH /api/workspaces/{workspaceID} legacy
+GET /api/workspaces/{workspaceID}/access legacy
+PUT /api/workspaces/{workspaceID}/access legacy
+POST /api/workspaces/{workspaceID}/archive legacy
+DELETE /api/workspaces/{workspaceID}/invites/{login} legacy
+GET /api/workspaces/{workspaceID}/me legacy
+GET /api/workspaces/{workspaceID}/meetings legacy
+POST /api/workspaces/{workspaceID}/meetings tool meeting_create
+GET /api/workspaces/{workspaceID}/members legacy
+POST /api/workspaces/{workspaceID}/members legacy
+DELETE /api/workspaces/{workspaceID}/members/{userID} legacy
+PATCH /api/workspaces/{workspaceID}/members/{userID} legacy
+PUT /api/workspaces/{workspaceID}/members/{userID} legacy
+POST /api/workspaces/{workspaceID}/members/{userID}/view-as legacy
+PATCH /api/workspaces/{workspaceID}/mention-chip-template legacy
+GET /api/workspaces/{workspaceID}/notification-destinations tool notification_list
+POST /api/workspaces/{workspaceID}/notification-destinations session CreateDestination takes identity.OwnDevice
+GET /api/workspaces/{workspaceID}/people legacy
+GET /api/workspaces/{workspaceID}/plays tool play_list
+POST /api/workspaces/{workspaceID}/plays tool play_create
+GET /api/workspaces/{workspaceID}/plays/applicable tool play_list
+DELETE /api/workspaces/{workspaceID}/plays/{playID} tool play_delete
+GET /api/workspaces/{workspaceID}/plays/{playID} tool play_list
+PATCH /api/workspaces/{workspaceID}/plays/{playID} tool play_update
+GET /api/workspaces/{workspaceID}/plays/{playID}/auto-plays legacy
+POST /api/workspaces/{workspaceID}/plays/{playID}/auto-plays tool play_update
+DELETE /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} tool play_update
+PATCH /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} tool play_update
+GET /api/workspaces/{workspaceID}/plays/{playID}/rename-impact legacy
+GET /api/workspaces/{workspaceID}/plays/{playID}/stats tool play_list
+POST /api/workspaces/{workspaceID}/restore legacy
+GET /api/workspaces/{workspaceID}/roles legacy
+POST /api/workspaces/{workspaceID}/roles tool role_update
+DELETE /api/workspaces/{workspaceID}/roles/{roleID} tool role_delete
+GET /api/workspaces/{workspaceID}/roles/{roleID} legacy
+PATCH /api/workspaces/{workspaceID}/roles/{roleID} tool role_update
+POST /api/workspaces/{workspaceID}/roles/{roleID}/clone tool role_update
+POST /api/{number}/envelope/{$} legacy
