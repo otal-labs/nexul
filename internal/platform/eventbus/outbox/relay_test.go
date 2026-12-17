@@ -363,7 +363,7 @@ func TestRelay_Run_ADeliveryWhoseHandlersFailIsReadAgainAfterTheInterval(t *test
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		require.Empty(t, pub.topics(), "the first delivery fails")
 
