@@ -27,7 +27,7 @@ interface CrumbItemProps {
 }
 
 // A link stays muted and the crumb you are on is ink, so the one you can click reads apart from it.
-export const crumbLinkClass = "truncate text-muted-foreground underline-offset-2 transition-colors duration-150 ease-standard hover:text-foreground hover:underline";
+export const crumbLinkClass = "hit-area flex min-w-0 text-muted-foreground underline-offset-2 transition-colors duration-150 ease-standard hover:text-foreground hover:underline";
 export const currentCrumbClass = "truncate text-foreground";
 
 // A middle crumb is cut to 40 characters in text, not by the browser, which drops a space before its ellipsis and leaves a gap.
@@ -42,7 +42,10 @@ const CrumbItem = ({ crumb, first, last }: CrumbItemProps) => (
     <BreadcrumbItem className={cn("min-w-0", !last && "max-w-[40ch] min-w-8 shrink-[100]")} title={crumb.label}>
       {crumb.to && (
         <BreadcrumbLink asChild className={crumbLinkClass}>
-          <Link to={crumb.to}>{crumbText(crumb.label, last)}</Link>
+          {/* The label truncates inside the link, so the link's own touch area isn't clipped with it. */}
+          <Link to={crumb.to}>
+            <span className="truncate">{crumbText(crumb.label, last)}</span>
+          </Link>
         </BreadcrumbLink>
       )}
       {!crumb.to && <BreadcrumbPage className={currentCrumbClass}>{crumbText(crumb.label, last)}</BreadcrumbPage>}
