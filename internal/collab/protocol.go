@@ -41,7 +41,7 @@ type ServerMsg struct {
 	ClientID int            `json:"client_id,omitempty"` // y client id (presence/leave routing)
 	Seq      int64          `json:"seq,omitempty"`       // stored seq of the payload/state
 	Snapshot *StoredUpdate  `json:"snapshot,omitempty"`  // init: newest full-state commit
-	Updates  []StoredUpdate `json:"updates,omitempty"`   // init: increments after the snapshot
+	Updates  []StoredUpdate `json:"updates,omitempty"`   // init: increments the snapshot may not hold
 	Payload  string         `json:"payload,omitempty"`   // relayed update/awareness payload
 	Presence []PresenceMsg  `json:"presence,omitempty"`  // init: current roster
 	Title    string         `json:"title,omitempty"`     // commit: new canonical title, when it changed

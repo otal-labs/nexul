@@ -129,7 +129,7 @@ func (s *session) handleUpdate(ctx context.Context, c *client, m ClientMsg) {
 		return
 	}
 	var seq int64
-	stored, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindUpdate, m.Update)
+	stored, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindUpdate, m.Update, 0)
 	if err != nil {
 		s.log.Warn("collab: persist update failed; relaying anyway", "doc", s.docID, "error", err)
 	}
@@ -217,7 +217,7 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 		s.log.Info("collab: dropped a commit based on state from before a reset", "doc", s.docID, "user", c.id)
 		return
 	}
-	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update)
+	seq, err := s.store.AppendUpdate(ctx, s.docID, c.id, KindSnapshot, m.Update, m.BaseSeq)
 	if err != nil {
 		s.log.Warn("collab: persist snapshot failed", "doc", s.docID, "error", err)
 		return

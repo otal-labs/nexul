@@ -11,11 +11,11 @@ import (
 func TestMemoryStore_ReplayAndReset(t *testing.T) {
 	store := NewMemoryStore()
 	ctx := t.Context()
-	_, err := store.AppendUpdate(ctx, "room", "alice", KindUpdate, "before")
+	_, err := store.AppendUpdate(ctx, "room", "alice", KindUpdate, "before", 0)
 	require.NoError(t, err)
-	_, err = store.AppendUpdate(ctx, "room", "alice", KindSnapshot, "snap")
+	_, err = store.AppendUpdate(ctx, "room", "alice", KindSnapshot, "snap", 1)
 	require.NoError(t, err)
-	after, err := store.AppendUpdate(ctx, "room", "bob", KindUpdate, "after")
+	after, err := store.AppendUpdate(ctx, "room", "bob", KindUpdate, "after", 0)
 	require.NoError(t, err)
 
 	replay, err := store.LoadReplay(ctx, "room")

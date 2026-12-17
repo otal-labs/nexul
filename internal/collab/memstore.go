@@ -37,22 +37,23 @@ func (m *MemoryStore) room(id string) *memoryRoom {
 	return r
 }
 
-// AppendUpdate stores one payload; a snapshot replaces the older state, since a replay starts from the newest one.
-func (m *MemoryStore) AppendUpdate(_ context.Context, roomID, actorID string, kind UpdateKind, payload string) (int64, error) {
+// AppendUpdate stores one payload; a snapshot replaces the older snapshot and the increments at or below baseSeq.
+func (m *MemoryStore) AppendUpdate(_ context.Context, roomID, actorID string, kind UpdateKind, payload string, baseSeq int64) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.room(roomID)
 	r.seq++
 	u := StoredUpdate{Seq: r.seq, Kind: kind, ActorID: actorID, Payload: payload, CreatedAt: time.Now().UTC()}
 	if kind == KindSnapshot {
-		r.snapshot, r.increments = &u, nil
+		r.snapshot = &u
+		r.increments = slices.DeleteFunc(r.increments, func(i StoredUpdate) bool { return i.Seq <= baseSeq })
 		return u.Seq, nil
 	}
 	r.increments = append(r.increments, u)
 	return u.Seq, nil
 }
 
-// LoadReplay returns the room's newest snapshot, the increments after it, and its seq.
+// LoadReplay returns the room's newest snapshot, the increments it may not hold, and its seq.
 func (m *MemoryStore) LoadReplay(_ context.Context, roomID string) (Replay, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
