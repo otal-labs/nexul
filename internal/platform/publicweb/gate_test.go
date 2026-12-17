@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -35,46 +36,49 @@ func TestGate_LimitsEachAddressAcrossEveryRoute(t *testing.T) {
 // refused, so a page's images all load; it is refused only after waiting Wait. A place is held for the reads, not while
 // a slow reader downloads the answer, so four slow downloads never hold every route.
 func TestGate_CapsTheRequestsRunningAtOnce(t *testing.T) {
-	g := NewGate()
-	ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	get := func(w http.ResponseWriter, addr string) {
-		r := httptest.NewRequest(http.MethodGet, "/pub/status/x", nil)
-		r.RemoteAddr = addr
-		ok(w, r)
-	}
-	code := func(addr string) int {
-		w := httptest.NewRecorder()
-		get(w, addr)
-		return w.Code
-	}
+	// In a bubble the wait for a place runs on the virtual clock, so its length is exact and costs nothing.
+	synctest.Test(t, func(t *testing.T) {
+		g := NewGate()
+		ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+		get := func(w http.ResponseWriter, addr string) {
+			r := httptest.NewRequest(http.MethodGet, "/pub/status/x", nil)
+			r.RemoteAddr = addr
+			ok(w, r)
+		}
+		code := func(addr string) int {
+			w := httptest.NewRecorder()
+			get(w, addr)
+			return w.Code
+		}
 
-	for range Requests {
+		for range Requests {
+			g.busy <- struct{}{}
+		}
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			<-g.busy
+		}()
+		assert.Equal(t, http.StatusOK, code("203.0.113.8:1"), "a request waits for a place freed while it waits")
 		g.busy <- struct{}{}
-	}
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		<-g.busy
-	}()
-	assert.Equal(t, http.StatusOK, code("203.0.113.8:1"), "a request waits for a place freed while it waits")
-	g.busy <- struct{}{}
-	start := time.Now()
-	assert.Equal(t, http.StatusServiceUnavailable, code("203.0.113.9:1"), "and is refused only once the wait runs out")
-	assert.GreaterOrEqual(t, time.Since(start), Wait)
-	for range Requests {
-		<-g.busy
-	}
+		start := time.Now()
+		assert.Equal(t, http.StatusServiceUnavailable, code("203.0.113.9:1"), "and is refused only once the wait runs out")
+		assert.GreaterOrEqual(t, time.Since(start), Wait)
+		for range Requests {
+			<-g.busy
+		}
 
-	unblock := make(chan struct{})
-	var started sync.WaitGroup
-	for i := range Requests {
-		started.Add(1)
-		go get(&slowWriter{ResponseRecorder: httptest.NewRecorder(), writing: &started, unblock: unblock}, fmt.Sprintf("198.51.100.%d:1", i+1))
-	}
-	started.Wait()
-	start = time.Now()
-	assert.Equal(t, http.StatusOK, code("203.0.113.10:1"), "four slow downloads hold no place")
-	assert.Less(t, time.Since(start), Wait)
-	close(unblock)
+		unblock := make(chan struct{})
+		var started sync.WaitGroup
+		for i := range Requests {
+			started.Add(1)
+			go get(&slowWriter{ResponseRecorder: httptest.NewRecorder(), writing: &started, unblock: unblock}, fmt.Sprintf("198.51.100.%d:1", i+1))
+		}
+		started.Wait()
+		start = time.Now()
+		assert.Equal(t, http.StatusOK, code("203.0.113.10:1"), "four slow downloads hold no place")
+		assert.Less(t, time.Since(start), Wait)
+		close(unblock)
+	})
 }
 
 // slowWriter is a reader whose connection takes the answer slowly: its first write blocks until unblocked.

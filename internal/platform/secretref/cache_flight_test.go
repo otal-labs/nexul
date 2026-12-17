@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -57,24 +58,25 @@ func TestCache_ASlowReadOfOneReferenceDoesNotBlockAnother(t *testing.T) {
 }
 
 func TestCache_ConcurrentLookupsOfOneReferenceShareOneRead(t *testing.T) {
-	gated := newGated()
-	cache, _ := cacheOver(t, opening(gated))
-	var wg sync.WaitGroup
-	got := make([]string, 3)
-	for i := range got {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			got[i], _ = cache.Value(context.Background(), slowRef)
-		}()
-	}
-	<-gated.entered
-	time.Sleep(20 * time.Millisecond)
-	close(gated.release)
-	wg.Wait()
+	synctest.Test(t, func(t *testing.T) {
+		gated := newGated()
+		cache, _ := cacheOver(t, opening(gated))
+		var wg sync.WaitGroup
+		got := make([]string, 3)
+		for i := range got {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				got[i], _ = cache.Value(context.Background(), slowRef)
+			}()
+		}
+		synctest.Wait()
+		close(gated.release)
+		wg.Wait()
 
-	assert.Equal(t, []string{"slow-value", "slow-value", "slow-value"}, got)
-	assert.Len(t, gated.Calls(), 1)
+		assert.Equal(t, []string{"slow-value", "slow-value", "slow-value"}, got)
+		assert.Len(t, gated.Calls(), 1)
+	})
 }
 
 func TestCache_WarmReadsEveryReferenceOfAManagerInOneCallAndSeedsTheCache(t *testing.T) {

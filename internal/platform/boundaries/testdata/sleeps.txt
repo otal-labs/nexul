@@ -4,10 +4,7 @@ internal/dns/trial_test.go 1 debt: waits 200ms to show the loop does not poll; a
 internal/install/step_test.go 4 false positive: the steps' run funcs are table values called only inside synctest.Test
 internal/platform/httpx/slowbody_test.go 2 a slow peer: paces bytes on a real socket, which a bubble cannot wait on
 internal/platform/live/hub_test.go 1 debt: polls the hub's client list until the real websocket registers
-internal/platform/publicweb/gate_test.go 1 debt: a goroutine frees a slot 50ms later so a waiting request gets it
 internal/platform/publicweb/upload_test.go 3 a slow peer: stalled uploads on real sockets pass the gate's wait, which a bubble cannot fake
-internal/platform/secretref/cache_flight_test.go 1 debt: gives the other callers 20ms to join the flight before it lands
-internal/platform/secretref/managers_test.go 1 debt: waits 30ms to show a rejected token is not retried
 internal/runner/fakes_test.go 1 debt: the package's eventually helper polls every 10ms
 internal/runner/metrics_sqlite_test.go 1 false positive: the minutes helper is called only inside synctest.Test
 internal/runner/shelljobs_test.go 1 a real child process: waits out the shell's own sleep to show the child was killed

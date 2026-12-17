@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -66,14 +67,17 @@ func TestManagers_AnyOtherFailureAtStartIsRetriedUntilItOpens_ARejectedTokenIsNo
 	require.NoError(t, err)
 	assert.Equal(t, "op", res.Scheme())
 
-	var rejects atomic.Int32
-	rejected := startManagers(t, secretref.Setup{Scheme: "op", Open: func(context.Context) (secretref.Resolver, error) {
-		rejects.Add(1)
-		return nil, secretref.ErrTokenRejected
-	}})
-	time.Sleep(30 * time.Millisecond)
-	assert.Equal(t, []secretref.ManagerState{{Manager: "op", State: secretref.ManagerTokenRejected}}, rejected.States())
-	assert.EqualValues(t, 1, rejects.Load(), "a rejected token is not retried")
+	synctest.Test(t, func(t *testing.T) {
+		var rejects atomic.Int32
+		rejected := startManagers(t, secretref.Setup{Scheme: "op", Open: func(context.Context) (secretref.Resolver, error) {
+			rejects.Add(1)
+			return nil, secretref.ErrTokenRejected
+		}})
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		assert.Equal(t, []secretref.ManagerState{{Manager: "op", State: secretref.ManagerTokenRejected}}, rejected.States())
+		assert.EqualValues(t, 1, rejects.Load(), "a rejected token is not retried")
+	})
 }
 
 func TestManagers_DeployRegistry_AManagerThatIsNotReadyFailsWithItsState(t *testing.T) {
