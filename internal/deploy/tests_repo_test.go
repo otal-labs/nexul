@@ -26,7 +26,7 @@ func testsRepoProjects() *fakeProjects {
 
 func TestCreateStack_FromTestsRepository_IsInvalid(t *testing.T) {
 	stacks := newFakeStackRepo()
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), testsRepoProjects(), newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), testsRepoProjects())
 	stack := testsRepoStack()
 	stack.ID = ""
 
@@ -39,7 +39,7 @@ func TestCreateStack_FromTestsRepository_IsInvalid(t *testing.T) {
 func TestCreateStack_TestsRepositoryLookupFails_ReturnsError(t *testing.T) {
 	projects := testsRepoProjects()
 	projects.testsErr = errors.New("db down")
-	s := newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects)
 	stack := testsRepoStack()
 	stack.ID = ""
 
@@ -52,7 +52,7 @@ func TestDeploy_StackBuildingFromTestsRepository_IsRefused(t *testing.T) {
 	repo := newFakeRepo()
 	stacks := newFakeStackRepo()
 	requireStack(t, stacks, testsRepoStack())
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), testsRepoProjects(), newFakeBus())
+	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), testsRepoProjects())
 
 	_, err := s.Deploy(t.Context(), DeployRequest{StackID: "svc-1", Ref: "main"})
 
@@ -65,7 +65,7 @@ func TestDeploy_AppRepository_StillDeploys(t *testing.T) {
 	projects.tests["acme/e2e"] = false
 	stacks := newFakeStackRepo()
 	requireStack(t, stacks, testsRepoStack())
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 
 	d, err := s.Deploy(t.Context(), DeployRequest{StackID: "svc-1", Ref: "main"})
 

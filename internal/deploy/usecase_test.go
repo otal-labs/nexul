@@ -39,20 +39,16 @@ func validStack() Stack {
 	}
 }
 
-func newTestService(repo *fakeRepo, bus *fakeBus) *Service {
+func newTestService(repo *fakeRepo) *Service {
 	stacks := newFakeStackRepo()
 	stack := validStack()
 	if err := stacks.Create(context.Background(), &stack); err != nil {
 		panic(err)
 	}
-	return newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), bus)
+	return newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
 }
 
-// bus is accepted for call-site compatibility across the package's tests but
-// is no longer wired into the service: deploy.requested / cancel_requested
-// reach the bus via the transactional outbox on repo, not a direct Publish.
-// Tests assert on repo.of(...)/repo.topics() instead.
-func newTestServiceWith(repo *fakeRepo, stacks *fakeStackRepo, containers *fakeContainerRepo, projects *fakeProjects, bus *fakeBus) *Service {
+func newTestServiceWith(repo *fakeRepo, stacks *fakeStackRepo, containers *fakeContainerRepo, projects *fakeProjects) *Service {
 	s := NewService(repo, stacks, containers, projects)
 	s.SetGate(allowGate{})
 	s.now = func() time.Time { return time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC) }
@@ -97,7 +93,7 @@ func requireStack(t *testing.T, stacks *fakeStackRepo, stack Stack) {
 
 func TestDeploy_ValidationError(t *testing.T) {
 	t.Run("missing stack is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		req := validRequest()
 		req.StackID = ""
 		_, err := s.Deploy(context.Background(), req)
@@ -105,7 +101,7 @@ func TestDeploy_ValidationError(t *testing.T) {
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("neither image nor ref is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		req := validRequest()
 		req.Image = ""
 		_, err := s.Deploy(context.Background(), req)
@@ -113,7 +109,7 @@ func TestDeploy_ValidationError(t *testing.T) {
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("unknown stack is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		req := validRequest()
 		req.StackID = "nope"
 		_, err := s.Deploy(context.Background(), req)
@@ -125,7 +121,7 @@ func TestDeploy_ValidationError(t *testing.T) {
 func TestDeploy_RepoCreateError(t *testing.T) {
 	repo := newFakeRepo()
 	repo.createErr = errors.New("disk full")
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 
 	_, err := s.Deploy(context.Background(), validRequest())
 	require.Error(t, err)
@@ -134,7 +130,7 @@ func TestDeploy_RepoCreateError(t *testing.T) {
 
 func TestDeploy_OneActivePerStack(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d0", StackID: "svc-1", Service: "api", Status: StatusPending, CreatedAt: now, UpdatedAt: now}))
 
@@ -146,8 +142,7 @@ func TestDeploy_OneActivePerStack(t *testing.T) {
 
 func TestDeploy_PublishOnly(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
-	s := newTestService(repo, bus)
+	s := newTestService(repo)
 
 	got, err := s.Deploy(context.Background(), validRequest())
 	require.NoError(t, err)
@@ -176,12 +171,11 @@ func TestDeploy_PublishOnly(t *testing.T) {
 // it is marshaled onto the wire.
 func TestDeploy_PublishRedactsEnvValues(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
 	stacks := newFakeStackRepo()
 	stack := validStack()
 	stack.Env = map[string]string{"DB_PASSWORD": "sup3rSecretValue", "PORT": "8080"}
 	require.NoError(t, stacks.Create(context.Background(), &stack))
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), bus)
+	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
 
 	_, err := s.Deploy(context.Background(), validRequest())
 	require.NoError(t, err)
@@ -200,7 +194,7 @@ func TestStackEvents_CarryEnvKeysNeverValues(t *testing.T) {
 	stacks := newFakeStackRepo()
 	projects := newFakeProjects()
 	projects.exists["proj-1"] = true
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 	input := validStack()
 	input.ID = ""
 	input.Env = map[string]string{"DB_PASSWORD": "sup3rSecretValue", "DB_REF": "op://acme/db/password"}
@@ -245,8 +239,7 @@ func deployRequestedPayload(t *testing.T, evt eventbus.OutboxEvent) DeployReques
 // runner's last deploy step rejoins it (a compose deploy can recreate its own network on every `up -d`).
 func TestDeploy_GatewayJoinLastStep(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
-	s := newTestService(repo, bus)
+	s := newTestService(repo)
 	s.SetGatewayJoin(fakeGatewayJoin{containers: map[string]string{"api_default": "gateway-container"}})
 
 	_, err := s.Deploy(context.Background(), validRequest())
@@ -261,8 +254,7 @@ func TestDeploy_GatewayJoinLastStep(t *testing.T) {
 // network yet, so the deploy carries no join step at all.
 func TestDeploy_NoGatewayJoinWhenNoneServesTheNetwork(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
-	s := newTestService(repo, bus)
+	s := newTestService(repo)
 	s.SetGatewayJoin(fakeGatewayJoin{containers: map[string]string{}})
 
 	_, err := s.Deploy(context.Background(), validRequest())
@@ -293,7 +285,7 @@ func TestDeploy_SwapServices_NameTheRoutedServices(t *testing.T) {
 			containers := newFakeContainerRepo()
 			require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-web", StackID: stack.ID, Name: "web"}))
 			require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-db", StackID: stack.ID, Name: "db"}))
-			s := newTestServiceWith(repo, stacks, containers, newFakeProjects(), newFakeBus())
+			s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
 			s.SetGatewayJoin(tt.join)
 
 			_, err := s.Deploy(t.Context(), validRequest())
@@ -306,7 +298,6 @@ func TestDeploy_SwapServices_NameTheRoutedServices(t *testing.T) {
 
 func TestDeploy_PortsPassThrough(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
 	stacks := newFakeStackRepo()
 	stack := validStack()
 	stack.Strategy = StrategyRun
@@ -314,7 +305,7 @@ func TestDeploy_PortsPassThrough(t *testing.T) {
 	stack.DockerNetwork = "net1"
 	stack.Ports = []string{"80:80", "443:443"}
 	require.NoError(t, stacks.Create(context.Background(), &stack))
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), bus)
+	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
 
 	req := DeployRequest{StackID: "svc-1", Image: "traefik:v3"}
 	_, err := s.Deploy(context.Background(), req)
@@ -327,12 +318,11 @@ func TestDeploy_PortsPassThrough(t *testing.T) {
 
 func TestDeploy_RefBuildKind(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
 	stacks := newFakeStackRepo()
 	stack := validStack()
 	stack.BuildSource = &BuildSource{RepoOwner: "org", RepoName: "app", Branch: "main", Dockerfile: "Dockerfile"}
 	requireStack(t, stacks, stack)
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), bus)
+	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
 
 	req := DeployRequest{StackID: "svc-1", Ref: "main"}
 	got, err := s.Deploy(context.Background(), req)
@@ -350,7 +340,7 @@ func TestDeploy_RefBuildKind(t *testing.T) {
 
 func TestDeploy_RefBuildRequiresBuildSource(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 
 	_, err := s.Deploy(context.Background(), DeployRequest{StackID: "svc-1", Ref: "main"})
 	require.Error(t, err)
@@ -361,8 +351,7 @@ func TestDeploy_RefBuildRequiresBuildSource(t *testing.T) {
 
 func TestDeploy_Provenance(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
-	s := newTestService(repo, bus)
+	s := newTestService(repo)
 
 	req := validRequest()
 	req.TriggeredBy = "user-1"
@@ -381,8 +370,7 @@ func TestDeploy_Provenance(t *testing.T) {
 func TestRollback(t *testing.T) {
 	t.Run("rolls back to last healthy image", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Image: "img:v1", Status: StatusHealthy, CreatedAt: now, UpdatedAt: now}))
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d2", StackID: "svc-1", Service: "api", Image: "img:v2", Status: StatusHealthy, CreatedAt: now.Add(time.Hour), UpdatedAt: now.Add(time.Hour)}))
@@ -397,13 +385,13 @@ func TestRollback(t *testing.T) {
 		assert.Equal(t, "img:v2", payload.Image)
 	})
 	t.Run("no healthy deploy is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Rollback(context.Background(), "svc-1", "user-1")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("blank stack is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Rollback(context.Background(), " ", "user-1")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
@@ -441,7 +429,7 @@ func TestRetry(t *testing.T) {
 		for _, d := range failed {
 			seedDeploy(t, repo, d)
 		}
-		return newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), newFakeBus()), stacks, repo
+		return newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects()), stacks, repo
 	}
 	failedBuild := func(commit string) *Deploy {
 		return &Deploy{ID: "d1", StackID: "svc-1", Service: "api", Kind: KindBuild, Status: StatusFailed, Ref: "main", Commit: commit, CreatedAt: at(1), UpdatedAt: at(1)}
@@ -545,7 +533,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 
 		input := validStack()
 		input.ID = ""
@@ -569,7 +557,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 
 		input := validStack()
 		input.ID = ""
@@ -583,7 +571,7 @@ func TestStackCRUD(t *testing.T) {
 		containers := newFakeContainerRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, containers, projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, containers, projects)
 
 		input := validStack()
 		input.ID = ""
@@ -604,7 +592,7 @@ func TestStackCRUD(t *testing.T) {
 		containers := newFakeContainerRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, containers, projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, containers, projects)
 
 		input := validStack()
 		input.ID = ""
@@ -628,7 +616,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		first := validStack()
 		first.ID = ""
 		_, err := s.CreateStack(context.Background(), first, nil)
@@ -645,7 +633,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		first := validStack()
 		first.ID = ""
 		_, err := s.CreateStack(context.Background(), first, nil)
@@ -660,7 +648,7 @@ func TestStackCRUD(t *testing.T) {
 	t.Run("unknown project is invalid", func(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		input := validStack()
 		input.ID = ""
 		_, err := s.CreateStack(context.Background(), input, nil)
@@ -673,7 +661,7 @@ func TestStackCRUD(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		projects.repos["proj-1"] = []string{"acme/api"}
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 
 		stack := validStack()
 		stack.ID = ""
@@ -691,13 +679,13 @@ func TestStackCRUD(t *testing.T) {
 		assert.Contains(t, err.Error(), "not in project")
 	})
 	t.Run("get requires id", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.GetStack(context.Background(), " ")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("get returns the stack", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		got, err := s.GetStack(context.Background(), "svc-1")
 		require.NoError(t, err)
 		assert.Equal(t, "api", got.Name)
@@ -707,7 +695,7 @@ func TestStackCRUD(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		projects.exists["proj-2"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		first := validStack()
 		first.ID = ""
 		_, err := s.CreateStack(context.Background(), first, nil)
@@ -727,7 +715,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		input := validStack()
 		input.ID = ""
 		_, err := s.CreateStack(context.Background(), input, nil)
@@ -744,7 +732,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		input := validStack()
 		input.ID = ""
 		created, err := s.CreateStack(context.Background(), input, nil)
@@ -763,7 +751,7 @@ func TestStackCRUD(t *testing.T) {
 		assert.Equal(t, "api-v2", persisted.Name)
 	})
 	t.Run("update requires id", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.UpdateStack(context.Background(), validStack())
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
@@ -772,7 +760,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		unmanaged := validStack()
 		unmanaged.Managed = false
 		requireStack(t, stacks, unmanaged)
@@ -788,7 +776,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		managed := validStack()
 		managed.BuildSource = &BuildSource{RepoOwner: "onik97", RepoName: "app"}
 		requireStack(t, stacks, managed)
@@ -804,7 +792,7 @@ func TestStackCRUD(t *testing.T) {
 		stacks := newFakeStackRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects, newFakeBus())
+		s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), projects)
 		unmanaged := validStack()
 		unmanaged.Managed = false
 		requireStack(t, stacks, unmanaged)
@@ -822,7 +810,7 @@ func TestStackCRUD(t *testing.T) {
 		containers := newFakeContainerRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(repo, stacks, containers, projects, newFakeBus())
+		s := newTestServiceWith(repo, stacks, containers, projects)
 		input := validStack()
 		input.ID = ""
 		input.Strategy = StrategyRun
@@ -856,7 +844,7 @@ func TestStackCRUD(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				stacks := newFakeStackRepo()
-				s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects(), newFakeBus())
+				s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects())
 				stack := validStack()
 				stack.ID, stack.ProjectID, stack.Machine, stack.Strategy = "st-1", "", "host-a", tc.strategy
 				stack.Slug, stack.Managed = "edge", tc.managed
@@ -877,7 +865,7 @@ func TestStackCRUD(t *testing.T) {
 		containers := newFakeContainerRepo()
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
-		s := newTestServiceWith(repo, stacks, containers, projects, newFakeBus())
+		s := newTestServiceWith(repo, stacks, containers, projects)
 		exposures := newFakeExposureManager()
 		s.SetExposureManager(exposures)
 		input := validStack()
@@ -898,13 +886,13 @@ func TestStackCRUD(t *testing.T) {
 		assert.Equal(t, []string{svcs[0].ID}, exposures.removes[0].containerIDs)
 	})
 	t.Run("delete requires id", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.DeleteStack(context.Background(), " ")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("delete missing is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.DeleteStack(context.Background(), "nope")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
@@ -913,13 +901,13 @@ func TestStackCRUD(t *testing.T) {
 
 func TestHandleStatusChanged(t *testing.T) {
 	t.Run("malformed payload is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: json.RawMessage(`{not json`)})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("unknown status is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		ev := eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: "exploded"})}
 		err := s.HandleStatusChanged(context.Background(), ev)
 		require.Error(t, err)
@@ -927,7 +915,7 @@ func TestHandleStatusChanged(t *testing.T) {
 	})
 	t.Run("healthy lands the record and enqueues deploy.updated with the status", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "s1", Status: StatusPending}))
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusHealthy)})}))
 
@@ -938,7 +926,7 @@ func TestHandleStatusChanged(t *testing.T) {
 	})
 	t.Run("a reported commit lands on the deploy, failed or healthy", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "s1", Status: StatusPending}))
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "build failed", Commit: "9f2c1ab"})}))
 
@@ -949,7 +937,7 @@ func TestHandleStatusChanged(t *testing.T) {
 	})
 	t.Run("failed appends the error as a phase-less log line", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "oom-killed"})}))
 
@@ -964,14 +952,14 @@ func TestHandleStatusChanged(t *testing.T) {
 	t.Run("failed with a log write error is reported", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.appendErr = errors.New("disk full")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
 		err := s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "oom-killed"})})
 		require.ErrorContains(t, err, "disk full")
 	})
 	t.Run("invalid transition is rejected", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		// healthy is terminal; nothing may move a healthy deploy.
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusHealthy}))
 		err := s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed)})})
@@ -980,7 +968,7 @@ func TestHandleStatusChanged(t *testing.T) {
 	})
 	t.Run("redelivered terminal event is a no-op (idempotent)", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusFailed}))
 		// at-least-once redelivery of the same terminal event must not error.
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "cancelled"})}))
@@ -990,14 +978,14 @@ func TestHandleStatusChanged(t *testing.T) {
 		assert.Empty(t, repo.updatedEvents(), "an unchanged status announces nothing")
 	})
 	t.Run("missing deploy is an error", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "nope", Status: string(StatusHealthy)})})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("healthy with an address stores it on the record", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusHealthy), Address: "172.18.0.4"})}))
 
@@ -1007,7 +995,7 @@ func TestHandleStatusChanged(t *testing.T) {
 	})
 	t.Run("an event without an address leaves the record untouched", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending, Address: "172.18.0.4"}))
 		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusHealthy)})}))
 
@@ -1021,7 +1009,7 @@ func TestHandleStatusChanged(t *testing.T) {
 		containers := newFakeContainerRepo()
 		stacks := newFakeStackRepo()
 		require.NoError(t, stacks.Create(context.Background(), &Stack{ID: "svc-1", Name: "api", Slug: "api"}))
-		s := newTestServiceWith(repo, stacks, containers, newFakeProjects(), newFakeBus())
+		s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Status: StatusPending}))
 		require.NoError(t, containers.Create(context.Background(), &Container{
 			ID: "c-web", StackID: "svc-1", Name: "web", Declared: Declared{Image: "nginx"}, Status: ServiceStatusPending,
@@ -1075,7 +1063,7 @@ func TestHandleStatusChanged(t *testing.T) {
 		containers := newFakeContainerRepo()
 		stacks := newFakeStackRepo()
 		require.NoError(t, stacks.Create(context.Background(), &Stack{ID: "svc-1", Name: "shop", Slug: "shop", Strategy: StrategyCompose}))
-		s := newTestServiceWith(repo, stacks, containers, newFakeProjects(), newFakeBus())
+		s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Status: StatusPending}))
 		for _, svc := range declaredServices(&Stack{ID: "svc-1", Slug: "shop"}, nil) {
 			require.NoError(t, containers.Create(context.Background(), &svc))
@@ -1101,7 +1089,7 @@ func TestHandleStatusChanged(t *testing.T) {
 		containers := newFakeContainerRepo()
 		stacks := newFakeStackRepo()
 		require.NoError(t, stacks.Create(context.Background(), &Stack{ID: "svc-1", Name: "api", Slug: "api"}))
-		s := newTestServiceWith(repo, stacks, containers, newFakeProjects(), newFakeBus())
+		s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "svc-1", Status: StatusPending}))
 		require.NoError(t, containers.Create(context.Background(), &Container{ID: "c-web", StackID: "svc-1", Name: "web", Status: ServiceStatusPending}))
 
@@ -1115,8 +1103,7 @@ func TestHandleStatusChanged(t *testing.T) {
 
 func TestService_Reads(t *testing.T) {
 	repo := newFakeRepo()
-	bus := newFakeBus()
-	s := newTestService(repo, bus)
+	s := newTestService(repo)
 	now := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Service: "api", Status: StatusHealthy, CreatedAt: now}))
 	require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d2", Service: "worker", Status: StatusPending, CreatedAt: now}))
@@ -1175,7 +1162,7 @@ func TestService_Reads(t *testing.T) {
 func TestHandleLog(t *testing.T) {
 	t.Run("splits the batch into one row per line and drops the trailing newline", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", StackID: "s1", Status: StatusRunning}))
 		ev := DeployLogEvent{ID: "d1", Phase: "checkout", Log: "clone org/app@main\nCloning into '/data/repo'...\n", TS: 1695379028112}
 		require.NoError(t, s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, ev)}))
@@ -1190,7 +1177,7 @@ func TestHandleLog(t *testing.T) {
 	})
 	t.Run("a blank line inside the batch is kept, only the trailing one is dropped", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
 		ev := DeployLogEvent{ID: "d1", Phase: "build", Log: "a\n\nb", TS: 5}
 		require.NoError(t, s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, ev)}))
@@ -1202,7 +1189,7 @@ func TestHandleLog(t *testing.T) {
 	})
 	t.Run("an empty batch writes nothing", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
 		require.NoError(t, s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "d1", Phase: "build", Log: "\n"})}))
 		lines, err := s.Log(context.Background(), "d1", 0)
@@ -1213,23 +1200,23 @@ func TestHandleLog(t *testing.T) {
 	t.Run("a read error before the append is returned for retry", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.getErr = errors.New("locked")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		err := s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "d1", Phase: "build", Log: "x"})})
 		require.ErrorContains(t, err, "locked")
 		assert.False(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("malformed payload is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.HandleLog(context.Background(), eventbus.Event{Payload: json.RawMessage(`{`)})
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("missing id is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{Log: "x"})})
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("unknown deploy is fatal, not retried", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "nope", Phase: "build", Log: "x"})})
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
@@ -1237,7 +1224,7 @@ func TestHandleLog(t *testing.T) {
 	t.Run("a transient write error is returned for retry", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.appendErr = errors.New("locked")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusRunning}))
 		err := s.HandleLog(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployLogEvent{ID: "d1", Phase: "build", Log: "x"})})
 		require.ErrorContains(t, err, "locked")
@@ -1247,13 +1234,13 @@ func TestHandleLog(t *testing.T) {
 
 func TestLog(t *testing.T) {
 	t.Run("unknown deploy is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Log(context.Background(), "nope", 0)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("a deploy with no output yields an empty, non-nil slice", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusPending}))
 		lines, err := s.Log(context.Background(), "d1", 0)
 		require.NoError(t, err)
@@ -1272,9 +1259,8 @@ func mustMarshal(t *testing.T, v any) json.RawMessage {
 func TestService_Cancel(t *testing.T) {
 	t.Run("queued deploy publishes cancel_requested", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
 		seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: StatusPending, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 
 		require.NoError(t, s.Cancel(context.Background(), "d1"))
 		b, err := json.Marshal(repo.of(TopicDeployCancelRequested).Payload)
@@ -1286,9 +1272,8 @@ func TestService_Cancel(t *testing.T) {
 
 	t.Run("running deploy publishes cancel_requested", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
 		seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: StatusRunning, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 
 		require.NoError(t, s.Cancel(context.Background(), "d1"))
 		assert.NotEmpty(t, repo.of(TopicDeployCancelRequested).Topic)
@@ -1298,7 +1283,7 @@ func TestService_Cancel(t *testing.T) {
 		for _, st := range []Status{StatusHealthy, StatusFailed} {
 			repo := newFakeRepo()
 			seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: st, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-			s := newTestService(repo, newFakeBus())
+			s := newTestService(repo)
 
 			err := s.Cancel(context.Background(), "d1")
 			require.Error(t, err)
@@ -1307,14 +1292,14 @@ func TestService_Cancel(t *testing.T) {
 	})
 
 	t.Run("missing deploy is not found", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.Cancel(context.Background(), "nope")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 
 	t.Run("blank id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := s.Cancel(context.Background(), "  ")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
@@ -1324,7 +1309,7 @@ func TestService_Cancel(t *testing.T) {
 		repo := newFakeRepo()
 		repo.cancelErr = assert.AnError
 		seedDeploy(t, repo, &Deploy{ID: "d1", Service: "api", Status: StatusPending, CreatedAt: time.Now(), UpdatedAt: time.Now()})
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 
 		require.Error(t, s.Cancel(context.Background(), "d1"))
 	})
@@ -1342,7 +1327,7 @@ func TestDeploy_RequestedEvent_CarriesWhoStartedItAndWhen(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFakeRepo()
-			s := newTestService(repo, newFakeBus())
+			s := newTestService(repo)
 			req := validRequest()
 			req.TriggeredBy = tt.triggeredBy
 

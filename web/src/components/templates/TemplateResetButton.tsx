@@ -4,16 +4,6 @@ import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { cn } from "@/lib/utils";
 import type { TemplateKind, TemplateLocation } from "@/models/Template";
 
-// Following and edited for the kinds that follow the instance live; matches and differs for the ones copied at creation.
-export type TemplateOrigin = "following" | "edited" | "matches" | "differs";
-
-const ORIGIN_TEXT: Record<TemplateOrigin, string> = {
-  following: "Following the instance template",
-  edited: "Edited for this workspace",
-  matches: "Matches the instance template",
-  differs: "Differs from the instance template",
-};
-
 interface TemplateResetButtonProps {
   kind: TemplateKind;
   templateKey: string;
@@ -50,17 +40,3 @@ export const TemplateResetButton = ({ kind, templateKey, at, className }: Templa
     </ActionButton>
   );
 };
-
-interface TemplateOriginLineProps {
-  kind: TemplateKind;
-  templateKey: string;
-  at: TemplateLocation;
-  state: TemplateOrigin;
-}
-
-export const TemplateOriginLine = ({ kind, templateKey, at, state }: TemplateOriginLineProps) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-    <span>{ORIGIN_TEXT[state]}</span>
-    {(state === "edited" || state === "differs") && <TemplateResetButton kind={kind} templateKey={templateKey} at={at} />}
-  </div>
-);

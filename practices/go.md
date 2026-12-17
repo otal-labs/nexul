@@ -383,6 +383,8 @@ record. For a quick local look:
 - golangci-lint runs `errcheck`, `govet`, `staticcheck`, `ineffassign`, and
   `unused` as linters and `gocyclo` at complexity 15, plus `gofmt` and
   `goimports` (module path as the local prefix) as formatters.
+- `scripts/ci.sh` step `go-deadcode` fails a function nothing reaches, and
+  one only tests reach unless `scripts/deadcode-allow.txt` lists it with why.
 - Fix all findings before opening a PR. No exclusions without a written
   rationale.
 

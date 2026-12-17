@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"maps"
@@ -19,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -32,6 +34,17 @@ var updateLiveTopics = flag.Bool("update-live-topics", false, "rewrite the brows
 
 // liveTopicsFile is what the browser's contract test reads to check its topic map against the rules.
 const liveTopicsFile = "../../web/src/hooks/liveTopics.generated.json"
+
+// allows is frame's check for one person.
+func (a liveAudience) allows(ctx context.Context, topic string, payload any) bool {
+	return a.frame(topic, payload)(ctx)
+}
+
+// memoizedAudience is the hub's audience without the memo handle the hub keeps.
+func memoizedAudience(svc *coreServices) live.Audience {
+	audience, _ := liveAudienceMemo(svc)
+	return audience
+}
 
 // TestLiveRules_BridgedTopicsArePublished fails when a rule names a bus topic nothing publishes, which a removed
 // event leaves behind.

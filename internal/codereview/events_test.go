@@ -20,7 +20,7 @@ func openedEvent(number int) eventbus.Event {
 
 func TestHandlePROpened(t *testing.T) {
 	t.Run("creates one pending record per pr", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		require.NoError(t, HandlePROpened(context.Background(), s, openedEvent(7)))
 
 		rs, err := s.ListByPR(context.Background(), "acme/app", 7)
@@ -29,13 +29,13 @@ func TestHandlePROpened(t *testing.T) {
 		assert.Equal(t, StatusPending, rs[0].Status)
 	})
 	t.Run("malformed payload is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := HandlePROpened(context.Background(), s, eventbus.Event{Payload: json.RawMessage("{")})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("incomplete event is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := HandlePROpened(context.Background(), s, eventbus.Event{Payload: json.RawMessage(`{"pr":{"number":7}}`)})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
@@ -43,13 +43,13 @@ func TestHandlePROpened(t *testing.T) {
 	t.Run("retryable on repo error", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.createErr = errors.New("db down")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		err := HandlePROpened(context.Background(), s, openedEvent(7))
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrRetryable))
 	})
 	t.Run("duplicate event is idempotent", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		require.NoError(t, HandlePROpened(context.Background(), s, openedEvent(7)))
 		require.NoError(t, HandlePROpened(context.Background(), s, openedEvent(7)))
 		rs, err := s.ListByPR(context.Background(), "acme/app", 7)
@@ -61,7 +61,7 @@ func TestHandlePROpened(t *testing.T) {
 func TestHandlePRReviewSubmitted(t *testing.T) {
 	t.Run("approved applies and publishes", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, HandlePROpened(context.Background(), s, openedEvent(7)))
 		ev := eventbus.Event{Payload: json.RawMessage(`{"owner":"acme","repo":"app","pr":{"number":7,"state":"approved","reviewer":"alice"}}`)}
 		require.NoError(t, HandlePRReviewSubmitted(context.Background(), s, ev))
@@ -80,13 +80,13 @@ func TestHandlePRReviewSubmitted(t *testing.T) {
 		assert.Equal(t, "approved", published.Status)
 	})
 	t.Run("malformed payload is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := HandlePRReviewSubmitted(context.Background(), s, eventbus.Event{Payload: json.RawMessage("{")})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
 	})
 	t.Run("incomplete event is fatal", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		err := HandlePRReviewSubmitted(context.Background(), s, eventbus.Event{Payload: json.RawMessage(`{"pr":{"number":7,"state":"approved"}}`)})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrFatal))
@@ -94,7 +94,7 @@ func TestHandlePRReviewSubmitted(t *testing.T) {
 	t.Run("retryable on repo error", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.listPRErr = errors.New("db down")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		ev := eventbus.Event{Payload: json.RawMessage(`{"owner":"acme","repo":"app","pr":{"number":7,"state":"approved"}}`)}
 		err := HandlePRReviewSubmitted(context.Background(), s, ev)
 		require.Error(t, err)
@@ -113,7 +113,7 @@ func TestHandlePRMergedAndClosed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+" moves the pr review", func(t *testing.T) {
-			s := newTestService(newFakeRepo(), newFakeBus())
+			s := newTestService(newFakeRepo())
 			require.NoError(t, HandlePROpened(context.Background(), s, openedEvent(7)))
 			require.NoError(t, tt.handle(context.Background(), s, openedEvent(7)))
 
@@ -123,18 +123,18 @@ func TestHandlePRMergedAndClosed(t *testing.T) {
 			assert.Equal(t, tt.want, rs[0].Status)
 		})
 		t.Run(tt.name+" for an unknown pr is a no-op", func(t *testing.T) {
-			s := newTestService(newFakeRepo(), newFakeBus())
+			s := newTestService(newFakeRepo())
 			require.NoError(t, tt.handle(context.Background(), s, openedEvent(999)))
 		})
 		t.Run(tt.name+" is fatal on a bad payload", func(t *testing.T) {
-			s := newTestService(newFakeRepo(), newFakeBus())
+			s := newTestService(newFakeRepo())
 			err := tt.handle(context.Background(), s, eventbus.Event{Payload: json.RawMessage("{")})
 			require.ErrorIs(t, err, apperrs.ErrFatal)
 		})
 		t.Run(tt.name+" is retryable on a repo error", func(t *testing.T) {
 			repo := newFakeRepo()
 			repo.listPRErr = errors.New("db down")
-			s := newTestService(repo, newFakeBus())
+			s := newTestService(repo)
 			err := tt.handle(context.Background(), s, openedEvent(7))
 			require.ErrorIs(t, err, apperrs.ErrRetryable)
 		})

@@ -52,7 +52,7 @@ func stackFixture(t *testing.T) (*Service, *Stack, *fakeRepo) {
 	projects := newFakeProjects()
 	projects.exists["proj-1"] = true
 	projects.repos["proj-1"] = []string{"acme/api"}
-	s := newTestServiceWith(repo, newFakeStackRepo(), newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(repo, newFakeStackRepo(), newFakeContainerRepo(), projects)
 	in := validStack()
 	in.ID = ""
 	in.Env = map[string]string{"PORT": "8080", "TUNNEL_TOKEN": "secret-token"}
@@ -67,7 +67,7 @@ func stackFixture(t *testing.T) (*Service, *Stack, *fakeRepo) {
 
 func TestMCPTools_Surface(t *testing.T) {
 	var names []string
-	for _, tool := range MCPTools(newTestService(newFakeRepo(), newFakeBus())) {
+	for _, tool := range MCPTools(newTestService(newFakeRepo())) {
 		names = append(names, tool.Name)
 		assert.NotEmpty(t, tool.Title, tool.Name)
 		assert.NotEmpty(t, tool.Description, tool.Name)
@@ -128,7 +128,7 @@ func TestDeployList_PagesWithAnHonestTotal(t *testing.T) {
 	for i := range 5 {
 		seedDeploy(t, repo, &Deploy{ID: fmt.Sprintf("d%d", i), StackID: "s1", Status: StatusHealthy, CreatedAt: at(i)})
 	}
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 
 	got, err := call(t, s, "deploy_list", `{"limit":2,"offset":2}`)
 
@@ -172,7 +172,7 @@ func TestPageDeploys_AsksForWhatTheCallerReads(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFakeRepo()
-			s := newTestService(repo, newFakeBus())
+			s := newTestService(repo)
 			s.SetGate(tt.gate)
 
 			_, _, err := s.PageDeploys(identity.WithActor(t.Context(), identity.Actor{ID: "u-1"}), tt.filter, paging.Window{})
@@ -193,7 +193,7 @@ func TestDeployList_WithAnIDReturnsTheLogTail(t *testing.T) {
 	require.NoError(t, repo.AppendLogLines(t.Context(), "d1", []LogLine{
 		{TS: 10, Phase: "checkout", Text: "clone"}, {TS: 20, Phase: "build", Text: "step 1"}, {TS: 30, Phase: "build", Text: "step 2"},
 	}))
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 
 	got, err := call(t, s, "deploy_list", `{"id":"d1","log_lines":2}`)
 	require.NoError(t, err)
@@ -212,7 +212,7 @@ func TestDeployList_WithAnIDReturnsTheLogTail(t *testing.T) {
 func TestDeployCancel_EnqueuesTheCancel(t *testing.T) {
 	repo := newFakeRepo()
 	seedDeploy(t, repo, &Deploy{ID: "d1", Status: StatusPending, CreatedAt: at(1)})
-	got, err := call(t, newTestService(repo, newFakeBus()), "deploy_cancel", `{"id":"d1"}`)
+	got, err := call(t, newTestService(repo), "deploy_cancel", `{"id":"d1"}`)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"id": "d1", "status": "cancelling"}, got)
 	assert.Equal(t, TopicDeployCancelRequested, repo.of(TopicDeployCancelRequested).Topic)
@@ -327,7 +327,7 @@ func TestStackCreate(t *testing.T) {
 		projects := newFakeProjects()
 		projects.exists["proj-1"] = true
 		projects.repos["proj-1"] = []string{"acme/api"}
-		return newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects, newFakeBus()), projects
+		return newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects), projects
 	}
 
 	t.Run("explicit fields, env values withheld from the result", func(t *testing.T) {

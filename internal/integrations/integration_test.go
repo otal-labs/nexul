@@ -22,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
+	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
 type ownerGate struct{}
@@ -93,7 +94,7 @@ func TestEndToEndWebhookDelivery(t *testing.T) {
 		deliveries, err := svc.ListDeliveries(ctx, "owner-1", install.ID)
 		require.NoError(t, err)
 		require.Len(t, deliveries, 1)
-		assert.True(t, integrations.VerifyWebhookSignature(secret, deliveries[0].Payload, sig))
+		assert.Equal(t, webhooksig.Sign(secret, deliveries[0].Payload), sig)
 	case <-time.After(3 * time.Second):
 		t.Fatal("webhook was never delivered")
 	}

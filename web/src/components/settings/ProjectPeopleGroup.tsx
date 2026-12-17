@@ -1,6 +1,6 @@
 import { Microheader } from "@/components/Microheader";
 import { ProjectPeopleRow } from "@/components/settings/ProjectPeopleRow";
-import { settingsRowListClass } from "@/components/settings/SettingsRow";
+import { settingsListClass } from "@/components/settings/SettingsRow";
 import type { PermissionGrant } from "@/models/Permission";
 import { grantKey } from "@/models/PermissionPanel";
 import type { Project } from "@/models/Project";
@@ -15,7 +15,7 @@ interface ProjectPeopleGroupProps {
 export const ProjectPeopleGroup = ({ title, project, grants, keptOut }: ProjectPeopleGroupProps) => (
   <section aria-label={title}>
     <Microheader className="flex h-8 items-center">{title}</Microheader>
-    <ul className={settingsRowListClass}>
+    <ul className={settingsListClass}>
       {grants.map((grant) => (
         <ProjectPeopleRow key={grantKey(grant)} project={project} grant={grant} keptOut={keptOut} />
       ))}

@@ -1,8 +1,8 @@
 package integrations
 
-import "github.com/otal-labs/nexul/internal/platform/webhooksig"
+import "context"
 
-// VerifyWebhookSignature is how a receiver checks the header a delivery carries.
-func VerifyWebhookSignature(secret string, payload []byte, header string) bool {
-	return webhooksig.Verify(secret, payload, header)
+// FlushOnce runs a single poll of the due queue, so a test need not wait on Run.
+func (r *Relay) FlushOnce(ctx context.Context) error {
+	return r.flush(ctx)
 }

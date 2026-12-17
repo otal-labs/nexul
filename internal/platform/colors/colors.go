@@ -29,9 +29,3 @@ var hex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func Valid(c Color) bool {
 	return valid[c] || hex.MatchString(string(c))
 }
-
-// All returns the suggested palette in a stable order, for API/MCP schemas
-// that hand the frontend or an agent the picker's option list.
-func All() []Color {
-	return []Color{Cyan, Emerald, Orange, Fuchsia, Lime}
-}

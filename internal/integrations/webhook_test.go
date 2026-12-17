@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
 func testDiscardLogger() *slog.Logger {
@@ -62,8 +63,8 @@ func TestFanoutHandler(t *testing.T) {
 		assert.NotEmpty(t, env.DeliveryID)
 		assert.False(t, env.Timestamp.IsZero())
 
-		assert.True(t, VerifyWebhookSignature(install.WebhookSecret, d.Payload, d.Signature))
-		assert.False(t, VerifyWebhookSignature("wrong-secret", d.Payload, d.Signature))
+		assert.Equal(t, webhooksig.Sign(install.WebhookSecret, d.Payload), d.Signature)
+		assert.NotEqual(t, webhooksig.Sign("wrong-secret", d.Payload), d.Signature)
 	})
 
 	t.Run("deploy.requested env values are redacted to keys-only", func(t *testing.T) {
@@ -228,7 +229,7 @@ func TestRelay(t *testing.T) {
 		assert.NotNil(t, updated[0].DeliveredAt)
 		assert.Equal(t, deliveries[0].Signature, gotSig)
 		assert.Equal(t, string(deliveries[0].Payload), gotPayload)
-		assert.True(t, VerifyWebhookSignature(secret, []byte(gotPayload), gotSig))
+		assert.Equal(t, webhooksig.Sign(secret, []byte(gotPayload)), gotSig)
 	})
 
 	t.Run("5xx retries then dead-letters", func(t *testing.T) {

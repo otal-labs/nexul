@@ -1,0 +1,6 @@
+# Production functions only tests reach, each a seam a test in another package needs (scripts/ci.sh go-deadcode).
+# One line each: package.Func, a tab, then why it stays. Anything else only tests reach is deleted or moved to a _test.go file.
+internal/agent.PromptTexts	internal/mcp's surface guard reads the prompt texts to check every tool they name exists
+internal/auth.ToolRuleOf	internal/mcp's guards check every MCP tool has an approval rule
+internal/dns/cloudflare.WithBaseURL	points the client at an httptest server, from internal/dns tests too
+internal/plays.DefaultInstructions	internal/mcp's surface guard reads the built-in play texts to check every tool they name exists

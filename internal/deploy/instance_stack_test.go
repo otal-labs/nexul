@@ -11,7 +11,7 @@ import (
 
 func TestCreateStackWithOptions_RepositoryWithoutProject_IsInvalidAndLinksNothing(t *testing.T) {
 	projects := newFakeProjects()
-	s := newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects, newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo(), projects)
 	stack := validStack()
 	stack.ID, stack.ProjectID = "", ""
 	stack.BuildSource = &BuildSource{RepoOwner: "acme", RepoName: "api", Branch: "main"}
@@ -24,7 +24,7 @@ func TestCreateStackWithOptions_RepositoryWithoutProject_IsInvalidAndLinksNothin
 
 func TestCreateStack_InstanceStack_NeedsNoProject(t *testing.T) {
 	stacks := newFakeStackRepo()
-	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects(), newFakeBus())
+	s := newTestServiceWith(newFakeRepo(), stacks, newFakeContainerRepo(), newFakeProjects())
 	stack := validStack()
 	stack.ID, stack.ProjectID = "", ""
 

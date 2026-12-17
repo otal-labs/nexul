@@ -31,7 +31,7 @@ func newReferenceService(t *testing.T, withRef bool, readable ...string) (*Servi
 	stacks := newFakeStackRepo()
 	requireStack(t, stacks, stack)
 	repo := newFakeRepo()
-	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects(), newFakeBus())
+	s := newTestServiceWith(repo, stacks, newFakeContainerRepo(), newFakeProjects())
 	s.SetSecretReaders(fakeReaders{managers: readable})
 	seedDeploy(t, repo, &Deploy{ID: "failed", StackID: "svc-1", Status: StatusFailed, Image: "img:1", CreatedAt: at(1)})
 	seedDeploy(t, repo, &Deploy{ID: "good", StackID: "svc-1", Status: StatusHealthy, Image: "img:0", CreatedAt: at(0)})

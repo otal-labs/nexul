@@ -2,7 +2,6 @@ package topology
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -70,31 +69,7 @@ func (f *fakeRepo) lastUpdated() UpdatedEvent {
 	return e
 }
 
-type fakeBus struct {
-	mu         sync.Mutex
-	published  []eventbus.Event
-	publishErr error
-}
-
-func (f *fakeBus) Publish(_ context.Context, topic string, payload any) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.publishErr != nil {
-		return f.publishErr
-	}
-	b, _ := json.Marshal(payload)
-	f.published = append(f.published, eventbus.Event{Topic: topic, Payload: b})
-	return nil
-}
-
-func newFakeBus() *fakeBus {
-	return &fakeBus{}
-}
-
-// bus is accepted for call-site compatibility but is unused: topology.updated
-// reaches subscribers via the transactional outbox on repo, not a direct
-// Publish. Tests assert on repo.lastUpdated() instead.
-func newTestService(repo *fakeRepo, bus *fakeBus) *Service {
+func newTestService(repo *fakeRepo) *Service {
 	return NewService(repo)
 }
 
@@ -157,13 +132,13 @@ func validEdge() Edge {
 
 func TestGet(t *testing.T) {
 	t.Run("empty workspace is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Get(context.Background(), "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("missing canvas returns empty default", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		got, err := s.Get(context.Background(), "prod")
 		require.NoError(t, err)
 		assert.Equal(t, CurrentSchemaVersion, got.SchemaVersion)
@@ -174,7 +149,7 @@ func TestGet(t *testing.T) {
 		repo := newFakeRepo()
 		c := &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}
 		require.NoError(t, seed(repo, c))
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 
 		got, err := s.Get(context.Background(), "prod")
 		require.NoError(t, err)
@@ -184,7 +159,7 @@ func TestGet(t *testing.T) {
 	t.Run("propagates repo error", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.getErr = errors.New("db down")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		_, err := s.Get(context.Background(), "prod")
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.getErr)
@@ -193,21 +168,20 @@ func TestGet(t *testing.T) {
 
 func TestUpdate(t *testing.T) {
 	t.Run("empty workspace is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Update(context.Background(), "", &Canvas{SchemaVersion: CurrentSchemaVersion})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("unsupported schema_version is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.Update(context.Background(), "prod", &Canvas{SchemaVersion: 999})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("saves and publishes network/external nodes", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		c := &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNetworkNode(), validExternalNode()}}
 
 		got, err := s.Update(context.Background(), "prod", c)
@@ -225,8 +199,7 @@ func TestUpdate(t *testing.T) {
 	})
 	t.Run("merges stored service nodes into the incoming canvas", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode()},
@@ -250,7 +223,7 @@ func TestUpdate(t *testing.T) {
 	})
 	t.Run("ignores client-supplied service node names", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode()},
@@ -269,7 +242,7 @@ func TestUpdate(t *testing.T) {
 	t.Run("propagates repo save error", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.saveErr = errors.New("disk full")
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		_, err := s.Update(context.Background(), "prod", &Canvas{SchemaVersion: CurrentSchemaVersion})
 		require.Error(t, err)
 		assert.ErrorIs(t, err, repo.saveErr)
@@ -278,20 +251,19 @@ func TestUpdate(t *testing.T) {
 
 func TestAddNode(t *testing.T) {
 	t.Run("invalid node is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddNode(context.Background(), "prod", Node{ID: "net-x", Type: NodeNetwork})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("a service node is refused, since stacks bring their own", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddNode(context.Background(), "prod", validNode())
 		assert.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
 	t.Run("adds node to empty canvas", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 
 		c, err := s.AddNode(context.Background(), "prod", validNetworkNode())
 		require.NoError(t, err)
@@ -301,7 +273,7 @@ func TestAddNode(t *testing.T) {
 	})
 	t.Run("duplicate node is a conflict", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNetworkNode()}}))
 
 		_, err := s.AddNode(context.Background(), "prod", validNetworkNode())
@@ -313,7 +285,7 @@ func TestAddNode(t *testing.T) {
 func TestAddServiceNode(t *testing.T) {
 	t.Run("anchors the node in the registry", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		_, err := s.AddServiceNode(t.Context(), Node{ID: "svc-api", Data: NodeData{Name: "api", Status: ServiceRunning}})
 		require.NoError(t, err)
 
@@ -325,14 +297,14 @@ func TestAddServiceNode(t *testing.T) {
 		assert.Empty(t, repo.lastUpdated().WorkspaceID, "a registry change names no workspace")
 	})
 	t.Run("a second anchor for the same service is a conflict", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddServiceNode(t.Context(), Node{ID: "svc-api", Data: NodeData{Name: "api", Status: ServiceRunning}})
 		require.NoError(t, err)
 		_, err = s.AddServiceNode(t.Context(), Node{ID: "svc-api", Data: NodeData{Name: "api", Status: ServiceRunning}})
 		assert.ErrorIs(t, err, apperrs.ErrConflict)
 	})
 	t.Run("a node without a name is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddServiceNode(t.Context(), Node{ID: "svc-api", Data: NodeData{Status: ServiceRunning}})
 		assert.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
@@ -341,7 +313,7 @@ func TestAddServiceNode(t *testing.T) {
 func TestRemoveNode(t *testing.T) {
 	t.Run("missing node is not found", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}))
 
 		_, err := s.RemoveNode(context.Background(), "prod", "nope")
@@ -349,15 +321,14 @@ func TestRemoveNode(t *testing.T) {
 		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 	t.Run("empty node id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.RemoveNode(context.Background(), "prod", "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("removes node and its edges", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		c := &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNetworkNode(), {ID: "net-2", Type: NodeNetwork, Position: Position{X: 1, Y: 1}, Data: NodeData{Name: "two"}}},
@@ -374,7 +345,7 @@ func TestRemoveNode(t *testing.T) {
 	})
 	t.Run("service node removal is rejected", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}))
 
 		_, err := s.RemoveNode(context.Background(), "prod", "svc-api")
@@ -385,21 +356,20 @@ func TestRemoveNode(t *testing.T) {
 
 func TestAddEdge(t *testing.T) {
 	t.Run("invalid edge is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddEdge(context.Background(), "prod", Edge{ID: "edge-1", Type: "relation"})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("edge with unknown node is rejected", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.AddEdge(context.Background(), "prod", validEdge())
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("adds edge between existing nodes", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		c := &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode(), {ID: "svc-db", Type: NodeService, Position: Position{X: 1, Y: 1}, Data: NodeData{ServiceID: "svc-db", Name: "db", Runtime: "postgres", Status: ServiceHealthy}}},
@@ -414,7 +384,7 @@ func TestAddEdge(t *testing.T) {
 	})
 	t.Run("duplicate edge is a conflict", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		c := &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode(), {ID: "svc-db", Type: NodeService, Position: Position{X: 1, Y: 1}, Data: NodeData{ServiceID: "svc-db", Name: "db", Runtime: "postgres", Status: ServiceHealthy}}},
@@ -431,7 +401,7 @@ func TestAddEdge(t *testing.T) {
 func TestRemoveEdge(t *testing.T) {
 	t.Run("missing edge is not found", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{SchemaVersion: CurrentSchemaVersion}))
 
 		_, err := s.RemoveEdge(context.Background(), "prod", "nope")
@@ -440,8 +410,7 @@ func TestRemoveEdge(t *testing.T) {
 	})
 	t.Run("removes edge and publishes", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		c := &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode(), {ID: "svc-db", Type: NodeService, Position: Position{X: 1, Y: 1}, Data: NodeData{ServiceID: "svc-db", Name: "db", Runtime: "postgres", Status: ServiceHealthy}}},
@@ -458,21 +427,20 @@ func TestRemoveEdge(t *testing.T) {
 
 func TestRenameServiceNode(t *testing.T) {
 	t.Run("missing service id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.RenameServiceNode(context.Background(), "", "api")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("missing name is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.RenameServiceNode(context.Background(), "svc-api", "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("renames the anchored service node", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		require.NoError(t, repo.Save(context.Background(), registryKey, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: []Node{validNode()}}))
 
 		got, err := s.RenameServiceNode(context.Background(), "svc-api", "gateway")
@@ -483,8 +451,7 @@ func TestRenameServiceNode(t *testing.T) {
 	})
 	t.Run("missing node is a no-op", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		require.NoError(t, repo.Save(context.Background(), registryKey, &Canvas{SchemaVersion: CurrentSchemaVersion}))
 
 		got, err := s.RenameServiceNode(context.Background(), "svc-ghost", "x")
@@ -500,7 +467,7 @@ func TestSyncServiceNodes(t *testing.T) {
 	seeded := func(t *testing.T, nodes ...Node) (*Service, *fakeRepo) {
 		repo := newFakeRepo()
 		require.NoError(t, repo.Save(t.Context(), registryKey, &Canvas{SchemaVersion: CurrentSchemaVersion, Nodes: nodes}))
-		return newTestService(repo, newFakeBus()), repo
+		return newTestService(repo), repo
 	}
 
 	t.Run("a bad status is invalid and writes nothing", func(t *testing.T) {
@@ -554,15 +521,14 @@ func TestSyncServiceNodes(t *testing.T) {
 
 func TestRemoveServiceNode(t *testing.T) {
 	t.Run("missing service id is invalid", func(t *testing.T) {
-		s := newTestService(newFakeRepo(), newFakeBus())
+		s := newTestService(newFakeRepo())
 		_, err := s.RemoveServiceNode(context.Background(), "")
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
 	t.Run("removes the service node and its edges", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		c := &Canvas{
 			SchemaVersion: CurrentSchemaVersion,
 			Nodes:         []Node{validNode(), validNetworkNode()},
@@ -579,7 +545,7 @@ func TestRemoveServiceNode(t *testing.T) {
 	})
 	t.Run("missing node is a no-op", func(t *testing.T) {
 		repo := newFakeRepo()
-		s := newTestService(repo, newFakeBus())
+		s := newTestService(repo)
 		require.NoError(t, repo.Save(context.Background(), registryKey, &Canvas{SchemaVersion: CurrentSchemaVersion}))
 
 		got, err := s.RemoveServiceNode(context.Background(), "svc-ghost")
@@ -614,8 +580,7 @@ func TestMigrate(t *testing.T) {
 	})
 	t.Run("Get migrates a stored v1 canvas", func(t *testing.T) {
 		repo := newFakeRepo()
-		bus := newFakeBus()
-		s := newTestService(repo, bus)
+		s := newTestService(repo)
 		require.NoError(t, seed(repo, &Canvas{
 			SchemaVersion: 1,
 			Nodes: []Node{{
@@ -664,7 +629,7 @@ func TestService_Update_KeepsTheLayoutVersionAWriteOmits(t *testing.T) {
 
 func TestView_ShowsOnlyTheWorkspacesServices(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 	s.SetScope(fakeScope{ids: map[string][]string{"ws-a": {"svc-api", "svc-gw"}, "ws-b": {"svc-db", "svc-gw"}}})
 	for _, n := range []Node{validNode(), {ID: "svc-db", Data: NodeData{Name: "db", Status: ServiceRunning}}, {ID: "svc-gw", Data: NodeData{Name: "gw", Status: ServiceRunning}}} {
 		_, err := s.AddServiceNode(t.Context(), n)
@@ -691,7 +656,7 @@ func TestView_ShowsOnlyTheWorkspacesServices(t *testing.T) {
 
 func TestView_PositionsAndDrawingsBelongToTheWorkspace(t *testing.T) {
 	repo := newFakeRepo()
-	s := newTestService(repo, newFakeBus())
+	s := newTestService(repo)
 	s.SetScope(fakeScope{ids: map[string][]string{"ws-a": {"svc-gw"}, "ws-b": {"svc-gw"}}})
 	_, err := s.AddServiceNode(t.Context(), Node{ID: "svc-gw", Position: Position{X: 9, Y: 9}, Data: NodeData{Name: "gw", Status: ServiceRunning}})
 	require.NoError(t, err)
@@ -728,7 +693,7 @@ func TestView_PositionsAndDrawingsBelongToTheWorkspace(t *testing.T) {
 }
 
 func TestView_ScopeErrorFailsTheRead(t *testing.T) {
-	s := newTestService(newFakeRepo(), newFakeBus())
+	s := newTestService(newFakeRepo())
 	s.SetScope(fakeScope{err: errors.New("db down")})
 	_, err := s.Get(t.Context(), "ws-a")
 	assert.ErrorContains(t, err, "db down")
@@ -752,7 +717,7 @@ func (g *fakeGate) RequireAnywhere(context.Context, permissions.Action) error {
 
 func TestGate_ChecksTheCanvasWorkspace(t *testing.T) {
 	gate := &fakeGate{}
-	s := newTestService(newFakeRepo(), newFakeBus())
+	s := newTestService(newFakeRepo())
 	s.SetGate(gate)
 	_, err := s.Get(t.Context(), "ws-a")
 	require.NoError(t, err)

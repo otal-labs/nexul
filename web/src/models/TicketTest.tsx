@@ -20,8 +20,6 @@ export interface TestTarget {
 
 const ScreenshotShape = z.object({ id: z.string(), name: z.string() });
 
-export type Screenshot = z.infer<typeof ScreenshotShape>;
-
 // The bug template's sections; screenshots and Playwright trace zips are ticket attachments uploaded while the dialog is open.
 export const TestFailFormSchema = z.object({
   steps: z.string(),

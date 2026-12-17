@@ -178,7 +178,7 @@ func TestRelay_SendsSignedRowsOldestFirst_AndARestartedRelaySendsWhatWasQueued(t
 	assert.ElementsMatch(t, []string{"delivery_id", "id", "created_at", "actor_type", "actor_id", "token_id", "action", "instance_url",
 		"via", "via_computer_id", "via_trail_id", "chain_seq", "chain_hash"}, slices.Collect(maps.Keys(keys)), "receivers parse the body: a field is only ever added")
 	for i, body := range rc.bodies {
-		assert.True(t, webhooksig.Verify("s3cret", body, rc.sigs[i]), "the signature verifies against the body")
+		assert.Equal(t, webhooksig.Sign("s3cret", body), rc.sigs[i], "the header is the body's signature")
 	}
 	assert.Equal(t, "delivered", h.queue.row("a-1").status)
 	assert.Equal(t, now, h.queue.row("a-1").delivered)

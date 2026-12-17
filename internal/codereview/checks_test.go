@@ -87,7 +87,7 @@ func TestService_ApplyCheckRun(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("refuses a run without an id, name or commit", func(t *testing.T) {
-		svc := newTestService(newFakeRepo(), newFakeBus())
+		svc := newTestService(newFakeRepo())
 		for _, bad := range []CheckRun{run(0, "build", "a", "queued", ""), run(1, " ", "a", "queued", ""), run(1, "build", "", "queued", "")} {
 			_, err := svc.ApplyCheckRun(ctx, "acme/app", 7, bad)
 			assert.ErrorIs(t, err, apperrs.ErrInvalid)
@@ -101,13 +101,13 @@ func TestService_ApplyCheckRun(t *testing.T) {
 	t.Run("a failed write reaches the caller", func(t *testing.T) {
 		repo := newFakeRepo()
 		repo.checksErr = errors.New("disk full")
-		_, err := newTestService(repo, newFakeBus()).ApplyCheckRun(ctx, "acme/app", 7, run(1, "build", "a", "queued", ""))
+		_, err := newTestService(repo).ApplyCheckRun(ctx, "acme/app", 7, run(1, "build", "a", "queued", ""))
 		assert.ErrorContains(t, err, "disk full")
 	})
 
 	t.Run("creates the record and publishes each move of the state or the head", func(t *testing.T) {
 		repo := newFakeRepo()
-		svc := newTestService(repo, newFakeBus())
+		svc := newTestService(repo)
 
 		got, err := svc.ApplyCheckRun(ctx, "acme/app", 7, run(1, "build", "a", "queued", ""))
 		require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestService_ApplyCheckRun(t *testing.T) {
 
 	t.Run("a stale delivery writes nothing", func(t *testing.T) {
 		repo := newFakeRepo()
-		svc := newTestService(repo, newFakeBus())
+		svc := newTestService(repo)
 		_, err := svc.ApplyCheckRun(ctx, "acme/app", 7, run(9, "build", "b", "completed", "success"))
 		require.NoError(t, err)
 		got, err := svc.ApplyCheckRun(ctx, "acme/app", 7, run(3, "build", "a", "completed", "failure"))
@@ -153,7 +153,7 @@ func TestHandleCheckRun(t *testing.T) {
 	}
 
 	t.Run("a payload missing the run is fatal", func(t *testing.T) {
-		svc := newTestService(newFakeRepo(), newFakeBus())
+		svc := newTestService(newFakeRepo())
 		err := HandleCheckRun(ctx, svc, event(t, map[string]any{"owner": "acme", "repo": "app", "run": map[string]any{"id": 1}}))
 		assert.ErrorIs(t, err, apperrs.ErrFatal)
 		err = HandleCheckRun(ctx, svc, eventbus.Event{Payload: []byte("{")})
@@ -162,7 +162,7 @@ func TestHandleCheckRun(t *testing.T) {
 
 	t.Run("applies the run to each matched pull request, and none to none", func(t *testing.T) {
 		repo := newFakeRepo()
-		svc := newTestService(repo, newFakeBus())
+		svc := newTestService(repo)
 		payload := checkRunEvent{Owner: "acme", Repo: "app", Run: run(1, "build", "a", "queued", ""), PRNumbers: []int{7, 8}}
 		require.NoError(t, HandleCheckRun(ctx, svc, event(t, payload)))
 		payload.PRNumbers = nil
