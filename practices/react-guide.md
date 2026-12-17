@@ -1550,7 +1550,7 @@ committing, from `web/`:
 bun run typecheck   # tsc --noEmit (TypeScript 7)
 bun run lint        # eslint
 bun run build       # vite build (catches what tsc/eslint miss)
-bunx knip           # a file, export or dependency nothing uses (knip.jsonc)
+bunx knip -D ..     # a file, export or dependency nothing uses in web, native or client-core (../knip.jsonc; install native too)
 ```
 
 Configured ESLint bases, from `web/eslint.config.js`: `eslint:recommended`

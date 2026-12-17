@@ -24,12 +24,12 @@ jobs_for_changes() {
   local all='^(scripts/ci\.sh|Makefile|\.github/workflows/ci\.yml)$'
   # internal/mcp's guide table test reads the MCP guide page.
   has "$all|"'^(server|runner|internal|cmd|ee)/|^[^/]*\.go$|^go\.(mod|sum)$|^sqlc\.yaml$|^\.goreleaser\.yaml$|^website/src/content/docs/docs/guide/mcp-server\.md$|^scripts/deadcode-allow\.txt$' && echo go
-  has "$all|"'^(web|client-core)/' && echo web
+  has "$all|"'^(web|client-core)/|^(knip\.jsonc|package\.json)$' && echo web
   has "$all|"'^desktop/' && echo desktop
   has "$all|"'^website/' && echo website
   has "$all|"'^sdk/|^internal/eventcatalog/schemas\.json$' && echo sdk
   has "$all|"'^automations/' && echo automations
-  has "$all|"'^(native|client-core)/|^sdk/src/events\.generated\.ts$' && echo native
+  has "$all|"'^(native|client-core)/|^(knip\.jsonc|package\.json)$|^sdk/src/events\.generated\.ts$' && echo native
   echo repo
   has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
   return 0
@@ -316,10 +316,12 @@ js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs 
 }
 
 jsargs=${CI_JS_TEST_ARGS:-}
-# knip (web/knip.jsonc, native/knip.jsonc) fails a file, export or dependency nothing uses; it takes about 2s.
+# knip (knip.jsonc) fails a file, export or dependency nothing uses in web, native or client-core; it takes about 2s.
+# It holds all three in one graph and loads both apps' configs, so each job installs the other app first.
+knip_from() { echo "knip=(cd ../$1 && bun install --frozen-lockfile >/dev/null) && bunx knip --no-progress --directory .."; }
 job_web() {
   local rc=0
-  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "knip=bunx knip --no-progress" || rc=1
+  js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "$(knip_from native)" || rc=1
   step web-stress stress_web
   wait_steps || rc=1
   return $rc
@@ -330,7 +332,7 @@ job_sdk() { js_job sdk "bun run test" "typecheck=bun run typecheck"; }
 job_automations() { js_job automations "bun run test" "typecheck=bun run typecheck"; }
 # What every change must pass whatever it touches; scripts/public-text.sh takes under a second.
 job_repo() { step repo-public-text scripts/public-text.sh; wait_steps; }
-job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "knip=bunx knip --no-progress"; }
+job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "$(knip_from web)"; }
 
 # The crawl gate (web/e2e/crawl.ts): the built app on a fresh seeded database at every width, theme and pointer, failing
 # on a deterministic finding web/e2e/crawl-baseline.txt lacks. Budget: 15 minutes for a full crawl; a change that only
