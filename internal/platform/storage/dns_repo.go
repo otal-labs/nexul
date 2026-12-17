@@ -577,6 +577,14 @@ func (r *DNSRepo) DueTrials(ctx context.Context, now time.Time) ([]*dns.Trial, e
 	return toTrials(rows), nil
 }
 
+func (r *DNSRepo) ListTrialsToShow(ctx context.Context) ([]*dns.Trial, error) {
+	rows, err := r.q.ListTrialsToShow(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list trials to show: %w", err)
+	}
+	return toTrials(rows), nil
+}
+
 func (r *DNSRepo) NextTrialDeadline(ctx context.Context) (time.Time, bool, error) {
 	at, err := r.q.NextTrialDeadline(ctx)
 	if err != nil {

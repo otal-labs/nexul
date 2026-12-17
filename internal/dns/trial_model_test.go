@@ -259,6 +259,79 @@ func TestTrial_ARevertPutsBackTheRoutesOriginSettings(t *testing.T) {
 	assert.Equal(t, origin, w.origins["app.example.com"], "the rule comes back whole, its origin settings included")
 }
 
+// failedTrialGateway is a gateway on trial whose revert the provider refused until the server gave up on it.
+func failedTrialGateway(t *testing.T, store *storage.Store, prov *trialProvisioner) *dns.Gateway {
+	t.Helper()
+	g := createTrialGateway(t, trialService(store, prov, trialStart))
+	prov.refuse = errors.New("runner away")
+	_, err := trialService(store, prov, trialStart.Add(dns.TrialWindow+time.Minute)).RevertDueTrials(context.Background())
+	require.Error(t, err)
+	_, err = trialService(store, prov, trialStart.Add(dns.TrialWindow+2*time.Hour)).RevertDueTrials(context.Background())
+	require.NoError(t, err)
+	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
+	require.NoError(t, err)
+	require.Equal(t, dns.TrialFailed, tr.State)
+	return g
+}
+
+func TestTrial_AFailedRevertStaysListedWithWhatItLeftUntilARetryFinishesIt(t *testing.T) {
+	store := openStore(t)
+	prov := &trialProvisioner{}
+	g := failedTrialGateway(t, store, prov)
+	s := trialService(store, prov, trialStart.Add(dns.TrialWindow+3*time.Hour))
+
+	ts, err := s.ListTrials(asPerson(true))
+	require.NoError(t, err)
+	require.Len(t, ts, 1, "a failed revert stays where people look")
+	assert.Equal(t, dns.TrialFailed, ts[0].State)
+	assert.Equal(t, []string{"gateway on host1"}, ts[0].Left)
+
+	tr, err := s.RetryTrial(asPerson(false), ts[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, dns.TrialReverting, tr.State, "the revert loop, woken by the commit, takes it from here")
+	_, err = s.RevertDueTrials(context.Background())
+	require.NoError(t, err, "a retry the provider still refuses ends failed at once")
+	tr, err = store.DNS.GetTrial(t.Context(), g.Trial.ID)
+	require.NoError(t, err)
+	assert.Equal(t, dns.TrialFailed, tr.State)
+
+	_, err = s.RetryTrial(asPerson(false), g.Trial.ID)
+	require.NoError(t, err)
+	prov.refuse = nil
+	_, err = s.RevertDueTrials(context.Background())
+	require.NoError(t, err)
+	_, err = store.DNS.GetGateway(t.Context(), g.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "the retried revert removed what the change left")
+	assert.Contains(t, lastAudit(t, store), "dns trial reverted "+g.Trial.ID)
+	ts, err = s.ListTrials(asPerson(true))
+	require.NoError(t, err)
+	assert.Empty(t, ts)
+
+	_, err = s.RetryTrial(asPerson(false), g.Trial.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict, "only a failed revert is retried")
+	_, err = s.RetryTrial(asPerson(false), " ")
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+func TestTrial_APersonKeepsWhatAFailedRevertLeftAndItsGatewayOpens(t *testing.T) {
+	store := openStore(t)
+	prov := &trialProvisioner{}
+	g := failedTrialGateway(t, store, prov)
+	s := trialService(store, prov, trialStart.Add(dns.TrialWindow+3*time.Hour))
+
+	_, err := s.ConfirmTrial(asPerson(false), g.Trial.ID)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "keeping it is a person's decision, as on a pending trial")
+	tr, err := s.ConfirmTrial(asPerson(true), g.Trial.ID)
+	require.NoError(t, err)
+	assert.Equal(t, dns.TrialConfirmed, tr.State)
+
+	other := dns.Exposure{ID: "exp-other", GatewayID: g.ID, Hostname: "preview.example.com", CreatedAt: trialStart, UpdatedAt: trialStart}
+	require.NoError(t, store.DNS.SaveExposure(t.Context(), other), "the gateway is open to new exposures again")
+	ts, err := s.ListTrials(asPerson(true))
+	require.NoError(t, err)
+	assert.Empty(t, ts)
+}
+
 func TestTrial_ASecondExposureOnAHostnameIsRefusedInsideTheWrite(t *testing.T) {
 	store := openStore(t)
 	g := seedGateway(t, store, dns.GatewayProxy)

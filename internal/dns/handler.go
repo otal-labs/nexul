@@ -56,6 +56,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/dns/trial-settings", h.getTrialSettings)
 	mux.HandleFunc("PUT /api/dns/trial-settings", h.setTrialSettings)
 	mux.HandleFunc("POST /api/dns/trials/{trialID}/confirm", h.confirmTrial)
+	mux.HandleFunc("POST /api/dns/trials/{trialID}/revert", h.retryTrial)
 	return mux
 }
 
@@ -428,6 +429,15 @@ func (h *Handler) listTrials(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) confirmTrial(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.ConfirmTrial(r.Context(), r.PathValue("trialID"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, t)
+}
+
+func (h *Handler) retryTrial(w http.ResponseWriter, r *http.Request) {
+	t, err := h.svc.RetryTrial(r.Context(), r.PathValue("trialID"))
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

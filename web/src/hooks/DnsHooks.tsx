@@ -207,6 +207,18 @@ export const useConfirmTrial = () => {
   });
 };
 
+export const useRetryTrial = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("dns:delete", async (trialId: string) =>
+      (await api.post<DnsTrial>(`/api/dns/trials/${encodeURIComponent(trialId)}/revert`)).data),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
 export const getDnsTrialSettingsKey = "dnsTrialSettings";
 
 export const useFetchTrialSettings = () =>

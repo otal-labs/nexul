@@ -165,6 +165,7 @@ var routePermissions = map[string][]string{
 	"DELETE /api/dns/gateways/{gatewayID}":              {"dns:delete"},
 	"POST /api/dns/instance-proxy":                      {"dns:write"},
 	"POST /api/dns/trials/{trialID}/confirm":            {"dns:write"},
+	"POST /api/dns/trials/{trialID}/revert":             {"dns:delete"},
 	"PUT /api/dns/trial-settings":                       {"instance:write"},
 	"POST /api/dns/instance-record":                     {"dns:write"},
 	"POST /api/dns/reverse-proxy":                       {"dns:write"},

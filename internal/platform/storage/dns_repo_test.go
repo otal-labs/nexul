@@ -111,3 +111,26 @@ func TestDNSRepo_TrialsLive_OnWhileSwitchedOnOrARevertIsUnderWay(t *testing.T) {
 	setTrials(false)
 	assert.True(t, live(), "a revert under way is still live with the switch off")
 }
+
+// The banner reads this list, so a trial whose revert failed must stay in it while open-trial work never sees it.
+func TestDNSRepo_ListTrialsToShow_KeepsAFailedRevertThatOpenTrialsLeaveOut(t *testing.T) {
+	repo := newTestStore(t).DNS
+	ctx := t.Context()
+	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, repo.SaveTrialSettings(ctx, dns.TrialSettings{Enabled: true, WindowSeconds: 60, UpdatedBy: "alice", UpdatedAt: start}))
+	g := dns.Gateway{ID: "gw-1", Kind: dns.GatewayProxy, DockerNetwork: "acme_net", Machine: "host1", CreatedAt: start, UpdatedAt: start}
+	_, err := repo.SaveGatewayOnTrial(ctx, g, dns.Trial{ID: "tr-1", GatewayID: g.ID, Label: "gw", State: dns.TrialPending, Deadline: start, CreatedAt: start})
+	require.NoError(t, err)
+	won, err := repo.ClaimTrial(ctx, "tr-1", start)
+	require.NoError(t, err)
+	require.True(t, won)
+	require.NoError(t, repo.SettleTrial(ctx, "tr-1", dns.TrialReverting, dns.TrialFailed, "", start, ""))
+
+	shown, err := repo.ListTrialsToShow(ctx)
+	require.NoError(t, err)
+	require.Len(t, shown, 1)
+	assert.Equal(t, dns.TrialFailed, shown[0].State)
+	open, err := repo.ListOpenTrials(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, open)
+}

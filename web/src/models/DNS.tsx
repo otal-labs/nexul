@@ -182,6 +182,8 @@ export interface DnsTrial {
   state: "pending" | "reverting" | "confirmed" | "reverted" | "failed";
   deadline: string;
   created_at: string;
+  // What a failed revert left in place.
+  left?: string[];
 }
 
 export interface DnsTrialSettings {

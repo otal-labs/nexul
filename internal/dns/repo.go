@@ -86,6 +86,8 @@ type Repo interface {
 	RemoveOnTrial(ctx context.Context, trialID, kind, id string, evts ...eventbus.OutboxEvent) error
 	// DueTrials returns the pending and reverting trials whose deadline is at or before now.
 	DueTrials(ctx context.Context, now time.Time) ([]*Trial, error)
+	// ListTrialsToShow returns the open trials and those whose revert failed, soonest deadline first.
+	ListTrialsToShow(ctx context.Context) ([]*Trial, error)
 	// NextTrialDeadline returns the soonest pending deadline; ok is false when nothing is pending.
 	NextTrialDeadline(ctx context.Context) (at time.Time, ok bool, err error)
 	// ClaimTrial moves a due pending trial to reverting, the one decision between a confirm and a revert; false when a
