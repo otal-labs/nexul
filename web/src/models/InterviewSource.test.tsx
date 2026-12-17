@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { sourceName, sourcesChangedSince, sourcesMeta, type InterviewSource } from "@/models/InterviewSource";
+import { sourceName, sourcesChangedSince, type InterviewSource } from "@/models/InterviewSource";
 import type { Trail } from "@/models/Trail";
 
 const source = (patch: Partial<InterviewSource>): InterviewSource => ({
@@ -27,10 +27,8 @@ describe("sourcesChangedSince", () => {
 });
 
 describe("naming", () => {
-  it("names a gone or hidden source by its kind and counts stances", () => {
+  it("names a gone or hidden source by its kind", () => {
     expect(sourceName(source({ kind: "memory", gone: true, label: "" }))).toBe("Memory");
     expect(sourceName(source({ kind: "doc", not_visible: true, label: "" }))).toBe("Doc");
-    expect(sourcesMeta([source({}), source({ stance: "question" })])).toBe("2 sources · 1 follow · 1 question");
-    expect(sourcesMeta([])).toBe("None yet");
   });
 });

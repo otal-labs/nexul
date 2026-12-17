@@ -130,13 +130,6 @@ export const citationCounts = (drafts: InterviewDraft[]): Map<string, number> =>
   return counts;
 };
 
-export const sourcesMeta = (sources: InterviewSource[]): string => {
-  if (sources.length === 0) return "None yet";
-  const follow = sources.filter((s) => s.stance === "follow").length;
-  const noun = sources.length === 1 ? "source" : "sources";
-  return `${sources.length} ${noun} · ${follow} follow · ${sources.length - follow} question`;
-};
-
 // When the last finished drafting run started; trails come newest first.
 export const lastDraftedAt = (trails: Trail[]): number | undefined => {
   const last = trails.find((t) => t.state === "done");
