@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectRepos } from "@/components/project/ProjectRepos";
 import { api } from "@/api/client";
 import type { RepoRef } from "@/models/Project";
+import type { GitHubLinkState } from "@/models/GitHubLink";
 import type { Installation } from "@/models/Repository";
 import type { IssueSync } from "@/models/IssueSync";
 import { withOwner } from "@/test/viewer";
@@ -26,11 +27,12 @@ const repos: RepoRef[] = [
 
 let syncs: IssueSync[] = [];
 
-const renderRepos = (list: RepoRef[] = repos, installations: Installation[] = []) => {
+const renderRepos = (list: RepoRef[] = repos, installations: Installation[] = [], link: GitHubLinkState = "connected") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.mocked(api.get).mockImplementation(
     withOwner(async (url: string) => {
       if (url.endsWith("/issue-sync")) return { data: syncs };
+      if (url === "/api/auth/github-link") return { data: { state: link } };
       if (url === "/api/repositories/installations") return { data: { installations } };
       return { data: list };
     }),
@@ -91,6 +93,14 @@ describe("ProjectRepos", () => {
     renderRepos(repos, [{ account_login: "Onik97", missing_permissions: ["issues"] } as Installation]);
     expect(await screen.findByText("Issues permission missing")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Sync onik97/nexul's GitHub issues to tickets" })).toBeDisabled();
+  });
+
+  it("never asks for the installations of a viewer without a GitHub link, which the server would refuse", async () => {
+    renderRepos(repos, [], "none");
+
+    expect(await screen.findByRole("switch", { name: "Sync onik97/nexul's GitHub issues to tickets" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/auth/github-link"));
+    expect(api.get).not.toHaveBeenCalledWith("/api/repositories/installations");
   });
 
   it("shows an empty state when there are no repos", async () => {

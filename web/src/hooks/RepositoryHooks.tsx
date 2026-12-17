@@ -34,10 +34,11 @@ export const useSearchRepositories = (text: string) => {
 };
 
 // staleTime 0 for the same reason as useSearchRepositories: coming back from GitHub's install page shows the new account.
-export const useFetchInstallations = () =>
+export const useFetchInstallations = (enabled = true) =>
   useQuery({
     queryKey: [getInstallationsKey],
     staleTime: 0,
+    enabled,
     queryFn: async () =>
       (await api.get<{ installations: Installation[] }>("/api/repositories/installations")).data.installations,
   });
