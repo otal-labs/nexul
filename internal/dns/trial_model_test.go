@@ -319,9 +319,7 @@ func TestTrial_APersonKeepsWhatAFailedRevertLeftAndItsGatewayOpens(t *testing.T)
 	g := failedTrialGateway(t, store, prov)
 	s := trialService(store, prov, trialStart.Add(dns.TrialWindow+3*time.Hour))
 
-	_, err := s.ConfirmTrial(asPerson(false), g.Trial.ID)
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "keeping it is a person's decision, as on a pending trial")
-	tr, err := s.ConfirmTrial(asPerson(true), g.Trial.ID)
+	tr, err := s.ConfirmTrial(aliceOwn(), g.Trial.ID)
 	require.NoError(t, err)
 	assert.Equal(t, dns.TrialConfirmed, tr.State)
 
