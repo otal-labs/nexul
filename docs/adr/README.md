@@ -1,7 +1,8 @@
 # Architecture Decision Records
 
-Architectural decisions go here as `NNNN-slug.md`. Scan the directory for the
-highest number and increment by one. An ADR can be a single paragraph — the
+Architectural decisions go here as `NNNN-slug.md`, numbered one above the
+highest; `internal/platform/boundaries/adr_numbers_test.go` fails on a number
+taken twice. An ADR can be a single paragraph — the
 value is recording *that* a decision was made and *why*, not filling in
 sections.
 
