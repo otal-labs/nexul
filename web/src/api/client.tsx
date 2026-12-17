@@ -1,8 +1,10 @@
 import axios, { type AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { requestTimeoutMs, timedOutMessage } from "@nexul/client-core/requestTimeout";
 import { serverFailureMessage } from "@nexul/client-core/serverFailure";
 
+import { isTimeout } from "@/api/timedOut";
 import { forgetAccount } from "@/lib/forgetAccount";
 import { queryClient } from "@/lib/queryClient";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -36,6 +38,8 @@ export const api = axios.create({ baseURL: API_BASE_URL, allowAbsoluteUrls: fals
 
 // Before the first user exists there is no session; the setup pass stands in for it.
 api.interceptors.request.use((config) => {
+  // axios waits for ever by default; a call that names its own deadline keeps it.
+  config.timeout ||= requestTimeoutMs(config.url ?? "");
   const token = useSessionStore.getState().token ?? currentSetupPass();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   const viewing = useViewAsStore.getState().target;
@@ -87,7 +91,7 @@ const refusalSentence = (body: ApiErrorBody | undefined): string | undefined => 
 export const errorMessage = (error: unknown): string => {
   const e = error as AxiosError<ApiErrorBody>;
   if (e?.code === "ERR_NETWORK") return "Can't reach the server. Check your connection and try again.";
-  if (e?.code === "ECONNABORTED") return "The server didn't answer in time, so this wasn't saved. Try again.";
+  if (isTimeout(e)) return timedOutMessage(e.config?.method);
   const body = e?.response?.data;
   const failure = serverFailureMessage(e?.response?.status, body);
   if (failure) return failure;

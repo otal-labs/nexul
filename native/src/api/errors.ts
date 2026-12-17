@@ -17,6 +17,11 @@ export class ApiError extends Error {
   }
 }
 
+// A request the server held past its deadline; its message is the sentence the person reads.
+export class RequestTimedOut extends Error {
+  override name = "RequestTimedOut";
+}
+
 // A 403 is the server refusing an item the viewer can't see; to the viewer it is as missing as a 404.
 export const isNotFound = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 404 || error.status === 403);

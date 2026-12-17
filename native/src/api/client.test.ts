@@ -80,6 +80,7 @@ describe("api", () => {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer ses_abc" },
       body: '{"a":1}',
+      signal: expect.any(AbortSignal),
     });
   });
 });

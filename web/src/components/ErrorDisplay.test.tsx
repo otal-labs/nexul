@@ -1,10 +1,14 @@
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AxiosError, AxiosHeaders } from "axios";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REQUEST_TIMEOUT_MS } from "@nexul/client-core/requestTimeout";
+
+import { api } from "@/api/client";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { queryClient } from "@/lib/queryClient";
 
 const withStatus = (status: number) =>
   new AxiosError("failed", "ERR_BAD_RESPONSE", undefined, undefined, {
@@ -47,5 +51,41 @@ describe("ErrorDisplay", () => {
     await waitFor(() => expect(watch.getCurrentResult().status).toBe("success"));
     expect(fetchTickets).toHaveBeenCalledTimes(2);
     stop();
+  });
+});
+
+// Never answers; like the platform's fetch, it gives up only when the request's signal aborts it.
+const unanswered = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+  const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  return new Promise<Response>((_answer, fail) => signal?.addEventListener("abort", () => fail(signal.reason)));
+});
+
+describe("a request the server never answers", () => {
+  beforeEach(() => {
+    unanswered.mockClear();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const TicketsScreen = () => {
+    const tickets = useQuery({ queryKey: ["tickets"], queryFn: () => api.get("/api/tickets", { adapter: "fetch", env: { fetch: unanswered } }) });
+    return tickets.error ? <ErrorDisplay error={tickets.error} /> : <p>Loading</p>;
+  };
+
+  it("ends in this panel with Try again once the deadline passes, after one attempt", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: queryClient.getDefaultOptions() })}>
+        <TicketsScreen />
+      </QueryClientProvider>,
+    );
+
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The extra 100ms carries the query's batched render, which runs on the same clock.
+    await vi.advanceTimersByTimeAsync(101);
+
+    expect(screen.getByText("The server didn't answer in time. Try again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(unanswered).toHaveBeenCalledTimes(1);
   });
 });
