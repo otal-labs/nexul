@@ -168,6 +168,8 @@
   --panel-opacity: 85%;
   /* The panel as it paints: its card mix over the canvas, opaque, so no blur is needed behind it. */
   --panel-opaque: color-mix(in oklab, var(--panel) var(--panel-opacity), var(--background));
+  /* A card's footer tray where it must be opaque (a stuck footer): the resting footer's muted at 30%, mixed into the card. */
+  --card-tray: color-mix(in oklab, var(--muted) 30%, var(--card));
   --panel-ring: oklch(0.2 0.01 265 / 0.08);
   --panel-highlight: oklch(1 0 0 / 0.9);
   --panel-shadow: 0 1px 2px oklch(0.2 0.02 265 / 0.05), 0 12px 32px -12px oklch(0.2 0.02 265 / 0.18);
@@ -585,7 +587,7 @@ body {
 
 /* A settings card's footer pinned over scrolling rows: the card's bg-muted/30 tray, made opaque. */
 @utility card-tray {
-  background-color: color-mix(in oklab, var(--muted) 30%, var(--card));
+  background-color: var(--card-tray);
 }
 
 /* The layout's frame is the page's one scrolling panel, unless the page splits into its own panes (data-pane-layout). */

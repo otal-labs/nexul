@@ -1,7 +1,6 @@
 # What the crawl gate (scripts/ci.sh crawl, web/e2e/crawl.ts --baseline) still finds on the e2e seed: role, config,
 # route, check, element. It only shrinks: a new finding fails the gate, and so does a line here the crawl no longer
-# finds, until the fix deletes it. Tickets: tap-target NEXUL-513; overlap and off-token-colour
-# on /default/configuration/interview NEXUL-515.
+# finds, until the fix deletes it. Tickets: tap-target NEXUL-513.
 member 1024touch / tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
 member 1024touch /default tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
 member 1024touch /default/calendar tap-target div>div>div>button[Previous month]
@@ -83,7 +82,6 @@ owner 1024touch /default/board/:id tap-target div>div>h#>span[Reorder Testing] "
 owner 1024touch /default/calendar tap-target div>div>div>button[Previous month]
 owner 1024touch /default/configuration tap-target div>div>div>input[URL]
 owner 1024touch /default/configuration/general tap-target div>div>div>input[URL]
-owner 1024touch /default/configuration/interview tap-target div>ol>li>button[Edit question #]
 owner 1024touch /default/configuration/mentions tap-target form[mention-chip-form]>div>div>textarea[textarea]
 owner 1024touch /default/docs tap-target div>div>div>div[Resize list]
 owner 1024touch /default/inbox tap-target div>div>div>div[Resize list]
@@ -123,12 +121,6 @@ owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Mention chi
 owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Test with AI instructions] "Test with AI Default"
 owner 1024touch /settings/templates tap-target ul>li>div>button[Edit To tickets via AI instruc] "To tickets via AI Default"
 owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Update doc via AI instruc] "Update doc via AI Default"
-owner 1440 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner 768 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner light /default/configuration/interview off-token-colour background oklab(0.9835 -0.000104587 -0.00119543)
-owner light /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
-owner light1440 /default/configuration/interview off-token-colour background oklab(0.9835 -0.000104587 -0.00119543)
-owner light1440 /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>div>section[interview-template]>footer "Save Saved"
 owner touch / tap-target div>section[Inbox]>div>a "Open inbox"
 owner touch / tap-target div>section[Plays running]>div>a "Open board"
 owner touch / tap-target div>section[Recently edited docs]>div>a "Open docs"
@@ -183,8 +175,6 @@ owner touch /default/board/:id tap-target div>div>h#>span[Reorder In review] "In
 owner touch /default/calendar tap-target div>div>div>button[Previous month]
 owner touch /default/configuration tap-target div>div>div>input[URL]
 owner touch /default/configuration/general tap-target div>div>div>input[URL]
-owner touch /default/configuration/interview overlap div>ol>li>button[Edit question #] covered by div>section[interview-template]>footer>span "Save Saved"
-owner touch /default/configuration/interview tap-target div>ol>li>button[Edit question #]
 owner touch /default/configuration/mentions tap-target form[mention-chip-form]>div>div>textarea[textarea]
 owner touch /default/docs tap-target div>div>div>button[New folder]
 owner touch /default/memories tap-target div>div>label>button[Review memory changes]

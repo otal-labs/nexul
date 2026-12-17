@@ -16,7 +16,7 @@ interface SettingsCardProps {
   aside?: ReactNode;
   /** Shrinks to the height it is given instead of growing past it, so a scroller in its body takes the overflow. */
   fill?: boolean;
-  /** Keeps the footer at the bottom of the view while a tall body scrolls under it, so its Save stays in reach. */
+  /** Keeps the footer at the bottom of the view while a tall body scrolls under it; pass it only while there is something to save, so a resting footer covers nothing. */
   stickyFooter?: boolean;
 }
 
