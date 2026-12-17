@@ -27,10 +27,16 @@ type queueStore struct {
 	reads     int
 	delivered []string
 	nextErr   error
+	// duringDue runs once, after the first read of the queue, as a commit that lands while the relay delivers.
+	duringDue func()
 }
 
 func (q *queueStore) Due(_ context.Context, _ int, now int64) ([]*Delivery, error) {
 	q.mu.Lock()
+	if f := q.duringDue; f != nil {
+		q.duringDue = nil
+		defer f() // after the unlock below, as defers run last first
+	}
 	defer q.mu.Unlock()
 	q.reads++
 	var out []*Delivery
@@ -105,6 +111,21 @@ func TestRelay_Run_ACommitWakesItBeforeTheNextPoll(t *testing.T) {
 		synctest.Wait()
 
 		assert.Equal(t, []string{"d1"}, store.deliveredIDs(), "delivered with no time passing")
+	})
+}
+
+// The relay takes the wake before it reads, so a delivery committed during a pass is not left for the interval.
+func TestRelay_Run_ACommitDuringAPassIsNotMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &queueStore{}
+		var commits wake.Broadcast
+		store.duringDue = func() {
+			store.enqueue(&Delivery{ID: "late", URL: "https://example.com/hook"})
+			commits.Notify()
+		}
+		startRelay(t, store, &commits)
+
+		assert.Equal(t, []string{"late"}, store.deliveredIDs(), "delivered with no time passing")
 	})
 }
 

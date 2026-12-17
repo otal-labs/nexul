@@ -231,13 +231,22 @@ type memStore struct {
 	rows  []outbox.Entry
 	reads int
 	err   error
+	// markFails is how many marks fail before they succeed.
+	markFails int
+	// duringRead runs once, after the first read, as a commit that lands while the relay flushes.
+	duringRead func(*memStore)
 }
 
 func (m *memStore) Unpublished(_ context.Context, limit int) ([]outbox.Entry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.reads++
-	return slices.Clone(m.rows[:min(limit, len(m.rows))]), m.err
+	rows := slices.Clone(m.rows[:min(limit, len(m.rows))])
+	if f := m.duringRead; f != nil {
+		m.duringRead = nil
+		f(m)
+	}
+	return rows, m.err
 }
 
 func (m *memStore) readCount() int {
@@ -249,6 +258,10 @@ func (m *memStore) readCount() int {
 func (m *memStore) MarkPublished(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.markFails > 0 {
+		m.markFails--
+		return errPublish
+	}
 	m.rows = slices.DeleteFunc(m.rows, func(e outbox.Entry) bool { return e.ID == id })
 	return nil
 }
@@ -313,6 +326,25 @@ func TestRelay_Run_ACommitWakesItBeforeTheNextPoll(t *testing.T) {
 		synctest.Wait()
 
 		assert.Equal(t, []string{"chat.message.created"}, pub.topics(), "published with no time passing")
+	})
+}
+
+// The relay takes the wake before it reads, so a row committed after the read is not left for some later commit.
+func TestRelay_Run_ACommitDuringAFlushIsNotMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var commits wake.Broadcast
+		store := &memStore{duringRead: func(m *memStore) {
+			m.rows = append(m.rows, outbox.Entry{ID: "late", Topic: "chat.message.created", Payload: []byte(`{}`)})
+			commits.Notify()
+		}}
+		pub := &fakePublisher{}
+		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }()
+		synctest.Wait()
+
+		assert.Equal(t, []string{"chat.message.created"}, pub.topics(), "the row committed mid-flush goes out with no other commit")
 	})
 }
 
@@ -397,6 +429,28 @@ func TestRelay_Run_AFailedPublishIsRetriedAtTheFallbackInterval(t *testing.T) {
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
 		assert.Equal(t, []string{"chat.message.created"}, pub.topics(), "the fallback poll retries it")
+	})
+}
+
+func TestRelay_Run_AFailedMarkIsRetriedAtTheFallbackInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memStore{rows: []outbox.Entry{{ID: "e1", Topic: "chat.message.created", Payload: []byte(`{}`)}}, markFails: 1}
+		var commits wake.Broadcast
+		relay := outbox.NewRelay(store, &fakePublisher{}, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }()
+		synctest.Wait()
+
+		time.Sleep(fallbackInterval - time.Nanosecond)
+		synctest.Wait()
+		require.Equal(t, 1, store.readCount(), "nothing reads it again before the interval")
+
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		assert.Empty(t, store.rows, "the retry marks it, with no commit to wake the relay")
 	})
 }
 

@@ -23,6 +23,8 @@ type fakeQueue struct {
 	failDelivered error
 	// reads counts the reads of what is due and of when the next row comes due.
 	reads int
+	// duringDue runs once, after the first read of what is due, as a commit that lands while the relay sends.
+	duringDue func()
 }
 
 func newFakeQueue() *fakeQueue { return &fakeQueue{rows: map[string]*queued{}} }
@@ -47,6 +49,10 @@ func (q *fakeQueue) row(id string) queued {
 
 func (q *fakeQueue) Due(_ context.Context, limit int, now time.Time) ([]Pending, error) {
 	q.mu.Lock()
+	if f := q.duringDue; f != nil {
+		q.duringDue = nil
+		defer f() // after the unlock below, as defers run last first
+	}
 	defer q.mu.Unlock()
 	q.reads++
 	var out []Pending
