@@ -854,37 +854,42 @@ func (s *Service) SetPerson(ctx context.Context, id string, role Role, login str
 	return &updated, nil
 }
 
-// ApplyEdits is the description ticket_get shows with edits applied, ready for UpdateTicket; it needs tickets:write.
-// ponytail: the read and the save are two steps, so a description saved between them is overwritten; a repo-level apply closes it
-func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (string, error) {
+// ApplyEdits is the description ticket_get shows with edits applied, and the stored body they were applied to for
+// UpdateTicketGuarded's guard; it needs tickets:write.
+func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Edit) (body, base string, err error) {
 	current, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
-		return "", fmt.Errorf("edit ticket %s: %w", id, err)
+		return "", "", fmt.Errorf("edit ticket %s: %w", id, err)
 	}
 	shown, err := richtext.ToMarkdown(current.Body)
 	if err != nil {
 		shown = current.Body
 	}
-	body, err := textedit.Apply(shown, edits)
+	body, err = textedit.Apply(shown, edits)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
+		return "", "", fmt.Errorf("%w: %w", apperrs.ErrInvalid, err)
 	}
-	return body, nil
+	return body, current.Body, nil
 }
 
 // UpdateTicket keeps title non-empty like Create; body may be cleared.
 func (s *Service) UpdateTicket(ctx context.Context, id, title, body string) (*Ticket, error) {
-	return s.updateTicket(ctx, id, title, body, 0, time.Time{})
+	return s.updateTicket(ctx, id, title, body, 0, SaveGuard{})
 }
 
 // UpdateTicketFrom is UpdateTicket refused with a conflict when the ticket was saved after readAt, the updated_at the
 // caller read; a zero readAt skips the check (ADR 0269).
 func (s *Service) UpdateTicketFrom(ctx context.Context, id, title, body string, readAt time.Time) (*Ticket, error) {
-	return s.updateTicket(ctx, id, title, body, 0, readAt)
+	return s.updateTicket(ctx, id, title, body, 0, SaveGuard{ReadAt: readAt})
+}
+
+// UpdateTicketGuarded is UpdateTicket refused with a conflict, inside the write, once the ticket moved on from guard.
+func (s *Service) UpdateTicketGuarded(ctx context.Context, id, title, body string, guard SaveGuard) (*Ticket, error) {
+	return s.updateTicket(ctx, id, title, body, 0, guard)
 }
 
 // updateTicket is UpdateTicket that records the version a restore copied the body from, zero for an ordinary save.
-func (s *Service) updateTicket(ctx context.Context, id, title, body string, restoredFrom int, readAt time.Time) (*Ticket, error) {
+func (s *Service) updateTicket(ctx context.Context, id, title, body string, restoredFrom int, guard SaveGuard) (*Ticket, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
@@ -911,7 +916,7 @@ func (s *Service) updateTicket(ctx context.Context, id, title, body string, rest
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, title)
 	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
 	write := func(ctx context.Context) error {
-		return s.repo.UpdateTicket(ctx, id, title, body, readAt, changes, credit, evts...)
+		return s.repo.UpdateTicket(ctx, id, title, body, guard, changes, credit, evts...)
 	}
 	if err := s.fence(ctx, id, body != current.Body, write); err != nil {
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
@@ -945,7 +950,7 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	}}
 	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, updated.Title)
 	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
-	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, time.Time{}, changes, nil, evts...); err != nil {
+	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, SaveGuard{}, changes, nil, evts...); err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
 	return nil
