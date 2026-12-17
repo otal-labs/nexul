@@ -4,8 +4,10 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"os"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -119,6 +121,10 @@ func TestToolResults_CredentialsComeOnlyFromToolsMarkedMintsCredential(t *testin
 func toolResultFields(t *testing.T) map[string][]string {
 	t.Helper()
 	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo, Dir: "../.."}
+	// A prebuilt test binary runs whichever go is on PATH; export data from a newer go is unreadable to this one's type checker.
+	if v := strings.Fields(runtime.Version())[0]; strings.HasPrefix(v, "go") {
+		cfg.Env = append(os.Environ(), "GOTOOLCHAIN="+v)
+	}
 	pkgs, err := packages.Load(cfg, "./...")
 	require.NoError(t, err)
 	require.Zero(t, packages.PrintErrors(pkgs), "the module must type-check")
