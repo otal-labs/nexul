@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 // seedMoves makes an instance moving from OIDC to SAML: alice (GitHub and OIDC) and bob (OIDC) are still on OIDC, dave
@@ -159,4 +160,45 @@ func TestSSORepo_MoveSignIn_OntoAnAccountOnTheOtherProtocol_MovesAndDropsItsExpe
 	require.NoError(t, err)
 	assert.Equal(t, []string{"u-bob"}, moveIDs(old))
 	require.ErrorIs(t, s.SSO.MoveSignIn(ctx, "u-carol", "u-dave", "u-owner"), apperrs.ErrConflict, "dave signs in through SAML already")
+}
+
+// TestSSORepo_PageOldSignIns_MatchesInOrderAcrossWindows: the n-th old sign-in under an email, ignoring case, pairs with
+// the n-th account the new provider made under it, so a window starting mid-email still gets its own match.
+func TestSSORepo_PageOldSignIns_MatchesInOrderAcrossWindows(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedMoves(t, s)
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u-alice2", "gh-alice2", "alice2"))
+	require.NoError(t, err)
+	require.NoError(t, s.SSO.Link(ctx, "u-alice2", sso.Identity{Provider: sso.ProtocolOIDC, Key: "https://old.example.com#alice2", Email: "ALICE@example.com"}))
+	require.NoError(t, s.SSO.Create(ctx, "u-dup2", sso.Identity{Provider: sso.ProtocolSAML, Key: "https://idp.example.com#dup2", Email: "alice@EXAMPLE.com"}, "role-member", time.Unix(250, 0)))
+	require.NoError(t, s.SSO.Expect(ctx, sso.ExpectedLink{Account: sso.MoveAccount{ID: "u-bob", Email: "robert@example.com"}, CreatedBy: "u-owner", CreatedAt: time.Unix(400, 0)}, sso.ProtocolSAML))
+
+	people, total, err := s.SSO.PageOldSignIns(ctx, sso.ProtocolSAML, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	assert.Equal(t, 3, total)
+	got := map[string]string{}
+	ids := []string{}
+	for _, p := range people {
+		ids = append(ids, p.ID)
+		if p.Match != nil {
+			got[p.ID] = p.Match.ID
+		}
+	}
+	assert.Equal(t, []string{"u-alice", "u-alice2", "u-bob"}, ids)
+	assert.Equal(t, map[string]string{"u-alice": "u-dup", "u-alice2": "u-dup2"}, got)
+	assert.Equal(t, "robert@example.com", people[2].ExpectedEmail)
+	assert.Equal(t, time.Unix(200, 0).UTC(), people[0].Match.CreatedAt)
+
+	window, total, err := s.SSO.PageOldSignIns(ctx, sso.ProtocolSAML, paging.Window{Offset: 1, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 3, total)
+	require.Len(t, window, 1)
+	assert.Equal(t, "u-dup2", window[0].Match.ID, "the second alice gets the second account under her email")
+
+	past, total, err := s.SSO.PageOldSignIns(ctx, sso.ProtocolSAML, paging.Window{Offset: 3, Limit: 50})
+	require.NoError(t, err)
+	assert.Empty(t, past)
+	assert.Equal(t, 3, total)
 }

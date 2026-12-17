@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -128,6 +129,18 @@ func (s *Service) SignInMoves(ctx context.Context) (SignInMoves, error) {
 	}
 	out.People, out.Unmatched = matchOldSignIns(old, only, expected)
 	return out, nil
+}
+
+// PageOldSignIns is one window of SignInMoves' people, each matched in SQL (ADR 0140). It needs sign_ins:move.
+func (s *Service) PageOldSignIns(ctx context.Context, w paging.Window) ([]OldSignIn, int, error) {
+	if err := s.require(ctx, permissions.SignInsMove); err != nil {
+		return nil, 0, err
+	}
+	protocol := s.Public(ctx).Protocol
+	if protocol == "" {
+		return []OldSignIn{}, 0, nil
+	}
+	return s.cfg.Moves.PageOldSignIns(ctx, protocol, w.Clamped())
 }
 
 // matchOldSignIns pairs each old sign-in with the first unclaimed account only the saved provider signs in whose email

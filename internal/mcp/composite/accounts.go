@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
@@ -32,7 +33,7 @@ type Team interface {
 // SignInMover is the single sign-on use-case the account tools move people's sign-ins through.
 type SignInMover interface {
 	MoveSignIn(ctx context.Context, fromID, toID string) error
-	SignInMoves(ctx context.Context) (sso.SignInMoves, error)
+	PageOldSignIns(ctx context.Context, w paging.Window) ([]sso.OldSignIn, int, error)
 	ExpectSignIn(ctx context.Context, accountID, email string) (sso.ExpectedLink, error)
 	RemoveExpected(ctx context.Context, accountID string) error
 }
@@ -193,15 +194,16 @@ func expectSignIn(ctx context.Context, m SignInMover, accountID, email string) e
 }
 
 func listOldSignIns(ctx context.Context, m SignInMover, page mcptool.PageArgs) (any, error) {
-	moves, err := m.SignInMoves(ctx)
+	w := page.Window()
+	people, total, err := m.PageOldSignIns(ctx, w)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]oldSignInResult, 0, len(moves.People))
-	for _, p := range moves.People {
+	out := make([]oldSignInResult, 0, len(people))
+	for _, p := range people {
 		out = append(out, oldSignInResult{ID: p.ID, Login: p.Login, Name: p.Name, Email: p.Email, Match: p.Match, ExpectedSignIn: p.ExpectedEmail})
 	}
-	return mcptool.Paginate(out, page), nil
+	return mcptool.PageOf(out, total, w), nil
 }
 
 // workspaceSteps sets one workspace entry's membership and roles.
