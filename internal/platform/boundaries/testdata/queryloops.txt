@@ -10,8 +10,6 @@ internal/connectors/secrets.go:Service.StoredSecrets 1 # the connectors register
 internal/connectors/secrets.go:Service.Warm 1 # the connectors registered in code
 internal/connectors/usecase.go:Service.List 1 # the connectors registered in code
 internal/deploy/branch.go:Service.HandleBranchDeleted 1 # the stacks one repository deploys, one derived clone looked up each
-internal/deploy/checks_run.go:Service.routedHostnames 1 # NEXUL-510 containers read per stack of a check batch
-internal/deploy/import.go:Service.containerTargets 1 # NEXUL-510 containers read per stack of the project on the machine
 internal/dns/accounts.go:Service.tunnelProviderFor 1 # the DNS provider's API, not the database: one tunnel lookup per connected account
 internal/dns/exposure_usecase.go:Service.DeleteExposuresForStack 1 # the containers of one stack being removed
 internal/dns/exposure_usecase.go:Service.ReconcileExposures 1 # the containers one deploy reported running

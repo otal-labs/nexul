@@ -495,6 +495,10 @@ func (failingRows) ListByStack(context.Context, string) ([]*Container, error) {
 	return nil, errors.New("rows unreadable")
 }
 
+func (failingRows) ListByStacks(context.Context, []string) ([]*Container, error) {
+	return nil, errors.New("rows unreadable")
+}
+
 func TestHandleContainerEvent_AServiceHasItsOwnOutage(t *testing.T) {
 	env := newOutageEnv(t)
 	env.handle(t, dockerEvent(containerDie, 1))

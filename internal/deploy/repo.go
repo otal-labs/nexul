@@ -75,6 +75,8 @@ type ServiceRepo interface {
 	// Upsert replaces the row matching (stack_id, name), or inserts one if none exists; used by observation reports.
 	Upsert(ctx context.Context, svc *Container) error
 	ListByStack(ctx context.Context, stackID string) ([]*Container, error)
+	// ListByStacks reads the containers of every stack in stackIDs in one statement.
+	ListByStacks(ctx context.Context, stackIDs []string) ([]*Container, error)
 	Get(ctx context.Context, id string) (*Container, error)
 	// Delete removes one container row; a missing one is not an error.
 	Delete(ctx context.Context, id string) error
