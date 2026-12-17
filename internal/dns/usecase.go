@@ -98,8 +98,21 @@ type Service struct {
 	atProvider chan struct{}
 }
 
-// holdProvider waits for the provider slot and returns the func that gives it back.
-func (s *Service) holdProvider(ctx context.Context) (func(), error) {
+// trialsLive is whether a revert may run now or soon: with the switch off and no trial open there is none for exposure
+// work to race, so it neither takes the provider slot nor reads the trials.
+func (s *Service) trialsLive(ctx context.Context) (bool, error) {
+	live, err := s.repo.TrialsLive(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read trials live: %w", err)
+	}
+	return live, nil
+}
+
+// holdProvider waits for the provider slot while trials are live and returns the func that gives it back.
+func (s *Service) holdProvider(ctx context.Context, live bool) (func(), error) {
+	if !live {
+		return func() {}, nil
+	}
 	select {
 	case s.atProvider <- struct{}{}:
 		return func() { <-s.atProvider }, nil

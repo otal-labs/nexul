@@ -430,9 +430,10 @@ func (h *heldTunnel) RouteTunnelHostname(ctx context.Context, tunnelID string, r
 	return h.fakeTunnelProvider.RouteTunnelHostname(ctx, tunnelID, route)
 }
 
-func TestService_CreateExposure_OneCreateIsAtTheProviderAtATime(t *testing.T) {
+func TestService_CreateExposure_OneCreateIsAtTheProviderAtATimeWhileTrialsAreOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, repo, tunnel, _, g := newExposureFixture(t)
+		repo.trialsOn = true
 		held := &heldTunnel{fakeTunnelProvider: tunnel, entered: make(chan struct{}), release: make(chan struct{})}
 		s.tunnel = held
 		in := CreateExposureInput{GatewayID: g.ID, Hostname: "app.example.com", ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com"}
@@ -454,6 +455,36 @@ func TestService_CreateExposure_OneCreateIsAtTheProviderAtATime(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, exps, 1, "and once the first is saved it returns that exposure")
 		assert.EqualValues(t, 1, held.calls.Load())
+	})
+}
+
+// With trials off and none open there is no revert to race, so exposure work runs as on a server without the feature.
+func TestService_Exposures_WithTrialsOff_NeitherWaitOnEachOtherNorReadTrials(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, repo, tunnel, _, g := newExposureFixture(t)
+		held := &heldTunnel{fakeTunnelProvider: tunnel, entered: make(chan struct{}), release: make(chan struct{})}
+		s.tunnel = held
+		results := make(chan error, 2)
+		create := func(hostname string) {
+			_, err := s.CreateExposure(context.Background(), CreateExposureInput{
+				GatewayID: g.ID, Hostname: hostname, ServiceID: "c-app", Port: 8080, ZoneID: "z1", Zone: "example.com", Trial: true,
+			})
+			results <- err
+		}
+		go create("app.example.com")
+		<-held.entered
+		go create("api.example.com")
+		synctest.Wait()
+		assert.EqualValues(t, 2, held.calls.Load(), "the second create reaches the provider while the first is still there")
+
+		close(held.release)
+		require.NoError(t, <-results)
+		require.NoError(t, <-results)
+		exps, err := repo.ListExposures(context.Background())
+		require.NoError(t, err)
+		require.Len(t, exps, 2)
+		require.NoError(t, s.DeleteExposure(context.Background(), exps[0].ID))
+		assert.Zero(t, repo.trialReads.Load(), "neither the switch nor the open trials are read")
 	})
 }
 

@@ -299,7 +299,7 @@ func (s *Service) removeTrialExposure(ctx context.Context, t *Trial) error {
 	if t.ExposureID == "" {
 		return nil
 	}
-	release, err := s.holdProvider(ctx)
+	release, err := s.holdProvider(ctx, true)
 	if err != nil {
 		return err
 	}

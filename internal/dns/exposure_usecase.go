@@ -31,7 +31,12 @@ func (s *Service) CreateExposure(ctx context.Context, in CreateExposureInput) (*
 		return nil, err
 	}
 	hostname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
-	release, err := s.holdProvider(ctx)
+	live, err := s.trialsLive(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in.Trial = in.Trial && live
+	release, err := s.holdProvider(ctx, live)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +368,11 @@ func (s *Service) ReconcileExposures(ctx context.Context, running []ExposureTarg
 }
 
 func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, target *ExposureTarget) error {
-	release, err := s.holdProvider(ctx)
+	live, err := s.trialsLive(ctx)
+	if err != nil {
+		return err
+	}
+	release, err := s.holdProvider(ctx, live)
 	if err != nil {
 		return err
 	}
@@ -606,10 +615,16 @@ func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
 	if strings.TrimSpace(exposureID) == "" {
 		return fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
 	}
-	if t, err := s.openTrialFor(ctx, "", exposureID); err != nil || t != nil {
-		return errors.Join(err, s.revertNow(ctx, t))
+	live, err := s.trialsLive(ctx)
+	if err != nil {
+		return err
 	}
-	release, err := s.holdProvider(ctx)
+	if live {
+		if t, err := s.openTrialFor(ctx, "", exposureID); err != nil || t != nil {
+			return errors.Join(err, s.revertNow(ctx, t))
+		}
+	}
+	release, err := s.holdProvider(ctx, live)
 	if err != nil {
 		return err
 	}

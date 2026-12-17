@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -30,6 +31,8 @@ type fakeRepo struct {
 	svcToken    *ServiceToken
 	svcTokenErr error
 	trialsOn    bool
+	// trialReads counts reads of the switch and the open trials, which exposure work makes only while trials are live.
+	trialReads atomic.Int32
 }
 
 func newFakeRepo() *fakeRepo {
@@ -952,12 +955,18 @@ func (f *fakeRepo) SettleTrial(context.Context, string, string, string, string, 
 }
 
 func (f *fakeRepo) GetTrialSettings(context.Context) (TrialSettings, error) {
+	f.trialReads.Add(1)
 	return TrialSettings{Enabled: f.trialsOn, WindowSeconds: 60}, nil
 }
 
 func (f *fakeRepo) SaveTrialSettings(context.Context, TrialSettings) error { return nil }
 
-func (f *fakeRepo) ListOpenTrials(context.Context) ([]*Trial, error) { return nil, nil }
+func (f *fakeRepo) ListOpenTrials(context.Context) ([]*Trial, error) {
+	f.trialReads.Add(1)
+	return nil, nil
+}
+
+func (f *fakeRepo) TrialsLive(context.Context) (bool, error) { return f.trialsOn, nil }
 
 func (f *fakeRepo) ListClosedGatewayIDs(context.Context) ([]string, error) { return nil, nil }
 

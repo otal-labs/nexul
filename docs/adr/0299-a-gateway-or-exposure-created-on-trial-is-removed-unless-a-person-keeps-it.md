@@ -39,7 +39,9 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   reverting one would take them from the one a person kept.
 - **One at the provider.** An exposure's create, re-route and removal reach the provider one at a time. A hostname's
   route and record have no owner until its row is saved, so a create that adopted them and a revert that deletes them
-  must not interleave. A re-route reads its row again once it has the slot and skips one removed meanwhile.
+  must not interleave. A re-route reads its row again once it has the slot and skips one removed meanwhile. With
+  trials off and no revert under way there is nothing to interleave with, so one read of the switch and the open
+  trials lets exposure work skip the slot and the trial reads, as on a server without the feature.
 - **One decision between confirm and revert.** The revert claims the trial (`pending` → `reverting`) before deleting
   anything; a confirm succeeds only from `pending`. A revert that fails part-way stays `reverting` and is retried
   every 30 seconds, so the stored state never says kept for a change that went.

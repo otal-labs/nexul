@@ -553,6 +553,14 @@ func (r *DNSRepo) ListOpenTrials(ctx context.Context) ([]*dns.Trial, error) {
 	return toTrials(rows), nil
 }
 
+func (r *DNSRepo) TrialsLive(ctx context.Context) (bool, error) {
+	live, err := r.q.TrialsLive(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read trials live: %w", err)
+	}
+	return live != 0, nil
+}
+
 func (r *DNSRepo) ListClosedGatewayIDs(ctx context.Context) ([]string, error) {
 	gatewayIDs, err := r.q.ListClosedGatewayIDs(ctx)
 	if err != nil {
