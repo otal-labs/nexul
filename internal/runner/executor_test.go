@@ -646,8 +646,8 @@ func TestShellExecutor_Deploy_RunStrategyAppendsCommand(t *testing.T) {
 }
 
 func TestShellExecutor_Deploy_ErrorPaths(t *testing.T) {
-	t.Run("pull failure reports failed result", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 1, err: assert.AnError}
+	t.Run("pull failure with no image on the machine reports failed result", func(t *testing.T) {
+		cmd := &fakeCmd{failNext: 2, err: assert.AnError}
 		e := newTestExecutor(cmd.run)
 		rec := &frameRecorder{}
 		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Image: "img"}, rec.send)
@@ -657,7 +657,7 @@ func TestShellExecutor_Deploy_ErrorPaths(t *testing.T) {
 	})
 
 	t.Run("start failure reports failed result", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 2, err: assert.AnError}
+		cmd := &fakeCmd{runErr: assert.AnError}
 		e := newTestExecutor(cmd.run)
 		rec := &frameRecorder{}
 		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Image: "img", Service: "s"}, rec.send)
@@ -710,6 +710,31 @@ func TestShellExecutor_Deploy_HappyPaths(t *testing.T) {
 		assert.Equal(t, "docker pull img:1\nStatus: Downloaded newer image\ndocker run --name api img:1\n", rec.logText(LogPhaseDeploy))
 		assert.NotContains(t, rec.logText(LogPhaseDeploy), "A=1")
 		assert.Equal(t, FrameDeployResult, rec.all()[len(rec.all())-1].Type)
+	})
+
+	// A repo build or a retag lives only on the machine, so its pull fails and a rollback to it must still start.
+	t.Run("pull failure starts the image already on the machine", func(t *testing.T) {
+		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "0"}
+		e := newTestExecutor(cmd.run)
+		rec := &frameRecorder{}
+		req := DeployRequestedEvent{ID: "d2", Kind: RequestDeploy, Service: "api", StackSlug: "api", Image: "api:d1", Strategy: "run"}
+		e.Deploy(context.Background(), req, rec.send)
+
+		assert.Equal(t, DeployStatusHealthy, rec.last().Status)
+		docker := cmd.argsFor("docker")
+		require.Greater(t, len(docker), 3)
+		assert.Equal(t, []string{"image", "inspect", "--format", "{{len .RepoDigests}}", "api:d1"}, docker[1])
+		assert.Equal(t, "api:d1", docker[3][len(docker[3])-1], "the local image is the one started")
+	})
+
+	// A registry outage must not start an older copy of an image that came from the registry.
+	t.Run("pull failure of an image from a registry fails, though a copy is on the machine", func(t *testing.T) {
+		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "1"}
+		e := newTestExecutor(cmd.run)
+		rec := &frameRecorder{}
+		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d3", Kind: RequestDeploy, Image: "ghcr.io/acme/api:1", Strategy: "run"}, rec.send)
+
+		assert.Equal(t, DeployStatusFailed, rec.last().Status)
 	})
 
 	t.Run("run strategy publishes ports", func(t *testing.T) {

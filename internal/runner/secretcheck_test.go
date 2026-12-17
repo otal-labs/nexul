@@ -122,7 +122,7 @@ func TestShellExecutor_KeepsFingerprintsOfAHealthyDeploy(t *testing.T) {
 	assert.Equal(t, []string{"DB_PASSWORD"}, mapKeys(rec.Vars), "only the referenced variable is tracked")
 	assert.NotContains(t, string(raw), "s3cret-pw", "the file holds a fingerprint, never the value")
 
-	deploy(&fakeCmd{failNext: 1, err: assert.AnError}, "d2", refEnv)
+	deploy(&fakeCmd{failNext: 2, err: assert.AnError}, "d2", refEnv)
 	raw2, err := os.ReadFile(record)
 	require.NoError(t, err)
 	assert.JSONEq(t, string(raw), string(raw2), "a deploy that did not come up changes nothing")

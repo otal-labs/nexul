@@ -521,7 +521,7 @@ func (e *ShellExecutor) stepBuild(ctx context.Context, req DeployRequestedEvent,
 	send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusSuccess})
 }
 
-// Deploy pulls the image, starts the service, then reports the phases and a terminal deploy_result.
+// Deploy pulls the image (or takes the machine's own copy), starts the service, then reports the phases and a terminal deploy_result.
 func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
 	defer e.recoverAndReport(send, Frame{Type: FrameDeployResult, ID: req.ID})
 	logs := newLogStream(req.ID, send)
@@ -533,7 +533,7 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 		return
 	}
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhasePulling})
-	if err := e.runStreamed(ctx, "", logs, "docker pull "+req.Image, "docker", "pull", req.Image); err != nil {
+	if err := e.pull(ctx, req.Image, logs); err != nil {
 		e.log.Warn("deploy pull failed", "id", req.ID, "error", err)
 		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
 		return
@@ -550,6 +550,21 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 	}
 	services := e.observe(ctx, req)
 	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services})
+}
+
+// pull fetches the image fresh from its registry. An image built on this machine has no registry to come from, so when
+// its pull fails the copy already here starts; one that came from a registry still fails, so a registry outage never
+// starts a stale copy.
+func (e *ShellExecutor) pull(ctx context.Context, image string, logs *logStream) error {
+	err := e.runStreamed(ctx, "", logs, "docker pull "+image, "docker", "pull", image)
+	if err == nil {
+		return nil
+	}
+	digests, inspectErr := e.output(ctx, "docker", "image", "inspect", "--format", "{{len .RepoDigests}}", image)
+	if inspectErr != nil || digests != "0" {
+		return err
+	}
+	return nil
 }
 
 // primaryAddress keeps deploy_result.address populated from the observation report, for consumers that haven't
