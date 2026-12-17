@@ -194,11 +194,13 @@ func withTitle(title string) func(*Ticket) {
   code, or inject a clock), port conflicts (use `:0` for a random port),
   race conditions (run with `-race`).
 - CI runs with `-race` on every PR, over every package but storage
-  (section 7).
-- Async code is tested by draining, never by sleeping. Wait on the real
-  signal: a channel, a receipt, a WaitGroup, or `testing/synctest`'s virtual
-  clock in Go. A test that needs a timeout or a sleep to pass is wrong,
-  because the timeout is the bug wearing a disguise.
+  (section 7), and runs each test the PR adds or touches many times:
+  `go-stress` repeats the touched Go test functions (`-race -count=8`;
+  `server/cmd` `-count=5` without `-race`), `web-stress` the changed web and
+  `client-core` test files (`--repeats 4`). `scripts/ci.sh stress` runs both.
+- Async code is tested by draining, never by sleeping: wait on a channel, a
+  receipt, a WaitGroup, or `testing/synctest`'s virtual clock. Wall-clock
+  sleeps in Go tests only go down (`internal/platform/boundaries/testdata/sleeps.txt`).
 
 ---
 
@@ -326,4 +328,6 @@ skipped and lint errors do not.
 | Domains import no other domain beyond the listed edges | `TestDomains_ImportNoOtherDomainBeyondTheAllowedEdges` in `internal/platform/boundaries` |
 | A list tool input named like a row field filters on that field | `TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField` in `server/cmd/list_paging_test.go` |
 | No sequence of use-case calls by any kind of caller breaks a rule the model holds, and each sequence that once did stays fixed | `TestSimulation_FixedSeeds_BreakNoRule` and `TestSimulation_Regressions_StayFixed` in `server/cmd` (ADR 0305); `-sim.seeds`, `-sim.steps` and `-sim.procs` run a range of seeds for hours |
+| A test a PR adds or touches passes many runs in a row | the `go-stress` and `web-stress` steps of `scripts/ci.sh` |
+| Wall-clock `time.Sleep` calls in Go tests only go down | `TestSleeps_WallClockSleepsInTestsOnlyGoDown` in `internal/platform/boundaries` |
 | No barrel re-exports in TypeScript | `no-restricted-syntax` (`ExportAllDeclaration`) in `web/eslint.config.js` and `native/eslint.config.js` |
