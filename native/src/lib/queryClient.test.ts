@@ -1,4 +1,4 @@
-import { ApiError } from "@/api/errors";
+import { ApiError, RequestTimedOut } from "@/api/errors";
 import { queryClient } from "@/lib/queryClient";
 
 jest.mock("@/lib/onlineStatus", () => ({ networkOnlineListener: jest.fn() }));
@@ -17,6 +17,10 @@ test.each([400, 429])("a %i is never retried", async (status) => {
 test("a 5xx and a network failure are retried three times", async () => {
   expect(await attemptsFor(new ApiError(503, null, "failed"))).toBe(4);
   expect(await attemptsFor(new TypeError("Network request failed"))).toBe(4);
+});
+
+test("a request the server held to its deadline is tried once, so its error shows after one wait, not four", async () => {
+  expect(await attemptsFor(new RequestTimedOut("The server didn't answer in time. Try again."))).toBe(1);
 });
 
 afterAll(() => queryClient.clear());

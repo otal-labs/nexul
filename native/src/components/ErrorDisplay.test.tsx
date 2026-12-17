@@ -1,7 +1,16 @@
-import { render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, render, screen } from "@testing-library/react-native";
 
+import { REQUEST_TIMEOUT_MS } from "@nexul/client-core/requestTimeout";
+
+import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { queryClient } from "@/lib/queryClient";
+import { useSessionStore } from "@/stores/sessionStore";
+
+jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
+jest.mock("@/lib/onlineStatus", () => ({ networkOnlineListener: jest.fn() }));
 
 const notFoundError = new ApiError(404, { message: "get doc x: not found", code: "not_found" }, "GET failed: 404");
 
@@ -34,5 +43,36 @@ describe("ErrorDisplay", () => {
     const error = new ApiError(500, { message: "internal error", code: "INTERNAL", request_id: "r-1" }, "GET failed: 500");
     await render(<ErrorDisplay error={error} notFound="This doc doesn't exist or was deleted." />);
     expect(screen.getByText(/didn't happen.*reference: r-1/)).toBeTruthy();
+  });
+});
+
+describe("a request the server never answers", () => {
+  const mockFetch = jest.fn(() => new Promise<Response>(() => {}));
+  beforeEach(() => {
+    globalThis.fetch = mockFetch;
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
+    jest.useFakeTimers();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const MeScreen = () => {
+    const me = useQuery({ queryKey: ["me"], queryFn: () => api.get("/api/auth/me") });
+    return me.error ? <ErrorDisplay error={me.error} /> : null;
+  };
+
+  test("ends in the error panel once the deadline passes, after one attempt", async () => {
+    await render(
+      // No garbage collection, so the unmount after the test leaves no five-minute timer running.
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { ...queryClient.getDefaultOptions().queries, gcTime: Infinity } } })}>
+        <MeScreen />
+      </QueryClientProvider>,
+    );
+
+    await act(() => jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(101));
+
+    expect(screen.getByText("The server didn't answer in time. Try again.")).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });

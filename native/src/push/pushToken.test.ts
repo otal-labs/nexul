@@ -44,6 +44,7 @@ describe("pushToken", () => {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer ses_abc" },
       body: JSON.stringify({ push_token: "ExponentPushToken[abc]" }),
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -79,6 +80,7 @@ describe("pushToken", () => {
       method: "PUT",
       headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer ses_abc" },
       body: JSON.stringify({ push_token: "" }),
+      signal: expect.any(AbortSignal),
     });
   });
 

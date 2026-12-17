@@ -2,7 +2,7 @@ import { QueryClient, onlineManager, type Query } from "@tanstack/react-query";
 
 import { retryUnlessClientError } from "@nexul/client-core/queryRetry";
 
-import { ApiError } from "@/api/errors";
+import { ApiError, RequestTimedOut } from "@/api/errors";
 import { networkOnlineListener } from "@/lib/onlineStatus";
 
 onlineManager.setEventListener(networkOnlineListener);
@@ -16,6 +16,9 @@ export const recordQueries = (key: string, id: string) => ({
 // staleTime stays 0: the socket closes in the background, so a query is cached until pushed only by opting in (ADR 0136).
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: (failureCount, error) => retryUnlessClientError(failureCount, error instanceof ApiError ? error.status : undefined) },
+    queries: {
+      retry: (failureCount, error) =>
+        retryUnlessClientError(failureCount, error instanceof ApiError ? error.status : undefined, error instanceof RequestTimedOut),
+    },
   },
 });

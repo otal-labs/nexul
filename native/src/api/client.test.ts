@@ -48,7 +48,7 @@ describe("api", () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    test("fails once the deadline passes, cuts the connection and says the change wasn't saved", async () => {
+    test("fails once the deadline passes, cuts the connection and says the change may not have saved", async () => {
       mockFetch.mockReturnValue(new Promise(() => {}));
 
       const move = api.patch("/api/tickets/t-1/status", { status: "st-2" }, 15_000);
@@ -59,7 +59,7 @@ describe("api", () => {
       await jest.advanceTimersByTimeAsync(1);
 
       const error = await move.catch((e: unknown) => e);
-      expect(errorMessage(error)).toBe("The server didn't answer in time, so this wasn't saved. Try again.");
+      expect(errorMessage(error)).toBe("The server didn't answer in time, so this may not have saved. Check, then try again.");
       expect((mockFetch.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
       expect(useSessionStore.getState().signedIn).toBe(true);
     });
@@ -80,6 +80,7 @@ describe("api", () => {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer ses_abc" },
       body: '{"a":1}',
+      signal: expect.any(AbortSignal),
     });
   });
 });

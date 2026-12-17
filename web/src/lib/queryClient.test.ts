@@ -30,4 +30,8 @@ it("retries a 5xx and a network failure three times", async () => {
   expect(await attemptsFor(new AxiosError("Network Error", "ERR_NETWORK"))).toBe(4);
 });
 
+it("tries a request the server held to its deadline once, so its panel shows after one wait, not four", async () => {
+  expect(await attemptsFor(new AxiosError("timeout of 60000ms exceeded", "ECONNABORTED"))).toBe(1);
+});
+
 afterAll(() => queryClient.clear());
