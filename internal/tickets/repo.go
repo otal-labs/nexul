@@ -81,6 +81,8 @@ type Repo interface {
 	// Create also writes the ticket's created change, by ActorOf(ctx), and its description as version 1.
 	Create(ctx context.Context, t *Ticket, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Ticket, error)
+	// ListHeads reads many tickets in one statement without body, labels or people's accounts; a missing id is left out.
+	ListHeads(ctx context.Context, ids []string) ([]*Ticket, error)
 	// ListByKey finds every ticket whose key is PREFIX-NUMBER, in any workspace (ADR 0089).
 	ListByKey(ctx context.Context, prefix string, number int) ([]KeyMatch, error)
 	List(ctx context.Context) ([]*Ticket, error)

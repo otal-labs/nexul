@@ -88,6 +88,21 @@ func (f *fakeRepo) GetByID(_ context.Context, id string) (*Ticket, error) {
 	return t, nil
 }
 
+func (f *fakeRepo) ListHeads(_ context.Context, ids []string) ([]*Ticket, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	out := make([]*Ticket, 0, len(ids))
+	for _, id := range ids {
+		if t, ok := f.tickets[id]; ok {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 // ListByKey reads the project prefix from prefixes, since tickets alone never store it.
 func (f *fakeRepo) ListByKey(_ context.Context, prefix string, number int) ([]KeyMatch, error) {
 	f.mu.Lock()
@@ -1045,6 +1060,13 @@ func TestDevStatus(t *testing.T) {
 		s := newTestService(repo)
 		_, err := s.DevStatus(context.Background(), []string{"t-1"})
 		require.Error(t, err)
+	})
+	t.Run("ticket read error is passed through", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.getErr = errors.New("boom")
+		s := newTestService(repo)
+		_, err := s.DevStatus(context.Background(), []string{"t-1"})
+		require.ErrorContains(t, err, "boom")
 	})
 }
 

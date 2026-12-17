@@ -31,6 +31,5 @@ internal/tenancy/usecase.go:Service.freeSlug 1 # one read per taken slug candida
 internal/tickets/consumers.go:Service.handlePRState 1 # the tickets one pull request links
 internal/tickets/evidence.go:Service.HandleChecksChanged 1 # the tickets one pull request links
 internal/tickets/usecase.go:Service.ListByPR 1 # the tickets one pull request links
-internal/tickets/usecase.go:Service.readableIDs 1 # NEXUL-509 one ticket read per board card
 server/cmd/wire_ownership.go:codeOwnersReader.ReadCodeOwners 1 # the git host's API, not the database: the three places a CODEOWNERS file can be
 server/cmd/wire_repo_webhooks.go:repoWebhooks.catchUp 1 # the git host's API, not the database: one pull request per open link, once per webhook gap

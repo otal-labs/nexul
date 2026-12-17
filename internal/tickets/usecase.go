@@ -204,18 +204,14 @@ func (s *Service) readable(ctx context.Context, ts []*Ticket) ([]*Ticket, error)
 
 // readableIDs keeps the ids of tickets the caller may read; an id naming no ticket is left out too.
 func (s *Service) readableIDs(ctx context.Context, ids []string) ([]string, error) {
-	ts := make([]*Ticket, 0, len(ids))
-	for _, id := range ids {
-		t, err := s.repo.GetByID(ctx, id)
-		if errors.Is(err, apperrs.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		ts = append(ts, t)
+	if len(ids) == 0 {
+		return nil, nil
 	}
-	ts, err := s.readable(ctx, ts)
+	ts, err := s.repo.ListHeads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	ts, err = s.readable(ctx, ts)
 	if err != nil {
 		return nil, err
 	}
