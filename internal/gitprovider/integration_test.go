@@ -30,7 +30,7 @@ func TestIntegration_WebhookToTicketLinking(t *testing.T) {
 		assert.Equal(t, []string{"t-42 acme/app@feature/REF-42-fix-login"}, linker.branches, "the branch it merges from, where its preview runs")
 	})
 
-	t.Run("a fork's pull request links no branch", func(t *testing.T) {
+	t.Run("a collaborator's fork pull request links no branch", func(t *testing.T) {
 		bus := newFakeBus()
 		linker := &fakeLinker{}
 		require.NoError(t, bus.Subscribe(context.Background(), TopicPROpened, func(ctx context.Context, ev eventbus.Event) error {
@@ -39,6 +39,7 @@ func TestIntegration_WebhookToTicketLinking(t *testing.T) {
 		var payload map[string]any
 		require.NoError(t, json.Unmarshal(prEventPayload("opened", false), &payload))
 		payload["pull_request"].(map[string]any)["head"].(map[string]any)["repo"] = map[string]any{"id": 2, "fork": true}
+		payload["pull_request"].(map[string]any)["author_association"] = "COLLABORATOR"
 		forked, err := json.Marshal(payload)
 		require.NoError(t, err)
 
