@@ -315,6 +315,12 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			_, err := s.ticketsSvc.RestoreVersion(ctx, f.ticket.ID, 1)
 			return err
 		}, map[string]string{uOwner: ok, uWriter: ok, uReader: forbidden, uPlain: forbidden, uOutsider: notFound}},
+		{"tickets: move on the board", func(ctx context.Context) error {
+			_, err := s.ticketsSvc.UpdateStatus(ctx, f.ticket.ID, "in_progress")
+			_, back := s.ticketsSvc.UpdateStatus(as(uOwner), f.ticket.ID, f.ticket.Status)
+			require.NoError(t, back)
+			return err
+		}, map[string]string{uOwner: ok, uWriter: ok, uReader: forbidden, uOverwrite: forbidden, uPlain: forbidden, uOutsider: notFound}},
 		{"tickets: delete", func(ctx context.Context) error {
 			return s.ticketsSvc.Delete(ctx, f.ticket.ID)
 		}, map[string]string{uWriter: forbidden, uOutsider: notFound}},
