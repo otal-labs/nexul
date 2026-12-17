@@ -572,12 +572,12 @@ func (f *fakeRunsRepo) ListFailedByAutomation(ctx context.Context, automationID 
 	return out, nil
 }
 
-func (f *fakeRunsRepo) DeleteOlderThan(_ context.Context, before time.Time) (int64, error) {
+func (f *fakeRunsRepo) DeleteOlderThan(_ context.Context, before time.Time, limit int) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var n int64
 	for id, r := range f.rows {
-		if r.CreatedAt.Before(before) {
+		if r.CreatedAt.Before(before) && n < int64(limit) {
 			delete(f.rows, id)
 			n++
 		}

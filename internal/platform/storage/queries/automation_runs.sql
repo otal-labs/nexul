@@ -9,7 +9,7 @@ SELECT * FROM automation_runs WHERE id = ?;
 SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY started_at DESC, id DESC LIMIT ?;
 
 -- name: DeleteAutomationRunsOlderThan :execrows
-DELETE FROM automation_runs WHERE created_at < ?;
+DELETE FROM automation_runs WHERE id IN (SELECT r.id FROM automation_runs AS r WHERE r.created_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
 
 -- name: ListFailedAutomationRunsByAutomation :many
 SELECT * FROM automation_runs WHERE automation_id = ? AND outcome <> 'success' ORDER BY started_at DESC, id DESC LIMIT ?;
@@ -30,4 +30,13 @@ WHERE automation_steps.status <> 'done';
 SELECT * FROM automation_steps WHERE automation_id = ? AND event_id = ? ORDER BY started_at, name;
 
 -- name: DeleteAutomationStepsOlderThan :execrows
-DELETE FROM automation_steps WHERE finished_at < ?;
+DELETE FROM automation_steps WHERE rowid IN (SELECT s.rowid FROM automation_steps AS s WHERE s.finished_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
+
+-- name: CountAutomationStepsOfOtherEvents :one
+SELECT COUNT(*) FROM automation_steps WHERE automation_id = ? AND event_id <> ?;
+
+-- Delivery is sequential, so every other event's steps belong to a settled event and only show in its run's read.
+-- name: DeleteOldestAutomationStepsOfOtherEvents :exec
+DELETE FROM automation_steps WHERE rowid IN (
+    SELECT s.rowid FROM automation_steps AS s WHERE s.automation_id = sqlc.arg(automation_id) AND s.event_id <> sqlc.arg(event_id)
+    ORDER BY s.finished_at, s.rowid LIMIT sqlc.arg(max_rows));

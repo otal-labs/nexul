@@ -443,7 +443,7 @@ func TestDialinHandler_StepsSurviveCrash_HandedBackOnRedelivery(t *testing.T) {
 
 	n, err := runs.Cleanup(ctx, -time.Minute)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), n)
+	assert.Equal(t, int64(4), n, "two runs and their two steps")
 	assert.Empty(t, steps(), "steps follow the run retention")
 }
 
@@ -757,4 +757,46 @@ func TestDialinHandler_AStepStillBeingStoredIsHandedToTheConnectionThatReplacesI
 	require.Equal(t, "ev-1", ev2.EventID)
 	assert.Equal(t, map[string]json.RawMessage{"charge": json.RawMessage(`{"id":7}`)}, ev2.Steps,
 		"the event waits for the replaced connection's last frame, so a stored step is handed back and not run again")
+}
+
+// What the code prints or fails with is stored masked; a step's result is stored as it came, since a redelivery hands it back.
+func TestDialinHandler_RunLogsAndErrorsStoredMasked_StepResultKept(t *testing.T) {
+	setup := newDialinSetup(t)
+	ctx := context.Background()
+	created, token, err := setup.svc.Create(ctx, "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = setup.svc.SetEnabled(ctx, "owner", created.ID, true)
+	require.NoError(t, err)
+	store := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef"))
+	secret := "ghp_" + strings.Repeat("a", 36)
+
+	conn := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	var ev automations.Frame
+	require.NoError(t, wsjson.Read(ctx, conn, &ev))
+	for _, f := range []automations.Frame{
+		{Type: automations.FrameStepFinished, RunID: ev.RunID, Name: "fetch", Outcome: automations.OutcomeSuccess, Payload: json.RawMessage(`{"token":"` + secret + `"}`)},
+		{Type: automations.FrameStepFinished, RunID: ev.RunID, Name: "flaky", Outcome: automations.OutcomeFailure, Error: "refused " + secret},
+		{Type: automations.FrameRunLog, RunID: ev.RunID, Log: "using " + secret + "\n"},
+		{Type: automations.FrameRunCrashed, RunID: ev.RunID, Error: "denied " + secret},
+	} {
+		require.NoError(t, wsjson.Write(ctx, conn, f))
+	}
+
+	var runs []automations.Run
+	require.Eventually(t, func() bool {
+		runs, err = store.AutomationRuns.ListByAutomation(ctx, created.ID, 10)
+		return err == nil && len(runs) == 1
+	}, 2*time.Second, 10*time.Millisecond)
+	assert.Contains(t, runs[0].Logs, "using ")
+	assert.NotContains(t, runs[0].Logs, secret)
+	assert.Contains(t, runs[0].Error, "denied ")
+	assert.NotContains(t, runs[0].Error, secret)
+
+	steps, err := store.AutomationRuns.ListSteps(ctx, created.ID, "ev-1")
+	require.NoError(t, err)
+	require.Len(t, steps, 2)
+	byName := map[string]automations.Step{steps[0].Name: steps[0], steps[1].Name: steps[1]}
+	assert.Contains(t, string(byName["fetch"].Result), secret, "a redelivery must get the result the code stored")
+	assert.NotContains(t, byName["flaky"].Error, secret)
 }

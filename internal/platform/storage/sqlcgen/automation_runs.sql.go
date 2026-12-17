@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const countAutomationStepsOfOtherEvents = `-- name: CountAutomationStepsOfOtherEvents :one
+SELECT COUNT(*) FROM automation_steps WHERE automation_id = ? AND event_id <> ?
+`
+
+type CountAutomationStepsOfOtherEventsParams struct {
+	AutomationID string
+	EventID      string
+}
+
+func (q *Queries) CountAutomationStepsOfOtherEvents(ctx context.Context, arg CountAutomationStepsOfOtherEventsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAutomationStepsOfOtherEvents, arg.AutomationID, arg.EventID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOtherAutomationSteps = `-- name: CountOtherAutomationSteps :one
 SELECT COUNT(*) FROM automation_steps WHERE automation_id = ? AND event_id = ? AND name <> ?
 `
@@ -63,11 +79,16 @@ func (q *Queries) CreateAutomationRun(ctx context.Context, arg CreateAutomationR
 }
 
 const deleteAutomationRunsOlderThan = `-- name: DeleteAutomationRunsOlderThan :execrows
-DELETE FROM automation_runs WHERE created_at < ?
+DELETE FROM automation_runs WHERE id IN (SELECT r.id FROM automation_runs AS r WHERE r.created_at < ?1 LIMIT ?2)
 `
 
-func (q *Queries) DeleteAutomationRunsOlderThan(ctx context.Context, createdAt int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteAutomationRunsOlderThan, createdAt)
+type DeleteAutomationRunsOlderThanParams struct {
+	Before  int64
+	MaxRows int64
+}
+
+func (q *Queries) DeleteAutomationRunsOlderThan(ctx context.Context, arg DeleteAutomationRunsOlderThanParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAutomationRunsOlderThan, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -75,15 +96,38 @@ func (q *Queries) DeleteAutomationRunsOlderThan(ctx context.Context, createdAt i
 }
 
 const deleteAutomationStepsOlderThan = `-- name: DeleteAutomationStepsOlderThan :execrows
-DELETE FROM automation_steps WHERE finished_at < ?
+DELETE FROM automation_steps WHERE rowid IN (SELECT s.rowid FROM automation_steps AS s WHERE s.finished_at < ?1 LIMIT ?2)
 `
 
-func (q *Queries) DeleteAutomationStepsOlderThan(ctx context.Context, finishedAt int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteAutomationStepsOlderThan, finishedAt)
+type DeleteAutomationStepsOlderThanParams struct {
+	Before  int64
+	MaxRows int64
+}
+
+func (q *Queries) DeleteAutomationStepsOlderThan(ctx context.Context, arg DeleteAutomationStepsOlderThanParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAutomationStepsOlderThan, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteOldestAutomationStepsOfOtherEvents = `-- name: DeleteOldestAutomationStepsOfOtherEvents :exec
+DELETE FROM automation_steps WHERE rowid IN (
+    SELECT s.rowid FROM automation_steps AS s WHERE s.automation_id = ?1 AND s.event_id <> ?2
+    ORDER BY s.finished_at, s.rowid LIMIT ?3)
+`
+
+type DeleteOldestAutomationStepsOfOtherEventsParams struct {
+	AutomationID string
+	EventID      string
+	MaxRows      int64
+}
+
+// Delivery is sequential, so every other event's steps belong to a settled event and only show in its run's read.
+func (q *Queries) DeleteOldestAutomationStepsOfOtherEvents(ctx context.Context, arg DeleteOldestAutomationStepsOfOtherEventsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOldestAutomationStepsOfOtherEvents, arg.AutomationID, arg.EventID, arg.MaxRows)
+	return err
 }
 
 const getAutomationRun = `-- name: GetAutomationRun :one

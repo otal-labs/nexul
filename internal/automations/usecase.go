@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -235,6 +236,11 @@ func (s *Service) withHealth(ctx context.Context, list []Automation) error {
 	}
 	for i := range list {
 		list[i].Health = health[list[i].ID]
+		if list[i].LastRun != nil {
+			last := *list[i].LastRun
+			last.Error = redact.Tokens(last.Error)
+			list[i].LastRun = &last
+		}
 	}
 	return nil
 }

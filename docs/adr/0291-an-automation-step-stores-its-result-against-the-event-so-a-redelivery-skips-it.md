@@ -29,6 +29,11 @@ without calling `fn`.
   at most an hour, and one run's sleeps and retry waits add up to at most 6 hours; past that the SDK fails the run.
   The server, which knows when each run started, fails a run still going after 7 hours (the 6 hours of waiting plus an
   hour of work), moves past its event and drops the connection.
+- **Bounded per automation (NEXUL-404).** An automation keeps at most 1,000 steps of its earlier events besides the
+  current event's; saving a step past that deletes the oldest first. Delivery is strictly sequential, so every earlier
+  event is settled and its steps only show in its run's read. The retention pass deletes runs and steps 500 rows at a
+  time. A result is stored as the code sent it, since a redelivery hands it back, and masked of secrets when a run is
+  read; logs and error text are masked before they are stored. An agent reads all of it between fresh markers.
 - **A run belongs to its connection.** When the connection closes (the automation switched off, a revoked token, a
   restart, a network blip, another host connecting), the server records the run and may deliver the event again, so
   the SDK aborts the run: a wait rejects, no step starts, and nothing is sent on the dead socket. Without this a
