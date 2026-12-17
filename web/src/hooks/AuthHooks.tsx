@@ -43,7 +43,8 @@ export const useFetchMe = (enabled = true) =>
     queryFn: async () => {
       const me = (await api.get<MeResponse>("/api/auth/me")).data;
       // Viewing as someone answers with them, and their drafts are not this tab's.
-      if (!useViewAsStore.getState().target) useChatDraftStore.getState().claim(me.user.id);
+      const accountId = me?.user?.id;
+      if (accountId && !useViewAsStore.getState().target) useChatDraftStore.getState().claim(accountId);
       return me;
     },
     staleTime: 30_000,
