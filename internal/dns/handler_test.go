@@ -143,3 +143,17 @@ func TestHandler_Routes_RefuseWhatCannotWork(t *testing.T) {
 		})
 	}
 }
+
+// The trial routes map the use-case's refusals: no such trial, and a keep without a person's browser session.
+func TestHandler_TrialRoutes_MapTheirErrors(t *testing.T) {
+	h, _, _ := newTestHandler()
+	routes := h.Routes()
+
+	rec := doJSON(t, routes, http.MethodPost, "/api/dns/trials/tr-missing/revert", nil)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "retrying a trial that does not exist")
+	rec = doJSON(t, routes, http.MethodPost, "/api/dns/trials/tr-missing/confirm", nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "a keep without a person's own session")
+	rec = doJSON(t, routes, http.MethodGet, "/api/dns/trials", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, "[]", rec.Body.String())
+}

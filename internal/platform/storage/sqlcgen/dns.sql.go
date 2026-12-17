@@ -783,6 +783,48 @@ func (q *Queries) ListServiceHostnames(ctx context.Context) ([]DnsServiceHostnam
 	return items, nil
 }
 
+const listTrialsToShow = `-- name: ListTrialsToShow :many
+SELECT id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at FROM dns_trials WHERE state IN ('pending', 'reverting', 'failed') ORDER BY deadline, id
+`
+
+func (q *Queries) ListTrialsToShow(ctx context.Context) ([]DnsTrial, error) {
+	rows, err := q.db.QueryContext(ctx, listTrialsToShow)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DnsTrial
+	for rows.Next() {
+		var i DnsTrial
+		if err := rows.Scan(
+			&i.ID,
+			&i.GatewayID,
+			&i.ExposureID,
+			&i.Label,
+			&i.ActorID,
+			&i.State,
+			&i.KeepRecord,
+			&i.KeepStack,
+			&i.PrevRoute,
+			&i.Removed,
+			&i.Deadline,
+			&i.SettledBy,
+			&i.SettledAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTunnels = `-- name: ListTunnels :many
 SELECT id, name, account_id, status, hostname, zone_id, zone, record_id, service, agent_service_id, token, created_at, updated_at FROM dns_tunnels ORDER BY created_at
 `

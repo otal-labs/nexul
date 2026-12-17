@@ -149,6 +149,9 @@ SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
 -- name: ListOpenTrials :many
 SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') ORDER BY deadline, id;
 
+-- name: ListTrialsToShow :many
+SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting', 'failed') ORDER BY deadline, id;
+
 -- name: GatewayOnTrial :one
 SELECT COUNT(*) FROM dns_trials WHERE gateway_id = ? AND id != ? AND state IN ('pending', 'reverting', 'failed');
 

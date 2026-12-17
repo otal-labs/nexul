@@ -47,12 +47,14 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   every 30 seconds, so the stored state never says kept for a change that went.
 - **Nothing retries forever.** A revert still failing an hour past its deadline ends the trial as `failed`. Its audit
   row says what was removed, what is still there and the provider's last answer, and a gateway it left stays closed
-  to new exposures, because its stack may already be gone.
+  to new exposures, because its stack may already be gone. A failed trial stays in the banner with what it left until
+  a person retries the revert (`failed` → `reverting`, which the loop then runs once) or keeps what is left
+  (`failed` → `confirmed`, the same person-only keep), which opens the gateway again.
 - **Who keeps it.** DNS write, from a person's own browser session (`Actor.OnOwnDevice`). A working session is the proof
   the change left the instance reachable, which a token or an agent cannot give.
 - **The timer is the server's.** One loop sleeps until the soonest pending deadline and wakes on a commit to
   `dns_trials`, never polling; at start it reads the stored deadlines. A restart past a deadline reverts at once.
-- **Recorded.** Every trial ends once, in `confirmed`, `reverted` or `failed`, and the transaction that ends it writes
+- **Recorded.** Every trial ends in `confirmed`, `reverted` or `failed` (a failed one again after a retry), and the transaction that ends it writes
   its audit row: a keep names the person, a revert (`system`) names the trial, whose create it undid, what it removed
   and what it kept. Each row a revert deletes is noted on the trial in the delete's own transaction, so a revert that
   finishes after a restart still names what the pass before it removed. `dns.trial_changed` (pending, confirmed,

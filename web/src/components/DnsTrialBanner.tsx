@@ -1,7 +1,7 @@
-import { Timer } from "lucide-react";
+import { Timer, TriangleAlert } from "lucide-react";
 
 import { ActionButton } from "@/components/action/ActionButton";
-import { useConfirmTrial, useFetchTrials } from "@/hooks/DnsHooks";
+import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsHooks";
 import { useNow } from "@/hooks/useNow";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
 import type { DnsTrial } from "@/models/DNS";
@@ -15,14 +15,14 @@ const countdown = (ms: number) => {
 export const DnsTrialBanner = () => {
   const canRead = useHasPermission("dns:read");
   const { data: trials } = useFetchTrials(canRead);
-  const pending = trials ?? [];
-  const now = useNow(pending.length > 0);
+  const shown = trials ?? [];
+  const now = useNow(shown.some((trial) => trial.state !== "failed"));
 
-  if (pending.length === 0) return null;
+  if (shown.length === 0) return null;
 
   return (
     <div role="status" aria-live="polite" className="animate-in fade-in-0 slide-in-from-top-1 border-b border-border bg-card duration-200 ease-out">
-      {pending.map((trial) => (
+      {shown.map((trial) => (
         <TrialRow key={trial.id} trial={trial} left={Date.parse(trial.deadline) - now} />
       ))}
     </div>
@@ -30,6 +30,11 @@ export const DnsTrialBanner = () => {
 };
 
 const TrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
+  if (trial.state === "failed") return <FailedTrialRow trial={trial} />;
+  return <OpenTrialRow trial={trial} left={left} />;
+};
+
+const OpenTrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
   const confirm = useConfirmTrial();
   const reverting = trial.state === "reverting" || left <= 0;
   return (
@@ -49,6 +54,29 @@ const TrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
           Keep change
         </ActionButton>
       )}
+    </div>
+  );
+};
+
+// A failed revert stays until a person retries it or keeps what it left, which also opens its gateway again.
+const FailedTrialRow = ({ trial }: { trial: DnsTrial }) => {
+  const confirm = useConfirmTrial();
+  const retry = useRetryTrial();
+  const busy = confirm.isPending || retry.isPending;
+  const left = trial.left ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="dns-trial">
+      <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+      <p className="min-w-0 flex-1 basis-40 text-sm">
+        Reverting <span className="font-semibold">{trial.label}</span> failed.
+        {left.length > 0 && ` Still in place: ${left.join(", ")}.`}
+      </p>
+      <ActionButton permission="dns:delete" verb="retry DNS reverts" size="sm" variant="outline" disabled={busy} onClick={() => retry.mutate(trial.id)}>
+        Retry revert
+      </ActionButton>
+      <ActionButton permission="dns:write" verb="keep DNS changes" size="sm" disabled={busy} onClick={() => confirm.mutate(trial.id)}>
+        Keep what&apos;s left
+      </ActionButton>
     </div>
   );
 };

@@ -123,6 +123,8 @@ type Trial struct {
 	Deadline  time.Time `json:"deadline"`
 	SettledBy string    `json:"settled_by,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// Left names what a failed revert left in place, for the person deciding to retry it or keep it.
+	Left []string `json:"left,omitempty"`
 }
 
 // TrialChangedEvent is the dns.trial_changed payload.
@@ -159,19 +161,56 @@ func (s *Service) newTrial(ctx context.Context, asked bool, gatewayID, exposureI
 	}, nil
 }
 
-// ListTrials returns the changes still on trial or being reverted, soonest deadline first.
+// ListTrials returns the changes still on trial or being reverted, and those whose revert failed with what it left,
+// soonest deadline first.
 func (s *Service) ListTrials(ctx context.Context) ([]*Trial, error) {
 	if err := s.require(ctx, permissions.DNSRead); err != nil {
 		return nil, err
 	}
-	ts, err := s.repo.ListOpenTrials(ctx)
+	ts, err := s.repo.ListTrialsToShow(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list trials: %w", err)
+	}
+	for _, t := range ts {
+		if t.State != TrialFailed {
+			continue
+		}
+		e, g := s.leftBy(ctx, t)
+		if e != nil {
+			t.Left = append(t.Left, "exposure "+e.Hostname)
+		}
+		if g != nil {
+			t.Left = append(t.Left, "gateway on "+g.Machine)
+		}
 	}
 	return ts, nil
 }
 
-// ConfirmTrial keeps a change on trial. Only a person in their own browser session may: a working session is the
+// RetryTrial runs a failed revert again: it moves the trial back to reverting, and the revert loop, which that commit
+// wakes, removes what is left or ends it failed once more, so a retry and the loop never revert one trial together.
+func (s *Service) RetryTrial(ctx context.Context, trialID string) (*Trial, error) {
+	if err := s.require(ctx, permissions.DNSDelete); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(trialID) == "" {
+		return nil, fmt.Errorf("%w: trial id is required", apperrs.ErrInvalid)
+	}
+	t, err := s.repo.GetTrial(ctx, trialID)
+	if err != nil {
+		return nil, fmt.Errorf("get trial %s: %w", trialID, err)
+	}
+	if t.State != TrialFailed {
+		return nil, fmt.Errorf("%w: only a change whose revert failed can be retried", apperrs.ErrConflict)
+	}
+	a, _ := identity.ActorFromCtx(ctx)
+	if err := s.repo.SettleTrial(ctx, t.ID, TrialFailed, TrialReverting, a.ID, s.now().UTC(), "dns trial revert retried "+t.ID); err != nil {
+		return nil, fmt.Errorf("retry trial %s: %w", t.ID, err)
+	}
+	t.State, t.SettledBy = TrialReverting, a.ID
+	return t, nil
+}
+
+// ConfirmTrial keeps a change on trial, or what a failed revert left, which opens its gateway again. Only a person in their own browser session may: a working session is the
 // proof the change did not cut the instance off, which a token or an agent cannot give.
 func (s *Service) ConfirmTrial(ctx context.Context, trialID string) (*Trial, error) {
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
@@ -189,10 +228,11 @@ func (s *Service) ConfirmTrial(ctx context.Context, trialID string) (*Trial, err
 		return nil, fmt.Errorf("get trial %s: %w", trialID, err)
 	}
 	now := s.now().UTC()
-	if t.State != TrialPending || !now.Before(t.Deadline) {
+	onTrial := t.State == TrialPending && now.Before(t.Deadline)
+	if !onTrial && t.State != TrialFailed {
 		return nil, fmt.Errorf("%w: this change is no longer on trial", apperrs.ErrConflict)
 	}
-	if err := s.repo.SettleTrial(ctx, t.ID, TrialPending, TrialConfirmed, a.ID, now, "dns trial kept "+t.ID, s.trialEvent(*t, "confirmed")); err != nil {
+	if err := s.repo.SettleTrial(ctx, t.ID, t.State, TrialConfirmed, a.ID, now, "dns trial kept "+t.ID, s.trialEvent(*t, "confirmed")); err != nil {
 		return nil, fmt.Errorf("confirm trial %s: %w", t.ID, err)
 	}
 	t.State, t.SettledBy = TrialConfirmed, a.ID
@@ -336,15 +376,29 @@ func (s *Service) endRevert(ctx context.Context, t *Trial, state, rest string, w
 // there and why, and a gateway it left stays closed to new exposures.
 func (s *Service) failTrial(ctx context.Context, t *Trial, cause error) error {
 	var left []string
-	if _, err := s.repo.GetExposure(ctx, t.ExposureID); t.ExposureID != "" && err == nil {
-		left = append(left, "exposure "+t.ExposureID)
+	e, g := s.leftBy(ctx, t)
+	if e != nil {
+		left = append(left, "exposure "+e.ID)
 	}
-	if _, err := s.repo.GetGateway(ctx, t.GatewayID); t.GatewayID != "" && err == nil {
-		left = append(left, "gateway "+t.GatewayID)
+	if g != nil {
+		left = append(left, "gateway "+g.ID)
 	}
 	reason := []rune(cause.Error())
 	rest := fmt.Sprintf("left: %s; reason: %s", orNone(strings.Join(left, ", ")), string(reason[:min(len(reason), 300)]))
 	return s.endRevert(ctx, t, TrialFailed, rest, true)
+}
+
+// leftBy is the exposure and the gateway the trial made that are still there; one that cannot be read counts as gone.
+func (s *Service) leftBy(ctx context.Context, t *Trial) (*Exposure, *Gateway) {
+	var e *Exposure
+	var g *Gateway
+	if t.ExposureID != "" {
+		e, _ = s.repo.GetExposure(ctx, t.ExposureID)
+	}
+	if t.GatewayID != "" {
+		g, _ = s.repo.GetGateway(ctx, t.GatewayID)
+	}
+	return e, g
 }
 
 func orNone(v string) string {
