@@ -488,24 +488,45 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID string, answer harness.Q
 			return nil, err
 		}
 	}
-	if _, err := r.threads.PostMessage(ctx, trail.ConversationID, actor, body); err != nil {
-		return nil, fmt.Errorf("post answer: %w", err)
+	return r.resumeParked(ctx, trail, actor, body, answer)
+}
+
+// resumeParked starts the fresh turn of a run whose turn closed under its question, once the answer claims the run.
+func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body string, answer harness.QuestionAnswer) (*Trail, error) {
+	trailID := trail.ID
+	tgt, err := r.readTarget(ctx, trail.TargetType, trail.TargetID)
+	if err != nil {
+		r.log.Warn("plays: answer could not read the target", "trail", trailID, "error", err)
+	}
+	play := r.answerContext(ctx, trail)
+	release, err := r.resumes.acquire(ctx, trailID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	// A Stop or another answer may have moved the run since it was read; only the one that claims it goes on.
+	claimed, err := r.trails.ClaimTrail(ctx, trailID, TrailWaiting, TrailRunning)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
 	}
 	trail.Question.Answer = &answer
 	trail.State = TrailRunning
 	r.save(ctx, trail)
 	r.recordFollowUps(ctx, trail, actor, answer)
-	tgt, err := r.readTarget(ctx, trail.TargetType, trail.TargetID)
-	if err != nil {
-		r.log.Warn("plays: answer could not read the target", "trail", trailID, "error", err)
-	}
 	snapshot := *trail
 	r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
-		ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, RequestBody: body,
-		Answer: &harness.PendingAnswer{RequestID: trail.Question.RequestID, Answer: answer},
-		Play:   r.answerContext(ctx, trail),
-		Target: trailTarget(trail),
+		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body,
+		Answer: &harness.PendingAnswer{RequestID: snapshot.Question.RequestID, Answer: answer},
+		Play:   play,
+		Target: trailTarget(&snapshot),
 	}, true)
+	release()
+	if _, err := r.threads.PostMessage(ctx, snapshot.ConversationID, actor, body); err != nil {
+		r.log.Warn("plays: answer delivered but its message did not post", "trail", trailID, "error", err)
+	}
 	return &snapshot, nil
 }
 

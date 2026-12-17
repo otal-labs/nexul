@@ -3,6 +3,7 @@ package plays
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -185,6 +186,110 @@ func TestAnswer_HarnessRefuses_PostsNoAnswerAndKeepsWaiting(t *testing.T) {
 	}
 	assert.Len(t, f.threads.snapshot(), before, "a refused answer leaves no Answered message to pile up on retry")
 	assert.Equal(t, TrailWaiting, f.trails.all()[0].State)
+}
+
+// hookThreads runs then once, inside the next PostMessage: an answer resuming a parked run posts it there.
+type hookThreads struct {
+	*fakeThreads
+	then atomic.Pointer[func()]
+}
+
+func (h *hookThreads) PostMessage(ctx context.Context, conversationID, authorID, body string) (string, error) {
+	if then := h.then.Swap(nil); then != nil {
+		(*then)()
+	}
+	return h.fakeThreads.PostMessage(ctx, conversationID, authorID, body)
+}
+
+// raceTrails runs then once, right after the next trail read: a caller has read the run and not yet acted on it.
+type raceTrails struct {
+	TrailRepo
+	then atomic.Pointer[func()]
+}
+
+func (r *raceTrails) GetTrail(ctx context.Context, id string) (*Trail, error) {
+	t, err := r.TrailRepo.GetTrail(ctx, id)
+	if then := r.then.Swap(nil); then != nil {
+		(*then)()
+	}
+	return t, err
+}
+
+func parkedRun(t *testing.T, f *runnerFixture) *Trail {
+	t.Helper()
+	trail, obs := driveTurn(t, f, ticketRun())
+	obs.OnStarted("sess-1")
+	obs.OnQuestion(askedQuestion())
+	obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
+	return trail
+}
+
+func answeredPosts(f *runnerFixture) int {
+	n := 0
+	for _, p := range f.threads.snapshot() {
+		if p.body == "Answered: Yes" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAnswer_StopWhileTheAnswerResumesAParkedRun_StopsTheFreshTurn(t *testing.T) {
+	f := heldFixture(t)
+	trail := parkedRun(t, f)
+	var stopErr error
+	hook := &hookThreads{fakeThreads: f.threads}
+	stop := func() { _, stopErr = f.runner.Stop(ctxAs(starter), trail.ID) }
+	hook.then.Store(&stop)
+	f.runner.threads = hook
+
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	require.NoError(t, err)
+	require.NoError(t, stopErr)
+	<-f.turns.done
+	assert.Equal(t, []string{trail.ConversationID}, f.turns.interrupted, "the stop reaches the turn the answer started")
+	f.turns.last().Observer.OnFinished(harness.TurnResult{State: harness.TurnInterrupted}, "")
+
+	final := f.trails.all()[0]
+	assert.Equal(t, TrailInterrupted, final.State, "a stopped run stays stopped")
+	assert.Len(t, f.trails.eventsFor(TopicRunFinished), 1)
+}
+
+func TestAnswer_StoppedAfterItWasRead_IsRefusedAndStartsNoTurn(t *testing.T) {
+	f := heldFixture(t)
+	trail := parkedRun(t, f)
+	race := &raceTrails{TrailRepo: f.runner.trails}
+	stop := func() {
+		_, err := f.runner.Stop(ctxAs(starter), trail.ID)
+		require.NoError(t, err)
+	}
+	race.then.Store(&stop)
+	f.runner.trails = race
+
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Equal(t, TrailInterrupted, f.trails.all()[0].State, "a stopped run stays stopped")
+	assert.Len(t, f.turns.reqs, 1, "no fresh turn on a stopped run")
+	assert.Zero(t, answeredPosts(f), "a refused answer posts nothing")
+}
+
+func TestAnswer_TwoAnswersAtOnce_ResumeOneTurn(t *testing.T) {
+	f := heldFixture(t)
+	trail := parkedRun(t, f)
+	var otherErr error
+	hook := &hookThreads{fakeThreads: f.threads}
+	other := func() {
+		_, otherErr = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	}
+	hook.then.Store(&other)
+	f.runner.threads = hook
+
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	require.NoError(t, err)
+	assert.ErrorIs(t, otherErr, apperrs.ErrConflict, "the later answer finds the run resumed")
+	<-f.turns.done
+	assert.Len(t, f.turns.reqs, 2, "one fresh turn on the session")
+	assert.Equal(t, 1, answeredPosts(f))
 }
 
 func TestAnswer_Refusals(t *testing.T) {

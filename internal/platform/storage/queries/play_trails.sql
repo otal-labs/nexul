@@ -12,6 +12,11 @@ SELECT * FROM play_trails WHERE id = ?;
 UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, ended_at = ?, last_error = ?, reply_message_id = ?, activity = ?, question = ?, teammates_steer = ?
 WHERE id = ?;
 
+-- name: ClaimPlayTrail :execrows
+-- Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win.
+UPDATE play_trails SET state = sqlc.arg(state), ended_at = sqlc.arg(ended_at)
+WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
+
 -- name: ListPlayTrailsByTarget :many
 SELECT * FROM play_trails WHERE target_type = ? AND target_id = ? ORDER BY started_at DESC, id DESC;
 

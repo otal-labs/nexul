@@ -97,6 +97,8 @@ type TrailRepo interface {
 	GetTrail(ctx context.Context, id string) (*Trail, error)
 	// UpdateTrail persists the run's moving parts: state, session, activity, and the terminal fields.
 	UpdateTrail(ctx context.Context, t *Trail, evts ...eventbus.OutboxEvent) error
+	// ClaimTrail moves the trail from state from to state to; false when it had already left from.
+	ClaimTrail(ctx context.Context, id string, from, to TrailState) (bool, error)
 	// ListTrailsByTarget returns newest first.
 	ListTrailsByTarget(ctx context.Context, targetType TargetType, targetID string) ([]*Trail, error)
 	// ListActiveTrailsByTargets returns the starting, running, or waiting trails on any of the given targets.

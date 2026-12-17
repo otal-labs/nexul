@@ -294,6 +294,26 @@ func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Tra
 	if err != nil {
 		r.log.Warn("plays: stop could not read the target", "trail", trail.ID, "error", err)
 	}
+	release, err := r.resumes.acquire(ctx, trail.ID)
+	if err != nil {
+		return nil, err
+	}
+	claimed, err := r.trails.ClaimTrail(ctx, trail.ID, trail.State, TrailInterrupted)
+	release()
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		// An answer resumed it, or its turn ended, since it was read: stop it as it is now.
+		fresh, err := r.trails.GetTrail(ctx, trail.ID)
+		if err != nil {
+			return nil, fmt.Errorf("get trail %s: %w", trail.ID, err)
+		}
+		if !fresh.State.Active() {
+			return nil, fmt.Errorf("%w: the run has already ended", apperrs.ErrConflict)
+		}
+		return r.stopRun(ctx, fresh, reason)
+	}
 	r.finish(ctx, trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "Run "+reason+".")
 	return trail, nil
 }
