@@ -23,12 +23,14 @@ contradicts an ADR, say so instead of quietly overriding it.
 - React: derive what can be derived and keep server state in the query layer; the react-hooks lint
   (web and native) fails a setState inside an effect.
 - Web is built at 768px first, since phones are the native app (ADR 0080), and checked at 768, 1024
-  and 1440px with a mouse, at 768 and 1024 in a touch context (Playwright `hasTouch: true,
-  isMobile: true`, asserting `matchMedia('(pointer: coarse)').matches`) and in light mode.
-  `website/` and the pages the server renders under `/pub/` are mobile-first: phones get them. A UI
-  PR's body ends with `Checked at: <widths> · <themes> · <mouse/touch>`, naming ADR 0080 when it
-  starts at 768, and one without a touch and a light entry is not done. Lint rejects a colour
-  literal; a palette class (`bg-red-500`) passes it and is still a one-off.
+  and 1440px with a mouse, at 768 and 1024 by touch, and in light mode. The crawl gate
+  (`scripts/ci.sh crawl`, `web/e2e/crawl.ts`) runs that matrix on the e2e seed for every web change
+  and fails on touch targets, sideways scroll, covered or cut controls, contrast, names, focus and
+  off-token colours; a person checks the rest: the design, motion, and states the seed doesn't
+  reach. `website/` and the pages the server renders under `/pub/` are mobile-first: phones get
+  them. A UI PR's body ends with the `Checked at:` line the crawl prints, naming ADR 0080 when it
+  starts at 768. Lint rejects a colour literal; a palette class (`bg-red-500`) passes it and is still
+  a one-off.
 - Before calling a feature done, check which surfaces it reaches: HTTP route, events
   (`make event-schemas`), live push (`make live-topics`), web and phone (`client-core/` for shared
   code), search, permissions, the way back out (archive/restore), and the user guide page under

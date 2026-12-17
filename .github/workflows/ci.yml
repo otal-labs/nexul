@@ -22,6 +22,7 @@ jobs:
       automations: ${{ steps.jobs.outputs.automations }}
       native: ${{ steps.jobs.outputs.native }}
       repo: ${{ steps.jobs.outputs.repo }}
+      crawl: ${{ steps.jobs.outputs.crawl }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -183,3 +184,37 @@ jobs:
       - run: scripts/ci.sh native
       - if: failure()
         run: tail -n 200 .ci/*.log
+
+  # The crawl gate: the built app on a fresh e2e seed at every width, theme and pointer (scripts/ci.sh crawl_gate).
+  # Budget 15 minutes for a full crawl; a change only pages import crawls those pages.
+  crawl:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.crawl == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # The crawl and the e2e seed run on Node: the seed writes the database through node:sqlite.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      # The Chromium the lockfile's Playwright pins, as web/e2e.Dockerfile installs it.
+      - run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
+      - run: scripts/ci.sh crawl
+        env:
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      - if: failure()
+        run: tail -n 200 .ci/*.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: crawl-report
+          path: .ci/crawl/

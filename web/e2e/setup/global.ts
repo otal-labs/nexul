@@ -15,7 +15,7 @@ import {
   E2E_WORKSPACE_ID,
   mintToken,
   openDb,
-} from "../helpers";
+} from "../helpers.ts";
 
 // Mirrors what auth.Service.CompleteOwnerWizard / tenancy.BindDefaultWorkspaceOwner set up for a real owner, since this seed bypasses that flow and writes the DB directly; workspace membership is what grants every permission via access.Service.HasPermission's Owner-role bypass.
 const DEFAULT_WORKSPACE_ID = E2E_WORKSPACE_ID;
@@ -23,6 +23,12 @@ const DEFAULT_OWNER_ROLE_ID = E2E_OWNER_ROLE_ID;
 
 // Seeds a deterministic e2e owner (first_login_done so OnboardingGate lets the app load), bound to the default workspace since every permission flows through workspace membership; default statuses ship in migration 0022 so the board works out of the box.
 export async function setup(): Promise<void> {
+  await seed();
+  await waitForMachine();
+}
+
+// The rows every crawl and spec starts from; the crawl gate runs this alone, with no runner to wait for.
+export async function seed(): Promise<void> {
   // A starting server answers 503 until its migrations are done, so a gateway that answers otherwise has the full schema.
   await waitForServer();
   const db = openDb();
@@ -104,7 +110,6 @@ export async function setup(): Promise<void> {
   ).run(BASE_URL, "e2e-github-client-id", sealSecret("e2e-github-client-secret"));
   db.close();
   console.log("e2e seed: user + project + workspace membership + instance settings ready");
-  await waitForMachine();
 }
 
 // The server has no readiness gate in docker-compose.e2e.yml, so retry past a cold-start connection refusal and the 503 of its start.
