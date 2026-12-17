@@ -26,6 +26,8 @@ type fakeRepo struct {
 	autoPlayErr error
 	// autoPlayLists counts ListAutoPlays calls, so a list proves it reads once per page.
 	autoPlayLists int
+	// scheduleReads counts ListEnabledScheduleAutoPlays calls, one per pass of the scheduler.
+	scheduleReads int
 	// health is what RunHealth answers per play, and healthScope the scope it was last asked for.
 	health      map[string]RunHealth
 	healthErr   error
@@ -382,6 +384,9 @@ func allowAll(userID string) *fakePerm {
 }
 
 func (f *fakeRepo) ListEnabledScheduleAutoPlays(context.Context) ([]*AutoPlay, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.scheduleReads++
 	return nil, nil
 }
 

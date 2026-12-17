@@ -3,12 +3,30 @@ package plays
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
+
+func TestRunSchedules_AScheduleChangeIsReadAtOnce_NotAtTheHourlyFallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newFakeRepo()
+		r := NewRunner(RunnerConfig{Plays: repo, Queue: struct{ QueueRepo }{}, Facts: struct{ FactReader }{}})
+		go r.RunSchedules(t.Context())
+		synctest.Wait()
+
+		require.NoError(t, r.HandleScheduleChanged(t.Context(), eventbus.Event{}))
+		synctest.Wait()
+		repo.mu.Lock()
+		defer repo.mu.Unlock()
+		assert.Equal(t, 2, repo.scheduleReads, "the change wakes the scheduler with no time passed")
+	})
+}
 
 func TestFiring_SweepsTheLatestMissedFiringWhileItCanStillStartSomething(t *testing.T) {
 	at := func(day, hour, minute int) time.Time { return time.Date(2026, 11, day, hour, minute, 0, 0, time.UTC) }
