@@ -1123,15 +1123,23 @@ func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []
 	if err != nil {
 		return err
 	}
-	if len(edits) > 0 {
-		edited, err := u.t.ApplyEdits(ctx, u.id, edits)
+	if len(edits) == 0 {
+		return discard(u.t.UpdateTicketFrom(ctx, u.id, valueOr(title, current.Title), valueOr(body, current.Body), readAt))
+	}
+	for attempt := 1; ; attempt++ {
+		edited, base, err := u.t.ApplyEdits(ctx, u.id, edits)
 		if err != nil {
 			return err
 		}
-		body = &edited
+		_, err = u.t.UpdateTicketGuarded(ctx, u.id, valueOr(title, current.Title), edited, tickets.SaveGuard{ReadAt: readAt, Body: &base})
+		if !errors.Is(err, apperrs.ErrConflict) || !readAt.IsZero() || attempt == editAttempts {
+			return err
+		}
 	}
-	return discard(u.t.UpdateTicketFrom(ctx, u.id, valueOr(title, current.Title), valueOr(body, current.Body), readAt))
 }
+
+// editAttempts bounds how often edits are applied again after another save landed between their read and their save.
+const editAttempts = 5
 
 func (u ticketUpdate) labelSteps(in ticketUpdateIn) []step {
 	var steps []step

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestEdits_TwoAgentsEditingOneDocOrMemoryAtOnceBothLand: two doc_update or memory_update calls with edits to different
+// TestEdits_TwoAgentsEditingOneDocOrMemoryAtOnceBothLand: two doc_update, memory_update or ticket_update calls with edits to different
 // words, sent at the same moment, each answer saved, so each edit must be in the text afterwards.
 func TestEdits_TwoAgentsEditingOneDocOrMemoryAtOnceBothLand(t *testing.T) {
 	t.Parallel()
@@ -36,6 +36,7 @@ func TestEdits_TwoAgentsEditingOneDocOrMemoryAtOnceBothLand(t *testing.T) {
 	kinds := []struct{ create, createArgs, update, get string }{
 		{"doc_create", `{"project_id":"project-general","title":"Race","body":"alpha beta"}`, "doc_update", "doc_get"},
 		{"memory_create", `{"project_id":"project-general","title":"Race","when_to_use":"always","body":"alpha beta"}`, "memory_update", "memory_get"},
+		{"ticket_create", `{"project_id":"project-general","title":"Race","body":"alpha beta"}`, "ticket_update", "ticket_get"},
 	}
 	for _, k := range kinds {
 		for range 10 {

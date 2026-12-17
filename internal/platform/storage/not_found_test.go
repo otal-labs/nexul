@@ -82,7 +82,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"WorkspacesRepo.Get", func(ctx context.Context) error { return ign(s.Workspaces.Get(ctx, "missing")) }},
 		{"TicketsRepo.GetByID", func(ctx context.Context) error { return ign(s.Tickets.GetByID(ctx, "missing")) }},
 		{"TicketsRepo.UpdateTicket", func(ctx context.Context) error {
-			return s.Tickets.UpdateTicket(ctx, "missing", "New title", "New body", time.Time{}, nil, nil)
+			return s.Tickets.UpdateTicket(ctx, "missing", "New title", "New body", tickets.SaveGuard{}, nil, nil)
 		}},
 		{"TicketsRepo.UpdateStatus", func(ctx context.Context) error {
 			return s.Tickets.UpdateStatus(ctx, "missing", tickets.StatusDone, nil, nil)

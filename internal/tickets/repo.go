@@ -124,8 +124,8 @@ type Repo interface {
 	ListDue(ctx context.Context, workspaceID, from, to string, scope TicketScope) ([]*Ticket, error)
 	// UpdateTicket edits a ticket's title and body in place, keeping its identity; the ticket must exist. A non-nil credit
 	// also writes a description version, unless the newest holds the body, and prunes past KeptDescriptionVersions.
-	// UpdateTicket refuses with ErrConflict, inside its write, when readAt is set and the ticket was saved after it.
-	UpdateTicket(ctx context.Context, id, title, body string, readAt time.Time, changes []Change, credit *Credit, evts ...eventbus.OutboxEvent) error
+	// UpdateTicket refuses with ErrConflict, inside its write, when guard finds the ticket moved on from what the save was built on.
+	UpdateTicket(ctx context.Context, id, title, body string, guard SaveGuard, changes []Change, credit *Credit, evts ...eventbus.OutboxEvent) error
 	// UpdateDoc sets the ticket's source doc; empty clears it. The ticket must exist.
 	UpdateDoc(ctx context.Context, id, docID string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// SetPosition orders a ticket within its current (status, category) pair (ADR 0002).
@@ -166,4 +166,12 @@ type Repo interface {
 	// UnlinkBranch removes a branch's link; a link that is not there is a no-op.
 	UnlinkBranch(ctx context.Context, id string, link BranchLink) error
 	ListBranchLinks(ctx context.Context, id string) ([]BranchLink, error)
+}
+
+// SaveGuard is what a title and body save was built on; the zero value checks nothing.
+type SaveGuard struct {
+	// ReadAt is the updated_at the caller read: a save after it refuses the write (ADR 0269).
+	ReadAt time.Time
+	// Body is the stored body edits were applied to: any other body refuses the write, so the edits apply again to it.
+	Body *string
 }
