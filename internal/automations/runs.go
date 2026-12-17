@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // RunOutcome is the terminal state of one delivery attempt.
@@ -51,12 +52,14 @@ const (
 	StepFailed StepStatus = "failed"
 )
 
-// Caps on what one event's steps may store (ADR 0291).
+// Caps on what one event's steps may store (ADR 0291); an automation keeps at most MaxStepsPerAutomation steps of its
+// earlier events besides the current one's, so its steps hold at most about 36 MB.
 const (
-	MaxStepsPerEvent  = 100
-	maxStepResult     = 32 << 10
-	maxStepNameLength = 200
-	maxStepError      = 4 << 10
+	MaxStepsPerEvent      = 100
+	MaxStepsPerAutomation = 1000
+	maxStepResult         = 32 << 10
+	maxStepNameLength     = 200
+	maxStepError          = 4 << 10
 )
 
 // Step is one durable step of an event's handler: a done step's result is handed back instead of running it again.
@@ -80,8 +83,8 @@ type RunsRepo interface {
 	ListByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
 	// ListFailedByAutomation is ListByAutomation narrowed to failure and crash.
 	ListFailedByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error)
-	// DeleteOlderThan removes runs and steps that finished before the cutoff.
-	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
+	// DeleteOlderThan removes at most limit runs and limit steps that finished before the cutoff, in one write.
+	DeleteOlderThan(ctx context.Context, before time.Time, limit int) (int64, error)
 	// SaveStep stores a step unless it is already done; ErrInvalid when the event already holds MaxStepsPerEvent others.
 	SaveStep(ctx context.Context, automationID, eventID string, step Step) error
 	ListSteps(ctx context.Context, automationID, eventID string) ([]Step, error)
@@ -158,16 +161,40 @@ func (s *RunsService) Get(ctx context.Context, actorID, automationID, runID stri
 	if err != nil {
 		return nil, fmt.Errorf("list steps of run %s: %w", runID, err)
 	}
+	maskRun(run)
 	return run, nil
 }
 
-// Cleanup deletes rows older than retention; no permission check, it runs from a background loop, not a request.
-func (s *RunsService) Cleanup(ctx context.Context, retention time.Duration) (int64, error) {
-	n, err := s.repo.DeleteOlderThan(ctx, time.Now().Add(-retention))
-	if err != nil {
-		return 0, fmt.Errorf("cleanup automation runs: %w", err)
+// maskRun hides secrets in what the automation's code wrote. Step results are stored as they came, since a
+// redelivery hands them back to the code, so they are masked here on the way out; logs and errors were masked on the
+// way in, and again here for rows stored before that.
+func maskRun(run *Run) {
+	run.Logs, run.Error = redact.Tokens(run.Logs), redact.Tokens(run.Error)
+	for i := range run.Steps {
+		run.Steps[i].Error = redact.Tokens(run.Steps[i].Error)
+		if masked, n := redact.Secrets(string(run.Steps[i].Result)); n > 0 {
+			run.Steps[i].Result = json.RawMessage(masked)
+		}
 	}
-	return n, nil
+}
+
+// cleanupBatch bounds one retention write, so the pass never holds the writer for one unbounded delete.
+const cleanupBatch = 500
+
+// Cleanup deletes rows older than retention in batches; no permission check, it runs from a background loop, not a request.
+func (s *RunsService) Cleanup(ctx context.Context, retention time.Duration) (int64, error) {
+	before := time.Now().Add(-retention)
+	var total int64
+	for {
+		n, err := s.repo.DeleteOlderThan(ctx, before, cleanupBatch)
+		total += n
+		if err != nil {
+			return total, fmt.Errorf("cleanup automation runs: %w", err)
+		}
+		if n < cleanupBatch {
+			return total, nil
+		}
+	}
 }
 
 // RunsHandler adapts run history to the HTTP/JSON gateway (ADR 0019).

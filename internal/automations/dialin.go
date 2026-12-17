@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // DialinConfig wires the server-side automations WS handler (ADR 0046).
@@ -315,7 +316,7 @@ func (h *DialinHandler) saveStep(ctx context.Context, c *automationConn, f Frame
 	}
 	if f.Outcome != OutcomeSuccess {
 		step.Status = StepFailed
-		step.Error = f.Error[:min(len(f.Error), maxStepError)]
+		step.Error = redact.Tokens(f.Error[:min(len(f.Error), maxStepError)])
 	}
 	if err := validateStep(step); err != nil {
 		return err
@@ -347,11 +348,11 @@ func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *a
 		EventTopic:   a.eventTopic,
 		EventID:      a.eventID,
 		Outcome:      outcome,
-		Error:        errMsg,
+		Error:        redact.Tokens(errMsg),
 		StartedAt:    a.startedAt,
 		FinishedAt:   now,
 		DurationMS:   now.Sub(a.startedAt).Milliseconds(),
-		Logs:         appendCappedLog(a.logs, finalLog),
+		Logs:         redact.Tokens(appendCappedLog(a.logs, finalLog)),
 		CreatedAt:    now,
 	}
 	if outcome == RunOutcomeSuccess || outcome == RunOutcomeFailure {

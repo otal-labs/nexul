@@ -92,6 +92,52 @@ func TestRunsService_Cleanup_DeletesOldRuns(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestRunsService_Cleanup_DeletesInBatchesUntilNoneIsLeft(t *testing.T) {
+	repo := newFakeRunsRepo()
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	for i := range 2*cleanupBatch + 1 {
+		require.NoError(t, repo.Create(context.Background(), &Run{ID: fmt.Sprintf("r%d", i), AutomationID: "a1", CreatedAt: old}))
+	}
+
+	svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
+	n, err := svc.Cleanup(context.Background(), 30*24*time.Hour)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2*cleanupBatch+1), n)
+	left, err := repo.ListByAutomation(context.Background(), "a1", 10)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+// stepsRuns hands back fixed steps for any event.
+type stepsRuns struct {
+	*fakeRunsRepo
+	steps []Step
+}
+
+func (s stepsRuns) ListSteps(context.Context, string, string) ([]Step, error) { return s.steps, nil }
+
+// A run read before its logs were masked on the way in, and every step result, come out masked.
+func TestRunsService_Get_MasksSecretsInLogsErrorsAndSteps(t *testing.T) {
+	secret := "ghp_" + strings.Repeat("a", 36)
+	repo := stepsRuns{fakeRunsRepo: newFakeRunsRepo(), steps: []Step{
+		{Name: "fetch", Status: StepDone, Result: json.RawMessage(`{"token":"` + secret + `","n":1}`)},
+		{Name: "count", Status: StepDone, Result: json.RawMessage(`2`)},
+		{Name: "flaky", Status: StepFailed, Error: "refused " + secret},
+	}}
+	require.NoError(t, repo.Create(context.Background(), &Run{ID: "r1", AutomationID: "a1", Logs: "using " + secret, Error: "denied " + secret}))
+
+	run, err := NewRunsService(repo, runsAutomations(), allowAll("u1")).Get(context.Background(), "u1", "a1", "r1")
+	require.NoError(t, err)
+	raw, err := json.Marshal(run)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), secret)
+	assert.Contains(t, run.Logs, "using ")
+	var result map[string]any
+	require.NoError(t, json.Unmarshal(run.Steps[0].Result, &result), "a masked result is still JSON")
+	assert.InDelta(t, 1, result["n"], 0)
+	assert.JSONEq(t, `2`, string(run.Steps[1].Result))
+}
+
 func TestRunCleanupLoop_StopsOnContextCancel(t *testing.T) {
 	svc := NewRunsService(newFakeRunsRepo(), runsAutomations(), allowAll("u1"))
 	ctx, cancel := context.WithCancel(context.Background())

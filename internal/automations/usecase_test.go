@@ -154,6 +154,22 @@ func TestService_ListAndGet_CarryHealth(t *testing.T) {
 	require.ErrorContains(t, err, "disk gone")
 }
 
+// A run stored before errors were masked on the way in shows its last error masked.
+func TestService_List_MasksTheLastRunsError(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo, allowAll("owner"))
+	created, _, err := s.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	secret := "ghp_" + strings.Repeat("a", 36)
+	repo.health = map[string]Health{created.ID: {LastRun: &LastRun{Outcome: RunOutcomeCrash, Error: "denied " + secret}}}
+
+	list, err := s.List(context.Background(), "owner", "ws-1")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Contains(t, list[0].LastRun.Error, "denied ")
+	assert.NotContains(t, list[0].LastRun.Error, secret)
+}
+
 func TestService_SetEnabled(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, allowAll("owner"))

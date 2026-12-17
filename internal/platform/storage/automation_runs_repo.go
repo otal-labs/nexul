@@ -93,17 +93,19 @@ func (r *AutomationRunsRepo) ListFailedByAutomation(ctx context.Context, automat
 	return out, nil
 }
 
-func (r *AutomationRunsRepo) DeleteOlderThan(ctx context.Context, before time.Time) (int64, error) {
+func (r *AutomationRunsRepo) DeleteOlderThan(ctx context.Context, before time.Time, limit int) (int64, error) {
 	var n int64
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		var err error
-		n, err = r.q.WithTx(tx).DeleteAutomationRunsOlderThan(ctx, before.Unix())
+		q := r.q.WithTx(tx)
+		runs, err := q.DeleteAutomationRunsOlderThan(ctx, sqlcgen.DeleteAutomationRunsOlderThanParams{Before: before.Unix(), MaxRows: int64(limit)})
 		if err != nil {
 			return fmt.Errorf("delete old automation runs: %w", err)
 		}
-		if _, err := r.q.WithTx(tx).DeleteAutomationStepsOlderThan(ctx, before.UnixMilli()); err != nil {
+		steps, err := q.DeleteAutomationStepsOlderThan(ctx, sqlcgen.DeleteAutomationStepsOlderThanParams{Before: before.UnixMilli(), MaxRows: int64(limit)})
+		if err != nil {
 			return fmt.Errorf("delete old automation steps: %w", err)
 		}
+		n = runs + steps
 		return nil
 	})
 	return n, err
@@ -129,6 +131,9 @@ func (r *AutomationRunsRepo) SaveStep(ctx context.Context, automationID, eventID
 		if others >= automations.MaxStepsPerEvent {
 			return fmt.Errorf("%w: an event holds at most %d steps", apperrs.ErrInvalid, automations.MaxStepsPerEvent)
 		}
+		if err := trimAutomationSteps(ctx, q, automationID, eventID); err != nil {
+			return err
+		}
 		err = q.SaveAutomationStep(ctx, sqlcgen.SaveAutomationStepParams{
 			AutomationID: automationID, EventID: eventID, Name: s.Name, RunID: s.RunID, Status: string(s.Status),
 			Result: string(s.Result), Error: s.Error, Attempts: int64(s.Attempts),
@@ -139,6 +144,24 @@ func (r *AutomationRunsRepo) SaveStep(ctx context.Context, automationID, eventID
 		}
 		return nil
 	})
+}
+
+// trimAutomationSteps keeps an automation's earlier events to MaxStepsPerAutomation steps, the oldest leaving first.
+func trimAutomationSteps(ctx context.Context, q *sqlcgen.Queries, automationID, eventID string) error {
+	kept, err := q.CountAutomationStepsOfOtherEvents(ctx, sqlcgen.CountAutomationStepsOfOtherEventsParams{AutomationID: automationID, EventID: eventID})
+	if err != nil {
+		return fmt.Errorf("count automation steps of %s: %w", automationID, err)
+	}
+	if kept <= automations.MaxStepsPerAutomation {
+		return nil
+	}
+	err = q.DeleteOldestAutomationStepsOfOtherEvents(ctx, sqlcgen.DeleteOldestAutomationStepsOfOtherEventsParams{
+		AutomationID: automationID, EventID: eventID, MaxRows: kept - automations.MaxStepsPerAutomation,
+	})
+	if err != nil {
+		return fmt.Errorf("trim automation steps of %s: %w", automationID, err)
+	}
+	return nil
 }
 
 func (r *AutomationRunsRepo) ListSteps(ctx context.Context, automationID, eventID string) ([]automations.Step, error) {

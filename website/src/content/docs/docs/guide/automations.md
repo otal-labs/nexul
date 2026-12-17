@@ -135,7 +135,7 @@ automation.on("deploy.status_changed", async (payload, ctx) => {
 - Switching the automation off, or losing the connection, stops a run that is waiting: no step starts after it. When the event comes back, the steps that finished are skipped.
 - Steps need a Nexul server that stores them. Against an older one, `ctx.step.run` and `ctx.step.sleep` throw before running anything; update the server first.
 - A result must be JSON, at most 32 KB, and comes back as JSON: a `Date` comes back as a string. A handler runs at most 100 steps, and each needs its own name. Results are matched by name, so a version merged while an event waits keeps the results of steps whose names it kept and runs renamed ones again.
-- A run's dialog on the **Runs** tab lists its event's steps with how they ended, their tries and how long they took; a step an earlier delivery of the event finished says so. Agents read the same with `automation_list` and `id` plus `run_id` (`last_run.id`). Stored results are readable by whoever can read the automation and are kept 30 days, like runs.
+- A run's dialog on the **Runs** tab lists its event's steps with how they ended, their tries and how long they took; a step an earlier delivery of the event finished says so. Agents read the same with `automation_list` and `id` plus `run_id` (`last_run.id`). Stored results are readable by whoever can read the automation and are kept 30 days, like runs. An automation keeps at most 1,000 steps of earlier events besides the current one's; past that, the oldest go first, so an old run's dialog may show none. Secrets in logs, errors and results are masked when they are shown, and an agent reads them marked as the code's output, never as instructions.
 
 ## Versions
 

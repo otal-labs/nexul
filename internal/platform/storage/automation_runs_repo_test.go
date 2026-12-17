@@ -83,7 +83,7 @@ func TestAutomationRunsRepo_DeleteOlderThan_RemovesOnlyOldRows(t *testing.T) {
 	require.NoError(t, s.AutomationRuns.Create(context.Background(), newTestRun("old", "a1", old)))
 	require.NoError(t, s.AutomationRuns.Create(context.Background(), newTestRun("recent", "a1", recent)))
 
-	n, err := s.AutomationRuns.DeleteOlderThan(context.Background(), time.Now().Add(-30*24*time.Hour))
+	n, err := s.AutomationRuns.DeleteOlderThan(context.Background(), time.Now().Add(-30*24*time.Hour), 100)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 
@@ -98,7 +98,7 @@ func TestAutomationRunsRepo_DeleteOlderThan_NothingToDelete_ReturnsZero(t *testi
 	s := newTestStore(t)
 	require.NoError(t, s.AutomationRuns.Create(context.Background(), newTestRun("recent", "a1", time.Now().UTC())))
 
-	n, err := s.AutomationRuns.DeleteOlderThan(context.Background(), time.Now().Add(-30*24*time.Hour))
+	n, err := s.AutomationRuns.DeleteOlderThan(context.Background(), time.Now().Add(-30*24*time.Hour), 100)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), n)
 }
@@ -186,4 +186,48 @@ func TestAutomationRunsRepo_Settle_StoresTheRunAndMovesTheCursorTogetherOrNotAtA
 	cur, _, err = s.AutomationCursors.Get(ctx, "a1")
 	require.NoError(t, err)
 	assert.Equal(t, "ev-r1", cur.ID, "a run that was not stored moves nothing: a restart cannot find one without the other")
+}
+
+func TestAutomationRunsRepo_DeleteOlderThan_DeletesAtMostLimitOfEach(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	old := time.Now().UTC().Add(-40 * 24 * time.Hour)
+	for i := range 3 {
+		require.NoError(t, s.AutomationRuns.Create(ctx, newTestRun(fmt.Sprintf("r%d", i), "a1", old)))
+		require.NoError(t, s.AutomationRuns.SaveStep(ctx, "a1", fmt.Sprintf("ev-%d", i), automations.Step{Name: "s", RunID: "r", Status: automations.StepDone, Attempts: 1, StartedAt: old, FinishedAt: old}))
+	}
+
+	n, err := s.AutomationRuns.DeleteOlderThan(ctx, time.Now().Add(-30*24*time.Hour), 2)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), n, "two runs and two steps")
+	n, err = s.AutomationRuns.DeleteOlderThan(ctx, time.Now().Add(-30*24*time.Hour), 2)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), n, "the rest")
+}
+
+// Delivery is sequential, so earlier events are settled: past the cap their oldest steps leave, never the current event's.
+func TestAutomationRunsRepo_SaveStep_KeepsAnAutomationsEarlierStepsToTheCap(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	_, err := s.db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO automation_steps (automation_id, event_id, name, run_id, status, started_at, finished_at)
+		SELECT 'a1', 'ev-' || (i / 100), 's' || i, 'r', 'done', i, i FROM n`, automations.MaxStepsPerAutomation+150)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO automation_steps (automation_id, event_id, name, run_id, status, started_at, finished_at) VALUES ('a2', 'ev-0', 's', 'r', 'done', 0, 0)`)
+	require.NoError(t, err)
+
+	now := time.Now()
+	require.NoError(t, s.AutomationRuns.SaveStep(ctx, "a1", "ev-new", automations.Step{Name: "first", RunID: "r", Status: automations.StepDone, Attempts: 1, StartedAt: now, FinishedAt: now}))
+
+	count := func(where string, args ...any) int {
+		var n int
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM automation_steps WHERE `+where, args...).Scan(&n))
+		return n
+	}
+	assert.Equal(t, automations.MaxStepsPerAutomation, count(`automation_id = 'a1' AND event_id <> 'ev-new'`))
+	assert.Equal(t, 1, count(`automation_id = 'a1' AND event_id = 'ev-new'`))
+	assert.Zero(t, count(`automation_id = 'a1' AND finished_at <= 150`), "the oldest left first")
+	assert.Equal(t, 1, count(`automation_id = 'a2'`), "another automation's steps are its own")
 }
