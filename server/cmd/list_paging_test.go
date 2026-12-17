@@ -910,3 +910,38 @@ func TestListTools_AnInputNamedLikeARowFieldFiltersOnThatField(t *testing.T) {
 		assert.ElementsMatch(t, inputsThatFilterOnTheirField[c.tool.Name], overlap, "%s: inputs named like a row field", c.tool.Name)
 	}
 }
+
+// TestRows_StackDeploysRouteReadsOnlyItsPageWhenAsked: over 3,000 deploys of one stack, the stack page's window hands
+// back about its own rows, a count, and the last healthy deploy from far down the history; without one it still
+// answers every deploy.
+func TestRows_StackDeploysRouteReadsOnlyItsPageWhenAsked(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+		INSERT INTO deploys (id, service, target, image, status, strategy, created_at, updated_at, stack_id)
+		SELECT printf('dep-%05d', i), 'web', 'm1', 'web:' || i, IIF(i = 1, 'healthy', 'failed'), 'run', 2000000000 + i, 2000000000 + i, ? FROM n`, f.stack)
+	require.NoError(t, err)
+	routes := deploy.NewHandler(f.svc.deploySvc).Routes()
+	get := func(query string) []byte {
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/"+f.stack+"/deploys"+query, nil).WithContext(as(uOwner)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.Bytes()
+	}
+
+	st.Reset()
+	var page struct {
+		Items       []struct{ ID string } `json:"items"`
+		Total       int                   `json:"total"`
+		LastHealthy struct{ ID string }   `json:"last_healthy"`
+	}
+	require.NoError(t, json.Unmarshal(get("?limit=25&offset=100"), &page))
+	assert.Len(t, page.Items, 25)
+	assert.GreaterOrEqual(t, page.Total, 3000)
+	assert.Equal(t, "dep-00001", page.LastHealthy.ID, "the healthy deploy 2,999 rows down, after the fixture's own")
+	assert.Less(t, st.Rows(), int64(200), "rows handed back for one page")
+
+	var whole []json.RawMessage
+	require.NoError(t, json.Unmarshal(get(""), &whole))
+	assert.Len(t, whole, page.Total, "the call without paging parameters keeps answering every deploy")
+}

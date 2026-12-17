@@ -1,0 +1,23 @@
+// One window of a stack's deploy history, newest first; the last healthy deploy rides along since it can sit far down.
+export interface DeployPage<D> {
+  items: D[];
+  total: number;
+  last_healthy: D | null;
+}
+
+// A screen of rows; the newest are the ones read after a deploy.
+export const DEPLOY_PAGE_SIZE = 25;
+
+// The stack's newest deploy, its last healthy one and its count, without its history.
+export const latestDeployPath = (stackId: string): string => `/api/stacks/${stackId}/deploys?limit=1`;
+
+export const deployPagePath = (stackId: string, offset: number, failedOnly: boolean): string =>
+  `/api/stacks/${stackId}/deploys?limit=${DEPLOY_PAGE_SIZE}&offset=${offset}${failedOnly ? "&status=failed" : ""}`;
+
+// Where the next window starts, or undefined once every deploy is loaded or a window came back empty.
+export const nextDeployOffset = <D>(pages: DeployPage<D>[]): number | undefined => {
+  const last = pages.at(-1);
+  const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+  if (!last?.items.length || loaded >= last.total) return undefined;
+  return loaded;
+};

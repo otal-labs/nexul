@@ -32,7 +32,7 @@ type ReachFormData = z.infer<typeof ReachFormSchema>;
 // TunnelDeployWatch, without gating the form on it (reach is optional and the deploy may already be healthy).
 const DeployStatusLine = ({ stackId }: { stackId: string }) => {
   const { data: deploys } = useFetchStackDeploys(stackId, 3000);
-  const deploy = latestDeploy(deploys);
+  const deploy = latestDeploy(deploys?.items);
   const healthy = deploy?.status === "healthy";
   return (
     <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">

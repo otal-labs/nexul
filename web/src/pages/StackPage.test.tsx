@@ -29,7 +29,8 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), _
 // The viewer is an Owner with no rule on any item; every other read is the test's own.
 vi.mock("@/api/client", async () => {
   const { withOwner } = await import("@/test/viewer");
-  return { api: { get: withOwner(mocks.get), post: mocks.post, patch: mocks.patch, delete: mocks._delete }, errorMessage: () => "boom" };
+  const { pagedDeploys } = await import("@/test/deployPages");
+  return { api: { get: withOwner(pagedDeploys(mocks.get)), post: mocks.post, patch: mocks.patch, delete: mocks._delete }, errorMessage: () => "boom" };
 });
 
 const stack = {

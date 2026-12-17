@@ -13,8 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 func newDeployHandler(t *testing.T) *Handler {
@@ -422,4 +424,62 @@ func TestStackRoutes(t *testing.T) {
 		h.ServeHTTP(rec2, withActor(httptest.NewRequest(http.MethodDelete, "/api/stacks/svc-1", nil)))
 		assert.Equal(t, http.StatusNotFound, rec2.Code)
 	})
+}
+
+// TestStackDeployRoutes_PagesOnlyWhenAsked: a window names its total and the stack's last healthy deploy even when that
+// deploy sits on a later page; without a paging parameter the route still answers the whole history.
+func TestStackDeployRoutes_PagesOnlyWhenAsked(t *testing.T) {
+	repo := newFakeRepo()
+	seedDeploy(t, repo, &Deploy{ID: "d-old", StackID: "svc-1", Service: "api", Status: StatusHealthy, CreatedAt: at(1)})
+	seedDeploy(t, repo, &Deploy{ID: "d-mid", StackID: "svc-1", Service: "api", Status: StatusFailed, CreatedAt: at(2)})
+	seedDeploy(t, repo, &Deploy{ID: "d-new", StackID: "svc-1", Service: "api", Status: StatusFailed, CreatedAt: at(3)})
+	h := NewHandler(newTestService(repo)).Routes()
+	get := func(query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/svc-1/deploys"+query, nil))
+		return rec
+	}
+
+	for _, query := range []string{"?status=bogus", "?limit=1&status=done"} {
+		assert.Equal(t, http.StatusBadRequest, get(query).Code, query)
+	}
+
+	var whole []*Deploy
+	decodeDeploy(t, get(""), &whole)
+	assert.Len(t, whole, 3)
+
+	var page StackDeployPage
+	rec := get("?limit=1")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	decodeDeploy(t, rec, &page)
+	assert.Equal(t, 3, page.Total)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "d-new", page.Items[0].ID)
+	require.NotNil(t, page.LastHealthy, "the last healthy deploy comes with the first page")
+	assert.Equal(t, "d-old", page.LastHealthy.ID)
+
+	page = StackDeployPage{}
+	decodeDeploy(t, get("?status=failed&offset=1"), &page)
+	assert.Equal(t, 2, page.Total)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "d-mid", page.Items[0].ID)
+
+	page = StackDeployPage{}
+	decodeDeploy(t, get("?status=pending"), &page)
+	assert.Empty(t, page.Items)
+	assert.Equal(t, "d-old", page.LastHealthy.ID)
+}
+
+func TestPageStackDeploys_NeedsAStack(t *testing.T) {
+	_, err := newTestService(newFakeRepo()).PageStackDeploys(t.Context(), " ", "", paging.Window{})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "an empty stack would page every stack's deploys")
+}
+
+func TestPageStackDeploys_NoHealthyDeployIsNoLastHealthy(t *testing.T) {
+	repo := newFakeRepo()
+	seedDeploy(t, repo, &Deploy{ID: "d-1", StackID: "svc-1", Service: "api", Status: StatusFailed, CreatedAt: at(1)})
+	page, err := newTestService(repo).PageStackDeploys(t.Context(), "svc-1", "", paging.Window{})
+	require.NoError(t, err)
+	assert.Nil(t, page.LastHealthy)
+	assert.Equal(t, 1, page.Total)
 }
