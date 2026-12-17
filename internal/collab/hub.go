@@ -211,14 +211,12 @@ func (h *Hub) missedReset(roomID, since string) bool {
 // Reset runs write fenced against the room's live edits, then drops the room's stored state and sends every
 // participant a reset, so a server-side write wins over open editors and they reload it.
 func (h *Hub) Reset(ctx context.Context, roomID string, write func(context.Context) error) error {
-	h.mu.Lock()
-	s := h.sessions[roomID]
-	h.mu.Unlock()
-	if s != nil {
-		s.writeMu.Lock()
-		defer s.writeMu.Unlock()
-		s.commitSitting(ctx)
-	}
+	// Held even with nobody in the room, so one opened during the write is this room and fenced by its writeMu.
+	s := h.session(roomID)
+	defer h.removeSession(roomID)
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.commitSitting(ctx)
 	if err := write(ctx); err != nil {
 		return err
 	}
@@ -228,11 +226,8 @@ func (h *Hub) Reset(ctx context.Context, roomID string, write func(context.Conte
 	}
 	h.mu.Lock()
 	h.resets[roomID] = seq
-	s = h.sessions[roomID]
 	h.mu.Unlock()
-	if s != nil {
-		s.reset(seq)
-	}
+	s.reset(seq)
 	return nil
 }
 

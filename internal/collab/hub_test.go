@@ -406,3 +406,38 @@ func TestHubAJoinRacingTheLastLeaveSharesTheRoom(t *testing.T) {
 	bobRoom.handleCommit(ctx, bob, ClientMsg{Type: msgCommit, Update: "Ym9i", BaseSeq: 0, Body: `{"bob":"pre-write"}`})
 	assert.Zero(t, writer.count(), "bob's commit from before the server-side write is dropped")
 }
+
+// TestHubResetFencesARoomOpenedDuringItsWrite guards a seed from the body before a server-side write landing after
+// the reset: the room would replay the old text and the next commit would write it back over the new one.
+func TestHubResetFencesARoomOpenedDuringItsWrite(t *testing.T) {
+	ctx := t.Context()
+	store := NewMemoryStore()
+	hub := NewHub(testLogger(), store, &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
+	alice := newTestClient("alice")
+	var room *session
+	write := func(context.Context) error {
+		visitor := newTestClient("bob") // opens and closes the doc mid-write, which must not drop the fenced room
+		hub.session("doc-1").join(visitor)
+		hub.session("doc-1").leave(visitor)
+		hub.removeSession("doc-1")
+		hub.removeSession("doc-1")
+
+		room = hub.session("doc-1")
+		room.join(alice)
+		require.NoError(t, room.sendInit(ctx, alice))
+		require.Equal(t, msgInit, drain(t, alice).Type)
+		require.Equal(t, msgSeed, drain(t, alice).Type)
+		if room.writeMu.TryLock() { // a seed taking it now passes writable() and is stored after the reset
+			room.writeMu.Unlock()
+			t.Error("the room opened during the write is not fenced")
+		}
+		return nil
+	}
+	require.NoError(t, hub.Reset(ctx, "doc-1", write))
+	require.Equal(t, msgReset, drain(t, alice).Type)
+	room.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "b2xkLWJvZHk="}) // the seed, once the fence lifts
+
+	replay, err := store.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	assert.Empty(t, replay.Increments, "nothing from before the server-side write is stored after it")
+}
