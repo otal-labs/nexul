@@ -9,8 +9,8 @@ contradicts an ADR, say so instead of quietly overriding it.
 - One behavior, two adapters. The HTTP gateway (browser) and the MCP server (agents) both call
   the same use-case; business rules live there, never in `handler.go` or `mcp.go`. A capability
   the browser has and agents don't is half shipped. Extend an existing MCP tool before adding one.
-- SQLite is the only store. Lists page, sort and filter by access in SQL, never in Go after
-  reading every row.
+- SQLite is the only store. Lists page in SQL (ADR 0140); `server/cmd/list_tools_guard_test.go`
+  fails a list that reads every row without saying why it cannot grow.
 - Domains talk through the EventBus, not by importing each other (`internal/platform/boundaries` fails a new
   cross-domain import; adding an edge there is a design decision, not a fix).
 - Fast by default: a client refetches only what a frame names; a background loop waits on the

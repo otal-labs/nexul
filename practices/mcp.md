@@ -297,7 +297,8 @@ decide whether an agent picks the right tool.
   tool offers is a use-case filter, so the HTTP gateway gets it too; a tool
   that drops rows after the call holds a rule the gateway does not have.
   `mcptool.Paginate` is only for a list that arrives whole, from GitHub,
-  Cloudflare, or a handful of configuration rows.
+  Cloudflare, or a handful of configuration rows, and each call is listed
+  with that reason in `wholeLists` (`server/cmd/list_tools_guard_test.go`).
 - **`total` is honest.** It counts exactly what the pages hold, after
   filters and access, so `has_more` is true while anything remains. A scan
   cap that stops reading at a thousand rows makes both lie, and an agent

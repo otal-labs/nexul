@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -16,8 +17,10 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/calendar"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/mcp"
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -144,6 +147,38 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 			assert.Less(t, st.Rows(), int64(250), "rows handed back for one page")
 		})
 	}
+}
+
+// TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage: over 3,000 error groups on a stack and 3,000 dead letters, a page
+// of 50 of either hands back about its own rows and a count of all of them.
+func TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	for _, stmt := range []string{
+		fmt.Sprintf(`INSERT INTO error_groups (id, stack_id, fingerprint, title, first_seen, last_seen, noted_at)
+			SELECT printf('eg-%%05d', i), %q, printf('fp-%%05d', i), 'TypeError ' || i, unixepoch('now'), unixepoch('now') - i, 0 FROM n`, f.stack),
+		`INSERT INTO dead_letters (id, topic, payload, error, attempts, created_at)
+			SELECT printf('dl-%05d', i), 'tickets.changed', '{}', 'consumer failed', 5, 1700000000 + i FROM n`,
+	} {
+		_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) ` + stmt)
+		require.NoError(t, err)
+	}
+
+	st.Reset()
+	ids, page := callPage(t, f.svc.accessSvc, tool(t, crashintake.MCPTools(f.svc.crashIntakeSvc), "error_group_list"), uOwner, fmt.Sprintf(`{"stack_id":%q}`, f.stack))
+	assert.Len(t, ids, 50)
+	assert.Equal(t, 3000, page.Total)
+	assert.Less(t, st.Rows(), int64(250), "rows handed back for error_group_list")
+
+	registry := mcp.New(mcp.RegistryOptions{DeadLetter: f.store.DeadLetters, Access: f.svc.accessSvc})
+	asOwner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		registry.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: uOwner})))
+	})
+	st.Reset()
+	letters := toolJSON(t, asOwner, "", "dead_letter_list", `{}`)
+	assert.Len(t, letters["items"], 50)
+	assert.InDelta(t, 3000, letters["total"], 0)
+	assert.Less(t, st.Rows(), int64(250), "rows handed back for dead_letter_list")
 }
 
 // TestRows_HomeTicketsReadOnlyTheirPage: a project of 3,000 tickets, a third of them waiting on the viewer, hands the
