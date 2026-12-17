@@ -40,16 +40,19 @@ func (s *Service) GetTrialSettings(ctx context.Context) (TrialSettings, error) {
 	return s.repo.GetTrialSettings(ctx)
 }
 
+var (
+	errTrialSettingsOnOwnDevice = fmt.Errorf("%w: an Owner changes this from their own browser session", apperrs.ErrForbidden)
+	errConfirmTrialOnOwnDevice  = fmt.Errorf("%w: a person confirms a change from their own browser session", apperrs.ErrForbidden)
+)
+
 // SetTrialSettings turns changes on trial on or off. Only an Owner on their own device may: it decides whether
 // agents' creates stay. Switching off keeps every pending trial, as if that Owner had confirmed each one.
-func (s *Service) SetTrialSettings(ctx context.Context, in TrialSettings) (TrialSettings, error) {
+func (s *Service) SetTrialSettings(own identity.OwnDevice, in TrialSettings) (TrialSettings, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return TrialSettings{}, err
 	}
 	a, _ := identity.ActorFromCtx(ctx)
-	if !a.OnOwnDevice() {
-		return TrialSettings{}, fmt.Errorf("%w: an Owner changes this from their own browser session", apperrs.ErrForbidden)
-	}
 	if in.WindowSeconds == 0 {
 		in.WindowSeconds = int(TrialWindow.Seconds())
 	}
@@ -212,14 +215,12 @@ func (s *Service) RetryTrial(ctx context.Context, trialID string) (*Trial, error
 
 // ConfirmTrial keeps a change on trial, or what a failed revert left, which opens its gateway again. Only a person in their own browser session may: a working session is the
 // proof the change did not cut the instance off, which a token or an agent cannot give.
-func (s *Service) ConfirmTrial(ctx context.Context, trialID string) (*Trial, error) {
+func (s *Service) ConfirmTrial(own identity.OwnDevice, trialID string) (*Trial, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return nil, err
 	}
 	a, _ := identity.ActorFromCtx(ctx)
-	if !a.OnOwnDevice() {
-		return nil, fmt.Errorf("%w: a person confirms a change from their own browser session", apperrs.ErrForbidden)
-	}
 	if strings.TrimSpace(trialID) == "" {
 		return nil, fmt.Errorf("%w: trial id is required", apperrs.ErrInvalid)
 	}

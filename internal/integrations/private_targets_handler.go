@@ -39,7 +39,11 @@ func (h *PrivateTargetsHandler) set(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	st, err := h.svc.Set(r.Context(), req.Enabled)
+	own, ok := httpx.OwnDevice(w, r, errPrivateTargetsOnOwnDevice)
+	if !ok {
+		return
+	}
+	st, err := h.svc.Set(own, req.Enabled)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

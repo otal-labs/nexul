@@ -56,15 +56,15 @@ func (p *PrivateTargets) View(ctx context.Context) (PrivateTargetsSetting, error
 	return PrivateTargetsSetting{Enabled: on, ByUpgrade: on && byUpgrade}, err
 }
 
+var errPrivateTargetsOnOwnDevice = fmt.Errorf("%w: change who outbound posts may reach from your browser, not with a token", apperrs.ErrForbidden)
+
 // Set turns the switch on or off: the Owner decides it, so from their browser session, never a token.
-func (p *PrivateTargets) Set(ctx context.Context, on bool) (PrivateTargetsSetting, error) {
+func (p *PrivateTargets) Set(own identity.OwnDevice, on bool) (PrivateTargetsSetting, error) {
+	ctx := own.Context()
 	if err := p.requireOwner(ctx); err != nil {
 		return PrivateTargetsSetting{}, err
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if !actor.OnOwnDevice() {
-		return PrivateTargetsSetting{}, fmt.Errorf("%w: change who outbound posts may reach from your browser, not with a token", apperrs.ErrForbidden)
-	}
 	if err := p.store.SetPrivateTargets(ctx, on, actor.ID, p.now()); err != nil {
 		return PrivateTargetsSetting{}, err
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
@@ -73,6 +74,10 @@ func asPerson(session bool) context.Context {
 	return identity.WithActor(context.Background(), identity.Actor{ID: "alice", Session: session})
 }
 
+func aliceOwn() identity.OwnDevice {
+	return identitytest.OwnDevice(asPerson(true))
+}
+
 func createGateway(t *testing.T, s *dns.Service) *dns.Gateway {
 	t.Helper()
 	g, err := s.CreateGateway(asPerson(false), dns.CreateGatewayInput{
@@ -94,7 +99,7 @@ func putOnTrial(t *testing.T, store *storage.Store, e dns.Exposure, tr dns.Trial
 
 func createTrialGateway(t *testing.T, s *dns.Service) *dns.Gateway {
 	t.Helper()
-	_, err := s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: true})
+	_, err := s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: true})
 	require.NoError(t, err)
 	g := createGateway(t, s)
 	require.NotNil(t, g.Trial, "a trial create says so in its result")
@@ -115,23 +120,21 @@ func TestTrial_OffByDefaultACreateStaysAsItDoesWithoutTrials(t *testing.T) {
 	assert.Empty(t, prov.removedIDs())
 }
 
-func TestTrial_OnlyAnOwnerOnTheirOwnDeviceSwitchesItAndOffKeepsWhatIsPending(t *testing.T) {
+func TestTrial_TheWindowComesFromTheSettingAndOffKeepsWhatIsPending(t *testing.T) {
 	store := openStore(t)
 	prov := &trialProvisioner{}
 	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	s := trialService(store, prov, start)
 
-	_, err := s.SetTrialSettings(asPerson(false), dns.TrialSettings{Enabled: true})
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token or an agent cannot turn trials on or off")
-	_, err = s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: true, WindowSeconds: 10})
+	_, err := s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: true, WindowSeconds: 10})
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a window too short to reach a browser is refused")
-	_, err = s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: true, WindowSeconds: 300})
+	_, err = s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: true, WindowSeconds: 300})
 	require.NoError(t, err)
 	g := createGateway(t, s)
 	require.NotNil(t, g.Trial)
 	assert.Equal(t, start.Add(300*time.Second), g.Trial.Deadline, "the window comes from the setting")
 
-	_, err = s.SetTrialSettings(asPerson(true), dns.TrialSettings{Enabled: false, WindowSeconds: 300})
+	_, err = s.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: false, WindowSeconds: 300})
 	require.NoError(t, err)
 	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
 	require.NoError(t, err)
@@ -182,19 +185,17 @@ func TestTrial_AnUnconfirmedChangeIsRemovedByTheLoopOfARestartedServer(t *testin
 		"the revert is in the audit log with whose create it undid and what it removed")
 }
 
-func TestTrial_OnlyAPersonsBrowserSessionConfirmsAndAConfirmedChangeStays(t *testing.T) {
+func TestTrial_AConfirmBeforeTheDeadlineKeepsTheChange(t *testing.T) {
 	store := openStore(t)
 	prov := &trialProvisioner{}
 	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	s := trialService(store, prov, start)
 	g := createTrialGateway(t, s)
 
-	_, err := s.ConfirmTrial(asPerson(false), g.Trial.ID)
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a token or an agent cannot prove the change left the instance reachable")
-	_, err = trialService(store, prov, start.Add(dns.TrialWindow)).ConfirmTrial(asPerson(true), g.Trial.ID)
+	_, err := trialService(store, prov, start.Add(dns.TrialWindow)).ConfirmTrial(aliceOwn(), g.Trial.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a confirm after the deadline is too late")
 
-	tr, err := s.ConfirmTrial(asPerson(true), g.Trial.ID)
+	tr, err := s.ConfirmTrial(aliceOwn(), g.Trial.ID)
 	require.NoError(t, err)
 	assert.Equal(t, dns.TrialConfirmed, tr.State)
 	assert.Equal(t, "alice", tr.SettledBy)
@@ -238,7 +239,7 @@ func TestTrial_AConfirmCannotWinOnceTheRevertHasClaimedIt(t *testing.T) {
 	}()
 	<-prov.entered
 	// A browser whose clock still reads a millisecond before the deadline, while the stack is being torn down.
-	_, err := trialService(store, prov, start.Add(dns.TrialWindow-time.Millisecond)).ConfirmTrial(asPerson(true), g.Trial.ID)
+	_, err := trialService(store, prov, start.Add(dns.TrialWindow-time.Millisecond)).ConfirmTrial(aliceOwn(), g.Trial.ID)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a confirm after the revert claimed the trial must not report the change kept")
 	close(prov.release)
 	require.NoError(t, <-done)

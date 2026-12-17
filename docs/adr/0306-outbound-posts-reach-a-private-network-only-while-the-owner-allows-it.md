@@ -18,7 +18,7 @@ Decision:
   DNS and on every hop, so a name that answers a check with a public address and the dial with a private one is still
   refused. Neither client follows a redirect or uses a proxy, whose address would be the only one checked.
 - **One switch, the Owner's, from a browser session.** `PUT /api/instance/private-network-targets` takes the instance
-  Owner and `identity.Actor.OnOwnDevice()`; no token or agent changes it. A dial reads it each time, so a change applies
+  Owner and `identity.OwnDevice` (ADR 0309); no token or agent changes it. A dial reads it each time, so a change applies
   to the next delivery, and a failed read allows nothing. The setting's card shows a warning while it is on.
 - **Off on a fresh install; on where a relay already posts.** Migration 0269 turns it on only for an instance that has a
   live integration with a webhook URL, so nothing that works today stops on upgrade. It records that the upgrade set
