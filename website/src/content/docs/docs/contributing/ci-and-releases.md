@@ -9,7 +9,7 @@ sidebar:
 
 CI runs on pushes and pull requests against `master`, and it only runs the
 jobs a change actually touches. A `dorny/paths-filter` step tags the diff
-against seven filters, and each job is gated on its own tag:
+against eight filters, and each job is gated on its own tag:
 
 | Filter | Paths | Job |
 |---|---|---|
@@ -20,6 +20,7 @@ against seven filters, and each job is gated on its own tag:
 | `sdk` | `sdk/**`, `internal/eventcatalog/schemas.json` | `sdk-test` |
 | `automations` | `automations/**` | `automations-test` |
 | `native` | `native/**`, `client-core/**`, `sdk/src/events.generated.ts` | `native-test` |
+| `crawl` | `web/src/**`, `client-core/**`, `web/e2e/crawl*`, `web/package.json`, `web/bun.lock`, `web/index.html` | `crawl` |
 
 - **`go-test`** — checks the committed `sqlcgen` output is current
   (`sqlc vet` + `sqlc diff`), builds, vets, lints, checks dependencies for
@@ -44,6 +45,17 @@ against seven filters, and each job is gated on its own tag:
   automations host typecheck, then runs its Bun test suite.
 - **`native-test`** — installs with a frozen lockfile, type-checks, lints,
   then runs the phone app's Jest suite. No APK is built in CI.
+- **`crawl`** — builds the server with the web app embedded, starts it on a
+  fresh database with the e2e seed, and crawls the app as an owner and a
+  member at 768, 1024 and 1440px, by mouse and touch, dark and light
+  (`web/e2e/crawl.ts`). It fails on a touch target, sideways scroll, covered
+  or cut control, contrast, missing name or focus ring, or off-token colour
+  that `web/e2e/crawl-baseline.txt` doesn't list, and on a listed line the
+  crawled pages no longer show, so the baseline only shrinks. Timing findings
+  (slow paint, layout shift, repeated requests) are reported, not gated. A
+  change that only some pages import crawls those pages' routes; anything in
+  the app shell crawls everything (about five minutes). Uploads the report as
+  `crawl-report`.
 
 A change that touches only `web/` never spins up a Go job, and vice versa.
 

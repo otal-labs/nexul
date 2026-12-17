@@ -30,6 +30,7 @@ jobs_for_changes() {
   has "$all|"'^automations/' && echo automations
   has "$all|"'^(native|client-core)/|^sdk/src/events\.generated\.ts$' && echo native
   echo repo
+  has "$all|"'^(web/src|client-core)/|^web/(e2e/crawl|package\.json$|bun\.lock$|index\.html$)' && echo crawl
   return 0
 }
 
@@ -308,6 +309,34 @@ job_automations() { js_job automations "bun run test" "typecheck=bun run typeche
 # What every change must pass whatever it touches; scripts/public-text.sh takes under a second.
 job_repo() { step repo-public-text scripts/public-text.sh; wait_steps; }
 job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typecheck" "lint=bun run lint"; }
+
+# The crawl gate (web/e2e/crawl.ts): the built app on a fresh seeded database at every width, theme and pointer, failing
+# on a deterministic finding web/e2e/crawl-baseline.txt lacks. Budget: 15 minutes for a full crawl; a change that only
+# pages import crawls those pages' routes.
+crawl_gate() {
+  local dir port=${CRAWL_PORT:-18080} pid rc=0 changed=()
+  # Built into the embed folder, not web/dist, which the web job's build writes at the same time.
+  (cd web && VITE_API_URL=/ bun run build --outDir ../server/webui/dist --emptyOutDir) || return 1
+  CGO_ENABLED=0 go build -tags embed -o "$LOG/crawl-server" ./server/cmd || return 1
+  rm -rf server/webui/dist
+  dir=$(mktemp -d)
+  NEXUL_DB_PATH=$dir/nexul.db NEXUL_HTTP_ADDR=127.0.0.1:$port NEXUL_AUTH_SECRET=dev-secret-rotate-me NEXUL_LOG_LEVEL=warn \
+    "$LOG/crawl-server" >"$LOG/crawl-server.log" 2>&1 &
+  pid=$!
+  git diff --name-only "${CI_BASE:-origin/master}"...HEAD -- web client-core >"$LOG/crawl-changed.txt" &&
+    changed=(--changed "$ROOT/$LOG/crawl-changed.txt")
+  (cd web && node --test e2e/crawl-gate.test.ts &&
+    NEXUL_BASE_URL=http://127.0.0.1:$port NEXUL_E2E_DB=$dir/nexul.db CRAWL_OUT="$ROOT/$LOG/crawl" \
+      node e2e/crawl.ts --baseline e2e/crawl-baseline.txt "${changed[@]}") || rc=1
+  kill "$pid"
+  rm -rf "$dir"
+  return $rc
+}
+job_crawl() {
+  (cd web && bun install --frozen-lockfile >/dev/null) || { echo "FAIL web-install"; return 1; }
+  step crawl crawl_gate
+  wait_steps
+}
 
 case "${1:-}" in
 jobs)

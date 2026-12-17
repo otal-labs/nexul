@@ -3,10 +3,15 @@
 // low contrast, off-token colours, layout shift, blank pages, small touch targets, slow first useful paint.
 //
 //   NEXUL_BASE_URL=http://localhost:8080 OWNER_TOKEN=ses_… MEMBER_TOKEN=ses_… bun e2e/crawl.ts [--only owner] [--configs 1440,touch] [--urls /a,/b]
+//   NEXUL_BASE_URL=… NEXUL_E2E_DB=…/nexul.db node e2e/crawl.ts --baseline e2e/crawl-baseline.txt [--changed <file listing changed paths>]
 //
-// Writes crawl-report.json into CRAWL_OUT (default .crawl/) and prints the count per kind; exits 1 on any finding.
-import { mkdirSync, writeFileSync } from "node:fs";
+// Writes crawl-report.json and crawl-keys.txt into CRAWL_OUT (default .crawl/) and prints the count per kind; exits 1 on
+// any finding, or with --baseline (the CI gate, scripts/ci.sh crawl) only on a gated finding the baseline lacks or a
+// baseline line the crawled pages no longer show. --changed crawls only the routes whose pages import a changed file.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+
+import { compare, GATED, keyOf, pagesReaching, patternOf, routeFilter, scopeOf, type Finding } from "./crawl-gate.ts";
 
 const BASE = process.env.NEXUL_BASE_URL ?? "http://localhost:8080";
 const OUT = process.env.CRAWL_OUT ?? ".crawl";
@@ -15,6 +20,15 @@ const MAX_URLS = Number(process.env.CRAWL_MAX_URLS ?? 400);
 const CONC = Number(process.env.CRAWL_CONCURRENCY ?? 5);
 const args = process.argv.slice(2);
 const argOf = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const REPO = new URL("../../", import.meta.url).pathname;
+
+// The CI gate starts from the e2e seed on a fresh database instead of a running instance's sessions (node only: node:sqlite).
+if (!process.env.OWNER_TOKEN && process.env.NEXUL_E2E_DB) {
+  const [{ seed }, h] = await Promise.all([import("./setup/global.ts"), import("./helpers.ts")]);
+  await seed();
+  process.env.OWNER_TOKEN = h.mintToken();
+  process.env.MEMBER_TOKEN = h.mintToken(h.E2E_UID_2);
+}
 
 interface Config { name: string; width: number; touch?: boolean; light?: boolean }
 const CONFIGS: Config[] = [
@@ -22,6 +36,7 @@ const CONFIGS: Config[] = [
   { name: "1024", width: 1024 },
   { name: "768", width: 768 },
   { name: "touch", width: 768, touch: true },
+  { name: "1024touch", width: 1024, touch: true },
   { name: "light", width: 768, light: true },
   { name: "light1440", width: 1440, light: true },
 ].filter((c) => !argOf("--configs") || argOf("--configs")!.split(",").includes(c.name));
@@ -30,14 +45,8 @@ const ROLES = [
   { name: "member", token: process.env.MEMBER_TOKEN },
 ].filter((r) => r.token && (!argOf("--only") || argOf("--only") === r.name));
 
-interface Finding { role: string; config: string; url: string; kind: string; detail: string }
 const findings: Finding[] = [];
 const timings: { role: string; config: string; url: string; fup: number | null; requests: number }[] = [];
-
-// Ids, keys and numbers collapse to one pattern so a list of forty tickets is crawled once, not forty times.
-const ID = /^([0-9a-f]{8}-[0-9a-f-]{27}|[0-9A-Za-z]{20,}|\d+|[A-Z][A-Z0-9]*-\d+|ses_.*)$/;
-const patternOf = (u: URL) =>
-  u.pathname.split("/").map((s) => (ID.test(s) ? ":id" : s)).join("/") + [...u.searchParams.keys()].sort().map((k) => `?${k}`).join("");
 
 // Runs before the app: records layout shifts and the moment the main region first shows real content.
 const initScript = () => {
@@ -160,7 +169,8 @@ const audit = (o: { touch: boolean }) => {
     const used: [string, string][] = [["color", s.color], ["background", s.backgroundColor]];
     if (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== "none") used.push(["border", s.borderTopColor]);
     for (const [what, c] of used) {
-      if (seenColour.has(what + c)) continue;
+      // A face without a photo: client-core/avatarFill's fixed lightness and chroma at one of twelve hues.
+      if (seenColour.has(what + c) || /^oklch\(0\.5 0\.11 [\d.]+\)$/.test(c)) continue;
       const v = rgba(c.replace(/ \/ [\d.]+\)$/, ")").replace(/^rgba\((.*), [\d.]+\)$/, "rgb($1)"));
       if (v && !isToken(v)) { seenColour.add(what + c); add("off-token-colour", `${what} ${c} on ${path(el)}`); }
     }
@@ -375,6 +385,10 @@ const run = async () => {
 
   const urlsByRole = new Map<string, string[]>();
   const given = argOf("--urls")?.split(",");
+  const changed = argOf("--changed");
+  const select = changed
+    ? routeFilter(pagesReaching(readFileSync(changed, "utf8").split("\n").filter(Boolean), REPO), readFileSync(`${REPO}web/src/Router.tsx`, "utf8"), slug)
+    : () => true;
   // Discovery: follow every in-app link from the seeds, one page per pattern.
   await Promise.all(ROLES.map(async (role) => {
     if (given) return void urlsByRole.set(role.name, given);
@@ -404,7 +418,7 @@ const run = async () => {
   for (const role of ROLES) {
     await Promise.all(CONFIGS.slice(given ? 0 : 1).map(async (cfg) => {
       const ctx = await newContext(browser, role.token!, cfg);
-      for (const u of urlsByRole.get(role.name)!) await visit(ctx, role.name, cfg, u, false);
+      for (const u of urlsByRole.get(role.name)!.filter(select)) await visit(ctx, role.name, cfg, u, false);
       await ctx.close();
       process.stdout.write(`${role.name} ${cfg.name} done\n`);
     }));
@@ -413,9 +427,30 @@ const run = async () => {
   writeFileSync(`${OUT}/crawl-report.json`, JSON.stringify({ urlsByRole: Object.fromEntries(urlsByRole), findings, timings }, null, 1));
   const byKind = new Map<string, number>();
   for (const f of findings) byKind.set(f.kind, (byKind.get(f.kind) ?? 0) + 1);
-  for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) process.stdout.write(`${n}\t${k}\n`);
-  process.stdout.write(`visited ${[...urlsByRole.values()].reduce((a, u) => a + u.length, 0)} urls x ${CONFIGS.length} configs; ${findings.length} findings\n`);
-  process.exitCode = findings.length ? 1 : 0;
+  for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) process.stdout.write(`${n}\t${k}${GATED.has(k) ? "" : " (reported, not gated)"}\n`);
+  const crawled = [...urlsByRole.values()].reduce((a, u) => a + u.filter(select).length, 0);
+  process.stdout.write(`visited ${crawled} urls x ${CONFIGS.length} configs; ${findings.length} findings\n`);
+  const kinds = (pick: (c: Config) => string) => [...new Set(CONFIGS.map(pick))].join(", ");
+  process.stdout.write(`Checked at: ${kinds((c) => String(c.width))} · ${kinds((c) => (c.light ? "light" : "dark"))} · ${kinds((c) => (c.touch ? "touch" : "mouse"))}\n`);
+
+  const keys = new Set(findings.filter((f) => GATED.has(f.kind) && select(f.url)).map((f) => keyOf(f, BASE)));
+  writeFileSync(`${OUT}/crawl-keys.txt`, [...keys].sort().join("\n") + "\n");
+  const baseline = argOf("--baseline");
+  if (!baseline) return void (process.exitCode = findings.length ? 1 : 0);
+  // A page that failed to load shows none of its findings, which is no proof they were fixed.
+  const broken = new Set(findings.filter((f) => f.kind === "visit-error").map((f) => scopeOf(f.role, f.config, f.url, BASE)));
+  const visited = new Set(ROLES.flatMap((r) => CONFIGS.flatMap((c) => urlsByRole.get(r.name)!.filter(select).map((u) => scopeOf(r.name, c.name, u, BASE)))).filter((s) => !broken.has(s)));
+  const { added, fixed } = compare(existsSync(baseline) ? readFileSync(baseline, "utf8") : "", keys, visited);
+  if (added.length) {
+    process.stdout.write(`\ncrawl gate: ${added.length} new finding(s). Fix each (design tokens, 44px touch targets, a name on every control); the baseline takes no new lines:\n`);
+    for (const k of added) process.stdout.write(`  ${k}\n`);
+  }
+  if (fixed.length) {
+    process.stdout.write(`\ncrawl gate: ${fixed.length} baseline line(s) no longer found. Delete them from ${baseline}:\n`);
+    for (const f of fixed) process.stdout.write(`  line ${f.line}: ${f.key}\n`);
+  }
+  if (!added.length && !fixed.length) process.stdout.write(`crawl gate: ${keys.size} gated findings, all in ${baseline}\n`);
+  process.exitCode = added.length || fixed.length ? 1 : 0;
 };
 
 await run();
