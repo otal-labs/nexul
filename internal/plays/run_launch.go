@@ -567,7 +567,8 @@ func (r *Runner) ContinueThread(ctx context.Context, m agent.Mention) bool {
 
 // mayContinue refuses a continue by anyone but the run's starter, or on a run still going or a target with another one
 // going. A continue is the run's next request in its starter's name, on their computer, with their token, so nobody
-// else sends one: an ended run has no teammate steering left (ADR 0128).
+// else sends one: an ended run has no teammate steering left (ADR 0128). A ticket a stranger's text has reached since
+// is continued only from a person's own device, as it is pressed (ADR 0281).
 func (r *Runner) mayContinue(ctx context.Context, trail *Trail) error {
 	if actor := actorID(ctx); actor == "" || actor != trail.StarterID {
 		if len(r.readable(ctx, []*Trail{trail})) == 0 {
@@ -577,6 +578,11 @@ func (r *Runner) mayContinue(ctx context.Context, trail *Trail) error {
 	}
 	if trail.State.Active() {
 		return fmt.Errorf("%w: the run is still going; answer or stop it instead", apperrs.ErrConflict)
+	}
+	if trail.TargetType == TargetTicket {
+		if err := r.refuseStrangerTicket(ctx, trail.TargetID); err != nil {
+			return err
+		}
 	}
 	return r.refuseIfActive(ctx, trail.TargetType, trail.TargetID)
 }

@@ -37,8 +37,8 @@ assignment is the queued run, not a field.
 - **A stranger's ticket takes a person's press, never an agent's.** ADR 0253 and ADR 0262 keep auto plays and
   `runPlay` off a ticket a stranger wrote (mailed in, or filed from a chat message no person wrote) but let a person run
   a play on it by hand. An agent that has just read the stranger's text is exactly who should not press, so the
-  use-case that starts or queues a run on a ticket (the run dialog, `play_run` with or without `queue`, a continue that
-  starts the play again, the decisions check's run again) refuses it there unless the caller is a person signed in to
+  use-case that starts, queues or continues a run on a ticket (the run dialog, `play_run` with or without `queue`, a
+  continue by token or by a mention in the run's thread, the decisions check's run again) refuses it there unless the caller is a person signed in to
   their own device (`identity.Actor.OnOwnDevice`), with the way out: open the ticket and run the play yourself. This was
   open before assigning existed and is closed for pressing too. A person's assignment there is that press made ahead
   of time, and its prompt fences the ticket's text as for any run.

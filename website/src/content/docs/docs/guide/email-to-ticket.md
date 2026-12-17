@@ -102,7 +102,7 @@ A mailed ticket is a stranger's text, so it starts nothing by itself:
 - **No one is notified because of the mail.** An `@name`, or a mention link, in the subject or text notifies nobody, when it lands or when it moves.
 - **No auto play runs on it, at any moment.** Not when it lands, not in a schedule's sweep, and not when someone moves it into a column whose stage starts a play (such as **In progress**), sets its developer or tester, unblocks it, or fails its test. Each auto play that would have run leaves a skipped line on the ticket saying it was filed from an email.
 - **No automation starts a run on it.** An automation's `runPlay` on a mailed ticket leaves the same skipped line instead of a run.
-- **No agent starts or queues a run on it.** `play_run`, with or without `queue`, and any run started with an access token are refused there, since an agent that has just read the mail is the one that shouldn't press. Only a person signed in to Nexul's web or phone app runs or assigns a play on it.
+- **No agent starts or queues a run on it.** `play_run`, with or without `queue`, a continue of an ended run by token or by mentioning the Agent in its thread, and any run started with an access token are refused there, since an agent that has just read the mail is the one that shouldn't press. Only a person signed in to Nexul's web or phone app runs or assigns a play on it.
 - **No agent run starts.** It lands in Backlog, and nothing above starts one.
 - **Opening it tells the sender nothing.** An image from another site shows as **Show image from** with the site's name until you ask for it, and an HTML page in the text runs only when you press **Run**.
 
