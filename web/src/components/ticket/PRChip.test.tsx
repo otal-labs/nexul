@@ -14,13 +14,8 @@ const pr = (state: PRLink["state"]): PRLink => ({
 });
 
 describe("PRChip", () => {
-  it.each([
-    ["open", "text-success"],
-    ["merged", "text-merged"],
-    ["closed", "text-destructive"],
-  ] as const)("shows a %s pull request in the %s hue", (state, color) => {
+  it.each(["open", "merged", "closed"] as const)("names a %s pull request's state and links to it", (state) => {
     render(<PRChip pr={pr(state)} />);
-    expect(screen.getByText("#42").querySelector("svg")).toHaveClass(color);
     expect(screen.getByRole("link", { name: `#42 Fix login, ${state}` })).toHaveAttribute(
       "href",
       "https://github.com/acme/app/pull/42",

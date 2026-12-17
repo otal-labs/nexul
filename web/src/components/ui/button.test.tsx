@@ -35,6 +35,7 @@ describe("Button touch area", () => {
 
     const button = screen.getByRole("button", { name: "Views" });
     expect(button).toHaveAttribute("data-slot", "popover-trigger");
+    // eslint-disable-next-line no-restricted-syntax -- hit-area is the hook index.css draws the 44px touch area on; jsdom draws no ::after to measure.
     expect(button).toHaveClass("hit-area");
   });
 });

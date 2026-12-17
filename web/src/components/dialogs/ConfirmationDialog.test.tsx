@@ -82,7 +82,7 @@ describe("useConfirmationDialog", () => {
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     expect(screen.getByRole("heading", { name: "Delete this service?" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Confirm" }).className).toContain("bg-destructive");
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveAttribute("data-variant", "destructive");
     await user.keyboard("{Escape}");
   });
 
@@ -111,9 +111,7 @@ describe("useConfirmationDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
-    expect(screen.getByRole("button", { name: "Confirm" }).className).not.toContain(
-      "bg-destructive",
-    );
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveAttribute("data-variant", "default");
     await user.keyboard("{Escape}");
   });
 });

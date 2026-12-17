@@ -13,12 +13,14 @@ describe("themeStore", () => {
   it("setTheme applies the dark class to documentElement", () => {
     useThemeStore.getState().setTheme(ThemeName.Dark);
     expect(useThemeStore.getState().theme).toBe(ThemeName.Dark);
+    // eslint-disable-next-line no-restricted-syntax -- the dark class on <html> is the store's output: Tailwind's dark variant keys on it.
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("setTheme to light removes the dark class", () => {
     useThemeStore.getState().setTheme(ThemeName.Dark);
     useThemeStore.getState().setTheme(ThemeName.Light);
+    // eslint-disable-next-line no-restricted-syntax -- the dark class on <html> is the store's output: Tailwind's dark variant keys on it.
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

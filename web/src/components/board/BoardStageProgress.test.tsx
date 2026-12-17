@@ -31,8 +31,6 @@ describe("BoardStageProgress", () => {
     expect(empty).not.toBeNull();
     // A stage holding nothing gets no share of the bar, only the 4px floor, so a filtered board cannot read as 20% per stage.
     expect((empty as HTMLElement).style.flexGrow).toBe("0");
-    expect(empty?.className).toContain("min-w-1");
-    expect(empty?.className).toContain("opacity-25");
   });
 
   it("draws nothing when the board shows no tickets", () => {

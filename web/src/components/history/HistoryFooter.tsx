@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // The dialog's footer tray, opaque like the rest of the body.
-export const footerTrayClass = "flex h-14 shrink-0 items-baseline gap-2 border-t border-border bg-[color-mix(in_oklab,var(--surface-2)_60%,var(--popover))] pt-2.5 pr-4 pl-6";
+export const footerTrayClass = "flex h-14 shrink-0 items-baseline gap-2 border-t border-border dialog-tray pt-2.5 pr-4 pl-6";
 
 interface HistoryFooterProps {
   /** What the action does, in one line. */

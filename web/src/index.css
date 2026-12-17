@@ -583,6 +583,11 @@ body {
   background-color: color-mix(in oklab, var(--surface-2) 60%, var(--popover));
 }
 
+/* A settings card's footer pinned over scrolling rows: the card's bg-muted/30 tray, made opaque. */
+@utility card-tray {
+  background-color: color-mix(in oklab, var(--muted) 30%, var(--card));
+}
+
 /* The layout's frame is the page's one scrolling panel, unless the page splits into its own panes (data-pane-layout). */
 .app-frame {
   height: 100%;

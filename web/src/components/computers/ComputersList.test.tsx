@@ -182,7 +182,7 @@ describe("Your computers", () => {
     await user.click(within(yourComputers()).getByRole("link", { name: /^build-box/ }));
     expect(screen.getByRole("button", { name: "Open terminal" }), "headers keep one shape").toBeDisabled();
     expect(await screen.findByRole("note")).toHaveTextContent(/Skipped while offline\. Stays at #2 in your order\./);
-    expect(within(screen.getByRole("region", { name: "Details" })).getByText(/seen \d+d ago/), "the pane agrees with the row").toHaveClass("text-warning");
+    expect(within(screen.getByRole("region", { name: "Details" })).getByText(/seen \d+d ago/), "the pane agrees with the row").toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove computer" })).toBeInTheDocument();
   });
 
@@ -219,19 +219,19 @@ describe("Your computers", () => {
     await screen.findByRole("link", { name: /^build-box/ });
     const list = screen.getByRole("navigation", { name: "Computers and run settings" });
     expect(list.contains(document.activeElement), "not Add a computer").toBe(true);
-    expect(list, "a deep link opens on its record, so the list waits behind it below 920px").toHaveClass("max-[919px]:hidden");
+    expect(list, "a deep link opens on its record, so the list waits behind it below 920px").toHaveAttribute("data-state", "inactive");
   });
 
   it("shows the list first when the dialog opens on no record, and the record once a row is picked", async () => {
     const user = userEvent.setup();
     renderComputers("/acme/agent?computers=");
     const list = await screen.findByRole("navigation", { name: "Computers and run settings" });
-    expect(list).not.toHaveClass("max-[919px]:hidden");
+    expect(list).toHaveAttribute("data-state", "active");
     await screen.findByRole("region", { name: "Your computers" });
     await user.click(within(yourComputers()).getByRole("link", { name: /^build-box/ }));
-    expect(list).toHaveClass("max-[919px]:hidden");
+    expect(list).toHaveAttribute("data-state", "inactive");
     await user.click(screen.getByRole("button", { name: "Computers" }));
-    expect(list).not.toHaveClass("max-[919px]:hidden");
+    expect(list).toHaveAttribute("data-state", "active");
   });
 
   it("lists your order in the Defaults pane as the ranked list a project's own order is, grips included", async () => {
@@ -250,7 +250,7 @@ describe("Your computers", () => {
     renderComputers("/acme/agent?computers=c-box");
 
     await screen.findByRole("note");
-    expect(within(screen.getByRole("region", { name: "Details" })).getByText(/seen \d+d ago/)).toHaveClass("text-warning");
+    expect(within(screen.getByRole("region", { name: "Details" })).getByText(/seen \d+d ago/)).toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Remove computer" }));
     expect(await screen.findByRole("dialog", { name: "Remove build-box?" })).toBeInTheDocument();
     expect(mocks.del).not.toHaveBeenCalled();

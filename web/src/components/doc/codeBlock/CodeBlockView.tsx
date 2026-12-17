@@ -34,7 +34,7 @@ export const CodeBlockView = ({ node, updateAttributes, editor, extension }: Nod
 
   return (
     <NodeViewWrapper className="code-block-view">
-      <div className={cn("code-block-view__well", page && !editor.isEditable && "hidden")}>
+      <div className="code-block-view__well" hidden={page && !editor.isEditable}>
         <div className={cn("code-block-view__lang", folded && "pb-2")} contentEditable={false}>
           {editor.isEditable ? (
             <Select value={language} onValueChange={(value) => updateAttributes({ language: value })}>
@@ -57,7 +57,7 @@ export const CodeBlockView = ({ node, updateAttributes, editor, extension }: Nod
           )}
           {page && editor.isEditable && <HtmlPageSourceToggle open={sourceOpen} onOpenChange={setSourceOpen} />}
         </div>
-        <pre className={cn(folded && "hidden")}>
+        <pre hidden={folded}>
           <NodeViewContent<"code"> as="code" />
         </pre>
       </div>
