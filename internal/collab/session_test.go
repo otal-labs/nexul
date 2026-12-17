@@ -17,66 +17,37 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// fakeStore is an in-memory Store: per-doc update log with a shared seq counter in which a snapshot replaces the rows before it, mirroring the storage repo's contract so session tests stay hermetic.
+// fakeStore is the in-memory store with failures a test can switch on.
 type fakeStore struct {
-	mu         sync.Mutex
-	seq        int64
-	byDoc      map[string][]StoredUpdate
+	*MemoryStore
 	failAppend bool
 	loadErr    error
 	resetErr   error
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{byDoc: make(map[string][]StoredUpdate)}
+	return &fakeStore{MemoryStore: NewMemoryStore()}
 }
 
-func (f *fakeStore) AppendUpdate(_ context.Context, docID, actorID string, kind UpdateKind, payload string, _ int64) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (f *fakeStore) AppendUpdate(ctx context.Context, docID, actorID string, kind UpdateKind, payload string, baseSeq int64) (int64, error) {
 	if f.failAppend {
 		return 0, errors.New("disk full")
 	}
-	f.seq++
-	row := StoredUpdate{Seq: f.seq, Kind: kind, ActorID: actorID, Payload: payload, CreatedAt: time.Now().UTC()}
-	if kind == KindSnapshot {
-		f.byDoc[docID] = nil
-	}
-	f.byDoc[docID] = append(f.byDoc[docID], row)
-	return f.seq, nil
+	return f.MemoryStore.AppendUpdate(ctx, docID, actorID, kind, payload, baseSeq)
 }
 
-func (f *fakeStore) LoadReplay(_ context.Context, docID string) (Replay, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (f *fakeStore) LoadReplay(ctx context.Context, docID string) (Replay, error) {
 	if f.loadErr != nil {
 		return Replay{}, f.loadErr
 	}
-	rows := f.byDoc[docID]
-	var replay Replay
-	replay.Seq = f.seq
-	for i := range rows {
-		r := rows[i]
-		if r.Kind == KindSnapshot {
-			r := r
-			replay.Snapshot = &r
-			replay.Increments = nil
-			continue
-		}
-		replay.Increments = append(replay.Increments, r)
-	}
-	return replay, nil
+	return f.MemoryStore.LoadReplay(ctx, docID)
 }
 
-func (f *fakeStore) Reset(_ context.Context, docID string) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (f *fakeStore) Reset(ctx context.Context, docID string) (int64, error) {
 	if f.resetErr != nil {
 		return 0, f.resetErr
 	}
-	delete(f.byDoc, docID)
-	f.seq++
-	return f.seq, nil
+	return f.MemoryStore.Reset(ctx, docID)
 }
 
 // fakeWriter records canonical-body commits.
@@ -433,7 +404,7 @@ func TestSessionInitReplayShape(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()
 	_, _ = store.AppendUpdate(ctx, "doc-1", "bob", KindUpdate, "dXA9MQ==", 0)
-	_, _ = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==", 0)
+	_, _ = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==", 1)
 	_, _ = store.AppendUpdate(ctx, "doc-1", "carol", KindUpdate, "dXA9Mg==", 0)
 
 	s := newTestSession(store)
