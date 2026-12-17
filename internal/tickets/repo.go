@@ -17,9 +17,16 @@ type SearchResult struct {
 	Ticket *Ticket `json:"-"`
 }
 
+// Column is one of a project's status columns.
+type Column struct {
+	ID   string
+	Name string
+}
+
 // StatusStore is workspace's status columns, used to validate transitions without importing workspace (ADR 0017).
 type StatusStore interface {
-	Exists(ctx context.Context, id string) (bool, error)
+	// Columns is the project's status columns in board order, the only statuses its tickets may hold.
+	Columns(ctx context.Context, projectID string) ([]Column, error)
 	// FirstStatus is the project's first column in board order, backlog first; "" when it has none.
 	FirstStatus(ctx context.Context, projectID string) (string, error)
 	// Name is the status column's name, which a status change shows instead of its id.

@@ -221,17 +221,22 @@ func TestStatusesRepo_ListByProject_ActiveBeforeCompleted(t *testing.T) {
 	assert.Equal(t, []string{"open", "in_progress", "qa", "done", "closed"}, ids)
 }
 
-func TestStatusesRepo_Exists(t *testing.T) {
+func TestStatusesRepo_Columns_ListsOnlyTheProjectsOwnInBoardOrder(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
-	ok, err := s.Statuses.Exists(ctx, "open")
+	cols, err := s.Statuses.Columns(ctx, "project-general")
 	require.NoError(t, err)
-	assert.True(t, ok)
+	ids := make([]string, len(cols))
+	for i, c := range cols {
+		ids[i] = c.ID
+	}
+	assert.Equal(t, []string{"open", "in_progress", "done", "closed"}, ids)
+	assert.Equal(t, "Done", cols[2].Name)
 
-	ok, err = s.Statuses.Exists(ctx, "nope")
+	none, err := s.Statuses.Columns(ctx, "nope")
 	require.NoError(t, err)
-	assert.False(t, ok)
+	assert.Empty(t, none)
 }
 
 func TestStatusesRepo_CountTickets(t *testing.T) {

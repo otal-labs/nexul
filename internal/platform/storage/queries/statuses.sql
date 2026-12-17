@@ -22,6 +22,3 @@ UPDATE statuses SET position = ?, updated_at = ? WHERE id = ? AND project_id = ?
 
 -- name: CountStatusTickets :one
 SELECT COUNT(*) FROM tickets WHERE status = ?;
-
--- name: StatusExists :one
-SELECT COUNT(*) FROM statuses WHERE id = ?;

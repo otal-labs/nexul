@@ -367,14 +367,29 @@ func (s *Service) landing(ctx context.Context, projectID string, status Status) 
 	if status == "" {
 		return s.firstColumn(ctx, projectID)
 	}
-	exists, err := s.statuses.Exists(ctx, string(status))
-	if err != nil {
-		return "", fmt.Errorf("check status %s: %w", status, err)
-	}
-	if !exists {
-		return "", fmt.Errorf("%w: status %q is not a configured board column", apperrs.ErrInvalid, status)
+	if err := s.checkColumn(ctx, projectID, status); err != nil {
+		return "", err
 	}
 	return status, nil
+}
+
+// checkColumn refuses a status that is not one of the project's columns, naming them, so a ticket never leaves its board.
+func (s *Service) checkColumn(ctx context.Context, projectID string, status Status) error {
+	cols, err := s.statuses.Columns(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("columns of project %s: %w", projectID, err)
+	}
+	if len(cols) == 0 {
+		return fmt.Errorf("%w: status %q: this project has no columns; add one to its board first", apperrs.ErrInvalid, status)
+	}
+	names := make([]string, len(cols))
+	for i, c := range cols {
+		if c.ID == string(status) {
+			return nil
+		}
+		names[i] = fmt.Sprintf("%s (%s)", c.Name, c.ID)
+	}
+	return fmt.Errorf("%w: status %q is not a column of this project; its columns are %s", apperrs.ErrInvalid, status, strings.Join(names, ", "))
 }
 
 func deref[T any](p *T) T {
@@ -1179,12 +1194,8 @@ func (s *Service) transition(ctx context.Context, id string, to Status, actor Ac
 		// Already where the result would move it, as a second fail is: the result is recorded without a move.
 		return current, s.publishResult(ctx, *current, extra)
 	}
-	exists, err := s.statuses.Exists(ctx, string(to))
-	if err != nil {
-		return nil, fmt.Errorf("check status %s: %w", to, err)
-	}
-	if !exists {
-		return nil, fmt.Errorf("%w: status %q is not a configured board column", apperrs.ErrInvalid, to)
+	if err := s.checkColumn(ctx, current.ProjectID, to); err != nil {
+		return nil, fmt.Errorf("update ticket %s status: %w", id, err)
 	}
 	m := s.planMove(ctx, current, to, actor, runID, extra...)
 	// Position is assigned atomically in its own transaction (ADR 0002); re-fetch to return the persisted value.
