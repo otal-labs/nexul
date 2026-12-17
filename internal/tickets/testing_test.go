@@ -91,9 +91,11 @@ func (f fakeTraces) TraceName(_ context.Context, ticketID, id string) (string, e
 // fakeShots are the images attached to ticket t1, by attachment id.
 type fakeShots []string
 
-func (f fakeShots) RequireImage(_ context.Context, ticketID, id string) error {
-	if ticketID != "t1" || !slices.Contains(f, id) {
-		return apperrs.ErrInvalid
+func (f fakeShots) RequireImages(_ context.Context, ticketID string, ids []string) error {
+	for _, id := range ids {
+		if ticketID != "t1" || !slices.Contains(f, id) {
+			return apperrs.ErrInvalid
+		}
 	}
 	return nil
 }

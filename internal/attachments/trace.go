@@ -232,15 +232,24 @@ func (s *Service) TraceName(ctx context.Context, ticketID, id string) (string, e
 	return a.Name, nil
 }
 
-// RequireImage refuses an attachment that is not an image attached to the ticket, for a test result that shows it as
-// its screenshot; one the caller may not read is answered the same way, so an id says nothing about another ticket.
-func (s *Service) RequireImage(ctx context.Context, ticketID, id string) error {
-	a, err := s.Get(ctx, id)
+// RequireImages refuses the first id that is not an image attached to the ticket, for a test result that shows them as
+// its screenshots, from one read of the ticket's attachments; a ticket the caller may not read refuses every id alike.
+func (s *Service) RequireImages(ctx context.Context, ticketID string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	as, err := s.List(ctx, Owner{TicketID: ticketID})
 	if err != nil && !permissions.Refused(err) {
 		return err
 	}
-	if err != nil || a.TicketID != ticketID || !strings.HasPrefix(a.ContentType, "image/") {
-		return fmt.Errorf("%w: screenshot %s is not an image attached to this ticket; upload it to the ticket first (attachment_create with ticket_id)", apperrs.ErrInvalid, id)
+	images := map[string]bool{}
+	for _, a := range as {
+		images[a.ID] = strings.HasPrefix(a.ContentType, "image/")
+	}
+	for _, id := range ids {
+		if !images[id] {
+			return fmt.Errorf("%w: screenshot %s is not an image attached to this ticket; upload it to the ticket first (attachment_create with ticket_id)", apperrs.ErrInvalid, id)
+		}
 	}
 	return nil
 }
