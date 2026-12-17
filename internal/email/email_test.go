@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"strings"
 	"testing"
@@ -318,6 +319,41 @@ func TestSendMissed_AFailureShowsOnSettingsUntilAMailGoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, st.LastError, "the next mail that goes clears it")
 	assert.Nil(t, st.LastErrorAt)
+}
+
+// failingRead fails the connector read numbered failOn, as a locked database would.
+type failingRead struct {
+	*connector
+	calls, failOn int
+}
+
+func (c *failingRead) Fields(ctx context.Context) (map[string]string, error) {
+	c.calls++
+	if c.calls == c.failOn {
+		return nil, errors.New("database is locked")
+	}
+	return c.connector.Fields(ctx)
+}
+
+func TestSendMissed_AConnectorReadThatFailsLeavesTheBatchForTheNextPass(t *testing.T) {
+	f := newFixture(t)
+	f.mailing(t, email.LevelAll)
+	read := &failingRead{connector: f.conn, failOn: 2} // Ready reads first, deliver second
+	f.svc = email.NewService(email.Config{
+		Repo: storage.New(f.db, []byte("0123456789abcdef0123456789abcdef")).Email, Connector: read, Access: f.reach,
+		InstanceURL: func(context.Context) string { return "https://nexul.example.com" }, Now: func() time.Time { return f.now }, Gate: everyArea{},
+	})
+	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+	f.now = f.now.Add(20 * time.Minute)
+
+	_, err := f.svc.SendMissed(t.Context())
+	require.ErrorContains(t, err, "database is locked", "the loop logs it and retries")
+	assert.Empty(t, f.sink.Mails())
+
+	f.now = f.now.Add(time.Minute)
+	_, err = f.svc.SendMissed(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, f.sink.Mails(), 1, "the unread mention goes once the connector reads again")
 }
 
 func TestUnsubscribe_AnAddressThatLeftIsNeverSetOrMailedAgain(t *testing.T) {

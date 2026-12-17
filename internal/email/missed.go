@@ -2,6 +2,7 @@ package email
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -127,8 +128,10 @@ func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []It
 		}
 		m = withReplyTo(m, replyTo)
 	}
-	//nolint:errcheck // deliver logs a refusal and records it as mail.failed and on Settings; the batch is done either way.
-	_ = s.deliver(ctx, m, p.UserID)
+	// A refusal is already logged and on Settings, so it ends the batch; any other failure leaves it for the next pass.
+	if err := s.deliver(ctx, m, p.UserID); err != nil && !errors.Is(err, errRefused) {
+		return err
+	}
 	return s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
 }
 

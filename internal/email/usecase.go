@@ -175,6 +175,9 @@ func (s *Service) Send(ctx context.Context, m mail.Message) error {
 	return s.deliver(ctx, m, "")
 }
 
+// errRefused is deliver's error when the SMTP server did not take a mail it reached for.
+var errRefused = errors.New("the SMTP server did not take the mail")
+
 // deliver sends m and records mail.sent or mail.failed; the address and text stay out of the record.
 func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) error {
 	fields, err := s.cfg.Connector.Fields(ctx)
@@ -206,7 +209,7 @@ func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) er
 		return errors.Join(sendErr, fmt.Errorf("record %s: %w", topic, err))
 	}
 	if sendErr != nil {
-		return fmt.Errorf("%w: the SMTP server did not take the mail: %w", apperrs.ErrInvalid, sendErr)
+		return fmt.Errorf("%w: %w: %w", apperrs.ErrInvalid, errRefused, sendErr)
 	}
 	return nil
 }
