@@ -3,10 +3,16 @@ package voice
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
 
 	"github.com/otal-labs/nexul/internal/livekit"
 )
@@ -119,4 +125,32 @@ func TestReconcileOnce_TakesOutWhoeverNoLongerReads(t *testing.T) {
 	if len(evts) != 1 || len(evts[0].Occupants) != 1 || evts[0].Occupants[0].Identity != "u-1" {
 		t.Fatalf("published = %+v, want conv-1 with u-1 alone", evts)
 	}
+}
+
+// NEXUL-505: the reconciliation used to read the LiveKit connector every 30 s, whoever was in a call.
+func TestRunReconciliation_ReadsTheConnectorAtStartAndOnlyWhileAnyoneIsInACall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cred := &fakeCredentials{err: errors.New("no LiveKit connector")}
+		s := NewService(Config{Conversations: &fakeConversations{allRead: true}, Credentials: cred, Users: &fakeUserNames{}, Bus: &fakePublisher{}})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go s.RunReconciliation(ctx, slog.New(slog.DiscardHandler))
+		after := func(d time.Duration) int32 {
+			time.Sleep(d)
+			synctest.Wait()
+			return cred.asked.Load()
+		}
+
+		assert.Equal(t, int32(1), after(0), "one pass at start finds the calls a restart forgot")
+		assert.Equal(t, int32(1), after(time.Hour), "nobody in a call reads nothing")
+
+		s.occupancy.join("conv-1", Occupant{Identity: "u-1", Name: "Ada"})
+		assert.Equal(t, int32(1), after(pollInterval-time.Nanosecond), "a join waits a full interval")
+		assert.Equal(t, int32(2), after(time.Nanosecond), "a call is reconciled every interval")
+		assert.Equal(t, int32(3), after(pollInterval))
+
+		s.occupancy.leave("conv-1", "u-1")
+		assert.Equal(t, int32(4), after(pollInterval), "the interval already started ends in one more pass")
+		assert.Equal(t, int32(4), after(time.Hour), "an empty call reads nothing again")
+	})
 }
