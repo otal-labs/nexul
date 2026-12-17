@@ -198,7 +198,7 @@ func TestClient_RouteTunnelHostname(t *testing.T) {
 	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
 	c, srv := newTunnelClient(t, api)
 	defer srv.Close()
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "app.example.com", "http://localhost:80"))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://localhost:80"}))
 	assert.Contains(t, api.reqs[0], "GET /client/v4/accounts/acct-1/cfd_tunnel/t1/configurations")
 	assert.Contains(t, api.reqs[1], "PUT /client/v4/accounts/acct-1/cfd_tunnel/t1/configurations")
 }
@@ -213,8 +213,8 @@ func TestClient_RouteTunnelHostname_SecondHostnameSurvivesFirst(t *testing.T) {
 	c, srv := newTunnelClient(t, api)
 	defer srv.Close()
 
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "app.example.com", "http://app:80"))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "api.example.com", "http://api:8080"))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
 
 	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")
 	require.NoError(t, err)
@@ -232,13 +232,30 @@ func TestClient_RouteTunnelHostname_UpsertsExistingHostname(t *testing.T) {
 	c, srv := newTunnelClient(t, api)
 	defer srv.Close()
 
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "app.example.com", "http://app:80"))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "app.example.com", "http://app:8081"))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:8081"}))
 
 	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")
 	require.NoError(t, err)
 	require.Len(t, ingress, 1)
 	assert.Equal(t, "http://app:8081", ingress[0].Service)
+}
+
+// A rule's origin settings are read with it and written back as given, so a trial's revert restores the rule whole.
+func TestClient_RouteTunnelHostname_OriginSettingsRoundTrip(t *testing.T) {
+	api := &tunnelAPI{get: map[string]any{"id": "t1"}}
+	c, srv := newTunnelClient(t, api)
+	defer srv.Close()
+	origin := map[string]any{"noTLSVerify": true, "httpHostHeader": "legacy.example.com"}
+
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "https://legacy:443", OriginRequest: origin}))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
+
+	routes, err := c.ListTunnelHostnames(context.Background(), "t1")
+	require.NoError(t, err)
+	require.Len(t, routes, 2)
+	assert.Equal(t, origin, routes[0].OriginRequest)
+	assert.Empty(t, routes[1].OriginRequest, "a route given no settings gets none")
 }
 
 // TestClient_RemoveTunnelHostname_KeepsOtherRules is the regression test for
@@ -249,8 +266,8 @@ func TestClient_RemoveTunnelHostname_KeepsOtherRules(t *testing.T) {
 	c, srv := newTunnelClient(t, api)
 	defer srv.Close()
 
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "app.example.com", "http://app:80"))
-	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", "api.example.com", "http://api:8080"))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
+	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
 	require.NoError(t, c.RemoveTunnelHostname(context.Background(), "t1", "app.example.com"))
 
 	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")

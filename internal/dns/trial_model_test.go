@@ -25,6 +25,8 @@ type world struct {
 	mu      sync.Mutex
 	records []dns.Record
 	routes  map[string]string
+	// origins holds each route's origin settings, which a rule written back must carry.
+	origins map[string]map[string]any
 	// duringCreate runs inside CreateRecord: what else happens while a create is at the provider.
 	duringCreate func() error
 }
@@ -48,10 +50,14 @@ func (w *world) CreateRecord(_ context.Context, zoneID string, in dns.RecordInpu
 	return &rec, nil
 }
 
-func (w *world) RouteTunnelHostname(_ context.Context, _, hostname, service string) error {
+func (w *world) RouteTunnelHostname(_ context.Context, _ string, route dns.TunnelRoute) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.routes[hostname] = service
+	w.routes[route.Hostname] = route.Service
+	if w.origins == nil {
+		w.origins = map[string]map[string]any{}
+	}
+	w.origins[route.Hostname] = route.OriginRequest
 	return nil
 }
 
@@ -67,7 +73,7 @@ func (w *world) ListTunnelHostnames(context.Context, string) ([]dns.TunnelRoute,
 	defer w.mu.Unlock()
 	out := make([]dns.TunnelRoute, 0, len(w.routes))
 	for h, svc := range w.routes {
-		out = append(out, dns.TunnelRoute{Hostname: h, Service: svc})
+		out = append(out, dns.TunnelRoute{Hostname: h, Service: svc, OriginRequest: w.origins[h]})
 	}
 	return out, nil
 }
@@ -235,6 +241,22 @@ func TestTrial_ARevertPutsBackTheTunnelRouteAHostnameHadBefore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "http://legacy:80", w.route("app.example.com"), "a route that existed before the exposure is put back, not removed")
 	assert.Empty(t, w.route("new.example.com"), "a route the exposure made is removed")
+}
+
+func TestTrial_ARevertPutsBackTheRoutesOriginSettings(t *testing.T) {
+	store := openStore(t)
+	origin := map[string]any{"noTLSVerify": true, "httpHostHeader": "legacy.example.com"}
+	w := &world{routes: map[string]string{"app.example.com": "https://legacy:443"}, origins: map[string]map[string]any{"app.example.com": origin}}
+	prov := &trialProvisioner{}
+	g := seedGateway(t, store, dns.GatewayTunnel)
+	_, err := worldService(t, store, w, prov, trialStart).CreateExposure(asPerson(false), exposeOnTrial("app.example.com", g.ID))
+	require.NoError(t, err)
+	require.Empty(t, w.origins["app.example.com"], "the create's rule carries no settings of the one it replaced")
+
+	_, err = worldService(t, store, w, prov, trialStart.Add(dns.TrialWindow+time.Second)).RevertDueTrials(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "https://legacy:443", w.route("app.example.com"))
+	assert.Equal(t, origin, w.origins["app.example.com"], "the rule comes back whole, its origin settings included")
 }
 
 func TestTrial_ASecondExposureOnAHostnameIsRefusedInsideTheWrite(t *testing.T) {

@@ -113,7 +113,7 @@ type Trial struct {
 	KeepRecord bool `json:"-"`
 	// KeepStack is set when the gateway's backing stack existed before it; the revert leaves it.
 	KeepStack bool `json:"-"`
-	// PrevRoute is the tunnel route the hostname had before the exposure; the revert puts it back.
+	// PrevRoute is the tunnel route the hostname had before the exposure, as encodeRoute stores it; the revert puts it back.
 	PrevRoute string `json:"-"`
 	// Removed lists what the revert has deleted so far, stored with each delete so a restart still knows.
 	Removed   string    `json:"-"`

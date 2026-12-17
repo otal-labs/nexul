@@ -422,12 +422,12 @@ type heldTunnel struct {
 	calls            atomic.Int32
 }
 
-func (h *heldTunnel) RouteTunnelHostname(ctx context.Context, tunnelID, hostname, service string) error {
+func (h *heldTunnel) RouteTunnelHostname(ctx context.Context, tunnelID string, route TunnelRoute) error {
 	if h.calls.Add(1) == 1 {
 		close(h.entered)
 		<-h.release
 	}
-	return h.fakeTunnelProvider.RouteTunnelHostname(ctx, tunnelID, hostname, service)
+	return h.fakeTunnelProvider.RouteTunnelHostname(ctx, tunnelID, route)
 }
 
 func TestService_CreateExposure_OneCreateIsAtTheProviderAtATime(t *testing.T) {

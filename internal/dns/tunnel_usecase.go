@@ -217,7 +217,7 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := p.RouteTunnelHostname(ctx, in.TunnelID, in.Hostname, in.Service); err != nil {
+	if err := p.RouteTunnelHostname(ctx, in.TunnelID, TunnelRoute{Hostname: in.Hostname, Service: in.Service}); err != nil {
 		return nil, s.classify(err)
 	}
 	dnsp, err := s.providerFor(ctx)

@@ -222,7 +222,7 @@ func (c *Client) putTunnelIngress(ctx context.Context, acct, tunnelID string, ru
 }
 
 // RouteTunnelHostname upserts the rule for this hostname, writing the list back so a second doesn't clobber the first.
-func (c *Client) RouteTunnelHostname(ctx context.Context, tunnelID, hostname, service string) error {
+func (c *Client) RouteTunnelHostname(ctx context.Context, tunnelID string, route dns.TunnelRoute) error {
 	acct, err := c.accountID(ctx)
 	if err != nil {
 		return err
@@ -231,7 +231,11 @@ func (c *Client) RouteTunnelHostname(ctx context.Context, tunnelID, hostname, se
 	if err != nil {
 		return err
 	}
-	rule := ingressRule{Hostname: hostname, Service: service, OriginRequest: map[string]any{}}
+	hostname := route.Hostname
+	rule := ingressRule{Hostname: hostname, Service: route.Service, OriginRequest: route.OriginRequest}
+	if rule.OriginRequest == nil {
+		rule.OriginRequest = map[string]any{}
+	}
 	rules := make([]ingressRule, 0, len(existing)+1)
 	replaced := false
 	for _, r := range existing {
@@ -260,7 +264,7 @@ func (c *Client) ListTunnelHostnames(ctx context.Context, tunnelID string) ([]dn
 	}
 	routes := make([]dns.TunnelRoute, 0, len(rules))
 	for _, r := range rules {
-		routes = append(routes, dns.TunnelRoute{Hostname: r.Hostname, Service: r.Service})
+		routes = append(routes, dns.TunnelRoute{Hostname: r.Hostname, Service: r.Service, OriginRequest: r.OriginRequest})
 	}
 	return routes, nil
 }

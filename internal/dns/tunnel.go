@@ -14,6 +14,8 @@ import (
 type TunnelRoute struct {
 	Hostname string `json:"hostname"`
 	Service  string `json:"service"`
+	// OriginRequest is the rule's origin settings (noTLSVerify, a host header), kept so a rule written back is whole.
+	OriginRequest map[string]any `json:"-"`
 }
 
 // TunnelInfo is what the provider knows about a tunnel found running on a machine: its identity and

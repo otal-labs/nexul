@@ -2,6 +2,7 @@ package dns
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -390,7 +391,7 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 		if err != nil {
 			return err
 		}
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, e.Hostname, tunnelOrigin(target.Name, e.Port)); err != nil {
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: e.Hostname, Service: tunnelOrigin(target.Name, e.Port)}); err != nil {
 			return s.classify(err)
 		}
 	}
@@ -428,7 +429,7 @@ func (s *Service) createExposureRecord(ctx context.Context, g *Gateway, in Creat
 			return nil, err
 		}
 		origin := tunnelOrigin(target.Name, in.Port)
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, hostname, origin); err != nil {
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, TunnelRoute{Hostname: hostname, Service: origin}); err != nil {
 			return nil, s.classify(err)
 		}
 		return s.createOrReuseRecord(ctx, dnsp, in.ZoneID, hostname, RecordInput{
@@ -454,11 +455,43 @@ func (s *Service) rememberRoute(ctx context.Context, tp TunnelProvider, tunnelID
 		return s.classify(err)
 	}
 	for _, r := range routes {
-		if strings.EqualFold(r.Hostname, hostname) {
-			trial.PrevRoute = r.Service
+		if !strings.EqualFold(r.Hostname, hostname) {
+			continue
 		}
+		prev, err := encodeRoute(r)
+		if err != nil {
+			return err
+		}
+		trial.PrevRoute = prev
 	}
 	return nil
+}
+
+// storedRoute is a remembered rule with origin settings; one without them is stored as its bare service URL, the
+// form trials took before settings were kept.
+type storedRoute struct {
+	Service       string         `json:"service"`
+	OriginRequest map[string]any `json:"originRequest"`
+}
+
+func encodeRoute(r TunnelRoute) (string, error) {
+	if len(r.OriginRequest) == 0 {
+		return r.Service, nil
+	}
+	b, err := json.Marshal(storedRoute{Service: r.Service, OriginRequest: r.OriginRequest})
+	if err != nil {
+		return "", fmt.Errorf("encode tunnel route %s: %w", r.Hostname, err)
+	}
+	return string(b), nil
+}
+
+// decodeRoute reads what encodeRoute stored; a service URL never starts with a brace.
+func decodeRoute(hostname, stored string) TunnelRoute {
+	var r storedRoute
+	if !strings.HasPrefix(stored, "{") || json.Unmarshal([]byte(stored), &r) != nil {
+		return TunnelRoute{Hostname: hostname, Service: stored}
+	}
+	return TunnelRoute{Hostname: hostname, Service: r.Service, OriginRequest: r.OriginRequest}
 }
 
 // createOrReuseRecord creates the record unless an interrupted attempt already left one with the same name,
@@ -635,7 +668,7 @@ func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure
 		return err
 	}
 	if prevRoute != "" {
-		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, e.Hostname, prevRoute); err != nil {
+		if err := tp.RouteTunnelHostname(ctx, g.TunnelID, decodeRoute(e.Hostname, prevRoute)); err != nil {
 			return s.classify(err)
 		}
 		return nil

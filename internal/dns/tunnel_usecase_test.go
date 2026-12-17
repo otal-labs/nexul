@@ -759,7 +759,7 @@ func TestService_DescribeTunnel(t *testing.T) {
 	})
 	created, err := s.CreateTunnel(context.Background(), CreateTunnelInput{Name: "tunnel-1"})
 	require.NoError(t, err)
-	require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), created.ID, "app.example.com", "http://web:80"))
+	require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), created.ID, TunnelRoute{Hostname: "app.example.com", Service: "http://web:80"}))
 
 	t.Run("a tracked tunnel with routes and records", func(t *testing.T) {
 		info, err := s.DescribeTunnel(context.Background(), created.ID)
@@ -807,8 +807,8 @@ func TestService_AdoptTunnelGateway(t *testing.T) {
 		// A tunnel somebody made outside Nexul, already routing two hostnames.
 		foreign, err := tunnel.CreateTunnel(context.Background(), "local")
 		require.NoError(t, err)
-		require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), foreign.ID, "api.example.com", "http://hello-api:3000"))
-		require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), foreign.ID, "web.example.com", "http://web:5173"))
+		require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), foreign.ID, TunnelRoute{Hostname: "api.example.com", Service: "http://hello-api:3000"}))
+		require.NoError(t, tunnel.RouteTunnelHostname(context.Background(), foreign.ID, TunnelRoute{Hostname: "web.example.com", Service: "http://web:5173"}))
 		prov.records["z1"] = []Record{
 			{ID: "r1", ZoneID: "z1", Type: RecordCNAME, Name: "api.example.com", Content: foreign.ID + ".cfargotunnel.com"},
 		}
