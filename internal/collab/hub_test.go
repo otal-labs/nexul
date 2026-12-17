@@ -318,7 +318,7 @@ func TestHubResetFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			store := newFakeStore()
 			store.resetErr = tt.resetErr
-			_, err := store.AppendUpdate(t.Context(), "doc-1", "alice", KindUpdate, "dXA=")
+			_, err := store.AppendUpdate(t.Context(), "doc-1", "alice", KindUpdate, "dXA=", 0)
 			require.NoError(t, err)
 			hub := NewHub(testLogger(), store, &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
 

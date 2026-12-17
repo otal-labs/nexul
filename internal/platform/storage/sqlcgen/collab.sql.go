@@ -59,17 +59,19 @@ func (q *Queries) DeleteCollabUpdates(ctx context.Context, docID string) error {
 	return err
 }
 
-const deleteCollabUpdatesBefore = `-- name: DeleteCollabUpdatesBefore :exec
-DELETE FROM collab_updates WHERE doc_id = ? AND seq < ?
+const deleteCollabUpdatesASnapshotHolds = `-- name: DeleteCollabUpdatesASnapshotHolds :exec
+DELETE FROM collab_updates WHERE doc_id = ?1 AND seq < ?2
+  AND (kind = 'snapshot' OR seq <= ?3)
 `
 
-type DeleteCollabUpdatesBeforeParams struct {
-	DocID string
-	Seq   int64
+type DeleteCollabUpdatesASnapshotHoldsParams struct {
+	DocID       string
+	SnapshotSeq int64
+	BaseSeq     int64
 }
 
-func (q *Queries) DeleteCollabUpdatesBefore(ctx context.Context, arg DeleteCollabUpdatesBeforeParams) error {
-	_, err := q.db.ExecContext(ctx, deleteCollabUpdatesBefore, arg.DocID, arg.Seq)
+func (q *Queries) DeleteCollabUpdatesASnapshotHolds(ctx context.Context, arg DeleteCollabUpdatesASnapshotHoldsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteCollabUpdatesASnapshotHolds, arg.DocID, arg.SnapshotSeq, arg.BaseSeq)
 	return err
 }
 
@@ -102,17 +104,12 @@ func (q *Queries) GetLatestCollabSnapshot(ctx context.Context, docID string) (Co
 	return i, err
 }
 
-const listCollabIncrementsAfter = `-- name: ListCollabIncrementsAfter :many
-SELECT doc_id, seq, kind, actor_id, payload, created_at FROM collab_updates WHERE doc_id = ? AND kind = 'update' AND seq > ? ORDER BY seq
+const listCollabIncrements = `-- name: ListCollabIncrements :many
+SELECT doc_id, seq, kind, actor_id, payload, created_at FROM collab_updates WHERE doc_id = ? AND kind = 'update' ORDER BY seq
 `
 
-type ListCollabIncrementsAfterParams struct {
-	DocID string
-	Seq   int64
-}
-
-func (q *Queries) ListCollabIncrementsAfter(ctx context.Context, arg ListCollabIncrementsAfterParams) ([]CollabUpdate, error) {
-	rows, err := q.db.QueryContext(ctx, listCollabIncrementsAfter, arg.DocID, arg.Seq)
+func (q *Queries) ListCollabIncrements(ctx context.Context, docID string) ([]CollabUpdate, error) {
+	rows, err := q.db.QueryContext(ctx, listCollabIncrements, docID)
 	if err != nil {
 		return nil, err
 	}

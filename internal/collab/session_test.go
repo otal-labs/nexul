@@ -31,7 +31,7 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{byDoc: make(map[string][]StoredUpdate)}
 }
 
-func (f *fakeStore) AppendUpdate(_ context.Context, docID, actorID string, kind UpdateKind, payload string) (int64, error) {
+func (f *fakeStore) AppendUpdate(_ context.Context, docID, actorID string, kind UpdateKind, payload string, _ int64) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failAppend {
@@ -292,6 +292,27 @@ func TestSessionCommitWritesBodyAndReplacesTheLog(t *testing.T) {
 	assert.Equal(t, int64(2), got.Seq)
 }
 
+// A commit built before bob's update landed may not hold it, so a joiner still replays bob's update (NEXUL-469).
+func TestSessionCommit_AJoinerReplaysAnUpdateThatLandedAfterTheCommitsBase(t *testing.T) {
+	store := NewMemoryStore()
+	s := newTestSession(store)
+	alice, bob := newTestClient("alice"), newTestClient("bob")
+	s.join(alice)
+	s.join(bob)
+	ctx := context.Background()
+
+	s.handleUpdate(ctx, alice, ClientMsg{Type: msgUpdate, Update: "YWxpY2U="})
+	s.handleUpdate(ctx, bob, ClientMsg{Type: msgUpdate, Update: "Ym9i"})
+	s.handleCommit(ctx, alice, ClientMsg{Type: msgCommit, Update: "YWxpY2Utc25hcA==", BaseSeq: 1, Body: `{"type":"doc"}`})
+
+	replay, err := store.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	require.NotNil(t, replay.Snapshot)
+	assert.Equal(t, "YWxpY2Utc25hcA==", replay.Snapshot.Payload)
+	require.Len(t, replay.Increments, 1, "alice's own update is in her snapshot; bob's, above her base, may not be")
+	assert.Equal(t, "Ym9i", replay.Increments[0].Payload)
+}
+
 func TestSessionCommitDedupesIdenticalBody(t *testing.T) {
 	writer := &fakeWriter{}
 	s := newTestSession(newFakeStore())
@@ -370,9 +391,9 @@ func TestSessionLeaveBroadcastsAndClearsPresence(t *testing.T) {
 func TestSessionInitReplayShape(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()
-	_, _ = store.AppendUpdate(ctx, "doc-1", "bob", KindUpdate, "dXA9MQ==")
-	_, _ = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==")
-	_, _ = store.AppendUpdate(ctx, "doc-1", "carol", KindUpdate, "dXA9Mg==")
+	_, _ = store.AppendUpdate(ctx, "doc-1", "bob", KindUpdate, "dXA9MQ==", 0)
+	_, _ = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==", 0)
+	_, _ = store.AppendUpdate(ctx, "doc-1", "carol", KindUpdate, "dXA9Mg==", 0)
 
 	s := newTestSession(store)
 	c := newTestClient("dave")

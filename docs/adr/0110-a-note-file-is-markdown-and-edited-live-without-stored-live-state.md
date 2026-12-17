@@ -10,7 +10,7 @@ provider are the docs ones, served by a second collab hub at `/ws/collab/notes/{
 - The hub takes the actions its rooms join under instead of hardcoding the docs ones. A note's room takes
   `tickets:write` on the note's ticket, through message, conversation, and ticket, in edit and view mode alike, so a
   reader never joins and sees the static render. A deleted note refuses joins and drops commits.
-- The room's live state lives in memory (`collab.MemoryStore`): the newest snapshot and the increments after it. The
+- The room's live state lives in memory (`collab.MemoryStore`): the newest snapshot and the increments it may not hold. The
   first editor to join an empty room seeds it from the file. The state is dropped on restart and whenever the file
   is replaced from outside.
 - A commit converts the editor's tree with `richtext.ToMarkdown`, the title ignored, and overwrites the file's bytes

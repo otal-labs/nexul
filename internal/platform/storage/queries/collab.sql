@@ -8,8 +8,8 @@ ON CONFLICT(doc_id) DO UPDATE SET last_seq = excluded.last_seq;
 -- name: GetLatestCollabSnapshot :one
 SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'snapshot' ORDER BY seq DESC LIMIT 1;
 
--- name: ListCollabIncrementsAfter :many
-SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'update' AND seq > ? ORDER BY seq;
+-- name: ListCollabIncrements :many
+SELECT * FROM collab_updates WHERE doc_id = ? AND kind = 'update' ORDER BY seq;
 
 -- name: GetCollabSessionSeq :one
 SELECT last_seq FROM collab_sessions WHERE doc_id = ?;
@@ -21,5 +21,6 @@ DELETE FROM collab_updates WHERE doc_id = ?;
 INSERT INTO collab_sessions (doc_id, last_seq, last_commit_at) VALUES (?, 1, ?)
 ON CONFLICT(doc_id) DO UPDATE SET last_seq = collab_sessions.last_seq + 1;
 
--- name: DeleteCollabUpdatesBefore :exec
-DELETE FROM collab_updates WHERE doc_id = ? AND seq < ?;
+-- name: DeleteCollabUpdatesASnapshotHolds :exec
+DELETE FROM collab_updates WHERE doc_id = sqlc.arg(doc_id) AND seq < sqlc.arg(snapshot_seq)
+  AND (kind = 'snapshot' OR seq <= sqlc.arg(base_seq));

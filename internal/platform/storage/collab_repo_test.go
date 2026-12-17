@@ -36,13 +36,13 @@ func TestCollabRepo_AppendAndReplay(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
 
-	seq1, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==")
+	seq1, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==", 0)
 	require.NoError(t, err)
-	seq2, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==")
+	seq2, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==", 0)
 	require.NoError(t, err)
-	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==")
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==", seq2)
 	require.NoError(t, err)
-	seq4, err := s.Collab.AppendUpdate(ctx, "doc-1", "carol", collab.KindUpdate, "dXA9NA==")
+	seq4, err := s.Collab.AppendUpdate(ctx, "doc-1", "carol", collab.KindUpdate, "dXA9NA==", 0)
 	require.NoError(t, err)
 
 	replay, err := s.Collab.LoadReplay(ctx, "doc-1")
@@ -71,15 +71,15 @@ func TestCollabRepo_ASnapshotReplacesEverythingBeforeIt(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-2")))
-	_, err := s.Collab.AppendUpdate(ctx, "doc-2", "bob", collab.KindSnapshot, "b3RoZXI=")
+	_, err := s.Collab.AppendUpdate(ctx, "doc-2", "bob", collab.KindSnapshot, "b3RoZXI=", 0)
 	require.NoError(t, err)
 	for i := range 20 {
-		_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, fmt.Sprintf("dXA9%d", i))
+		applied, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, fmt.Sprintf("dXA9%d", i), 0)
 		require.NoError(t, err)
-		_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, fmt.Sprintf("c25hcA%d", i))
+		_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, fmt.Sprintf("c25hcA%d", i), applied)
 		require.NoError(t, err)
 	}
-	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9bGFzdA==")
+	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9bGFzdA==", 0)
 	require.NoError(t, err)
 
 	rows := collabUpdatesFor(t, s, "doc-1")
@@ -94,12 +94,45 @@ func TestCollabRepo_ASnapshotReplacesEverythingBeforeIt(t *testing.T) {
 	assert.Equal(t, last, replay.Seq)
 }
 
+// TestCollabRepo_ASnapshotKeepsAnIncrementAboveItsBase: bob's update landed after the state alice's snapshot was built
+// from, so the snapshot may not hold it and a joiner replays it until a snapshot whose base covers it (NEXUL-469).
+func TestCollabRepo_ASnapshotKeepsAnIncrementAboveItsBase(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
+	base, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "YWxpY2U=", 0)
+	require.NoError(t, err)
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "Ym9i", 0)
+	require.NoError(t, err)
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==", base)
+	require.NoError(t, err)
+	carol, err := s.Collab.AppendUpdate(ctx, "doc-1", "carol", collab.KindUpdate, "Y2Fyb2w=", 0)
+	require.NoError(t, err)
+
+	replay, err := s.Collab.LoadReplay(ctx, "doc-1")
+	require.NoError(t, err)
+	require.NotNil(t, replay.Snapshot)
+	assert.Equal(t, "c25hcA==", replay.Snapshot.Payload)
+	payloads := []string{}
+	for _, u := range replay.Increments {
+		payloads = append(payloads, u.Payload)
+	}
+	assert.Equal(t, []string{"Ym9i", "Y2Fyb2w="}, payloads, "bob's update is replayed, alice's own is in her snapshot")
+
+	_, err = s.Collab.AppendUpdate(ctx, "doc-1", "dave", collab.KindSnapshot, "bmV4dA==", carol)
+	require.NoError(t, err)
+	rows := collabUpdatesFor(t, s, "doc-1")
+	require.Len(t, rows, 1, "a snapshot whose base covers every increment leaves only itself")
+	assert.Equal(t, "bmV4dA==", rows[0].Payload)
+}
+
 func TestCollabRepo_UpdateLogCascadesWithDocDelete(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==")
+	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==", 0)
 	require.NoError(t, err)
 
 	require.NoError(t, s.Docs.Delete(ctx, "doc-1"))
@@ -113,9 +146,9 @@ func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==")
+	_, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindUpdate, "dXA9MQ==", 0)
 	require.NoError(t, err)
-	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==")
+	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==", 1)
 	require.NoError(t, err)
 
 	seq, err := s.Collab.Reset(ctx, "doc-1")
@@ -128,7 +161,7 @@ func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 	assert.Empty(t, replay.Increments)
 	assert.Equal(t, seq, replay.Seq)
 
-	next, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==")
+	next, err := s.Collab.AppendUpdate(ctx, "doc-1", "bob", collab.KindUpdate, "dXA9Mg==", 0)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, next, seq)
 

@@ -20,9 +20,9 @@ type CollabRepo struct {
 	q  *sqlcgen.Queries
 }
 
-// AppendUpdate stores one payload and returns its seq. The snapshot and
-// increment kinds share one per-doc counter, so replay ordering is total; a snapshot replaces everything before it.
-func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, kind collab.UpdateKind, payload string) (int64, error) {
+// AppendUpdate stores one payload and returns its seq. The snapshot and increment kinds share one per-doc counter, so
+// replay ordering is total; a snapshot replaces the older snapshots and the increments at or below baseSeq.
+func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, kind collab.UpdateKind, payload string, baseSeq int64) (int64, error) {
 	now := time.Now().Unix()
 	var seq int64
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -41,8 +41,9 @@ func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, ki
 		if kind != collab.KindSnapshot {
 			return nil
 		}
-		// A replay starts from the newest snapshot, so nothing older is ever read again.
-		if err := q.DeleteCollabUpdatesBefore(ctx, sqlcgen.DeleteCollabUpdatesBeforeParams{DocID: docID, Seq: seq}); err != nil {
+		// An increment above baseSeq may be missing from the snapshot, so it stays for the replay.
+		err = q.DeleteCollabUpdatesASnapshotHolds(ctx, sqlcgen.DeleteCollabUpdatesASnapshotHoldsParams{DocID: docID, SnapshotSeq: seq, BaseSeq: baseSeq})
+		if err != nil {
 			return fmt.Errorf("drop what snapshot %d of doc %s replaces: %w", seq, docID, err)
 		}
 		return nil
@@ -53,8 +54,8 @@ func (r *CollabRepo) AppendUpdate(ctx context.Context, docID, actorID string, ki
 	return seq, nil
 }
 
-// LoadReplay returns the newest snapshot plus every increment after it, and
-// the current seq (the joining client's baseline for its first commit).
+// LoadReplay returns the newest snapshot plus every stored increment, which a snapshot keeps only when it may not hold
+// them, and the current seq (the joining client's baseline for its first commit).
 func (r *CollabRepo) LoadReplay(ctx context.Context, docID string) (collab.Replay, error) {
 	var replay collab.Replay
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -64,12 +65,10 @@ func (r *CollabRepo) LoadReplay(ctx context.Context, docID string) (collab.Repla
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("load snapshot for doc %s: %w", docID, err)
 		}
-		var snapSeq int64
 		if err == nil {
 			replay.Snapshot = toStoredUpdate(snap)
-			snapSeq = snap.Seq
 		}
-		rows, err := q.ListCollabIncrementsAfter(ctx, sqlcgen.ListCollabIncrementsAfterParams{DocID: docID, Seq: snapSeq})
+		rows, err := q.ListCollabIncrements(ctx, docID)
 		if err != nil {
 			return fmt.Errorf("load increments for doc %s: %w", docID, err)
 		}
