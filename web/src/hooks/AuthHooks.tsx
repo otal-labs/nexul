@@ -7,6 +7,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
 import { forgetAccount } from "@/lib/forgetAccount";
+import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import { providerLabel } from "@/models/User";
@@ -39,7 +40,13 @@ export const getBootstrapStatusKey = "getBootstrapStatus";
 export const useFetchMe = (enabled = true) =>
   useQuery({
     queryKey: [getMeKey],
-    queryFn: async () => (await api.get<MeResponse>("/api/auth/me")).data,
+    queryFn: async () => {
+      const me = (await api.get<MeResponse>("/api/auth/me")).data;
+      // Viewing as someone answers with them, and their drafts are not this tab's.
+      const accountId = me?.user?.id;
+      if (accountId && !useViewAsStore.getState().target) useChatDraftStore.getState().claim(accountId);
+      return me;
+    },
     staleTime: 30_000,
     enabled,
   });
