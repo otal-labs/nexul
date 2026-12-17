@@ -373,3 +373,36 @@ func TestHubCommitTellsTheCommitterItsSeq(t *testing.T) {
 	assert.Equal(t, "czI=", replay.Snapshot.Payload)
 	assert.Empty(t, replay.Increments)
 }
+
+// TestHubAJoinRacingTheLastLeaveSharesTheRoom guards an editor stranded in a room the hub dropped: it would never hear
+// its co-editors or a server-side write, so its commits would overwrite edits it never saw.
+func TestHubAJoinRacingTheLastLeaveSharesTheRoom(t *testing.T) {
+	ctx := t.Context()
+	writer := &fakeWriter{}
+	hub := NewHub(testLogger(), NewMemoryStore(), &fakeAccess{allowed: true}, writer, permissions.DocsWrite, permissions.DocsRead)
+	alice := newTestClient("alice")
+	first := hub.session("doc-1")
+	first.join(alice)
+	require.NoError(t, first.sendInit(ctx, alice))
+
+	bobRoom := hub.session("doc-1") // bob's join has looked the room up
+	first.leave(alice)              // when alice's last leave runs
+	first.endSittingIfUnattended(ctx)
+	hub.removeSession("doc-1")
+	bob := newTestClient("bob")
+	bobRoom.join(bob)
+	require.NoError(t, bobRoom.sendInit(ctx, bob))
+	require.Equal(t, msgInit, drain(t, bob).Type)
+	require.Equal(t, msgSeed, drain(t, bob).Type)
+
+	carol := newTestClient("carol")
+	carolRoom := hub.session("doc-1")
+	carolRoom.join(carol)
+	require.NoError(t, carolRoom.sendInit(ctx, carol))
+	carolRoom.handleUpdate(ctx, carol, ClientMsg{Type: msgUpdate, Update: "Y2Fyb2w="})
+	assert.Len(t, bob.send, 1, "bob hears carol's edit")
+
+	require.NoError(t, hub.Reset(ctx, "doc-1", func(context.Context) error { return nil }))
+	bobRoom.handleCommit(ctx, bob, ClientMsg{Type: msgCommit, Update: "Ym9i", BaseSeq: 0, Body: `{"bob":"pre-write"}`})
+	assert.Zero(t, writer.count(), "bob's commit from before the server-side write is dropped")
+}

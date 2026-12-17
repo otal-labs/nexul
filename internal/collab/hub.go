@@ -236,7 +236,8 @@ func (h *Hub) Reset(ctx context.Context, roomID string, write func(context.Conte
 	return nil
 }
 
-// session rooms are reclaimed when their last client leaves; the store keeps the persisted state.
+// session returns the doc's room and holds it until a matching removeSession, so a join between the two never lands
+// in a room the hub has dropped; the store keeps the persisted state.
 func (h *Hub) session(docID string) *session {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -253,14 +254,20 @@ func (h *Hub) session(docID string) *session {
 		}
 		h.sessions[docID] = s
 	}
+	s.holds++
 	return s
 }
 
-// removeSession reclaims an empty room (called after leave).
+// removeSession releases a session hold and reclaims the room once nothing holds it.
 func (h *Hub) removeSession(docID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if s, ok := h.sessions[docID]; ok && s.empty() {
+	s, ok := h.sessions[docID]
+	if !ok {
+		return
+	}
+	s.holds--
+	if s.holds <= 0 {
 		delete(h.sessions, docID)
 	}
 }

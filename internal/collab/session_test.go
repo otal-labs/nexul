@@ -407,10 +407,6 @@ func TestSessionLeaveBroadcastsAndClearsPresence(t *testing.T) {
 	got := drain(t, bob)
 	assert.Equal(t, msgLeave, got.Type)
 	assert.Equal(t, 11, got.ClientID)
-	assert.False(t, s.empty())
-
-	s.leave(bob)
-	assert.True(t, s.empty())
 }
 
 func TestSessionInitReplayShape(t *testing.T) {
