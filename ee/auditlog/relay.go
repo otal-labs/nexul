@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/otal-labs/nexul/ee/license"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
@@ -75,13 +76,20 @@ func (r *Relay) pass(ctx context.Context) (time.Duration, error) {
 }
 
 // flush sends one batch of due rows, oldest first, while the stream is on, has a destination and the key unlocks
-// audit, and says whether it was; otherwise the rows stay queued.
+// audit, and says whether it was; otherwise the rows stay queued. A failed key read is an error, not off, so it retries.
 func (r *Relay) flush(ctx context.Context) (bool, error) {
 	st, err := r.svc.cfg.Repo.Get(ctx)
 	if err != nil {
 		return false, fmt.Errorf("read audit stream settings: %w", err)
 	}
-	if !st.StreamEnabled || st.StreamURL == "" || !r.svc.unlocked(ctx) {
+	if !st.StreamEnabled || st.StreamURL == "" {
+		return false, nil
+	}
+	unlocked, err := r.svc.cfg.Licenses.Unlocks(ctx, license.FeatureAudit)
+	if err != nil {
+		return false, fmt.Errorf("read license key: %w", err)
+	}
+	if !unlocked {
 		return false, nil
 	}
 	due, err := r.svc.cfg.Queue.Due(ctx, relayBatch, r.svc.cfg.Now())

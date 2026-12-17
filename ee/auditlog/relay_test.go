@@ -433,6 +433,7 @@ func TestRelayPass_WaitsForTheNextRetry_ACommit_OrTheIntervalAfterAFailure(t *te
 	}{
 		{"the settings read fails", func(h harness) { h.repo.err = assertErr }, relayInterval, true},
 		{"the stream is off", func(h harness) { h.repo.st.StreamEnabled = false; h.queue.add(row("a-1", now)) }, -1, false},
+		{"the license read fails with a row due", func(h harness) { h.licenses.fails = 1; h.queue.add(row("a-1", now)) }, relayInterval, true},
 		{"nothing is queued", func(harness) {}, -1, false},
 		{"a retry waits a minute", func(h harness) { h.queue.add(row("a-1", now.Add(time.Minute))) }, time.Minute, false},
 		{"a row is still due after its mark failed", func(h harness) {
