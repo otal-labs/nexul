@@ -39,7 +39,8 @@ export const DocOverviewRow = ({ doc, runState, projectToken, detail }: DocOverv
               {formatShortAgo(doc.updated_at)}
             </span>
           </span>
-          <span dir="auto" className="block truncate text-xs text-muted-foreground">
+          {/* Holds its line while the folder name is on its way, so the list doesn't grow row by row when it lands. */}
+          <span dir="auto" className="block min-h-lh truncate text-xs text-muted-foreground">
             {detail}
           </span>
         </span>

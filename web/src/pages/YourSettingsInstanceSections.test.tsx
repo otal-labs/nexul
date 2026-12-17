@@ -168,6 +168,20 @@ describe("Settings page instance sections", () => {
     expect(screen.queryByText("URL card")).not.toBeInTheDocument();
   });
 
+  it("lands the sign-in providers once single sign-on answers too, so its card never lands above them", async () => {
+    renderPage("/settings/sign-in");
+    const answer = mocks.get.getMockImplementation()!;
+    let samlArrives = () => {};
+    mocks.get.mockImplementation((url: string) =>
+      url === "/api/instance/saml" ? new Promise((resolve) => (samlArrives = () => resolve(answer(url)))) : answer(url),
+    );
+    await vi.waitFor(() => expect(mocks.get.mock.calls.some(([url]) => url === "/api/instance/saml")).toBe(true));
+    await vi.waitFor(() => expect(mocks.get.mock.calls.some(([url]) => url === "/api/auth/settings")).toBe(true));
+    expect(screen.queryByText("discord card")).not.toBeInTheDocument();
+    samlArrives();
+    expect(await screen.findByText("discord card")).toBeInTheDocument();
+  });
+
   it("opens Move sign-ins from its path, under a crumb back to the providers", async () => {
     renderPage("/settings/sign-in/move");
 

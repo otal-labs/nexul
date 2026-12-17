@@ -10,6 +10,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { AUDIT_KEY, DRAFT_INTERVIEW_KEY } from "@/models/Play";
 import type { AddInterviewSourceInput, EditTextSourceFormData, InterviewDraft, InterviewSource, SourceStance } from "@/models/InterviewSource";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
+import { answered } from "@/lib/queryAnswered";
 
 export const getInterviewSourcesKey = "getInterviewSources";
 export const getInterviewDraftsKey = "getInterviewDrafts";
@@ -110,8 +111,10 @@ export const useDismissInterviewDraft = (projectId: string) => {
 // The project's two interview plays: the drafting run by its builtin key, the follow-up run as any other.
 export const useInterviewPlays = (projectId: string) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
-  const { data: plays } = useFetchApplicablePlays(workspaceId, projectId, "interview", undefined);
+  const query = useFetchApplicablePlays(workspaceId, projectId, "interview", undefined);
+  const plays = query.data;
   return {
+    answered: answered(query),
     followUp: plays?.find((p) => p.builtin_key !== DRAFT_INTERVIEW_KEY && p.builtin_key !== AUDIT_KEY),
     draft: plays?.find((p) => p.builtin_key === DRAFT_INTERVIEW_KEY),
     audit: plays?.find((p) => p.builtin_key === AUDIT_KEY),

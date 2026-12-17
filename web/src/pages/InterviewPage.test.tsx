@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -280,6 +280,26 @@ describe("InterviewPage", () => {
 
     await user.click(screen.getByRole("tab", { name: "Memory" }));
     expect(await screen.findByText("## Stack")).toBeInTheDocument();
+  });
+
+  it("holds the run line and tabs under one loader until readiness is in, so the readiness note never lands above them", async () => {
+    let answerReadiness = () => {};
+    const readiness = new Promise<void>((resolve) => (answerReadiness = resolve));
+    const rest = mockApi({ plays: [interviewPlay] }).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: object) => {
+      if (url === "/api/pairing/resolve") await readiness;
+      return rest(url, config);
+    });
+    renderPage();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/pairing/resolve", expect.anything()));
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.queryByText("Not generated yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Questions" })).not.toBeInTheDocument();
+
+    answerReadiness();
+    expect(await screen.findByText("Not generated yet")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Questions" })).toBeInTheDocument();
   });
 
   it("offers Audit via AI only once the memory exists", async () => {

@@ -20,8 +20,9 @@ export const AccountMenu = ({ collapsed }: AccountMenuProps) => {
   const selectedWorkspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: role } = useFetchMyRole(selectedWorkspaceId);
 
+  // Holds the trigger's height until the user is in, so the rail's gear doesn't move down when it lands.
   if (!user) {
-    return null;
+    return <div aria-hidden className="h-11" />;
   }
 
   return (
