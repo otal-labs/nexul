@@ -162,20 +162,15 @@ func (c cronSpec) next(from time.Time) time.Time {
 	limit := t.AddDate(5, 0, 0)
 	for t.Before(limit) {
 		if c.month&(1<<int(t.Month())) == 0 {
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, loc)
+			t = stepTo(t, time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, loc))
 			continue
 		}
 		if !c.dayMatches(t) {
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc)
+			t = stepTo(t, time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc))
 			continue
 		}
 		if c.hour&(1<<t.Hour()) == 0 {
-			// An hour inside a spring gap reads back as one before it, so the minute step crosses the gap instead.
-			if h := time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc); h.After(t) {
-				t = h
-				continue
-			}
-			t = t.Add(time.Minute)
+			t = stepTo(t, time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc))
 			continue
 		}
 		if c.minute&(1<<t.Minute()) == 0 {
@@ -185,4 +180,12 @@ func (c cronSpec) next(from time.Time) time.Time {
 		return t
 	}
 	return time.Time{}
+}
+
+// stepTo is to, unless to sits inside a spring gap and reads back at or before t: then a minute step crosses the gap.
+func stepTo(t, to time.Time) time.Time {
+	if to.After(t) {
+		return to
+	}
+	return t.Add(time.Minute)
 }
