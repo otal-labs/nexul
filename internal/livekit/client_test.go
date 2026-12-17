@@ -10,11 +10,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 func TestHTTPBase(t *testing.T) {
@@ -381,4 +383,15 @@ func TestListRooms_RejectedSecret_IsReplacedByItsFreshValueAndSentOnceMore(t *te
 	if len(signedWith) != 2 || signedWith[0] != "stale" || signedWith[1] != "fresh" {
 		t.Fatalf("requests were signed with %v, want [stale fresh]", signedWith)
 	}
+}
+
+// TestCall_RefusesALinkLocalServerAtTheDial: the admin-set server URL dials through netguard (ADR 0329), so the metadata
+// service's address is refused, and a refusal is final rather than retried every reconciliation.
+func TestCall_RefusesALinkLocalServerAtTheDial(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, err := (&Client{WSURL: "ws://169.254.169.254", APIKey: "k", APISecret: "s"}).ListRooms(ctx)
+	require.ErrorIs(t, err, netguard.ErrRefused)
+	assert.Contains(t, err.Error(), "link-local")
+	assert.NotErrorIs(t, err, apperrs.ErrRetryable)
 }

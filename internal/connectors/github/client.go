@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/oauthx"
 )
 
@@ -40,10 +41,10 @@ type OAuthClient struct {
 	httpc       *http.Client
 }
 
-// New wires the GitHub App OAuth client; hc defaults to a 15s-timeout client when nil.
+// New wires the GitHub App OAuth client; hc defaults to netguard's admin-set client, for a GHE base (ADR 0329).
 func New(connectorID string, store connectors.AppConfigStore, instanceURL InstanceURLReader, hc *http.Client) *OAuthClient {
 	if hc == nil {
-		hc = &http.Client{Timeout: 15 * time.Second}
+		hc = netguard.Client(15*time.Second, netguard.SetByAdmin)
 	}
 	return &OAuthClient{connectorID: connectorID, store: store, instanceURL: instanceURL, httpc: hc}
 }
@@ -54,7 +55,7 @@ func (c *OAuthClient) VerifyApp(ctx context.Context, cfg connectors.AppConfig) e
 	if cfg.BaseURL != "" {
 		apiBase = strings.TrimRight(cfg.BaseURL, "/") + "/api/v3"
 	}
-	return githubapp.Verify(ctx, c.httpc, apiBase, cfg.ClientID, cfg.ClientSecret, cfg.AppSlug)
+	return refusedAsInvalid(githubapp.Verify(ctx, c.httpc, apiBase, cfg.ClientID, cfg.ClientSecret, cfg.AppSlug))
 }
 
 // VerifyKey implements connectors.AppKeyVerifier: GitHub must accept a JWT signed with privateKey as this App.
@@ -63,7 +64,15 @@ func (c *OAuthClient) VerifyKey(ctx context.Context, cfg connectors.AppConfig, p
 	if cfg.BaseURL != "" {
 		apiBase = strings.TrimRight(cfg.BaseURL, "/") + "/api/v3"
 	}
-	return githubapp.VerifyKey(ctx, c.httpc, apiBase, cfg.ClientID, privateKey)
+	return refusedAsInvalid(githubapp.VerifyKey(ctx, c.httpc, apiBase, cfg.ClientID, privateKey))
+}
+
+// refusedAsInvalid names the rule a refused base broke, which the admin can fix, instead of an internal error.
+func refusedAsInvalid(err error) error {
+	if rule := netguard.RuleOf(err); rule != "" {
+		return fmt.Errorf("%w: %w: the GitHub server's address is %s", apperrs.ErrInvalid, netguard.ErrRefused, rule)
+	}
+	return err
 }
 
 // config reads the connector's current AppConfig fresh: no caching, no startup snapshot (T13a).

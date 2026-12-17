@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 type fixed struct {
@@ -65,4 +67,21 @@ func TestResolver_ClientDialsTheResolvedAddress(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	assert.Equal(t, http.StatusTeapot, resp.StatusCode)
+}
+
+// TestResolver_ClientRefusesLinkLocal: setup's instance-URL check dials the URL the person setting up pastes, so a name
+// or a literal on link-local, where the metadata service answers, is refused at the dial (ADR 0329).
+func TestResolver_ClientRefusesLinkLocal(t *testing.T) {
+	r := &Resolver{Public: &fixed{addrs: []string{"169.254.169.254"}}, System: &fixed{err: errors.New("unused")}}
+	for _, u := range []string{"http://nexul.example.com/", "http://169.254.169.254/"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		require.NoError(t, err)
+		resp, err := r.Client(3 * time.Second).Do(req)
+		cancel()
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		require.ErrorIs(t, err, netguard.ErrRefused, u)
+	}
 }
