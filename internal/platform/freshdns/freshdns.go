@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // publicServers answer from the authoritative zone without anyone's stale negative cache.
@@ -58,15 +60,15 @@ func (r *Resolver) DialContext(ctx context.Context, network, addr string) (net.C
 	if err != nil {
 		return nil, fmt.Errorf("split %s: %w", addr, err)
 	}
+	// What this dials is a URL someone types (setup's instance URL, a routed hostname), so netguard's admin rule applies.
+	d := netguard.OutboundDialer(0, netguard.SetByAdmin)
 	if net.ParseIP(host) != nil {
-		var d net.Dialer
 		return d.DialContext(ctx, network, addr)
 	}
 	addrs, err := r.LookupHost(ctx, host)
 	if err != nil {
 		return nil, err
 	}
-	var d net.Dialer
 	var errs []error
 	for _, ip := range addrs {
 		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip, port))
@@ -80,7 +82,7 @@ func (r *Resolver) DialContext(ctx context.Context, network, addr string) (net.C
 
 // Client returns an HTTP client whose connections resolve through r, for checking a hostname that was just created.
 func (r *Resolver) Client(timeout time.Duration) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = r.DialContext
-	return &http.Client{Timeout: timeout, Transport: tr}
+	c := netguard.Client(timeout, netguard.SetByAdmin)
+	c.Transport.(*http.Transport).DialContext = r.DialContext //nolint:forcetypeassert // netguard.Client always builds an *http.Transport
+	return c
 }

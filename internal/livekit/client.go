@@ -13,6 +13,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // tokenTTL is a join token's lifetime ("short-lived").
@@ -27,8 +28,8 @@ const listenerPrefix = "listen:"
 // serviceTokenTTL is a Twirp API token's lifetime; used once and discarded, never handed to a browser.
 const serviceTokenTTL = 5 * time.Minute
 
-// httpClient is a package var, not a Client field, since Client is a plain value constructed fresh per call.
-var httpClient = &http.Client{Timeout: 15 * time.Second}
+// httpClient is a package var since Client is built fresh per call; the URL is admin-set, so netguard dials (ADR 0329).
+var httpClient = netguard.Client(15*time.Second, netguard.SetByAdmin)
 
 // Client talks to one LiveKit server, identified by its WebSocket URL and API key/secret pair.
 type Client struct {
@@ -203,6 +204,9 @@ func (c *Client) callWith(ctx context.Context, secret, method string, grant map[
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := httpClient.Do(req)
+	if rule := netguard.RuleOf(err); rule != "" {
+		return fmt.Errorf("livekit %s: %w: the server's address is %s", method, netguard.ErrRefused, rule)
+	}
 	if err != nil {
 		return fmt.Errorf("livekit %s: %w", method, apperrs.Retryable(err))
 	}

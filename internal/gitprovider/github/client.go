@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	apperrors "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // Client is the go-github-backed GitProvider implementation.
@@ -44,7 +45,8 @@ func WithBaseURL(u *url.URL) Option {
 
 // New builds a GitHub client; an empty token sends no auth header, giving unconfigured workspaces public access.
 func New(token string, opts ...Option) *Client {
-	gh := githubapi.NewClient(nil)
+	// go-github's own default client dials any address; the base may be an admin-set GitHub Enterprise (ADR 0329).
+	gh := githubapi.NewClient(netguard.Client(time.Minute, netguard.SetByAdmin))
 	if token != "" {
 		gh = gh.WithAuthToken(token)
 	}
@@ -634,6 +636,9 @@ func toPR(p *githubapi.PullRequest) *gitprovider.PR {
 func mapErr(err error) error {
 	if wait, ok := rateLimitWait(err, time.Now()); ok {
 		return &apperrors.RetryAfterError{Wait: wait, Err: err}
+	}
+	if rule := netguard.RuleOf(err); rule != "" {
+		return fmt.Errorf("%w: the GitHub server's address is %s", netguard.ErrRefused, rule)
 	}
 	var ghe *githubapi.ErrorResponse
 	if !errors.As(err, &ghe) {

@@ -24,14 +24,11 @@ var fixedDestinations = map[string]string{
 	"internal/botwebhook/media.go:newMediaClient":                    "dials through the netguard.Dialer(..., PublicAddr) its one caller, NewHandler, passes in",
 	"internal/connectors/cloudflare/client.go:New":                   "dials only Cloudflare's OAuth and API hosts, set in code",
 	"internal/connectors/cloudflare/verify.go:NewTokenVerifier":      "dials only Cloudflare's API, apiBaseURL, set in code",
-	"internal/connectors/github/client.go:New":                       "NEXUL-502: VerifyApp and VerifyKey dial an admin-set GitHub Enterprise base URL",
 	"internal/dns/cloudflare/client.go:New":                          "dials only Cloudflare's API, defaultBaseURL; WithBaseURL is for tests",
 	"internal/imports/notion_client.go:NewNotionClient":              "dials only Notion's API, notionBaseURL, the only base production passes",
 	"internal/imports/rest.go:newRestAPI":                            "dials only Trello's and Asana's APIs, TrelloAPI and AsanaAPI, the bases its two callers pass",
 	"internal/imports/source_linear.go:NewLinearSource":              "dials only Linear's API, LinearAPI, the only endpoint production passes",
 	"internal/install/host.go:NewHost":                               "the install CLI, run by the operator on their own machine, dials release and installer hosts and the instance they type",
-	"internal/livekit/client.go:httpClient":                          "NEXUL-501: posts to the LiveKit server URL an admin sets on the connector",
-	"internal/platform/freshdns/freshdns.go:Resolver.Client":         "NEXUL-503: setup's instance-URL check dials the URL the person setting up pastes",
 	"internal/platform/githubapp/manifest.go:ManifestClient.Convert": "dials only api.github.com, DefaultAPIBase, set in code",
 	"internal/platform/logstore/reader.go:New":                       "dials the log store the server's environment names, never the app (ADR 0328)",
 	"internal/platform/release/release.go:New":                       "dials only api.github.com, or the API root the install CLI's operator names",
@@ -92,6 +89,8 @@ func TestOutboundGuard_FlagsEachWayToBuildAClient(t *testing.T) {
 		{"a bare transport", `func f() { _ = &http.Transport{} }`, true},
 		{"http.Get", `func f() { _, _ = http.Get("https://example.com") }`, true},
 		{"http.PostForm", `func f() { _, _ = http.PostForm("https://example.com", nil) }`, true},
+		{"a library's default client", `func f() { _ = githubapi.NewClient(nil) }`, true},
+		{"a library given netguard's client", `func f() { _ = githubapi.NewClient(netguard.Client(0, nil)) }`, false},
 		{"a package client", `var c = &http.Client{}`, true},
 		{"a transport whose dialer is not netguard's", `func f() { d := &net.Dialer{}; _ = &http.Client{Transport: &http.Transport{DialContext: d.DialContext}} }`, true},
 		{"netguard's dialer in another function", `func g() { d := netguard.Dialer(0, nil); _ = d }
@@ -218,10 +217,13 @@ func outboundNode(n ast.Node, fromGuard map[string]bool) bool {
 	return false
 }
 
-// outboundCall reports new(http.Client) and the package's own Get, Head, Post and PostForm, which use DefaultClient.
+// outboundCall reports new(http.Client), a library's NewClient(nil), which falls back to its own default client, and the
+// package's own Get, Head, Post and PostForm, which use DefaultClient.
 func outboundCall(x *ast.CallExpr) bool {
 	fn, isIdent := x.Fun.(*ast.Ident)
+	sel, isSel := x.Fun.(*ast.SelectorExpr)
 	return isIdent && fn.Name == "new" && len(x.Args) == 1 && named(x.Args[0], "http", "Client") ||
+		isSel && sel.Sel.Name == "NewClient" && len(x.Args) == 1 && isNil(x.Args[0]) ||
 		slices.ContainsFunc([]string{"Get", "Head", "Post", "PostForm"}, func(f string) bool { return named(x.Fun, "http", f) })
 }
 
@@ -268,4 +270,9 @@ func guardedClient(lit *ast.CompositeLit, fromGuard map[string]bool) bool {
 		return guardedTransport(inner, fromGuard)
 	}
 	return tr != nil && dialsThroughNetguard(tr, fromGuard)
+}
+
+func isNil(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "nil"
 }

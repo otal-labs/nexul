@@ -16,6 +16,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 func newTestClient(t *testing.T, h http.Handler) *Client {
@@ -655,4 +656,13 @@ func TestCompare(t *testing.T) {
 	assert.Equal(t, []gitprovider.FileDiff{{Path: "a.env", Status: "added", Patch: "@@ -0,0 +1 @@\n+A=1"}, {Path: "logo.png", Status: "added"}}, got)
 	_, err = c.Compare(context.Background(), "acme", "app", "beef", "gone")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// TestNew_RefusesALinkLocalEnterpriseBase: go-github's own default client dials anything, so New passes netguard's and
+// an admin-set GitHub Enterprise base on the metadata service's address is refused (ADR 0329).
+func TestNew_RefusesALinkLocalEnterpriseBase(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, err := New("test-token", WithBaseURL(&url.URL{Scheme: "http", Host: "169.254.169.254", Path: "/api/v3/"})).GetRepo(ctx, "acme", "app")
+	require.ErrorIs(t, err, netguard.ErrRefused)
 }

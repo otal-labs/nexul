@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // memAppConfigStore is a minimal in-memory connectors.AppConfigStore, same
@@ -303,3 +305,16 @@ func TestOAuthClient_Revoke(t *testing.T) {
 }
 
 func (m *memAppConfigStore) SetPrivateKey(context.Context, string, string) error { return nil }
+
+// TestOAuthClient_VerifyRefusesALinkLocalEnterpriseBase: the App's credentials go to the admin-set GitHub Enterprise
+// base, so that base dials through netguard (ADR 0329) and the metadata service's address is refused.
+func TestOAuthClient_VerifyRefusesALinkLocalEnterpriseBase(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	cfg := testConfig()
+	cfg.BaseURL = "http://169.254.169.254"
+	c := New("github", newMemAppConfigStore(cfg), fixedInstanceURL{}, nil)
+	err := c.VerifyApp(ctx, cfg)
+	require.ErrorIs(t, err, netguard.ErrRefused)
+	assert.ErrorIs(t, err, apperrs.ErrInvalid, "a refusal is the admin's to fix, not an internal error")
+}
