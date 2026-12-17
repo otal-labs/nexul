@@ -84,7 +84,7 @@ func PlantsBrokenRows(t testing.TB) {
 	broken.Store(t, true)
 }
 
-// requireInvariants fails t on a broken invariant (ADR 0325) under NEXUL_INVARIANTS=1, the train's and sentinel's: it adds a third to small tests.
+// requireInvariants fails t on a broken invariant (ADR 0325) under NEXUL_INVARIANTS=1, which the nightly run sets: it adds a third to small tests.
 func requireInvariants(t testing.TB, path string) {
 	t.Helper()
 	if _, planted := broken.LoadAndDelete(t); planted || t.Failed() || os.Getenv("NEXUL_INVARIANTS") != "1" {
