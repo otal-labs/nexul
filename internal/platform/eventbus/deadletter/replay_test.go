@@ -119,7 +119,7 @@ func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
+		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Wake: st.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: testutil.DiscardLogger()}).Run(runCtx)
 	}()
 	require.NoError(t, st.Outbox.Record(ctx, "", eventbus.OutboxEvent{ID: "ev-1", Topic: "ticket.created", Payload: map[string]string{}}))
 	// The relay marks the row only after the chain that dead-lettered it returns: replay refuses a row still being

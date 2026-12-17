@@ -196,6 +196,8 @@ type DeliveryQueue interface {
 	Enqueue(ctx context.Context, ds []*Delivery) error
 	// DueDeliveries is each enabled destination's oldest pending send that is due by now, at most limit of them.
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]*Delivery, error)
+	// NextAttempt is when the earliest send DueDeliveries would read comes due, false when none waits.
+	NextAttempt(ctx context.Context) (time.Time, bool, error)
 	// RecordAttempt saves d's outcome and the destination's sends given up in a row; switchOff turns the destination
 	// off and skips its queue, all with evts in one transaction. A row no longer pending is left as it is.
 	RecordAttempt(ctx context.Context, d *Delivery, failures int, switchOff bool, evts ...eventbus.OutboxEvent) error

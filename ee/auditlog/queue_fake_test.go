@@ -21,6 +21,8 @@ type fakeQueue struct {
 	rows map[string]*queued
 	// failDelivered makes the next MarkDelivered fail, as a crash after the receiver's 2xx would.
 	failDelivered error
+	// reads counts the reads of what is due and of when the next row comes due.
+	reads int
 }
 
 func newFakeQueue() *fakeQueue { return &fakeQueue{rows: map[string]*queued{}} }
@@ -29,6 +31,12 @@ func (q *fakeQueue) add(p Pending) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.rows[p.ID] = &queued{Pending: p, status: "pending", next: p.CreatedAt}
+}
+
+func (q *fakeQueue) readCount() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.reads
 }
 
 func (q *fakeQueue) row(id string) queued {
@@ -40,6 +48,7 @@ func (q *fakeQueue) row(id string) queued {
 func (q *fakeQueue) Due(_ context.Context, limit int, now time.Time) ([]Pending, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.reads++
 	var out []Pending
 	for _, r := range q.rows {
 		if r.status == "pending" && !r.next.After(now) {
@@ -48,6 +57,25 @@ func (q *fakeQueue) Due(_ context.Context, limit int, now time.Time) ([]Pending,
 	}
 	slices.SortFunc(out, func(a, b Pending) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return out[:min(limit, len(out))], nil
+}
+
+func (q *fakeQueue) NextAttempt(context.Context) (time.Time, bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.reads++
+	var next time.Time
+	for _, r := range q.rows {
+		if r.status == "pending" && (next.IsZero() || r.next.Before(next)) {
+			next = r.next
+		}
+	}
+	return next, !next.IsZero(), nil
+}
+
+// Flush is one pass of the relay's sends, so a test need not wait on Run.
+func (r *Relay) Flush(ctx context.Context) error {
+	_, err := r.flush(ctx)
+	return err
 }
 
 func (q *fakeQueue) MarkDelivered(_ context.Context, id string, at time.Time) error {

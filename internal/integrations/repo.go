@@ -34,6 +34,8 @@ type SubscriptionStore interface {
 type DeliveryStore interface {
 	Create(ctx context.Context, d *Delivery) error
 	Due(ctx context.Context, limit int, now int64) ([]*Delivery, error)
+	// NextAttempt is when the earliest row Due would read comes due, false when none waits.
+	NextAttempt(ctx context.Context) (time.Time, bool, error)
 	MarkDelivered(ctx context.Context, id string, at int64) error
 	// MarkFailed and MarkDead keep why, which the Owner reads on the integration's deliveries.
 	MarkFailed(ctx context.Context, id string, attempts int, nextAttemptAt int64, why string) error

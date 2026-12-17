@@ -83,6 +83,12 @@ func (r *AuditStreamRepo) Due(ctx context.Context, limit int, now time.Time) ([]
 	return out, nil
 }
 
+// NextAttempt is when the earliest delivery Due would read comes due, false when none waits.
+func (r *AuditStreamRepo) NextAttempt(ctx context.Context) (time.Time, bool, error) {
+	v, err := r.q.NextAuditStreamAttempt(ctx)
+	return nextAt(v, err, "next audit delivery attempt")
+}
+
 func (r *AuditStreamRepo) write(ctx context.Context, what string, fn func(q *sqlcgen.Queries) error) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := fn(r.q.WithTx(tx)); err != nil {

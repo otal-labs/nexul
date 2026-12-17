@@ -47,6 +47,17 @@ WHERE d.status = 'pending' AND n.enabled = 1 AND d.next_attempt_at <= sqlc.arg(n
 ORDER BY d.created_at, d.id
 LIMIT sqlc.arg(lim);
 
+-- name: NextNotificationDeliveryAttempt :one
+-- When the earliest send DueNotificationDeliveries would read comes due.
+SELECT MIN(d.next_attempt_at) FROM notification_deliveries d
+JOIN notification_destinations n ON n.id = d.destination_id
+WHERE d.status = 'pending' AND n.enabled = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM notification_deliveries e
+    WHERE e.destination_id = d.destination_id AND e.status = 'pending'
+      AND (e.created_at < d.created_at OR (e.created_at = d.created_at AND e.id < d.id))
+  );
+
 -- name: UpdateNotificationDelivery :execrows
 -- Only a pending row: one a switch-off just skipped stays skipped.
 UPDATE notification_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, http_status = ?, error = ? WHERE id = ? AND status = 'pending';

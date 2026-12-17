@@ -115,6 +115,12 @@ func (r *IntegrationDeliveriesRepo) Due(ctx context.Context, limit int, now int6
 	return out, nil
 }
 
+// NextAttempt is when the earliest delivery Due would read comes due, false when none waits.
+func (r *IntegrationDeliveriesRepo) NextAttempt(ctx context.Context) (time.Time, bool, error) {
+	v, err := r.q.NextIntegrationDeliveryAttempt(ctx)
+	return nextAt(v, err, "next delivery attempt")
+}
+
 func (r *IntegrationDeliveriesRepo) MarkDelivered(ctx context.Context, id string, at int64) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDelivered(ctx, sqlcgen.MarkIntegrationDeliveryDeliveredParams{

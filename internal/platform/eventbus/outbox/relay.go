@@ -17,8 +17,8 @@ type Publisher interface {
 	PublishTracked(ctx context.Context, id, topic string, payload any, settled func(error)) error
 }
 
-// Relay polls the outbox store and publishes unpublished entries. It is a
-// goroutine started by the composition root.
+// Relay publishes unpublished outbox entries whenever a commit wakes it. It is a goroutine started by the composition
+// root.
 type Relay struct {
 	store     Storer
 	publisher Publisher
@@ -31,23 +31,25 @@ type Relay struct {
 	// inflight holds the rows handed to the bus whose handlers have not all returned; settled, those that since have.
 	inflight map[string]bool
 	settled  []string
+	// failed carries a delivery that failed after its publish returned, which no commit announces.
+	failed chan struct{}
 }
 
 // RelayConfig tunes the outbox relay. Zero values get the documented
 // defaults.
 type RelayConfig struct {
-	// Interval is the fallback poll that retries a failed publish; a commit wakes the relay sooner. Default 5s.
+	// Interval is how long a failed publish or delivery waits before the relay reads again. Default 5s.
 	Interval time.Duration
 	// BatchSize is the max entries relayed per poll. Default 100.
 	BatchSize int
-	// Wake returns a channel that closes at the next commit, so a committed row need not wait for the fallback poll.
-	// Optional; nil leaves only the fallback.
+	// Wake returns a channel that closes at the next commit, which is when a row gets queued. Optional; nil reads only at
+	// start and on a retry.
 	Wake func() <-chan struct{}
 	// Logger for failed flushes. Default slog.Default().
 	Logger *slog.Logger
 }
 
-// NewRelay builds a Relay. Defaults: 5s fallback poll, batch of 100, slog.Default.
+// NewRelay builds a Relay. Defaults: 5s retry, batch of 100, slog.Default.
 func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 	if cfg.Interval <= 0 {
 		cfg.Interval = 5 * time.Second
@@ -69,26 +71,41 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		wake:      cfg.Wake,
 		log:       cfg.Logger,
 		inflight:  map[string]bool{},
+		failed:    make(chan struct{}, 1),
 	}
 }
 
-// Run flushes at start, after every commit, and on each fallback tick until ctx is cancelled. A failed flush is
-// logged and retried on the next tick so a transient publish error never loses a row.
+// Run flushes at start and after every commit until ctx is cancelled, so an idle relay reads nothing. A failed flush
+// or delivery reads again once the interval passes, so a transient error never loses a row.
 func (r *Relay) Run(ctx context.Context) error {
-	ticker := time.NewTicker(r.interval)
-	defer ticker.Stop()
+	var retry <-chan time.Time
 	for {
 		committed := r.wake()
 		if err := r.flush(ctx); err != nil {
 			r.log.Error("outbox relay flush", "err", err)
+			retry = r.retryAfter(retry)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		case <-committed:
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-r.failed:
+				retry = r.retryAfter(retry)
+			case <-retry:
+				retry, waiting = nil, false
+			case <-committed:
+				waiting = false
+			}
 		}
 	}
+}
+
+// retryAfter keeps a retry already set, so failures that keep coming never put it off.
+func (r *Relay) retryAfter(set <-chan time.Time) <-chan time.Time {
+	if set != nil {
+		return set
+	}
+	return time.After(r.interval)
 }
 
 // flush hands each unpublished row to the bus once; the row is marked published only after every handler returned
@@ -133,10 +150,20 @@ func (r *Relay) settle(ctx context.Context, id string) func(error) {
 		}()
 		if err != nil {
 			r.log.Warn("outbox delivery failed, the row is sent again", "id", id, "err", err)
+			r.retry()
 			return
 		}
 		if err := r.store.MarkPublished(ctx, id); err != nil {
 			r.log.Error("outbox mark", "id", id, "err", err)
+			r.retry()
 		}
+	}
+}
+
+// retry asks Run to read again after the interval; one request already waiting covers this one.
+func (r *Relay) retry() {
+	select {
+	case r.failed <- struct{}{}:
+	default:
 	}
 }

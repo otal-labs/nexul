@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
-	relayBatch       = 50
+	relayBatch = 50
+	// relayInterval is how long the relay waits to read again after a failed pass.
 	relayInterval    = 5 * time.Second
 	relayMaxAttempts = 8
 	backoffFirst     = time.Second
@@ -34,46 +36,65 @@ func (s *Service) NewRelay(wake func() <-chan struct{}, log *slog.Logger) *Relay
 	return &Relay{svc: s, wake: wake, log: log}
 }
 
-// Run sends what is due at start, after every commit that wakes it, and every 5 seconds for the retries whose time
-// has come, until ctx is cancelled; a failed pass is logged and the next one tries again.
+// Run sends what is due at start, after every commit that wakes it, and when the next retry comes due, until ctx is
+// cancelled, so an idle relay reads nothing; a failed pass is logged and tried again after relayInterval.
 func (r *Relay) Run(ctx context.Context) {
-	ticker := time.NewTicker(relayInterval)
-	defer ticker.Stop()
 	for {
 		committed := r.wake()
-		if err := r.Flush(ctx); err != nil {
+		wait, err := r.pass(ctx)
+		if err != nil {
 			r.log.Warn("audit stream relay", "error", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !wake.Sleep(ctx, wait, committed) {
 			return
-		case <-ticker.C:
-		case <-committed:
 		}
 	}
 }
 
-// Flush sends one batch of due rows, oldest first, while the stream is on, has a destination and the key unlocks
-// audit; otherwise the rows stay queued.
-func (r *Relay) Flush(ctx context.Context) error {
+// pass sends what is due and returns how long until the next retry comes due, -1 when none waits or the stream is
+// off, which only a commit turns on. A row still due after the pass had its mark fail, so it waits the interval.
+func (r *Relay) pass(ctx context.Context) (time.Duration, error) {
+	on, err := r.flush(ctx)
+	if err != nil {
+		return relayInterval, err
+	}
+	if !on {
+		return -1, nil
+	}
+	next, ok, err := r.svc.cfg.Queue.NextAttempt(ctx)
+	if err != nil {
+		return relayInterval, fmt.Errorf("read the next audit delivery: %w", err)
+	}
+	if !ok {
+		return -1, nil
+	}
+	if wait := next.Sub(r.svc.cfg.Now()); wait > 0 {
+		return wait, nil
+	}
+	return relayInterval, nil
+}
+
+// flush sends one batch of due rows, oldest first, while the stream is on, has a destination and the key unlocks
+// audit, and says whether it was; otherwise the rows stay queued.
+func (r *Relay) flush(ctx context.Context) (bool, error) {
 	st, err := r.svc.cfg.Repo.Get(ctx)
 	if err != nil {
-		return fmt.Errorf("read audit stream settings: %w", err)
+		return false, fmt.Errorf("read audit stream settings: %w", err)
 	}
 	if !st.StreamEnabled || st.StreamURL == "" || !r.svc.unlocked(ctx) {
-		return nil
+		return false, nil
 	}
 	due, err := r.svc.cfg.Queue.Due(ctx, relayBatch, r.svc.cfg.Now())
 	if err != nil {
-		return fmt.Errorf("read due audit deliveries: %w", err)
+		return true, fmt.Errorf("read due audit deliveries: %w", err)
 	}
 	for _, row := range due {
 		if ctx.Err() != nil {
-			return nil
+			return true, nil
 		}
 		r.deliver(ctx, st, row)
 	}
-	return nil
+	return true, nil
 }
 
 func (r *Relay) deliver(ctx context.Context, st Settings, row Pending) {

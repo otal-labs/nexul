@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"modernc.org/sqlite"
 
@@ -274,6 +275,18 @@ func optionalInt(v any) (int64, bool, error) {
 		return 0, false, fmt.Errorf("unexpected aggregate type %T", v)
 	}
 	return n, true, nil
+}
+
+// nextAt reads a MIN(...) of unix seconds as the time a relay's next row comes due, false when none waits.
+func nextAt(v any, err error, what string) (time.Time, bool, error) {
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("%s: %w", what, err)
+	}
+	at, ok, err := optionalInt(v)
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	return time.Unix(at, 0).UTC(), true, nil
 }
 
 // nullString wraps a required lookup key for a nullable column; sqlc types those params as sql.NullString.

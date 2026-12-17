@@ -86,6 +86,10 @@ func TestAuditStreamRepo_MarksCountsAndRetries(t *testing.T) {
 	assert.Equal(t, auditlog.Stats{Pending: 1, Dead: 1, LastDeliveredAt: &sent, LastError: "the destination answered 500"}, st)
 	assert.Empty(t, dueAuditIDs(t, s, at.Add(time.Minute)), "a failed row waits for its retry, a dead one for an Owner")
 	assert.Equal(t, []string{"failing"}, dueAuditIDs(t, s, at.Add(time.Hour)))
+	next, ok, err := s.AuditStream.NextAttempt(ctx)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, at.Add(time.Hour), next, "the failed row's retry; a dead or sent row waits for nothing")
 
 	n, err := s.AuditStream.RetryDead(ctx, at.Add(2*time.Minute))
 	require.NoError(t, err)

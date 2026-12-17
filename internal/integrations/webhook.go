@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
 )
 
@@ -121,8 +122,7 @@ func redactEventPayload(topic string, payload json.RawMessage) (json.RawMessage,
 
 // RelayConfig tunes the webhook delivery relay (ADR 0043); zero values get the documented defaults.
 type RelayConfig struct {
-	// Interval is the fallback poll that picks up retries once their backoff passes; a commit wakes the relay
-	// sooner. Default 5s.
+	// Interval is how long the relay waits to read again after a failed pass. Default 5s.
 	Interval time.Duration
 	// BatchSize is the max deliveries fetched per poll; default 50.
 	BatchSize int
@@ -134,7 +134,7 @@ type RelayConfig struct {
 	// Logger for failed deliveries.
 	Logger *slog.Logger
 	// Wake returns a channel that closes at the next commit, which is when a delivery gets queued. Optional; nil
-	// leaves only the fallback poll.
+	// reads only at start and when a retry comes due.
 	Wake func() <-chan struct{}
 	// Client posts the deliveries; nil is a NewDeliveryClient that reaches public addresses only.
 	Client *http.Client
@@ -158,7 +158,7 @@ func NewDeliveryClient(refuse func(netip.AddrPort) string) *http.Client {
 	}
 }
 
-// Relay polls due deliveries, POSTing at-least-once: marked delivered only after a 2xx, so a crash re-delivers (ADR 0043).
+// Relay sends due deliveries, POSTing at-least-once: marked delivered only after a 2xx, so a crash re-delivers (ADR 0043).
 type Relay struct {
 	store    DeliveryStore
 	client   *http.Client
@@ -208,23 +208,38 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 	}
 }
 
-// Run flushes the due queue at start, after every commit, and on each fallback tick until cancelled; a failed poll
-// is logged and retried on the next one, never dropping a row.
+// Run flushes the due queue at start, after every commit, and when the next retry comes due, until cancelled, so an
+// idle relay reads nothing; a failed pass is logged and tried again after the interval, never dropping a row.
 func (r *Relay) Run(ctx context.Context) error {
-	ticker := time.NewTicker(r.interval)
-	defer ticker.Stop()
 	for {
 		committed := r.wake()
-		if err := r.flush(ctx); err != nil {
+		wait, err := r.pass(ctx)
+		if err != nil {
 			r.log.Error("webhook relay flush", "err", err)
 		}
-		select {
-		case <-ctx.Done():
+		if !wake.Sleep(ctx, wait, committed) {
 			return nil
-		case <-ticker.C:
-		case <-committed:
 		}
 	}
+}
+
+// pass delivers what is due and returns how long until the next retry comes due, -1 when none waits. A row still due
+// after the pass had its mark fail, so it waits the interval instead of spinning.
+func (r *Relay) pass(ctx context.Context) (time.Duration, error) {
+	if err := r.flush(ctx); err != nil {
+		return r.interval, err
+	}
+	next, ok, err := r.store.NextAttempt(ctx)
+	if err != nil {
+		return r.interval, fmt.Errorf("webhook next attempt: %w", err)
+	}
+	if !ok {
+		return -1, nil
+	}
+	if wait := time.Until(next); wait > 0 {
+		return wait, nil
+	}
+	return r.interval, nil
 }
 
 // flush delivers every due row in one batch.

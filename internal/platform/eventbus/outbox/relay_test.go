@@ -316,7 +316,8 @@ func TestRelay_Run_ACommitWakesItBeforeTheNextPoll(t *testing.T) {
 	})
 }
 
-func TestRelay_Run_AnIdleRelayReadsOnlyAtTheFallbackInterval(t *testing.T) {
+// NEXUL-504: an idle relay used to read the outbox every 5 seconds beside the commit wake.
+func TestRelay_Run_AnIdleRelayReadsNothingUntilACommit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &memStore{}
 		var commits wake.Broadcast
@@ -327,12 +328,52 @@ func TestRelay_Run_AnIdleRelayReadsOnlyAtTheFallbackInterval(t *testing.T) {
 		synctest.Wait()
 		atStart := store.readCount()
 
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		assert.Equal(t, atStart, store.readCount(), "no read in an idle hour")
+
+		commits.Notify()
+		synctest.Wait()
+		assert.Equal(t, atStart+1, store.readCount(), "a commit reads once")
+	})
+}
+
+// failingHandlers takes every publish and settles the first n with an error, as handlers that fail after the
+// publish returned.
+type failingHandlers struct {
+	fakePublisher
+	n atomic.Int32
+}
+
+func (f *failingHandlers) PublishTracked(_ context.Context, id, topic string, _ any, settled func(error)) error {
+	if f.n.Add(-1) >= 0 {
+		settled(errPublish)
+		return nil
+	}
+	settled(f.publish(id, topic))
+	return nil
+}
+
+func TestRelay_Run_ADeliveryWhoseHandlersFailIsReadAgainAfterTheInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memStore{rows: []outbox.Entry{{ID: "e1", Topic: "chat.message.created", Payload: []byte(`{}`)}}}
+		pub := &failingHandlers{}
+		pub.n.Store(1)
+		var commits wake.Broadcast
+		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }()
+		synctest.Wait()
+		require.Empty(t, pub.topics(), "the first delivery fails")
+
 		time.Sleep(fallbackInterval - time.Nanosecond)
-		assert.Equal(t, atStart, store.readCount(), "no read before the fallback interval")
+		synctest.Wait()
+		require.Empty(t, pub.topics(), "nothing retries it before the interval")
 
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
-		assert.Equal(t, atStart+1, store.readCount(), "one read when the fallback interval passes")
+		assert.Equal(t, []string{"chat.message.created"}, pub.topics(), "the retry delivers it")
 	})
 }
 
@@ -373,7 +414,7 @@ func TestRelay_Run_AFailedReadIsRetriedAtTheFallbackInterval(t *testing.T) {
 
 		time.Sleep(2 * fallbackInterval)
 		synctest.Wait()
-		assert.Equal(t, atStart+2, store.readCount(), "each fallback interval reads again")
+		assert.Equal(t, atStart+2, store.readCount(), "each failed read retries after the interval")
 		assert.Empty(t, pub.topics())
 	})
 }

@@ -8,6 +8,10 @@ FROM audit_stream_deliveries d JOIN audit_log a ON a.id = d.audit_id
 WHERE d.status = 'pending' AND d.next_attempt_at <= sqlc.arg(now)
 ORDER BY a.created_at, a.id LIMIT sqlc.arg(max_rows);
 
+-- name: NextAuditStreamAttempt :one
+-- When the earliest row AuditStreamDue would read comes due.
+SELECT MIN(d.next_attempt_at) FROM audit_stream_deliveries d JOIN audit_log a ON a.id = d.audit_id WHERE d.status = 'pending';
+
 -- name: MarkAuditStreamDelivered :exec
 UPDATE audit_stream_deliveries SET status = 'delivered', delivered_at = ?, last_error = '' WHERE audit_id = ?;
 
