@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -88,6 +89,10 @@ func (f fakeThreads) RequireTickets(ctx context.Context, ticketIDs []string, act
 		}
 	}
 	return out, nil
+}
+
+func (f fakeThreads) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, true, nil
 }
 
 func (f fakeThreads) RequireProject(ctx context.Context, projectID string, _ permissions.Action) error {
@@ -647,4 +652,27 @@ func TestPostNamesNotice_MentionsNobody(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ms, 1)
 	assert.Empty(t, ms[0].Mentions, "a display name holding @bob pages nobody and starts no turn")
+}
+
+type failingTicketProjects struct{ fakeThreads }
+
+func (failingTicketProjects) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, false, errors.New("project rules unreadable")
+}
+
+// TestPageConversations_AnAccessReadThatFailsListsNothing: a page whose doc or ticket thread access cannot be read
+// fails rather than listing threads unfiltered.
+func TestPageConversations_AnAccessReadThatFailsListsNothing(t *testing.T) {
+	for name, wire := range map[string]func(*Service){
+		"doc threads":    func(s *Service) { s.SetDocAccess(&fakeDocAccess{err: errors.New("doc rules unreadable")}) },
+		"ticket threads": func(s *Service) { s.SetThreadGate(failingTicketProjects{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPrivateFixture(t)
+			wire(f.s)
+			cs, _, err := f.s.PageConversations(as("u-1"), "w-1", "u-1", paging.Window{Limit: 50})
+			require.ErrorContains(t, err, "unreadable")
+			assert.Empty(t, cs)
+		})
+	}
 }

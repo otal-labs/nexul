@@ -823,3 +823,81 @@ func TestChatRepo_DocComments_OpenListKeepsUnresolvedCommentsAndTheirReplies(t *
 	require.Len(t, page, 1)
 	assert.Equal(t, "open-reply", page[0].ID)
 }
+
+// TestChatRepo_PageConversations_ListsWhatThePageLetsThrough: the checked conversations, the doc threads the reach
+// opens on live docs, and the ticket threads the person joined in the projects given, one window at a time.
+func TestChatRepo_PageConversations_ListsWhatThePageLetsThrough(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedChatUser(t, s, "u-1")
+	seedChatUser(t, s, "u-2")
+	for _, id := range []string{"doc-1", "doc-2", "doc-trashed"} {
+		require.NoError(t, s.Docs.Create(ctx, newTestDoc(id)))
+	}
+	require.NoError(t, s.Docs.Trash(ctx, "doc-trashed", "u-1", chatFixedNow))
+	for _, id := range []string{"t-joined", "t-other"} {
+		require.NoError(t, s.Tickets.Create(ctx, newTestTicket(id, "")))
+	}
+	conversations := []struct {
+		c      *chat.Conversation
+		people []string
+	}{
+		{newTestConversation("chan-1", chat.KindChannel, "general", "", "u-1"), []string{"u-1"}},
+		{newTestConversation("dm-1", chat.KindDM, "", "", "u-1"), []string{"u-1", "u-2"}},
+		{newTestDocThreadConversation("cd-1", "doc-1", "u-1"), nil},
+		{newTestDocThreadConversation("cd-2", "doc-2", "u-1"), nil},
+		{newTestDocThreadConversation("cd-trashed", "doc-trashed", "u-1"), nil},
+		{newTestConversation("ct-joined", chat.KindTicketThread, "", "t-joined", "u-1"), []string{"u-1"}},
+		{newTestConversation("ct-other", chat.KindTicketThread, "", "t-other", "u-1"), []string{"u-2"}},
+	}
+	for i, c := range conversations {
+		c.c.CreatedAt = chatFixedNow.Add(time.Duration(i) * time.Second)
+		require.NoError(t, s.Chat.CreateConversation(ctx, c.c, c.people))
+	}
+	general := []string{"project-general"}
+	tests := []struct {
+		name string
+		page chat.ConversationPage
+		want []string
+	}{
+		{"nothing reaches", chat.ConversationPage{}, []string{}},
+		{"the checked ones", chat.ConversationPage{Checked: []string{"chan-1", "dm-1"}}, []string{"chan-1", "dm-1"}},
+		{"doc threads on live docs of the projects", chat.ConversationPage{Docs: &permissions.DocReach{ProjectIDs: general}}, []string{"cd-1", "cd-2"}},
+		{"a doc a rule denies", chat.ConversationPage{Docs: &permissions.DocReach{ProjectIDs: general, Denied: []string{"doc-2"}, Allowed: []string{"doc-trashed"}}}, []string{"cd-1"}},
+		{"joined ticket threads of the projects", chat.ConversationPage{TicketProjects: general}, []string{"ct-joined"}},
+		{"joined ticket threads outside them", chat.ConversationPage{TicketProjects: []string{"p-other"}}, []string{}},
+		{"every joined ticket thread", chat.ConversationPage{AllTickets: true}, []string{"ct-joined"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.page.WorkspaceID, tt.page.UserID = "workspace-default", "u-1"
+			got, total, err := s.Chat.PageConversations(ctx, tt.page, paging.Window{Limit: 50})
+			require.NoError(t, err)
+			ids := make([]string, 0, len(got))
+			for _, c := range got {
+				ids = append(ids, c.ID)
+			}
+			assert.Equal(t, tt.want, ids)
+			assert.Len(t, tt.want, total)
+		})
+	}
+
+	all := chat.ConversationPage{WorkspaceID: "workspace-default", UserID: "u-1", Checked: []string{"chan-1", "dm-1"}, Docs: &permissions.DocReach{ProjectIDs: general}, AllTickets: true}
+	got, total, err := s.Chat.PageConversations(ctx, all, paging.Window{Offset: 1, Limit: 2})
+	require.NoError(t, err)
+	assert.Equal(t, 5, total)
+	require.Len(t, got, 2)
+	assert.Equal(t, "dm-1", got[0].ID, "oldest first")
+	assert.ElementsMatch(t, []string{"u-1", "u-2"}, got[0].ParticipantIDs)
+	assert.Equal(t, "cd-1", got[1].ID)
+	assert.Equal(t, "Storage Spine", got[1].DocTitle)
+
+	members, err := s.Chat.ListMemberConversationsForUser(ctx, "workspace-default", "u-1")
+	require.NoError(t, err)
+	memberIDs := make([]string, 0, len(members))
+	for _, c := range members {
+		memberIDs = append(memberIDs, c.ID)
+	}
+	assert.ElementsMatch(t, []string{"chan-1", "dm-1"}, memberIDs, "no doc or ticket thread")
+}

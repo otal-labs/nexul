@@ -58,6 +58,28 @@ SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title FROM conversations c JO
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
 ORDER BY c.created_at;
 
+-- name: ListMemberConversationsForUser :many
+-- ListConversationsForUser without doc and ticket threads, which a paged list decides by access in SQL (ADR 0140).
+WITH listed AS (
+    SELECT c.id FROM conversations c
+    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = sqlc.arg(user_id)
+    WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.kind NOT IN ('doc_thread', 'ticket_thread')
+      AND (c.kind IN ('channel', 'voice_channel') OR p.user_id IS NOT NULL)
+    UNION
+    SELECT c.id FROM conversation_participants p
+    JOIN conversations c ON c.id = p.conversation_id
+    WHERE p.user_id = sqlc.arg(user_id) AND c.kind = 'dm' AND NOT EXISTS (
+        SELECT 1 FROM conversation_participants o
+        WHERE o.conversation_id = c.id AND NOT EXISTS (
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id)))
+)
+SELECT sqlc.embed(c) FROM conversations c JOIN listed l ON l.id = c.id;
+
+-- name: ListConversationsByIDs :many
+SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title FROM conversations c
+LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+WHERE c.id IN (sqlc.slice('ids'));
+
 -- name: ListParticipantsByConversationIDs :many
 SELECT conversation_id, user_id FROM conversation_participants WHERE conversation_id IN (sqlc.slice('ids'));
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/chat"
@@ -219,6 +220,61 @@ func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, us
 		return nil, fmt.Errorf("attach participants: %w", err)
 	}
 	return out, nil
+}
+
+// ListMemberConversationsForUser is ListConversationsForUser without its doc and ticket threads.
+func (r *ChatRepo) ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*chat.Conversation, error) {
+	rows, err := r.q.ListMemberConversationsForUser(ctx, sqlcgen.ListMemberConversationsForUserParams{UserID: userID, WorkspaceID: workspaceID})
+	if err != nil {
+		return nil, fmt.Errorf("list member conversations for user %s: %w", userID, err)
+	}
+	out := make([]*chat.Conversation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toConversation(row.Conversation))
+	}
+	if err := r.attachParticipants(ctx, out); err != nil {
+		return nil, fmt.Errorf("attach participants: %w", err)
+	}
+	return out, nil
+}
+
+// PageConversations reads one window of the conversations p lets through, oldest first, and how many there are.
+func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPage, w paging.Window) ([]*chat.Conversation, int, error) {
+	branches, args := []string{"c.id IN (SELECT value FROM json_each(?))"}, []any{idsJSON(p.Checked)}
+	if p.Docs != nil {
+		read, readArgs := readClause(p.Docs)
+		branches = append(branches, "(c.kind = 'doc_thread' AND c.workspace_id = ? AND EXISTS (SELECT 1 FROM docs d WHERE d.id = c.doc_id AND d.deleted_at IS NULL AND "+read+"))")
+		args = append(append(args, p.WorkspaceID), readArgs...)
+	}
+	tickets := "c.kind = 'ticket_thread' AND c.workspace_id = ? AND EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id AND cp.user_id = ?)"
+	args = append(args, p.WorkspaceID, p.UserID)
+	if !p.AllTickets {
+		tickets += " AND EXISTS (SELECT 1 FROM tickets t WHERE t.id = c.ticket_id AND t.project_id IN (SELECT value FROM json_each(?)))"
+		args = append(args, idsJSON(p.TicketProjects))
+	}
+	q := pageQuery{from: "conversations c", id: "c.id", order: "c.created_at, c.id"}
+	q.where("("+strings.Join(append(branches, "("+tickets+")"), " OR ")+")", args...)
+	ids, total, err := q.page(ctx, r.db, w)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page conversations for user %s: %w", p.UserID, err)
+	}
+	if len(ids) == 0 {
+		return []*chat.Conversation{}, total, nil
+	}
+	rows, err := r.q.ListConversationsByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page conversations for user %s: %w", p.UserID, err)
+	}
+	out := make([]*chat.Conversation, 0, len(rows))
+	for _, row := range rows {
+		c := toConversation(row.Conversation)
+		c.DocTitle = row.DocTitle
+		out = append(out, c)
+	}
+	if err := r.attachParticipants(ctx, out); err != nil {
+		return nil, 0, fmt.Errorf("attach participants: %w", err)
+	}
+	return inOrder(ids, out, func(c *chat.Conversation) string { return c.ID }), total, nil
 }
 
 // attachParticipants batch-fills ParticipantIDs on every DM and private channel — one query for the page, not one per conversation.

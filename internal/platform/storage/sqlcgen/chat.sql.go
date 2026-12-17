@@ -683,6 +683,69 @@ func (q *Queries) ListAcceptedAsks(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listConversationsByIDs = `-- name: ListConversationsByIDs :many
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c
+LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+WHERE c.id IN (/*SLICE:ids*/?)
+`
+
+type ListConversationsByIDsRow struct {
+	Conversation Conversation
+	DocTitle     string
+}
+
+func (q *Queries) ListConversationsByIDs(ctx context.Context, ids []string) ([]ListConversationsByIDsRow, error) {
+	query := listConversationsByIDs
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConversationsByIDsRow
+	for rows.Next() {
+		var i ListConversationsByIDsRow
+		if err := rows.Scan(
+			&i.Conversation.ID,
+			&i.Conversation.WorkspaceID,
+			&i.Conversation.Kind,
+			&i.Conversation.Name,
+			&i.Conversation.TicketID,
+			&i.Conversation.ParentMessageID,
+			&i.Conversation.CreatedBy,
+			&i.Conversation.CreatedAt,
+			&i.Conversation.UpdatedAt,
+			&i.Conversation.AgentThreadID,
+			&i.Conversation.AgentSyncedAt,
+			&i.Conversation.DocID,
+			&i.Conversation.ProjectID,
+			&i.Conversation.IsGeneral,
+			&i.Conversation.Private,
+			&i.Conversation.AgentSeen,
+			&i.Conversation.StackID,
+			&i.DocTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 WITH listed AS (
     SELECT c.id FROM conversations c
@@ -869,6 +932,74 @@ func (q *Queries) ListLiveMessagesNewestFirst(ctx context.Context, arg ListLiveM
 			&i.AskStatus,
 			&i.AskDecidedAt,
 			&i.AskReplyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMemberConversationsForUser = `-- name: ListMemberConversationsForUser :many
+WITH listed AS (
+    SELECT c.id FROM conversations c
+    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ?1
+    WHERE c.workspace_id = ?2 AND c.kind NOT IN ('doc_thread', 'ticket_thread')
+      AND (c.kind IN ('channel', 'voice_channel') OR p.user_id IS NOT NULL)
+    UNION
+    SELECT c.id FROM conversation_participants p
+    JOIN conversations c ON c.id = p.conversation_id
+    WHERE p.user_id = ?1 AND c.kind = 'dm' AND NOT EXISTS (
+        SELECT 1 FROM conversation_participants o
+        WHERE o.conversation_id = c.id AND NOT EXISTS (
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?2))
+)
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id FROM conversations c JOIN listed l ON l.id = c.id
+`
+
+type ListMemberConversationsForUserParams struct {
+	UserID      string
+	WorkspaceID string
+}
+
+type ListMemberConversationsForUserRow struct {
+	Conversation Conversation
+}
+
+// ListConversationsForUser without doc and ticket threads, which a paged list decides by access in SQL (ADR 0140).
+func (q *Queries) ListMemberConversationsForUser(ctx context.Context, arg ListMemberConversationsForUserParams) ([]ListMemberConversationsForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMemberConversationsForUser, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberConversationsForUserRow
+	for rows.Next() {
+		var i ListMemberConversationsForUserRow
+		if err := rows.Scan(
+			&i.Conversation.ID,
+			&i.Conversation.WorkspaceID,
+			&i.Conversation.Kind,
+			&i.Conversation.Name,
+			&i.Conversation.TicketID,
+			&i.Conversation.ParentMessageID,
+			&i.Conversation.CreatedBy,
+			&i.Conversation.CreatedAt,
+			&i.Conversation.UpdatedAt,
+			&i.Conversation.AgentThreadID,
+			&i.Conversation.AgentSyncedAt,
+			&i.Conversation.DocID,
+			&i.Conversation.ProjectID,
+			&i.Conversation.IsGeneral,
+			&i.Conversation.Private,
+			&i.Conversation.AgentSeen,
+			&i.Conversation.StackID,
 		); err != nil {
 			return nil, err
 		}

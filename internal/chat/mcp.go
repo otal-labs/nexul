@@ -156,7 +156,7 @@ func conversationListTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			cs, err := s.ListConversations(ctx, in.WorkspaceID, caller)
+			cs, total, err := s.PageConversations(ctx, in.WorkspaceID, caller, in.Window())
 			if err != nil {
 				return nil, err
 			}
@@ -164,7 +164,7 @@ func conversationListTool(s *Service) mcptool.Tool {
 			for _, c := range cs {
 				out = append(out, toConversationResult(c))
 			}
-			return mcptool.Paginate(out, in.PageArgs), nil
+			return mcptool.PageOf(out, total, in.Window()), nil
 		})
 }
 

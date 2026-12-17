@@ -89,9 +89,9 @@ func TestRows_MessageListReadsOnlyItsPage(t *testing.T) {
 	assert.NotContains(t, plan, "TEMP B-TREE")
 }
 
-// TestRows_ListToolsReadOnlyTheirPage: over 3,000 tickets, docs, deploys, notifications, and memories, a page of 50
-// hands back about its own rows and a count, where paging in memory read every row or the first thousand; a reader's
-// doc_list filters by their access in the same query.
+// TestRows_ListToolsReadOnlyTheirPage: over 3,000 tickets, docs, their threads, deploys, notifications, and memories, a
+// page of 50 hands back about its own rows and a count, where paging in memory read every row or the first thousand; a
+// reader's doc_list filters by their access in the same query.
 func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 	t.Parallel()
 	f, st, db := newCountedFixtureDB(t)
@@ -100,6 +100,11 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 			SELECT printf('t-%05d', i), 'Login times out ' || i, '', 'open', 'project-general', 1700000000 + i, 1700000000 + i, 100 + i, i, printf('2026-10-%02d', 1 + i % 28) FROM n`,
 		`INSERT INTO docs (id, title, body, body_md, version, created_at, updated_at, project_id, folder_id)
 			SELECT printf('d-%05d', i), 'Runbook ' || i, '{"type":"doc","content":[]}', 'rollback step ' || i, 1, 1700000000 + i, 1700000000 + i, 'project-general', 'folder-general-main' FROM n`,
+		`INSERT INTO conversations (id, workspace_id, kind, doc_id, created_by, created_at, updated_at)
+			SELECT printf('cd-%05d', i), 'workspace-default', 'doc_thread', printf('d-%05d', i), 'u-owner', 1700000000 + i, 1700000000 + i FROM n`,
+		`INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at)
+			SELECT printf('ct-%05d', i), 'workspace-default', 'ticket_thread', printf('t-%05d', i), 'u-owner', 1700000000 + i, 1700000000 + i FROM n`,
+		`INSERT INTO conversation_participants (conversation_id, user_id, created_at) SELECT printf('ct-%05d', i), 'u-owner', 1 FROM n`,
 		`INSERT INTO deploys (id, service, target, image, status, strategy, created_at, updated_at, stack_id)
 			SELECT printf('dep-%05d', i), 'web', 'm1', 'web:' || i, 'healthy', 'run', 1700000000 + i, 1700000000 + i, 'stack-1' FROM n`,
 		`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
@@ -133,6 +138,7 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 		{"doc_list", `{}`, uReader},
 		{"doc_list", `{"query":"rollback"}`, uOwner},
 		{"deploy_list", `{}`, uOwner},
+		{"conversation_list", `{"workspace_id":"workspace-default"}`, uOwner},
 		{"notification_list", `{"offset":1500}`, uOwner},
 		{"memory_list", `{"project_id":"project-general"}`, uOwner},
 		{"meeting_list", `{"workspace_id":"workspace-default"}`, uOwner},
@@ -486,6 +492,39 @@ func withListParityRows(t *testing.T, f permFixture) permFixture {
 	return f
 }
 
+// withConversationRows gives every doc a thread and every ticket a thread that all but uPlain joined, and adds a private
+// channel uReader is in and a DM between uReader and uPlain.
+func withConversationRows(t *testing.T, f permFixture) {
+	t.Helper()
+	_, err := f.db.Exec(`INSERT INTO conversations (id, workspace_id, kind, doc_id, created_by, created_at, updated_at)
+SELECT 'cd-' || id, 'workspace-default', 'doc_thread', id, 'u-owner', 100 + rowid, 100 + rowid FROM docs
+WHERE id NOT IN (SELECT doc_id FROM conversations WHERE doc_id IS NOT NULL);
+INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at)
+SELECT 'ct-' || id, 'workspace-default', 'ticket_thread', id, 'u-owner', 200 + rowid, 200 + rowid FROM tickets
+WHERE id NOT IN (SELECT ticket_id FROM conversations WHERE ticket_id IS NOT NULL);
+INSERT OR IGNORE INTO conversation_participants (conversation_id, user_id, created_at)
+SELECT c.id, u.id, 1 FROM conversations c, users u WHERE c.kind = 'ticket_thread' AND u.id != 'u-plain';
+INSERT INTO conversations (id, workspace_id, kind, name, private, created_by, created_at, updated_at) VALUES
+    ('conv-secret', 'workspace-default', 'channel', 'secret', 1, 'u-owner', 300, 300);
+INSERT INTO conversations (id, workspace_id, kind, created_by, created_at, updated_at) VALUES
+    ('conv-dm', 'workspace-default', 'dm', 'u-reader', 301, 301);
+INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES
+    ('conv-secret', 'u-owner', 1), ('conv-secret', 'u-reader', 1), ('conv-dm', 'u-reader', 1), ('conv-dm', 'u-plain', 1)`)
+	require.NoError(t, err)
+}
+
+// rowByRowConversations is every conversation the sidebar's list, which checks each row, shows user.
+func rowByRowConversations(t *testing.T, f permFixture, user string) []string {
+	t.Helper()
+	cs, err := f.svc.chatSvc.ListConversations(as(user), wsDefault, user)
+	require.NoError(t, err)
+	out := make([]string, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
 // rowByRowMeetings is every parity meeting user may open one by one, in the calendar's order.
 func rowByRowMeetings(t *testing.T, f permFixture, user string) []string {
 	t.Helper()
@@ -512,6 +551,8 @@ func TestListTools_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 	runners := runner.NewService(f.store.Runners, fakeUpgradeDispatch{}).WithMachines(f.store.Machines).WithGate(s.accessSvc)
 	machineList := tool(t, runner.MCPTools(runners), "machine_list")
 	meetingList := tool(t, calendar.MCPTools(s.calendarSvc), "meeting_list")
+	conversationList := tool(t, chat.MCPTools(s.chatSvc), "conversation_list")
+	withConversationRows(t, f)
 
 	for _, user := range []string{uOwner, uReader, uWriter, uPlain, uOverwrite, uOutsider, uClient, uUnlisted, uNoRole} {
 		t.Run(user, func(t *testing.T) {
@@ -540,6 +581,10 @@ func TestListTools_ShowWhatTheRowByRowCheckShowed(t *testing.T) {
 
 			if user != uOutsider {
 				assert.Equal(t, rowByRowMeetings(t, f, user), pageThrough(t, s.accessSvc, meetingList, user, `"workspace_id":"`+wsDefault+`",`), "meeting_list")
+			}
+
+			if user != uOutsider {
+				assert.ElementsMatch(t, rowByRowConversations(t, f, user), pageThrough(t, s.accessSvc, conversationList, user, `"workspace_id":"`+wsDefault+`",`), "conversation_list")
 			}
 
 			assert.Equal(t, rowByRowMachines(t, f, user), pageThrough(t, s.accessSvc, machineList, user, ""), "machine_list")
