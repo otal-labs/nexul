@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useFetchGitHubLink } from "@/hooks/GitHubLinkHooks";
 import { useFetchInstallations } from "@/hooks/RepositoryHooks";
 import { IssueSyncMode, type IssueSync, type IssueSyncChange } from "@/models/IssueSync";
 
@@ -44,9 +45,11 @@ export const useSetIssueSync = (projectId: string) => {
   });
 };
 
-// The owners whose App installation has not accepted the Issues permission; an installation it can't read counts as fine.
+// The owners whose App installation has not accepted the Issues permission; an installation it can't read counts as fine,
+// and without a GitHub link none can be read, so it isn't asked for.
 export const useIssuesPermissionMissing = (owners: readonly string[]): string[] => {
-  const { data: installations } = useFetchInstallations();
+  const { data: link } = useFetchGitHubLink();
+  const { data: installations } = useFetchInstallations(link?.state === "connected");
   const lacking = new Set(
     (installations ?? []).filter((i) => i.missing_permissions?.includes("issues")).map((i) => i.account_login.toLowerCase()),
   );
