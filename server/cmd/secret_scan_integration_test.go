@@ -46,7 +46,7 @@ func TestSecretScan_ARecordedPushIsReadThroughTheHost(t *testing.T) {
 			return
 		}
 		compares.Add(1)
-		_ = json.NewEncoder(w).Encode(map[string]any{"files": []map[string]any{ // test server: write errors are irrelevant
+		_ = json.NewEncoder(w).Encode(map[string]any{"files": []map[string]any{ //nolint:errcheck // test server: write errors are irrelevant
 			{"filename": "deploy/.env", "status": "added", "patch": "@@ -0,0 +1,2 @@\n+APP_NAME=acme\n+GITHUB_TOKEN=" + token},
 		}})
 	}))
@@ -62,12 +62,12 @@ func TestSecretScan_ARecordedPushIsReadThroughTheHost(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "secretscan.push", gitprovider.TopicPush, svc.HandlePush))
 	runCtx, cancel := context.WithCancel(ctx)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})
 	var running sync.WaitGroup
-	running.Go(func() { _ = relay.Run(runCtx) })
+	running.Go(func() { _ = relay.Run(runCtx) }) //nolint:errcheck // it returns only once the test cancels its context
 	running.Go(func() { svc.Run(runCtx, logger) })
 	t.Cleanup(func() { cancel(); running.Wait() })
 

@@ -44,7 +44,7 @@ func TestVerifyKey(t *testing.T) {
 				assert.Equal(t, "/app", r.URL.Path)
 				assert.True(t, strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ey"), "authenticates with a JWT")
 				w.WriteHeader(tt.status)
-				_, _ = w.Write([]byte(tt.body)) // test server: write errors are irrelevant
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // test server: write errors are irrelevant
 			}))
 			t.Cleanup(srv.Close)
 			err := VerifyKey(t.Context(), srv.Client(), srv.URL, "Iv1.acme", tt.key)

@@ -99,7 +99,7 @@ func (f *fakeStore) AssignmentsIn(_ context.Context, workspaceIDs []string) ([]A
 }
 
 func (f *fakeStore) AssignedAccountsIn(ctx context.Context, workspaceIDs []string) ([]int64, error) {
-	rows, _ := f.AssignmentsIn(ctx, workspaceIDs) // the fake's read cannot fail
+	rows, _ := f.AssignmentsIn(ctx, workspaceIDs) //nolint:errcheck // the fake's read cannot fail
 	return liveIDs(rows), nil
 }
 

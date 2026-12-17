@@ -150,7 +150,7 @@ func TestVerifyAuditChain_AWriterHoldingTheLockNeverHoldsUpTheCheck(t *testing.T
 	appendAt(t, s, "a-1", time.Unix(1000, 0))
 	writer, err := db.BeginTx(t.Context(), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = writer.Rollback() })
+	t.Cleanup(func() { _ = writer.Rollback() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

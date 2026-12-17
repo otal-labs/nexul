@@ -61,10 +61,10 @@ func fakeGitHubRecording(t *testing.T, tag, assetBody string) (*httptest.Server,
 	mux.HandleFunc("/repos/"+testReleaseRepo+"/releases/latest", respond)
 	mux.HandleFunc("/repos/"+testReleaseRepo+"/releases/tags/", respond)
 	mux.HandleFunc("/assets/nexul-runner-linux-amd64", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(assetBody))
+		_, _ = w.Write([]byte(assetBody)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("/assets/checksums.txt", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("deadbeef  nexul-runner-linux-amd64\n"))
+		_, _ = w.Write([]byte("deadbeef  nexul-runner-linux-amd64\n")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

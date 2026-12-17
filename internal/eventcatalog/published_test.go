@@ -67,7 +67,7 @@ func parseRepo(t *testing.T, root string) []goFile {
 			if err != nil {
 				return err
 			}
-			rel, _ := filepath.Rel(root, filepath.Dir(path))
+			rel, _ := filepath.Rel(root, filepath.Dir(path)) //nolint:errcheck // WalkDir yields only paths under root
 			out = append(out, goFile{dir: filepath.ToSlash(rel), file: f})
 			return nil
 		})
@@ -92,7 +92,7 @@ func stringConstants(files []goFile) map[string]string {
 				for i, name := range v.Names {
 					if i < len(v.Values) {
 						if lit, ok := v.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-							out[f.dir+"."+name.Name], _ = strconv.Unquote(lit.Value)
+							out[f.dir+"."+name.Name], _ = strconv.Unquote(lit.Value) //nolint:errcheck // the parser hands over only valid string literals
 						}
 					}
 				}
@@ -106,7 +106,7 @@ func stringConstants(files []goFile) map[string]string {
 func importDirs(f *ast.File) map[string]string {
 	out := map[string]string{}
 	for _, imp := range f.Imports {
-		path, _ := strconv.Unquote(imp.Path.Value)
+		path, _ := strconv.Unquote(imp.Path.Value) //nolint:errcheck // the parser hands over only valid string literals
 		dir, ok := strings.CutPrefix(path, module)
 		if !ok {
 			continue

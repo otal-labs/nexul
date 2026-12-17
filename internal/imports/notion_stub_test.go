@@ -139,7 +139,7 @@ func (s *stubNotion) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("Authorization") != "Bearer "+stubToken {
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"code":"unauthorized","message":"API token is invalid."}`))
+		_, _ = w.Write([]byte(`{"code":"unauthorized","message":"API token is invalid."}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
 	if r.Header.Get("Notion-Version") != NotionVersion {
@@ -186,13 +186,13 @@ func (s *stubNotion) childrenOf(id string) []map[string]any {
 }
 
 func (s *stubNotion) serveFile(w http.ResponseWriter, r *http.Request) {
-	exp, _ := strconv.ParseInt(r.URL.Query().Get("expires"), 10, 64)
+	exp, _ := strconv.ParseInt(r.URL.Query().Get("expires"), 10, 64) //nolint:errcheck // a missing expiry reads as zero, which counts as expired
 	if s.now.Unix() > exp {
 		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte("Request has expired"))
+		_, _ = w.Write([]byte("Request has expired")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
-	_, _ = w.Write([]byte("PNG bytes of " + strings.TrimPrefix(r.URL.Path, "/files/")))
+	_, _ = w.Write([]byte("PNG bytes of " + strings.TrimPrefix(r.URL.Path, "/files/"))) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func (s *stubNotion) search(w http.ResponseWriter, r *http.Request) {
@@ -205,13 +205,13 @@ func (s *stubNotion) search(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		StartCursor string `json:"start_cursor"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-	start, _ := strconv.Atoi(body.StartCursor)
+	_ = json.NewDecoder(r.Body).Decode(&body)  //nolint:errcheck // a bad request fails the test's checks on what the fake received
+	start, _ := strconv.Atoi(body.StartCursor) //nolint:errcheck // an empty cursor reads as zero, the first page
 	s.page100(w, s.pages, start)
 }
 
 func (s *stubNotion) list(w http.ResponseWriter, r *http.Request, items []map[string]any) {
-	start, _ := strconv.Atoi(r.URL.Query().Get("start_cursor"))
+	start, _ := strconv.Atoi(r.URL.Query().Get("start_cursor")) //nolint:errcheck // an empty cursor reads as zero, the first page
 	s.page100(w, items, start)
 }
 
@@ -221,16 +221,16 @@ func (s *stubNotion) page100(w http.ResponseWriter, items []map[string]any, star
 	if end < len(items) {
 		out["next_cursor"] = strconv.Itoa(end)
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(out) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func (s *stubNotion) one(w http.ResponseWriter, v map[string]any) {
 	if v == nil {
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"code":"object_not_found","message":"Could not find it."}`))
+		_, _ = w.Write([]byte(`{"code":"object_not_found","message":"Could not find it."}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
-	_ = json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 // stubFiles downloads from the stub over plain HTTP, as Fetcher does over HTTPS from the source's hosts.
@@ -245,7 +245,7 @@ func (stubFiles) Fetch(ctx context.Context, rawURL string, _ []string, _ http.He
 	if err != nil {
 		return "", nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	if resp.StatusCode != http.StatusOK {
 		return "", nil, fmt.Errorf("download answered %s", resp.Status)
 	}

@@ -83,7 +83,7 @@ func goFileComparisons(root, path string, err error, found map[string]string) er
 	if err != nil {
 		return err
 	}
-	rel, _ := filepath.Rel(root, path)
+	rel, _ := filepath.Rel(root, path) //nolint:errcheck // WalkDir yields only paths under root
 	rel = strings.TrimPrefix(filepath.ToSlash(rel), "internal/")
 	for _, decl := range f.Decls {
 		var at token.Pos

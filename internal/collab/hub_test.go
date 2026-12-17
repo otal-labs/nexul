@@ -37,7 +37,7 @@ func dial(t *testing.T, srv *httptest.Server, path string) *websocket.Conn {
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, srv.URL+path, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
 }
 
@@ -79,7 +79,7 @@ func dialExpectError(t *testing.T, srv *httptest.Server, path string, wantStatus
 	require.Error(t, err)
 	require.NotNil(t, resp)
 	assert.Equal(t, wantStatus, resp.StatusCode)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 }
 
 func TestHubRejectsJoinWithoutPermission(t *testing.T) {

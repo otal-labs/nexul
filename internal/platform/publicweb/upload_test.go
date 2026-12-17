@@ -22,7 +22,7 @@ func TestWrapUpload_StalledSendersShutNoOtherPublicRoute(t *testing.T) {
 	gate := NewGate()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /up", gate.WrapUpload(1<<20, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) //nolint:errcheck // the body is drained, not checked
 	}))
 	mux.HandleFunc("GET /page", gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	srv := httptest.NewServer(mux)
@@ -30,14 +30,14 @@ func TestWrapUpload_StalledSendersShutNoOtherPublicRoute(t *testing.T) {
 	for range Requests {
 		c, err := net.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
-		defer func() { _ = c.Close() }()
+		defer func() { _ = c.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		_, err = fmt.Fprintf(c, "POST /up HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\nab")
 		require.NoError(t, err)
 	}
 	time.Sleep(Wait + 500*time.Millisecond)
 	res, err := http.Get(srv.URL + "/page")
 	require.NoError(t, err)
-	_ = res.Body.Close()
+	_ = res.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusOK, res.StatusCode, "a page still answers while four bodies stall")
 }
 
@@ -47,7 +47,7 @@ func TestWrapUpload_OneAddressHoldsOnlyItsShareOfTheUploads(t *testing.T) {
 	gate := NewGate()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /up", gate.WrapUpload(1<<20, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, r.Body) //nolint:errcheck // the body is drained, not checked
 	}))
 	proxies, err := httpx.ParseTrustedProxies("127.0.0.1")
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestWrapUpload_OneAddressHoldsOnlyItsShareOfTheUploads(t *testing.T) {
 	for range Uploads {
 		c, err := net.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
-		defer func() { _ = c.Close() }()
+		defer func() { _ = c.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		_, err = fmt.Fprintf(c, "POST /up HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 203.0.113.1\r\nContent-Length: 1000\r\n\r\nab")
 		require.NoError(t, err)
 	}
@@ -67,7 +67,7 @@ func TestWrapUpload_OneAddressHoldsOnlyItsShareOfTheUploads(t *testing.T) {
 		req.Header.Set("X-Forwarded-For", from)
 		res, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
-		_ = res.Body.Close()
+		_ = res.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		return res.StatusCode
 	}
 	assert.Equal(t, http.StatusOK, post("203.0.113.2"), "another address still posts while one stalls every place it can")
@@ -86,7 +86,7 @@ func TestUploadWait_FollowsTheDeclaredLength(t *testing.T) {
 // uploadServer serves POST /up behind gate; a request's X-From header is the address it counts as coming from.
 func uploadServer(t *testing.T, gate *Gate, maxBytes int64) *httptest.Server {
 	t.Helper()
-	up := gate.WrapUpload(maxBytes, func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) })
+	up := gate.WrapUpload(maxBytes, func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) }) //nolint:errcheck // the body is drained, not checked
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if from := r.Header.Get("X-From"); from != "" {
 			r.RemoteAddr = net.JoinHostPort(from, "1")
@@ -102,7 +102,7 @@ func send(t *testing.T, srv *httptest.Server, from string, declared int, body st
 	t.Helper()
 	c, err := net.Dial("tcp", srv.Listener.Addr().String())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	_, err = fmt.Fprintf(c, "POST /up HTTP/1.1\r\nHost: x\r\nX-From: %s\r\nContent-Length: %d\r\n\r\n%s", from, declared, body)
 	require.NoError(t, err)
 	return c
@@ -164,8 +164,8 @@ func TestBodyDeadline_CoversThePublicRoutesTheGateLeaves(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /page", gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	mux.HandleFunc("POST /up", gate.WrapUpload(1<<10, func(w http.ResponseWriter, r *http.Request) {
-		n, _ := io.Copy(io.Discard, r.Body)
-		_, _ = fmt.Fprintf(w, "got %d", n)
+		n, _ := io.Copy(io.Discard, r.Body) //nolint:errcheck // a cut upload counts what arrived, which the test checks
+		_, _ = fmt.Fprintf(w, "got %d", n)  //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	srv := httptest.NewServer(httpx.BodyDeadline(100*time.Millisecond, mux))
 	t.Cleanup(srv.Close)
@@ -173,7 +173,7 @@ func TestBodyDeadline_CoversThePublicRoutesTheGateLeaves(t *testing.T) {
 	for path, want := range map[string]string{"/page": "200 OK", "/up": "413 Request Entity Too Large"} {
 		c, err := net.Dial("tcp", srv.Listener.Addr().String())
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = c.Close() })
+		t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 		declared := 1000
 		if path == "/up" {
 			declared = 1 << 20

@@ -22,7 +22,7 @@ func fakeUserAuth(next http.Handler) http.Handler {
 func okHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 }
 

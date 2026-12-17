@@ -374,9 +374,9 @@ func postJSON(t *testing.T, url, auth string, body any) (*http.Response, map[str
 	}
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() }) // read in full below; close errors are irrelevant to the test
+	t.Cleanup(func() { _ = resp.Body.Close() }) //nolint:errcheck // read in full below; close errors are irrelevant to the test
 	var out map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&out) // a 204 has no body to decode
+	_ = json.NewDecoder(resp.Body).Decode(&out) //nolint:errcheck // a 204 has no body to decode
 	return resp, out
 }
 

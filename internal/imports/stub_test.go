@@ -35,7 +35,7 @@ func newStubAPI(t *testing.T, answer func(r *http.Request) (int, http.Header, an
 		}
 		w.WriteHeader(code)
 		if body != nil {
-			_ = json.NewEncoder(w).Encode(body) // test server: write errors are irrelevant
+			_ = json.NewEncoder(w).Encode(body) //nolint:errcheck // test server: write errors are irrelevant
 		}
 	}))
 	t.Cleanup(s.srv.Close)

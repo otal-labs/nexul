@@ -106,7 +106,7 @@ func TestFanoutHandler(t *testing.T) {
 
 		var deliveries []*Delivery
 		require.Eventually(t, func() bool {
-			deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID) //nolint:errcheck // a failed read leaves the list empty and the wait goes on
 			return len(deliveries) == 1
 		}, 2*time.Second, 5*time.Millisecond)
 		var env deliveryEnvelope
@@ -199,7 +199,7 @@ func TestRelay(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotSig = r.Header.Get("X-Nexul-Signature")
 			buf := make([]byte, 1024)
-			n, _ := r.Body.Read(buf)
+			n, _ := r.Body.Read(buf) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 			gotPayload = string(buf[:n])
 			w.WriteHeader(http.StatusOK)
 		}))
@@ -260,19 +260,22 @@ func TestRelay(t *testing.T) {
 		require.Len(t, deliveries, 1)
 
 		relay.deliver(context.Background(), deliveries[0])
-		deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
 		assert.Equal(t, 1, deliveries[0].Attempts)
 
 		deliveries[0].NextAttemptAt = time.Unix(0, 0)
 		relay.deliver(context.Background(), deliveries[0])
-		deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
 		assert.Equal(t, 2, deliveries[0].Attempts)
 
 		deliveries[0].NextAttemptAt = time.Unix(0, 0)
 		relay.deliver(context.Background(), deliveries[0])
-		deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		require.NoError(t, err)
 		assert.Equal(t, DeliveryDead, deliveries[0].Status)
 		assert.Equal(t, 3, deliveries[0].Attempts)
 		assert.Equal(t, 3, hits)
@@ -300,7 +303,8 @@ func TestRelay(t *testing.T) {
 			deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 			require.NoError(t, err)
 			relay.deliver(context.Background(), deliveries[0])
-			deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+			require.NoError(t, err)
 			return deliveries[0]
 		}
 		for _, url := range []string{srv.URL, fmt.Sprintf("http://localhost:%d/hook", port), "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/hook"} {
@@ -335,7 +339,8 @@ func TestRelay(t *testing.T) {
 		deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		relay.deliver(context.Background(), deliveries[0])
-		deliveries, _ = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
+		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
 		assert.GreaterOrEqual(t, deliveries[0].Attempts, 1)
 	})

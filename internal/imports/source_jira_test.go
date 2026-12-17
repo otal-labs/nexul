@@ -149,7 +149,7 @@ func endlessJira(t *testing.T, ignoresKey bool) (*JiraSource, *stubAPI) {
 		}
 		from := 0
 		if m := after.FindStringSubmatch(r.URL.Query().Get("jql")); m != nil && !ignoresKey {
-			from, _ = strconv.Atoi(m[1])
+			from, _ = strconv.Atoi(m[1]) //nolint:errcheck // the pattern matched only digits
 		}
 		issues := make([]map[string]any, 0, 100)
 		for n := from + 1; n <= from+100; n++ {

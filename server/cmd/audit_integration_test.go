@@ -72,7 +72,7 @@ func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Han
 	store := storage.New(db, key)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
 	adjust(cfg)
 	svc := wireCoreServices(cfg, store, key, bus, logger)

@@ -77,7 +77,7 @@ INSERT INTO statuses (id, project_id, name, position, kind, created_at, updated_
 		t.Helper()
 		rows, err := db.QueryContext(t.Context(), `SELECT id, topic, payload FROM outbox WHERE topic IN (?, ?)`, tickets.TopicTestFailed, tickets.TopicTestPassed)
 		require.NoError(t, err)
-		defer func() { _ = rows.Close() }()
+		defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		for rows.Next() {
 			var ev eventbus.Event
 			var payload string

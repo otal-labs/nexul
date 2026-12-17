@@ -35,12 +35,12 @@ func newMediaHost(t *testing.T) *mediaHost {
 	t.Helper()
 	h := &mediaHost{}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/chart.png", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(pngBytes) })
+	mux.HandleFunc("/chart.png", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(pngBytes) }) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	mux.HandleFunc("/moved.png", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/chart.png", http.StatusFound) })
 	mux.HandleFunc("/hop", func(w http.ResponseWriter, r *http.Request) {
-		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+		n, _ := strconv.Atoi(r.URL.Query().Get("n")) //nolint:errcheck // a missing count reads as zero hops
 		if n == 0 {
-			_, _ = w.Write(pngBytes)
+			_, _ = w.Write(pngBytes) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		http.Redirect(w, r, "/hop?n="+strconv.Itoa(n-1), http.StatusFound)
@@ -48,13 +48,13 @@ func newMediaHost(t *testing.T) *mediaHost {
 	mux.HandleFunc("/to", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, r.URL.Query().Get("u"), http.StatusFound)
 	})
-	mux.HandleFunc("/page.html", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<!DOCTYPE html><p>hi</p>")) })
+	mux.HandleFunc("/page.html", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<!DOCTYPE html><p>hi</p>")) }) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	mux.HandleFunc("/logo.svg", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
-		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>`))
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("/huge.png", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(append(pngBytes, make([]byte, mediaMaxBytes)...))
+		_, _ = w.Write(append(pngBytes, make([]byte, mediaMaxBytes)...)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()

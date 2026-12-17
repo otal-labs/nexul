@@ -29,7 +29,7 @@ INSERT INTO runners (id, name, last_seen, created_at, computer_id) VALUES ('r-1'
 
 	rows, err := db.Query(`SELECT id FROM pairing_computers ORDER BY id`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var left []string
 	for rows.Next() {
 		var id string

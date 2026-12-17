@@ -350,7 +350,7 @@ func (f *fakeRepo) SaveGrid(_ context.Context, _ string, rules []*Overwrite, fin
 
 // setOverwrite is a small test helper mirroring the old SetGrant call shape.
 func setOverwrite(f *fakeRepo, resourceType, resourceID, userID string, allow permissions.Set) {
-	_ = f.Set(context.Background(), resourceType, resourceID, userID, allow, nil)
+	_ = f.Set(context.Background(), resourceType, resourceID, userID, allow, nil) //nolint:errcheck // the in-memory fake never fails
 }
 
 // fakeUsers is an in-memory access.Users.

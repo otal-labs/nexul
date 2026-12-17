@@ -28,7 +28,7 @@ func connectFake(t *testing.T, f *t3rpctest.Server) *Conn {
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return c
 }
 
@@ -95,7 +95,7 @@ func TestProtocol_DescriptorAndHandshakeAgree(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = c.Close() })
+			t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 			assert.Equal(t, tt.want, c.Protocol())
 		})
 	}
@@ -209,7 +209,7 @@ func TestConn_Keepalive_PingsThroughAnIdleCutAndEndsWhenUnanswered(t *testing.T)
 				f.IgnorePings = tt.ignorePings
 				c, err := Connect(testCtx(t), f.Session(), Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second, PingEvery: 20 * time.Millisecond})
 				require.NoError(t, err)
-				t.Cleanup(func() { _ = c.Close() })
+				t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 				if tt.wantErr != "" {
 					t3rpctest.WaitFor(t, c.Done(), "the session to end")

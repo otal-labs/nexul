@@ -20,7 +20,7 @@ func stub(t *testing.T, appStatus int, appBody string, tokenStatus int) (*httpte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.WriteHeader(appStatus)
-			_, _ = w.Write([]byte(appBody))
+			_, _ = w.Write([]byte(appBody)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		user, pass, _ := r.BasicAuth()

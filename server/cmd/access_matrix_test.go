@@ -110,7 +110,7 @@ func heldOn(ctx context.Context, s *coreServices, user, kind, id, workspaceID st
 		case "project":
 			ok = a.CanInProject(ctx, user, id, action)
 		case "doc":
-			ok, _ = a.Can(ctx, user, id, action)
+			ok, _ = a.Can(ctx, user, id, action) //nolint:errcheck // an error reads as no access, which is what the matrix records
 		case "play":
 			ok = a.HasPermission(ctx, user, workspaceID, action, "play", id)
 		}

@@ -82,6 +82,7 @@ func newReadRecordingStore(t *testing.T) (*Store, *tablesRead) {
 
 func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 	now := time.Now()
+	//nolint:errcheck // each pass only has to read its tables; what a read finds does not matter
 	tests := []struct {
 		name   string
 		writes []TableWrite

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
@@ -175,7 +176,8 @@ func TestDeliverLoop_ABacklogPastOneBatchDrainsWithoutACommitOrTheFallback(t *te
 		go h.deliverLoop(ctx, &automationConn{id: "a1"})
 		synctest.Wait()
 
-		cur, _, _ := cursors.Get(ctx, "a1")
+		cur, _, err := cursors.Get(ctx, "a1")
+		require.NoError(t, err)
 		assert.Equal(t, "ev-125", cur.ID, "three batches go through at once, with no commit and no time passing")
 	})
 }

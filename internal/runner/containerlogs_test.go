@@ -35,8 +35,8 @@ func (d *fakeDocker) run(ctx context.Context, stdout, stderr io.Writer, name str
 	d.mu.Lock()
 	d.calls = append(d.calls, append([]string{name}, args...))
 	d.mu.Unlock()
-	_, _ = io.WriteString(stdout, d.stdout)
-	_, _ = io.WriteString(stderr, d.stderr)
+	_, _ = io.WriteString(stdout, d.stdout) //nolint:errcheck // the fake writes into the caller's buffer, which the test reads
+	_, _ = io.WriteString(stderr, d.stderr) //nolint:errcheck // the fake writes into the caller's buffer, which the test reads
 	if !slices.Contains(args, "--follow") {
 		return nil
 	}
@@ -207,7 +207,7 @@ func TestShellExecutor_Logs_RateCapsAFollowButNeverASnapshot(t *testing.T) {
 	const printed = 100
 	output := func(w io.Writer) {
 		for i := range printed {
-			_, _ = fmt.Fprintf(w, "2026-09-30T10:00:00Z %04d %s\n", i, strings.Repeat("x", 1000))
+			_, _ = fmt.Fprintf(w, "2026-09-30T10:00:00Z %04d %s\n", i, strings.Repeat("x", 1000)) //nolint:errcheck // the fake writes into the caller's buffer, which the test reads
 		}
 	}
 	tests := []struct {
@@ -283,7 +283,7 @@ func TestParseLogLine(t *testing.T) {
 
 func TestShellExecutor_Logs_DockerFailure_EndsWithItsOwnWords(t *testing.T) {
 	docker := func(_ context.Context, _, stderr io.Writer, _ string, _ ...string) error {
-		_, _ = io.WriteString(stderr, "Error response from daemon: No such container: web\n")
+		_, _ = io.WriteString(stderr, "Error response from daemon: No such container: web\n") //nolint:errcheck // the fake writes into the caller's buffer, which the test reads
 		return errors.New("docker logs: exit status 1")
 	}
 	rec := &frameRecorder{}

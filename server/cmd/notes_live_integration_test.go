@@ -169,7 +169,7 @@ func dialNote(t *testing.T, srv *httptest.Server, noteID, user string) *websocke
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, noteRoomURL(srv, noteID, user, "edit"), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
 }
 
@@ -178,7 +178,7 @@ func dialNoteStatus(t *testing.T, srv *httptest.Server, noteID, user, mode strin
 	_, resp, err := websocket.Dial(t.Context(), noteRoomURL(srv, noteID, user, mode), nil)
 	require.Error(t, err)
 	require.NotNil(t, resp)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	return resp.StatusCode
 }
 

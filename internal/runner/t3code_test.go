@@ -90,7 +90,7 @@ func TestPersonalRunner_ReportsItsComputerOnConnect(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`))
+		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(t3.Close)
 	u, err := url.Parse(t3.URL)
@@ -168,7 +168,7 @@ func TestPersonalRunner_ReportsHowItSignsInToGitHub(t *testing.T) {
 
 func TestPersonalRunner_ReportsT3CodesStateAndInstall(t *testing.T) {
 	t3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`))
+		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(t3.Close)
 	u, err := url.Parse(t3.URL)
@@ -200,7 +200,7 @@ func TestPersonalRunner_ReportsT3CodesStateAndInstall(t *testing.T) {
 
 func TestT3Probe_WhileTheInstallerInstallsT3Code_ReportsInstalling(t *testing.T) {
 	t3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`))
+		_, _ = w.Write([]byte(`{"serverVersion":"0.0.34","orchestrationProtocolVersion":2}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(t3.Close)
 	u, err := url.Parse(t3.URL)
@@ -258,7 +258,7 @@ func pairTokenAnswer(t *testing.T, home, t3 string) (Frame, string) {
 	answer := make(chan Frame, 1)
 	var logs bytes.Buffer
 	stop := personalClient(t, home, t3, &logs, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameT3PairTokenRequest, ID: "p1"})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameT3PairTokenRequest, ID: "p1"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {

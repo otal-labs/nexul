@@ -96,7 +96,7 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path+" "+r.Header.Get("Authorization"))
-		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
 	router := gitProviderRouter{
@@ -212,14 +212,14 @@ func TestGitProviderRouter_ReadsAsTheAppOnlyOnceAKeyIsSet(t *testing.T) {
 	var seen []string
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/acme/widgets/installation", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"id":9}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"id":9}`)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("POST /app/installations/9/access_tokens", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"token":"ghs_installation","expires_at":"2099-01-01T00:00:00Z"}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"token":"ghs_installation","expires_at":"2099-01-01T00:00:00Z"}`)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("GET /repos/acme/widgets", func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.Header.Get("Authorization"))
-		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -273,18 +273,18 @@ func TestGitProviderRouter_InstallationAssignmentConfinesEveryLinkedOperation(t 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		if strings.HasSuffix(r.URL.Path, "/installation") {
-			_, _ = w.Write([]byte(`{"id":9,"account":{"id":77,"login":"globex"}}`))
+			_, _ = w.Write([]byte(`{"id":9,"account":{"id":77,"login":"globex"}}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/access_tokens") {
-			_, _ = w.Write([]byte(`{"token":"ghs_globex","expires_at":"2099-01-01T00:00:00Z"}`))
+			_, _ = w.Write([]byte(`{"token":"ghs_globex","expires_at":"2099-01-01T00:00:00Z"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/hooks") {
-			_, _ = w.Write([]byte(`[]`))
+			_, _ = w.Write([]byte(`[]`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = w.Write([]byte(`{"full_name":"globex/api","number":1}`))
+		_, _ = w.Write([]byte(`{"full_name":"globex/api","number":1}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL}}}
@@ -333,7 +333,7 @@ func TestRepositoryScan_ReadsWithThePersonsOwnTokenAfterValidatingTheName(t *tes
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				paths = append(paths, r.URL.Path)
 				treeTokens = append(treeTokens, r.Header.Get("Authorization"))
-				_, _ = w.Write([]byte(`{"tree":[]}`)) // test server: write errors are irrelevant
+				_, _ = w.Write([]byte(`{"tree":[]}`)) //nolint:errcheck // test server: write errors are irrelevant
 			})
 			srv := httptest.NewServer(mux)
 			t.Cleanup(srv.Close)
@@ -362,15 +362,15 @@ func TestGitProviderRouter_RepoToken_MintsAFreshTokenForTheOneRepositoryWithCont
 	var bodies []string
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/acme/widgets/installation", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"id":9,"account":{"id":101,"login":"acme"}}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"id":9,"account":{"id":101,"login":"acme"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("POST /app/installations/9/access_tokens", func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body) // test server: a short read fails the body assertion below
+		body, _ := io.ReadAll(r.Body) //nolint:errcheck // test server: a short read fails the body assertion below
 		bodies = append(bodies, string(body))
-		_, _ = fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":"2099-01-01T00:00:00Z"}`, len(bodies)) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":"2099-01-01T00:00:00Z"}`, len(bodies)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("GET /repos/acme/widgets", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -409,7 +409,7 @@ func TestPushesRunnersMayClone_AnUnassignedInstallationQueuesNoBuild(t *testing.
 	require.NoError(t, err)
 	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"id":9,"account":{"id":77,"login":"globex"}}`)) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte(`{"id":9,"account":{"id":77,"login":"globex"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
 	cfg := &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{"github": {ConnectorID: "github", ClientID: "Iv1.acme", PrivateKey: pemKey, BaseURL: srv.URL}}}

@@ -27,7 +27,7 @@ func TestHTTPGitHubClient_Exchange_Failures(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "application/x-www-form-urlencoded", r.Header.Get("Content-Type"))
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			defer srv.Close()
 			c := NewHTTPGitHubClient("id", "secret", srv.Client())
@@ -51,7 +51,7 @@ func TestHTTPGitHubClient_Exchange_Failures(t *testing.T) {
 func TestHTTPGitHubClient_Exchange_ReturnsAccessToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"at"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := NewHTTPGitHubClient("id", "secret", srv.Client())
@@ -65,7 +65,7 @@ func TestHTTPGitHubClient_FetchUser_Success(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer at", r.Header.Get("Authorization"))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":42,"login":"onik97","name":"Onik","avatar_url":"https://avatar/x"}`))
+		_, _ = w.Write([]byte(`{"id":42,"login":"onik97","name":"Onik","avatar_url":"https://avatar/x"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := NewHTTPGitHubClient("id", "secret", srv.Client())
@@ -92,7 +92,7 @@ func TestHTTPGitHubClient_FetchUser_Failures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			defer srv.Close()
 			c := NewHTTPGitHubClient("id", "secret", srv.Client())

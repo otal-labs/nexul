@@ -94,7 +94,7 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 
 	session, err := t3rpc.Connect(ctx, harness.Session{ServerURL: address, BearerToken: t3.Session().BearerToken}, t3rpc.Options{HTTPClient: client, Logger: logger, RPCTimeout: 5 * time.Second})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
+	t.Cleanup(func() { _ = session.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, int32(1), t3.ConfigCalls.Load(), "server.getConfig completed through the runner")
 	assert.Equal(t, int32(2), dials.dials.Load(), "the ticket reused the pool; the upgrade request pools apart, so the session socket opened the second stream")
 }

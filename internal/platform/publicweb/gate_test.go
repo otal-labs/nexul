@@ -36,7 +36,7 @@ func TestGate_LimitsEachAddressAcrossEveryRoute(t *testing.T) {
 // a slow reader downloads the answer, so four slow downloads never hold every route.
 func TestGate_CapsTheRequestsRunningAtOnce(t *testing.T) {
 	g := NewGate()
-	ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	get := func(w http.ResponseWriter, addr string) {
 		r := httptest.NewRequest(http.MethodGet, "/pub/status/x", nil)
 		r.RemoteAddr = addr

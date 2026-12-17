@@ -52,10 +52,10 @@ func TestPersonView_Repos(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("/user/installations/10/repositories", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSONFixture("acme", "app", "main")+`]}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSONFixture("acme", "app", "main")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	s := newTestPersonView(t, mux, "my-app")
 
@@ -75,7 +75,7 @@ func TestPersonView_Repos_Cache(t *testing.T) {
 				http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
 				return
 			}
-			_, _ = fmt.Fprintln(w, `{"installations":[]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"installations":[]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		return newTestPersonView(t, mux, "my-app")
 	}
@@ -129,10 +129,10 @@ func TestPersonView_GetTree(t *testing.T) {
 	t.Run("empty ref resolves and reports the default branch", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, repoJSONFixture("acme", "app", "main")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSONFixture("acme", "app", "main")) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/repos/acme/app/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"Dockerfile","type":"blob"}]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"Dockerfile","type":"blob"}]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "my-app")
 
@@ -146,11 +146,11 @@ func TestPersonView_GetTree(t *testing.T) {
 	t.Run("an empty repository scans as no entries", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, repoJSONFixture("acme", "app", "main")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSONFixture("acme", "app", "main")) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/repos/acme/app/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusConflict)
-			_, _ = fmt.Fprintln(w, `{"message":"Git Repository is empty."}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"message":"Git Repository is empty."}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "my-app")
 
@@ -164,7 +164,7 @@ func TestPersonView_GetTree(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprintln(w, `{"message":"not found"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"message":"not found"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "my-app")
 
@@ -178,7 +178,7 @@ func TestPersonView_GetTree(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = fmt.Fprintln(w, `{"message":"forbidden"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"message":"forbidden"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "")
 
@@ -204,7 +204,7 @@ func TestPersonView_GetFile(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/contents/Dockerfile", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"RlJPTSBnbw==","name":"Dockerfile","path":"Dockerfile"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"RlJPTSBnbw==","name":"Dockerfile","path":"Dockerfile"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "my-app")
 
@@ -217,7 +217,7 @@ func TestPersonView_GetFile(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/contents/missing.yml", func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprintln(w, `{"message":"not found"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"message":"not found"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		s := newTestPersonView(t, mux, "my-app")
 

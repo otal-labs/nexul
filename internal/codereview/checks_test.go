@@ -126,7 +126,7 @@ func TestService_ApplyCheckRun(t *testing.T) {
 		assert.Equal(t, ChecksFailing, got.Checks)
 		require.Equal(t, 3, repo.count(TopicChecksChanged))
 		var ev ChecksChangedEvent
-		raw, _ := json.Marshal(repo.of(TopicChecksChanged).Payload)
+		raw, _ := json.Marshal(repo.of(TopicChecksChanged).Payload) //nolint:errcheck // marshalling plain test values cannot fail
 		require.NoError(t, json.Unmarshal(raw, &ev))
 		assert.Equal(t, ChecksChangedEvent{ID: got.ID, Repo: "acme/app", PRNumber: 7, Checks: "failing", HeadSHA: "b"}, ev)
 	})

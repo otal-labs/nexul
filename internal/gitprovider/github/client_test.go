@@ -33,7 +33,7 @@ func TestNew_EmptyTokenSendsNoAuthorizationHeader(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Errorf("expected no Authorization header, got %q", r.Header.Get("Authorization"))
 		}
-		_, _ = fmt.Fprint(w, repoJSON("acme", "app")) // test server: write errors are irrelevant
+		_, _ = fmt.Fprint(w, repoJSON("acme", "app")) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
@@ -66,7 +66,7 @@ func prJSON(number int, title, body, state string, merged bool) string {
 func errorHandler(status int) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
-		_, _ = fmt.Fprintln(w, `{"message":"api error","documentation_url":"https://docs.github.com"}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintln(w, `{"message":"api error","documentation_url":"https://docs.github.com"}`) //nolint:errcheck // test server: write errors are irrelevant
 	}
 }
 
@@ -80,7 +80,7 @@ func TestGetRepo(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/repos/acme/app", r.URL.Path)
-			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		repo, err := c.GetRepo(context.Background(), "acme", "app")
 		require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestListPRs(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/repos/acme/app/pulls", r.URL.Path)
 			gotQuery = r.URL.RawQuery
-			_, _ = fmt.Fprintln(w, "["+prJSON(1, "Fix a", "Fixes #42", "open", false)+","+prJSON(2, "Fix b", "", "open", false)+"]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, "["+prJSON(1, "Fix a", "Fixes #42", "open", false)+","+prJSON(2, "Fix b", "", "open", false)+"]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		prs, err := c.ListPRs(context.Background(), "acme", "app", gitprovider.PROpts{})
 		require.NoError(t, err)
@@ -132,7 +132,7 @@ func TestListPRs(t *testing.T) {
 		var gotQuery string
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotQuery = r.URL.RawQuery
-			_, _ = fmt.Fprintln(w, "[]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, "[]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		_, err := c.ListPRs(context.Background(), "acme", "app", gitprovider.PROpts{State: "closed", Limit: 25})
 		require.NoError(t, err)
@@ -150,7 +150,7 @@ func TestGetPR(t *testing.T) {
 	t.Run("success maps the pull request", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/repos/acme/app/pulls/7", r.URL.Path)
-			_, _ = fmt.Fprintln(w, prJSON(7, "Fix login", "Refs TICKET-42", "open", false)) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, prJSON(7, "Fix login", "Refs TICKET-42", "open", false)) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		pr, err := c.GetPR(context.Background(), "acme", "app", 7)
 		require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestGetPR(t *testing.T) {
 	})
 	t.Run("merged PR reads as closed and merged", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = fmt.Fprintln(w, prJSON(7, "Fix login", "", "closed", true)) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, prJSON(7, "Fix login", "", "closed", true)) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		pr, err := c.GetPR(context.Background(), "acme", "app", 7)
 		require.NoError(t, err)
@@ -176,7 +176,7 @@ func TestGetPR(t *testing.T) {
 			fork bool
 		}{{`{"id": 2, "fork": true}`, true}, {`{"id": 2}`, true}, {`{"id": 1}`, false}} {
 			c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = fmt.Fprintf(w, `{"number": 7, "state": "open", "head": {"sha": "abc123", "repo": %s}, "base": {"ref": "main", "repo": {"id": 1}}}`, tc.head) // test server: write errors are irrelevant
+				_, _ = fmt.Fprintf(w, `{"number": 7, "state": "open", "head": {"sha": "abc123", "repo": %s}, "base": {"ref": "main", "repo": {"id": 1}}}`, tc.head) //nolint:errcheck // test server: write errors are irrelevant
 			}))
 			pr, err := c.GetPR(context.Background(), "acme", "app", 7)
 			require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestPRsForCommit(t *testing.T) {
 	t.Run("lists the PRs carrying the commit", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/repos/acme/app/commits/abc123/pulls", r.URL.Path)
-			_, _ = fmt.Fprintln(w, "["+prJSON(7, "Fix login", "", "closed", true)+"]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, "["+prJSON(7, "Fix login", "", "closed", true)+"]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		prs, err := c.PRsForCommit(context.Background(), "acme", "app", "abc123")
 		require.NoError(t, err)
@@ -216,11 +216,11 @@ func mergedPRHandler(t *testing.T, merged bool, status string) http.HandlerFunc 
 			if merged {
 				mergedAt = `"2026-10-03T22:12:53Z"`
 			}
-			_, _ = fmt.Fprintf(w, `{"number":7,"merged_at":%s,"merge_commit_sha":"m1"}`, mergedAt) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintf(w, `{"number":7,"merged_at":%s,"merge_commit_sha":"m1"}`, mergedAt) //nolint:errcheck // test server: write errors are irrelevant
 			return
 		}
 		assert.Equal(t, "/repos/acme/app/compare/m1...b1", r.URL.Path)
-		_, _ = fmt.Fprintf(w, `{"status":%q}`, status) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"status":%q}`, status) //nolint:errcheck // test server: write errors are irrelevant
 	}
 }
 
@@ -283,7 +283,7 @@ func TestCreateWebhook(t *testing.T) {
 			assert.Equal(t, "https://example.com/hook", hook.Config.GetURL())
 			assert.Equal(t, "json", hook.Config.GetContentType())
 			assert.Equal(t, "s3cret", hook.Config.GetSecret())
-			_, _ = fmt.Fprintln(w, `{"id":99}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"id":99}`) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		id, err := c.CreateWebhook(context.Background(), "acme", "app", gitprovider.WebhookConfig{
 			URL: "https://example.com/hook", Secret: "s3cret",
@@ -308,11 +308,11 @@ func TestListWebhooks(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/hooks", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
-				_, _ = fmt.Fprintln(w, `[{"id":2,"events":["check_run","push","issue_comment","issues","pull_request_review_comment","pull_request_review","pull_request"],"config":{"url":"https://b.example/hooks/github"}}]`) // test server: write errors are irrelevant
+				_, _ = fmt.Fprintln(w, `[{"id":2,"events":["check_run","push","issue_comment","issues","pull_request_review_comment","pull_request_review","pull_request"],"config":{"url":"https://b.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 			w.Header().Set("Link", `<http://x/repos/acme/app/hooks?page=2>; rel="next"`)
-			_, _ = fmt.Fprintln(w, `[{"id":1,"events":["pull_request","pull_request_review","pull_request_review_comment","issues","issue_comment","push"],"config":{"url":"https://a.example/hooks/github"}}]`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `[{"id":1,"events":["pull_request","pull_request_review","pull_request_review_comment","issues","issue_comment","push"],"config":{"url":"https://a.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 		hooks, err := c.ListWebhooks(t.Context(), "acme", "app")
@@ -337,7 +337,7 @@ func TestUpdateWebhook(t *testing.T) {
 			var body map[string]any
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, map[string]any{"events": []any{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run"}}, body, "the secret and url stay as they are")
-			_, _ = fmt.Fprintln(w, `{"id":42}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"id":42}`) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		require.NoError(t, c.UpdateWebhook(t.Context(), "acme", "app", "42"))
 	})
@@ -379,24 +379,24 @@ func TestListInstallationRepos(t *testing.T) {
 		mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
 			installPages = append(installPages, r.URL.Query().Get("page"))
 			if r.URL.Query().Get("page") == "2" {
-				_, _ = fmt.Fprintln(w, `{"installations":[{"id":20}]}`) // test server: write errors are irrelevant
+				_, _ = fmt.Fprintln(w, `{"installations":[{"id":20}]}`) //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 			w.Header().Set("Link", `<http://x/user/installations?page=2>; rel="next"`)
-			_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/10/repositories", func(w http.ResponseWriter, r *http.Request) {
 			repoPages = append(repoPages, "10:"+r.URL.Query().Get("page"))
 			if r.URL.Query().Get("page") == "2" {
-				_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "beta")+`]}`) // test server: write errors are irrelevant
+				_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "beta")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 			w.Header().Set("Link", `<http://x/user/installations/10/repositories?page=2>; rel="next"`)
-			_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "alpha")+`]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "alpha")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/20/repositories", func(w http.ResponseWriter, r *http.Request) {
 			repoPages = append(repoPages, "20:"+r.URL.Query().Get("page"))
-			_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "gamma")+`]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSON("acme", "gamma")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 
@@ -421,7 +421,7 @@ func TestListInstallationRepos(t *testing.T) {
 	t.Run("installation repos error propagates", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/10/repositories", errorHandler(http.StatusForbidden))
 		c := newTestClient(t, mux)
@@ -447,12 +447,12 @@ func TestListInstallations(t *testing.T) {
 		var countQueries []string
 		mux := http.NewServeMux()
 		mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprint(w, installationsJSON) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, installationsJSON) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/1/repositories", func(w http.ResponseWriter, r *http.Request) {
 			countQueries = append(countQueries, r.URL.RawQuery)
 			w.Header().Set("Link", `<http://x/user/installations/1/repositories?per_page=1&page=2>; rel="next"`)
-			_, _ = fmt.Fprint(w, `{"total_count":3,"repositories":[`+repoJSON("octo-org", "api")+`]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, `{"total_count":3,"repositories":[`+repoJSON("octo-org", "api")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/2/repositories", func(w http.ResponseWriter, r *http.Request) {
 			t.Error("an installation granting all repositories must not be counted")
@@ -483,7 +483,7 @@ func TestListInstallations(t *testing.T) {
 	t.Run("a failed count fails the list", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprint(w, installationsJSON) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, installationsJSON) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/user/installations/1/repositories", errorHandler(http.StatusForbidden))
 		c := newTestClient(t, mux)
@@ -498,11 +498,11 @@ func TestGetTree(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
 			repoCalls++
-			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/repos/acme/app/git/trees/feature", func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "1", r.URL.Query().Get("recursive"))
-			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"Dockerfile","type":"blob"},{"path":"src","type":"tree"}]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"Dockerfile","type":"blob"},{"path":"src","type":"tree"}]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 
@@ -515,10 +515,10 @@ func TestGetTree(t *testing.T) {
 	t.Run("empty ref resolves the default branch via GetRepo", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/repos/acme/app/git/trees/main", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"compose.yml","type":"blob"}]}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"sha":"abc","tree":[{"path":"compose.yml","type":"blob"}]}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 
@@ -546,7 +546,7 @@ func TestGetFile(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/contents/Dockerfile", func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "feature", r.URL.Query().Get("ref"))
-			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"RlJPTSBnbw==","name":"Dockerfile","path":"Dockerfile"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"RlJPTSBnbw==","name":"Dockerfile","path":"Dockerfile"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 
@@ -557,11 +557,11 @@ func TestGetFile(t *testing.T) {
 	t.Run("empty ref resolves the default branch via GetRepo", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, repoJSON("acme", "app")) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		mux.HandleFunc("/repos/acme/app/contents/.env.example", func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "main", r.URL.Query().Get("ref"))
-			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"S0VZPXZhbHVl","name":".env.example","path":".env.example"}`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `{"type":"file","encoding":"base64","content":"S0VZPXZhbHVl","name":".env.example","path":".env.example"}`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 
@@ -572,7 +572,7 @@ func TestGetFile(t *testing.T) {
 	t.Run("directory path is invalid", func(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/contents/src", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprintln(w, `[{"type":"file","name":"main.go","path":"src/main.go"}]`) // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `[{"type":"file","name":"main.go","path":"src/main.go"}]`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 		_, err := c.GetFile(context.Background(), "acme", "app", "main", "src")
@@ -591,7 +591,7 @@ func TestClient_RepositorySegmentsAreCheckedBeforeEveryNamedRequest(t *testing.T
 	calls := 0
 	client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		_, _ = fmt.Fprint(w, repoJSON("lena_acme", ".github"))
+		_, _ = fmt.Fprint(w, repoJSON("lena_acme", ".github")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	owner, name := "acme", "../../repos/globex/private-api"
 	for _, tt := range []struct {
@@ -647,7 +647,7 @@ func TestClient_RepositorySegmentsAreCheckedBeforeEveryNamedRequest(t *testing.T
 func TestCompare(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/acme/app/compare/beef...c0ffee", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintln(w, `{"files":[{"filename":"a.env","status":"added","patch":"@@ -0,0 +1 @@\n+A=1"},{"filename":"logo.png","status":"added"}]}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintln(w, `{"files":[{"filename":"a.env","status":"added","patch":"@@ -0,0 +1 @@\n+A=1"},{"filename":"logo.png","status":"added"}]}`) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	c := newTestClient(t, mux)
 

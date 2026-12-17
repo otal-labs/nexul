@@ -31,7 +31,7 @@ func TestSecretsChanged_ARunnersFindingReachesTheStackAndItsViewersUntilADeployC
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	wireDomainEventSubscriptions(context.Background(), bus, svc)
@@ -42,7 +42,7 @@ func TestSecretsChanged_ARunnersFindingReachesTheStackAndItsViewersUntilADeployC
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/"+f.stack, nil).WithContext(as(user)))
 		var stack deploy.Stack
-		_ = json.Unmarshal(rec.Body.Bytes(), &stack)
+		_ = json.Unmarshal(rec.Body.Bytes(), &stack) //nolint:errcheck // an error response has no body to read; the status says so
 		return rec.Code, stack
 	}
 

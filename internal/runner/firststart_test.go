@@ -102,7 +102,7 @@ func TestEnrollOnFirstStart_WaitsForTheCodeAndTheServer(t *testing.T) {
 		})}
 		go func() {
 			time.Sleep(5 * time.Second)
-			_ = os.WriteFile(cfg.EnrollCodeFile, []byte("nxe_abc\n"), 0o600) // the server writing its code at boot
+			_ = os.WriteFile(cfg.EnrollCodeFile, []byte("nxe_abc\n"), 0o600) //nolint:errcheck // the server writing its code at boot
 		}()
 
 		require.NoError(t, cfg.EnrollOnFirstStart(t.Context(), hc, "v1"))
@@ -157,7 +157,7 @@ func TestEnrollOnFirstStart_EmptyCodeFile_WaitsInsteadOfSendingIt(t *testing.T) 
 		})}
 		go func() {
 			time.Sleep(5 * time.Second)
-			_ = os.WriteFile(cfg.EnrollCodeFile, []byte("nxe_abc"), 0o600) // the code arriving after the file
+			_ = os.WriteFile(cfg.EnrollCodeFile, []byte("nxe_abc"), 0o600) //nolint:errcheck // the code arriving after the file
 		}()
 
 		require.NoError(t, cfg.EnrollOnFirstStart(t.Context(), hc, "v1"))

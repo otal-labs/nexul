@@ -23,7 +23,7 @@ type simResult struct {
 var simLabels = []string{"", tickets.LabelProductBug, "flaky", "environment", "test_data", "infra"}
 
 // simPNG is a one-pixel image, the smallest thing a screenshot can be.
-var simPNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+var simPNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==") //nolint:errcheck // the constant is valid base64
 
 // screenshots is what a result shows for kind: nothing, an id nobody uploaded, or an image a uploaded to the ticket;
 // real reports the last.

@@ -61,7 +61,7 @@ func TestObserve_APanicAnswersTheEnvelopeLogsOnceWithStackAndTheServerServesTheN
 	require.NoError(t, err)
 	var env httpx.Envelope
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&env))
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, httpx.Envelope{Message: "internal error", Code: "INTERNAL", RequestID: resp.Header.Get(RequestIDHeader)}, env)
 	require.NotEmpty(t, env.RequestID)
@@ -76,7 +76,7 @@ func TestObserve_APanicAnswersTheEnvelopeLogsOnceWithStackAndTheServerServesTheN
 
 	resp, err = http.Get(srv.URL + "/ok")
 	require.NoError(t, err)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
@@ -94,8 +94,9 @@ func TestObserve_AServerFaultLogsItsCauseWithTheRequestIDAndKeepsItOutOfTheAnswe
 
 	resp, err := http.Post(srv.URL+"/fail", "application/json", nil)
 	require.NoError(t, err)
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.NotContains(t, string(body), "secret_table")
 	assert.NotContains(t, string(body), "/var/lib")
 	id := resp.Header.Get(RequestIDHeader)
@@ -103,10 +104,10 @@ func TestObserve_AServerFaultLogsItsCauseWithTheRequestIDAndKeepsItOutOfTheAnswe
 
 	resp, err = http.Post(srv.URL+"/bad", "application/json", nil)
 	require.NoError(t, err)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	resp, err = http.Post(srv.URL+"/raw", "application/json", nil)
 	require.NoError(t, err)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 
 	lines := logLines(t, logs)
 	require.Len(t, lines, 2, "a 4xx writes no line, each 5xx exactly one")
@@ -123,7 +124,7 @@ func TestObserve_APanicAfterTheAnswerStartedCutsTheConnectionInsteadOfLookingCom
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /half", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"items":[`))
+		_, _ = w.Write([]byte(`{"items":[`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		w.(http.Flusher).Flush()
 		panic("boom")
 	})
@@ -132,7 +133,7 @@ func TestObserve_APanicAfterTheAnswerStartedCutsTheConnectionInsteadOfLookingCom
 	resp, err := http.Get(srv.URL + "/half")
 	require.NoError(t, err)
 	_, err = io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	require.Error(t, err)
 	require.Len(t, waitLines(t, logs, 1), 1)
 }
@@ -152,7 +153,7 @@ func TestObserve_ASocketHandlerPanicClosesTheSocketGoingAway(t *testing.T) {
 	c, resp, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
 	require.NoError(t, err)
 	if resp.Body != nil {
-		_ = resp.Body.Close()
+		_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	}
 	_, _, err = c.Read(context.Background())
 	assert.Equal(t, websocket.StatusGoingAway, websocket.CloseStatus(err))
@@ -175,7 +176,7 @@ func TestObserve_FindsTheCauseBeneathAWrappingWriterAndHidesAPathToken(t *testin
 
 	resp, err := http.Get(srv.URL + "/hooks/dat_0123456789abcdef0123456789abcdef0123456789abc")
 	require.NoError(t, err)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	lines := logLines(t, logs)
 	require.Len(t, lines, 1)
 	assert.Equal(t, "store failed", lines[0]["err"])

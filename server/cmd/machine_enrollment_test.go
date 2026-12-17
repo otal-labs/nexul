@@ -19,7 +19,7 @@ func mintRunnerCode(t *testing.T, c privacyCast, token, runnerName, machine stri
 	var got struct {
 		Code string `json:"code"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &got) // an error response has no code to read
+	_ = json.Unmarshal(rec.Body.Bytes(), &got) //nolint:errcheck // an error response has no code to read
 	return got.Code, rec.Code, rec.Body.String()
 }
 

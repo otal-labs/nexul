@@ -127,7 +127,7 @@ func (c scopedCast) aimedAtBravo(tool string, props []string, into string) strin
 			args[p] = v
 		}
 	}
-	b, _ := json.Marshal(args)
+	b, _ := json.Marshal(args) //nolint:errcheck // marshalling plain test values cannot fail
 	return string(b)
 }
 

@@ -150,7 +150,7 @@ func TestComputerReadLogs_OwnerOrAShareThatAllowsIt(t *testing.T) {
 		require.Len(t, msg.Lines, 1)
 		assert.Contains(t, msg.Lines[0].Line, "runner connected")
 		assert.True(t, seen.last().Follow)
-		_ = viewer.Close(websocket.StatusNormalClosure, "")
+		_ = viewer.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // a close error says nothing about what the test checks
 	})
 
 	t.Run("Read logs stops with the share's See", func(t *testing.T) {

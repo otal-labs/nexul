@@ -174,7 +174,7 @@ func TestDocTrash_ARunsTrailAndQueueLeaveWithTheDoc(t *testing.T) {
 
 	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), "doc-plan"))
 
-	list, _ = runner.ListTrails(as(uReader), plays.TargetDoc, "doc-plan", "")
+	list, _ = runner.ListTrails(as(uReader), plays.TargetDoc, "doc-plan", "") //nolint:errcheck // a refusal hides the run as well as an empty list
 	assert.Empty(t, list, "no run of a trashed doc")
 	_, err = runner.GetTrail(as(uReader), "tr-plan")
 	assert.Error(t, err, "nor one read by its id")

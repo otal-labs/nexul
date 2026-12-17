@@ -29,14 +29,14 @@ func TestEventDedupe_LivePushAndFanoutWriteNoProcessedRows(t *testing.T) {
 	store := storage.New(db, key)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
 	svc := wireCoreServices(cfg, store, key, bus, logger)
 	wireDomainEventSubscriptions(ctx, bus, svc)
 	wireIntegrationFanout(ctx, bus, store, svc, logger)
 	wireLiveHubAndAgent(ctx, bus, store, svc, logger)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Interval: time.Hour, Wake: store.Commits().Next, Logger: logger})
-	go func() { _ = relay.Run(ctx) }()
+	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 
 	const events = 3
 	for i := range events {

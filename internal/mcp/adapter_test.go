@@ -92,7 +92,7 @@ func connect(t *testing.T, url, revision string) *sdk.ClientSession {
 	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true},
 		&sdk.ClientSessionOptions{ProtocolVersion: revision})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = session.Close() })
+	t.Cleanup(func() { _ = session.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return session
 }
 
@@ -288,7 +288,7 @@ func TestAdapter_RefusesForeignOrigins(t *testing.T) {
 			}
 			resp, err := http.DefaultClient.Do(req)
 			require.NoError(t, err)
-			_ = resp.Body.Close()
+			_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 			assert.Equal(t, tt.want, resp.StatusCode)
 		})
 	}

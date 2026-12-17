@@ -163,7 +163,7 @@ func upgradeLosses(before, after map[string]string) []string {
 
 func upgradeRows(count string) int {
 	var n int
-	_, _ = fmt.Sscan(count, &n)
+	_, _ = fmt.Sscan(count, &n) //nolint:errcheck // sqlite3 prints only a number here
 	return n
 }
 

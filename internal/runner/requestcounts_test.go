@@ -237,7 +237,7 @@ func TestWatchRequests_AHostWithoutAGatewayOrWithoutDockerSendsNothing(t *testin
 func TestHostMetricsFetch_ReadsAPageAndRefusesAnErrorStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/metrics" {
-			_, _ = io.WriteString(w, "traefik_router_requests_total{code=\"200\",router=\"r\"} 1\n")
+			_, _ = io.WriteString(w, "traefik_router_requests_total{code=\"200\",router=\"r\"} 1\n") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		http.Error(w, "no", http.StatusNotFound)

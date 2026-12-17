@@ -327,9 +327,9 @@ func TestCloseRoom(t *testing.T) {
 			var body struct {
 				Room string `json:"room"`
 			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
+			_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/twirp/livekit.RoomService/")+" "+body.Room)
-			_, _ = w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		bus := &fakePublisher{}
@@ -372,10 +372,10 @@ func fakeLiveKit(t *testing.T, status int) (*fakeCredentials, *[]string) {
 	var calls []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Room, Identity string }
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		calls = append(calls, strings.TrimPrefix(r.URL.Path, "/twirp/livekit.RoomService/")+" "+body.Room+" "+body.Identity)
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	return &fakeCredentials{client: livekit.Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}}, &calls

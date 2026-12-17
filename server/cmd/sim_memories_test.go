@@ -229,7 +229,7 @@ var simMemoryReadOps = []simOpDef{
 		lists["the workspace's list"], err = svc.List(ctx, w.workspace)
 		w.classified("memory workspace list", err)
 		check := func(path string, out any, allowed func(word string) bool) bool {
-			raw, _ := json.Marshal(out)
+			raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 			for _, word := range simMemoryWord.FindAllString(string(raw), -1) {
 				if !allowed(word) {
 					w.violate("who is not a person in their browser reads a memory's published copy, or a draft they saved", "%s read a word from %s through %s, which they may not", a.name, w.m.wordBy[word], path)

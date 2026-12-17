@@ -123,7 +123,7 @@ func installationsHandler(t *testing.T, totalCount int, gotAuth *string) http.Ha
 		for i := range installs {
 			installs[i] = map[string]int{"id": i + 1}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"total_count":   totalCount,
 			"installations": installs,
 		})
@@ -141,7 +141,7 @@ func TestOAuthClient_Exchange_SucceedsWhenInstalled(t *testing.T) {
 		assert.Equal(t, "Iv1.0000000000000001", r.Form.Get("client_id"))
 		assert.Equal(t, "shh-secret", r.Form.Get("client_secret"))
 		assert.Equal(t, "auth-code", r.Form.Get("code"))
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"access_token": "at-1", "refresh_token": "rt-1", "expires_in": 28800,
 		})
 	})
@@ -168,7 +168,7 @@ func TestOAuthClient_Exchange_SucceedsWhenInstalled(t *testing.T) {
 func TestOAuthClient_Exchange_FailsWhenNotInstalled(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "expires_in": 28800})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "expires_in": 28800}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("/user/installations", installationsHandler(t, 0, nil))
 	srv := httptest.NewServer(mux)
@@ -193,7 +193,7 @@ func TestOAuthClient_Exchange_FailsWhenNotInstalled(t *testing.T) {
 func TestOAuthClient_Exchange_RejectedGrantIsUnauthorized(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "bad_verification_code"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "bad_verification_code"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -209,7 +209,7 @@ func TestOAuthClient_Exchange_RejectedGrantIsUnauthorized(t *testing.T) {
 func TestOAuthClient_Exchange_ServerErrorIsRetryable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "upstream"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "upstream"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -231,7 +231,7 @@ func TestOAuthClient_Refresh(t *testing.T) {
 		assert.Equal(t, "old-rt", r.Form.Get("refresh_token"))
 		assert.Equal(t, "Iv1.0000000000000001", r.Form.Get("client_id"))
 		assert.Equal(t, "shh-secret", r.Form.Get("client_secret"))
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"access_token": "at-2", "refresh_token": "rt-2", "expires_in": 28800,
 		})
 	}))
@@ -256,7 +256,7 @@ func TestOAuthClient_Refresh_UsesCurrentAppConfig(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
 		gotSecret = r.Form.Get("client_secret")
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "expires_in": 100})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "expires_in": 100}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -287,7 +287,7 @@ func TestOAuthClient_Revoke(t *testing.T) {
 	mux.HandleFunc("/applications/Iv1.0000000000000001/token", func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodDelete, r.Method)
 		gotUser, gotPass, _ = r.BasicAuth()
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_ = json.NewDecoder(r.Body).Decode(&gotBody) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		w.WriteHeader(http.StatusNoContent)
 	})
 	srv := httptest.NewServer(mux)

@@ -44,13 +44,13 @@ func (f *tunnelAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status != 0 {
 		w.WriteHeader(status)
 		if errBody != "" {
-			_, _ = w.Write([]byte(errBody))
+			_, _ = w.Write([]byte(errBody)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 		return
 	}
 	if r.Method == http.MethodDelete && hasSuffix(r.URL.Path, "/connections") && f.failConns {
 		w.WriteHeader(http.StatusBadGateway)
-		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1000,"message":"boom"}],"result":null}`))
+		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1000,"message":"boom"}],"result":null}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
 	if hasSuffix(r.URL.Path, "/configurations") {
@@ -71,7 +71,7 @@ func (f *tunnelAPI) serveConfigurations(w http.ResponseWriter, r *http.Request) 
 				Ingress []map[string]any `json:"ingress"`
 			} `json:"config"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		f.ingress = body.Config.Ingress
 	}
 	writeJSON(w, map[string]any{"success": true, "result": map[string]any{
@@ -174,7 +174,7 @@ func TestClient_DeleteTunnel_StillMapsCloudflaresRefusal(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1022,"message":"This tunnel has active connections"}],"result":null}`))
+		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1022,"message":"This tunnel has active connections"}],"result":null}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	u, err := url.Parse(srv.URL + "/client/v4")

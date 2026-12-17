@@ -26,7 +26,7 @@ func TestDocEditorSocket_EndsWhenItsSessionIsSignedOut(t *testing.T) {
 	doc := toolJSON(t, c.h, c.owner, "doc_create", `{"project_id":"`+project+`","title":"Pricing","body":"draft"}`)["id"].(string)
 	conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):]+"/ws/collab/"+doc+"?mode=edit&token="+session, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	require.Equal(t, http.StatusNoContent, callAPI(t, c.h, http.MethodDelete, "/api/auth/sessions/current", session, "").Code)
 	for {

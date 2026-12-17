@@ -88,7 +88,7 @@ func TestIntegration_RecordChanged_ReachesOutboxAndRelay(t *testing.T) {
 	bus := &recvBus{ch: make(chan string, 4)}
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond})
 	go func() {
-		_ = relay.Run(ctx) // only returns after ctx cancellation, always nil
+		_ = relay.Run(ctx) //nolint:errcheck // only returns after ctx cancellation, always nil
 	}()
 	defer cancel()
 

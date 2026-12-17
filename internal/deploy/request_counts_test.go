@@ -124,7 +124,7 @@ func (f *fakeRequestRepo) Prune(_ context.Context, before time.Time) error {
 
 // at returns the counts stored for a minute: nil when there is no row, and a row with nil counts when it is missing.
 func (f *fakeRequestRepo) at(stackID string, m time.Time) *RequestMinute {
-	rows, _ := f.Since(context.Background(), stackID, m)
+	rows, _ := f.Since(context.Background(), stackID, m) //nolint:errcheck // the in-memory fake never fails
 	if len(rows) == 0 || !rows[0].Minute.Equal(m) {
 		return nil
 	}

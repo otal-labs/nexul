@@ -147,7 +147,7 @@ func TestClient_SamplesOnlyOnceTheServerAsks(t *testing.T) {
 			got := make(chan Frame, 1)
 			srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 				if tc.ask != nil {
-					_ = wsjson.Write(ctx, conn, *tc.ask)
+					_ = wsjson.Write(ctx, conn, *tc.ask) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				}
 				for {
 					var fr Frame

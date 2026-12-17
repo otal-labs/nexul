@@ -713,7 +713,7 @@ func TestHandler_LookupMembers(t *testing.T) {
 			assert.Equal(t, "cid", user)
 			assert.Equal(t, "csecret", pass)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"items":[{"login":"octocat","avatar_url":"https://avatar/octocat"},{"login":"octodog","avatar_url":"https://avatar/octodog"}]}`))
+			_, _ = w.Write([]byte(`{"items":[{"login":"octocat","avatar_url":"https://avatar/octocat"},{"login":"octodog","avatar_url":"https://avatar/octodog"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		s.searchURL = srv.URL
@@ -739,7 +739,7 @@ func TestHandler_LookupMembers(t *testing.T) {
 			_, _, ok := r.BasicAuth()
 			assert.False(t, ok)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"items":[]}`))
+			_, _ = w.Write([]byte(`{"items":[]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		s.searchURL = srv.URL

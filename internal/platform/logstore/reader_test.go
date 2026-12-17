@@ -60,7 +60,7 @@ func newStore(t *testing.T, f *fakeStore) *Reader {
 }
 
 func reply(body string) func(http.ResponseWriter) {
-	return func(w http.ResponseWriter) { _, _ = w.Write([]byte(body)) }
+	return func(w http.ResponseWriter) { _, _ = w.Write([]byte(body)) } //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func mustQuery(t *testing.T, p Params) Query {
@@ -75,10 +75,10 @@ func TestReader_Read_AsksForNamedColumnsOnly(t *testing.T) {
 		schema: reply(fullSchema),
 		search: func(w http.ResponseWriter, sql string) {
 			if strings.Contains(sql, "count(*)") {
-				_, _ = w.Write([]byte(`{"hits":[{"c":3}]}`))
+				_, _ = w.Write([]byte(`{"hits":[{"c":3}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				return
 			}
-			_, _ = w.Write([]byte(`{"hits":[{"_timestamp":1790000000000000,"severity":"ERROR","body":"boom","error":"exit 1"}]}`))
+			_, _ = w.Write([]byte(`{"hits":[{"_timestamp":1790000000000000,"severity":"ERROR","body":"boom","error":"exit 1"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		},
 	}
 	page, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{Level: "warn", Limit: 1, Offset: 1}))
@@ -132,10 +132,10 @@ func TestReader_Read_Paging(t *testing.T) {
 				schema: reply(fullSchema),
 				search: func(w http.ResponseWriter, sql string) {
 					if strings.Contains(sql, "count(*)") {
-						_, _ = w.Write([]byte(`{"hits":[{"c":` + strconv.Itoa(tt.total) + `}]}`))
+						_, _ = w.Write([]byte(`{"hits":[{"c":` + strconv.Itoa(tt.total) + `}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 						return
 					}
-					_, _ = w.Write([]byte(hits(tt.returns)))
+					_, _ = w.Write([]byte(hits(tt.returns))) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				},
 			}
 			page, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{Limit: tt.limit, Offset: tt.offset}))
@@ -158,7 +158,7 @@ func TestReader_Read_NothingLoggedYetIsAnEmptyPage(t *testing.T) {
 		{"an empty schema", &fakeStore{schema: reply(`{"schema":[]}`)}},
 		{"a search that finds no stream", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"code":20002,"message":"Search stream not found: nexul"}`))
+			_, _ = w.Write([]byte(`{"code":20002,"message":"Search stream not found: nexul"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}}},
 	}
 	for _, tt := range tests {
@@ -183,7 +183,7 @@ func TestReader_Read_FilterOnAColumnTheStreamLacksSearchesNothing(t *testing.T) 
 func TestReader_Read_QuoteInjectionStaysInsideTheString(t *testing.T) {
 	f := &fakeStore{
 		schema: reply(fullSchema),
-		search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":0}]}`)) },
+		search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":0}]}`)) }, //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}
 	_, err := newStore(t, f).Read(t.Context(), mustQuery(t, Params{TraceID: "x' OR '1'='1", Text: "'; DROP TABLE nexul; --"}))
 	require.NoError(t, err)
@@ -202,12 +202,12 @@ func TestReader_Read_TheStoreNotAnswering(t *testing.T) {
 		{"search 500", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) {
 			http.Error(w, "SELECT secret FROM x failed", http.StatusInternalServerError)
 		}}},
-		{"search not json", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`nope`)) }}},
-		{"a count that is a string", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":"12"}]}`)) }}},
-		{"a count that is fractional", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":1.5}]}`)) }}},
+		{"search not json", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`nope`)) }}},                            //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		{"a count that is a string", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":"12"}]}`)) }}},  //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		{"a count that is fractional", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"hits":[{"c":1.5}]}`)) }}}, //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		{"a list that fails after the count", &fakeStore{schema: reply(fullSchema), search: func(w http.ResponseWriter, sql string) {
 			if strings.Contains(sql, "count(*)") {
-				_, _ = w.Write([]byte(`{"hits":[{"c":2}]}`))
+				_, _ = w.Write([]byte(`{"hits":[{"c":2}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				return
 			}
 			http.Error(w, "boom", http.StatusBadGateway)

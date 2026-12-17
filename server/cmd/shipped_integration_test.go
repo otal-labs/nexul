@@ -96,7 +96,7 @@ func shippedNotices(t *testing.T, f permFixture, user string) []string {
 	t.Helper()
 	rows, err := f.db.Query(`SELECT subject_title FROM notifications WHERE user_id = ? AND kind = 'shipped.digest'`, user)
 	require.NoError(t, err)
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var titles []string
 	for rows.Next() {
 		var title string

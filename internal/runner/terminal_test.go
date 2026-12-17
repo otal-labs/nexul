@@ -27,7 +27,7 @@ func TestPtyTerminal_RunsTheShellAndReportsItsExit(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer func() { _ = ws.CloseNow() }()
+		defer func() { _ = ws.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 		term.relay(r.Context(), ws)
 		close(relayed)
 	}))
@@ -37,7 +37,7 @@ func TestPtyTerminal_RunsTheShellAndReportsItsExit(t *testing.T) {
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 
 	require.NoError(t, conn.Write(ctx, websocket.MessageText, []byte(`{"cols":100,"rows":30}`)))
 	line, exit := "echo nexul-$((40+2)) $(tput cols)\r", "exit 7\r"

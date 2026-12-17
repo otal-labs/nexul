@@ -229,7 +229,7 @@ func TestIntegration_Lanes_AReviewMovingAnnouncesItsTickets(t *testing.T) {
 	store := storage.New(db, key)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: string(key)}
 	wireDomainEventSubscriptions(ctx, bus, wireCoreServices(cfg, store, key, bus, logger))
 	_, err := db.Exec(`

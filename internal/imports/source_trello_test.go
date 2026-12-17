@@ -115,9 +115,9 @@ func TestTrelloSource_ImportsEachOpenCardAndResumesFromItsCheckpoint(t *testing.
 
 func TestTrelloSource_SignsDownloadsFromTrelloAlone(t *testing.T) {
 	sign := NewTrelloSource(TrelloAPI, nil).Info().FileHeader
-	u, _ := url.Parse("https://trello.com/1/cards/c/attachments/a/download/f.png")
+	u, _ := url.Parse("https://trello.com/1/cards/c/attachments/a/download/f.png") //nolint:errcheck // a fixed URL parses
 	assert.Equal(t, `OAuth oauth_consumer_key="k3y", oauth_token="t0ken"`, sign(trelloCred, u).Get("Authorization"))
-	other, _ := url.Parse("https://trello-attachments.s3.amazonaws.com/f.png")
+	other, _ := url.Parse("https://trello-attachments.s3.amazonaws.com/f.png") //nolint:errcheck // a fixed URL parses
 	assert.Nil(t, sign(trelloCred, other))
 }
 

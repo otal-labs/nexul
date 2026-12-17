@@ -33,7 +33,7 @@ func readParity(t *testing.T) (header []string, rows []parityRow) {
 	t.Helper()
 	f, err := os.Open(mcpParityFile)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }() //nolint:errcheck // read-only
 	for s := bufio.NewScanner(f); s.Scan(); {
 		line := strings.TrimSpace(s.Text())
 		if line == "" || strings.HasPrefix(line, "#") {

@@ -98,7 +98,7 @@ func paragraphReadsBack(text string) string {
 		"numbered":    {Type: "orderedList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}},
 		"nested item": {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{{Type: "paragraph", Content: []Node{{Type: "text", Text: "outer"}}}, {Type: "bulletList", Content: []Node{{Type: "listItem", Content: []Node{paragraph}}}}}}}},
 	} {
-		want, _ := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}})
+		want, _ := MarshalJSON(&Doc{Type: "doc", Content: []Node{doc}}) //nolint:errcheck // a doc of one paragraph always marshals
 		md, err := ToMarkdown(want)
 		if err != nil {
 			return fmt.Sprintf("%s holding %q: %v", name, text, err)

@@ -108,7 +108,7 @@ func dialAnnounce(t *testing.T, url string, announce automations.Frame) *websock
 	}
 	conn, _, err := websocket.Dial(context.Background(), url, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	require.NoError(t, wsjson.Write(context.Background(), conn, announce))
 	var hello automations.Frame
@@ -151,7 +151,7 @@ func TestDialinHandler_Announce_SyncsCodeAndHelloCarriesConfig(t *testing.T) {
 
 	conn, _, err := websocket.Dial(context.Background(), setup.wsURL(token), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	require.NoError(t, wsjson.Write(context.Background(), conn, automations.Frame{
 		Type:          automations.FrameAnnounce,
@@ -179,7 +179,7 @@ func TestDialinHandler_AnnounceNotFirst_ClosesConnection(t *testing.T) {
 
 	conn, _, err := websocket.Dial(context.Background(), setup.wsURL(token), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	// run_started before announce is a protocol violation.
 	require.NoError(t, wsjson.Write(context.Background(), conn, automations.Frame{Type: automations.FrameRunStarted, RunID: "r1"}))
@@ -468,7 +468,7 @@ func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 
 	conn, _, err := websocket.Dial(ctx, setup.wsURL(token), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameAnnounce, Name: "x", Subscriptions: []string{"ticket.created"}}))
 	var hello automations.Frame
 	require.NoError(t, wsjson.Read(ctx, conn, &hello))
@@ -584,7 +584,7 @@ func TestDialinHandler_SwitchOffWhileConnected_DisconnectsSocket(t *testing.T) {
 	_, err = setup.svc.SetEnabled(t.Context(), "owner", created.ID, false)
 	require.NoError(t, err)
 
-	_ = readClosedByServer(t, conn)
+	_ = readClosedByServer(t, conn) //nolint:errcheck // the helper already asserts the read failed
 }
 
 type fixedSecrets map[string]string
@@ -616,7 +616,7 @@ func TestDialinHandler_SwitchedOff_AnnouncesWithoutSecretsUntilSwitchedOn(t *tes
 
 	conn, _, err := websocket.Dial(t.Context(), url+token, nil)
 	require.NoError(t, err, "a new automation is off, and its code must still be able to dial in")
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	off := hello(conn)
 	assert.JSONEq(t, `{"status":"done"}`, string(off.ConfigValues))
 	assert.Empty(t, off.Secrets, "a switched-off automation is never handed the workspace's secrets")
@@ -633,7 +633,7 @@ func TestDialinHandler_SwitchedOff_AnnouncesWithoutSecretsUntilSwitchedOn(t *tes
 
 	conn, _, err = websocket.Dial(t.Context(), url+token, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, map[string]string{"API_KEY": "s3cret"}, hello(conn).Secrets, "the same token works again")
 }
 
@@ -649,8 +649,8 @@ func TestDialinHandler_CloseAll_ClosesEveryLiveConnection(t *testing.T) {
 
 	setup.dh.CloseAll("shutdown")
 
-	_ = readClosedByServer(t, conn1)
-	_ = readClosedByServer(t, conn2)
+	_ = readClosedByServer(t, conn1) //nolint:errcheck // the helper already asserts the read failed
+	_ = readClosedByServer(t, conn2) //nolint:errcheck // the helper already asserts the read failed
 }
 
 func TestDialinHandler_AnnounceBlankAfterTrim_ClosesConnection(t *testing.T) {
@@ -664,7 +664,7 @@ func TestDialinHandler_AnnounceBlankAfterTrim_ClosesConnection(t *testing.T) {
 
 	conn, _, err := websocket.Dial(context.Background(), setup.wsURL(token), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	require.NoError(t, wsjson.Write(context.Background(), conn, automations.Frame{Type: automations.FrameAnnounce, Name: "   "}))
 
@@ -680,7 +680,7 @@ func TestDialinHandler_NewConnectionReplacesOld(t *testing.T) {
 	conn1 := dialAnnounce(t, setup.wsURL(token), automations.Frame{})
 	dialAnnounce(t, setup.wsURL(token), automations.Frame{})
 
-	_ = readClosedByServer(t, conn1)
+	_ = readClosedByServer(t, conn1) //nolint:errcheck // the helper already asserts the read failed
 }
 
 func TestDialinHandler_ServeHTTP_UnknownOrMissingToken_Refuses(t *testing.T) {

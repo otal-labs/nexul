@@ -47,11 +47,6 @@ linters:
       - path: (^|/)cmd/|_test\.go$
         linters:
           - forbidigo
-      # NEXUL-516: tests keep errcheck as strict as before check-blank; a blank-assigned error there waits for that ticket.
-      - path: _test\.go$
-        linters:
-          - errcheck
-        source: '(^|[^\w.])_\s*(,\s*[\w.\[\]]+\s*)*:?=[^=]'
 
 formatters:
   enable:

@@ -28,7 +28,7 @@ func TestRequireAuth_AcceptableCredentials(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(user.ID))
+		_, _ = w.Write([]byte(user.ID)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 
 	tests := []struct {

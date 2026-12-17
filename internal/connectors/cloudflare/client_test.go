@@ -96,7 +96,7 @@ func TestOAuthClient_Exchange(t *testing.T) {
 		assert.Equal(t, "authorization_code", r.Form.Get("grant_type"))
 		assert.Equal(t, "code-1", r.Form.Get("code"))
 		assert.Equal(t, "http://localhost:5173/auth/connectors/cloudflare/callback", r.Form.Get("redirect_uri"))
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "refresh_token": "rt", "expires_in": 3600})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "refresh_token": "rt", "expires_in": 3600}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -125,7 +125,7 @@ func TestOAuthClient_Exchange_NotConfigured(t *testing.T) {
 func TestOAuthClient_Exchange_RejectedGrantIsUnauthorized(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -141,7 +141,7 @@ func TestOAuthClient_Exchange_RejectedGrantIsUnauthorized(t *testing.T) {
 func TestOAuthClient_Exchange_ServerErrorIsRetryable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "upstream"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "upstream"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -159,7 +159,7 @@ func TestOAuthClient_Refresh(t *testing.T) {
 		require.NoError(t, r.ParseForm())
 		assert.Equal(t, "refresh_token", r.Form.Get("grant_type"))
 		assert.Equal(t, "old-rt", r.Form.Get("refresh_token"))
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "refresh_token": "rt2", "expires_in": 1800})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "refresh_token": "rt2", "expires_in": 1800}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL
@@ -179,7 +179,7 @@ func TestOAuthClient_Refresh_UsesCurrentAppConfig(t *testing.T) {
 	var gotSecret string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, gotSecret, _ = r.BasicAuth()
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "expires_in": 100})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "expires_in": 100}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	oauthTokenURL = srv.URL

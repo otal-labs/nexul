@@ -27,7 +27,7 @@ func newTestHandler() (*Handler, *fakeRepo, *fakeExchanger) {
 func doRequest(h http.Handler, method, path, userID string, body any) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
 	if body != nil {
-		_ = json.NewEncoder(&buf).Encode(body)
+		_ = json.NewEncoder(&buf).Encode(body) //nolint:errcheck // encoding a test body into memory cannot fail
 	}
 	req := httptest.NewRequest(method, path, &buf)
 	if userID != "" {

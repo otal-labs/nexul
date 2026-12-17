@@ -179,7 +179,7 @@ func TestClient_KeepsRecordsAcrossAnOutageAndSendsThemOnReconnect(t *testing.T) 
 			return
 		}
 		go func() {
-			defer func() { _ = conn.CloseNow() }() // the client usually closed it already
+			defer func() { _ = conn.CloseNow() }() //nolint:errcheck // the client usually closed it already
 			readFrames(frames)(context.Background(), conn)
 		}()
 	}))

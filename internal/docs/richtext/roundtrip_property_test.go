@@ -46,7 +46,7 @@ func FuzzCodeSpan_ReadsBackAsTheSameText(f *testing.F) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			back, _ := UnmarshalJSON(body)
+			back, _ := UnmarshalJSON(body) //nolint:errcheck // Normalize accepted it, and an empty read fails the check below
 			got := codeRuns(back.Content)
 			if len(got) != 1 || got[0] != text {
 				t.Fatalf("round %d: markdown %q read back code runs %q, want [%q]", round, md, got, text)

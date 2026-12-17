@@ -23,7 +23,7 @@ func TestCITestRunsOf_LooksUpEachKey(t *testing.T) {
 
 	rows, err := db.Query("EXPLAIN QUERY PLAN "+query, sql.Named("keys", `[["acme/app","main","unit","logs in"]]`), sql.Named("project_id", "p-1"))
 	require.NoError(t, err)
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var plan []string
 	for rows.Next() {
 		var id, parent, unused int
