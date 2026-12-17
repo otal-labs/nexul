@@ -24,7 +24,7 @@ const PREVIEW_TICKET: MentionChipData = {
 const Chip = ({ template }: { template: string }) => (
   <span className="mention-chip mention-chip--inert">
     <TicketIcon className="size-[1.1em] shrink-0" aria-hidden />
-    <span className="mention-chip__label">{mentionChipText("ticket", template, PREVIEW_TICKET, PREVIEW_TICKET.title)}</span>
+    <span className="mention-chip__label">{mentionChipText("ticket", template, PREVIEW_TICKET, PREVIEW_TICKET.title, PREVIEW_TICKET.id)}</span>
   </span>
 );
 

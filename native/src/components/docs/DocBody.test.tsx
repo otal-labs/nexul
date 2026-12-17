@@ -94,6 +94,25 @@ test("a doc and a ticket the viewer can open stay links into the app", async () 
   expect(screen.queryByRole("img", { name: "You don't have access" })).toBeNull();
 });
 
+test("a doc and a ticket mentioned with no label that resolve to nothing read Private doc and Private ticket, locked", async () => {
+  const unlabelled = JSON.stringify({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "mention", attrs: { type: "doc", id: "d-2" } }, { type: "mention", attrs: { type: "ticket", id: "t-9" } }] }],
+  });
+  jest.mocked(api.post).mockResolvedValue({ chips: [] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <DocBody body={unlabelled} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(/Private doc/)).toBeOnTheScreen();
+  expect(screen.getByText(/Private ticket/)).toBeOnTheScreen();
+  expect(screen.queryByText(/d-2|t-9/)).toBeNull();
+  expect(screen.getAllByRole("img", { name: "You don't have access" })).toHaveLength(2);
+});
+
 const strangerBody = JSON.stringify({
   type: "doc",
   content: [

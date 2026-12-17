@@ -18,28 +18,33 @@ const chip: MentionChipData = {
 
 describe("mentionChipText", () => {
   it("separates fields that only whitespace divides with a middle dot", () => {
-    const text = mentionChipText("ticket", "{ticket.Project} {ticket.Ticket} {ticket.Status} {ticket.Type} {ticket.Developer} {ticket.Due}", chip, "");
+    const text = mentionChipText("ticket", "{ticket.Project} {ticket.Ticket} {ticket.Status} {ticket.Type} {ticket.Developer} {ticket.Due}", chip, "", "t-1");
     expect(text).toBe("ERF-1 · Fix login redirect loop · In progress · bug · Sam · Aug 30");
   });
 
   it("keeps the text the format puts between fields", () => {
-    expect(mentionChipText("ticket", "{ticket.Project}: {ticket.Ticket} ({ticket.Status})", chip, "")).toBe("ERF-1: Fix login redirect loop (In progress)");
+    expect(mentionChipText("ticket", "{ticket.Project}: {ticket.Ticket} ({ticket.Status})", chip, "", "t-1")).toBe("ERF-1: Fix login redirect loop (In progress)");
   });
 
   it("drops an empty field with its dot, so no dot stands alone", () => {
     const unassigned = { ...chip, developer_label: "" };
-    expect(mentionChipText("ticket", "{ticket.Ticket} {ticket.Developer} {ticket.Due}", unassigned, "")).toBe("Fix login redirect loop · Aug 30");
+    expect(mentionChipText("ticket", "{ticket.Ticket} {ticket.Developer} {ticket.Due}", unassigned, "", "t-1")).toBe("Fix login redirect loop · Aug 30");
   });
 
   it("leaves a field it does not know as typed", () => {
-    expect(mentionChipText("ticket", "{ticket.Ticket} {ticket.Owner}", chip, "")).toBe("Fix login redirect loop · {ticket.Owner}");
+    expect(mentionChipText("ticket", "{ticket.Ticket} {ticket.Owner}", chip, "", "t-1")).toBe("Fix login redirect loop · {ticket.Owner}");
   });
 
   it("falls back to the default format and the stored label while unresolved", () => {
-    expect(mentionChipText("ticket", "", undefined, "Old title")).toBe("Old title");
+    expect(mentionChipText("ticket", "", undefined, "Old title", "t-1")).toBe("Old title");
+  });
+
+  it("names a reference that resolved to nothing and was stored with no label by its kind, never as its id or blank", () => {
+    expect(mentionChipText("ticket", "", undefined, "", "t-1")).toBe("Private ticket");
+    expect(mentionChipText("doc", "", undefined, "d-1", "d-1")).toBe("Private doc");
   });
 
   it("shows a doc's title whatever the format", () => {
-    expect(mentionChipText("doc", "{ticket.Project}", { ...chip, type: "doc", title: "Runbook" }, "")).toBe("Runbook");
+    expect(mentionChipText("doc", "{ticket.Project}", { ...chip, type: "doc", title: "Runbook" }, "", "d-1")).toBe("Runbook");
   });
 });

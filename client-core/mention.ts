@@ -53,8 +53,12 @@ const renderTicketTemplate = (template: string, chip: MentionChipData | undefine
   return (text + between).trim();
 };
 
-// A ticket follows the workspace's {ticket.Field} template and a doc shows its title; unresolved, the stored label stands in.
-export const mentionChipText = (type: MentionType, template: string, chip: MentionChipData | undefined, label: string): string => {
+const UNNAMED: Record<MentionType, string> = { ticket: "Private ticket", doc: "Private doc" };
+
+// A ticket follows the workspace's {ticket.Field} template and a doc shows its title; unresolved, the stored label stands in,
+// and a reference stored without one is named by its kind, never shown as its id or blank.
+export const mentionChipText = (type: MentionType, template: string, chip: MentionChipData | undefined, label: string, id: string): string => {
+  if (!chip?.title && (!label || label === id)) return UNNAMED[type];
   const title = chip?.title || label;
   if (type === "ticket") return renderTicketTemplate(template || DEFAULT_MENTION_CHIP_TEMPLATE, chip, title);
   return title;
