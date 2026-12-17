@@ -122,15 +122,18 @@ func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
 		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
 	}()
 	require.NoError(t, st.Outbox.Record(ctx, "", eventbus.OutboxEvent{ID: "ev-1", Topic: "ticket.created", Payload: map[string]string{}}))
-	// Replay refuses a row still being delivered, and the relay marks it only after the chain that dead-lettered it returns.
-	require.Eventually(t, func() bool {
-		rows, err := st.Outbox.Unpublished(ctx, 1)
-		return err == nil && len(rows) == 0
-	}, 2*time.Second, time.Millisecond)
-	require.Equal(t, int32(1), dls.puts.Load())
+	// The relay marks the row only after the chain that dead-lettered it returns: replay refuses a row still being
+	// delivered, and stopping the relay before the mark leaves a dead letter whose event still waits in the outbox.
+	settledAfter := func(puts int32) func() bool {
+		return func() bool {
+			rows, err := st.Outbox.Unpublished(ctx, 1)
+			return err == nil && len(rows) == 0 && dls.puts.Load() == puts
+		}
+	}
+	require.Eventually(t, settledAfter(1), 2*time.Second, time.Millisecond)
 
 	require.NoError(t, deadletter.Replay(ctx, dls, bus, "ev-1"))
-	require.Eventually(t, func() bool { return dls.puts.Load() == 2 }, 2*time.Second, time.Millisecond)
+	require.Eventually(t, settledAfter(2), 2*time.Second, time.Millisecond)
 
 	dl, err := dls.Get(ctx, "ev-1")
 	require.NoError(t, err, "the replayed event failed again, so its dead letter must stay")
