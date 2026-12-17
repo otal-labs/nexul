@@ -278,7 +278,7 @@ func TestClient_ExecutesStackTeardown(t *testing.T) {
 	})
 	exec := &fakeExecutor{}
 	cancel, done := runClient(t, newTestClient(wsURL(srv), exec))
-	defer func() { cancel(); <-done }()
+	defer func() { cancel(); assert.NoError(t, <-done) }()
 
 	select {
 	case result := <-results:

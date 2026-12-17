@@ -71,7 +71,7 @@ func newMachineShellCast(t *testing.T, allowShell bool) machineShellCast {
 	go func() { stopped <- edge.Run(ctx) }()
 	t.Cleanup(func() {
 		stop()
-		<-stopped
+		assert.NoError(t, <-stopped)
 	})
 	require.Eventually(t, func() bool {
 		rn, err := c.store.Runners.GetByID(t.Context(), enrolled.ID)

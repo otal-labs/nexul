@@ -42,7 +42,7 @@ func personalClient(t *testing.T, home, t3 string, logs *bytes.Buffer, serve fun
 	cancel, done := runClient(t, c)
 	stop = sync.OnceFunc(func() {
 		cancel()
-		<-done
+		assert.NoError(t, <-done)
 	})
 	t.Cleanup(stop)
 	return stop
