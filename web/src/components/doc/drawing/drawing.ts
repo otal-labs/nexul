@@ -89,3 +89,17 @@ export async function uploadDrawing(owner: AttachmentOwner, { png, scene }: Draw
   const image = await uploadAttachment(owner, new File([png], "drawing.png", { type: "image/png" }));
   return { src: attachmentPath(image.id), title: DRAWING_TITLE_PREFIX + attachmentPath(sceneFile.id) };
 }
+
+interface PolicyDocument {
+  featurePolicy?: { allowsFeature: (feature: string) => boolean };
+}
+
+// Chrome turns unload off by default and logs a policy violation for each listener added; the whiteboard adds one that only repeats its
+// blur handler, so where unload is off a window unload listener is dropped before it can log. Elsewhere nothing changes.
+export function dropBlockedUnload(win: Pick<Window, "addEventListener">, doc: PolicyDocument) {
+  if (doc.featurePolicy?.allowsFeature("unload") !== false) return;
+  const add = win.addEventListener;
+  win.addEventListener = function (this: Window, ...args: Parameters<Window["addEventListener"]>) {
+    if (args[0] !== "unload") add.apply(this, args);
+  } as Window["addEventListener"];
+}

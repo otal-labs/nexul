@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
+import { dropBlockedUnload } from "@/components/doc/drawing/drawing";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 
 // Counts loads of the whiteboard library: the guard that keeps it off pages that don't draw.
@@ -198,5 +199,28 @@ describe("drawings in a doc body", () => {
     await userEvent.click(await screen.findByRole("button", { name: /edit drawing/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/too many to open/);
     expect(screen.queryByText("whiteboard")).not.toBeInTheDocument();
+  });
+});
+
+describe("dropBlockedUnload", () => {
+  const listen = () => ({ addEventListener: vi.fn() });
+  const noop = () => {};
+
+  it("drops a window unload listener where the document turns unload off, so it logs no policy violation, and keeps the rest", () => {
+    const add = vi.fn();
+    const win = { addEventListener: add };
+    dropBlockedUnload(win, { featurePolicy: { allowsFeature: (feature) => feature !== "unload" } });
+    win.addEventListener("unload", noop);
+    win.addEventListener("blur", noop);
+    expect(add.mock.calls.map(([type]) => type)).toEqual(["blur"]);
+  });
+
+  it("leaves a browser that allows unload, or reports no policy, as it was", () => {
+    const allows = listen();
+    const silent = listen();
+    const before = [allows.addEventListener, silent.addEventListener];
+    dropBlockedUnload(allows, { featurePolicy: { allowsFeature: () => true } });
+    dropBlockedUnload(silent, {});
+    expect([allows.addEventListener, silent.addEventListener]).toEqual(before);
   });
 });

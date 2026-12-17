@@ -3,7 +3,7 @@ import "@excalidraw/excalidraw/index.css";
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
 import { useMemo, useState } from "react";
 
-import { inlineRasterFiles, MAX_SCENE_ELEMENTS, readScene, safeElements, type DrawingExport } from "@/components/doc/drawing/drawing";
+import { dropBlockedUnload, inlineRasterFiles, MAX_SCENE_ELEMENTS, readScene, safeElements, type DrawingExport } from "@/components/doc/drawing/drawing";
 import { Button } from "@/components/ui/button";
 import { ThemeName } from "@/enums/Theme";
 import { useThemeStore } from "@/stores/themeStore";
@@ -16,6 +16,7 @@ declare global {
 
 // The whiteboard's fonts ship with the app (vite.config.ts copies them), so drawing never asks a CDN.
 window.EXCALIDRAW_ASSET_PATH = import.meta.env.DEV ? "/node_modules/@excalidraw/excalidraw/dist/prod/" : "/excalidraw/";
+dropBlockedUnload(window, document as Document & Parameters<typeof dropBlockedUnload>[1]);
 
 interface DrawingCanvasProps {
   /** The saved scene's JSON, or null for an empty board. */
@@ -66,7 +67,7 @@ export const DrawingCanvas = ({ scene, saving, onSave, onCancel }: DrawingCanvas
   }
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border" data-testid="drawing-canvas">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border" data-drawing-frame data-testid="drawing-canvas">
         <Excalidraw
           excalidrawAPI={setApi}
           initialData={opened as ExcalidrawInitialDataState | null}

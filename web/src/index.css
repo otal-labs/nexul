@@ -2121,3 +2121,10 @@ button.mention-chip:hover {
     animation-duration: auto !important;
   }
 }
+
+/* Excalidraw's phone layout docks its side tools to the screen's edge; inside the drawing dialog's frame they take the other islands' inset. */
+[data-drawing-frame] .excalidraw .mobile-misc-tools-container {
+  right: 0;
+  border-right: 1px solid var(--sidebar-border-color);
+  border-radius: var(--border-radius-lg);
+}
