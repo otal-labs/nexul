@@ -91,7 +91,7 @@ func TestDNSRepo_TrialsLive_OnWhileSwitchedOnOrARevertIsUnderWay(t *testing.T) {
 	onTrial := func(id string) {
 		t.Helper()
 		g := dns.Gateway{ID: "gw-" + id, Kind: dns.GatewayProxy, DockerNetwork: "net-" + id, Machine: "host1", CreatedAt: start, UpdatedAt: start}
-		applies, err := repo.SaveGatewayOnTrial(ctx, g, dns.Trial{ID: id, GatewayID: g.ID, Label: id, State: dns.TrialPending, Deadline: start, CreatedAt: start})
+		applies, err := repo.SaveGatewayOnTrial(ctx, g, dns.Trial{ID: id, GatewayID: g.ID, Label: id, State: dns.TrialPending, Deadline: start.Add(time.Minute), CreatedAt: start})
 		require.NoError(t, err)
 		require.NotNil(t, applies)
 	}
@@ -105,7 +105,7 @@ func TestDNSRepo_TrialsLive_OnWhileSwitchedOnOrARevertIsUnderWay(t *testing.T) {
 
 	setTrials(true)
 	onTrial("tr-2")
-	won, err := repo.ClaimTrial(ctx, "tr-2", start)
+	won, err := repo.ClaimTrial(ctx, "tr-2", start.Add(time.Minute))
 	require.NoError(t, err)
 	require.True(t, won)
 	setTrials(false)

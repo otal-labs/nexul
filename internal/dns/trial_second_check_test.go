@@ -2,6 +2,7 @@ package dns_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -69,25 +70,32 @@ func TestTrial_ARecordAlreadyGoneAtTheProviderStillRemovesTheExposureRow(t *test
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestTrial_SwitchingOffDoesNotStopARevertAlreadyClaimed(t *testing.T) {
-	store := openStore(t)
-	prov := &trialProvisioner{}
-	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	g := createTrialGateway(t, trialService(store, prov, start))
-	won, err := store.DNS.ClaimTrial(t.Context(), g.Trial.ID, start.Add(dns.TrialWindow))
-	require.NoError(t, err)
-	require.True(t, won)
-	late := trialService(store, prov, start.Add(dns.TrialWindow+time.Second))
-	_, err = late.ConfirmTrial(aliceOwn(), g.Trial.ID)
-	require.ErrorIs(t, err, apperrs.ErrConflict)
-	_, err = late.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: false})
-	require.NoError(t, err)
-	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
-	require.NoError(t, err)
-	assert.Equal(t, dns.TrialReverting, tr.State)
-	_, err = late.RevertDueTrials(context.Background())
-	require.NoError(t, err)
-	tr, err = store.DNS.GetTrial(t.Context(), g.Trial.ID)
-	require.NoError(t, err)
-	assert.Equal(t, dns.TrialReverted, tr.State)
+// Switching off keeps only what ConfirmTrial could keep: a trial past its deadline is reverted, claimed by the loop or not.
+func TestTrial_SwitchingOffDoesNotKeepATrialPastItsDeadline(t *testing.T) {
+	for _, claimed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("claimed=%v", claimed), func(t *testing.T) {
+			store := openStore(t)
+			prov := &trialProvisioner{}
+			start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+			g := createTrialGateway(t, trialService(store, prov, start))
+			if claimed {
+				won, err := store.DNS.ClaimTrial(t.Context(), g.Trial.ID, start.Add(dns.TrialWindow))
+				require.NoError(t, err)
+				require.True(t, won)
+			}
+			late := trialService(store, prov, start.Add(dns.TrialWindow+time.Second))
+			_, err := late.ConfirmTrial(aliceOwn(), g.Trial.ID)
+			require.ErrorIs(t, err, apperrs.ErrConflict)
+			_, err = late.SetTrialSettings(aliceOwn(), dns.TrialSettings{Enabled: false})
+			require.NoError(t, err)
+			tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
+			require.NoError(t, err)
+			assert.NotEqual(t, dns.TrialConfirmed, tr.State)
+			_, err = late.RevertDueTrials(context.Background())
+			require.NoError(t, err)
+			tr, err = store.DNS.GetTrial(t.Context(), g.Trial.ID)
+			require.NoError(t, err)
+			assert.Equal(t, dns.TrialReverted, tr.State)
+		})
+	}
 }
