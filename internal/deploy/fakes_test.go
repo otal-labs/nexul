@@ -27,8 +27,9 @@ type fakeRepo struct {
 	appendErr error
 	cancelErr error
 	logs      map[string][]LogLine
-	// pageScope is the scope the last Page call was given.
-	pageScope DeployScope
+	// pageScope and pageFilter are what the last Page call was given.
+	pageScope  DeployScope
+	pageFilter DeployFilter
 }
 
 func newFakeRepo() *fakeRepo {
@@ -152,7 +153,7 @@ func (f *fakeRepo) ListByStatus(_ context.Context, status Status) ([]*Deploy, er
 func (f *fakeRepo) Page(_ context.Context, filter DeployFilter, scope DeployScope, w paging.Window) ([]*Deploy, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.pageScope = scope
+	f.pageScope, f.pageFilter = scope, filter
 	var out []*Deploy
 	for _, d := range f.stored {
 		if (filter.StackID == "" || d.StackID == filter.StackID) && (filter.Status == "" || d.Status == filter.Status) {

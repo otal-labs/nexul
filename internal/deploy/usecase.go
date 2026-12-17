@@ -1247,7 +1247,7 @@ func (s *Service) PageDeploys(ctx context.Context, f DeployFilter, w paging.Wind
 	default:
 		return nil, 0, fmt.Errorf("%w: unknown deploy status %q", apperrs.ErrInvalid, f.Status)
 	}
-	scope, err := s.deployScope(ctx, f.StackID)
+	scope, err := s.deployScope(ctx, f.StackID, f.WorkspaceID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1259,15 +1259,15 @@ func (s *Service) PageDeploys(ctx context.Context, f DeployFilter, w paging.Wind
 }
 
 // deployScope is what a deploy list may show: one readable stack's whole history, or across stacks what the caller
-// reads where each stack lives (ADR 0087).
-func (s *Service) deployScope(ctx context.Context, stackID string) (DeployScope, error) {
+// reads where each stack lives (ADR 0087), in one workspace when named; the instance's own stacks belong to none.
+func (s *Service) deployScope(ctx context.Context, stackID, workspaceID string) (DeployScope, error) {
 	if stackID != "" {
 		if err := s.requireDeploy(ctx, stackID, permissions.DeploysRead); err != nil {
 			return DeployScope{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
 		}
 		return DeployScope{All: true}, nil
 	}
-	scope, err := s.listScope(ctx, "", permissions.DeploysRead, true)
+	scope, err := s.listScope(ctx, workspaceID, permissions.DeploysRead, workspaceID == "")
 	if err != nil {
 		return DeployScope{}, fmt.Errorf("list deploys: %w", err)
 	}

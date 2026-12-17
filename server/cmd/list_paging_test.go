@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +155,42 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 			assert.Less(t, st.Rows(), int64(250), "rows handed back for one page")
 		})
 	}
+}
+
+// TestRows_DeploysRouteReadsOnlyItsPageWhenAsked: over 3,000 deploys, GET /api/deploys with a window and a workspace
+// hands back about its own rows and a count, the same page deploy_list reads; without one it still answers every deploy.
+func TestRows_DeploysRouteReadsOnlyItsPageWhenAsked(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+		INSERT INTO deploys (id, service, target, image, status, strategy, created_at, updated_at, stack_id)
+		SELECT printf('dep-%05d', i), 'web', 'm1', 'web:' || i, 'healthy', 'run', 1700000000 + i, 1700000000 + i, ? FROM n`, f.stack)
+	require.NoError(t, err)
+	routes := deploy.NewHandler(f.svc.deploySvc).Routes()
+	get := func(query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/deploys"+query, nil).WithContext(as(uOwner)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec
+	}
+
+	st.Reset()
+	var page struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+		Total int `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(get("?workspace_id="+wsDefault+"&limit=50&offset=100").Body.Bytes(), &page))
+	assert.Len(t, page.Items, 50)
+	assert.GreaterOrEqual(t, page.Total, 3000)
+	assert.Less(t, st.Rows(), int64(250), "rows handed back for one page")
+
+	var whole []json.RawMessage
+	require.NoError(t, json.Unmarshal(get("").Body.Bytes(), &whole))
+	assert.Equal(t, page.Total, len(whole), "the call without paging parameters keeps answering every deploy")
+	_, listed := wholeRoutes["GET /api/deploys"]
+	assert.True(t, listed, "the whole answer is listed in wholeRoutes")
 }
 
 // TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage: over 3,000 error groups on a stack and 3,000 dead letters, a page
