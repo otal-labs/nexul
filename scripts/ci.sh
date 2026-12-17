@@ -212,7 +212,8 @@ stress_base() { # the merge base the change is measured from; GitHub checks out 
 }
 touched_go_tests() { # prints "<package dir> <Test name>" for each Test function in a changed hunk; a new file counts whole
   local base=$1 f
-  git diff --name-only --diff-filter=AM "$base" HEAD -- '*_test.go' | grep -vE '(^|/)(testdata|node_modules)/' |
+  # awk, not grep -v: grep exits 1 on a change with no test file, and pipefail turns that into a red stress step.
+  git diff --name-only --diff-filter=AM "$base" HEAD -- '*_test.go' | awk '!/(^|\/)(testdata|node_modules)\//' |
     while read -r f; do
       awk -v dir="$(dirname "$f")" '
         NR == FNR {
