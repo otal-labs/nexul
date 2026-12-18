@@ -33,6 +33,7 @@ export const RootNavigator = () => {
           <Stack.Screen name="(sheets)/deploys/cancel" options={sheetOptions} />
           <Stack.Screen name="(sheets)/deploys/redeploy" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/pick-project" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/more/docs/purge" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/run-play" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/settings/appearance" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/settings/workspace" options={sheetOptions} />

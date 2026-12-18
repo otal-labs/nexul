@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { DocsFeed } from "@/components/docs/DocsFeed";
+import { DocTrashLink } from "@/components/docs/DocTrashLink";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -58,7 +59,8 @@ export const DocsListScreen = () => {
       {activeProjectId && docsPending && <LoadingDisplay message="Loading docs" />}
       {activeProjectId && docsError && <ErrorDisplay error={docsError} />}
       {activeProjectId && docs && docs.length === 0 && <EmptyState icon={FileText} title="No docs yet" message="Docs written on the web for this project show up here." />}
-      {listed && <DocsFeed docs={docs} header={header} refreshing={isRefetching} onRefresh={() => void refetch()} onSelect={onSelect} />}
+      {activeProjectId && docs && docs.length === 0 && <DocTrashLink projectId={activeProjectId} />}
+      {listed && <DocsFeed docs={docs} header={header} footer={<DocTrashLink projectId={activeProjectId} />} refreshing={isRefetching} onRefresh={() => void refetch()} onSelect={onSelect} />}
     </View>
   );
 };

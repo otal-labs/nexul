@@ -11,6 +11,7 @@ import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/Calenda
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
 import { getDocClarificationKey, getDocKey, getDocsKey } from "@/hooks/DocHooks";
+import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getNotificationsKey, getUnreadCountKey } from "@/hooks/NotificationHooks";
 import { getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
 import { getStackKey } from "@/hooks/StackHooks";
@@ -230,6 +231,8 @@ describe("dispatch", () => {
     ["ticket.status_changed", { ticket: { id: "t-1", project_id: "p-1" }, from: "a", to: "b" }, getTicketsByProjectKey, "p-1", "p-2"],
     ["status.updated", { status: { id: "st-1", project_id: "p-1" } }, getProjectStatusesKey, "p-1", "p-2"],
     ["doc.created", { doc: { id: "d1", project_id: "p-1", title: "Spec", version: 1 } }, getDocsKey, "p-1", "p-2"],
+    ["doc.trashed", { id: "d1", project_id: "p-1", purge_at: "2027-01-17T00:00:00Z" }, getDocTrashKey, "p-1", "p-2"],
+    ["doc.restored", { doc: { id: "d1", project_id: "p-1" }, folder_gone: false }, getDocTrashKey, "p-1", "p-2"],
     ["service.container_stopped", { stack_id: "s-1", service: "web" }, getStackKey, "s-1", "s-2"],
     ["service.container_recovered", { stack_id: "s-1", service: "web" }, getStackKey, "s-1", "s-2"],
     ["stack.error_rate_crossed", { stack_id: "s-1", episode_id: "e-1" }, getStackKey, "s-1", "s-2"],
