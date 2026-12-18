@@ -72,7 +72,7 @@ type fakeDNS struct {
 func (f *fakeDNS) dial(context.Context, string, string) (net.Conn, error) {
 	client, server := net.Pipe()
 	go func() {
-		defer func() { _ = server.Close() }()
+		defer func() { _ = server.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		// A conn that is no PacketConn carries DNS as over TCP: each message after its two-byte length.
 		var size [2]byte
 		if _, err := io.ReadFull(server, size[:]); err != nil {
@@ -98,7 +98,7 @@ func (f *fakeDNS) dial(context.Context, string, string) (net.Conn, error) {
 			resp = append(resp, 0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4)
 			resp = append(resp, addr[:]...)
 		}
-		_, _ = server.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(resp))), resp...))
+		_, _ = server.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(resp))), resp...)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}()
 	return client, nil
 }
@@ -141,7 +141,7 @@ func TestClient_SetByAdmin_ReachesThisHost_ButNoRedirectToLinkLocal(t *testing.T
 
 	res, err := c.Get(ok.URL)
 	require.NoError(t, err)
-	_ = res.Body.Close()
+	_ = res.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusNoContent, res.StatusCode)
 
 	_, err = c.Get(moved.URL)

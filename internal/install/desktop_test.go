@@ -78,7 +78,7 @@ func TestEnsureDockerMac(t *testing.T) {
 		th.lookPath(map[string]string{})
 		th.Interactive = true
 		script := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte("echo installing homebrew"))
+			_, _ = w.Write([]byte("echo installing homebrew")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(script.Close)
 		th.BrewInstallURL = script.URL

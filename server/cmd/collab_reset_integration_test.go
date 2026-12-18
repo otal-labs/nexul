@@ -26,7 +26,7 @@ func dialCollab(t *testing.T, srv *httptest.Server, docID, mode string) *websock
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, srv.URL+"/ws/collab/"+docID+"?mode="+mode, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
 }
 

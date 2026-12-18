@@ -20,7 +20,7 @@ func TestPostForm_DecodesJSONAndReturnsStatus(t *testing.T) {
 		gotAuthUser, gotAuthPass, _ = r.BasicAuth()
 		require.NoError(t, r.ParseForm())
 		gotForm = r.Form
-		_, _ = w.Write([]byte(`{"access_token":"at"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -44,7 +44,7 @@ func TestPostForm_NoBasicAuthWhenUserEmpty(t *testing.T) {
 	var sawAuth bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _, sawAuth = r.BasicAuth()
-		_, _ = w.Write([]byte(`{}`))
+		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -57,7 +57,7 @@ func TestPostForm_NoBasicAuthWhenUserEmpty(t *testing.T) {
 func TestPostForm_ReturnsStatusOnErrorResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -72,7 +72,7 @@ func TestPostForm_ReturnsStatusOnErrorResponse(t *testing.T) {
 
 func TestPostForm_InvalidJSONIsError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`not json`))
+		_, _ = w.Write([]byte(`not json`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 

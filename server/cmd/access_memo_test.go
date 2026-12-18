@@ -1085,7 +1085,7 @@ UNION ALL SELECT 'machine', m.id, 'person', NULL, ?, '["machines:see","machines:
 				ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), f.svc.accessSvc.NewMemo())
 				st.Reset()
 				// Without rules another member finds nothing, which is an answer too.
-				_ = run(ctx, f, user)
+				_ = run(ctx, f, user) //nolint:errcheck // the cost counts statements, and an empty answer is an answer too
 				out[user+" "+name] = st.Count()
 			}
 		}

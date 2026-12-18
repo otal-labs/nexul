@@ -22,7 +22,7 @@ import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHoo
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
-import { useFetchStackDeploys } from "@/hooks/StackHooks";
+import { useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
 import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
@@ -46,7 +46,9 @@ const server: Record<string, unknown> = {
   "/api/chat/unread": {},
   "/api/deploys/d-1": { id: "d-1", stack_id: "s-1", status: "healthy" },
   "/api/deploys/d-1/log": [{ seq: 1, ts: 1, phase: "build", text: "Step 1/2" }, { seq: 2, ts: 1, phase: "build", text: "Step 2/2" }],
-  "/api/stacks/s-1/deploys": [{ id: "d-1", stack_id: "s-1", status: "healthy" }],
+  "/api/stacks/s-1/deploys?limit=1": { items: [{ id: "d-1", stack_id: "s-1", status: "healthy" }], total: 1, last_healthy: null },
+  "/api/stacks/s-2/deploys?limit=1": { items: [], total: 0, last_healthy: null },
+  "/api/stacks/s-2/deploys?limit=25&offset=0": { items: [], total: 0, last_healthy: null },
   "/api/runners": [{ id: "r-1", name: "box", connected: true, last_seen: "", running_job: { id: "d-1", kind: "build" }, version: "" }],
   "/api/docs/d-1": { id: "d-1", project_id: "p-1", folder_id: "f-1", title: "Spec", version: 1 },
   "/api/docs": [{ id: "d-1", project_id: "p-1", folder_id: "f-1", title: "Spec", version: 1 }],
@@ -173,10 +175,14 @@ describe("requests a live frame sends", () => {
         useFetchDeployLog("d-1");
         useFetchStackDeploys("s-1");
         useFetchStackDeploys("s-2");
+        useFetchStackDeployHistory("s-2", false);
       }),
       respond,
     );
-    expect(await requestsAfter("deploy.updated", { id: "d-9", status: "pending", stack_id: "s-2" })).toEqual(["/api/stacks/s-2/deploys"]);
+    expect((await requestsAfter("deploy.updated", { id: "d-9", status: "pending", stack_id: "s-2" })).sort()).toEqual([
+      "/api/stacks/s-2/deploys?limit=1",
+      "/api/stacks/s-2/deploys?limit=25&offset=0",
+    ]);
   });
 
   it("refetches an open deploy and only the log lines after the newest it holds, not its stack's history, for a log batch", async () => {

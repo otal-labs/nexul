@@ -606,7 +606,7 @@ func TestLookupMembers_InvalidJSON(t *testing.T) {
 	seedOwner(t, users, "u1", "1", "owner")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`not json`))
+		_, _ = w.Write([]byte(`not json`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	s.searchURL = srv.URL

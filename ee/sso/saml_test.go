@@ -107,7 +107,7 @@ func samlHarness(t *testing.T, licensed bool, metadata http.HandlerFunc) *harnes
 }
 
 func serveText(body string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+	return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) } //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func ptr[T any](v T) *T { return &v }

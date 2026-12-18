@@ -44,7 +44,7 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
     <>
       {folded && (
       // Folded Done names itself and opens on a click; a card dropped on it lands in Done in its own lane.
-      <div ref={setNodeRef} style={style}>
+      <div ref={setNodeRef} style={style} className="pointer-coarse:py-2">
         <button
           type="button"
           onClick={toggleDone}
@@ -65,14 +65,14 @@ const StageHeaderCell = memo(({ column, count, folded, onAddTicket }: StageHeade
     <h4
       ref={setNodeRef}
       style={style}
-      className={cn("flex h-8 min-w-0 items-center gap-1.5 px-1.5", isDragging && "relative z-10 rounded-md bg-card shadow-elevated")}
+      className={cn("flex h-8 min-w-0 items-center gap-1.5 px-1.5 pointer-coarse:h-12", isDragging && "relative z-10 rounded-md bg-card shadow-elevated")}
     >
       <span
         ref={setActivatorNodeRef}
         {...(draggable ? { ...attributes, ...listeners, "aria-label": `Reorder ${column.name}` } : {})}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-1.5 rounded-md",
-          draggable && "cursor-grab select-none active:cursor-grabbing",
+          draggable && "hit-area cursor-grab select-none active:cursor-grabbing",
         )}
       >
         <StatusMark status={column} className="size-3.5" />

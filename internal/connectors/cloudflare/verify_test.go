@@ -24,7 +24,7 @@ func stubAPI(t *testing.T, deny map[string]int, tokenStatus string) *string {
 		for prefix, code := range deny {
 			if strings.HasPrefix(r.URL.Path, "/"+prefix) {
 				w.WriteHeader(code)
-				_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`))
+				_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				return
 			}
 		}
@@ -32,13 +32,13 @@ func stubAPI(t *testing.T, deny map[string]int, tokenStatus string) *string {
 		case r.Method == http.MethodPost:
 			// Allowed but malformed: Cloudflare validates only after authorising.
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"DNS Validation Error"}]}`))
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"DNS Validation Error"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/user/tokens/verify"):
-			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"` + tokenStatus + `"}}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"` + tokenStatus + `"}}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/zones"):
-			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		default:
-			_, _ = w.Write([]byte(`{"success":true,"result":[]}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":[]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -115,20 +115,20 @@ func TestTokenVerifier_ProbesWithAWriteNotARead(t *testing.T) {
 		if strings.Contains(r.URL.Path, "/access/") {
 			methods = append(methods, r.Method+" "+r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":12135,"message":"access.api.error.not_found"}]}`))
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":12135,"message":"access.api.error.not_found"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.Contains(r.URL.Path, "cfd_tunnel") || strings.Contains(r.URL.Path, "dns_records") {
 			methods = append(methods, r.Method+" "+r.URL.Path)
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"validation"}]}`))
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"validation"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/zones") {
-			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`))
+		_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	prev := apiBaseURL
@@ -180,10 +180,10 @@ func TestTokenVerifier_AccessChecks(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.Contains(r.URL.Path, "/access/") {
 					w.WriteHeader(tt.status)
-					_, _ = w.Write([]byte(tt.body))
+					_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 					return
 				}
-				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`))
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"z1","name":"example.com","account":{"id":"acct-1"}}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			t.Cleanup(srv.Close)
 			prev := apiBaseURL
@@ -221,16 +221,16 @@ func stubTwoZones(t *testing.T, dnsStatus map[string]int) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/zones"):
-			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"za","name":"a.com","account":{"id":"acct-1"}},{"id":"zb","name":"b.com","account":{"id":"acct-1"}}]}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"za","name":"a.com","account":{"id":"acct-1"}},{"id":"zb","name":"b.com","account":{"id":"acct-1"}}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/dns_records"):
 			zone := strings.Split(r.URL.Path, "/")[2]
 			w.WriteHeader(dnsStatus[zone])
-			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"probe"}]}`))
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"probe"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"validation"}]}`))
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1004,"message":"validation"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		default:
-			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -279,9 +279,9 @@ func analyticsAPI(t *testing.T, zones string, denied map[string]bool, graphqlSta
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/user/tokens/verify"):
-			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":{"status":"active"}}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/zones"):
-			_, _ = w.Write([]byte(`{"success":true,"result":` + zones + `}`))
+			_, _ = w.Write([]byte(`{"success":true,"result":` + zones + `}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/graphql"):
 			if graphqlStatus != 0 {
 				w.WriteHeader(graphqlStatus)
@@ -290,12 +290,12 @@ func analyticsAPI(t *testing.T, zones string, denied map[string]bool, graphqlSta
 			var body struct {
 				Variables map[string]string `json:"variables"`
 			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
+			_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 			if denied[body.Variables["zone"]] {
-				_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"zone does not have access to the path","extensions":{"code":"authz"}}]}`))
+				_, _ = w.Write([]byte(`{"data":null,"errors":[{"message":"zone does not have access to the path","extensions":{"code":"authz"}}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				return
 			}
-			_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[{"httpRequestsAdaptiveGroups":[]}]}},"errors":null}`))
+			_, _ = w.Write([]byte(`{"data":{"viewer":{"zones":[{"httpRequestsAdaptiveGroups":[]}]}},"errors":null}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	}))
 	t.Cleanup(srv.Close)

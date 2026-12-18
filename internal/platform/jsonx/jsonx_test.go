@@ -115,8 +115,8 @@ func rows(n int) map[string]any {
 // encode itself, never a copy of every value the response holds.
 func TestMarshal_CopiesOnlyRowsHoldingANilSlice(t *testing.T) {
 	v := rows(100)
-	plain := testing.AllocsPerRun(20, func() { _, _ = json.Marshal(v) })
-	ours := testing.AllocsPerRun(20, func() { _, _ = Marshal(v) })
+	plain := testing.AllocsPerRun(20, func() { _, _ = json.Marshal(v) }) //nolint:errcheck // only the allocations are measured
+	ours := testing.AllocsPerRun(20, func() { _, _ = Marshal(v) })       //nolint:errcheck // only the allocations are measured
 	// Slack covers -race, where sync.Pool drops cached encoders at random; copying every row would add 50 more.
 	assert.LessOrEqual(t, ours, plain+50+25, "50 rows hold a nil slice")
 }

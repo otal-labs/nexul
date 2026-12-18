@@ -30,7 +30,7 @@ type accessFixture struct {
 
 func (f *accessFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := r.Method + " " + r.URL.Path
-	raw, _ := io.ReadAll(r.Body)
+	raw, _ := io.ReadAll(r.Body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	f.mu.Lock()
 	var body map[string]any
 	if json.Unmarshal(raw, &body) == nil {
@@ -42,7 +42,7 @@ func (f *accessFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply = recorded{http.StatusNotFound, `{"success":false,"errors":[{"code":7003,"message":"Could not route to ` + r.URL.Path + `"}]}`}
 	}
 	w.WriteHeader(reply.status)
-	_, _ = w.Write([]byte(reply.body))
+	_, _ = w.Write([]byte(reply.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func newAccessClient(t *testing.T, replies map[string]recorded) (*Client, *accessFixture) {

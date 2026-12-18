@@ -25,13 +25,13 @@ func TestDrySeam_EveryWriteStopsAtTheDryPort(t *testing.T) {
 		reads []string
 	}{
 		{dryQueue{QueueRepo: unreachableQueue{}, rec: rec}, reflect.TypeFor[QueueRepo](), []string{
-			"GetQueueItem", "ListQueueByTarget", "ListQueuedByTargets", "ListQueuedByPlay", "ListQueuedByWorkspace", "QueuedPeople", "ListDue",
+			"GetQueueItem", "ListQueueByTarget", "QueuePlaysOnTarget", "PageQueueByTarget", "ListQueuedByTargets", "ListQueuedByPlay", "ListQueuedByWorkspace", "QueuedPeople", "ListDue",
 			"NextNotBefore", "QueuedSince", "GetSweep", "ListOpenSweeps", "ListQueueBySweep", "SweepBusy", "BusyTargets",
 			"SweepWorkingOn", "LockHeld", "NextStartBy", "RunCaps", "CountStarted", "CountStartedOnTarget",
 			"LastStartedOutcomes", "GetBreaker", "GetBreakerByID", "ListTrippedBreakers",
 		}},
 		{dryTrails{rec: rec}, reflect.TypeFor[TrailRepo](), []string{
-			"GetTrail", "ListTrailsByTarget", "ListActiveTrailsByTargets", "ListRunningTrails", "LatestTrailForChoices",
+			"GetTrail", "ListTrailsByTarget", "TrailPlaysOnTarget", "PageTrailsByTarget", "ListActiveTrailsByTargets", "ListRunningTrails", "LatestTrailForChoices",
 			"LatestTrailInConversation", "ListMemoryReads", "ListPlayRuns", "ListWaitingQuestions",
 		}},
 		{dryPlays{tested: &AutoPlay{}}, reflect.TypeFor[Repo](), []string{

@@ -214,22 +214,55 @@ func (s *Service) countedStack(ctx context.Context, containerID string) (string,
 }
 
 // RunRequestCounts polls Cloudflare for the tunnel hostnames' counts every minute, marks the minutes nobody counted
-// as missing, drops what is older than a day, and then checks every error-rate rule against what is stored.
-func (s *Service) RunRequestCounts(ctx context.Context, log *slog.Logger) {
+// as missing, drops what is older than a day, and then checks every error-rate rule against what is stored. Only a
+// stack with an error-rate rule is counted, so with none it reads nothing until a commit to stacks switches one on.
+func (s *Service) RunRequestCounts(ctx context.Context, commits func() <-chan struct{}, log *slog.Logger) {
 	if s.requests == nil {
 		return
 	}
 	ticker := time.NewTicker(requestEvery)
 	defer ticker.Stop()
-	for {
-		if err := s.pollRequestCounts(ctx, log); err != nil && ctx.Err() == nil {
-			log.Warn("request counts poll failed", "error", err)
+	for counting := true; ; {
+		if counting {
+			if err := s.pollRequestCounts(ctx, log); err != nil && ctx.Err() == nil {
+				log.Warn("request counts poll failed", "error", err)
+			}
+			counting = s.evaluateErrorRates(ctx, log)
 		}
-		s.evaluateErrorRates(ctx, log)
+		if !counting {
+			var live bool
+			if counting, live = s.awaitErrorRateRule(ctx, commits, log); !live {
+				return
+			}
+			continue
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+// awaitErrorRateRule sleeps until a commit switches an error-rate rule on, reading only the rules at each commit, and
+// drops the minutes already stored once they pass requestRetention. live is false once ctx ends.
+func (s *Service) awaitErrorRateRule(ctx context.Context, commits func() <-chan struct{}, log *slog.Logger) (counting, live bool) {
+	expire := time.NewTimer(requestRetention)
+	defer expire.Stop()
+	for {
+		committed := commits()
+		select {
+		case <-ctx.Done():
+			return false, false
+		case <-expire.C:
+			if err := s.requests.repo.Prune(ctx, s.now().UTC().Add(-requestRetention)); err != nil && ctx.Err() == nil {
+				log.Warn("prune request counts", "error", err)
+			}
+		case <-committed:
+			stacks, err := s.stacks.ListWithErrorRate(ctx)
+			if err != nil || len(stacks) > 0 {
+				return true, true
+			}
 		}
 	}
 }

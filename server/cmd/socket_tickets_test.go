@@ -29,7 +29,7 @@ func TestSocketTickets_OpenTheLiveSocketOnceWithoutTheCredentialInItsAddress(t *
 	req.Header.Set("Authorization", "Bearer "+pat)
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	defer func() { _ = res.Body.Close() }()
+	defer func() { _ = res.Body.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	var out struct{ Ticket string }
 	require.NoError(t, json.NewDecoder(res.Body).Decode(&out))
@@ -41,7 +41,7 @@ func TestSocketTickets_OpenTheLiveSocketOnceWithoutTheCredentialInItsAddress(t *
 		defer cancel()
 		conn, res, err := websocket.Dial(ctx, ws+"/ws/events?"+query, nil)
 		if conn != nil {
-			t.Cleanup(func() { _ = conn.CloseNow() })
+			t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 		}
 		return res, err
 	}
@@ -57,6 +57,6 @@ func TestSocketTickets_OpenTheLiveSocketOnceWithoutTheCredentialInItsAddress(t *
 
 	anon, err := http.Post(srv.URL+"/api/auth/socket-tickets", "application/json", nil)
 	require.NoError(t, err)
-	_ = anon.Body.Close()
+	_ = anon.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusUnauthorized, anon.StatusCode, "no ticket without a credential")
 }

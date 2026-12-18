@@ -80,7 +80,7 @@ func TestPrivateTargets_AnUpgradeOpensItForTheRelayOnlyUntilTheOwnerSetsIt(t *te
 			require.ErrorIs(t, err, netguard.ErrRefused)
 			return false
 		}
-		_ = resp.Body.Close()
+		_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		return true
 	}
 

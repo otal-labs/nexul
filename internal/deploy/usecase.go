@@ -1225,6 +1225,31 @@ func (s *Service) RecentByStackID(ctx context.Context, stackID string, limit int
 	return ds, nil
 }
 
+// StackDeployPage is one window of a stack's deploy history, how many deploys status keeps, and the stack's last
+// healthy deploy, which may sit on a later page.
+type StackDeployPage struct {
+	Items       []*Deploy `json:"items"`
+	Total       int       `json:"total"`
+	LastHealthy *Deploy   `json:"last_healthy"`
+}
+
+// PageStackDeploys returns one window of a stack's deploys, newest first, and its last healthy deploy from an indexed
+// lookup, so neither needs the whole history read.
+func (s *Service) PageStackDeploys(ctx context.Context, stackID string, status Status, w paging.Window) (StackDeployPage, error) {
+	if strings.TrimSpace(stackID) == "" {
+		return StackDeployPage{}, fmt.Errorf("%w: stack is required", apperrs.ErrInvalid)
+	}
+	ds, total, err := s.PageDeploys(ctx, DeployFilter{StackID: stackID, Status: status}, w)
+	if err != nil {
+		return StackDeployPage{}, err
+	}
+	last, err := s.repo.LastHealthy(ctx, stackID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return StackDeployPage{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
+	}
+	return StackDeployPage{Items: ds, Total: total, LastHealthy: last}, nil
+}
+
 // ListByStatus returns deploys in one state, newest first.
 func (s *Service) ListByStatus(ctx context.Context, status Status) ([]*Deploy, error) {
 	switch status {

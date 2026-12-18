@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/plays"
 
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -123,6 +124,30 @@ func (r *PlayQueueRepo) ListQueueByTarget(ctx context.Context, targetType plays.
 		return nil, fmt.Errorf("list queue of %s %s: %w", targetType, targetID, err)
 	}
 	return toQueueItems(rows), nil
+}
+
+func (r *PlayQueueRepo) QueuePlaysOnTarget(ctx context.Context, targetType plays.TargetType, targetID string) ([]string, error) {
+	ids, err := r.q.ListPlayQueuePlaysByTarget(ctx, sqlcgen.ListPlayQueuePlaysByTargetParams{TargetType: string(targetType), TargetID: targetID})
+	if err != nil {
+		return nil, fmt.Errorf("list the plays queued on %s %s: %w", targetType, targetID, err)
+	}
+	return ids, nil
+}
+
+func (r *PlayQueueRepo) PageQueueByTarget(ctx context.Context, targetType plays.TargetType, targetID string, playIDs []string, w paging.Window) ([]*plays.QueueItem, int, error) {
+	total, err := r.q.CountPlayQueueByTarget(ctx, sqlcgen.CountPlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs)})
+	if err != nil {
+		return nil, 0, fmt.Errorf("count the queue of %s %s: %w", targetType, targetID, err)
+	}
+	if total <= int64(w.Offset) {
+		return []*plays.QueueItem{}, int(total), nil
+	}
+	rows, err := r.q.PagePlayQueueByTarget(ctx, sqlcgen.PagePlayQueueByTargetParams{TargetType: string(targetType), TargetID: targetID, PlayIds: idsJSON(playIDs),
+		Off: int64(w.Offset), Lim: int64(w.Limit)})
+	if err != nil {
+		return nil, 0, fmt.Errorf("page the queue of %s %s: %w", targetType, targetID, err)
+	}
+	return toQueueItems(rows), int(total), nil
 }
 
 func (r *PlayQueueRepo) ListQueuedByTargets(ctx context.Context, targetType plays.TargetType, targetIDs []string) ([]*plays.QueueItem, error) {

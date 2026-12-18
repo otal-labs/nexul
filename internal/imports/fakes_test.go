@@ -86,9 +86,9 @@ func (r *fakeRepo) Update(_ context.Context, imp *Import, from State, evts ...ev
 	}
 	stored := *imp
 	// Through JSON, as the real repo stores the report, so a later change to the caller's maps never shows here.
-	b, _ := json.Marshal(imp.Report) // test fake: Report always encodes
+	b, _ := json.Marshal(imp.Report) //nolint:errcheck // test fake: Report always encodes
 	stored.Report = Report{}
-	_ = json.Unmarshal(b, &stored.Report) // test fake: it decodes what it just encoded
+	_ = json.Unmarshal(b, &stored.Report) //nolint:errcheck // test fake: it decodes what it just encoded
 	if stored.State.Final() {
 		stored.Credential = ""
 	}

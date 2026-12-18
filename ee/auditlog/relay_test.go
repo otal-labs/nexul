@@ -31,7 +31,7 @@ type receiver struct {
 }
 
 func (rc *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
+	body, _ := io.ReadAll(r.Body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	rc.bodies = append(rc.bodies, body)
@@ -48,7 +48,7 @@ func (rc *receiver) received() []delivery {
 	out := make([]delivery, 0, len(rc.bodies))
 	for _, b := range rc.bodies {
 		var d delivery
-		_ = json.Unmarshal(b, &d)
+		_ = json.Unmarshal(b, &d) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		out = append(out, d)
 	}
 	return out
@@ -326,7 +326,7 @@ type roundTrip struct {
 
 func (rt *roundTrip) RoundTrip(r *http.Request) (*http.Response, error) {
 	var d delivery
-	_ = json.NewDecoder(r.Body).Decode(&d)
+	_ = json.NewDecoder(r.Body).Decode(&d) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	rt.mu.Lock()
 	rt.ids = append(rt.ids, d.ID)
 	rt.mu.Unlock()

@@ -262,7 +262,7 @@ func TestUninstallHost_TheInstanceBeingGoneDoesNotStopTheRemoval(t *testing.T) {
 		{"an error there", func(th *testHost) { th.instance.status["/api/runners/self/remove"] = http.StatusBadGateway }, "502"},
 		{"unreachable", func(th *testHost) { th.web.Close() }, "was not told"},
 		{"no credential", func(th *testHost) {
-			_ = os.Remove(filepath.Join(th.Paths.UnitRoot, "runner-edge", "credential"))
+			_ = os.Remove(filepath.Join(th.Paths.UnitRoot, "runner-edge", "credential")) //nolint:errcheck // the case only needs the file gone
 		}, "no credential"},
 	}
 	for _, tt := range tests {
@@ -297,21 +297,24 @@ func TestUninstallHost_Detach(t *testing.T) {
 		require.NoError(t, th.runUninstall(t.Context(), []string{"runner", "edge", "--detach"}))
 		calls := th.exec.callsTo("systemd-run")
 		require.Len(t, calls, 1)
-		self, _ := th.Executable()
+		self, err := th.Executable()
+		require.NoError(t, err)
 		assert.Regexp(t, `^systemd-run --unit nexul-uninstall-[a-z2-7]{8} --collect --quiet `+regexp.QuoteMeta(self)+` uninstall runner edge --yes$`, calls[0])
 	})
 	t.Run("a non-root caller on Linux goes through sudo -n exactly as called", func(t *testing.T) {
 		th := newTestHost(t)
 		th.Getuid = func() int { return 998 }
 		require.NoError(t, th.runUninstall(t.Context(), []string{"automations", "jobs", "--detach"}))
-		self, _ := th.Executable()
+		self, err := th.Executable()
+		require.NoError(t, err)
 		assert.Equal(t, []string{"sudo -n " + self + " uninstall automations jobs --detach"}, th.exec.calls)
 	})
 	t.Run("macOS starts a detached process", func(t *testing.T) {
 		th := newTestHost(t)
 		th.GOOS = "darwin"
 		require.NoError(t, th.runUninstall(t.Context(), []string{"runner", "edge", "--detach"}))
-		self, _ := th.Executable()
+		self, err := th.Executable()
+		require.NoError(t, err)
 		log := filepath.Join(th.Paths.UnitRoot, "nexul-uninstall.log")
 		assert.Equal(t, [][]string{{self, log, "uninstall", "runner", "edge", "--yes"}}, th.detached)
 		assert.Empty(t, th.exec.calls)

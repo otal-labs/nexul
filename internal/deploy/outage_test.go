@@ -149,7 +149,7 @@ func (f *fakeOutageRepo) cascade(stackID string) {
 }
 
 func (f *fakeOutageRepo) openCount(stackID string) int {
-	open, _ := f.ListOpenByStack(context.Background(), stackID)
+	open, _ := f.ListOpenByStack(context.Background(), stackID) //nolint:errcheck // the in-memory fake never fails
 	return len(open)
 }
 
@@ -327,7 +327,8 @@ func TestHandleContainerEvent_AnOOMKillThenItsDeathIsOneOOMCrash(t *testing.T) {
 	assert.True(t, stopped[0].OOM)
 
 	env.handle(t, dockerEvent(containerDie, 137))
-	open, _ = env.repo.ListOpenByStack(t.Context(), outageStack)
+	open, err = env.repo.ListOpenByStack(t.Context(), outageStack)
+	require.NoError(t, err)
 	assert.Equal(t, 1, open[0].RestartCount, "the next death is a second crash")
 	assert.True(t, open[0].OOM)
 }
@@ -348,11 +349,13 @@ func TestHandleContainerEvent_AnOOMMarkLapsesAndIsUsedOnce(t *testing.T) {
 		env.handle(t, dockerEvent(containerOOM, 0))
 		time.Sleep(oomWindow)
 		env.handle(t, dockerEvent(containerDie, 137))
-		open, _ = env.repo.ListOpenByStack(t.Context(), outageStack)
+		open, err = env.repo.ListOpenByStack(t.Context(), outageStack)
+		require.NoError(t, err)
 		assert.True(t, open[0].OOM, "the edge of the window still counts")
 
 		env.handle(t, dockerEvent(containerDie, 137))
-		open, _ = env.repo.ListOpenByStack(t.Context(), outageStack)
+		open, err = env.repo.ListOpenByStack(t.Context(), outageStack)
+		require.NoError(t, err)
 		assert.Equal(t, 2, open[0].RestartCount)
 		assert.True(t, open[0].OOM, "an outage that was OOM stays so")
 	})
@@ -712,7 +715,8 @@ func TestHandleContainerStates(t *testing.T) {
 		st := webState("exited", 0, finished)
 		st.OOM = true
 		require.NoError(t, env.settle(t, st))
-		open, _ := env.repo.ListOpenByStack(t.Context(), outageStack)
+		open, err := env.repo.ListOpenByStack(t.Context(), outageStack)
+		require.NoError(t, err)
 		require.Len(t, open, 1)
 		assert.True(t, open[0].OOM)
 	})

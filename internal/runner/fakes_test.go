@@ -68,7 +68,7 @@ func (f *fakeRunnerRepo) enrolled(id, name, machine string) string {
 	machineID := ""
 	if machine != "" {
 		machineID = "m-" + machine
-		_ = f.machines.Create(context.Background(), &Machine{ID: machineID, Name: machine, StackRoot: defaultStackRoot, FirstSeen: now, LastSeen: now}) // the in-memory fake never fails
+		_ = f.machines.Create(context.Background(), &Machine{ID: machineID, Name: machine, StackRoot: defaultStackRoot, FirstSeen: now, LastSeen: now}) //nolint:errcheck // the in-memory fake never fails
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -814,7 +814,7 @@ func wsTestServer(t *testing.T, serve func(ctx context.Context, conn *websocket.
 		// The handler returns immediately, which cancels r.Context(); the
 		// connection itself stays alive, so serve runs on an independent ctx.
 		go func() {
-			defer func() { _ = conn.CloseNow() }() // server-side handler goroutine outlives the test; the client usually already closed this conn
+			defer func() { _ = conn.CloseNow() }() //nolint:errcheck // server-side handler goroutine outlives the test; the client usually already closed this conn
 			serve(context.Background(), conn)
 		}()
 	}))

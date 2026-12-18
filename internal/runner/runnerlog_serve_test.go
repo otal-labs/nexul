@@ -54,7 +54,7 @@ func newTestRunnerLog(t *testing.T, msgs ...string) *RunnerLog {
 	t.Helper()
 	log, err := openRunnerLog(filepath.Join(t.TempDir(), runnerLogName), 1<<20)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = log.Close() })
+	t.Cleanup(func() { _ = log.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	for _, m := range msgs {
 		_, err := log.Write([]byte(record(m)))
 		require.NoError(t, err)
@@ -170,7 +170,7 @@ func TestPersonalRunner_TheLogOfARunnerWithoutOneIsRefused(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			answers := make(chan Frame, 1)
 			srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-				_ = wsjson.Write(ctx, conn, Frame{Type: FrameLogsRequest, ID: "l1", Target: LogTargetRunner, Tail: 10})
+				_ = wsjson.Write(ctx, conn, Frame{Type: FrameLogsRequest, ID: "l1", Target: LogTargetRunner, Tail: 10}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				for {
 					var f Frame
 					if err := wsjson.Read(ctx, conn, &f); err != nil {

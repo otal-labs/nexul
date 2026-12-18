@@ -79,7 +79,7 @@ var (
 		if err != nil {
 			return nil, err
 		}
-		defer func() { _ = db.Close() }()
+		defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		if err := ensureMigrationsTable(db); err != nil {
 			return nil, err
 		}
@@ -157,6 +157,6 @@ func TestMain(m *testing.M) {
 			_, _ = fmt.Fprintln(os.Stderr, "remove template db:", err) // best-effort diagnostic; exit code carries the real result
 		}
 	}
-	_ = os.RemoveAll(snapshotsDir)
+	_ = os.RemoveAll(snapshotsDir) //nolint:errcheck // TestMain is done with the snapshots either way
 	os.Exit(code)
 }

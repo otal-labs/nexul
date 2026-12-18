@@ -403,9 +403,12 @@ func TestSessionReset_AnUpdateFromAPeerInTheRoomIsDropped(t *testing.T) {
 func TestSessionInitReplayShape(t *testing.T) {
 	store := newFakeStore()
 	ctx := context.Background()
-	_, _ = store.AppendUpdate(ctx, "doc-1", "bob", KindUpdate, "dXA9MQ==", 0)
-	_, _ = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==", 1)
-	_, _ = store.AppendUpdate(ctx, "doc-1", "carol", KindUpdate, "dXA9Mg==", 0)
+	_, err := store.AppendUpdate(ctx, "doc-1", "bob", KindUpdate, "dXA9MQ==", 0)
+	require.NoError(t, err)
+	_, err = store.AppendUpdate(ctx, "doc-1", "alice", KindSnapshot, "c25hcA==", 1)
+	require.NoError(t, err)
+	_, err = store.AppendUpdate(ctx, "doc-1", "carol", KindUpdate, "dXA9Mg==", 0)
+	require.NoError(t, err)
 
 	s := newTestSession(store)
 	c := newTestClient("dave")

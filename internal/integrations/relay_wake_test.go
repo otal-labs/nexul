@@ -96,7 +96,7 @@ func startRelay(t *testing.T, store *queueStore, commits *wake.Broadcast) {
 	relay.client = &http.Client{Transport: okTransport{}}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	go func() { _ = relay.Run(ctx) }()
+	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 	synctest.Wait()
 }
 

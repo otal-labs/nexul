@@ -144,7 +144,7 @@ func TestHandler_ListServeDelete(t *testing.T) {
 		assert.Equal(t, `inline; filename=shot.png`, rec.Header().Get("Content-Disposition"))
 		assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 		assert.Contains(t, rec.Header().Get("Cache-Control"), "immutable")
-		body, _ := io.ReadAll(rec.Body)
+		body, _ := io.ReadAll(rec.Body) //nolint:errcheck // reading a recorder's buffer cannot fail
 		assert.Equal(t, pngBytes, body)
 	})
 	t.Run("serves svg as a download the browser asks about again", func(t *testing.T) {

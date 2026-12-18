@@ -115,7 +115,7 @@ func TestProjectUpdate_Errors(t *testing.T) {
 			f.w.repos["p-1"] = []workspace.RepoRef{{Owner: "otal-labs", Name: "nexul"}}
 			_, err := call(t, tt.ctx(t.Context()), f.projectTools(), "project_update", tt.args)
 			require.ErrorIs(t, err, tt.wantErr)
-			p, _ := f.w.projects.get("p-1")
+			p, _ := f.w.projects.get("p-1") //nolint:errcheck // the in-memory fake never fails
 			assert.Equal(t, "Backend", p.Name)
 			assert.Len(t, f.w.statuses.items, 4)
 			assert.Len(t, f.w.repos["p-1"], 1)
@@ -130,7 +130,7 @@ func TestProjectUpdate_StopsAtTheFirstFailureAndSaysWhatApplied(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "statuses.create[1]: ")
 	assert.Contains(t, err.Error(), "already applied: name, statuses.create[0]")
-	p, _ := f.w.projects.get("p-1")
+	p, _ := f.w.projects.get("p-1") //nolint:errcheck // the in-memory fake never fails
 	assert.Equal(t, "Core", p.Name)
 	assert.Len(t, f.w.statuses.items, 5, "QA was created, nothing after the failure was")
 }
@@ -303,7 +303,7 @@ func TestProjectTools_DocFolders(t *testing.T) {
 	_, err = call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","doc_folders":{"delete":["f-web"]}}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "project_get lists the project's doc folders", "the error says where valid folder ids come from")
-	web, _ := f.folders.ListFolders(t.Context(), "p-2")
+	web, _ := f.folders.ListFolders(t.Context(), "p-2") //nolint:errcheck // the in-memory fake never fails
 	assert.Equal(t, "Main", web[0].Name)
 }
 

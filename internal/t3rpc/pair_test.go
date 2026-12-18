@@ -28,7 +28,7 @@ func TestExchange_Success(t *testing.T) {
 		assert.Equal(t, "urn:t3:params:oauth:token-type:environment-bootstrap", r.Form.Get("subject_token_type"))
 		assert.Equal(t, "urn:ietf:params:oauth:token-type:access_token", r.Form.Get("requested_token_type"))
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"access_token": "bearer-xyz", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
 			"token_type": "Bearer", "expires_in": 3600, "scope": clientScopes,
 		})
@@ -49,10 +49,10 @@ func TestExchange_FallsBackToTheLegacyScopesWhenT3RefusesTheCurrentOnes(t *testi
 		asked = append(asked, r.Form.Get("scope"))
 		if r.Form.Get("scope") != legacyClientScopes {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"_tag":"EnvironmentRequestInvalidError","code":"invalid_request","reason":"invalid_scope"}`))
+			_, _ = w.Write([]byte(`{"_tag":"EnvironmentRequestInvalidError","code":"invalid_request","reason":"invalid_scope"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -70,10 +70,10 @@ func TestExchange_AsksWithoutProvidersManageWhenT3PredatesIt(t *testing.T) {
 		asked = append(asked, r.Form.Get("scope"))
 		if strings.Contains(r.Form.Get("scope"), "providers:manage") {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"code":"invalid_request","reason":"invalid_scope"}`))
+			_, _ = w.Write([]byte(`{"code":"invalid_request","reason":"invalid_scope"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -85,7 +85,7 @@ func TestExchange_AsksWithoutProvidersManageWhenT3PredatesIt(t *testing.T) {
 func TestExchange_DefaultsExpiryWhenMissing(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "token_type": "Bearer"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -98,7 +98,7 @@ func TestExchange_ServerError(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte("invalid_grant: one-time token expired"))
+		_, _ = w.Write([]byte("invalid_grant: one-time token expired")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -109,7 +109,7 @@ func TestExchange_ServerError(t *testing.T) {
 func TestExchange_NoAccessToken(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "Bearer"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"token_type": "Bearer"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 
@@ -130,7 +130,7 @@ func TestDescribe_Success(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, wellKnownEnvironmentPath, r.URL.Path)
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"environmentId": "env-1", "label": "home", "platform": "linux",
 			"serverVersion": "0.0.34", "capabilities": []string{},
 		})
@@ -145,7 +145,7 @@ func TestDescribe_Success(t *testing.T) {
 func TestDescribe_MissingField(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"environmentId": "env-1"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"environmentId": "env-1"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 

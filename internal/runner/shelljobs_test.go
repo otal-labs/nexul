@@ -122,7 +122,7 @@ func TestPersonalRunner_ReportsCommandsOffAndRefusesThem(t *testing.T) {
 			}
 			if f.Type == FrameFacts {
 				facts <- f.Facts
-				_ = wsjson.Write(ctx, conn, Frame{Type: FrameShellRun, ID: "j1", Script: "echo hi", TimeoutSeconds: 5})
+				_ = wsjson.Write(ctx, conn, Frame{Type: FrameShellRun, ID: "j1", Script: "echo hi", TimeoutSeconds: 5}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}
 			if f.Type == FrameShellResult {
 				answer <- f
@@ -144,7 +144,7 @@ func TestPersonalRunner_ReportsCommandsOffAndRefusesThem(t *testing.T) {
 func TestMachineRunner_RefusesCommandsWithoutItsOperatorsOptIn(t *testing.T) {
 	answer := make(chan Frame, 1)
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameShellRun, ID: "j1", Script: "echo hi", TimeoutSeconds: 5})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameShellRun, ID: "j1", Script: "echo hi", TimeoutSeconds: 5}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {
@@ -227,7 +227,7 @@ func TestHandler_RunShell(t *testing.T) {
 		f := newT3Fixture(t)
 		conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version="+lastWithoutShell)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = conn.CloseNow() })
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 		eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 		require.ErrorIs(t, f.h.RunShell(t.Context(), "c-laptop", ShellRun{ID: "j1", Script: "ls", Timeout: time.Minute}, newRecordingSink()), ErrCannotRunShell)
@@ -253,7 +253,7 @@ func TestHandler_RunShell(t *testing.T) {
 
 		second := newRecordingSink()
 		require.NoError(t, f.h.RunShell(t.Context(), "c-laptop", ShellRun{ID: "j2", Script: "sleep 99", Timeout: time.Minute}, second))
-		_ = conn.CloseNow()
+		_ = conn.CloseNow() //nolint:errcheck // a close error says nothing about what the test checks
 		got := <-second.done
 		assert.Equal(t, ShellStatusFailed, got.Status)
 		assert.Contains(t, got.Error, "disconnected")

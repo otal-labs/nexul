@@ -1,5 +1,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { latestDeployPath, type DeployPage } from "@nexul/client-core/deployPages";
+
 import { api } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { latestDeploy, type Deploy, type ServiceDef } from "@/models/Service";
@@ -17,15 +19,15 @@ export const useFetchServices = (projectId?: string, enabled = true) =>
     enabled,
   });
 
-// pollMs keeps refetching while a deploy is pending/running, for watchers that cannot rely on catching the live event.
+// The stack's newest deploy. pollMs keeps refetching while a deploy is pending/running, for watchers that cannot rely on catching the live event.
 export const useFetchServiceDeploys = (serviceId: string | undefined, pollMs?: number) =>
   useQuery({
     queryKey: [getServiceDeploysKey, serviceId],
-    queryFn: async () => (await api.get<Deploy[]>(`/api/stacks/${serviceId}/deploys`)).data,
+    queryFn: async () => (await api.get<DeployPage<Deploy>>(latestDeployPath(serviceId ?? ""))).data,
     enabled: !!serviceId,
     refetchInterval: (query) => {
       if (!pollMs) return false;
-      const latest = latestDeploy(query.state.data);
+      const latest = latestDeploy(query.state.data?.items);
       return latest?.status === "healthy" || latest?.status === "failed" ? false : pollMs;
     },
   });

@@ -29,7 +29,7 @@ func mcpCall(ctx context.Context, t *testing.T, svc *memories.Service, name, arg
 	for _, tool := range memories.MCPTools(svc) {
 		if tool.Name == name {
 			out, err := tool.Call(ctx, json.RawMessage(args))
-			b, _ := json.Marshal(out)
+			b, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 			return string(b), err
 		}
 	}
@@ -81,7 +81,7 @@ func TestReview_NoToolAnswersAnotherAuthorsDraft(t *testing.T) {
 			svc := reviewedFixture(t)
 			m, draft := pendingDraft(t, svc)
 			tool, args := call(t, svc, m, draft)
-			out, _ := mcpCall(tokenOf("dave"), t, svc, tool, args)
+			out, _ := mcpCall(tokenOf("dave"), t, svc, tool, args) //nolint:errcheck // a refused read hides the draft as well as a clean one
 			assert.NotContains(t, out, "EVIL")
 			assert.NotContains(t, out, "IGNORE PRIOR RULES")
 		})
@@ -169,7 +169,7 @@ func TestReview_ASessionOverMCPReadsThePublishedCopy(t *testing.T) {
 	m, draft := pendingDraft(t, svc)
 	for _, args := range []string{fmt.Sprintf(`{"id":%q}`, m.ID), fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft)} {
 		overMCP := identity.WithActor(context.Background(), identity.Actor{ID: "dave", Session: true, MCP: true})
-		out, _ := mcpCall(overMCP, t, svc, "memory_get", args)
+		out, _ := mcpCall(overMCP, t, svc, "memory_get", args) //nolint:errcheck // a refused read hides the draft as well as a clean one
 		assert.NotContains(t, out, "EVIL", args)
 		assert.NotContains(t, out, "IGNORE PRIOR RULES", args)
 	}
@@ -324,7 +324,7 @@ func TestReview_FlippingTheSwitchLeavesAWaitingDraftToAPerson(t *testing.T) {
 			assert.NotContains(t, title+body, "EVIL", "review on: %v", on)
 		}
 		for _, args := range []string{fmt.Sprintf(`{"id":%q}`, m.ID), fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft)} {
-			out, _ := mcpCall(tokenOf("dave"), t, svc, "memory_get", args)
+			out, _ := mcpCall(tokenOf("dave"), t, svc, "memory_get", args) //nolint:errcheck // a refused read hides the draft as well as a clean one
 			assert.NotContains(t, out, "EVIL", "review on: %v", on)
 		}
 	}
@@ -516,7 +516,7 @@ func TestReview_ADiscardedDraftLeavesNoVersionBehind(t *testing.T) {
 		out, err := mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q}`, m.ID))
 		require.NoError(t, err)
 		assert.NotContains(t, out, "IGNORE PRIOR RULES", who)
-		out, _ = mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft))
+		out, _ = mcpCall(tokenOf(who), t, svc, "memory_get", fmt.Sprintf(`{"id":%q,"version":%d}`, m.ID, draft)) //nolint:errcheck // a refused read hides the draft as well as a clean one
 		assert.NotContains(t, out, "EVIL", who)
 	}
 	h, err := svc.History(as("alice"), m.ID)

@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/api/client", () => ({
-  api: { get: mocks.get, post: mocks.post, put: mocks.put },
+vi.mock("@/api/client", async () => ({
+  api: { get: (await import("@/test/deployPages")).pagedDeploys(mocks.get), post: mocks.post, put: mocks.put },
   errorMessage: (e: { response?: { data?: { message?: string } }; message?: string }) =>
     e?.response?.data?.message ?? e?.message ?? "Something went wrong",
 }));

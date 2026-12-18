@@ -82,6 +82,7 @@ func newReadRecordingStore(t *testing.T) (*Store, *tablesRead) {
 
 func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 	now := time.Now()
+	//nolint:errcheck // each pass only has to read its tables; what a read finds does not matter
 	tests := []struct {
 		name   string
 		writes []TableWrite
@@ -163,6 +164,9 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Connectors.GetCredentials(ctx, email.ConnectorID)
 			_, _ = s.Email.MissedOptedIn(ctx)
 			_, _ = s.Email.MissedItems(ctx, email.StoredPreference{UserID: "alice", Level: email.LevelAll}, email.Scope{}, 50)
+		}},
+		{"request counts while no stack is counted", RequestCountWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.Stacks.ListWithErrorRate(ctx)
 		}},
 		{"ticket claim expiry", ClaimExpiryWrites, nil, func(ctx context.Context, s *Store) {
 			_, _, _ = s.Tickets.NextClaimDeadline(ctx)

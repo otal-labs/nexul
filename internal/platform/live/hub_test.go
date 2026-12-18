@@ -41,7 +41,7 @@ func dialClient(t *testing.T, hub *Hub, srv *httptest.Server) *websocket.Conn {
 	t.Cleanup(cancel)
 	conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):], nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -130,7 +130,7 @@ func TestHub_AudienceKeepsAFrameFromSocketsItRefuses(t *testing.T) {
 		t.Cleanup(cancel)
 		conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):]+"?user="+user, nil)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = conn.CloseNow() })
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 		return conn
 	}
 	alice, bob := dial("alice"), dial("bob")
@@ -177,10 +177,10 @@ func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 	ctx := t.Context()
 	stalled, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):], nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = stalled.CloseNow() })
+	t.Cleanup(func() { _ = stalled.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	reader, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):], nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = reader.CloseNow() })
+	t.Cleanup(func() { _ = reader.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	reader.SetReadLimit(1 << 20)
 	require.Eventually(t, func() bool {
 		hub.mu.Lock()
@@ -208,7 +208,7 @@ func TestHub_Publish_ASocketThatStopsReadingHoldsUpNobody(t *testing.T) {
 	go func() {
 		defer close(published)
 		for range frames {
-			_ = hub.Publish(ctx, "chat.agent.stream", payload)
+			_ = hub.Publish(ctx, "chat.agent.stream", payload) //nolint:errcheck // the test checks what the reader gets, not the publish
 			select {
 			case <-read:
 			case <-received:
@@ -245,7 +245,7 @@ func serveAs(t *testing.T, hub *Hub) func(user, credential string) *websocket.Co
 		before := len(hub.Sockets())
 		conn, _, err := websocket.Dial(ctx, "ws"+srv.URL[len("http"):]+"?user="+user+"&credential="+credential, nil)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = conn.CloseNow() })
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 		require.Eventually(t, func() bool { return len(hub.Sockets()) == before+1 }, 3*time.Second, 5*time.Millisecond)
 		return conn
 	}

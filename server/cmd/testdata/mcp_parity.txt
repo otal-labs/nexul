@@ -587,7 +587,7 @@ GET /api/stacks/{id}/checks tool stack_get
 POST /api/stacks/{id}/checks tool stack_update
 DELETE /api/stacks/{id}/checks/{check_id} tool stack_update
 PATCH /api/stacks/{id}/checks/{check_id} tool stack_update
-GET /api/stacks/{id}/deploys legacy
+GET /api/stacks/{id}/deploys tool deploy_list
 GET /api/stacks/{id}/episodes/{episode_id} tool stack_get
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement session UnacknowledgeEpisode takes identity.OwnDevice
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement session AcknowledgeEpisode takes identity.OwnDevice

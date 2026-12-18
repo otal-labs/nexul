@@ -37,7 +37,7 @@ func fakeGitHub(t *testing.T, latest ghRelease, list []ghRelease, assetBody stri
 	})
 	mux.HandleFunc("/assets/binary", func(w http.ResponseWriter, r *http.Request) {
 		*authHeaders = append(*authHeaders, r.Header.Get("Authorization"))
-		_, _ = w.Write([]byte(assetBody))
+		_, _ = w.Write([]byte(assetBody)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -246,7 +246,7 @@ func TestClient_Download(t *testing.T) {
 func TestClient_Checksums(t *testing.T) {
 	t.Run("parses sha256 lines keyed by name", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = fmt.Fprint(w, "aaa111  nexul-runner-linux-amd64\nbbb222  nexul-server-linux-amd64.tar.gz\n")
+			_, _ = fmt.Fprint(w, "aaa111  nexul-runner-linux-amd64\nbbb222  nexul-server-linux-amd64.tar.gz\n") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		c := New(Config{})

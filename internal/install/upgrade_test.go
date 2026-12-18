@@ -217,7 +217,8 @@ func TestRunUpgrade_Report(t *testing.T) {
 		report := filepath.Join(t.TempDir(), "upgrade.report")
 
 		require.NoError(t, th.runUpgrade(t.Context(), []string{"--version", "v0.2.2", "--report", report}))
-		self, _ := th.Executable()
+		self, err := th.Executable()
+		require.NoError(t, err)
 		assert.Equal(t, []string{self, "upgrade", "--version", "v0.2.2", "--report", report}, th.reexec)
 	})
 }
@@ -228,7 +229,8 @@ func TestRunUpgrade_Detach_StartsATransientUnit(t *testing.T) {
 
 	calls := th.exec.callsTo("systemd-run")
 	require.Len(t, calls, 1)
-	self, _ := th.Executable()
+	self, err := th.Executable()
+	require.NoError(t, err)
 	assert.Regexp(t, `^systemd-run --unit nexul-upgrade-[a-z2-7]{8} --collect --quiet `+regexp.QuoteMeta(self)+` upgrade --version v0.2.2 --yes$`, calls[0])
 	assert.Contains(t, th.out.String(), "journalctl -u nexul-upgrade-")
 }
@@ -374,9 +376,9 @@ func TestResolveTarget(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/otal-labs/nexul/releases/latest":
-			_, _ = w.Write([]byte(`{"tag_name": "v0.2.3"}`))
+			_, _ = w.Write([]byte(`{"tag_name": "v0.2.3"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case "/repos/otal-labs/nexul/releases":
-			_, _ = w.Write([]byte(`[{"tag_name": "v0.2.4-beta.2", "prerelease": true}]`))
+			_, _ = w.Write([]byte(`[{"tag_name": "v0.2.4-beta.2", "prerelease": true}]`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		default:
 			http.NotFound(w, r)
 		}

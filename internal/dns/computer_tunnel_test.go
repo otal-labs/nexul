@@ -41,7 +41,7 @@ func (f *fakeCloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body map[string]any
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	op, id := route(r.Method, strings.TrimPrefix(r.URL.Path, "/client/v4/"))
 	f.calls = append(f.calls, op)
 	if status := f.fail[op]; status != 0 {
@@ -150,7 +150,7 @@ func reply(w http.ResponseWriter, status int, result any, errMsg string) {
 	if errMsg != "" {
 		out["errors"] = []map[string]any{{"code": 1000, "message": errMsg}}
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	_ = json.NewEncoder(w).Encode(out) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 // leftover is a computer tunnel pairing through one made: its tunnel, route, DNS record and Access app, still connected.

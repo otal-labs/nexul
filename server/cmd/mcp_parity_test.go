@@ -18,7 +18,7 @@ var updateMCPParity = flag.Bool("update-mcp-parity", false, "add a row for every
 const mcpParityFile = "testdata/mcp_parity.txt"
 
 // legacyRows is how many routes predate the ledger unanswered; it only goes down, as each is classified.
-const legacyRows = 373
+const legacyRows = 372
 
 // mcpParityChoices is what every failure below tells the builder of a new route.
 const mcpParityChoices = "give it one of: `tool <name>` (the MCP tool that does the same, extending an existing tool before adding one), " +
@@ -33,7 +33,7 @@ func readParity(t *testing.T) (header []string, rows []parityRow) {
 	t.Helper()
 	f, err := os.Open(mcpParityFile)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }() //nolint:errcheck // read-only
 	for s := bufio.NewScanner(f); s.Scan(); {
 		line := strings.TrimSpace(s.Text())
 		if line == "" || strings.HasPrefix(line, "#") {

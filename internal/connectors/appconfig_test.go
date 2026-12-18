@@ -89,7 +89,11 @@ func TestSetAppConfig_VerifierRejects_NothingStored(t *testing.T) {
 	if err == nil || !errors.Is(err, apperrs.ErrInvalid) || !strings.Contains(err.Error(), "client secret") {
 		t.Fatalf("SetAppConfig err = %v, want the verifier's ErrInvalid", err)
 	}
-	if got, _ := appStore.GetAppConfig(context.Background(), "github"); got.Configured() {
+	got, err := appStore.GetAppConfig(context.Background(), "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Configured() {
 		t.Fatalf("rejected app config must not be stored, got %+v", got)
 	}
 }
@@ -104,7 +108,11 @@ func TestSetAppConfig_OwnerOnly_NonOwnerRejected(t *testing.T) {
 	if !errors.Is(err, apperrs.ErrForbidden) {
 		t.Fatalf("SetAppConfig (non-owner) = %v, want ErrForbidden", err)
 	}
-	if got, _ := store.GetAppConfig(context.Background(), "github"); got.Configured() {
+	got, err := store.GetAppConfig(context.Background(), "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Configured() {
 		t.Fatalf("non-owner call must not reach storage, got %+v", got)
 	}
 }

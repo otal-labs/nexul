@@ -24,10 +24,10 @@ func TestHTTPGoogleClient_Exchange(t *testing.T) {
 		assert.Equal(t, "https://x/auth/google/callback", r.Form.Get("redirect_uri"))
 		w.Header().Set("Content-Type", "application/json")
 		if r.Form.Get("code") == "bad" {
-			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = w.Write([]byte(`{"access_token":"at"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c = NewHTTPGoogleClient("id", "secret", "https://x/auth/google/callback", srv.Client())
@@ -60,7 +60,7 @@ func TestHTTPGoogleClient_FetchUser(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "Bearer at", r.Header.Get("Authorization"))
-				_, _ = w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			defer srv.Close()
 			c := NewHTTPGoogleClient("id", "secret", "", srv.Client())

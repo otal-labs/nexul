@@ -9,8 +9,8 @@ import { pickOption } from "@/test/pickOption";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), errorMessage: vi.fn(() => "") }));
 
-vi.mock("@/api/client", () => ({
-  api: { get: mocks.get, post: mocks.post },
+vi.mock("@/api/client", async () => ({
+  api: { get: (await import("@/test/deployPages")).pagedDeploys(mocks.get), post: mocks.post },
   errorMessage: mocks.errorMessage,
 }));
 

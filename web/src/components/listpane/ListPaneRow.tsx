@@ -45,8 +45,8 @@ interface ListPaneRowProps {
 // The link's ::after covers the row so the whole row opens it; actions and trailing sit above that layer.
 export const ListPaneRow = ({ to, title, muted = false, leading, titleIcon, titleClassName, snippet = "", detail, selected, meta, actions, menu, trailing, dense = false, oneLineTitle = false, metaOnTitleLine = false, prefetch, drag }: ListPaneRowProps) => {
   // Inline in the title's line box, a mono count sits on the title's baseline instead of centring in it.
-  const onTitleLine = metaOnTitleLine && cn("block h-lh text-row", dense ? "mt-1.5" : "mt-2");
-  const titleLineBox = metaOnTitleLine && cn("h-lh text-row", dense ? "mt-1.5" : "mt-2");
+  const onTitleLine = metaOnTitleLine && cn("block h-lh text-row", dense ? "mt-1.5 pointer-coarse:mt-3" : "mt-2");
+  const titleLineBox = metaOnTitleLine && cn("h-lh text-row", dense ? "mt-1.5 pointer-coarse:mt-3" : "mt-2");
   const ref = useRef<HTMLLIElement>(null);
   const setDragNode = drag?.setNodeRef;
   const setRef = useCallback(
@@ -94,7 +94,7 @@ export const ListPaneRow = ({ to, title, muted = false, leading, titleIcon, titl
           to={to}
           aria-current={selected ? "page" : undefined}
           draggable={drag ? false : undefined}
-          className={cn("quiet-focus min-w-0 flex-1 after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus", dense ? "py-1.5" : "py-2")}
+          className={cn("quiet-focus min-w-0 flex-1 after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus", dense ? "py-1.5 pointer-coarse:py-3" : "py-2")}
         >
           <span className={cn("flex min-w-0 items-start gap-1.5 text-row", cornerMeta && "pr-12")}>
             {leading && <span className="flex h-lh shrink-0 items-center">{leading}</span>}

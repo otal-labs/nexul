@@ -54,10 +54,10 @@ func TestApp_InstallationToken_ExchangesAJWTAndReusesTheTokenUntilNearExpiry(t *
 		assert.Equal(t, "Iv1.acme", claims["iss"], "the client ID is the issuer")
 		n := mints.Add(1)
 		if n == 3 {
-			_, _ = fmt.Fprint(w, `{"token":"","expires_at":"2099-01-01T00:00:00Z"}`)
+			_, _ = fmt.Fprint(w, `{"token":"","expires_at":"2099-01-01T00:00:00Z"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":%q}`, n, now.Add(time.Hour).Format(time.RFC3339)) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":%q}`, n, now.Add(time.Hour).Format(time.RFC3339)) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
@@ -107,15 +107,15 @@ func TestApp_InstallationAccounts_ListedAgainAfterARejectedKeyNamesEachInstallat
 		page := r.URL.Query().Get("page")
 		if page == "2" && !jwtSignedBy(r, &newKey.PublicKey) {
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = fmt.Fprint(w, `{"message":"A JSON web token could not be decoded"}`)
+			_, _ = fmt.Fprint(w, `{"message":"A JSON web token could not be decoded"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if page == "2" {
-			_, _ = fmt.Fprint(w, `[{"id":2,"account":{"id":22,"login":"globex"}}]`)
+			_, _ = fmt.Fprint(w, `[{"id":2,"account":{"id":22,"login":"globex"}}]`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		w.Header().Set("Link", fmt.Sprintf(`<%s/app/installations?page=2>; rel="next"`, srv.URL))
-		_, _ = fmt.Fprint(w, `[{"id":1,"account":{"id":11,"login":"acme"}}]`)
+		_, _ = fmt.Fprint(w, `[{"id":1,"account":{"id":11,"login":"acme"}}]`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	cache := &AppCache{Reresolve: func(context.Context, string) (string, bool) { return pemOf(newKey), true }}
@@ -140,10 +140,10 @@ func TestApp_RejectedKey_IsReplacedByItsFreshValueAndTheCallSentOnceMore(t *test
 		attempts.Add(1)
 		if !jwtSignedBy(r, &newKey.PublicKey) {
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = fmt.Fprint(w, `{"message":"A JSON web token could not be decoded"}`)
+			_, _ = fmt.Fprint(w, `{"message":"A JSON web token could not be decoded"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"token":"ghs_new","expires_at":"2099-01-01T00:00:00Z"}`)
+		_, _ = fmt.Fprint(w, `{"token":"ghs_new","expires_at":"2099-01-01T00:00:00Z"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	cache := &AppCache{Reresolve: func(_ context.Context, stale string) (string, bool) {

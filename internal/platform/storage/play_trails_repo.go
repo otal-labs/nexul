@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/plays"
 
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -198,6 +199,50 @@ func (r *PlayTrailsRepo) ListTrailsByTarget(ctx context.Context, targetType play
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+func (r *PlayTrailsRepo) TrailPlaysOnTarget(ctx context.Context, targetType plays.TargetType, targetID string) (map[string][]string, error) {
+	rows, err := r.q.ListPlayTrailPlaysByTarget(ctx, sqlcgen.ListPlayTrailPlaysByTargetParams{TargetType: string(targetType), TargetID: targetID})
+	if err != nil {
+		return nil, fmt.Errorf("list the plays run on %s %s: %w", targetType, targetID, err)
+	}
+	out := map[string][]string{}
+	for _, row := range rows {
+		out[row.WorkspaceID] = append(out[row.WorkspaceID], row.PlayID)
+	}
+	return out, nil
+}
+
+func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetRuns, w paging.Window) ([]*plays.Trail, int, error) {
+	q := &pageQuery{from: "play_trails pt", id: "pt.id", order: "pt.started_at DESC, pt.id DESC"}
+	q.where("pt.target_type = ? AND pt.target_id = ?", string(f.TargetType), f.TargetID)
+	if f.PlayID != "" {
+		q.where("pt.play_id = ?", f.PlayID)
+	}
+	q.where("(pt.starter_id = ? OR pt.play_id IN (SELECT value FROM json_each(?)))", f.Mine, idsJSON(f.Plays))
+	if !f.Projects.All {
+		q.where("(pt.project_id = '' OR pt.project_id IN (SELECT value FROM json_each(?)))", idsJSON(f.Projects.ProjectIDs))
+	}
+	ids, total, err := q.page(ctx, r.db, w)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page trails for %s %s: %w", f.TargetType, f.TargetID, err)
+	}
+	if len(ids) == 0 {
+		return []*plays.Trail{}, total, nil
+	}
+	rows, err := r.q.ListPlayTrailsByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, 0, fmt.Errorf("read trails for %s %s: %w", f.TargetType, f.TargetID, err)
+	}
+	out := make([]*plays.Trail, 0, len(rows))
+	for _, row := range rows {
+		t, err := toTrail(row)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, t)
+	}
+	return inOrder(ids, out, func(t *plays.Trail) string { return t.ID }), total, nil
 }
 
 func (r *PlayTrailsRepo) ListActiveTrailsByTargets(ctx context.Context, targetType plays.TargetType, targetIDs []string) ([]*plays.Trail, error) {

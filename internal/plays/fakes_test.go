@@ -287,7 +287,7 @@ type fakePerm struct {
 }
 
 func newFakePerm(grants map[string][]permissions.Action) *fakePerm {
-	return &fakePerm{grants: grants, denied: map[string]map[string]bool{}}
+	return &fakePerm{grants: grants, denied: map[string]map[string]bool{}, projects: []string{projectID, otherProj}}
 }
 
 func (f *fakePerm) HasPermission(_ context.Context, userID, _ string, action permissions.Action, resourceType, resourceID string) bool {

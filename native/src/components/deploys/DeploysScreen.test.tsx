@@ -27,8 +27,11 @@ const deploysByStack: Record<string, unknown[]> = {
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
   if (url === "/api/stacks?workspace_id=ws-1") return Promise.resolve(stacks);
-  const match = /\/api\/stacks\/(.+)\/deploys/.exec(url);
-  if (match?.[1]) return Promise.resolve(deploysByStack[match[1]] ?? []);
+  const match = /\/api\/stacks\/(.+)\/deploys\?limit=1$/.exec(url);
+  if (match?.[1]) {
+    const items = deploysByStack[match[1]] ?? [];
+    return Promise.resolve({ items, total: items.length, last_healthy: null });
+  }
   throw new Error(`unexpected GET ${url}`);
 };
 

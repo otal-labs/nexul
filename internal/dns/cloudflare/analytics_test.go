@@ -31,12 +31,12 @@ type graphqlStub struct {
 
 func (g *graphqlStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.path, g.auth = r.URL.Path, r.Header.Get("Authorization")
-	body, _ := io.ReadAll(r.Body)
-	_ = json.Unmarshal(body, &g.request)
+	body, _ := io.ReadAll(r.Body)        //nolint:errcheck // a bad request fails the test's checks on what the fake received
+	_ = json.Unmarshal(body, &g.request) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	if g.status != 0 {
 		w.WriteHeader(g.status)
 	}
-	_, _ = io.WriteString(w, g.response)
+	_, _ = io.WriteString(w, g.response) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func analyticsClient(t *testing.T, stub *graphqlStub) *Client {

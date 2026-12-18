@@ -1,42 +1,16 @@
 # What the crawl gate (scripts/ci.sh crawl, web/e2e/crawl.ts --baseline) still finds on the e2e seed: role, config,
 # route, check, element. It only shrinks: a new finding fails the gate, and so does a line here the crawl no longer
 # finds, until the fix deletes it. Tickets: tap-target NEXUL-513.
-member 1024touch / tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
-member 1024touch /default tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
-member 1024touch /default/calendar tap-target div>div>div>button[Previous month]
 member 1024touch /default/inbox tap-target div>div>div>div[Resize list]
 member 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Brutalism"
 member 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Deep Purple"
 member 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Indigo Clean"
 member 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Tiesen"
-member 1024touch /settings/booking tap-target div>div>div>input[input]
-member 1024touch /settings/security tap-target div>div>div>button[button] "Copy connection token"
-member touch / tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
-member touch /default tap-target div>ul>li>button[Message E#E User] "EU E#E User @e#e-user"
-member touch /default/calendar tap-target div>div>div>button[Previous month]
-member touch /settings/booking tap-target div>div>div>input[input]
-owner 1024touch / tap-target div>section[Inbox]>div>a "Open inbox"
-owner 1024touch / tap-target div>section[Plays running]>div>a "Open board"
-owner 1024touch / tap-target div>section[Recently edited docs]>div>a "Open docs"
-owner 1024touch / tap-target div>section[Shipped this week]>div>a "Open board"
-owner 1024touch / tap-target div>section[Your tickets]>div>a "Open board"
-owner 1024touch /default tap-target div>section[Inbox]>div>a "Open inbox"
-owner 1024touch /default tap-target div>section[Plays running]>div>a "Open board"
-owner 1024touch /default tap-target div>section[Recently edited docs]>div>a "Open docs"
-owner 1024touch /default tap-target div>section[Shipped this week]>div>a "Open board"
-owner 1024touch /default tap-target div>section[Your tickets]>div>a "Open board"
 owner 1024touch /default/access/roles tap-target div>div>div>div[Resize list]
-owner 1024touch /default/access/roles tap-target div>ul[Overview]>li[context-menu-trigger]>a "Compare roles"
-owner 1024touch /default/access/roles tap-target div>ul[Overview]>li[context-menu-trigger]>a "People without a role"
-owner 1024touch /default/access/roles/compare tap-target div>header>div>a[Back to roles] "Roles"
 owner 1024touch /default/access/roles/compare tap-target tr>th>span>button "Show # held by no role"
 owner 1024touch /default/access/roles/compare tap-target tr>th>span>button[Roles shown: All roles] "All roles"
 owner 1024touch /default/access/roles/none tap-target div>div>div>div[Resize list]
-owner 1024touch /default/access/roles/none tap-target div>ul[Overview]>li[context-menu-trigger]>a "Compare roles"
-owner 1024touch /default/access/roles/none tap-target div>ul[Overview]>li[context-menu-trigger]>a "People without a role"
 owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>div>div>div[Resize list]
-owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>ul[Overview]>li[context-menu-trigger]>a "Compare roles"
-owner 1024touch /default/access/roles/role-workspace-default-owner tap-target div>ul[Overview]>li[context-menu-trigger]>a "People without a role"
 owner 1024touch /default/agent tap-target div>div>span>button[Turn this auto play on or off]
 owner 1024touch /default/agent tap-target section[Classify the failure]>div>div>button[+ Add auto play] "+ Add auto play"
 owner 1024touch /default/agent tap-target section[Decisions check]>div>div>button "When it enters Done The mover's computer"
@@ -45,163 +19,30 @@ owner 1024touch /default/agent tap-target section[Fix PR with AI]>div>div>button
 owner 1024touch /default/agent tap-target section[Fix with AI]>div>div>button "When it becomes unblocked, stage is Back"
 owner 1024touch /default/agent tap-target section[Fix with AI]>div>div>button "When it enters In progress The developer"
 owner 1024touch /default/agent tap-target section[Heal tests with AI]>div>div>button[+ Add auto play] "+ Add auto play"
-owner 1024touch /default/automations tap-target ul>li>div>a "Crash intake"
-owner 1024touch /default/automations tap-target ul>li>div>a "PR opened"
-owner 1024touch /default/automations tap-target ul>li>div>a "Ticket finished"
-owner 1024touch /default/automations/default-crash-intake tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
-owner 1024touch /default/automations/default-crash-intake tap-target div>div>span>a "Needs configuration"
 owner 1024touch /default/automations/default-crash-intake tap-target div>div>span>span[tooltip-trigger] "# event"
-owner 1024touch /default/automations/default-crash-intake tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner 1024touch /default/automations/default-crash-intake/settings tap-target div>div>span>a "Needs configuration"
 owner 1024touch /default/automations/default-crash-intake/settings tap-target div>div>span>span[tooltip-trigger] "# event"
-owner 1024touch /default/automations/default-crash-intake/settings tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner 1024touch /default/automations/default-pr-opened tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
 owner 1024touch /default/automations/default-pr-opened tap-target div>div>span>span[tooltip-trigger] "# event"
-owner 1024touch /default/automations/default-pr-opened tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner 1024touch /default/automations/default-ticket-finished tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
 owner 1024touch /default/automations/default-ticket-finished tap-target div>div>span>span[tooltip-trigger] "# event"
-owner 1024touch /default/automations/default-ticket-finished tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner 1024touch /default/board tap-target div>div>div>button[Show Done, # tickets] "Done #"
-owner 1024touch /default/board tap-target div>div>h#>button[New ticket in Backlog]
-owner 1024touch /default/board tap-target div>div>h#>button[New ticket in In progress]
-owner 1024touch /default/board tap-target div>div>h#>button[New ticket in In review]
-owner 1024touch /default/board tap-target div>div>h#>button[New ticket in Testing]
-owner 1024touch /default/board tap-target div>div>h#>span[Reorder Backlog] "Backlog #"
-owner 1024touch /default/board tap-target div>div>h#>span[Reorder In progress] "In progress #"
-owner 1024touch /default/board tap-target div>div>h#>span[Reorder In review] "In review #"
-owner 1024touch /default/board tap-target div>div>h#>span[Reorder Testing] "Testing #"
-owner 1024touch /default/board/:id tap-target div>div>div>button[Show Done, # tickets] "Done #"
-owner 1024touch /default/board/:id tap-target div>div>h#>button[New ticket in Backlog]
-owner 1024touch /default/board/:id tap-target div>div>h#>button[New ticket in In progress]
-owner 1024touch /default/board/:id tap-target div>div>h#>button[New ticket in In review]
-owner 1024touch /default/board/:id tap-target div>div>h#>button[New ticket in Testing]
-owner 1024touch /default/board/:id tap-target div>div>h#>span[Reorder Backlog] "Backlog #"
-owner 1024touch /default/board/:id tap-target div>div>h#>span[Reorder In progress] "In progress #"
-owner 1024touch /default/board/:id tap-target div>div>h#>span[Reorder In review] "In review #"
-owner 1024touch /default/board/:id tap-target div>div>h#>span[Reorder Testing] "Testing #"
-owner 1024touch /default/calendar tap-target div>div>div>button[Previous month]
-owner 1024touch /default/configuration tap-target div>div>div>input[URL]
-owner 1024touch /default/configuration/general tap-target div>div>div>input[URL]
-owner 1024touch /default/configuration/mentions tap-target form[mention-chip-form]>div>div>textarea[textarea]
 owner 1024touch /default/docs tap-target div>div>div>div[Resize list]
 owner 1024touch /default/inbox tap-target div>div>div>div[Resize list]
 owner 1024touch /default/memories tap-target div>div>div>div[Resize list]
 owner 1024touch /default/memories tap-target div>div>label>button[Review memory changes]
 owner 1024touch /default/projects/:id/interview tap-target div>div>p>button "# need you"
-owner 1024touch /default/projects/:id/interview tap-target div>section[Initial questions]>h#>button "Initial questions #/#"
-owner 1024touch /default/projects/:id/interview tap-target li>div>div>textarea[Your answer]
-owner 1024touch /default/projects/:id/settings tap-target div>div>div>button[Rename project] "E#E Project"
-owner 1024touch /default/projects/:id/settings/general tap-target div>div>div>button[Rename project] "E#E Project"
-owner 1024touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add backlog status]
-owner 1024touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add done status]
-owner 1024touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add progress status]
-owner 1024touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add review status]
-owner 1024touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add testing status]
-owner 1024touch /default/projects/:id/settings/types tap-target li>span>span>button[Actions for task]
-owner 1024touch /default/projects/:id/settings/types tap-target span>span>span>button[Color for task]
-owner 1024touch /default/releases tap-target div>div>div>button[Show archived releases]
 owner 1024touch /default/releases tap-target div>div>div>div[Resize list]
-owner 1024touch /settings tap-target li>div>p>a[GitHub App settings] "App settings"
 owner 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Brutalism"
 owner 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Deep Purple"
 owner 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Indigo Clean"
 owner 1024touch /settings/appearance tap-target section[appearance-theme]>div>div[Theme]>button "Tiesen"
-owner 1024touch /settings/booking tap-target div>div>div>input[input]
-owner 1024touch /settings/dns tap-target div>div>label>select[Time to keep a change] "# seconds # min # min # min # min # m"
-owner 1024touch /settings/profile tap-target li>div>p>a[GitHub App settings] "App settings"
-owner 1024touch /settings/security tap-target div>div>div>button[button] "Copy connection token"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Audit via AI instructions] "Audit via AI Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Clarify via AI instructio] "Clarify via AI Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Decisions check instructi] "Decisions check Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Draft interview instructi] "Draft interview Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Fix with AI instructions] "Fix with AI Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Interview instructions] "Interview Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Interview questions] "Interview questions Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Mention chip] "Mention chip Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Test with AI instructions] "Test with AI Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit To tickets via AI instruc] "To tickets via AI Default"
-owner 1024touch /settings/templates tap-target ul>li>div>button[Edit Update doc via AI instruc] "Update doc via AI Default"
-owner touch / tap-target div>section[Inbox]>div>a "Open inbox"
-owner touch / tap-target div>section[Plays running]>div>a "Open board"
-owner touch / tap-target div>section[Recently edited docs]>div>a "Open docs"
-owner touch / tap-target div>section[Shipped this week]>div>a "Open board"
-owner touch / tap-target div>section[Your tickets]>div>a "Open board"
-owner touch /default tap-target div>section[Inbox]>div>a "Open inbox"
-owner touch /default tap-target div>section[Plays running]>div>a "Open board"
-owner touch /default tap-target div>section[Recently edited docs]>div>a "Open docs"
-owner touch /default tap-target div>section[Shipped this week]>div>a "Open board"
-owner touch /default tap-target div>section[Your tickets]>div>a "Open board"
-owner touch /default/access/roles tap-target div>ul[Overview]>li[context-menu-trigger]>a "Compare roles"
-owner touch /default/access/roles tap-target div>ul[Overview]>li[context-menu-trigger]>a "People without a role"
-owner touch /default/access/roles/compare tap-target div>header>div>a[Back to roles] "Roles"
 owner touch /default/access/roles/compare tap-target tr>th>span>button "Show # held by no role"
 owner touch /default/access/roles/compare tap-target tr>th>span>button[Roles shown: All roles] "All roles"
-owner touch /default/access/roles/none tap-target div>header>div>a[Back to roles] "Roles"
-owner touch /default/access/roles/role-workspace-default-owner tap-target div>header>div>a[Back to roles] "Roles"
 owner touch /default/agent tap-target div>div>span>button[Turn this auto play on or off]
-owner touch /default/agent tap-target div>section[Heal tests with AI]>div[context-menu-trigger]>button "Heal tests with AI Button on tickets in "
 owner touch /default/agent tap-target section[Classify the failure]>div>div>button[+ Add auto play] "+ Add auto play"
 owner touch /default/agent tap-target section[Decisions check]>div>div>button "When it enters Done The mover's computer"
 owner touch /default/agent tap-target section[Fix with AI]>div>div>button "When it enters In progress The developer"
-owner touch /default/agent tap-target section[Heal tests with AI]>div[context-menu-trigger]>span>button[Turn Heal tests with AI on or ]
-owner touch /default/automations tap-target ul>li>div>a "Crash intake"
-owner touch /default/automations tap-target ul>li>div>a "PR opened"
-owner touch /default/automations tap-target ul>li>div>a "Ticket finished"
-owner touch /default/automations/default-crash-intake tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
-owner touch /default/automations/default-crash-intake tap-target div>div>span>a "Needs configuration"
 owner touch /default/automations/default-crash-intake tap-target div>div>span>span[tooltip-trigger] "# event"
-owner touch /default/automations/default-crash-intake tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner touch /default/automations/default-crash-intake/settings tap-target div>div>span>a "Needs configuration"
 owner touch /default/automations/default-crash-intake/settings tap-target div>div>span>span[tooltip-trigger] "# event"
-owner touch /default/automations/default-crash-intake/settings tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner touch /default/automations/default-pr-opened tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
 owner touch /default/automations/default-pr-opened tap-target div>div>span>span[tooltip-trigger] "# event"
-owner touch /default/automations/default-pr-opened tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner touch /default/automations/default-ticket-finished tap-target div>div>div[Show runs]>button[toggle-group-item] "All"
 owner touch /default/automations/default-ticket-finished tap-target div>div>span>span[tooltip-trigger] "# event"
-owner touch /default/automations/default-ticket-finished tap-target div[tabs]>div>div[Automation sections]>button[tabs-trigger] "Runs"
-owner touch /default/board tap-target div>div>h#>button[New ticket in Backlog]
-owner touch /default/board tap-target div>div>h#>button[New ticket in In progress]
-owner touch /default/board tap-target div>div>h#>button[New ticket in In review]
-owner touch /default/board tap-target div>div>h#>span[Reorder Backlog] "Backlog #"
-owner touch /default/board tap-target div>div>h#>span[Reorder In progress] "In progress #"
-owner touch /default/board tap-target div>div>h#>span[Reorder In review] "In review #"
-owner touch /default/board/:id tap-target div>div>h#>button[New ticket in Backlog]
-owner touch /default/board/:id tap-target div>div>h#>button[New ticket in In progress]
-owner touch /default/board/:id tap-target div>div>h#>button[New ticket in In review]
-owner touch /default/board/:id tap-target div>div>h#>span[Reorder Backlog] "Backlog #"
-owner touch /default/board/:id tap-target div>div>h#>span[Reorder In progress] "In progress #"
-owner touch /default/board/:id tap-target div>div>h#>span[Reorder In review] "In review #"
-owner touch /default/calendar tap-target div>div>div>button[Previous month]
-owner touch /default/configuration tap-target div>div>div>input[URL]
-owner touch /default/configuration/general tap-target div>div>div>input[URL]
 owner touch /default/configuration/mentions tap-target form[mention-chip-form]>div>div>textarea[textarea]
-owner touch /default/docs tap-target div>div>div>button[New folder]
 owner touch /default/memories tap-target div>div>label>button[Review memory changes]
 owner touch /default/projects/:id/interview tap-target div>div>p>button "# need you"
-owner touch /default/projects/:id/interview tap-target div>section[Initial questions]>h#>button "Initial questions #/#"
-owner touch /default/projects/:id/interview tap-target li>div>div>textarea[Your answer]
-owner touch /default/projects/:id/settings tap-target div>div>div>button[Rename project] "E#E Project"
-owner touch /default/projects/:id/settings/general tap-target div>div>div>button[Rename project] "E#E Project"
-owner touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add backlog status]
-owner touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add done status]
-owner touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add progress status]
-owner touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add review status]
-owner touch /default/projects/:id/settings/statuses tap-target div>div>div>button[Add testing status]
-owner touch /default/projects/:id/settings/types tap-target li>span>span>button[Actions for task]
-owner touch /default/projects/:id/settings/types tap-target span>span>span>button[Color for task]
-owner touch /default/releases tap-target div>div>div>button[Show archived releases]
-owner touch /settings tap-target li>div>p>a[GitHub App settings] "App settings"
-owner touch /settings/booking tap-target div>div>div>input[input]
-owner touch /settings/dns tap-target div>div>label>select[Time to keep a change] "# seconds # min # min # min # min # m"
-owner touch /settings/notifications tap-target div>div>div>button[switch]
-owner touch /settings/profile tap-target li>div>p>a[GitHub App settings] "App settings"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Clarify via AI instructio] "Clarify via AI Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Draft interview instructi] "Draft interview Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Fix with AI instructions] "Fix with AI Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Interview instructions] "Interview Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Interview questions] "Interview questions Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Mention chip] "Mention chip Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Test with AI instructions] "Test with AI Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit To tickets via AI instruc] "To tickets via AI Default"
-owner touch /settings/templates tap-target ul>li>div>button[Edit Update doc via AI instruc] "Update doc via AI Default"

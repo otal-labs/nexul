@@ -20,10 +20,10 @@ func TestHarness_Pair_ExchangesThenReadsVersion(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "expires_in": 3600})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bearer-xyz", "expires_in": 3600}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("/.well-known/t3/environment", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"serverVersion": "0.0.34"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"serverVersion": "0.0.34"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

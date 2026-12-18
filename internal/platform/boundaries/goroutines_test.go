@@ -3,11 +3,8 @@ package boundaries_test
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
-	"path/filepath"
-	"regexp"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -16,52 +13,35 @@ import (
 // goHelper is the one file that may write a go statement: logging.Go and logging.Loop recover what they start.
 const goHelper = "internal/platform/logging/goroutine.go"
 
-// skippedDirs hold no server code: other languages, fixtures, and packages only tests import.
-var skippedDirs = regexp.MustCompile(`^(\.git|\.verify|node_modules|web|native|website|automations|sdk|client-core|desktop|testdata)$|test$|testutil$`)
-
 // An unrecovered panic on any goroutine ends the whole server, so every goroutine starts through logging.Go or
 // logging.Loop, or runs a function that opens by deferring a recover: logging.Recover, a function of the same
 // package that calls recover, or a literal that does. A WaitGroup's Go and a timer's AfterFunc are held to the same.
 func TestGoroutines_EveryOneRecoversAPanic(t *testing.T) {
-	root := filepath.Join("..", "..", "..")
-	pkgs := map[string][]string{}
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != root && skippedDirs.MatchString(d.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
-			pkgs[filepath.Dir(path)] = append(pkgs[filepath.Dir(path)], path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
+	type parsed struct {
+		fset *token.FileSet
+		file *ast.File
 	}
-	var bare []string
-	for _, paths := range pkgs {
-		fset := token.NewFileSet()
-		files := map[string]*ast.File{}
-		for _, path := range paths {
-			file, err := parser.ParseFile(fset, path, nil, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			files[path] = file
+	pkgs := map[string]map[string]parsed{}
+	eachGuardedGoFile(t, func(rel string, fset *token.FileSet, file *ast.File) {
+		dir := path.Dir(rel)
+		if pkgs[dir] == nil {
+			pkgs[dir] = map[string]parsed{}
 		}
-		p := newPackage(files)
-		for path, file := range files {
-			rel, _ := filepath.Rel(root, path)
-			if filepath.ToSlash(rel) == goHelper {
+		pkgs[dir][rel] = parsed{fset, file}
+	})
+	var bare []string
+	for _, files := range pkgs {
+		asts := map[string]*ast.File{}
+		for rel, f := range files {
+			asts[rel] = f.file
+		}
+		p := newPackage(asts)
+		for rel, f := range files {
+			if rel == goHelper {
 				continue
 			}
-			for _, n := range p.unrecoveredStarts(file) {
-				bare = append(bare, fmt.Sprintf("%s:%d", filepath.ToSlash(rel), fset.Position(n.Pos()).Line))
+			for _, n := range p.unrecoveredStarts(f.file) {
+				bare = append(bare, fmt.Sprintf("%s:%d", rel, f.fset.Position(n.Pos()).Line))
 			}
 		}
 	}

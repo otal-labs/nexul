@@ -42,7 +42,7 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/runner", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + credential}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	requests := &atomic.Int32{}
 	go func() {
 		for {
@@ -53,7 +53,7 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 			switch f.Type {
 			case runner.FrameDiscover:
 				requests.Add(1)
-				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameDiscoverResult, ID: f.ID, Containers: []runner.DiscoveredContainer{{Name: "shop-web-1", Image: "shop:1", Status: "running"}}})
+				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameDiscoverResult, ID: f.ID, Containers: []runner.DiscoveredContainer{{Name: "shop-web-1", Image: "shop:1", Status: "running"}}}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			case runner.FrameLogsRequest:
 				requests.Add(1)
 				seen(f)
@@ -61,9 +61,9 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 				if f.Target == runner.LogTargetRunner {
 					line = "2026-10-11T10:00:00Z INFO runner connected"
 				}
-				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsChunk, ID: f.ID, Lines: []runner.ContainerLogLine{{TS: "2026-10-11T10:00:00Z", Stream: runner.LogStreamStdout, Line: line}}})
+				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsChunk, ID: f.ID, Lines: []runner.ContainerLogLine{{TS: "2026-10-11T10:00:00Z", Stream: runner.LogStreamStdout, Line: line}}}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				if !f.Follow {
-					_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsEnd, ID: f.ID})
+					_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsEnd, ID: f.ID}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				}
 			}
 		}
@@ -126,7 +126,7 @@ func TestComputerContainers_OnlyTheOwnerSeesThem(t *testing.T) {
 		require.NoError(t, wsjson.Read(ctx, viewer, &msg))
 		require.Len(t, msg.Lines, 1)
 		assert.Equal(t, "listening on :8080", msg.Lines[0].Line)
-		_ = viewer.Close(websocket.StatusNormalClosure, "")
+		_ = viewer.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // a close error says nothing about what the test checks
 	})
 
 	t.Run("nobody else, whatever they hold", func(t *testing.T) {

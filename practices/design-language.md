@@ -121,6 +121,7 @@ in the three token files; this table holds the roles.
 | `focus` | `foreground` at 80% | `foreground` at 80% | the one focus indicator, see [Focus](#focus) | phone: a colour token, `--color-focus` |
 | `panel-ring` / `panel-highlight` | white at 7% / 5% | ink at 8% / white at 90% | a panel's hairline and its inner top edge | web and site only |
 | `field-warm` / `field-mid` / `field-low` | warm: `brand`'s hue, L 0.5, 70% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.45, 50% chroma, 30% alpha | warm: `brand`'s hue, L 0.93, 50% chroma, 40% alpha; mid: `card` at 55%; low: `brand`'s hue, L 0.93, 40% chroma, 28% alpha | the light field's glows, each a relative colour or a mix of palette tokens, never a literal hue; a grey brand adds no stain. The still field behind the app draws warm and low only: `field-mid` lit the middle, under the panels, whose flat fill turned its falloff into a disc, so it stays for the showcase surfaces' live field | web only; site and phone ship the one palette, with `field-warm`, `field-pink` and `field-cool` at fixed values (phone: `--color-field-warm`, `-pink`, `-cool`) |
+| `shadow-elevated` | `0 4px 8px` black at 40%, `0 16px 36px` black at 45% | `0 2px 4px`, `0 12px 28px` in `oklch(0.2 0.02 265)` at 8% / 12% | a lifted surface: a dragged board card, a hovered draggable card | phone: `--shadow-elevated`, the `shadow-elevated` class on the dragged card's shadow layer |
 | `shape-sm` to `shape-2xl` | 4, 6, 8, 12, 16px | same | the radius scale behind `rounded-sm` to `rounded-2xl`, see [Shape and depth](#shape-and-depth) | phone: `--radius-*` directly; web: Brutalism zeroes every step |
 | `radius-gap` | 12px less `shape-xl`, never below 0 | same | what a pane's scroller adds back as padding where a square palette leaves its radius inset at 0, so content sits at one height in every palette | web only |
 | `console` / `console-edge` / `console-ink` / `console-control` | `#0b0b0b` / `#232323` / `#d4d4d4` / `#a3a3a3` | same | the docs' code blocks and the web's terminal: the console fill, its hairline, its text and its copy button, dark in both modes and every palette | site and web (the web's terminal window draws its title, prompt and actions in `console-control`); the site's token hues are in `website/src/lib/shiki-mono.ts` |
@@ -487,7 +488,9 @@ overflow, or crossing a neighbour's, does not count: a link that truncates
 truncates a span inside it, a horizontal tab list is drawn 48px tall, rows
 stacked without a gap are drawn 48px tall, and neighbours sit far enough apart
 that their areas never cross (16px beside a 28px avatar).
-A text field can't hold a `::before`, so it is drawn 44px tall instead.
+A text field can't hold a `::before`, so it is drawn 44px tall instead, a
+textarea that grows from one line included; a group that borders a borderless
+input is drawn 46px, so its border sits outside the input's 44px.
 A field set under 16px reads at 16px, or iOS zooms the page on focus. There
 is no grey tap flash and no double-tap zoom, the page never bounces, and the
 shell keeps clear of the notch (`safe-area`). The status bar takes the
@@ -3153,7 +3156,9 @@ three families, the radii and the web's motion numbers. It adapts these:
 Tokens. `native/src/global.css` holds the web's values under the same names,
 dark and light. `focus` and the light field's three glows are colour tokens
 there (`--color-focus`, `--color-field-warm`, `-pink`, `-cool`), because the
-phone reads every colour through `useCSSVariable`.
+phone reads every colour through `useCSSVariable`. A shadow is a class, not a
+`useCSSVariable` read: `--shadow-elevated` changes per mode, `@theme inline`
+names it, and Uniwind gives its lengths their `px` only through `shadow-*`.
 
 Type. Fraunces is a static cut at the web's axes (opsz 28, wght 560, SOFT
 50, WONK 1), `Fraunces Display`, for screen titles, record titles and

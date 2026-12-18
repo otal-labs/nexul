@@ -100,6 +100,29 @@ func (f *fakeTrailRepo) notifyTerminal(t Trail) {
 	}
 }
 
+func (f *fakeTrailRepo) TrailPlaysOnTarget(ctx context.Context, targetType TargetType, targetID string) (map[string][]string, error) {
+	list, err := f.ListTrailsByTarget(ctx, targetType, targetID)
+	out := map[string][]string{}
+	for _, t := range list {
+		if !slices.Contains(out[t.WorkspaceID], t.PlayID) {
+			out[t.WorkspaceID] = append(out[t.WorkspaceID], t.PlayID)
+		}
+	}
+	return out, err
+}
+
+// PageTrailsByTarget mirrors the store's filter over ListTrailsByTarget.
+func (f *fakeTrailRepo) PageTrailsByTarget(ctx context.Context, rf TargetRuns, w paging.Window) ([]*Trail, int, error) {
+	list, err := f.ListTrailsByTarget(ctx, rf.TargetType, rf.TargetID)
+	list = slices.DeleteFunc(list, func(t *Trail) bool {
+		inProject := t.ProjectID == "" || rf.Projects.All || slices.Contains(rf.Projects.ProjectIDs, t.ProjectID)
+		reads := t.StarterID == rf.Mine || slices.Contains(rf.Plays, t.PlayID)
+		return (rf.PlayID != "" && t.PlayID != rf.PlayID) || !inProject || !reads
+	})
+	start := min(w.Offset, len(list))
+	return list[start:min(start+w.Limit, len(list))], len(list), err
+}
+
 func (f *fakeTrailRepo) ListTrailsByTarget(_ context.Context, targetType TargetType, targetID string) ([]*Trail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

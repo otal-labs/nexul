@@ -21,7 +21,7 @@ INSERT INTO topology (environment, schema_version, canvas, updated_at) VALUES ('
 	canvases := map[string]string{}
 	rows, err := db.Query(`SELECT environment, canvas FROM topology`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	for rows.Next() {
 		var env, canvas string
 		require.NoError(t, rows.Scan(&env, &canvas))

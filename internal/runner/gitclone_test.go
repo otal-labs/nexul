@@ -26,7 +26,7 @@ func TestCloneRepository_AsksOnlyARunnerNewEnoughToClone(t *testing.T) {
 			f := newT3Fixture(t)
 			conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version="+v)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = conn.CloseNow() })
+			t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 			eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 			_, err = f.h.CloneRepository(t.Context(), "c-laptop", "acme/api", "~/Code/api", "tok")
@@ -39,7 +39,7 @@ func TestCloneRepository_ReturnsWhatTheRunnerAnswered(t *testing.T) {
 	f := newT3Fixture(t)
 	conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version=v0.3.56-beta")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 	answer := func(reply Frame) (string, error) {
@@ -78,7 +78,7 @@ func gitCloneAnswer(t *testing.T) (Frame, string) {
 	answer := make(chan Frame, 1)
 	var logs bytes.Buffer
 	stop := personalClient(t, t.TempDir(), "", &logs, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameGitClone, ID: "g1", Repo: "acme/api", Path: "~/Code/api", GitToken: "secret-clone-tok"})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameGitClone, ID: "g1", Repo: "acme/api", Path: "~/Code/api", GitToken: "secret-clone-tok"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {

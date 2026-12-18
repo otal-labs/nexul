@@ -42,7 +42,7 @@ func startSupervisor(t *testing.T, copied bool, build func(s *supervised) []chil
 	t.Helper()
 	r, w, err := os.Pipe()
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = r.Close(); _ = w.Close() })
+	t.Cleanup(func() { _ = r.Close(); _ = w.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	exe, err := os.Executable()
 	require.NoError(t, err)
 	if copied {

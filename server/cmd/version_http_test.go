@@ -107,7 +107,7 @@ func fakeReleaseServer(t *testing.T, tag string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/otal-labs/nexul/releases/latest", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "html_url": "https://example.com/" + tag})
+		_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": tag, "html_url": "https://example.com/" + tag}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

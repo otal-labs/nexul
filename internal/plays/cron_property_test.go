@@ -26,7 +26,7 @@ func TestCronNext_IsTheFirstMinuteAfterFromThatTheFieldsAllow(t *testing.T) {
 		if err != nil {
 			return
 		}
-		loc, _ := time.LoadLocation(field(t, "zone", "UTC", "America/New_York", "Europe/London", "Australia/Lord_Howe", "America/Santiago"))
+		loc, _ := time.LoadLocation(field(t, "zone", "UTC", "America/New_York", "Europe/London", "Australia/Lord_Howe", "America/Santiago")) //nolint:errcheck // each zone listed is in Go's tz database
 		from := time.Date(rapid.IntRange(2026, 2027).Draw(t, "year"), time.Month(rapid.IntRange(1, 12).Draw(t, "month")),
 			rapid.IntRange(1, 28).Draw(t, "day"), rapid.IntRange(0, 23).Draw(t, "hour"), rapid.IntRange(0, 59).Draw(t, "minute"), 0, 0, time.UTC).In(loc)
 

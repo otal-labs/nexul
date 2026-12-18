@@ -19,7 +19,7 @@ func messageRows(t *testing.T, db *sql.DB) [][]any {
 	t.Helper()
 	rows, err := db.Query(messagesBefore0077)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var out [][]any
 	for rows.Next() {
 		row := make([]any, 13)

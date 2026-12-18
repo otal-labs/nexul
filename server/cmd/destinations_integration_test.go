@@ -51,7 +51,7 @@ type receivedMessage struct {
 func newReceiver(t *testing.T) *receiver {
 	r := &receiver{release: make(chan struct{}), got: map[string][]receivedMessage{}}
 	r.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		body, _ := io.ReadAll(req.Body)
+		body, _ := io.ReadAll(req.Body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		r.mu.Lock()
 		r.got[req.URL.Path] = append(r.got[req.URL.Path], receivedMessage{body: body, signature: req.Header.Get(webhooksig.Header)})
 		r.mu.Unlock()
@@ -84,7 +84,7 @@ func destinationFixture(t *testing.T) (permFixture, *inprocess.Bus, *receiver) {
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	r := newReceiver(t)
@@ -117,7 +117,7 @@ func drain(t *testing.T, f permFixture, now time.Time) {
 }
 
 func eventOf(id, topic string, payload any) eventbus.Event {
-	raw, _ := json.Marshal(payload)
+	raw, _ := json.Marshal(payload) //nolint:errcheck // marshalling plain test values cannot fail
 	return eventbus.Event{ID: id, Topic: topic, Payload: raw}
 }
 
@@ -201,7 +201,7 @@ func TestDestinations_ADestinationThatHangsNeverHoldsTheBus(t *testing.T) {
 
 	go f.svc.notifSvc.RunDestinationRelay(ctx, f.store.CommitsTo(storage.DestinationRelayWrites...).Next, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	relay := outbox.NewRelay(f.store.Outbox, bus, outbox.RelayConfig{Wake: f.store.CommitsTo(storage.OutboxRelayWrites...).Next})
-	go func() { _ = relay.Run(ctx) }()
+	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 
 	require.Eventually(t, func() bool { return len(r.messages("/hang")) == 1 }, loopWait, 5*time.Millisecond, "the stuck destination is being sent to")
 	require.Eventually(t, func() bool {

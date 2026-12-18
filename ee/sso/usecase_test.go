@@ -389,8 +389,8 @@ func TestComplete_ARejectedClientWithNothingToReRead_IsNotRetried(t *testing.T) 
 
 func patch(fields map[string]any) Patch {
 	var p Patch
-	b, _ := json.Marshal(fields)
-	_ = json.Unmarshal(b, &p)
+	b, _ := json.Marshal(fields) //nolint:errcheck // marshalling plain test values cannot fail
+	_ = json.Unmarshal(b, &p)    //nolint:errcheck // it decodes what it just encoded
 	return p
 }
 
@@ -461,7 +461,7 @@ func TestUpdate_SavesTheProviderAndPublishesAChangeWithoutTheSecret(t *testing.T
 	assert.Equal(t, verifiedSecret, h.repo.st.ClientSecret)
 	require.Len(t, h.repo.events, 1)
 	assert.Equal(t, TopicChanged, h.repo.events[0].Topic)
-	payload, _ := json.Marshal(h.repo.events[0].Payload)
+	payload, _ := json.Marshal(h.repo.events[0].Payload) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.NotContains(t, string(payload), verifiedSecret)
 	assert.Equal(t, "owner-1", h.repo.st.UpdatedBy)
 }
@@ -573,7 +573,7 @@ func TestView_KeepsTheSavedSettingsWhenTheLicenseLapses_AndNeverCarriesTheSecret
 	assert.False(t, v.Unlocked)
 	assert.False(t, v.Active)
 	assert.True(t, v.SecretSet)
-	b, _ := json.Marshal(v)
+	b, _ := json.Marshal(v) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.NotContains(t, string(b), verifiedSecret)
 }
 

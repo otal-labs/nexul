@@ -44,7 +44,7 @@ func TestCache_ASlowReadOfOneReferenceDoesNotBlockAnother(t *testing.T) {
 	cache, _ := cacheOver(t, opening(gated))
 	slow := make(chan string, 1)
 	go func() {
-		v, _ := cache.Value(context.Background(), slowRef)
+		v, _ := cache.Value(context.Background(), slowRef) //nolint:errcheck // the test checks the value; an error leaves it empty and fails that
 		slow <- v
 	}()
 	<-gated.entered
@@ -67,7 +67,7 @@ func TestCache_ConcurrentLookupsOfOneReferenceShareOneRead(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				got[i], _ = cache.Value(context.Background(), slowRef)
+				got[i], _ = cache.Value(context.Background(), slowRef) //nolint:errcheck // the test checks the value; an error leaves it empty and fails that
 			}()
 		}
 		synctest.Wait()

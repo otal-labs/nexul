@@ -72,3 +72,10 @@ SELECT id, question, question_reminded_at FROM play_trails WHERE state = 'waitin
 -- Only a run still waiting, and not reminded since its question was asked, takes the reminder.
 UPDATE play_trails SET question_reminded_at = sqlc.arg(reminded_at)
 WHERE id = sqlc.arg(id) AND state = 'waiting' AND COALESCE(question_reminded_at, 0) < sqlc.arg(asked_at);
+
+-- name: ListPlayTrailPlaysByTarget :many
+-- The plays that ran on a target, by workspace: what a page of its runs checks readability against, bounded by the plays.
+SELECT DISTINCT workspace_id, play_id FROM play_trails WHERE target_type = ? AND target_id = ?;
+
+-- name: ListPlayTrailsByIDs :many
+SELECT * FROM play_trails WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

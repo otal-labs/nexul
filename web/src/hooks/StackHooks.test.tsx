@@ -6,8 +6,8 @@ import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 const histories = () =>
   seeded([
-    [["getStackDeploys", "s-1"], [{ id: "d-1", stack_id: "s-1", status: "building" }]],
-    [["getStackDeploys", "s-2"], [{ id: "d-2", stack_id: "s-2", status: "healthy" }]],
+    [["getStackDeploys", "s-1"], { items: [{ id: "d-1", stack_id: "s-1", status: "building" }], total: 1, last_healthy: null }],
+    [["getStackDeploys", "s-2"], { items: [{ id: "d-2", stack_id: "s-2", status: "healthy" }], total: 1, last_healthy: null }],
   ]);
 
 describe("the stack follower", () => {
@@ -58,7 +58,7 @@ describe("the stack follower", () => {
       [["getStacks", "all"], []],
       [["getStack", "s-1"], { id: "s-1" }],
       [["getStack", "s-2"], { id: "s-2" }],
-      [["getStackDeploys", "s-1"], []],
+      [["getStackDeploys", "s-1"], { items: [], total: 0, last_healthy: null }],
     ]);
     const marks = () => [["getStacks", "all"], ["getStack", "s-1"], ["getStack", "s-2"], ["getStackDeploys", "s-1"]].map((key) => isStale(client, key));
     await followFrame(stackFollower, "access.grant.changed", { resource_type: "doc", resource_id: "s-1" }, client);

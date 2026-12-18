@@ -176,7 +176,7 @@ func (f *hostsFixture) do(t *testing.T, method, path, bearer string, body any) (
 	}
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }() // read-only response
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response
 	data, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	return resp.StatusCode, data
@@ -251,7 +251,7 @@ func (f *hostsFixture) dialStatus(t *testing.T, token string) int {
 	url := "ws" + strings.TrimPrefix(f.srv.URL, "http") + "/ws/automations?token=" + token
 	conn, resp, err := websocket.Dial(t.Context(), url, nil)
 	if err == nil {
-		_ = conn.CloseNow() // the upgrade is all this checks
+		_ = conn.CloseNow() //nolint:errcheck // the upgrade is all this checks
 	}
 	if resp == nil {
 		return 0
@@ -884,7 +884,7 @@ func TestHostManagers_ANotificationFollowsEachChangeIntoTokenRejected(t *testing
 	told := func() []string {
 		rows, err := f.db.QueryContext(t.Context(), `SELECT payload FROM outbox WHERE topic = ? ORDER BY created_at, rowid`, secretref.TopicTokenRejected)
 		require.NoError(t, err)
-		defer func() { _ = rows.Close() }() // read-only
+		defer func() { _ = rows.Close() }() //nolint:errcheck // read-only
 		payloads = nil
 		for rows.Next() {
 			var p string

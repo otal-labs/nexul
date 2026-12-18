@@ -154,7 +154,7 @@ func (f *fakeAccessChecker) Can(_ context.Context, _, docID string, action permi
 func (f *fakeAccessChecker) CanDocs(ctx context.Context, userID, _ string, docIDs []string, action permissions.Action) map[string]bool {
 	out := map[string]bool{}
 	for _, id := range docIDs {
-		ok, _ := f.Can(ctx, userID, id, action)
+		ok, _ := f.Can(ctx, userID, id, action) //nolint:errcheck // the in-memory fake never fails
 		out[id] = ok
 	}
 	return out

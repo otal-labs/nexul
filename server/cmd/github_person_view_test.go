@@ -65,24 +65,24 @@ func (g *twoPeopleOnGitHub) handler() http.Handler {
 			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"total_count":1,"installations":[%s]}`, p.install) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"total_count":1,"installations":[%s]}`, p.install) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("GET /user/installations/{id}/repositories", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"total_count":1,"repositories":[%s]}`, people[r.Header.Get("Authorization")].repos) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"total_count":1,"repositories":[%s]}`, people[r.Header.Get("Authorization")].repos) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("GET /repos/{owner}/{repo}/installation", func(w http.ResponseWriter, r *http.Request) {
 		id := map[string]int{"acme": 1, "bob": 2}[r.PathValue("owner")]
-		_, _ = fmt.Fprintf(w, `{"id":%d,"account":{"id":%d,"login":%q}}`, id, id*11, r.PathValue("owner")) // test server: write errors are irrelevant
+		_, _ = fmt.Fprintf(w, `{"id":%d,"account":{"id":%d,"login":%q}}`, id, id*11, r.PathValue("owner")) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("GET /app/installations", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprint(w, `[{"id":1,"account":{"id":11,"login":"acme"}},{"id":2,"account":{"id":22,"login":"bob"}}]`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprint(w, `[{"id":1,"account":{"id":11,"login":"acme"}},{"id":2,"account":{"id":22,"login":"bob"}}]`) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body) // test server: a short read fails the body assertion
+		body, _ := io.ReadAll(r.Body) //nolint:errcheck // test server: a short read fails the body assertion
 		g.mu.Lock()
 		g.mints = append(g.mints, string(body))
 		g.mu.Unlock()
-		_, _ = fmt.Fprint(w, `{"token":"ghs_clone","expires_at":"2099-01-01T00:00:00Z"}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprint(w, `{"token":"ghs_clone","expires_at":"2099-01-01T00:00:00Z"}`) //nolint:errcheck // test server: write errors are irrelevant
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.UserAgent(), "go-github/") {

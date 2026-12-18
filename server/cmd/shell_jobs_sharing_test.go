@@ -97,7 +97,7 @@ func TestShellJobs_RevokeDropsQueuedAndCancelsRunningJobs(t *testing.T) {
 			Status string `json:"status"`
 			Error  string `json:"error"`
 		}
-		_ = json.Unmarshal(rec.Body.Bytes(), &job)
+		_ = json.Unmarshal(rec.Body.Bytes(), &job) //nolint:errcheck // an error response has no body to read; the status says so
 		return job.Status, job.Error
 	}
 

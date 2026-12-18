@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 
 import { appendLogLines, lastLogSeq } from "@nexul/client-core/deployLog";
+import type { DeployPage } from "@nexul/client-core/deployPages";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -45,11 +46,12 @@ export interface DeployFrame {
   created_at?: string;
 }
 
-// A log batch leaves the history row as it was, so the stack's history refetches only for a new deploy or a new status.
+// A log batch leaves the newest deploy as it was, so the stack's deploys refetch, its loaded history windows with them,
+// only for a new deploy or a new status.
 export const refetchDeployHistory = (client: QueryClient, key: string, { id, status, stack_id }: DeployFrame) => {
   const queryKey = [key, stack_id];
-  if (client.getQueryData<Deploy[]>(queryKey)?.find((d) => d.id === id)?.status === status) return;
-  return client.invalidateQueries({ queryKey, exact: true });
+  if (client.getQueryData<DeployPage<Deploy>>(queryKey)?.items.find((d) => d.id === id)?.status === status) return;
+  return client.invalidateQueries({ queryKey });
 };
 
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.

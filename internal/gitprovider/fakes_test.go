@@ -27,7 +27,7 @@ func (f *fakeBus) Publish(ctx context.Context, topic string, payload any) error 
 		f.mu.Unlock()
 		return f.publishErr
 	}
-	b, _ := json.Marshal(payload)
+	b, _ := json.Marshal(payload) //nolint:errcheck // marshalling plain test values cannot fail
 	ev := eventbus.Event{Topic: topic, Payload: b}
 	f.published = append(f.published, ev)
 	hs := append([]eventbus.Handler(nil), f.handlers[topic]...)

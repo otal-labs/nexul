@@ -39,7 +39,7 @@ func TestGate_CapsTheRequestsRunningAtOnce(t *testing.T) {
 	// In a bubble the wait for a place runs on the virtual clock, so its length is exact and costs nothing.
 	synctest.Test(t, func(t *testing.T) {
 		g := NewGate()
-		ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+		ok := g.Wrap(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		get := func(w http.ResponseWriter, addr string) {
 			r := httptest.NewRequest(http.MethodGet, "/pub/status/x", nil)
 			r.RemoteAddr = addr

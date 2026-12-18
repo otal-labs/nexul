@@ -90,7 +90,7 @@ func dialTicket(t *testing.T, srv *httptest.Server, ticketID, user, mode string)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, ticketRoomURL(srv, ticketID, user, mode), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") })
+	t.Cleanup(func() { _ = conn.Close(websocket.StatusNormalClosure, "") }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
 }
 
@@ -99,6 +99,6 @@ func dialTicketStatus(t *testing.T, srv *httptest.Server, ticketID, user, mode s
 	_, resp, err := websocket.Dial(t.Context(), ticketRoomURL(srv, ticketID, user, mode), nil)
 	require.Error(t, err)
 	require.NotNil(t, resp)
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	return resp.StatusCode
 }

@@ -16,7 +16,7 @@ export const CalendarToolbar = ({ empty }: { empty: boolean }) => {
   const unit = view === "month" ? "month" : "week";
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 pointer-coarse:gap-4">
         <Button variant="outline" size="icon" className="size-8" aria-label={`Previous ${unit}`} onClick={() => step(-1)}>
           <ChevronLeftIcon aria-hidden />
         </Button>

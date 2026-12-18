@@ -123,7 +123,7 @@ func freePort(t *testing.T) int {
 	for range 50 {
 		port := 12300 + mrand.IntN(100)
 		if l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
-			_ = l.Close()
+			_ = l.Close() //nolint:errcheck // a close error says nothing about what the test checks
 			return port
 		}
 	}
@@ -150,7 +150,7 @@ func (s *server) waitUp(t *testing.T, within time.Duration) {
 	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		if resp, err := http.Get(s.url + "/api/about"); err == nil {
-			_ = resp.Body.Close()
+			_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 			if resp.StatusCode == http.StatusOK {
 				return
 			}
@@ -164,14 +164,14 @@ func (s *server) waitUp(t *testing.T, within time.Duration) {
 }
 
 func (s *server) kill() {
-	_ = s.cmd.Process.Signal(syscall.SIGKILL)
-	_ = s.cmd.Wait()
+	_ = s.cmd.Process.Signal(syscall.SIGKILL) //nolint:errcheck // the server may already be gone
+	_ = s.cmd.Wait()                          //nolint:errcheck // a killed process always exits with an error
 }
 
 func (s *server) stop() {
-	_ = s.cmd.Process.Signal(syscall.SIGINT)
+	_ = s.cmd.Process.Signal(syscall.SIGINT) //nolint:errcheck // the server may already be gone
 	done := make(chan struct{})
-	go func() { _ = s.cmd.Wait(); close(done) }()
+	go func() { _ = s.cmd.Wait(); close(done) }() //nolint:errcheck // the test checks the server's data, not its exit code
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
@@ -254,14 +254,14 @@ func (c *client) do(method, path, contentType string, body io.Reader) (int, map[
 	if err != nil {
 		return 0, nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var out map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = json.NewDecoder(resp.Body).Decode(&out) //nolint:errcheck // an error answer may carry no JSON; the status says what happened
 	return resp.StatusCode, out, nil
 }
 
 func (c *client) json(method, path string, body any) (outcome, map[string]any) {
-	b, _ := json.Marshal(body)
+	b, _ := json.Marshal(body) //nolint:errcheck // marshalling plain test values cannot fail
 	code, out, err := c.do(method, path, "application/json", bytes.NewReader(b))
 	if code >= 500 && c.j != nil {
 		c.j.failed(code)
@@ -370,12 +370,12 @@ func (c *client) trashOrRestoreDoc(int) {
 func (c *client) uploadAttachment(n int) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	_ = w.WriteField("doc_id", c.pick(c.docs))
-	_ = w.WriteField("name", fmt.Sprintf("note-%d.txt", n))
-	fw, _ := w.CreateFormFile("file", fmt.Sprintf("note-%d.txt", n))
+	_ = w.WriteField("doc_id", c.pick(c.docs))                       //nolint:errcheck // writing a form in memory cannot fail
+	_ = w.WriteField("name", fmt.Sprintf("note-%d.txt", n))          //nolint:errcheck // writing a form in memory cannot fail
+	fw, _ := w.CreateFormFile("file", fmt.Sprintf("note-%d.txt", n)) //nolint:errcheck // writing a form in memory cannot fail
 	payload := bytes.Repeat([]byte{byte('a' + n%26)}, 1+c.rng.IntN(64<<10))
-	_, _ = fw.Write(payload)
-	_ = w.Close()
+	_, _ = fw.Write(payload) //nolint:errcheck // writing a form in memory cannot fail
+	_ = w.Close()            //nolint:errcheck // writing a form in memory cannot fail
 	code, out, err := c.do("POST", "/api/attachments", w.FormDataContentType(), &buf)
 	if judge(code, err) == acked {
 		c.j.add(fact{key: "attachment:" + id(out), field: "size", value: strconv.Itoa(len(payload)), out: acked})
@@ -431,14 +431,14 @@ func killCycle(t *testing.T, bin, seed string) {
 // firstProject is the signed-in person's first project, its workspace and its columns.
 func firstProject(t *testing.T, path string) (project, workspace string, statuses []string) {
 	db := readOnly(t, path)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, db.QueryRow(`SELECT p.id, p.workspace_id FROM projects p
 JOIN workspace_members m ON m.workspace_id = p.workspace_id
 WHERE m.user_id = (SELECT user_id FROM sessions WHERE label = 'crash' ORDER BY created_at DESC LIMIT 1)
 ORDER BY p.position, p.id LIMIT 1`).Scan(&project, &workspace))
 	rows, err := db.Query(`SELECT id FROM statuses WHERE project_id = ?`, project)
 	require.NoError(t, err)
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	for rows.Next() {
 		var s string
 		require.NoError(t, rows.Scan(&s))
@@ -458,7 +458,7 @@ func readOnly(t *testing.T, path string) *sql.DB {
 // waitOutboxDrained waits for the restarted server to deliver every committed event, as the outbox promises.
 func waitOutboxDrained(t *testing.T, path string, srv *server) {
 	db := readOnly(t, path)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	deadline := time.Now().Add(90 * time.Second)
 	var pending int
 	for time.Now().Before(deadline) {
@@ -476,7 +476,7 @@ func checkHealthy(t *testing.T, path string) { checkHealthyBeside(t, path, nil) 
 // checkHealthyBeside tolerates the violations an uninterrupted run left too, as a released database may carry them.
 func checkHealthyBeside(t *testing.T, path string, baseline map[string]int) {
 	db := readOnly(t, path)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var verdict string
 	require.NoError(t, db.QueryRow(`PRAGMA integrity_check`).Scan(&verdict))
 	require.Equal(t, "ok", verdict)
@@ -514,7 +514,7 @@ func checkHealthyBeside(t *testing.T, path string, baseline map[string]int) {
 // checkJournal holds each field to its answers: the last acked value, or one a later unanswered write may have set.
 func checkJournal(t *testing.T, path string, j *journal) {
 	db := readOnly(t, path)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	last := map[string][]fact{}
 	for _, f := range j.facts {
 		k := f.key + "#" + f.field
@@ -591,7 +591,7 @@ func TestCrash_KillDuringUpgrade(t *testing.T) {
 			srv := start(t, bin, path)
 			waitFor(t, srv, func() bool {
 				if target < 0 {
-					tmps, _ := filepath.Glob(filepath.Join(dir, "backups", "*.tmp"))
+					tmps, _ := filepath.Glob(filepath.Join(dir, "backups", "*.tmp")) //nolint:errcheck // the pattern is fixed and valid
 					return len(tmps) > 0
 				}
 				return appliedCount(t, path) >= before+target
@@ -675,7 +675,7 @@ func cleanUpgrade(t *testing.T, bin, released string) map[string]int {
 	srv.waitUp(t, 5*time.Minute)
 	srv.stop()
 	db := readOnly(t, path)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	got, err := storage.CheckInvariants(context.Background(), db, false)
 	require.NoError(t, err)
 	out := map[string]int{}
@@ -705,7 +705,7 @@ func waitFor(t *testing.T, srv *server, cond func() bool) {
 func appliedCount(t *testing.T, path string) int {
 	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		return 0
@@ -716,7 +716,7 @@ func appliedCount(t *testing.T, path string) int {
 func embeddedMigrations(t *testing.T) []string {
 	db, err := storage.OpenDB(filepath.Join(t.TempDir(), "probe.db"))
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	pending, err := storage.Pending(db)
 	require.NoError(t, err)
 	return pending

@@ -45,15 +45,14 @@ var wholeLists = map[string]string{
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",
 	"internal/mentions/mcp.go:find":                                   "bounded by N: 50 hits of one kind, or findPerKind of each",
-	"internal/plays/run_mcp.go:listTrails":                            "NEXUL-498: reads every run the target ever had",
-	"internal/plays/run_mcp.go:toQueuePage":                           "NEXUL-498: reads every queue entry the target ever had",
 	"internal/workspace/notification_mcp.go:destinationList":          "bounded by N: a workspace's destinations, or one destination's last DeliveryLogSize sends",
 }
 
 // wholeRoutes names each HTTP list route that still answers its whole list when asked without paging parameters, with
 // why; ADR 0140 lets those stand, and each is a route in testdata/mcp_parity.txt.
 var wholeRoutes = map[string]string{
-	"GET /api/deploys": "opt-in paging: limit, offset or workspace_id answer one window; without them the route answers every deploy the caller reads, as callers before paging expect",
+	"GET /api/deploys":             "opt-in paging: limit, offset or workspace_id answer one window; without them the route answers every deploy the caller reads, as callers before paging expect",
+	"GET /api/stacks/{id}/deploys": "opt-in paging: limit, offset or status answer one window with the last healthy deploy; without them the route answers the stack's whole history, as older phone apps expect",
 }
 
 // The trees whose non-test Go may page a list in memory.

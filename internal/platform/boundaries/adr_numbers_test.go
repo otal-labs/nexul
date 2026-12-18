@@ -33,7 +33,7 @@ func TestADRNumbers_EachNumberIsTakenOnce(t *testing.T) {
 			continue
 		}
 		byNumber[m[1]] = append(byNumber[m[1]], e.Name())
-		n, _ := strconv.Atoi(m[1])
+		n, _ := strconv.Atoi(m[1]) //nolint:errcheck // the pattern matched only digits
 		top = max(top, n)
 	}
 	for number, names := range byNumber {

@@ -295,7 +295,7 @@ func TestReview_OnlyItsAuthorReadsADraftOverMCPAndFenced(t *testing.T) {
 				if err != nil {
 					return "", err
 				}
-				b, _ := json.Marshal(out)
+				b, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 				return string(b), nil
 			}
 		}

@@ -16,7 +16,7 @@ func connectFake(t *testing.T, ctx context.Context, f *t3rpctest.Server) *conn {
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return &conn{Conn: c, log: slog.Default()}
 }
 

@@ -180,7 +180,7 @@ func TestComputerList_ContainersAndTheirLogs(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrConflict)
 		out, err := callTool(t, ctx, svc, "computer_list", `{"id":"c-laptop"}`)
 		require.NoError(t, err, "the list survives; its containers become a line")
-		raw, _ := json.Marshal(out)
+		raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 		assert.Contains(t, string(raw), `"containers_error":"Laptop didn't list its containers`)
 	})
 }
@@ -313,7 +313,7 @@ func TestComputerList_RunnerLogsAndAShare(t *testing.T) {
 	t.Run("runner_logs reads the last lines for the owner", func(t *testing.T) {
 		out, err := callTool(t, actorCtx(t, "u-alice"), svc, "computer_list", `{"id":"c-laptop","runner_logs":{"lines":7}}`)
 		require.NoError(t, err)
-		raw, _ := json.Marshal(out)
+		raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 		assert.Contains(t, string(raw), `"runner_logs":{"lines":[{"ts":"2026-10-11T10:00:00Z","stream":"stdout","line":"listening on :8080"}]}`)
 		assert.Contains(t, containers.asked(), "runner c-laptop 7")
 	})
@@ -321,7 +321,7 @@ func TestComputerList_RunnerLogsAndAShare(t *testing.T) {
 	t.Run("a sharee with Read logs lists the containers and reads both logs", func(t *testing.T) {
 		out, err := callTool(t, actorCtx(t, "u-bob"), svc, "computer_list", `{"id":"c-laptop","runner_logs":{},"container_logs":{"container":"shop-web-1"}}`)
 		require.NoError(t, err)
-		raw, _ := json.Marshal(out)
+		raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 		assert.Contains(t, string(raw), `"containers":[{"name":"shop-web-1"`)
 		assert.Contains(t, string(raw), `"runner_logs"`)
 		assert.Contains(t, containers.asked(), "runner c-laptop 200")
@@ -336,7 +336,7 @@ func TestComputerList_RunnerLogsAndAShare(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 		out, err := callTool(t, actorCtx(t, "u-carol"), svc, "computer_list", `{"id":"c-laptop"}`)
 		require.NoError(t, err)
-		raw, _ := json.Marshal(out)
+		raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 		assert.NotContains(t, string(raw), "shop-web-1")
 		assert.Len(t, containers.asked(), before)
 	})
@@ -361,7 +361,7 @@ func TestComputerList_NoDockerIsNoContainersLineForOwnerAndSharee(t *testing.T) 
 	for _, user := range []string{"u-alice", "u-bob"} {
 		out, err := callTool(t, actorCtx(t, user), svc, "computer_list", `{"id":"c-laptop"}`)
 		require.NoError(t, err)
-		raw, _ := json.Marshal(out)
+		raw, _ := json.Marshal(out) //nolint:errcheck // marshalling plain test values cannot fail
 		assert.NotContains(t, string(raw), "containers", user)
 	}
 	assert.Empty(t, containers.asked(), "no Docker, nothing reached the computer")

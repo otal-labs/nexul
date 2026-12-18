@@ -42,7 +42,7 @@ func TestListIssues(t *testing.T) {
 			query = r.URL.RawQuery
 			w.Header().Set("Link", `<http://x/repos/acme/app/issues?page=3>; rel="next"`)
 			sub := strings.Replace(issueJSON(3, false), `{`, `{"parent_issue_url":"https://api.github.com/repos/Acme/App/issues/1",`, 1)
-			_, _ = fmt.Fprint(w, "["+issueJSON(1, false)+","+issueJSON(2, true)+","+sub+"]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, "["+issueJSON(1, false)+","+issueJSON(2, true)+","+sub+"]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		since := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 		got, next, err := c.ListIssues(t.Context(), "acme", "app", gitprovider.IssueOpts{State: "all", Labels: []string{"bug", "ui"}, Since: since, Page: 2})
@@ -59,7 +59,7 @@ func TestListIssues(t *testing.T) {
 	})
 	t.Run("the last page has no next", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = fmt.Fprint(w, "[]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, "[]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, next, err := c.ListIssues(t.Context(), "acme", "app", gitprovider.IssueOpts{})
 		require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestGetIssue(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, "/repos/acme/app/issues/12", r.URL.Path)
-			_, _ = fmt.Fprint(w, issueJSON(12, false)) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, issueJSON(12, false)) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, err := c.GetIssue(t.Context(), "acme", "app", 12)
 		require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestCreateIssue(t *testing.T) {
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, map[string]any{"title": "Login fails", "body": "On Safari", "labels": []any{"bug"}}, body, "no assignees given sends none")
 			w.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprint(w, issueJSON(13, false)) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, issueJSON(13, false)) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, err := c.CreateIssue(t.Context(), "acme", "app", gitprovider.IssueInput{Title: "Login fails", Body: "On Safari", Labels: []string{"bug"}})
 		require.NoError(t, err)
@@ -120,7 +120,7 @@ func TestUpdateIssue(t *testing.T) {
 			var body map[string]any
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, map[string]any{"state": "closed", "state_reason": "not_planned", "assignees": []any{}}, body)
-			_, _ = fmt.Fprint(w, issueJSON(12, false)) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, issueJSON(12, false)) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		closed, reason, none := "closed", "not_planned", []string{}
 		_, err := c.UpdateIssue(t.Context(), "acme", "app", 12, gitprovider.IssuePatch{State: &closed, StateReason: &reason, Assignees: &none})
@@ -145,11 +145,11 @@ func TestListIssueComments(t *testing.T) {
 			assert.Equal(t, "/repos/acme/app/issues/12/comments", r.URL.Path)
 			queries = append(queries, r.URL.RawQuery)
 			if r.URL.Query().Get("page") == "2" {
-				_, _ = fmt.Fprint(w, "["+commentJSON(2, "second")+"]") // test server: write errors are irrelevant
+				_, _ = fmt.Fprint(w, "["+commentJSON(2, "second")+"]") //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 			w.Header().Set("Link", `<http://x/repos/acme/app/issues/12/comments?page=2>; rel="next"`)
-			_, _ = fmt.Fprint(w, "["+commentJSON(1, "first")+"]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, "["+commentJSON(1, "first")+"]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, err := c.ListIssueComments(t.Context(), "acme", "app", 12, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
 		require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestListIssueComments(t *testing.T) {
 	t.Run("a zero since sends none", func(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Empty(t, r.URL.Query().Get("since"))
-			_, _ = fmt.Fprint(w, "[]") // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, "[]") //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		_, err := c.ListIssueComments(t.Context(), "acme", "app", 12, time.Time{})
 		require.NoError(t, err)
@@ -188,7 +188,7 @@ func TestIssueCommentWrites(t *testing.T) {
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			assert.Equal(t, map[string]any{"body": "Fixed in 1.2"}, body)
 			w.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprint(w, commentJSON(7, "Fixed in 1.2")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, commentJSON(7, "Fixed in 1.2")) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, err := c.CreateIssueComment(t.Context(), "acme", "app", 12, "Fixed in 1.2")
 		require.NoError(t, err)
@@ -198,7 +198,7 @@ func TestIssueCommentWrites(t *testing.T) {
 		c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			assert.Equal(t, http.MethodPatch, r.Method)
 			assert.Equal(t, "/repos/acme/app/issues/comments/7", r.URL.Path)
-			_, _ = fmt.Fprint(w, commentJSON(7, "Fixed in 1.3")) // test server: write errors are irrelevant
+			_, _ = fmt.Fprint(w, commentJSON(7, "Fixed in 1.3")) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		got, err := c.UpdateIssueComment(t.Context(), "acme", "app", 7, "Fixed in 1.3")
 		require.NoError(t, err)
@@ -255,7 +255,7 @@ func TestMapErr_RateLimitsAreRetryableWithTheirWait(t *testing.T) {
 					w.Header().Set(k, v)
 				}
 				w.WriteHeader(tt.status)
-				_, _ = fmt.Fprint(w, cmp.Or(tt.body, `{"message":"api error"}`)) // test server: write errors are irrelevant
+				_, _ = fmt.Fprint(w, cmp.Or(tt.body, `{"message":"api error"}`)) //nolint:errcheck // test server: write errors are irrelevant
 			}))
 			_, _, err := c.ListIssues(t.Context(), "acme", "app", gitprovider.IssueOpts{})
 			require.Error(t, err)
@@ -277,7 +277,7 @@ func TestMapErr_RateLimitsAreRetryableWithTheirWait(t *testing.T) {
 func TestRateLimit_ReadsTheCoreLimit(t *testing.T) {
 	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/rate_limit", r.URL.Path)
-		_, _ = fmt.Fprint(w, `{"resources":{"core":{"limit":5000,"remaining":150,"reset":1795000000}}}`) // test server: write errors are irrelevant
+		_, _ = fmt.Fprint(w, `{"resources":{"core":{"limit":5000,"remaining":150,"reset":1795000000}}}`) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	got, err := c.RateLimit(t.Context())
 	require.NoError(t, err)

@@ -36,7 +36,7 @@ func TestRunnerLog_RotatesAtTheLimitAndKeepsOnePreviousFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 100)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	writeLines(t, l, 1, 3)
 	_, err = os.Stat(path + ".1")
@@ -72,7 +72,7 @@ func TestOpenRunnerLog_IsOwnerOnlyAndKeepsWhatARestartLeft(t *testing.T) {
 
 	second, err := OpenRunnerLog(dir)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = second.Close() })
+	t.Cleanup(func() { _ = second.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	writeLines(t, second, 2, 2)
 	assert.Equal(t, logLine(1)+logLine(2), readFile(t, filepath.Join(dir, runnerLogName)))
 	assert.Equal(t, int64(2*len(logLine(1))), second.size, "the size carries over, so the limit counts the old lines")
@@ -87,7 +87,7 @@ func TestRunnerLog_OpenReadsTheLastLinesAcrossARotation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 100)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	lines, _, err := l.Open(5, false)
 	require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestRunnerLog_OpenFailsWhenAFileCannotBeRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 100)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, os.Mkdir(path+".1", 0o700))
 
 	_, _, err = l.Open(10, true)
@@ -135,7 +135,7 @@ func TestRunnerLog_RotationThatFailsStillWritesAndStillFollows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 100)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, os.MkdirAll(filepath.Join(path+".1", "keep"), 0o700), "a rename onto a directory with something in it fails")
 	_, follower, err := l.Open(0, true)
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestRunnerLog_RotationThatFailsStillWritesAndStillFollows(t *testing.T) {
 func TestRunnerLog_FollowerGetsOnlyLinesAfterItsTailAndStopsOnClose(t *testing.T) {
 	l, err := openRunnerLog(filepath.Join(t.TempDir(), "runner.log"), 1<<20)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	writeLines(t, l, 1, 2)
 
 	tail, follower, err := l.Open(10, true)
@@ -175,7 +175,7 @@ func TestRunnerLog_FollowerGetsOnlyLinesAfterItsTailAndStopsOnClose(t *testing.T
 func TestRunnerLog_AFollowerThatFallsBehindCountsWhatItMissed(t *testing.T) {
 	l, err := openRunnerLog(filepath.Join(t.TempDir(), "runner.log"), 1<<30)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	_, follower, err := l.Open(0, true)
 	require.NoError(t, err)
 
@@ -188,7 +188,7 @@ func TestRunnerLog_TeeLoggerWritesJSONLinesBesideStderr(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runner.log")
 	l, err := openRunnerLog(path, 1<<20)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = l.Close() })
+	t.Cleanup(func() { _ = l.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	logger := logging.NewTee("info", l)
 
 	logger.Debug("below the level")

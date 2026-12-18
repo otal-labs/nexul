@@ -61,6 +61,10 @@ type QueueRepo interface {
 	RepointQueueItem(ctx context.Context, it *QueueItem, evts ...eventbus.OutboxEvent) error
 	// ListQueueByTarget returns a target's items, newest first.
 	ListQueueByTarget(ctx context.Context, targetType TargetType, targetID string) ([]*QueueItem, error)
+	// QueuePlaysOnTarget is the plays with an item on a target, which the plays bound.
+	QueuePlaysOnTarget(ctx context.Context, targetType TargetType, targetID string) ([]string, error)
+	// PageQueueByTarget pages a target's items of playIDs, newest first, and counts every match.
+	PageQueueByTarget(ctx context.Context, targetType TargetType, targetID string, playIDs []string, w paging.Window) ([]*QueueItem, int, error)
 	// ListQueuedByTargets returns the queued items on any of the given targets, highest priority then oldest first.
 	ListQueuedByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*QueueItem, error)
 	// ListQueuedByPlay returns a play's queued items in the projects of scope, highest priority then oldest first.
@@ -101,6 +105,10 @@ type TrailRepo interface {
 	ClaimTrail(ctx context.Context, id string, from, to TrailState) (bool, error)
 	// ListTrailsByTarget returns newest first.
 	ListTrailsByTarget(ctx context.Context, targetType TargetType, targetID string) ([]*Trail, error)
+	// TrailPlaysOnTarget maps each workspace a target's runs are in to the plays that ran there, which the plays bound.
+	TrailPlaysOnTarget(ctx context.Context, targetType TargetType, targetID string) (map[string][]string, error)
+	// PageTrailsByTarget pages the runs f lets through, newest first, and counts every match.
+	PageTrailsByTarget(ctx context.Context, f TargetRuns, w paging.Window) ([]*Trail, int, error)
 	// ListActiveTrailsByTargets returns the starting, running, or waiting trails on any of the given targets.
 	ListActiveTrailsByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*Trail, error)
 	// ListRunningTrails returns the starting or running trails across every workspace.
@@ -139,6 +147,17 @@ type PermissionGate interface {
 type ProjectScope struct {
 	All        bool
 	ProjectIDs []string
+}
+
+// TargetRuns is what a page of one target's runs lists: Mine's own runs and those of Plays, in the projects of Projects
+// or in none, narrowed to PlayID when it is set.
+type TargetRuns struct {
+	TargetType TargetType
+	TargetID   string
+	PlayID     string
+	Mine       string
+	Plays      []string
+	Projects   ProjectScope
 }
 
 // RunScope is the runs a list may show: those in its projects, and of those on a doc only the ones Docs reaches; a

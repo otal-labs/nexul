@@ -52,7 +52,7 @@ func (f *streamFixture) control(t *testing.T, credential string) (<-chan Frame, 
 	n := len(f.h.Runners())
 	conn, _, err := dialRunner(t.Context(), f.srv, credential, "/ws/runner")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == n+1 })
 	frames := make(chan Frame, 16)
 	go func() {
@@ -118,8 +118,8 @@ func TestDialComputer_RefusesAStreamFromAnotherRunner(t *testing.T) {
 	got := <-result
 	require.NoError(t, got.err)
 	// The runner's end closes first, so the harness end's close handshake does not wait on a peer that stopped reading.
-	defer func() { _ = got.conn.Close() }()
-	defer func() { _ = ws.CloseNow() }()
+	defer func() { _ = got.conn.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
+	defer func() { _ = ws.CloseNow() }()    //nolint:errcheck // a close error says nothing about what the test checks
 
 	_, err = got.conn.Write([]byte("GET / HTTP/1.1\r\n"))
 	require.NoError(t, err)
@@ -140,8 +140,8 @@ func TestDialComputer_StreamIDIsSingleUse(t *testing.T) {
 	require.NoError(t, err)
 	got := <-result
 	require.NoError(t, got.err)
-	defer func() { _ = got.conn.Close() }()
-	defer func() { _ = ws.CloseNow() }()
+	defer func() { _ = got.conn.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
+	defer func() { _ = ws.CloseNow() }()    //nolint:errcheck // a close error says nothing about what the test checks
 
 	_, resp, err := f.openStream(ctx, alice, dial.ID)
 	require.Error(t, err)
@@ -171,7 +171,7 @@ func TestDialComputer_ExpiredStreamIsRefused(t *testing.T) {
 		})
 		require.Error(t, err)
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode, "a runner arriving after 10 seconds is refused")
-		_ = control.CloseNow()
+		_ = control.CloseNow() //nolint:errcheck // a close error says nothing about what the test checks
 	})
 }
 
@@ -204,10 +204,10 @@ func TestDialComputer_RevokingTheRunnerClosesItsStreams(t *testing.T) {
 	result := dialComputer(ctx, f.h, "c-laptop")
 	ws, _, err := f.openStream(ctx, alice, nextFrame(t, frames).ID)
 	require.NoError(t, err)
-	defer func() { _ = ws.CloseNow() }()
+	defer func() { _ = ws.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 	got := <-result
 	require.NoError(t, got.err)
-	defer func() { _ = got.conn.Close() }()
+	defer func() { _ = got.conn.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 
 	f.h.Uninstall(ctx, "r-alice")
 
@@ -270,7 +270,7 @@ func TestPersonalRunner_RefusesDeployFrames(t *testing.T) {
 	answers := make(chan []Frame, 1)
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 		for _, f := range sent {
-			_ = wsjson.Write(ctx, conn, f)
+			_ = wsjson.Write(ctx, conn, f) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 		var got []Frame
 		for len(got) < len(sent) {
@@ -337,7 +337,7 @@ func refusedDial(t *testing.T, home string) (Frame, []string) {
 	t.Helper()
 	refused := make(chan Frame, 1)
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameHarnessDial, ID: "s1"})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameHarnessDial, ID: "s1"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {
@@ -427,8 +427,8 @@ func (panickyConn) Read([]byte) (int, error) { panic("read exploded") }
 func echoConn() (net.Conn, error) {
 	local, remote := net.Pipe()
 	go func() {
-		_, _ = io.Copy(remote, remote)
-		_ = remote.Close()
+		_, _ = io.Copy(remote, remote) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		_ = remote.Close()             //nolint:errcheck // a close error says nothing about what the test checks
 	}()
 	return local, nil
 }
@@ -443,7 +443,7 @@ func TestRunner_APanicInOneStreamLeavesTheOthersRunning(t *testing.T) {
 	})
 	panicky := func() (net.Conn, error) {
 		a, b := net.Pipe()
-		_ = b.Close()
+		_ = b.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		return panickyConn{a}, nil
 	}
 	c.dial = (&dialRecorder{next: []func() (net.Conn, error){panicky, echoConn, echoConn}}).dial
@@ -457,7 +457,7 @@ func TestRunner_APanicInOneStreamLeavesTheOthersRunning(t *testing.T) {
 	if err != nil {
 		require.ErrorContains(t, err, "EOF", "the stream whose copy panicked is closed, with or without its close frame")
 	}
-	_ = broken.Close()
+	_ = broken.Close() //nolint:errcheck // a close error says nothing about what the test checks
 
 	for range 2 {
 		conn, err := f.h.DialComputer(ctx, "c-laptop")
@@ -468,7 +468,7 @@ func TestRunner_APanicInOneStreamLeavesTheOthersRunning(t *testing.T) {
 		_, err = io.ReadFull(conn, buf)
 		require.NoError(t, err)
 		assert.Equal(t, "ping", string(buf), "a stream opened after the panic carries bytes both ways")
-		_ = conn.Close()
+		_ = conn.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	}
 	cancel()
 	assert.NoError(t, <-done)
@@ -484,7 +484,7 @@ func TestStream_IdleWebSocketStaysOpenForThirtyMinutes(t *testing.T) {
 			if err != nil {
 				return
 			}
-			defer func() { _ = ws.CloseNow() }()
+			defer func() { _ = ws.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 			for {
 				typ, data, err := ws.Read(r.Context())
 				if err != nil {
@@ -528,9 +528,9 @@ func TestStream_IdleWebSocketStaysOpenForThirtyMinutes(t *testing.T) {
 		assert.JSONEq(t, `{"_tag":"Ping"}`, string(data))
 		assert.Equal(t, int32(1), dials.Load())
 
-		_ = session.CloseNow()
+		_ = session.CloseNow() //nolint:errcheck // a close error says nothing about what the test checks
 		spliced.Wait()
-		_ = control.CloseNow()
+		_ = control.CloseNow() //nolint:errcheck // a close error says nothing about what the test checks
 	})
 }
 
@@ -540,11 +540,11 @@ func serveMem(t *testing.T, handler http.Handler) *http.Client {
 	l := &memListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	var served sync.WaitGroup
-	served.Go(func() { _ = srv.Serve(l) })
+	served.Go(func() { _ = srv.Serve(l) }) //nolint:errcheck // it returns only once the test closes the server
 	transport := &http.Transport{DialContext: l.dial}
 	t.Cleanup(func() {
 		transport.CloseIdleConnections()
-		_ = srv.Close()
+		_ = srv.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		served.Wait()
 	})
 	return &http.Client{Transport: transport}

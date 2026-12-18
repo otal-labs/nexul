@@ -21,9 +21,9 @@ func FuzzParseTrace(f *testing.F) {
 		if lines != "" {
 			var buf bytes.Buffer
 			zw := zip.NewWriter(&buf)
-			w, _ := zw.Create("t.trace")
-			_, _ = w.Write([]byte(lines))
-			_ = zw.Close()
+			w, _ := zw.Create("t.trace")  //nolint:errcheck // writing a zip in memory cannot fail
+			_, _ = w.Write([]byte(lines)) //nolint:errcheck // writing a zip in memory cannot fail
+			_ = zw.Close()                //nolint:errcheck // writing a zip in memory cannot fail
 			data = buf.Bytes()
 		}
 		tr, err := ParseTrace(t.Context(), data)

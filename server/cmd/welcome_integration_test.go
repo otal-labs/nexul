@@ -226,7 +226,7 @@ func TestIntegration_ConfirmingAComputerPublishesTheProgressOfItsOwner(t *testin
 	require.NoError(t, err)
 	saveComputer(t, f, "c-laptop", false, false)
 
-	_, _ = svc.pairingSvc.ConfirmSetup(identity.WithActor(ctx, identity.Actor{ID: uLena}), uLena, "c-laptop") // reading the setup back asks the harness, which this test has none of
+	_, _ = svc.pairingSvc.ConfirmSetup(identity.WithActor(ctx, identity.Actor{ID: uLena}), uLena, "c-laptop") //nolint:errcheck // reading the setup back asks the harness, which this test has none of
 	want := fmt.Sprintf(`{"user_id":%q}`, uLena)
 	require.Eventually(t, func() bool {
 		var n int

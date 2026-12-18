@@ -27,7 +27,7 @@ import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchStack, useFetchStackDeploys, useFetchStackServices } from "@/hooks/StackHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { latestDeploy, type Container as StackContainer } from "@/models/Stack";
+import type { Container as StackContainer } from "@/models/Stack";
 import { projectSettingsPath, projectTokenById } from "@/models/Project";
 
 // A run stack's one container: its observed image, else the declared one. A compose stack has no single image.
@@ -43,7 +43,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
   const { data: stack, isPending, error } = useFetchStack(stackId);
   const { data: projects = [] } = useFetchProjects();
   const { data: services } = useFetchStackServices(stackId);
-  const { data: deploys, isPending: deploysPending, error: deploysError } = useFetchStackDeploys(stackId);
+  const { data: deploys } = useFetchStackDeploys(stackId);
   const can = useAreaAccess(stack?.project_id || undefined);
   const showExposures = useHasInstancePermission("dns:read");
   const showLogs = can?.("stackLogs") ?? false;
@@ -55,8 +55,8 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
   const hidden = (requested === "branches" && !showBranches) || (requested === "exposures" && !showExposures);
   const section = hidden ? DEFAULT_STACK_SECTION : requested;
 
-  const latest = latestDeploy(deploys);
-  const lastHealthy = deploys?.find((d) => d.status === "healthy");
+  const latest = deploys?.items[0];
+  const lastHealthy = deploys?.last_healthy ?? undefined;
   const containerIds = new Set((services ?? []).map((c) => c.id));
   const hostnames = (exposures ?? [])
     .filter((e) => !!e.service_id && containerIds.has(e.service_id))
@@ -77,8 +77,8 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
             stackId={stack.id}
             active={tab}
             showLogs={showLogs}
-            deployCount={deploys?.length}
-            trailing={tab === "deploys" && !!deploys?.length && <DeployFilterToggle />}
+            deployCount={deploys?.total}
+            trailing={tab === "deploys" && !!deploys?.total && <DeployFilterToggle />}
           />
           {/* Under the tabs, so switching to Settings, which leaves the strip out, never moves the tab row. */}
           {tab !== "settings" && <StackLiveHero stack={stack} latest={latest} lastHealthy={lastHealthy} hostnames={hostnames} />}
@@ -86,7 +86,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "overview" && <StackRunbooksSection stack={stack} />}
           {tab === "overview" && <RequestsSection stack={stack} />}
           {tab === "overview" && <ResourcesSection stack={stack} />}
-          {tab === "deploys" && <DeployHistorySection deploys={deploys} lastHealthy={lastHealthy} isLoading={deploysPending} error={deploysError} />}
+          {tab === "deploys" && <DeployHistorySection stackId={stack.id} lastHealthy={lastHealthy} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (

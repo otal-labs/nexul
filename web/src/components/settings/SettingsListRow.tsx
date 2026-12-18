@@ -32,7 +32,7 @@ export const SettingsListRow = ({ lead, name, meta, count, control, actions, sho
   return (
     <li
       className={cn(
-        "group/row relative flex min-h-11 items-center gap-2 text-sm before:pointer-events-none before:absolute before:-inset-x-2 before:inset-y-1 before:rounded-md before:transition-colors before:duration-150 before:ease-standard hover:before:bg-accent/40",
+        "group/row relative flex min-h-11 items-center gap-2 text-sm pointer-coarse:min-h-12 before:pointer-events-none before:absolute before:-inset-x-2 before:inset-y-1 before:rounded-md before:transition-colors before:duration-150 before:ease-standard hover:before:bg-accent/40",
         className,
       )}
       {...props}

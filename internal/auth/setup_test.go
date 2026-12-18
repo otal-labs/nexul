@@ -435,7 +435,7 @@ func traceServer(t *testing.T, status int, body string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
@@ -446,7 +446,7 @@ func TestCloudflareTrace(t *testing.T) {
 	// A server that drops every connection, not a closed one: the next server in this table can be handed a closed port.
 	unreachable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
-			_ = conn.Close()
+			_ = conn.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		}
 	}))
 	t.Cleanup(unreachable.Close)

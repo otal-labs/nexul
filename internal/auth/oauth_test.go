@@ -137,7 +137,7 @@ func TestRegisterOAuthClient_NamesAndLimits(t *testing.T) {
 	require.NoError(t, err, "IPv6 loopback is a loopback")
 
 	for range oauthRegistrations {
-		_, _ = s.RegisterOAuthClient(ctx, "10.9.9.9", "x", []string{testRedirect})
+		_, _ = s.RegisterOAuthClient(ctx, "10.9.9.9", "x", []string{testRedirect}) //nolint:errcheck // filling the limit; only the call past it is checked
 	}
 	_, err = s.RegisterOAuthClient(ctx, "10.9.9.9", "x", []string{testRedirect})
 	require.ErrorIs(t, err, apperrs.ErrRateLimited, "registrations are throttled per address")
@@ -321,7 +321,7 @@ func TestOAuthToken_Endpoint_AnswersInRFC6749Shape(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"error":"invalid_client_metadata"`)
 
 	for range oauthRegistrations {
-		_, _ = s.RegisterOAuthClient(t.Context(), "192.0.2.1", "x", []string{testRedirect})
+		_, _ = s.RegisterOAuthClient(t.Context(), "192.0.2.1", "x", []string{testRedirect}) //nolint:errcheck // filling the limit; only the call past it is checked
 	}
 	req = httptest.NewRequest(http.MethodPost, "/oauth/register", strings.NewReader(`{"redirect_uris":["`+testRedirect+`"]}`))
 	req.RemoteAddr = "192.0.2.1:1234"

@@ -63,7 +63,7 @@ func TestApplyUpdate(t *testing.T) {
 		var gotAuth string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotAuth = r.Header.Get("Authorization")
-			_, _ = w.Write([]byte(body))
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
@@ -89,7 +89,7 @@ func TestApplyUpdate(t *testing.T) {
 
 	t.Run("empty sha256 skips verification", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("new-binary-bytes"))
+			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
@@ -101,7 +101,7 @@ func TestApplyUpdate(t *testing.T) {
 
 	t.Run("checksum mismatch deletes the download and leaves the running binary untouched", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("new-binary-bytes"))
+			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
@@ -136,7 +136,7 @@ func TestApplyUpdate(t *testing.T) {
 
 	t.Run("reexec failure surfaces as an error", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("new-binary-bytes"))
+			_, _ = w.Write([]byte("new-binary-bytes")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
@@ -194,7 +194,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(body))
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")
@@ -217,7 +217,7 @@ func TestClient_jobFinished(t *testing.T) {
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(body))
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exe := writeExe(t, "old-binary")

@@ -56,7 +56,7 @@ func (p *publisher) PublishTracked(_ context.Context, id, topic string, payload 
 func (p *publisher) publish(id, topic string, payload any) error {
 	var m map[string]any
 	if raw, ok := payload.(json.RawMessage); ok {
-		_ = json.Unmarshal(raw, &m)
+		_ = json.Unmarshal(raw, &m) //nolint:errcheck // a payload that is not an object records as empty, which the checks catch
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

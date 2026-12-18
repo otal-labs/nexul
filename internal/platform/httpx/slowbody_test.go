@@ -28,17 +28,17 @@ func slowBodyServer(t *testing.T) *httptest.Server {
 			http.Error(w, "the body did not arrive", http.StatusRequestTimeout)
 			return
 		}
-		_, _ = fmt.Fprintf(w, "got %d", n)
+		_, _ = fmt.Fprintf(w, "got %d", n) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("POST /stream", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = io.WriteString(w, "first ")
+		_, _ = io.Copy(io.Discard, r.Body) //nolint:errcheck // the body is drained, not checked
+		_, _ = io.WriteString(w, "first ") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		w.(http.Flusher).Flush()
 		select {
 		case <-r.Context().Done():
-			_, _ = io.WriteString(w, "cut off")
+			_, _ = io.WriteString(w, "cut off") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case <-time.After(300 * time.Millisecond):
-			_, _ = io.WriteString(w, "second")
+			_, _ = io.WriteString(w, "second") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	})
 	srv := httptest.NewServer(BodyDeadline(100*time.Millisecond, mux))
@@ -51,7 +51,7 @@ func post(t *testing.T, srv *httptest.Server, path string, declared int, body st
 	t.Helper()
 	c, err := net.Dial("tcp", srv.Listener.Addr().String())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	_, err = fmt.Fprintf(c, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n%s", path, declared, body)
 	require.NoError(t, err)
 	return c
@@ -97,7 +97,7 @@ func TestBodyDeadline_LeavesASteadyUploadAndAStreamedAnswerAlone(t *testing.T) {
 	require.NoError(t, err)
 	streamed, err := io.ReadAll(res.Body)
 	require.NoError(t, err)
-	_ = res.Body.Close()
+	_ = res.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, "first second", string(streamed), "the answer was cut when the body's wait ran out")
 
 }
@@ -113,7 +113,7 @@ func TestBodyDeadline_ABodyThatStopsIsCutAtTheGraceAndAnyBodyAtTheCeiling(t *tes
 			http.Error(w, "the body did not arrive", http.StatusRequestTimeout)
 			return
 		}
-		_, _ = fmt.Fprintf(w, "got %d", n)
+		_, _ = fmt.Fprintf(w, "got %d", n) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	srv := httptest.NewServer(bodyDeadline{grace: 100 * time.Millisecond, ceiling: 400 * time.Millisecond, next: mux})
 	t.Cleanup(srv.Close)
@@ -131,7 +131,7 @@ func TestBodyDeadline_ABodyThatStopsIsCutAtTheGraceAndAnyBodyAtTheCeiling(t *tes
 	go func() {
 		require.NoError(t, steady.SetReadDeadline(time.Now().Add(5*time.Second)))
 		got := make([]byte, 64)
-		n, _ := steady.Read(got)
+		n, _ := steady.Read(got) //nolint:errcheck // a failed read sends what arrived, which the test checks
 		done <- string(got[:n])
 	}()
 	part := strings.Repeat("x", 4<<10)

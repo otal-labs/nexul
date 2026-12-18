@@ -51,7 +51,7 @@ func TestRequireAutomation_EndToEndScopedTicketsRead(t *testing.T) {
 
 	ticketsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("tickets"))
+		_, _ = w.Write([]byte("tickets")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	handler := svc.RequireAutomation(fellThroughUserAuth, ticketsHandler)
 

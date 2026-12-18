@@ -188,7 +188,7 @@ func (f *fakeRepo) CountRunning(_ context.Context, computerIDs []string) (map[st
 }
 
 func (f *fakeRepo) ListComputersFor(ctx context.Context, userID string) ([]Computer, error) {
-	own, _ := f.ListComputers(ctx, userID)
+	own, _ := f.ListComputers(ctx, userID) //nolint:errcheck // the in-memory fake never fails
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append(own, f.sharedWith[userID]...), nil

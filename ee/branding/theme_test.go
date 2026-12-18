@@ -73,7 +73,7 @@ func parseRole(t *testing.T, value string) (lch, float64) {
 	t.Helper()
 	m := oklchValue.FindStringSubmatch(value)
 	require.NotNil(t, m, value)
-	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v }
+	f := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v } //nolint:errcheck // the pattern matched only numbers
 	alpha := 1.0
 	if m[4] != "" {
 		alpha = f(m[4])

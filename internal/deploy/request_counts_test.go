@@ -10,11 +10,15 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // fakeRequestRepo keeps minutes the way the table does, one row per stack, source and minute: Add sums into the proxy's
@@ -120,7 +124,7 @@ func (f *fakeRequestRepo) Prune(_ context.Context, before time.Time) error {
 
 // at returns the counts stored for a minute: nil when there is no row, and a row with nil counts when it is missing.
 func (f *fakeRequestRepo) at(stackID string, m time.Time) *RequestMinute {
-	rows, _ := f.Since(context.Background(), stackID, m)
+	rows, _ := f.Since(context.Background(), stackID, m) //nolint:errcheck // the in-memory fake never fails
 	if len(rows) == 0 || !rows[0].Minute.Equal(m) {
 		return nil
 	}
@@ -139,9 +143,11 @@ type fakeRequestSources struct {
 	counts    map[string][]HostMinute
 	zoneErr   map[string]error
 	calls     []tunnelCall
+	reads     atomic.Int32
 }
 
 func (f *fakeRequestSources) Routes(context.Context) ([]RequestRoute, error) {
+	f.reads.Add(1)
 	return f.routes, f.routesErr
 }
 
@@ -523,7 +529,7 @@ func TestRunRequestCounts_StopsWhenItsContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		env.svc.RunRequestCounts(ctx, slog.Default())
+		env.svc.RunRequestCounts(ctx, noCommits, slog.Default())
 		close(done)
 	}()
 	cancel()
@@ -531,7 +537,51 @@ func TestRunRequestCounts_StopsWhenItsContextEnds(t *testing.T) {
 	assert.NotZero(t, env.repo.pruned, "it polled once before it waited")
 
 	env.svc.requests = nil
-	env.svc.RunRequestCounts(t.Context(), slog.Default())
+	env.svc.RunRequestCounts(t.Context(), noCommits, slog.Default())
+}
+
+func noCommits() <-chan struct{} { return nil }
+
+// NEXUL-506: counting used to read routes and rules every minute on an instance where no stack is counted.
+func TestRunRequestCounts_WithNoErrorRateRuleReadsNothingUntilACommitSwitchesOneOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newErrorRateEnv(t)
+		env.svc.now = time.Now
+		stacks := env.svc.stacks.(*fakeStackRepo)
+		stack, err := stacks.GetByID(t.Context(), "svc-1")
+		require.NoError(t, err)
+		stack.ErrorRate.Enabled = false
+		require.NoError(t, stacks.Update(t.Context(), stack))
+		var commits wake.Broadcast
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go env.svc.RunRequestCounts(ctx, commits.Next, slog.New(slog.DiscardHandler))
+		after := func(d time.Duration) int32 {
+			time.Sleep(d)
+			synctest.Wait()
+			return env.sources.reads.Load()
+		}
+		pruned := func() time.Time {
+			env.repo.mu.Lock()
+			defer env.repo.mu.Unlock()
+			return env.repo.pruned
+		}
+
+		assert.Equal(t, int32(1), after(0), "one pass at start")
+		atStart := pruned()
+		commits.Notify()
+		assert.Equal(t, int32(1), after(time.Hour), "a commit that switches no rule on and an idle hour read no routes")
+		assert.Equal(t, atStart, pruned())
+
+		after(requestRetention - time.Hour)
+		assert.True(t, pruned().After(atStart), "the minutes already stored are dropped once they pass the retention")
+
+		stack.ErrorRate.Enabled = true
+		require.NoError(t, stacks.Update(t.Context(), stack))
+		commits.Notify()
+		assert.Equal(t, int32(2), after(0), "a rule switched on counts at once")
+		assert.Equal(t, int32(3), after(requestEvery), "and every minute after")
+	})
 }
 
 func TestStackGet_CarriesTheLastHourOfRequestsForAStackWithAHostname(t *testing.T) {

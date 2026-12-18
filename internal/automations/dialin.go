@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
@@ -221,7 +222,7 @@ func (h *DialinHandler) handleConn(ctx context.Context, automationID string, ws 
 
 	// Switching on or restoring drops this connection, so one that did not run at hello never delivers.
 	if automation.Runs() {
-		go h.deliverAfter(ctx, c, replaced)
+		logging.Go(h.log, "automation delivery", func() { h.deliverAfter(ctx, c, replaced) })
 	}
 	h.readLoop(ctx, c)
 }

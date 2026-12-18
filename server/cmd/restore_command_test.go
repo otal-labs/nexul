@@ -50,7 +50,7 @@ func TestRestoreCommand_StagesOnlyAfterTheConfirmation(t *testing.T) {
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 			}
-			entries, _ := os.ReadDir(filepath.Join(filepath.Dir(dbPath), "restore")) // a missing directory holds nothing staged
+			entries, _ := os.ReadDir(filepath.Join(filepath.Dir(dbPath), "restore")) //nolint:errcheck // a missing directory holds nothing staged
 			names := []string{}
 			for _, e := range entries {
 				names = append(names, e.Name())

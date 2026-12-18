@@ -1,0 +1,21 @@
+type Get = (url: string, ...rest: unknown[]) => Promise<{ data: unknown }>;
+
+interface Row {
+  status: string;
+  created_at: string;
+}
+
+// Answers a stack's deploy window as the server pages it, from the whole history get serves for the bare route.
+export const pagedDeploys =
+  (get: Get): Get =>
+  async (url, ...rest) => {
+    const match = /^(\/api\/stacks\/[^/?]+\/deploys)\?(.*)$/.exec(url);
+    if (!match) return get(url, ...rest);
+    const q = new URLSearchParams(match[2]);
+    const { data } = await get(match[1]!, ...rest);
+    const history = [...(Array.isArray(data) ? (data as Row[]) : [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const kept = history.filter((d) => !q.get("status") || d.status === q.get("status"));
+    const offset = Number(q.get("offset") ?? 0);
+    const items = kept.slice(offset, offset + Number(q.get("limit")));
+    return { data: { items, total: kept.length, last_healthy: history.find((d) => d.status === "healthy") ?? null } };
+  };

@@ -33,7 +33,7 @@ func installedComputer(t *testing.T, c privacyCast, srv *httptest.Server, name s
 	conn, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/runner",
 		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + enrolled.Credential}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	done := make(chan struct{})
 	go func() {
 		for {
@@ -103,7 +103,7 @@ func outboxSince(t *testing.T, db *sql.DB, rowid int64) string {
 	t.Helper()
 	rows, err := db.Query(`SELECT topic, payload FROM outbox WHERE rowid > ?`, rowid)
 	require.NoError(t, err)
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var out strings.Builder
 	for rows.Next() {
 		var topic string
