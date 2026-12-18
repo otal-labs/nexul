@@ -20,7 +20,7 @@ const FAILURE_TAIL_LINES = 5;
 export const TunnelDeployWatch = ({ deployment, onConnected, onRetry }: TunnelDeployWatchProps) => {
   const { data: deploys } = useFetchServiceDeploys(deployment.serviceId, 3000);
   const { data: tunnel } = useFetchTunnelStatus(deployment.tunnelId);
-  const deploy = latestDeploy(deploys);
+  const deploy = latestDeploy(deploys?.items);
   const failed = deploy?.status === "failed";
   const connected = tunnel?.status === "healthy";
   const { data: logLines } = useFetchDeployLog(failed ? deploy.id : undefined);

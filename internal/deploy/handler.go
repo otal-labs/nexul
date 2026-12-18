@@ -507,6 +507,19 @@ func writeRunbooks(w http.ResponseWriter, runbooks []Runbook, err error) {
 }
 
 func (h *Handler) listStackDeploys(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	// Without a paging parameter the route answers the whole history, as callers before paging expect.
+	if q.Has("limit") || q.Has("offset") || q.Has("status") {
+		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+		page, err := h.svc.PageStackDeploys(r.Context(), r.PathValue("id"), Status(q.Get("status")), paging.Window{Offset: offset, Limit: limit})
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, page)
+		return
+	}
 	ds, err := h.svc.ListByStackID(r.Context(), r.PathValue("id"))
 	if err != nil {
 		httpx.WriteError(w, err)

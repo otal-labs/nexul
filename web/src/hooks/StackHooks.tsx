@@ -1,7 +1,8 @@
-import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
+import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import { requires } from "@nexul/client-core/requires";
 import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 
@@ -75,17 +76,27 @@ export const useFetchStackStats = (stackId: string, hours: number) =>
     queryFn: async () => (await api.get<StackStats>(`/api/stacks/${stackId}/stats`, { params: { hours } })).data,
   });
 
-// pollMs keeps refetching while a deploy is pending/running, for watchers that cannot rely on catching the live event.
+// The stack's newest deploy, last healthy one and count. pollMs keeps refetching while a deploy is pending/running,
+// for watchers that cannot rely on catching the live event.
 export const useFetchStackDeploys = (stackId: string | undefined, pollMs?: number) =>
   useQuery({
     queryKey: [getStackDeploysKey, stackId],
-    queryFn: async () => (await api.get<Deploy[]>(`/api/stacks/${stackId}/deploys`)).data,
+    queryFn: async () => (await api.get<DeployPage<Deploy>>(latestDeployPath(stackId ?? ""))).data,
     enabled: !!stackId,
     refetchInterval: (query) => {
       if (!pollMs) return false;
-      const latest = latestDeploy(query.state.data);
+      const latest = latestDeploy(query.state.data?.items);
       return latest?.status === "healthy" || latest?.status === "failed" ? false : pollMs;
     },
+  });
+
+// Under the stack's key, so a deploy frame or a deploy mutation that refetches the stack's deploys refetches this too.
+export const useFetchStackDeployHistory = (stackId: string, failedOnly: boolean) =>
+  useInfiniteQuery({
+    queryKey: [getStackDeploysKey, stackId, "history", failedOnly],
+    queryFn: async ({ pageParam }) => (await api.get<DeployPage<Deploy>>(deployPagePath(stackId, pageParam, failedOnly))).data,
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => nextDeployOffset(pages),
   });
 
 // Every field on Stack is required by the backend's full-replace PATCH (spec: no partial merge), so callers pass

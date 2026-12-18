@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, View } from "react-native";
 
+import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { ContainerRow } from "@/components/deploys/ContainerRow";
 import { DeployRow } from "@/components/deploys/DeployRow";
@@ -11,8 +13,9 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useFetchStack, useFetchStackDeploys, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
+import { useFetchStack, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { DeployStatus, DeployStrategy, latestDeploy } from "@/models/Stack";
 
@@ -21,7 +24,9 @@ export const StackScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: stack, error, isPending } = useFetchStack(id);
   const answer = useStackActions(stack);
-  const { data: deploys, error: deploysError, isPending: deploysPending } = useFetchStackDeploys(id);
+  const history = useFetchStackDeployHistory(id);
+  const deploys = history.data?.pages.flatMap((p) => p.items);
+  const older = (history.data?.pages.at(-1)?.total ?? 0) - (deploys?.length ?? 0);
   const { data: containers, error: containersError, isPending: containersPending } = useFetchStackServices(id);
   const canReadLogs = useAreaAccess(stack?.project_id || undefined)?.("stackLogs") === true;
 
@@ -84,8 +89,8 @@ export const StackScreen = () => {
 
           <View className="gap-2">
             <Microheader className="px-1">Deploy history</Microheader>
-            {deploysPending && <LoadingDisplay message="Loading deploys" />}
-            {deploysError && <ErrorDisplay error={deploysError} className="px-0" />}
+            {history.isPending && <LoadingDisplay message="Loading deploys" />}
+            {history.error && <ErrorDisplay error={history.error} className="px-0" />}
             {deploys && deploys.length === 0 && <EmptyRow message="No deploys yet." />}
             {deploys && deploys.length > 0 && (
               <View className="overflow-hidden rounded-xl border border-border bg-card">
@@ -93,6 +98,11 @@ export const StackScreen = () => {
                   <DeployRow key={d.id} deploy={d} first={i === 0} onPress={() => router.push(`/deploys/deploy/${d.id}`)} />
                 ))}
               </View>
+            )}
+            {history.hasNextPage && (
+              <Button variant="outline" disabled={history.isFetchingNextPage} onPress={() => void history.fetchNextPage()}>
+                <Text>{`Show ${Math.min(older, DEPLOY_PAGE_SIZE)} older`}</Text>
+              </Button>
             )}
           </View>
         </View>

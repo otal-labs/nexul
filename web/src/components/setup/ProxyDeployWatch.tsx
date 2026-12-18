@@ -17,7 +17,7 @@ const FAILURE_TAIL_LINES = 5;
 // Watches the gateway Traefik deploy the way TunnelDeployWatch watches cloudflared.
 export const ProxyDeployWatch = ({ serviceId, onHealthy, onRetry }: ProxyDeployWatchProps) => {
   const { data: deploys } = useFetchServiceDeploys(serviceId, 3000);
-  const deploy = latestDeploy(deploys);
+  const deploy = latestDeploy(deploys?.items);
   const failed = deploy?.status === "failed";
   const healthy = deploy?.status === "healthy";
   const { data: logLines } = useFetchDeployLog(failed ? deploy.id : undefined);

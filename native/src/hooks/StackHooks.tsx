@@ -1,6 +1,7 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/client-core/actionState";
+import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 import { requires } from "@nexul/client-core/requires";
 
@@ -66,15 +67,22 @@ const stackServicesQuery = defineQuery({
 export const useFetchStackServices = (stackId: string | undefined) =>
   useQuery({ ...stackServicesQuery.options(stackId), enabled: !!stackId });
 
-// A deploy frame names the deploy, not its stack, so every stack's history refetches.
+// A stack's newest deploy. A deploy frame names the deploy, not its stack, so every stack's deploys refetch.
 const stackDeploysQuery = defineQuery({
   key: getStackDeploysKey,
-  fetch: (stackId: string | undefined) => api.get<Deploy[]>(`/api/stacks/${stackId}/deploys`),
+  fetch: (stackId: string | undefined) => api.get<DeployPage<Deploy>>(latestDeployPath(stackId ?? "")),
   refreshes: { "deploy.updated": "all" },
 });
 
-export const useFetchStackDeploys = (stackId: string | undefined) =>
-  useQuery({ ...stackDeploysQuery.options(stackId), enabled: !!stackId });
+// Under the deploys key, so the frame that refetches every stack's deploys refetches the loaded windows too.
+export const useFetchStackDeployHistory = (stackId: string | undefined) =>
+  useInfiniteQuery({
+    queryKey: [getStackDeploysKey, stackId, "history"],
+    queryFn: ({ pageParam }) => api.get<DeployPage<Deploy>>(deployPagePath(stackId ?? "", pageParam, false)),
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => nextDeployOffset(pages),
+    enabled: !!stackId,
+  });
 
 export interface StackWithLatestDeploy {
   stack: Stack;
@@ -82,7 +90,7 @@ export interface StackWithLatestDeploy {
 }
 
 // The stack list's status dot and last-deploy time need each stack's latest deploy, which /api/stacks doesn't
-// carry; this fans out one deploy-history query per stack, the same shape as the web topology canvas's
+// carry; this fans out one newest-deploy query per stack, the same shape as the web topology canvas's
 // per-stack container fetch (useFetchAllContainers).
 export const useFetchStacksWithLatestDeploy = () => {
   const stacks = useFetchStacks();
@@ -95,7 +103,7 @@ export const useFetchStacksWithLatestDeploy = () => {
   const error = stacks.error ?? results.find((r) => r.error)?.error;
   const data: StackWithLatestDeploy[] | undefined =
     stacks.data && results.every((r) => r.data)
-      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data) }))
+      ? stacks.data.map((stack, i) => ({ stack, latest: latestDeploy(results[i]?.data?.items) }))
       : undefined;
 
   return { data, isPending, error };

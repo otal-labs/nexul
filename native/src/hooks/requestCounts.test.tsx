@@ -144,8 +144,8 @@ const responses: Record<string, unknown> = {
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
   "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=backlog": [],
-  "/api/stacks/s-1/deploys": [],
-  "/api/stacks/s-2/deploys": [],
+  "/api/stacks/s-1/deploys?limit=1": { items: [], total: 0, last_healthy: null },
+  "/api/stacks/s-2/deploys?limit=1": { items: [], total: 0, last_healthy: null },
 };
 
 const unexpected: string[] = [];

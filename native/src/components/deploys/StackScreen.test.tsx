@@ -29,23 +29,28 @@ const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx
 
 let me: MyWorkspaceInfo;
 
-const renderWithLatest = (status: string, services: unknown[] = []) => {
-  jest.mocked(api.get).mockImplementation((url: string) => {
-    if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
-    if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
-    if (url === "/api/stacks/s-1") return Promise.resolve(stack);
-    if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
-    return Promise.resolve([
-      { id: "d-1", stack_id: "s-1", image: "api:1", status: "healthy", created_at: "2026-09-28T10:00:00Z" },
-      { id: "d-2", stack_id: "s-1", image: "api:2", status, created_at: "2026-09-29T10:00:00Z" },
-    ]);
-  });
+const renderScreen = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StackScreen />
     </QueryClientProvider>,
   );
+};
+
+const renderWithLatest = (status: string, services: unknown[] = []) => {
+  jest.mocked(api.get).mockImplementation((url: string) => {
+    if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
+    if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
+    if (url === "/api/stacks/s-1") return Promise.resolve(stack);
+    if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
+    const items = [
+      { id: "d-2", stack_id: "s-1", image: "api:2", status, created_at: "2026-09-29T10:00:00Z" },
+      { id: "d-1", stack_id: "s-1", image: "api:1", status: "healthy", created_at: "2026-09-28T10:00:00Z" },
+    ];
+    return Promise.resolve({ items, total: items.length, last_healthy: items[1] });
+  });
+  return renderScreen();
 };
 
 beforeEach(() => {
@@ -110,6 +115,29 @@ describe("StackScreen", () => {
     await userEvent.press(await screen.findByRole("button", { name: "Redeploy" }));
 
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("StackScreen deploy history", () => {
+  test("loads the newest 25 and the next window behind one button, never the whole history up front", async () => {
+    const history = Array.from({ length: 30 }, (_, i) => ({ id: `d-${i}`, stack_id: "s-1", image: `api:build-${30 - i}`, status: "healthy", created_at: "2026-09-28T10:00:00Z" }));
+    jest.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
+      if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
+      if (url === "/api/stacks/s-1") return Promise.resolve(stack);
+      if (!url.startsWith("/api/stacks/s-1/deploys?")) return Promise.resolve([]);
+      const offset = Number(/offset=(\d+)/.exec(url)?.[1]);
+      return Promise.resolve({ items: history.slice(offset, offset + 25), total: 30, last_healthy: history[0] });
+    });
+    await renderScreen();
+
+    expect(await screen.findByText("build-6")).toBeTruthy();
+    expect(screen.queryByText("build-5")).toBeNull();
+    await userEvent.press(screen.getByRole("button", { name: "Show 5 older" }));
+
+    expect(await screen.findByText("build-1")).toBeTruthy();
+    expect(api.get).toHaveBeenCalledWith("/api/stacks/s-1/deploys?limit=25&offset=25");
+    expect(screen.queryByRole("button", { name: /older/ })).toBeNull();
   });
 });
 

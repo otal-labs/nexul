@@ -15,8 +15,8 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/api/client", () => ({
-  api: { get: mocks.get, post: mocks.post },
+vi.mock("@/api/client", async () => ({
+  api: { get: (await import("@/test/deployPages")).pagedDeploys(mocks.get), post: mocks.post },
   errorMessage: mocks.errorMessage,
 }));
 
