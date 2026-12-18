@@ -29,6 +29,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Stack) return `/deploys/stack/${notification.subject_id}`;
   // A meeting shows only to the people in it, so there is no area to gate on.
   if (notification.subject_type === SubjectType.Meeting) return `/more/calendar/${notification.subject_id}`;
+  // Only the machine's managers are told, and one who no longer sees it gets the plain not-found state.
+  if (notification.subject_type === SubjectType.Machine) return `/more/runners/machine/${notification.subject_id}`;
   return null;
 };
 

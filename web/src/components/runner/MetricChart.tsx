@@ -1,4 +1,4 @@
-import { metricPath } from "@/utils/MachineMetricsUtility";
+import { metricPath } from "@nexul/client-core/machineMetrics";
 
 interface ChartMarker {
   id: string;

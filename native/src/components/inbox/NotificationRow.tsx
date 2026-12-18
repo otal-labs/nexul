@@ -35,6 +35,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.CheckRecovered]: "Check passes again",
   [NotificationKind.CertificateExpiring]: "Certificate expiring",
   [NotificationKind.CheckSwitchedOff]: "Check switched off",
+  [NotificationKind.MachineThresholdCrossed]: "Disk over the limit",
+  [NotificationKind.MachineThresholdRecovered]: "Disk back under the limit",
   [NotificationKind.MeetingInvited]: "Invited to a meeting",
   [NotificationKind.MeetingCancelled]: "Meeting cancelled",
   [NotificationKind.MeetingReminder]: "Meeting starting soon",

@@ -19,6 +19,8 @@ export const NotificationKind = {
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",
   CheckSwitchedOff: "stack.check_switched_off",
+  MachineThresholdCrossed: "machine.threshold_crossed",
+  MachineThresholdRecovered: "machine.threshold_recovered",
   MeetingInvited: "meeting.invited",
   MeetingCancelled: "meeting.cancelled",
   MeetingReminder: "meeting.reminder",
@@ -44,6 +46,8 @@ export const SubjectType = {
   Sweep: "sweep",
   // The phone has no screen for setting a token; the notice marks read with nothing to open.
   SecretsManager: "secrets_manager",
+  // Opens the machine's disk and memory under More, Runners.
+  Machine: "machine",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

@@ -1,7 +1,6 @@
-// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { formatGigabytes, metricPath } from "@/utils/MachineMetricsUtility";
+import { formatGigabytes, metricPath } from "@nexul/client-core/machineMetrics";
 
 describe("metricPath", () => {
   it("lifts the pen over a slot no sample reached and draws a lone sample as a stroke", () => {
