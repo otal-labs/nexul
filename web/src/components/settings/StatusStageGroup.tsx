@@ -31,7 +31,7 @@ export const StatusStageGroup = ({ projectId, kind, label, statuses, adding, onT
   const neighbour = (index: number) => statuses[index]?.id;
   return (
     <div>
-      <div className="flex h-8 items-center justify-between gap-2">
+      <div className="flex h-8 items-center justify-between gap-2 pointer-coarse:h-11">
         <Microheader>{label}</Microheader>
         <ActionButton permission="projects:write" projectId={projectId} verb="add a status" variant="ghost" size="sm" icon={PlusIcon} className="w-8 px-0" aria-label={`Add ${kind} status`} onClick={onToggleAdding} />
       </div>

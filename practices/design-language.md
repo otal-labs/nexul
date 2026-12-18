@@ -488,7 +488,9 @@ overflow, or crossing a neighbour's, does not count: a link that truncates
 truncates a span inside it, a horizontal tab list is drawn 48px tall, rows
 stacked without a gap are drawn 48px tall, and neighbours sit far enough apart
 that their areas never cross (16px beside a 28px avatar).
-A text field can't hold a `::before`, so it is drawn 44px tall instead.
+A text field can't hold a `::before`, so it is drawn 44px tall instead, a
+textarea that grows from one line included; a group that borders a borderless
+input is drawn 46px, so its border sits outside the input's 44px.
 A field set under 16px reads at 16px, or iOS zooms the page on focus. There
 is no grey tap flash and no double-tap zoom, the page never bounces, and the
 shell keeps clear of the notch (`safe-area`). The status bar takes the

@@ -35,7 +35,7 @@ export const TrialSettingsSection = () => {
           Keep within
           <select
             aria-label="Time to keep a change"
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+            className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground pointer-coarse:h-11"
             value={windowSeconds}
             disabled={locked}
             onChange={(e) => set.mutate({ enabled: data?.enabled ?? false, window_seconds: Number(e.target.value) })}

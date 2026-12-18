@@ -41,7 +41,7 @@ export const IdentityRow = ({ provider, identity, onlyOne }: IdentityRowProps) =
             <Link
               to="/settings/connectors/github-app"
               aria-label="GitHub App settings"
-              className="ml-4 text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors duration-150 ease-standard hover:text-foreground"
+              className="hit-area ml-4 text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors duration-150 ease-standard hover:text-foreground"
             >
               App settings
             </Link>
