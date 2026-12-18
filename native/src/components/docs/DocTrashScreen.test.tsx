@@ -9,7 +9,7 @@ import { DocTrashScreen } from "@/components/docs/DocTrashScreen";
 import type { TrashedDoc } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
+jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), delete: jest.fn() } }));
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -44,6 +44,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   mockPush.mockReset();
   jest.mocked(api.post).mockReset();
+  jest.mocked(api.delete).mockReset();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return me;
@@ -71,7 +72,7 @@ describe("DocTrashScreen", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Delete Pricing notes for good" }));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/more/docs/purge", params: { docId: "doc-1", projectId: "p-1" } });
-    expect(api.post).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
   });
 
   test("names who deleted a doc, and a restore takes it out of the trash", async () => {
