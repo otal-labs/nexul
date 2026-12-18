@@ -11,6 +11,32 @@ import (
 	"strings"
 )
 
+const claimPlayTrail = `-- name: ClaimPlayTrail :execrows
+UPDATE play_trails SET state = ?1, ended_at = ?2
+WHERE id = ?3 AND state = ?4
+`
+
+type ClaimPlayTrailParams struct {
+	State     string
+	EndedAt   sql.NullInt64
+	ID        string
+	FromState string
+}
+
+// Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win.
+func (q *Queries) ClaimPlayTrail(ctx context.Context, arg ClaimPlayTrailParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimPlayTrail,
+		arg.State,
+		arg.EndedAt,
+		arg.ID,
+		arg.FromState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createPlayTrail = `-- name: CreatePlayTrail :one
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, model_options, question, failure_reason, harness_project_id, worktree, passed_over, toolset, held_to, inputs, instructions_version)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,

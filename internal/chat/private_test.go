@@ -399,7 +399,7 @@ func TestReadsDeleted_APrivateChannelReachesItsMembersAndTheOwner(t *testing.T) 
 // and nothing else in chat (ADR 0148).
 func TestMember_ReadsPublicChannelsDMsAndOnlyThreadsOfProjectsTheyAreIn(t *testing.T) {
 	f := newPrivateFixture(t)
-	f.s.SetThreadGate(fakeThreads{hiddenTickets: []string{"ticket-hidden"}, hiddenProjects: []string{"project-hidden"}})
+	f.s.threads = fakeThreads{hiddenTickets: []string{"ticket-hidden"}, hiddenProjects: []string{"project-hidden"}}
 	dm, err := f.s.CreateDM(as("u-1"), "w-1", "u-1", []string{"u-2"})
 	require.NoError(t, err)
 	var threads []*Conversation
@@ -422,7 +422,7 @@ func TestMember_ReadsPublicChannelsDMsAndOnlyThreadsOfProjectsTheyAreIn(t *testi
 	marks, err := f.s.HasTicketThreads(as("u-2"), []string{"ticket-open", "ticket-hidden"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{"ticket-open": true}, marks, "the board marks only threads of projects they are in")
-	f.s.SetThreadGate(fakeThreads{hiddenTickets: []string{"ticket-new"}})
+	f.s.threads = fakeThreads{hiddenTickets: []string{"ticket-new"}}
 	_, err = f.s.GetOrCreateTicketThread(as("u-2"), "w-1", "ticket-new", "u-2")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a ticket in a project they are not in starts no thread")
 
@@ -562,7 +562,7 @@ func TestHasTicketThreads_ChecksTheBoardsTicketsInOneCall(t *testing.T) {
 		require.NoError(t, err)
 	}
 	var checks int
-	s.SetThreadGate(countingThreads{fakeThreads{hiddenTickets: []string{"t-3"}}, &checks})
+	s.threads = countingThreads{fakeThreads{hiddenTickets: []string{"t-3"}}, &checks}
 
 	marks, err := s.HasTicketThreads(as("u-1"), append(ids, "t-no-thread", "", "  "))
 
@@ -665,7 +665,7 @@ func (failingTicketProjects) TicketProjects(context.Context, permissions.Action)
 func TestPageConversations_AnAccessReadThatFailsListsNothing(t *testing.T) {
 	for name, wire := range map[string]func(*Service){
 		"doc threads":    func(s *Service) { s.SetDocAccess(&fakeDocAccess{err: errors.New("doc rules unreadable")}) },
-		"ticket threads": func(s *Service) { s.SetThreadGate(failingTicketProjects{}) },
+		"ticket threads": func(s *Service) { s.threads = failingTicketProjects{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newPrivateFixture(t)

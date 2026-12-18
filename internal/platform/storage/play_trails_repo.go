@@ -158,6 +158,21 @@ func (r *PlayTrailsRepo) UpdateTrail(ctx context.Context, t *plays.Trail, evts .
 	})
 }
 
+func (r *PlayTrailsRepo) ClaimTrail(ctx context.Context, id string, from, to plays.TrailState) (bool, error) {
+	claimed := false
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).ClaimPlayTrail(ctx, sqlcgen.ClaimPlayTrailParams{
+			State: string(to), EndedAt: trailEnd(&plays.Trail{State: to}), ID: id, FromState: string(from),
+		})
+		if err != nil {
+			return fmt.Errorf("claim trail %s: %w", id, classifyWriteErr(err))
+		}
+		claimed = n == 1
+		return nil
+	})
+	return claimed, err
+}
+
 // RunningOn is the label and id of the newest starting or running run userID started on the target; ok is false when they have none.
 func (r *PlayTrailsRepo) RunningOn(ctx context.Context, userID, targetType, targetID string) (label, trailID string, ok bool, err error) {
 	row, err := r.q.LatestRunningPlayTrailOn(ctx, sqlcgen.LatestRunningPlayTrailOnParams{TargetType: targetType, TargetID: targetID, StarterID: userID})

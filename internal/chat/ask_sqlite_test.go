@@ -67,7 +67,7 @@ func newAsks(t *testing.T) asks {
 		require.NoError(t, err)
 	}
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	svc := chat.NewService(s.Chat)
+	svc := chat.NewService(s.Chat, chat.OpenThreads{})
 	svc.SetGate(openGate{})
 	mute := readsOnly{"carol": true}
 	svc.SetStanding(mute)

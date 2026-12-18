@@ -34,7 +34,7 @@ func TestIntegration_TicketTesting(t *testing.T) {
 		CreatedAt:         now, UpdatedAt: now,
 	}))
 
-	chatSvc := chat.NewService(s.Chat)
+	chatSvc := chat.NewService(s.Chat, allowTickets{})
 	chatSvc.SetGate(allowTickets{})
 	svc := tickets.NewService(s.Tickets, s.Statuses, workspaceUserStore{users: s.Users})
 	svc.SetGate(allowTickets{})

@@ -187,6 +187,27 @@ func TestPlayTrailsRepo_Update_Missing_NotFound(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
+func TestPlayTrailsRepo_Claim_MovesOnlyFromTheStateItWasRead(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	ctx := context.Background()
+	tr := newTestTrail("tr-1", time.Now())
+	tr.State = plays.TrailWaiting
+	require.NoError(t, s.PlayTrails.CreateTrail(ctx, tr))
+
+	claimed, err := s.PlayTrails.ClaimTrail(ctx, "tr-1", plays.TrailWaiting, plays.TrailInterrupted)
+	require.NoError(t, err)
+	assert.True(t, claimed)
+	claimed, err = s.PlayTrails.ClaimTrail(ctx, "tr-1", plays.TrailWaiting, plays.TrailRunning)
+	require.NoError(t, err)
+	assert.False(t, claimed, "a run that already left waiting is not claimed again")
+
+	got, err := s.PlayTrails.GetTrail(ctx, "tr-1")
+	require.NoError(t, err)
+	assert.Equal(t, plays.TrailInterrupted, got.State)
+	assert.NotNil(t, got.EndedAt, "an ended run ends at its claim")
+}
+
 func TestPlayTrailsRepo_ListByTarget_NewestFirst(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)

@@ -80,6 +80,20 @@ func (f *fakeTrailRepo) UpdateTrail(_ context.Context, t *Trail, evts ...eventbu
 	return nil
 }
 
+func (f *fakeTrailRepo) ClaimTrail(_ context.Context, id string, from, to TrailState) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.byID[id]
+	if !ok || t.State != from {
+		return false, nil
+	}
+	cp := *t
+	cp.State = to
+	f.byID[id] = &cp
+	f.states = append(f.states, to)
+	return true, nil
+}
+
 func (f *fakeTrailRepo) notifyTerminal(t Trail) {
 	if !t.State.Active() {
 		f.terminal <- t

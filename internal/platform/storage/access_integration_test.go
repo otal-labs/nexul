@@ -28,7 +28,14 @@ type realUsers struct {
 }
 
 func (u realUsers) ListUsers(ctx context.Context) ([]*access.User, error) {
-	users, err := u.repo.ListUsers(ctx)
+	return accessUsers(u.repo.ListUsers(ctx))
+}
+
+func (u realUsers) UsersByID(ctx context.Context, ids []string) ([]*access.User, error) {
+	return accessUsers(u.repo.UsersByID(ctx, ids))
+}
+
+func accessUsers(users []*auth.User, err error) ([]*access.User, error) {
 	if err != nil {
 		return nil, err
 	}

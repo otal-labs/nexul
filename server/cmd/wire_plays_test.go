@@ -43,6 +43,20 @@ func (allowTickets) CallerProjectsIn(context.Context, string, permissions.Action
 	return nil, true, nil
 }
 
+func (allowTickets) RequireTicket(context.Context, string, permissions.Action) error { return nil }
+
+func (allowTickets) RequireTickets(_ context.Context, ticketIDs []string, _ permissions.Action) (map[string]bool, error) {
+	out := make(map[string]bool, len(ticketIDs))
+	for _, id := range ticketIDs {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func (allowTickets) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, true, nil
+}
+
 // TestIntegration_PlaysLinkReader_OneHop names a bug's origin by its key, never the origin's own origin, and its blockers, marking a mailed one.
 func TestIntegration_PlaysLinkReader_OneHop(t *testing.T) {
 	t.Parallel()

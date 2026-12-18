@@ -104,6 +104,8 @@ func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 	_, err = m.svc.Merge(person(), third.ID, m.dup.ID)
 	assert.ErrorIs(t, err, apperrs.ErrConflict, "into a merged ticket")
 	assert.ErrorIs(t, m.svc.DismissMerge(person(), m.dup.ID), apperrs.ErrNotFound, "dismissing a merge already made")
+	_, err = m.svc.UpdateStatus(person(), m.dup.ID, m.dup.Status)
+	assert.ErrorIs(t, err, apperrs.ErrConflict, "moving a merged ticket back onto the board")
 
 	_, err = m.svc.Merge(person(), m.keep.ID, third.ID)
 	require.NoError(t, err)

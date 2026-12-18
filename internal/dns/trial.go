@@ -46,7 +46,7 @@ var (
 )
 
 // SetTrialSettings turns changes on trial on or off. Only an Owner on their own device may: it decides whether
-// agents' creates stay. Switching off keeps every pending trial, as if that Owner had confirmed each one.
+// agents' creates stay. Switching off keeps every trial still in its window, as if that Owner had confirmed each one.
 func (s *Service) SetTrialSettings(own identity.OwnDevice, in TrialSettings) (TrialSettings, error) {
 	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {

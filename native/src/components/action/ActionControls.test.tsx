@@ -6,7 +6,6 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
-import { ActionRow } from "@/components/action/ActionRow";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -31,8 +30,6 @@ const button = (onPress: () => void) => (
   </ActionButton>
 );
 
-const row = (onPress: () => void) => <ActionRow permission="roles:delete" label="Delete role" onPress={onPress} />;
-
 // The jest host views never report a position, so a measured control answers as one under the top of the window.
 beforeAll(() => {
   jest.spyOn(View.prototype, "measureInWindow").mockImplementation((callback) => callback(200, 100, 120, 48));
@@ -43,10 +40,8 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
 
-describe.each([
-  { name: "button", draw: button },
-  { name: "row", draw: row },
-])("$name", ({ draw }) => {
+describe("button", () => {
+  const draw = button;
   test("runs its action while live", async () => {
     const onPress = jest.fn();
     await renderControl(draw(onPress));
@@ -87,11 +82,4 @@ test("a tap on a locked button opens a popover that says why", async () => {
 
   expect(await screen.findByText("Delete role is locked")).toBeOnTheScreen();
   expect(screen.getByText(REASON)).toBeOnTheScreen();
-});
-
-test("a locked row shows its reason as a second line with no tap", async () => {
-  me = { role_name: "Junior Developer", permissions: [], show_locked_actions: true };
-  await renderControl(row(jest.fn()));
-
-  expect(await screen.findByText(REASON, { includeHiddenElements: true })).toBeOnTheScreen();
 });

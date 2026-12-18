@@ -219,7 +219,8 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 // noUsers leaves instance-wide powers out of an access check: they only ever add a reader with no deny.
 type noUsers struct{}
 
-func (noUsers) ListUsers(context.Context) ([]*access.User, error) { return nil, nil }
+func (noUsers) ListUsers(context.Context) ([]*access.User, error)           { return nil, nil }
+func (noUsers) UsersByID(context.Context, []string) ([]*access.User, error) { return nil, nil }
 
 // storedTables is every table the schema stores rows in, leaving out table-valued functions such as json_each.
 func storedTables(t *testing.T, db *sql.DB) map[string]bool {

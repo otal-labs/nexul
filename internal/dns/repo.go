@@ -98,7 +98,7 @@ type Repo interface {
 	SettleTrial(ctx context.Context, trialID, from, to, by string, at time.Time, audit string, evts ...eventbus.OutboxEvent) error
 	// GetTrialSettings returns the instance's trial switch; off with the default window when never set.
 	GetTrialSettings(ctx context.Context) (TrialSettings, error)
-	// SaveTrialSettings stores the switch; turning it off keeps every pending trial, confirmed by the one who switched
-	// it, with an audit row naming them, in the same transaction.
+	// SaveTrialSettings stores the switch; turning it off keeps every pending trial still in its window, confirmed by the
+	// one who switched it, with an audit row naming them, in the same transaction.
 	SaveTrialSettings(ctx context.Context, st TrialSettings) error
 }

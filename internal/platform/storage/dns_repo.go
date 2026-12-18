@@ -697,7 +697,7 @@ func (r *DNSRepo) SaveTrialSettings(ctx context.Context, st dns.TrialSettings) e
 		if st.Enabled {
 			return nil
 		}
-		kept, err := q.KeepPendingTrials(ctx, sqlcgen.KeepPendingTrialsParams{SettledBy: st.UpdatedBy, SettledAt: st.UpdatedAt.Unix()})
+		kept, err := q.KeepPendingTrials(ctx, sqlcgen.KeepPendingTrialsParams{SettledBy: st.UpdatedBy, SettledAt: st.UpdatedAt.Unix(), Deadline: st.UpdatedAt.Unix()})
 		if err != nil {
 			return fmt.Errorf("keep pending trials: %w", err)
 		}

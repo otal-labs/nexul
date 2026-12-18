@@ -26,11 +26,13 @@ type fakeRepo struct {
 	gatewayErr  error
 	exposures   map[string]*Exposure
 	exposureErr error
-	outbox      []eventbus.OutboxEvent
-	outboxErr   error
-	svcToken    *ServiceToken
-	svcTokenErr error
-	trialsOn    bool
+	// routesReadErr fails only the gateway's exposure list the route sync reads.
+	routesReadErr error
+	outbox        []eventbus.OutboxEvent
+	outboxErr     error
+	svcToken      *ServiceToken
+	svcTokenErr   error
+	trialsOn      bool
 	// trialReads counts reads of the switch and the open trials, which exposure work makes only while trials are live.
 	trialReads atomic.Int32
 }
@@ -301,8 +303,8 @@ func (f *fakeRepo) ListExposures(_ context.Context) ([]*Exposure, error) {
 func (f *fakeRepo) ListExposuresByGateway(_ context.Context, gatewayID string) ([]*Exposure, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.exposureErr != nil {
-		return nil, f.exposureErr
+	if err := cmp.Or(f.exposureErr, f.routesReadErr); err != nil {
+		return nil, err
 	}
 	var out []*Exposure
 	for _, e := range f.exposures {

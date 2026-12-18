@@ -339,6 +339,27 @@ func (rt *roundTrip) sent() []string {
 	return append([]string{}, rt.ids...)
 }
 
+// The relay takes the wake before it reads, so a row committed during a pass is not left for the interval or a commit.
+func TestRelayRun_ACommitDuringAPassIsNotMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := streamingTo(t, "https://logs.example.com")
+		rt := &roundTrip{}
+		h.svc.cfg.Client = &http.Client{Transport: rt}
+		h.svc.cfg.Now = time.Now
+		var commits wake.Broadcast
+		h.queue.duringDue = func() {
+			h.queue.add(row("late", time.Now()))
+			commits.Notify()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go h.svc.NewRelay(commits.Next, slog.New(slog.DiscardHandler)).Run(ctx)
+		synctest.Wait()
+
+		assert.Equal(t, []string{"late"}, rt.sent(), "sent with no time passing")
+	})
+}
+
 func TestRelayRun_SendsAtStart_OnACommit_AndWhenARetryComesDue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := streamingTo(t, "https://logs.example.com")
@@ -433,6 +454,7 @@ func TestRelayPass_WaitsForTheNextRetry_ACommit_OrTheIntervalAfterAFailure(t *te
 	}{
 		{"the settings read fails", func(h harness) { h.repo.err = assertErr }, relayInterval, true},
 		{"the stream is off", func(h harness) { h.repo.st.StreamEnabled = false; h.queue.add(row("a-1", now)) }, -1, false},
+		{"the license read fails with a row due", func(h harness) { h.licenses.fails = 1; h.queue.add(row("a-1", now)) }, relayInterval, true},
 		{"nothing is queued", func(harness) {}, -1, false},
 		{"a retry waits a minute", func(h harness) { h.queue.add(row("a-1", now.Add(time.Minute))) }, time.Minute, false},
 		{"a row is still due after its mark failed", func(h harness) {

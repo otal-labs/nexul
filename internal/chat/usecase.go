@@ -54,9 +54,6 @@ type ThreadGate interface {
 	TicketProjects(ctx context.Context, action permissions.Action) (projectIDs []string, all bool, err error)
 }
 
-// SetThreadGate wires the per-project thread check; unset, a thread is checked in its workspace instead.
-func (s *Service) SetThreadGate(g ThreadGate) { s.threads = g }
-
 // Standing: the Owner reads every channel, and a channel's rules may deny anyone else reading or posting in it.
 type Standing interface {
 	IsOwner(ctx context.Context, userID, workspaceID string) (bool, error)
@@ -96,19 +93,10 @@ func projectThread(kind Kind) bool {
 func (s *Service) requireGate(ctx context.Context, c *Conversation) error {
 	switch c.Kind {
 	case KindTicketThread:
-		if s.threads == nil {
-			return s.require(ctx, c.WorkspaceID, permissions.TicketsRead)
-		}
 		return s.threads.RequireTicket(ctx, c.TicketID, permissions.TicketsRead)
 	case KindInterviewThread:
-		if s.threads == nil {
-			return s.require(ctx, c.WorkspaceID, permissions.MemoriesRead)
-		}
 		return s.threads.RequireProject(ctx, c.ProjectID, permissions.MemoriesRead)
 	case KindStackThread:
-		if s.threads == nil {
-			return s.require(ctx, c.WorkspaceID, permissions.StacksRead)
-		}
 		return s.threads.RequireProject(ctx, c.ProjectID, permissions.StacksRead)
 	case KindDocThread:
 		// The docs:thread check on the doc that follows holds a project-scoped token to its projects (ADR 0249).
@@ -264,8 +252,8 @@ func (s *Service) standingOf(ctx context.Context, ask func(Standing, context.Con
 }
 
 // NewService wires the chat use-cases over the given repo.
-func NewService(repo Repo) *Service {
-	return &Service{repo: repo, now: time.Now}
+func NewService(repo Repo, threads ThreadGate) *Service {
+	return &Service{repo: repo, threads: threads, now: time.Now}
 }
 
 // SetDocAccess wires the access domain's docs:thread check (ADR 0017); a nil checker fails closed.

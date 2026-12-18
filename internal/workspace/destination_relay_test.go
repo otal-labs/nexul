@@ -19,10 +19,16 @@ type countingQueue struct {
 	mu    sync.Mutex
 	next  time.Time
 	reads int
+	// duringDue runs once, after the first read of what is due, as a commit that lands while the relay sends.
+	duringDue func()
 }
 
 func (q *countingQueue) DueDeliveries(context.Context, time.Time, int) ([]*Delivery, error) {
 	q.mu.Lock()
+	if f := q.duringDue; f != nil {
+		q.duringDue = nil
+		defer f() // after the unlock below, as defers run last first
+	}
 	defer q.mu.Unlock()
 	q.reads++
 	return nil, nil
@@ -72,5 +78,20 @@ func TestRunDestinationRelay_ReadsOnlyOnACommitOrWhenARetryComesDue(t *testing.T
 		commits.Notify()
 		synctest.Wait()
 		assert.Equal(t, afterRetry+2, q.readCount(), "a commit reads once")
+	})
+}
+
+// The relay takes the wake before it reads, so a commit during a pass runs another pass at once.
+func TestRunDestinationRelay_ACommitDuringAPassReadsAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var commits wake.Broadcast
+		q := &countingQueue{duringDue: commits.Notify}
+		s := &NotificationService{now: time.Now, dest: &destinations{repo: q, sends: sends{inflight: map[string]bool{}}}}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go s.RunDestinationRelay(ctx, commits.Next, slog.New(slog.DiscardHandler))
+		synctest.Wait()
+
+		assert.Equal(t, 4, q.readCount(), "two passes of a due read and a next-attempt read, with no time passing")
 	})
 }

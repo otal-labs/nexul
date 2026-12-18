@@ -172,6 +172,9 @@ func TestCollabRepo_ResetDropsLogAndRaisesSeq(t *testing.T) {
 	require.NoError(t, err)
 	last, err := s.Collab.AppendUpdate(ctx, "doc-1", "alice", collab.KindSnapshot, "c25hcA==", 1)
 	require.NoError(t, err)
+	// An older build could leave last_seq below the doc's rows; the reset must still land above them.
+	_, err = s.db.ExecContext(ctx, `UPDATE collab_sessions SET last_seq = 1 WHERE doc_id = 'doc-1'`)
+	require.NoError(t, err)
 
 	seq, err := s.Collab.Reset(ctx, "doc-1")
 	require.NoError(t, err)

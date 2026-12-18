@@ -33,6 +33,7 @@ type session struct {
 	docID  string
 	store  Store
 	writer DocWriter
+	holds  int // Hub.session calls not yet released by removeSession; guarded by Hub.mu
 
 	// writeMu fences each stored write against Hub.Reset, so none lands between a server-side write and the reset.
 	writeMu sync.Mutex
@@ -365,13 +366,6 @@ func (s *session) send(c *client, m ServerMsg) error {
 	case <-c.done:
 		return errPeerGone
 	}
-}
-
-// empty reports whether the session still has live participants (hub cleanup).
-func (s *session) empty() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.clients) == 0
 }
 
 // setClientID remembers the y client id announced in hello so leave frames can name it.

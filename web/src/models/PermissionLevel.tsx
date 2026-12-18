@@ -69,12 +69,6 @@ export const withExtra = (value: string[], extra: PermissionInfo, on: boolean): 
   return [...rest, extra.value];
 };
 
-// A domain's level with its extra verbs, the way a level dropdown reads ("Write + Clone").
-export const levelLabel = (domain: PermissionDomain, value: string[]): string => {
-  const extras = domain.extras.filter((extra) => value.includes(extra.value)).map((extra) => capitalize(extra.action));
-  return [levelName(levelOf(domain, value)), ...extras].join(" + ");
-};
-
 // The domains of the given areas, in catalog order: the role editor's two sections and a project's areas.
 export const domainsIn = (entries: PermissionInfo[], areas: readonly PermissionArea[]): PermissionDomain[] =>
   domainsOf(entries.filter((entry) => areas.includes(entry.area)));
@@ -96,17 +90,6 @@ export const accessSummary = (domains: PermissionDomain[], value: string[]): str
     .map((domain) => `${domain.name.toLowerCase()} ${levelName(levelOf(domain, value))}`);
   if (parts.length === 0) return "None";
   return parts.join(" · ");
-};
-
-// What one edit changed, for the toast: "tickets → Write", or "every area → Read" when several moved.
-export const changeSummary = (domains: PermissionDomain[], before: string[], after: string[]): string => {
-  const changed = domains.filter((domain) => levelLabel(domain, before) !== levelLabel(domain, after));
-  const first = changed[0];
-  if (!first) return "access updated";
-  const uniform = uniformLevelOf(domains, after);
-  if (changed.length > 1 && uniform !== undefined) return `every area → ${levelName(uniform)}`;
-  if (changed.length > 1) return "every area → Custom";
-  return `${first.name.toLowerCase()} → ${levelLabel(first, after)}`;
 };
 
 export interface LevelTally {

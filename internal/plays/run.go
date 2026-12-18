@@ -345,6 +345,8 @@ type Runner struct {
 	starts startLocks
 	// targetStarts holds a target from the check that it has no run going to the run being written, for every way in.
 	targetStarts startLocks
+	// resumes holds a parked run from an answer's claim to its fresh turn's start, so a Stop closing it sees one or the other.
+	resumes startLocks
 
 	mu   sync.Mutex
 	runs map[string]*trailObserver // trail id -> the live run, so it can be stopped

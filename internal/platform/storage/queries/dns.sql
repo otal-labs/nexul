@@ -137,10 +137,11 @@ ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, window_seconds = exclu
   updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 
 -- name: KeepPendingTrials :many
-UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' RETURNING *;
+-- A trial past its deadline is left for the revert loop, as ConfirmTrial refuses it.
+UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' AND deadline > ? RETURNING *;
 
 -- name: TrialsLive :one
--- Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+-- Switching trials off confirms every pending trial still in its window, so with it off only a due revert is open.
 -- shortcut: the reverting check scans dns_trials, one row per change made on trial; index it if that grows large.
 SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
     OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'pending')

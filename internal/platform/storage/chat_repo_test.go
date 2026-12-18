@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -598,6 +599,20 @@ func (allowAll) CallerProjects(context.Context, permissions.Action) ([]string, b
 	return nil, true, nil
 }
 
+func (allowAll) RequireTicket(context.Context, string, permissions.Action) error { return nil }
+
+func (allowAll) RequireTickets(_ context.Context, ticketIDs []string, _ permissions.Action) (map[string]bool, error) {
+	out := make(map[string]bool, len(ticketIDs))
+	for _, id := range ticketIDs {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func (allowAll) TicketProjects(context.Context, permissions.Action) ([]string, bool, error) {
+	return nil, true, nil
+}
+
 func outboxPayload(t *testing.T, s *Store, topic string) []map[string]any {
 	t.Helper()
 	rows, err := s.db.QueryContext(t.Context(), `SELECT payload FROM outbox WHERE topic = ? ORDER BY created_at`, topic)
@@ -619,7 +634,7 @@ func TestChatChannels_EveryChangeIsWrittenToTheOutboxWithIt(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	seedChatUser(t, s, "u-1")
-	svc := chat.NewService(s.Chat)
+	svc := chat.NewService(s.Chat, allowAll{})
 	svc.SetGate(allowAll{})
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "u-1"})
 
@@ -868,10 +883,13 @@ func TestChatRepo_PageConversations_ListsWhatThePageLetsThrough(t *testing.T) {
 		{"joined ticket threads of the projects", chat.ConversationPage{TicketProjects: general}, []string{"ct-joined"}},
 		{"joined ticket threads outside them", chat.ConversationPage{TicketProjects: []string{"p-other"}}, []string{}},
 		{"every joined ticket thread", chat.ConversationPage{AllTickets: true}, []string{"ct-joined"}},
+		// DocsWith and CallerProjects span every workspace the caller is in, so only the page keeps another's threads out.
+		{"doc threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", Docs: &permissions.DocReach{ProjectIDs: general}}, []string{}},
+		{"ticket threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", AllTickets: true}, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.page.WorkspaceID, tt.page.UserID = "workspace-default", "u-1"
+			tt.page.WorkspaceID, tt.page.UserID = cmp.Or(tt.page.WorkspaceID, "workspace-default"), "u-1"
 			got, total, err := s.Chat.PageConversations(ctx, tt.page, paging.Window{Limit: 50})
 			require.NoError(t, err)
 			ids := make([]string, 0, len(got))

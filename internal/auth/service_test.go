@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -410,6 +411,22 @@ func TestRequireWS(t *testing.T) {
 		assert.Equal(t, 401, rec.Code)
 		assert.Nil(t, inner.user)
 	})
+}
+
+// Tickets minted and never spent (a tab closed before its socket opened) hold the cap only for their life, or every
+// socket on the instance is refused until a restart.
+func TestMintSocketTicket_AFullCapRefusesUntilItsTicketsExpire(t *testing.T) {
+	s := newTestService(&fakeGitHub{}, newFakeUserStore(), nil, nil)
+	start := s.cfg.Now()
+	for i := range socketTicketCap {
+		s.tickets.m[strconv.Itoa(i)] = socketTicket{credential: "cred", expires: start.Add(SocketTicketTTL)}
+	}
+	_, err := s.MintSocketTicket("cred")
+	require.ErrorIs(t, err, apperrs.ErrRateLimited, "the cap holds while every ticket is alive")
+
+	s.cfg.Now = func() time.Time { return start.Add(SocketTicketTTL) }
+	_, err = s.MintSocketTicket("cred")
+	require.NoError(t, err, "expired tickets free the cap")
 }
 
 type captureHandler struct {

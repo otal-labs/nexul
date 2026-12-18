@@ -352,16 +352,18 @@ func (q *Queries) JoinTrial(ctx context.Context, arg JoinTrialParams) (int64, er
 }
 
 const keepPendingTrials = `-- name: KeepPendingTrials :many
-UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' RETURNING id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at
+UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' AND deadline > ? RETURNING id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at
 `
 
 type KeepPendingTrialsParams struct {
 	SettledBy string
 	SettledAt int64
+	Deadline  int64
 }
 
+// A trial past its deadline is left for the revert loop, as ConfirmTrial refuses it.
 func (q *Queries) KeepPendingTrials(ctx context.Context, arg KeepPendingTrialsParams) ([]DnsTrial, error) {
-	rows, err := q.db.QueryContext(ctx, keepPendingTrials, arg.SettledBy, arg.SettledAt)
+	rows, err := q.db.QueryContext(ctx, keepPendingTrials, arg.SettledBy, arg.SettledAt, arg.Deadline)
 	if err != nil {
 		return nil, err
 	}
@@ -1125,7 +1127,7 @@ SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
     OR EXISTS (SELECT 1 FROM dns_trials WHERE state = 'reverting') AS INTEGER) AS live
 `
 
-// Switching trials off confirms every pending trial, so with it off only a revert under way is still open.
+// Switching trials off confirms every pending trial still in its window, so with it off only a due revert is open.
 // shortcut: the reverting check scans dns_trials, one row per change made on trial; index it if that grows large.
 func (q *Queries) TrialsLive(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, trialsLive)

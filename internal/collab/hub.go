@@ -211,14 +211,12 @@ func (h *Hub) missedReset(roomID, since string) bool {
 // Reset runs write fenced against the room's live edits, then drops the room's stored state and sends every
 // participant a reset, so a server-side write wins over open editors and they reload it.
 func (h *Hub) Reset(ctx context.Context, roomID string, write func(context.Context) error) error {
-	h.mu.Lock()
-	s := h.sessions[roomID]
-	h.mu.Unlock()
-	if s != nil {
-		s.writeMu.Lock()
-		defer s.writeMu.Unlock()
-		s.commitSitting(ctx)
-	}
+	// Held even with nobody in the room, so one opened during the write is this room and fenced by its writeMu.
+	s := h.session(roomID)
+	defer h.removeSession(roomID)
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.commitSitting(ctx)
 	if err := write(ctx); err != nil {
 		return err
 	}
@@ -228,15 +226,13 @@ func (h *Hub) Reset(ctx context.Context, roomID string, write func(context.Conte
 	}
 	h.mu.Lock()
 	h.resets[roomID] = seq
-	s = h.sessions[roomID]
 	h.mu.Unlock()
-	if s != nil {
-		s.reset(seq)
-	}
+	s.reset(seq)
 	return nil
 }
 
-// session rooms are reclaimed when their last client leaves; the store keeps the persisted state.
+// session returns the doc's room and holds it until a matching removeSession, so a join between the two never lands
+// in a room the hub has dropped; the store keeps the persisted state.
 func (h *Hub) session(docID string) *session {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -253,14 +249,20 @@ func (h *Hub) session(docID string) *session {
 		}
 		h.sessions[docID] = s
 	}
+	s.holds++
 	return s
 }
 
-// removeSession reclaims an empty room (called after leave).
+// removeSession releases a session hold and reclaims the room once nothing holds it.
 func (h *Hub) removeSession(docID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if s, ok := h.sessions[docID]; ok && s.empty() {
+	s, ok := h.sessions[docID]
+	if !ok {
+		return
+	}
+	s.holds--
+	if s.holds <= 0 {
 		delete(h.sessions, docID)
 	}
 }

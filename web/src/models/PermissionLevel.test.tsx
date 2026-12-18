@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { PermissionInfo } from "@/models/Permission";
 import {
   accessSummary,
-  changeSummary,
   domainsIn,
   domainsOf,
   projectLevelLabel,
@@ -88,7 +87,7 @@ describe("PermissionLevel", () => {
       expect(accessSummary(areas, [])).toBe("None");
     });
 
-    it("reads the top level as Full on a list chip, while the toast keeps the rung's name", () => {
+    it("reads the top level as Full on a list chip", () => {
       const full = domainsIn(
         [
           ...areaCatalog,
@@ -98,12 +97,6 @@ describe("PermissionLevel", () => {
       );
       const all = ["tickets:read", "tickets:write", "tickets:delete", "repos:read"];
       expect(projectLevelLabel(full, all)).toBe("Full");
-      expect(changeSummary(full, [], all)).toBe("every area → Delete");
-    });
-
-    it("names what one change moved, for the toast", () => {
-      expect(changeSummary(areas, [], ["tickets:read", "tickets:write"])).toBe("tickets → Write");
-      expect(changeSummary(areas, [], ["tickets:read", "repos:read"])).toBe("every area → Read");
     });
   });
 });

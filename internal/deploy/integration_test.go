@@ -181,6 +181,9 @@ func TestIntegration_RollbackAndStackEvents(t *testing.T) {
 	store := openStore(t)
 	svc := newService(t, store)
 	seedStack(t, store)
+	hourAgo := time.Now().UTC().Add(-time.Hour)
+	require.NoError(t, store.Deploys.Create(context.Background(), &deploy.Deploy{ID: "d-older", StackID: "svc-1", Service: "api", Image: "img:v0",
+		Status: deploy.StatusHealthy, CreatedAt: hourAgo, UpdatedAt: hourAgo}))
 
 	first, err := svc.Deploy(context.Background(), deploy.DeployRequest{StackID: "svc-1", Image: "img:v1", TriggeredBy: "user-1"})
 	require.NoError(t, err)
@@ -195,7 +198,7 @@ func TestIntegration_RollbackAndStackEvents(t *testing.T) {
 
 	rolled, err := svc.Rollback(context.Background(), "svc-1", "user-1")
 	require.NoError(t, err)
-	assert.Equal(t, "img:v1", rolled.Image, "rollback uses the last healthy image, not the failed one")
+	assert.Equal(t, "img:v1", rolled.Image, "rollback uses the newest healthy image, not the failed or an older one")
 
 	created, err := svc.CreateStack(context.Background(), deploy.Stack{
 		ProjectID:     "project-general",

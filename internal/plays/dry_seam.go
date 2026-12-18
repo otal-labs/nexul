@@ -286,6 +286,11 @@ func (t dryTrails) UpdateTrail(context.Context, *Trail, ...eventbus.OutboxEvent)
 	return nil
 }
 
+func (t dryTrails) ClaimTrail(context.Context, string, TrailState, TrailState) (bool, error) {
+	t.rec.wrote("ClaimTrail")
+	return true, nil
+}
+
 func (t dryTrails) MarkQuestionReminded(context.Context, string, time.Time, time.Time, eventbus.OutboxEvent) (bool, error) {
 	t.rec.wrote("MarkQuestionReminded")
 	return false, nil

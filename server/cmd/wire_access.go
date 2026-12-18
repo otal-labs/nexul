@@ -191,6 +191,18 @@ func (a accessUsers) ListUsers(ctx context.Context) ([]*access.User, error) {
 	return out, nil
 }
 
+func (a accessUsers) UsersByID(ctx context.Context, ids []string) ([]*access.User, error) {
+	us, err := a.users.UsersByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*access.User, 0, len(us))
+	for _, u := range us {
+		out = append(out, mapAccessUser(u))
+	}
+	return out, nil
+}
+
 func mapAccessUser(u *auth.User) *access.User {
 	return &access.User{ID: u.ID, Login: u.Login, Name: u.Name}
 }
