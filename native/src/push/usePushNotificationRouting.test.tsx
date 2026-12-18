@@ -15,6 +15,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 let responseListener: ((response: unknown) => void) | undefined;
 jest.mock("expo-notifications", () => ({
+  DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   getLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn((listener: (response: unknown) => void) => {
@@ -40,6 +41,7 @@ const notification: Notification = {
 const ticketReader = { role_name: "Member", permissions: ["tickets:read"] };
 
 const respond = (data: { notification_id: string }) => ({
+  actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
   notification: { request: { content: { data } } },
 });
 

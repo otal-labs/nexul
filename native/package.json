@@ -41,6 +41,7 @@
     "expo-sqlite": "~57.0.3",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
+    "expo-task-manager": "~57.0.24",
     "expo-updates": "~57.0.23",
     "lucide-react-native": "^1.87.0",
     "react": "19.2.3",
