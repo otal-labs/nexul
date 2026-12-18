@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, View } from "react-native";
 
 import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
+import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ContainerRow } from "@/components/deploys/ContainerRow";
@@ -18,7 +19,6 @@ import { Text } from "@/components/ui/text";
 import { useFetchStack, useFetchStackChecks, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { DeployStatus, DeployStrategy, latestDeploy } from "@/models/Stack";
-import { failingCheckNames } from "@/models/StackCheck";
 
 export const StackScreen = () => {
   const router = useRouter();
@@ -67,7 +67,7 @@ export const StackScreen = () => {
       {stack && <ScreenHeader eyebrow={stack.machine} title={stack.name} meta={`${stack.strategy} stack`} className="pt-2" />}
       {stack && (
         <View className="gap-6 px-4">
-          <StackLiveWell latest={latest} containers={containers} failing={failingCheckNames(checks)} />
+          <StackLiveWell latest={latest} containers={containers} failing={failingCheckNames(checks?.checks)} />
 
           {changed.length > 0 && <StackSecretsChangedNotice names={changed}>{redeploy}</StackSecretsChangedNotice>}
           {changed.length === 0 && redeploy}

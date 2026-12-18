@@ -18,6 +18,7 @@ export const NotificationKind = {
   CheckFailed: "stack.check_failed",
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",
+  CheckSwitchedOff: "stack.check_switched_off",
   MeetingInvited: "meeting.invited",
   MeetingCancelled: "meeting.cancelled",
   MeetingReminder: "meeting.reminder",

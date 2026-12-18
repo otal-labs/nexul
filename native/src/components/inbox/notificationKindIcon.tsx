@@ -42,6 +42,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.CheckFailed]: CircleX,
   [NotificationKind.CheckRecovered]: CircleCheck,
   [NotificationKind.CertificateExpiring]: KeyRound,
+  [NotificationKind.CheckSwitchedOff]: CircleX,
   [NotificationKind.MeetingInvited]: CalendarPlus,
   [NotificationKind.MeetingCancelled]: CalendarX,
   [NotificationKind.MeetingReminder]: BellRing,
@@ -60,6 +61,7 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.ErrorRateRecovered]: "success",
   [NotificationKind.CheckRecovered]: "success",
   [NotificationKind.CertificateExpiring]: "warning",
+  [NotificationKind.CheckSwitchedOff]: "warning",
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",
 };
