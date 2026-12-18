@@ -87,7 +87,7 @@ func TestMints_EverySecretIsPrefixedOrLearned(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		rel, _ := filepath.Rel(root, path)
+		rel, _ := filepath.Rel(root, path) //nolint:errcheck // WalkDir yields only paths under root
 		for name, learns := range randFuncs(t, path) {
 			key := filepath.ToSlash(rel) + ":" + name
 			found[key] = true
@@ -173,7 +173,7 @@ func bodies(decl ast.Decl) map[string]ast.Node {
 func sourceImports(f *ast.File) map[string][]string {
 	out := map[string][]string{}
 	for _, imp := range f.Imports {
-		p, _ := strconv.Unquote(imp.Path.Value)
+		p, _ := strconv.Unquote(imp.Path.Value) //nolint:errcheck // the parser hands over only valid string literals
 		calls, ok := sources[p]
 		if !ok {
 			continue

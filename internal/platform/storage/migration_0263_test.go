@@ -76,7 +76,7 @@ func TestIntakeCap_ReportsFiledAtTheSameMomentNeverPassIt(t *testing.T) {
 	var filers sync.WaitGroup
 	for i := range 8 {
 		filers.Go(func() {
-			_ = s.Tickets.Create(ctx, &tickets.Ticket{ID: fmt.Sprintf("t-%d", i), ProjectID: "p-web", Title: "c", Status: "open", CreatedAt: time.Unix(10, 0),
+			_ = s.Tickets.Create(ctx, &tickets.Ticket{ID: fmt.Sprintf("t-%d", i), ProjectID: "p-web", Title: "c", Status: "open", CreatedAt: time.Unix(10, 0), //nolint:errcheck // the cap refuses some filers by design; the test counts the rows
 				Reporter: tickets.Reporter{Kind: tickets.ReporterKindForm}, IntakeCap: &tickets.IntakeCap{Since: time.Unix(0, 0), Reports: 1, Bytes: 1 << 20}})
 		})
 	}

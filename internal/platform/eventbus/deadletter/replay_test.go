@@ -110,7 +110,7 @@ func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
 	dls := &watchedDeadLetters{DeadLettersRepo: st.DeadLetters}
 	ctx := context.Background()
 	bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents, DeadLetterStore: dls})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var attempts atomic.Int32
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "failing", "ticket.created", func(context.Context, eventbus.Event) error {
 		attempts.Add(1)
@@ -119,7 +119,7 @@ func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Wake: st.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: testutil.DiscardLogger()}).Run(runCtx)
+		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Wake: st.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: testutil.DiscardLogger()}).Run(runCtx) //nolint:errcheck // it returns only once the test cancels its context
 	}()
 	require.NoError(t, st.Outbox.Record(ctx, "", eventbus.OutboxEvent{ID: "ev-1", Topic: "ticket.created", Payload: map[string]string{}}))
 	// The relay marks the row only after the chain that dead-lettered it returns: replay refuses a row still being

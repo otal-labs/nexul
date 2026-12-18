@@ -211,7 +211,7 @@ func TestInstallTool_AsksOnlyARunnerNewEnough(t *testing.T) {
 			f := newT3Fixture(t)
 			conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version="+v)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = conn.CloseNow() })
+			t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 			eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 			require.ErrorIs(t, f.h.InstallTool(t.Context(), "c-laptop", "git", ""), ErrCannotInstall)
@@ -224,7 +224,7 @@ func TestInstallToolAndGitIdentity_ReturnWhatTheRunnerAnswered(t *testing.T) {
 	f := newT3Fixture(t)
 	conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version=v0.3.78-beta")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 	answer := func(ask func() error, want Frame, reply Frame) error {
@@ -261,7 +261,7 @@ func TestInstallTool_PassesASudoPasswordOnlyToARunnerThatTakesOne(t *testing.T) 
 			f := newT3Fixture(t)
 			conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version="+tt.version)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = conn.CloseNow() })
+			t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 			eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 			if !tt.takes {
 				require.ErrorIs(t, f.h.InstallTool(t.Context(), "c-laptop", "git", "hunter2"), ErrCannotTakeSudoPassword)
@@ -291,7 +291,7 @@ func installAnswer(t *testing.T, sudoPassword string) (Frame, Facts) {
 	}
 	got := make(chan result, 1)
 	personalClient(t, t.TempDir(), "", nil, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameInstallTool, ID: "i1", Tool: "gh", SudoPassword: sudoPassword})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameInstallTool, ID: "i1", Tool: "gh", SudoPassword: sudoPassword}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		var answer *Frame
 		for {
 			var f Frame

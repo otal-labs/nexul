@@ -131,7 +131,7 @@ func TestParse_RefusesWhatIsNotAValidKey(t *testing.T) {
 	payload, sig, _ := strings.Cut(strings.TrimPrefix(good, keyPrefix), ".")
 	enc := base64.RawURLEncoding
 	tampered := keyPrefix + enc.EncodeToString([]byte(strings.Replace(mustDecode(t, payload), "Acme", "Evil", 1))) + "." + sig
-	unsignedClaims, _ := json.Marshal(Claims{Licensee: "Acme"})
+	unsignedClaims, _ := json.Marshal(Claims{Licensee: "Acme"}) //nolint:errcheck // marshalling plain test values cannot fail
 	emptyClaims := keyPrefix + enc.EncodeToString(unsignedClaims) + "." + enc.EncodeToString(ed25519.Sign(is.priv, unsignedClaims))
 
 	tests := []struct {

@@ -490,7 +490,7 @@ func TestHandler_ServeHTTP_IdentityComesFromTheRecord(t *testing.T) {
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-7", "build-box", "prod"), "?runner_id=spoof&name=spoof&machine=spoof")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // closed by the server at cleanup; a second close errors
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // closed by the server at cleanup; a second close errors
 
 	// The connected event is published last in handleConn, after the connection and its record are in place.
 	eventually(t, 2*time.Second, func() bool { return len(bus.topicEvents(TopicRunnerConnected)) == 1 })
@@ -515,7 +515,7 @@ func TestHandler_HeartbeatTimeout(t *testing.T) {
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("quiet", "quiet", ""), "")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // CloseNow after a read error or heartbeat close returns an expected "already closed" error
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // CloseNow after a read error or heartbeat close returns an expected "already closed" error
 
 	_, _, err = conn.Read(ctx)
 	require.Error(t, err, "server must close a runner that misses 3 heartbeats")
@@ -533,7 +533,7 @@ func TestHandler_Disconnect_WritesDisconnectedAfterRequestContextEnds(t *testing
 		drop func(conn *websocket.Conn, cancelRequest context.CancelFunc)
 	}{
 		{"request context cancelled", func(_ *websocket.Conn, cancelRequest context.CancelFunc) { cancelRequest() }},
-		{"runner process killed", func(conn *websocket.Conn, _ context.CancelFunc) { _ = conn.CloseNow() }},
+		{"runner process killed", func(conn *websocket.Conn, _ context.CancelFunc) { _ = conn.CloseNow() }}, //nolint:errcheck // a close error says nothing about what the test checks
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -552,7 +552,7 @@ func TestHandler_Disconnect_WritesDisconnectedAfterRequestContextEnds(t *testing
 			defer cancel()
 			conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", ""), "")
 			require.NoError(t, err)
-			defer func() { _ = conn.CloseNow() }() // already closed by the drop or the server; the second close errors
+			defer func() { _ = conn.CloseNow() }() //nolint:errcheck // already closed by the drop or the server; the second close errors
 
 			eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 1 })
 
@@ -582,12 +582,12 @@ func TestHandler_Reconnect_ReplacedConnectionLeavesTheRunnerConnected(t *testing
 
 		credential := repo.enrolled("r-1", "r-1", "")
 		old := memDial(t, t.Context(), client, "ws://nexul.test/ws/runner", credential)
-		defer func() { _ = old.CloseNow() }() // the server closes it on replacement; a second close errors
+		defer func() { _ = old.CloseNow() }() //nolint:errcheck // the server closes it on replacement; a second close errors
 		synctest.Wait()
 		require.Len(t, bus.topicEvents(TopicRunnerConnected), 1)
 
 		replacement := memDial(t, t.Context(), client, "ws://nexul.test/ws/runner", credential)
-		defer func() { _ = replacement.CloseNow() }() // closed by the server at cleanup; a second close errors
+		defer func() { _ = replacement.CloseNow() }() //nolint:errcheck // closed by the server at cleanup; a second close errors
 		synctest.Wait()
 
 		select {
@@ -613,7 +613,7 @@ func TestHandler_ServeHTTP_RecordsRunnerVersion(t *testing.T) {
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", ""), "?version=v0.1.6")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // already closed below; a second CloseNow errors on the closed conn
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // already closed below; a second CloseNow errors on the closed conn
 
 	eventually(t, 2*time.Second, func() bool {
 		r, err := repo.GetByID(context.Background(), "r-1")
@@ -626,7 +626,7 @@ func TestHandler_ServeHTTP_RecordsRunnerVersion(t *testing.T) {
 	defer cancel2()
 	conn2, _, err := dialRunner(ctx2, srv, repo.enrolled("r-1", "r-1", ""), "?version=v0.1.7")
 	require.NoError(t, err)
-	defer func() { _ = conn2.CloseNow() }() // CloseNow after a read error or heartbeat close returns an expected "already closed" error
+	defer func() { _ = conn2.CloseNow() }() //nolint:errcheck // CloseNow after a read error or heartbeat close returns an expected "already closed" error
 
 	eventually(t, 2*time.Second, func() bool {
 		r, err := repo.GetByID(context.Background(), "r-1")
@@ -646,7 +646,7 @@ func TestHandler_ServeHTTP_StoresAndPublishesTheManagersARunnerReports_NeverAPer
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "box", "prod"), report)
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // closed by the server at cleanup; a second close errors
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // closed by the server at cleanup; a second close errors
 	eventually(t, 2*time.Second, func() bool { return len(bus.topicEvents(TopicRunnerConnected)) == 1 })
 
 	got, err := repo.GetByID(ctx, "r-1")
@@ -656,7 +656,7 @@ func TestHandler_ServeHTTP_StoresAndPublishesTheManagersARunnerReports_NeverAPer
 
 	pconn, _, err := dialRunner(ctx, srv, repo.personal("p-1", "u-1", "c-1"), report)
 	require.NoError(t, err)
-	defer func() { _ = pconn.CloseNow() }() // closed by the server at cleanup; a second close errors
+	defer func() { _ = pconn.CloseNow() }() //nolint:errcheck // closed by the server at cleanup; a second close errors
 	eventually(t, 2*time.Second, func() bool { return len(h.Runners()) == 2 })
 
 	personal, err := repo.GetByID(ctx, "p-1")
@@ -678,7 +678,7 @@ func TestHandler_ServeHTTP_HoldsTheShellSwitchARunnerReports(t *testing.T) {
 	} {
 		conn, _, err := dialRunner(ctx, srv, repo.enrolled(tt.id, tt.id, "prod"), tt.query)
 		require.NoError(t, err)
-		defer func() { _ = conn.CloseNow() }() // closed by the server at cleanup; a second close errors
+		defer func() { _ = conn.CloseNow() }() //nolint:errcheck // closed by the server at cleanup; a second close errors
 	}
 	eventually(t, 2*time.Second, func() bool { return len(h.Runners()) == 4 })
 	got := map[string]string{}
@@ -699,7 +699,7 @@ func TestHandler_JoinNetworks_SendsFrameToConnectedRunner(t *testing.T) {
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // CloseNow after a read error or heartbeat close returns an expected "already closed" error
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // CloseNow after a read error or heartbeat close returns an expected "already closed" error
 
 	eventually(t, 2*time.Second, func() bool {
 		// Connected is set after the handler registers the connection; the record itself exists from enrollment.
@@ -730,7 +730,7 @@ func TestHandler_SetRoutes_SendsAGatewayRoutesFrame(t *testing.T) {
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 1 })
 
 	require.NoError(t, h.SetRoutes(ctx, "host1", "gateway-container", `{"routers":{},"services":{}}`))
@@ -758,7 +758,7 @@ func TestHandler_handleUpgradeRequest_DispatchesToInstanceRunner(t *testing.T) {
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("instance-id", instanceRunnerName, ""), "")
 	require.NoError(t, err)
 	// the server side may close first, so a failed second close is expected here
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 
 	eventually(t, 2*time.Second, func() bool {
 		// Connected is set after the handler registers the connection; the record itself exists from enrollment.
@@ -972,7 +972,7 @@ func TestHandler_sendUpdateIfNeeded(t *testing.T) {
 func closeBeforeCleanup(t *testing.T, conn *websocket.Conn, repo *fakeRunnerRepo) {
 	t.Helper()
 	t.Cleanup(func() {
-		_ = conn.CloseNow() // closing an already closed conn only reports that it was closed
+		_ = conn.CloseNow() //nolint:errcheck // closing an already closed conn only reports that it was closed
 		eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 0 })
 	})
 }
@@ -1006,7 +1006,7 @@ func TestHandler_Uninstall_TellsTheConnectedRunnerAndDropsItFromDispatch(t *test
 	defer cancel()
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "build-box", "prod"), "")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }() // the server closes first; the second close errors
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // the server closes first; the second close errors
 	eventually(t, 2*time.Second, func() bool { return len(h.Runners()) == 1 })
 
 	h.Uninstall(context.Background(), "r-1")
@@ -1045,7 +1045,7 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 		if err != nil {
 			return
 		}
-		defer func() { _ = conn.CloseNow() }()
+		defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 		connections <- conn
 		<-release
 	}))

@@ -51,7 +51,7 @@ func (d *fakeHostDocker) stream(ctx context.Context, stdout, _ io.Writer, name s
 	run := d.streams
 	d.argv = append([]string{name}, args...)
 	d.mu.Unlock()
-	_, _ = io.WriteString(stdout, d.streamOut)
+	_, _ = io.WriteString(stdout, d.streamOut) //nolint:errcheck // the fake writes into the caller's buffer, which the test reads
 	if run <= d.endingRuns {
 		return d.streamErr
 	}
@@ -94,7 +94,7 @@ func (d *fakeHostDocker) inspectCalls() int {
 }
 
 func eventLine(action string, attrs map[string]string) string {
-	b, _ := json.Marshal(map[string]any{
+	b, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"status": action, "Type": "container", "Action": action, "time": 1700000000,
 		"Actor": map[string]any{"ID": "abc", "Attributes": attrs},
 	})
@@ -102,7 +102,7 @@ func eventLine(action string, attrs map[string]string) string {
 }
 
 func inspectLine(name, state string, exit int, oom bool, finished string, labels map[string]string) string {
-	b, _ := json.Marshal(map[string]any{"name": "/" + name, "labels": labels, "state": state, "exit_code": exit, "oom": oom, "finished_at": finished})
+	b, _ := json.Marshal(map[string]any{"name": "/" + name, "labels": labels, "state": state, "exit_code": exit, "oom": oom, "finished_at": finished}) //nolint:errcheck // marshalling plain test values cannot fail
 	return string(b) + "\n"
 }
 
@@ -246,7 +246,7 @@ func TestContainerWatch_ANonMachineRunnerWatchesNothing(t *testing.T) {
 			docker := &fakeHostDocker{ps: "id1\n", inspect: func([]string) string { return "" }}
 			// The runner answers this frame only after starting its watches, so any container frame would arrive first.
 			frames := framesAfter(t, tt.watch(docker), tt.personal, func(ctx context.Context, conn *websocket.Conn) {
-				_ = wsjson.Write(ctx, conn, Frame{Type: FrameGatewayRoutes, GatewayContainer: "gw", GatewayRoutes: `{"routers":{},"services":{}}`})
+				_ = wsjson.Write(ctx, conn, Frame{Type: FrameGatewayRoutes, GatewayContainer: "gw", GatewayRoutes: `{"routers":{},"services":{}}`}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			})
 			require.Equal(t, FrameGatewayRoutesResult, nextFrame(t, frames).Type)
 			select {

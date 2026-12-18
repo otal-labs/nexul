@@ -383,7 +383,7 @@ func TestIntegration_BotMediaFollowsConversationReaders(t *testing.T) {
 	var hits atomic.Int32
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n"))
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(host.Close)
 	inDM, err := f.svc.botwebhookSvc.Create(as(uOwner), f.dm.ID, "Reminders", "")

@@ -31,12 +31,12 @@ type fakeAPI struct {
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu = append(f.mu, r.Method+" "+r.URL.Path)
-	body, _ := io.ReadAll(r.Body)
+	body, _ := io.ReadAll(r.Body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	f.bodies = append(f.bodies, string(body))
 	if f.statusCode != 0 {
 		w.WriteHeader(f.statusCode)
 		if f.errBody != "" {
-			_, _ = w.Write([]byte(f.errBody))
+			_, _ = w.Write([]byte(f.errBody)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 		return
 	}
@@ -69,7 +69,7 @@ func (f *fakeAPI) resultFor(r *http.Request) any {
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func newTestClient(t *testing.T, api *fakeAPI) (*Client, *httptest.Server) {

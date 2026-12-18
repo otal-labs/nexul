@@ -52,7 +52,7 @@ func fifoLines(t *testing.T) <-chan string {
 	require.NoError(t, syscall.Mkfifo(path, 0o600))
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = f.Close() })
+	t.Cleanup(func() { _ = f.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	t.Setenv("NEXUL_TEST_FIFO", path)
 	lines := make(chan string, 8)
 	go func() {
@@ -218,11 +218,11 @@ func lockHolder(t *testing.T, dir string) (pid int, wait func()) {
 	wait = func() {
 		if !done {
 			done = true
-			_ = cmd.Wait() // the holder ends by SIGTERM
+			_ = cmd.Wait() //nolint:errcheck // the holder ends by SIGTERM
 		}
 	}
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // fails once it has exited
+		_ = cmd.Process.Kill() //nolint:errcheck // fails once it has exited
 		wait()
 	})
 	return cmd.Process.Pid, wait

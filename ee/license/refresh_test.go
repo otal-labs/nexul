@@ -30,18 +30,18 @@ func newPortal(t *testing.T, status int, body string) *portal {
 	p := &portal{}
 	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.asked.Add(1)
-		b, _ := io.ReadAll(r.Body)
+		b, _ := io.ReadAll(r.Body) //nolint:errcheck // a bad request fails the test's checks on what the fake received
 		p.last.Store(string(b))
 		p.hdr.Store(r.Header.Clone())
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(p.Close)
 	return p
 }
 
 func answer(key string) string {
-	b, _ := json.Marshal(map[string]string{"key": key})
+	b, _ := json.Marshal(map[string]string{"key": key}) //nolint:errcheck // marshalling plain test values cannot fail
 	return string(b)
 }
 
@@ -104,7 +104,7 @@ func TestRefresh_AnUnreachablePortalChangesNothing(t *testing.T) {
 	assert.Equal(t, held, repo.key)
 
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body) // the server notices a hung-up client only once the body is read
+		_, _ = io.Copy(io.Discard, r.Body) //nolint:errcheck // the server notices a hung-up client only once the body is read
 		<-r.Context().Done()
 	}))
 	defer slow.Close()

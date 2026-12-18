@@ -35,7 +35,7 @@ func checkedInCode(t *testing.T, root string) map[permissions.Action]bool {
 	names := actionConstants(t, filepath.Join(root, "internal", "platform", "permissions", "permissions.go"))
 	used := map[permissions.Action]bool{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		rel, _ := filepath.Rel(root, path)
+		rel, _ := filepath.Rel(root, path) //nolint:errcheck // WalkDir yields only paths under root
 		rel = filepath.ToSlash(rel)
 		switch {
 		case err != nil:
@@ -91,7 +91,7 @@ func actionConstants(t *testing.T, file string) map[string]permissions.Action {
 		}
 		for i, name := range spec.Names {
 			if lit, ok := spec.Values[i].(*ast.BasicLit); ok && name.IsExported() {
-				v, _ := strconv.Unquote(lit.Value)
+				v, _ := strconv.Unquote(lit.Value) //nolint:errcheck // the parser hands over only valid string literals
 				out[name.Name] = permissions.Action(v)
 			}
 		}

@@ -28,7 +28,7 @@ func TestPersonalRunner_WithDocker_AnswersContainerFrames(t *testing.T) {
 			}
 		}
 		for _, f := range []Frame{{Type: FrameDiscover, ID: "x1"}, {Type: FrameLogsRequest, ID: "l1", Container: "shop-web-1", Tail: 20}, {Type: FrameAssignDeploy, ID: "d1", Service: "api", Image: "api:1"}} {
-			_ = wsjson.Write(ctx, conn, f)
+			_ = wsjson.Write(ctx, conn, f) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 		var got []Frame
 		for len(got) < 4 {

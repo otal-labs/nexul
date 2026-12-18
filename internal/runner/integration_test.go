@@ -37,25 +37,25 @@ type eventCollector struct {
 }
 
 func (c *eventCollector) subscribe(ctx context.Context, bus Bus) {
-	_ = bus.Subscribe(ctx, TopicDeployBuildCompleted, func(_ context.Context, ev eventbus.Event) error {
+	_ = bus.Subscribe(ctx, TopicDeployBuildCompleted, func(_ context.Context, ev eventbus.Event) error { //nolint:errcheck // the in-process bus takes every subscription
 		var e BuildCompletedEvent
-		_ = json.Unmarshal(ev.Payload, &e)
+		_ = json.Unmarshal(ev.Payload, &e) //nolint:errcheck // the payload is the bus's own encoding of the event
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.builds = append(c.builds, e)
 		return nil
 	})
-	_ = bus.Subscribe(ctx, TopicRunnerConnected, func(_ context.Context, ev eventbus.Event) error {
+	_ = bus.Subscribe(ctx, TopicRunnerConnected, func(_ context.Context, ev eventbus.Event) error { //nolint:errcheck // the in-process bus takes every subscription
 		var e RunnerConnectedEvent
-		_ = json.Unmarshal(ev.Payload, &e)
+		_ = json.Unmarshal(ev.Payload, &e) //nolint:errcheck // the payload is the bus's own encoding of the event
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.connected = append(c.connected, e)
 		return nil
 	})
-	_ = bus.Subscribe(ctx, TopicRunnerDisconnected, func(_ context.Context, ev eventbus.Event) error {
+	_ = bus.Subscribe(ctx, TopicRunnerDisconnected, func(_ context.Context, ev eventbus.Event) error { //nolint:errcheck // the in-process bus takes every subscription
 		var e RunnerDisconnectedEvent
-		_ = json.Unmarshal(ev.Payload, &e)
+		_ = json.Unmarshal(ev.Payload, &e) //nolint:errcheck // the payload is the bus's own encoding of the event
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.disconnected = append(c.disconnected, e)
@@ -90,7 +90,7 @@ func startTestClient(t *testing.T, srvURL string, repo *fakeRunnerRepo, exec Exe
 func startHandler(t *testing.T, h *Handler, ctx context.Context) {
 	t.Helper()
 	require.NoError(t, h.Subscribe(ctx))
-	go func() { _ = h.Run(ctx) }()
+	go func() { _ = h.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 }
 
 // AC9: runner connects -> server assigns build -> runner reports success ->

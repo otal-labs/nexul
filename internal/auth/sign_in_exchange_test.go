@@ -22,7 +22,7 @@ type rejectingTransport struct {
 }
 
 func (r *rejectingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	_ = req.ParseForm()
+	_ = req.ParseForm() //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	r.mu.Lock()
 	r.requests++
 	r.mu.Unlock()

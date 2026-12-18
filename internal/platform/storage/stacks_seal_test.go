@@ -33,7 +33,7 @@ func TestStacksRepo_EnvAndRuleOverrides_AreSealedAtRest(t *testing.T) {
 	require.NoError(t, err)
 	copied, err := OpenDB(backup)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = copied.Close() })
+	t.Cleanup(func() { _ = copied.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	for _, db := range []*sql.DB{s.db, copied} {
 		env, rules := storedStackSecrets(t, db, "svc-1")

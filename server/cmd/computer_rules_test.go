@@ -276,7 +276,7 @@ func TestComputerRules_EventsReachOnlyTheOwnerAndTheGrantee(t *testing.T) {
 
 	rows, err := c.db.QueryContext(t.Context(), `SELECT payload FROM outbox WHERE topic = ? ORDER BY created_at, rowid`, access.TopicComputerGrantChanged)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var frames []access.ComputerGrantEvent
 	audience := liveAudience{access: c.svc.accessSvc}
 	for rows.Next() {

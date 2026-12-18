@@ -255,7 +255,7 @@ func BenchmarkJSON_MegabyteTrail(b *testing.B) {
 	b.SetBytes(int64(len(big)))
 	b.ReportAllocs()
 	for b.Loop() {
-		_, _, _ = JSON(map[string]any{"activity": steps})
+		_, _, _ = JSON(map[string]any{"activity": steps}) //nolint:errcheck // the benchmark measures only the time
 	}
 }
 

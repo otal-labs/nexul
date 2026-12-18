@@ -29,7 +29,7 @@ func TestEnsureDocker(t *testing.T) {
 		th := newTestHost(t)
 		th.missing("docker")
 		script := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte("echo installing docker"))
+			_, _ = w.Write([]byte("echo installing docker")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(script.Close)
 		th.DockerScriptURL = script.URL
@@ -113,10 +113,10 @@ func TestEnsureCompose(t *testing.T) {
 		sum := sha256.Sum256(plugin)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, ".sha256") {
-				_, _ = fmt.Fprintf(w, "%s *docker-compose-linux-x86_64\n", hex.EncodeToString(sum[:]))
+				_, _ = fmt.Fprintf(w, "%s *docker-compose-linux-x86_64\n", hex.EncodeToString(sum[:])) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				return
 			}
-			_, _ = w.Write(plugin)
+			_, _ = w.Write(plugin) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		th.ComposeURL = srv.URL

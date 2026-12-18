@@ -92,7 +92,7 @@ func openConn(t *testing.T, machine string) (*runnerConn, *websocket.Conn) {
 	t.Cleanup(func() { close(release) })
 	client, _, err := websocket.Dial(t.Context(), wsURL(srv), nil)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.CloseNow() })
+	t.Cleanup(func() { _ = client.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return &runnerConn{id: "r-open", name: "r-open", machine: machine, ws: <-served}, client
 }
 
@@ -154,10 +154,10 @@ func TestHandler_StackDeleted_TheMachinesRunnerGetsOneTeardown(t *testing.T) {
 			defer cancel()
 			target, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
 			require.NoError(t, err)
-			defer func() { _ = target.CloseNow() }()
+			defer func() { _ = target.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 			other, _, err := dialRunner(ctx, srv, repo.enrolled("r-2", "r-2", "host2"), "")
 			require.NoError(t, err)
-			defer func() { _ = other.CloseNow() }()
+			defer func() { _ = other.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 			eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 2 })
 
 			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host1", Slug: "edge", Strategy: tc.strategy, Managed: true}))
@@ -188,13 +188,13 @@ func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t 
 
 	elsewhere, _, err := dialRunner(ctx, srv, repo.enrolled("r-2", "r-2", "host2"), "")
 	require.NoError(t, err)
-	defer func() { _ = elsewhere.CloseNow() }()
+	defer func() { _ = elsewhere.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return repo.connectedCount() == 1 })
 	require.Len(t, store.waiting("host1"), 2, "another machine's runner does not take them")
 
 	conn, _, err := dialRunner(ctx, srv, repo.enrolled("r-1", "r-1", "host1"), "")
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 
 	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: "run"}, readTeardownFrame(t, ctx, conn))
 	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "shop", Strategy: "compose"}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
@@ -232,7 +232,7 @@ func TestHandler_FlushTeardowns_StopsAtTheFirstFailedSendAndKeepsTheRest(t *test
 		require.NoError(t, store.Save(t.Context(), "host1", Frame{Type: FrameStackTeardown, StackSlug: slug, Strategy: "run"}))
 	}
 	c, runnersEnd := openConn(t, "host1")
-	store.afterDelete = func() { _ = c.ws.CloseNow() }
+	store.afterDelete = func() { _ = c.ws.CloseNow() } //nolint:errcheck // a close error says nothing about what the test checks
 
 	h.flushTeardowns(t.Context(), c)
 
@@ -264,7 +264,7 @@ func TestHandler_FlushTeardowns_AStoreErrorSendsNothingMore(t *testing.T) {
 func TestClient_ExecutesStackTeardown(t *testing.T) {
 	results := make(chan Frame, 1)
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: "run"})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: "run"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {

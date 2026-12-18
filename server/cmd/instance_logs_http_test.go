@@ -24,7 +24,7 @@ func fakeLogStore(t *testing.T, status int) *url.URL {
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/schema") {
-			_, _ = w.Write([]byte(`{"schema":[{"name":"_timestamp"},{"name":"body"},{"name":"severity"},{"name":"api_token"}]}`))
+			_, _ = w.Write([]byte(`{"schema":[{"name":"_timestamp"},{"name":"body"},{"name":"severity"},{"name":"api_token"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		var req struct {
@@ -32,10 +32,10 @@ func fakeLogStore(t *testing.T, status int) *url.URL {
 		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 		if strings.Contains(req.Query.SQL, "count(*)") {
-			_, _ = w.Write([]byte(`{"hits":[{"c":1}]}`))
+			_, _ = w.Write([]byte(`{"hits":[{"c":1}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_, _ = w.Write([]byte(`{"hits":[{"_timestamp":1790000000000000,"severity":"ERROR","body":"deploy failed"}]}`))
+		_, _ = w.Write([]byte(`{"hits":[{"_timestamp":1790000000000000,"severity":"ERROR","body":"deploy failed"}]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)

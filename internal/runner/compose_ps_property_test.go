@@ -23,14 +23,14 @@ func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
 			entries[i] = composePSEntry{Name: name, Service: svc}
 		}
 		line := func(v any) string {
-			b, _ := json.Marshal(v)
+			b, _ := json.Marshal(v) //nolint:errcheck // marshalling plain test values cannot fail
 			return string(b)
 		}
 		var objects []string
 		var indented []string
 		for _, e := range entries {
 			objects = append(objects, line(e))
-			b, _ := json.MarshalIndent(e, "", "  ")
+			b, _ := json.MarshalIndent(e, "", "  ") //nolint:errcheck // marshalling plain test values cannot fail
 			indented = append(indented, string(b))
 		}
 		var arrays []string

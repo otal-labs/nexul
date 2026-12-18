@@ -70,11 +70,11 @@ func notionStub(t *testing.T) *httptest.Server {
 		return nil
 	}
 	list := func(w http.ResponseWriter, items []map[string]any) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "results": items, "has_more": false, "next_cursor": nil})
+		_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "results": items, "has_more": false, "next_cursor": nil}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/files/") {
-			_, _ = w.Write([]byte("\x89PNG welcome"))
+			_, _ = w.Write([]byte("\x89PNG welcome")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer "+notionStubToken || r.Header.Get("Notion-Version") != imports.NotionVersion {
@@ -85,7 +85,7 @@ func notionStub(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/v1/search":
 			list(w, pages)
 		case r.URL.Path == "/v1/databases/"+db:
-			_ = json.NewEncoder(w).Encode(map[string]any{"object": "database", "id": db, "title": notionText("Policies"), "parent": map[string]any{"type": "page_id", "page_id": root}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"object": "database", "id": db, "title": notionText("Policies"), "parent": map[string]any{"type": "page_id", "page_id": root}}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case strings.HasSuffix(r.URL.Path, "/children"):
 			list(w, children(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/blocks/"), "/children")))
 		default:
@@ -108,7 +108,7 @@ func (stubDownloads) Fetch(ctx context.Context, rawURL string, _ []string, _ htt
 	if err != nil {
 		return "", nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	data, err := io.ReadAll(resp.Body)
 	return rawURL[strings.LastIndex(rawURL, "/")+1:], data, err
 }

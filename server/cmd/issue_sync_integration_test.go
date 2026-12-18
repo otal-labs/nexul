@@ -36,7 +36,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	ctx := t.Context()
@@ -45,7 +45,7 @@ func TestIssueSync_FromWebhookToTicket(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})
 	var running sync.WaitGroup
-	running.Go(func() { _ = relay.Run(runCtx) })
+	running.Go(func() { _ = relay.Run(runCtx) }) //nolint:errcheck // it returns only once the test cancels its context
 	t.Cleanup(func() { cancel(); running.Wait() })
 
 	for _, name := range []string{"tracker", "quiet"} {

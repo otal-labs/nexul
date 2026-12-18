@@ -34,7 +34,7 @@ func TestListProjects_WaitsForRemotesT3ResolvesAfterTheRegistry(t *testing.T) {
 	f.ColdRepositories = true
 	c, err := Connect(testCtx(t), f.Session(), Options{HTTPClient: f.Client(), Query: url.Values{"orchestrationProtocol": {"2"}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = c.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 
 	projects, err := c.ListProjects(testCtx(t))
 	require.NoError(t, err)

@@ -22,7 +22,7 @@ func fakeUserAuth(next http.Handler) http.Handler {
 func okHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
+		_, _ = w.Write([]byte("ok")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 }
 
@@ -174,9 +174,9 @@ func TestAuditLog_WrappedHandler_CanFlushAndHijack(t *testing.T) {
 			if err != nil {
 				return
 			}
-			_, _ = buf.WriteString("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-			_ = buf.Flush()
-			_ = conn.Close()
+			_, _ = buf.WriteString("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			_ = buf.Flush()                                                                //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			_ = conn.Close()                                                               //nolint:errcheck // a close error says nothing about what the test checks
 		})))
 	t.Cleanup(srv.Close)
 

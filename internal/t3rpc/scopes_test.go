@@ -17,7 +17,7 @@ func sessionServer(t *testing.T, status int, body string) *httptest.Server {
 		assert.Equal(t, "/api/auth/session", r.URL.Path)
 		assert.Equal(t, "Bearer bearer-xyz", r.Header.Get("Authorization"))
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	return srv

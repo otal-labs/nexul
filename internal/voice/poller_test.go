@@ -28,9 +28,9 @@ func twirpStub(t *testing.T, handlers map[string]func() any) *httptest.Server {
 		if !ok {
 			t.Fatalf("unexpected twirp method %q", method)
 		}
-		_, _ = io.ReadAll(r.Body)
+		_, _ = io.ReadAll(r.Body) //nolint:errcheck // the body is drained, not checked
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(h())
+		_ = json.NewEncoder(w).Encode(h()) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 }
 

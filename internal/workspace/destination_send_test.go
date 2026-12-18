@@ -47,7 +47,7 @@ func TestNewDestinationClient_RefusesAtTheDialByTheOwnersSetting(t *testing.T) {
 	on.Transport.(*http.Transport).TLSClientConfig = live.Client().Transport.(*http.Transport).TLSClientConfig
 	resp, err := on.Post(urls["loopback with a live server"], "application/json", nil)
 	require.NoError(t, err, "with the setting on, a receiver on this host is reached")
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	_, err = on.Post(urls["cloud metadata"], "application/json", nil)
 	require.ErrorIs(t, err, netguard.ErrRefused)
 	assert.Contains(t, netguard.RuleOf(err), "link-local")

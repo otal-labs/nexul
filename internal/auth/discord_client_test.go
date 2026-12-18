@@ -19,7 +19,7 @@ func TestHTTPDiscordClient_Exchange(t *testing.T) {
 		assert.Equal(t, "authorization_code", r.Form.Get("grant_type"))
 		assert.Equal(t, "https://x/auth/discord/callback", r.Form.Get("redirect_uri"))
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"access_token":"at"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := NewHTTPDiscordClient("id", "secret", "https://x/auth/discord/callback", srv.Client())
@@ -51,7 +51,7 @@ func TestHTTPDiscordClient_FetchUser(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, "Bearer at", r.Header.Get("Authorization"))
-				_, _ = w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			defer srv.Close()
 			c := NewHTTPDiscordClient("id", "secret", "", srv.Client())

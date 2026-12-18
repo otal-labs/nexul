@@ -176,7 +176,7 @@ func newSimWorld(t *testing.T) *simWorld {
 	// On memory when the host has it: a commit's fsync on a disk every other test run shares takes longer than the step.
 	dir := t.TempDir()
 	if shm, err := os.MkdirTemp("/dev/shm", "nexul-sim-"); err == nil {
-		t.Cleanup(func() { _ = os.RemoveAll(shm) })
+		t.Cleanup(func() { _ = os.RemoveAll(shm) }) //nolint:errcheck // a close error says nothing about what the test checks
 		dir = shm
 	}
 	path := filepath.Join(dir, "sim.db")
@@ -190,7 +190,7 @@ func newSimWorld(t *testing.T) *simWorld {
 	}
 	db, err := storage.OpenDB(path)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { _ = db.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	// The pool retires a connection after five minutes, which under a clock that jumps hours reopens one on every step.
 	db.SetConnMaxLifetime(0)
 	store := storage.New(db, key)
@@ -220,7 +220,7 @@ func newSimWorld(t *testing.T) *simWorld {
 	go svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
 	// As startOutboxRelay, without the five-second fallback poll: a day of virtual time would spend itself polling.
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger, Interval: 1000 * time.Hour})
-	go func() { _ = relay.Run(ctx) }()
+	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 	t.Cleanup(func() {
 		// A run outlives the request that started it, and one ending may start the next in the queue: stop the queue,
 		// then end turns until none is left open.
@@ -229,7 +229,7 @@ func newSimWorld(t *testing.T) *simWorld {
 		for w.turns.end(0, harness.TurnInterrupted) {
 			synctest.Wait()
 		}
-		_ = bus.Close()
+		_ = bus.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	})
 	w.settle()
 	w.seedPlays()
@@ -489,7 +489,7 @@ func simQuery[T any](w *simWorld, what, query string, scan func(*sql.Rows) (T, e
 		w.violate("the store answers", "read %s: %v", what, err)
 		return nil, false
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var out []T
 	for rows.Next() {
 		v, err := scan(rows)

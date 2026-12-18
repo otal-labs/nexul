@@ -92,7 +92,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutom
 	var kept []string
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM outbox ORDER BY id`)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	for rows.Next() {
 		var id string
 		require.NoError(t, rows.Scan(&id))

@@ -826,7 +826,7 @@ func TestDecodeActivity_ReadsEntriesAndLegacyLines(t *testing.T) {
 func seededTrail(f *runnerFixture, id string, targetType TargetType, targetID string, startedAt time.Time) *Trail {
 	tr := &Trail{ID: id, WorkspaceID: workspaceID, PlayID: fixPlayID, TargetType: targetType, TargetID: targetID, ProjectID: projectID,
 		StarterID: starter, State: TrailDone, StartedAt: startedAt, SelectedMemoryIDs: []string{alwaysMem}, ComputerID: "comp-" + id}
-	_ = f.trails.CreateTrail(context.Background(), tr)
+	_ = f.trails.CreateTrail(context.Background(), tr) //nolint:errcheck // the in-memory fake never fails
 	<-f.trails.terminal
 	return tr
 }

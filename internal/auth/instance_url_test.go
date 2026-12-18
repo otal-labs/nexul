@@ -21,7 +21,7 @@ func bootstrapStatusServer(t *testing.T, status int, body string) *httptest.Serv
 			return
 		}
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	return srv

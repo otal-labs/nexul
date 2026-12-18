@@ -257,7 +257,7 @@ func (p *accessProbe) socketOf(srv *httptest.Server, token string) *websocket.Co
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/events?token="+token, nil)
 	require.NoError(p.t, err)
-	p.t.Cleanup(func() { _ = conn.CloseNow() })
+	p.t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	return conn
 }
 

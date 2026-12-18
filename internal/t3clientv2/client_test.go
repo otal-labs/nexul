@@ -47,7 +47,7 @@ var sessionCalls = []struct {
 	{"Hold", func(ctx context.Context, h *Harness, s harness.Session) error {
 		c, err := h.Hold(ctx, s)
 		if err == nil {
-			_ = c.Close()
+			_ = c.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		}
 		return err
 	}},
@@ -172,7 +172,7 @@ func TestSessionCalls_Protocol2_ReturnWhatProtocol1Returns(t *testing.T) {
 
 	conn, err := h.Hold(ctx, laptop(f))
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	select {
 	case <-conn.Done():
 		t.Fatal("Hold handed back a connection that is already closed")

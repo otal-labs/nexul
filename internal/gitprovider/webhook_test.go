@@ -23,7 +23,7 @@ import (
 )
 
 func prEventPayload(action string, merged bool) []byte {
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action": action,
 		"number": 7,
 		"pull_request": map[string]any{
@@ -181,7 +181,7 @@ func TestWebhookHandler_UnknownEventType_PublishesEnvelope(t *testing.T) {
 }
 
 func pushEventPayload(ref, before, after string, deleted bool) []byte {
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"ref":     ref,
 		"before":  before,
 		"after":   after,
@@ -218,7 +218,7 @@ func TestWebhookHandler_Push_PublishesGitPush(t *testing.T) {
 }
 
 func checkRunPayload(action string) []byte {
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action":     action,
 		"repository": map[string]any{"name": "app", "owner": map[string]any{"login": "acme"}},
 		"check_run": map[string]any{
@@ -375,7 +375,7 @@ func TestWebhookHandler_NoSecret_AcceptsDevDelivery(t *testing.T) {
 }
 
 func reviewEventPayload(action, state, reviewer string) []byte {
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action": action,
 		"review": map[string]any{
 			"id": 31, "state": state, "body": "Rename it", "commit_id": "abc123",
@@ -423,7 +423,7 @@ func issueCommentPayloadWithAction(action string, isPR bool, body, author string
 	if isPR {
 		issue["pull_request"] = map[string]any{"url": "https://api.github.com/repos/acme/app/pulls/7"}
 	}
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action": action,
 		"issue":  issue,
 		"comment": map[string]any{
@@ -460,7 +460,7 @@ func TestWebhookHandler_IssueCommentOnPR_PublishesPRComment(t *testing.T) {
 }
 
 func reviewCommentPayload(body, author string) []byte {
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action": "created",
 		"pull_request": map[string]any{
 			"number": 7,
@@ -496,10 +496,10 @@ func TestWebhookHandler_ReviewComment_PublishesPRComment(t *testing.T) {
 
 func TestWebhookHandler_EventsWithoutADomainEvent_PublishOnlyTheEnvelope(t *testing.T) {
 	repoOnly := func(action string) []byte {
-		payload, _ := json.Marshal(map[string]any{"action": action, "repository": map[string]any{"owner": map[string]any{"login": "acme"}, "name": "app"}})
+		payload, _ := json.Marshal(map[string]any{"action": action, "repository": map[string]any{"owner": map[string]any{"login": "acme"}, "name": "app"}}) //nolint:errcheck // marshalling plain test values cannot fail
 		return payload
 	}
-	noRepo, _ := json.Marshal(map[string]any{"ref": "refs/heads/main"})
+	noRepo, _ := json.Marshal(map[string]any{"ref": "refs/heads/main"}) //nolint:errcheck // marshalling plain test values cannot fail
 	tests := []struct {
 		name    string
 		event   string
@@ -558,7 +558,7 @@ func issuesPayload(action string, isPR bool) []byte {
 	if isPR {
 		issue["pull_request"] = map[string]any{"url": "https://api.github.com/repos/acme/app/pulls/12"}
 	}
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action":     action,
 		"issue":      issue,
 		"sender":     map[string]any{"login": "nexul-app[bot]", "type": "Bot"},
@@ -595,7 +595,7 @@ func TestWebhookHandler_Issues_PublishesGitIssueForEveryAction(t *testing.T) {
 
 func TestWebhookHandler_IssueWithoutLabelsOrAssignees_SendsEmptyLists(t *testing.T) {
 	bus := newFakeBus()
-	payload, _ := json.Marshal(map[string]any{
+	payload, _ := json.Marshal(map[string]any{ //nolint:errcheck // marshalling plain test values cannot fail
 		"action":     "opened",
 		"issue":      map[string]any{"number": 3, "title": "Bare", "state": "open"},
 		"repository": map[string]any{"owner": map[string]any{"login": "acme"}, "name": "app"},

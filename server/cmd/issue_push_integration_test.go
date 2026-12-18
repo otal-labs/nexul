@@ -55,7 +55,7 @@ func (g *stubGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch path {
 	case "PATCH /repos/acme/tracker/issues/12":
 		var patch map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&patch) // test server: a bad body fails the assertions instead
+		_ = json.NewDecoder(r.Body).Decode(&patch) //nolint:errcheck // test server: a bad body fails the assertions instead
 		for k, v := range patch {
 			g.issue[k] = v
 		}
@@ -67,24 +67,24 @@ func (g *stubGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.issue["labels"] = named
 		}
 		g.issue["updated_at"] = now
-		_ = json.NewEncoder(w).Encode(g.issue) // test server: write errors are irrelevant
+		_ = json.NewEncoder(w).Encode(g.issue) //nolint:errcheck // test server: write errors are irrelevant
 	case "POST /repos/acme/tracker/issues/12/comments":
 		var in map[string]string
-		_ = json.NewDecoder(r.Body).Decode(&in) // test server: a bad body fails the assertions instead
+		_ = json.NewDecoder(r.Body).Decode(&in) //nolint:errcheck // test server: a bad body fails the assertions instead
 		c := map[string]any{"id": 8000 + len(g.comments), "body": in["body"], "user": map[string]any{"login": "nexul-app[bot]"}, "created_at": now, "updated_at": now}
 		g.comments = append(g.comments, c)
 		if g.dropComment {
 			g.dropComment = false
 			conn, _, err := w.(http.Hijacker).Hijack()
 			if err == nil {
-				_ = conn.Close() // test server: the client sees the cut connection either way
+				_ = conn.Close() //nolint:errcheck // test server: the client sees the cut connection either way
 			}
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(c) // test server: write errors are irrelevant
+		_ = json.NewEncoder(w).Encode(c) //nolint:errcheck // test server: write errors are irrelevant
 	case "GET /repos/acme/tracker/issues/12/comments":
-		_ = json.NewEncoder(w).Encode(g.comments) // test server: write errors are irrelevant
+		_ = json.NewEncoder(w).Encode(g.comments) //nolint:errcheck // test server: write errors are irrelevant
 	default:
 		http.NotFound(w, r)
 	}
@@ -120,7 +120,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := inprocess.New(inprocess.Options{Logger: logger, DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	cfg := &config.Config{DBPath: filepath.Join(t.TempDir(), "nexul.db"), HTTPAddr: "127.0.0.1:0", AuthSecret: "0123456789abcdef0123456789abcdef"}
 	svc := wireCoreServices(cfg, store, []byte("0123456789abcdef0123456789abcdef"), bus, logger)
 	ctx := t.Context()
@@ -149,7 +149,7 @@ func TestIssueSync_BothWays_AgainstAStubGitHub(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.Commits().Next, Logger: logger})
 	var running sync.WaitGroup
-	running.Go(func() { _ = relay.Run(runCtx) })
+	running.Go(func() { _ = relay.Run(runCtx) }) //nolint:errcheck // it returns only once the test cancels its context
 	running.Go(func() { svc.issueSyncSvc.RunPushLoop(runCtx, store.CommitsTo(storage.IssuePushWrites...).Next, logger) })
 	t.Cleanup(func() { cancel(); running.Wait() })
 

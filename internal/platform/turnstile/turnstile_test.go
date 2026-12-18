@@ -17,11 +17,11 @@ func stub(t *testing.T) {
 		case r.PostForm.Get("secret") == "down":
 			w.WriteHeader(http.StatusBadGateway)
 		case r.PostForm.Get("secret") != "good":
-			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-secret"]}`))
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-secret"]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		case r.PostForm.Get("response") == "solved":
-			_, _ = w.Write([]byte(`{"success":true,"error-codes":[]}`))
+			_, _ = w.Write([]byte(`{"success":true,"error-codes":[]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		default:
-			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-response"]}`))
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-response"]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	}))
 	t.Cleanup(srv.Close)

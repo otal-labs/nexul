@@ -104,7 +104,7 @@ func readMigrationsLedger(t *testing.T) []ledgerEntry {
 	t.Helper()
 	f, err := os.Open(migrationsLedger)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	var entries []ledgerEntry
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
@@ -135,7 +135,7 @@ func appendNewMigrations(t *testing.T, entries []ledgerEntry, sums map[string]st
 	slices.Sort(fresh)
 	f, err := os.OpenFile(migrationsLedger, os.O_APPEND|os.O_WRONLY, 0)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	for _, name := range fresh {
 		_, err := fmt.Fprintf(f, "%s %s\n", name, sums[name])
 		require.NoError(t, err)

@@ -322,7 +322,7 @@ func uploadFile(t *testing.T, svc *coreServices, docID string) string {
 }
 
 func jsonString(s string) string {
-	b, _ := json.Marshal(s)
+	b, _ := json.Marshal(s) //nolint:errcheck // marshalling plain test values cannot fail
 	return string(b)
 }
 

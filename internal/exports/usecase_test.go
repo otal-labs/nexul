@@ -120,7 +120,7 @@ func written(t *testing.T, svc *exports.Service) (*exports.Export, map[string][]
 	svc.Pass(t.Context())
 	f, e, err := svc.Download(identitytest.OwnDevice(ctx), started.ID)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }()
+	defer func() { _ = f.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	info, err := f.Stat()
 	require.NoError(t, err)
 	z, err := zip.NewReader(f, info.Size())

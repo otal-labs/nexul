@@ -280,7 +280,7 @@ func TestAuthIntegration_PATLifecycle(t *testing.T) {
 func httpxEnvelope(w http.ResponseWriter, body string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(body))
+	_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 // TestAuthIntegration_SetupCodeLifecycle drives the setup code from boot to the first user against SQLite.

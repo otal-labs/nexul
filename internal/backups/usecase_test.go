@@ -103,7 +103,7 @@ func openInstance(t *testing.T, dbPath string, opts ...option) *instance {
 	in.svc = backups.NewService(cfg)
 	t.Cleanup(func() {
 		in.svc.Close()
-		_ = in.db.Close() // a test that swapped the database already closed it
+		_ = in.db.Close() //nolint:errcheck // a test that swapped the database already closed it
 	})
 	return in
 }

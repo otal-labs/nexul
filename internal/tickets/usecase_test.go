@@ -165,7 +165,7 @@ func (f *fakeRepo) ListByProject(_ context.Context, projectID string) ([]*Ticket
 }
 
 func (f *fakeRepo) ListByProjectWithoutBody(ctx context.Context, projectID string) ([]*Ticket, error) {
-	ts, _ := f.ListByProject(ctx, projectID)
+	ts, _ := f.ListByProject(ctx, projectID) //nolint:errcheck // the in-memory fake never fails
 	out := make([]*Ticket, len(ts))
 	for i, t := range ts {
 		c := *t

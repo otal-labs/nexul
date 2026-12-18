@@ -39,7 +39,7 @@ func releasedLines(t *testing.T, name string) []string {
 	t.Helper()
 	f, err := os.Open("testdata/released_api/" + name)
 	require.NoError(t, err)
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }() //nolint:errcheck // read-only
 	var out []string
 	for s := bufio.NewScanner(f); s.Scan(); {
 		if line := strings.TrimSpace(s.Text()); line != "" && !strings.HasPrefix(line, "#") {

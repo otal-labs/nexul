@@ -103,7 +103,7 @@ func (f *fakeUserStore) UpsertUser(_ context.Context, id *Identity) (*User, bool
 		existing := f.byID[userID]
 		// Mirrors the repo: the user's profile follows the identity they were created with, never a later link.
 		f.mu.Unlock()
-		first, _ := f.ListIdentities(context.Background(), userID)
+		first, _ := f.ListIdentities(context.Background(), userID) //nolint:errcheck // the in-memory fake never fails
 		f.mu.Lock()
 		if len(first) > 0 && userKey(first[0].Provider, first[0].ProviderUserID) == key {
 			existing.Login, existing.Name, existing.AvatarURL = id.Login, id.Name, id.AvatarURL

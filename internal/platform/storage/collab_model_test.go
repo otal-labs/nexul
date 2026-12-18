@@ -59,7 +59,7 @@ func TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = db.Close() }()
+		defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 		s := New(db, testEncKey)
 		for _, id := range []string{"doc-1", "doc-2"} {
 			if err := s.Docs.Create(ctx, newTestDoc(id)); err != nil {

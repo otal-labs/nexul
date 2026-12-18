@@ -54,7 +54,7 @@ func connectFakeRunner(t *testing.T, store *storage.Store, handler *runner.Handl
 	t.Cleanup(srv.Close)
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + credential}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.Eventually(t, func() bool { return len(handler.Runners()) == 1 }, loopWait, 10*time.Millisecond)
 
 	r := &fakeRunner{requests: make(chan runner.Frame, 8), cancelled: make(chan string, 8)}
@@ -67,11 +67,11 @@ func connectFakeRunner(t *testing.T, store *storage.Store, handler *runner.Handl
 			switch f.Type {
 			case runner.FrameLogsRequest:
 				r.requests <- f
-				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsChunk, ID: f.ID, Lines: []runner.ContainerLogLine{
+				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsChunk, ID: f.ID, Lines: []runner.ContainerLogLine{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 					{TS: "2026-09-30T10:00:00Z", Stream: runner.LogStreamStderr, Line: "rejected key sk_live_abcdef"},
 				}})
 				if !f.Follow {
-					_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsEnd, ID: f.ID})
+					_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsEnd, ID: f.ID}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				}
 			case runner.FrameLogsCancel:
 				r.cancelled <- f.ID

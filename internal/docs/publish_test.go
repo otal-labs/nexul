@@ -246,14 +246,14 @@ func TestPublicRoutes_ServeOnlyTheSite(t *testing.T) {
 		return out
 	}
 	assert.Len(t, rpc("tools/list", `{}`)["result"].(map[string]any)["tools"], 3)
-	listed, _ := json.Marshal(rpc("tools/call", `{"name":"list_pages","arguments":{}}`))
+	listed, _ := json.Marshal(rpc("tools/call", `{"name":"list_pages","arguments":{}}`)) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.Contains(t, string(listed), "d-upgrade")
 	assert.NotContains(t, string(listed), "d-memo")
-	got, _ := json.Marshal(rpc("tools/call", `{"name":"get_page","arguments":{"id":"d-upgrade"}}`))
+	got, _ := json.Marshal(rpc("tools/call", `{"name":"get_page","arguments":{"id":"d-upgrade"}}`)) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.Contains(t, string(got), "Back up first.")
-	missing, _ := json.Marshal(rpc("tools/call", `{"name":"get_page","arguments":{"id":"d-memo"}}`))
+	missing, _ := json.Marshal(rpc("tools/call", `{"name":"get_page","arguments":{"id":"d-memo"}}`)) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.Contains(t, string(missing), "no such page on this site")
-	found, _ := json.Marshal(rpc("tools/call", `{"name":"search_pages","arguments":{"query":"back up"}}`))
+	found, _ := json.Marshal(rpc("tools/call", `{"name":"search_pages","arguments":{"query":"back up"}}`)) //nolint:errcheck // marshalling plain test values cannot fail
 	assert.Contains(t, string(found), "d-upgrade")
 	assert.Equal(t, http.StatusBadRequest, call(http.MethodPost, site+"mcp", `[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]`).Code)
 

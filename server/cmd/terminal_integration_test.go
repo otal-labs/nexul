@@ -65,7 +65,7 @@ func TestIntegration_TerminalRunsAShellOnAComputer(t *testing.T) {
 
 	conn, _, err := dialTerminal(ctx, srv, job.ID, c.alice)
 	require.NoError(t, err)
-	defer func() { _ = conn.CloseNow() }()
+	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 	require.NoError(t, conn.Write(ctx, websocket.MessageText, []byte(`{"cols":100,"rows":30}`)))
 	require.NoError(t, conn.Write(ctx, websocket.MessageBinary, []byte("echo nexul-$((40+2)) $(tput cols)\r")))
 	readTerminalUntil(t, ctx, conn, "nexul-42 100")

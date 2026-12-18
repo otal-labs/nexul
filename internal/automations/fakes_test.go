@@ -562,7 +562,7 @@ func (f *fakeRunsRepo) ListByAutomation(_ context.Context, automationID string, 
 }
 
 func (f *fakeRunsRepo) ListFailedByAutomation(ctx context.Context, automationID string, limit int) ([]Run, error) {
-	all, _ := f.ListByAutomation(ctx, automationID, len(f.rows))
+	all, _ := f.ListByAutomation(ctx, automationID, len(f.rows)) //nolint:errcheck // the in-memory fake never fails
 	var out []Run
 	for _, r := range all {
 		if r.Outcome != RunOutcomeSuccess && len(out) < limit {

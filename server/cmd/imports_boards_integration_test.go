@@ -22,12 +22,12 @@ func stubJSON(t *testing.T, bodies map[string]string) *httptest.Server {
 		for key, body := range bodies {
 			p, q, ok := strings.Cut(key, "?")
 			if ok && p == r.URL.Path && r.URL.Query().Get(strings.Split(q, "=")[0]) == strings.Split(q, "=")[1] {
-				_, _ = w.Write([]byte(body)) // test server: write errors are irrelevant
+				_, _ = w.Write([]byte(body)) //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 		}
 		if body, ok := bodies[r.URL.Path]; ok {
-			_, _ = w.Write([]byte(body)) // test server: write errors are irrelevant
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // test server: write errors are irrelevant
 			return
 		}
 		http.NotFound(w, r)

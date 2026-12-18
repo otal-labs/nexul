@@ -58,10 +58,10 @@ func FuzzSlackExport(f *testing.F) {
 			if body == "" {
 				continue
 			}
-			w, _ := zw.Create(name)
-			_, _ = w.Write([]byte(body))
+			w, _ := zw.Create(name)      //nolint:errcheck // writing a zip in memory cannot fail
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // writing a zip in memory cannot fail
 		}
-		_ = zw.Close()
+		_ = zw.Close() //nolint:errcheck // writing a zip in memory cannot fail
 		export := buf.Bytes()
 		src := &SlackSource{open: func(string) (io.ReaderAt, int64, io.Closer, error) {
 			return bytes.NewReader(export), int64(len(export)), io.NopCloser(nil), nil

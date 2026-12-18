@@ -23,7 +23,7 @@ func TestIntegration_DeletingAHeldRole_UpdatesEachHolder(t *testing.T) {
 
 	rows, err := f.db.Query(`SELECT CAST(payload AS TEXT) FROM outbox WHERE topic = ?`, tenancy.TopicWorkspaceMemberUpdated)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = rows.Close() })
+	t.Cleanup(func() { _ = rows.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var updated []string
 	for rows.Next() {
 		var raw string

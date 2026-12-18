@@ -57,7 +57,7 @@ func TestManifestClient_ExchangesTheCodeAndRejectsUntrustedRepliesWithoutLeaking
 				assert.Empty(t, r.Header.Get("Authorization"), "the setup pass never reaches GitHub")
 				w.Header().Set("Location", "https://example.com/redirect")
 				w.WriteHeader(tt.status)
-				_, _ = w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			}))
 			t.Cleanup(srv.Close)
 			got, err := (ManifestClient{Client: manifestHTTPClient(t, srv.URL)}).Convert(t.Context(), "conversion-code")

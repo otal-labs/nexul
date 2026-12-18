@@ -494,7 +494,7 @@ type vanishingRepo struct{ *fakeRepo }
 func (r vanishingRepo) ListExposuresByService(ctx context.Context, serviceID string) ([]*Exposure, error) {
 	exps, err := r.fakeRepo.ListExposuresByService(ctx, serviceID)
 	for _, e := range exps {
-		_ = r.DeleteExposure(ctx, e.ID)
+		_ = r.DeleteExposure(ctx, e.ID) //nolint:errcheck // the in-memory fake never fails
 	}
 	return exps, err
 }

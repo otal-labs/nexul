@@ -93,7 +93,7 @@ func startSMTP(t *testing.T, refuseTo bool) *fakeSMTP {
 			return
 		}
 		f.serve(conn)
-		_ = conn.Close() // the session is over either way
+		_ = conn.Close() //nolint:errcheck // the session is over either way
 	})
 	t.Cleanup(func() {
 		require.NoError(t, ln.Close())
@@ -104,7 +104,7 @@ func startSMTP(t *testing.T, refuseTo bool) *fakeSMTP {
 
 func (f *fakeSMTP) serve(conn net.Conn) {
 	r := bufio.NewReader(conn)
-	say := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) }
+	say := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) } //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	say("220 fake")
 	for {
 		line, err := r.ReadString('\n')

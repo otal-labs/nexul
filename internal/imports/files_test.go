@@ -27,7 +27,7 @@ func TestFetch_ReadsAnAllowedFileWithoutTheCredential(t *testing.T) {
 	var auth string
 	f, srv, host := tlsFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization") + r.Header.Get("Cookie")
-		_, _ = w.Write([]byte("png bytes")) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte("png bytes")) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	name, data, err := f.Fetch(t.Context(), srv.URL+"/assets/shot.png", []string{host}, nil)
 	require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestFetch_SendsTheHeaderTheSourceSignedWith(t *testing.T) {
 	var auth string
 	f, srv, host := tlsFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		_, _ = w.Write([]byte("bytes")) // test server: write errors are irrelevant
+		_, _ = w.Write([]byte("bytes")) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	_, _, err := f.Fetch(t.Context(), srv.URL+"/download/a.pdf", []string{host}, http.Header{"Authorization": {"OAuth k"}})
 	require.NoError(t, err)
@@ -55,16 +55,16 @@ func TestFetch_RefusesWhatIsNotTheSourcesToGive(t *testing.T) {
 		}
 		if r.URL.Path == "/signin" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte("<!doctype html><title>Sign in</title>")) // test server: write errors are irrelevant
+			_, _ = w.Write([]byte("<!doctype html><title>Sign in</title>")) //nolint:errcheck // test server: write errors are irrelevant
 			return
 		}
 		if r.URL.Path == "/unlabelled-page" {
 			w.Header().Set("Content-Type", "application/octet-stream")
-			_, _ = w.Write([]byte("<!DOCTYPE html><html><body>Sign in to GitHub</body></html>")) // test server: write errors are irrelevant
+			_, _ = w.Write([]byte("<!DOCTYPE html><html><body>Sign in to GitHub</body></html>")) //nolint:errcheck // test server: write errors are irrelevant
 			return
 		}
 		if r.URL.Path == "/big" {
-			_, _ = w.Write(bytes.Repeat([]byte("x"), MaxFileSize+1)) // test server: write errors are irrelevant
+			_, _ = w.Write(bytes.Repeat([]byte("x"), MaxFileSize+1)) //nolint:errcheck // test server: write errors are irrelevant
 			return
 		}
 		http.NotFound(w, r)

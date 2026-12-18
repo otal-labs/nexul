@@ -62,10 +62,10 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			doc["scopes_supported"] = p.scopes
 		}
 		p.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(doc)
+		_ = json.NewEncoder(w).Encode(doc) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{ //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "k1",
 			"n": b64(key.N.Bytes()), "e": b64(big.NewInt(int64(key.E)).Bytes()),
 		}}})
@@ -84,7 +84,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 func (p *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
+	_ = r.ParseForm() //nolint:errcheck // a bad request fails the test's checks on what the fake received
 	p.mu.Lock()
 	p.form = r.PostForm
 	claims := map[string]any{"iss": p.srv.URL, "aud": "client-1", "sub": "sub-1", "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
@@ -97,16 +97,16 @@ func (p *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if refreshStatus != 0 {
 			w.WriteHeader(refreshStatus)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": refreshError})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": refreshError}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "token_type": "Bearer", "refresh_token": refreshToken})
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "token_type": "Bearer", "refresh_token": refreshToken}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
 	if p.rejectClient {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		return
 	}
 	signer := p.key
@@ -114,15 +114,15 @@ func (p *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 		signer = p.signWith
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "id_token": sign(signer, claims), "refresh_token": refreshToken})
+	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "id_token": sign(signer, claims), "refresh_token": refreshToken}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 }
 
 func sign(key *rsa.PrivateKey, claims map[string]any) string {
-	header, _ := json.Marshal(map[string]string{"alg": "RS256", "kid": "k1", "typ": "JWT"})
-	payload, _ := json.Marshal(claims)
+	header, _ := json.Marshal(map[string]string{"alg": "RS256", "kid": "k1", "typ": "JWT"}) //nolint:errcheck // marshalling plain test values cannot fail
+	payload, _ := json.Marshal(claims)                                                      //nolint:errcheck // marshalling plain test values cannot fail
 	signing := b64(header) + "." + b64(payload)
 	sum := sha256.Sum256([]byte(signing))
-	sig, _ := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+	sig, _ := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:]) //nolint:errcheck // signing a hash with a valid key cannot fail
 	return signing + "." + b64(sig)
 }
 

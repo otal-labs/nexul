@@ -121,7 +121,7 @@ func (r *fakeRelease) handler() http.Handler {
 				}
 				fmt.Fprintf(&b, "%s  %s\n", hex.EncodeToString(sum[:]), n)
 			}
-			_, _ = w.Write([]byte(b.String()))
+			_, _ = w.Write([]byte(b.String())) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		data, ok := r.files[name]
@@ -129,7 +129,7 @@ func (r *fakeRelease) handler() http.Handler {
 			http.NotFound(w, req)
 			return
 		}
-		_, _ = w.Write(data)
+		_, _ = w.Write(data) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	})
 }
 
@@ -162,29 +162,29 @@ func (f *fakeInstance) handler() http.Handler {
 			if ok {
 				w.WriteHeader(status)
 			}
-			_, _ = fmt.Fprint(w, answer)
+			_, _ = fmt.Fprint(w, answer) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if r.Method == http.MethodGet {
 			return
 		}
 		var body map[string]string
-		_ = json.NewDecoder(r.Body).Decode(&body) // a body-less request records an empty body
+		_ = json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // a body-less request records an empty body
 		f.mu.Lock()
 		f.requests = append(f.requests, instanceRequest{path: r.URL.Path, auth: r.Header.Get("Authorization"), body: body})
 		status, ok := f.status[r.URL.Path]
 		f.mu.Unlock()
 		if ok {
 			w.WriteHeader(status)
-			_, _ = fmt.Fprint(w, f.body[r.URL.Path])
+			_, _ = fmt.Fprint(w, f.body[r.URL.Path]) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/enroll") && body["token"] != "" {
-			_, _ = fmt.Fprint(w, `{"id":"id-laptop","name":"computer-ab12cd34","credential":"cred-laptop"}`)
+			_, _ = fmt.Fprint(w, `{"id":"id-laptop","name":"computer-ab12cd34","credential":"cred-laptop"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/enroll") {
-			_, _ = fmt.Fprintf(w, `{"id":"id-%s","name":%q,"credential":"cred-%s"}`, body["name"], body["name"], body["name"])
+			_, _ = fmt.Fprintf(w, `{"id":"id-%s","name":%q,"credential":"cred-%s"}`, body["name"], body["name"], body["name"]) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	})
 }
@@ -240,7 +240,7 @@ func newFakeT3(t *testing.T) *fakeT3 {
 			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"serverVersion":"0.0.46"}`)
+		_, _ = fmt.Fprint(w, `{"serverVersion":"0.0.46"}`) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -375,7 +375,7 @@ func newFakeOpenObserve(t *testing.T, v string) OpenObserve {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write(data)
+		_, _ = w.Write(data) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(srv.Close)
 	return OpenObserve{URL: srv.URL, Version: v, SHA256: sums}

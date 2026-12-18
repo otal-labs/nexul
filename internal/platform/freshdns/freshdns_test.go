@@ -65,7 +65,7 @@ func TestResolver_ClientDialsTheResolvedAddress(t *testing.T) {
 
 	resp, err := r.Client(5 * time.Second).Get("http://nexul.example.com:" + port + "/")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
+	t.Cleanup(func() { _ = resp.Body.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusTeapot, resp.StatusCode)
 }
 
@@ -80,7 +80,7 @@ func TestResolver_ClientRefusesLinkLocal(t *testing.T) {
 		resp, err := r.Client(3 * time.Second).Do(req)
 		cancel()
 		if err == nil {
-			_ = resp.Body.Close()
+			_ = resp.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 		}
 		require.ErrorIs(t, err, netguard.ErrRefused, u)
 	}

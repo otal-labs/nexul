@@ -348,7 +348,8 @@ func TestSetAppConfig_OwnerAllowed_NonOwnerForbidden(t *testing.T) {
 	if strings.Contains(ownerRec.Body.String(), "shh") {
 		t.Fatalf("owner app-config body = %s, must never echo the client secret", ownerRec.Body.String())
 	}
-	cfg, _ := appStore.GetAppConfig(context.Background(), "github")
+	cfg, err := appStore.GetAppConfig(context.Background(), "github")
+	require.NoError(t, err)
 	if cfg.ClientSecret != "shh" {
 		t.Fatalf("stored client secret = %q, want shh", cfg.ClientSecret)
 	}
@@ -361,7 +362,8 @@ func TestSetAppConfig_OwnerAllowed_NonOwnerForbidden(t *testing.T) {
 	if nonOwnerRec.Code != http.StatusForbidden {
 		t.Fatalf("non-owner app-config status = %d, want 403, body %s", nonOwnerRec.Code, nonOwnerRec.Body.String())
 	}
-	cfgAfter, _ := appStore.GetAppConfig(context.Background(), "github")
+	cfgAfter, err := appStore.GetAppConfig(context.Background(), "github")
+	require.NoError(t, err)
 	if cfgAfter.ClientID != "Iv1.abc" {
 		t.Fatalf("non-owner request must not overwrite stored config, got %+v", cfgAfter)
 	}

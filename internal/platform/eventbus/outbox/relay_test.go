@@ -161,7 +161,7 @@ func TestRelay_PublishWithID_UsesRowID(t *testing.T) {
 	relay := outbox.NewRelay(s.Outbox, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() { _ = relay.Run(ctx) }()
+	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 
 	require.Eventually(t, func() bool {
 		return len(pub.eventIDs()) == 2
@@ -284,7 +284,7 @@ func TestRelay_RowsStillInFlightLeaveTheReadToTheRowsBehindThem(t *testing.T) {
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{BatchSize: 2, Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		require.Equal(t, []string{"deploy-1", "deploy-2"}, pub.handed())
 
@@ -303,7 +303,7 @@ func TestRelay_Run_ACommitWakesItBeforeTheNextPoll(t *testing.T) {
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 
 		store.mu.Lock()
@@ -324,7 +324,7 @@ func TestRelay_Run_AnIdleRelayReadsNothingUntilACommit(t *testing.T) {
 		relay := outbox.NewRelay(store, &fakePublisher{}, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		atStart := store.readCount()
 
@@ -363,7 +363,7 @@ func TestRelay_Run_ADeliveryWhoseHandlersFailIsReadAgainAfterTheInterval(t *test
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		require.Empty(t, pub.topics(), "the first delivery fails")
 
@@ -386,7 +386,7 @@ func TestRelay_Run_AFailedPublishIsRetriedAtTheFallbackInterval(t *testing.T) {
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		require.Empty(t, pub.topics(), "the first publish is refused")
 
@@ -408,7 +408,7 @@ func TestRelay_Run_AFailedReadIsRetriedAtTheFallbackInterval(t *testing.T) {
 		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go func() { _ = relay.Run(ctx) }()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 		atStart := store.readCount()
 
@@ -439,7 +439,7 @@ func TestRelay_ARowStaysUnpublishedUntilItsHandlerReturns(t *testing.T) {
 		<-release
 		return nil
 	}))
-	t.Cleanup(func() { _ = before.Close() })
+	t.Cleanup(func() { _ = before.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	t.Cleanup(func() { close(release) })
 	insertRow(t, db, "row-1", "ticket.created", 0, 1000)
 
@@ -455,7 +455,7 @@ func TestRelay_ARowStaysUnpublishedUntilItsHandlerReturns(t *testing.T) {
 	require.NoError(t, <-done)
 
 	after := inprocess.New(opts)
-	t.Cleanup(func() { _ = after.Close() })
+	t.Cleanup(func() { _ = after.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var handled atomic.Int32
 	require.NoError(t, after.SubscribeWithConsumer(ctx, "slow", "ticket.created", func(context.Context, eventbus.Event) error {
 		handled.Add(1)
@@ -464,7 +464,7 @@ func TestRelay_ARowStaysUnpublishedUntilItsHandlerReturns(t *testing.T) {
 	runCtx2, cancel2 := context.WithCancel(ctx)
 	defer cancel2()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, after, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx2)
+		_ = outbox.NewRelay(st.Outbox, after, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx2) //nolint:errcheck // it returns only once the test cancels its context
 	}()
 	require.Eventually(t, func() bool { return handled.Load() == 1 }, 2*time.Second, 5*time.Millisecond)
 	require.Eventually(t, func() bool { return isPublished(t, db, "row-1") }, 2*time.Second, 5*time.Millisecond)
@@ -488,7 +488,7 @@ func TestRelay_AnEventWhoseDeadLetterWriteFailsIsDeliveredAgain(t *testing.T) {
 	ctx := context.Background()
 	bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents,
 		DeadLetterStore: &refusingDeadLetters{DeadLettersRepo: st.DeadLetters}})
-	t.Cleanup(func() { _ = bus.Close() })
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
 	var attempts atomic.Int32
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "flaky", "ticket.created", func(context.Context, eventbus.Event) error {
 		if attempts.Add(1) == 1 {
@@ -500,7 +500,7 @@ func TestRelay_AnEventWhoseDeadLetterWriteFailsIsDeliveredAgain(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx)
+		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx) //nolint:errcheck // it returns only once the test cancels its context
 	}()
 	require.Eventually(t, func() bool { return attempts.Load() == 2 }, 2*time.Second, 5*time.Millisecond,
 		"an event neither handled nor dead-lettered must come again")

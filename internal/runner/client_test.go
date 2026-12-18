@@ -435,7 +435,7 @@ func TestClient_HandlesUpdateFrame_AppliesWhenIdle(t *testing.T) {
 	var downloaded atomic.Bool
 	updateSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		downloaded.Store(true)
-		_, _ = w.Write([]byte(body))
+		_, _ = w.Write([]byte(body)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	t.Cleanup(updateSrv.Close)
 
@@ -483,7 +483,7 @@ func TestClient_ReconnectsAfterDrop(t *testing.T) {
 		// Wait for the runner's heartbeat, then drop the connection so the
 		// client is forced to reconnect.
 		var raw json.RawMessage
-		_ = wsjson.Read(ctx, conn, &raw)
+		_ = wsjson.Read(ctx, conn, &raw) //nolint:errcheck // the fake only waits for the client's frame
 	})
 
 	client := newTestClient(wsURL(srv), &fakeExecutor{})
@@ -522,7 +522,7 @@ func (l attemptLog) Handle(_ context.Context, r slog.Record) error {
 func TestClient_DropAfterAConnection_StartsTheBackoffOver(t *testing.T) {
 	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
 		var raw json.RawMessage
-		_ = wsjson.Read(ctx, conn, &raw)
+		_ = wsjson.Read(ctx, conn, &raw) //nolint:errcheck // the fake only waits for the client's frame
 	})
 	client := newTestClient(wsURL(srv), &fakeExecutor{})
 	logs := attemptLog{attempts: make(chan int64, 16)}
@@ -566,8 +566,8 @@ func TestClient_ServerThatStopsAnswering_IsDroppedAndDialledAgain(t *testing.T) 
 func TestClient_RemovedRunner_UninstallsItselfAndStops(t *testing.T) {
 	t.Run("an uninstall frame from the server", func(t *testing.T) {
 		srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) // the client's exit is what the test waits on
-			_, _, _ = conn.Read(ctx)
+			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) //nolint:errcheck // the client's exit is what the test waits on
+			_, _, _ = conn.Read(ctx)                                 //nolint:errcheck // the fake waits for the client to hang up; any read error means it did
 		})
 		exec := &fakeExecutor{}
 		_, done := runClient(t, newTestClient(wsURL(srv), exec))
@@ -582,7 +582,7 @@ func TestClient_RemovedRunner_UninstallsItselfAndStops(t *testing.T) {
 			gotAuth.Store(r.Header.Get("Authorization"))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(RemovedRefusal))
+			_, _ = w.Write([]byte(RemovedRefusal)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		t.Cleanup(srv.Close)
 		exec := &fakeExecutor{}
@@ -596,8 +596,8 @@ func TestClient_RemovedRunner_UninstallsItselfAndStops(t *testing.T) {
 	t.Run("a personal runner revokes Nexul's T3 Code sessions, then removes its computer's unit", func(t *testing.T) {
 		t3, calls := sessionsT3(t, `[{"sessionId":"s-nexul","client":{"label":"Nexul"}},{"sessionId":"s-phone","client":{"label":"Phone"}},{"sessionId":"s-cli","client":{}}]`)
 		srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) // the client's exit is what the test waits on
-			_, _, _ = conn.Read(ctx)
+			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) //nolint:errcheck // the client's exit is what the test waits on
+			_, _, _ = conn.Read(ctx)                                 //nolint:errcheck // the fake waits for the client to hang up; any read error means it did
 		})
 		exec := &fakeExecutor{}
 		c := newTestClient(wsURL(srv), exec)
@@ -614,8 +614,8 @@ func TestClient_RemovedRunner_UninstallsItselfAndStops(t *testing.T) {
 
 	t.Run("a personal runner without T3 Code still removes its unit", func(t *testing.T) {
 		srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
-			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) // the client's exit is what the test waits on
-			_, _, _ = conn.Read(ctx)
+			_ = wsjson.Write(ctx, conn, Frame{Type: FrameUninstall}) //nolint:errcheck // the client's exit is what the test waits on
+			_, _, _ = conn.Read(ctx)                                 //nolint:errcheck // the fake waits for the client to hang up; any read error means it did
 		})
 		exec := &fakeExecutor{}
 		c := newTestClient(wsURL(srv), exec)

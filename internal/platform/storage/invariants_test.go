@@ -20,7 +20,7 @@ func TestCheckInvariants_OnDatabase(t *testing.T) {
 	}
 	db, err := testutil.OpenReadOnly(path)
 	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
+	defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
 	ctx := context.Background()
 	for _, inv := range Invariants() {
 		start := time.Now()

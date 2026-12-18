@@ -19,7 +19,7 @@ func TestRestartComputerRunner_AsksOnlyARunnerNewEnoughToRestart(t *testing.T) {
 			f := newT3Fixture(t)
 			conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version="+v)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = conn.CloseNow() })
+			t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 			eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 			require.ErrorIs(t, f.h.RestartComputerRunner(t.Context(), "c-laptop"), ErrCannotRestart)
@@ -31,7 +31,7 @@ func TestRestartComputerRunner_ReturnsWhatTheRunnerAnswered(t *testing.T) {
 	f := newT3Fixture(t)
 	conn, _, err := dialRunner(t.Context(), f.srv, f.alice, "/ws/runner?version=v0.3.78-beta")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.CloseNow() })
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	eventually(t, 2*time.Second, func() bool { return len(f.h.Runners()) == 1 })
 
 	answer := func(reply Frame) error {
@@ -101,7 +101,7 @@ func restartAnswer(t *testing.T) Frame {
 	t.Helper()
 	answer := make(chan Frame, 1)
 	personalClient(t, t.TempDir(), "", nil, func(ctx context.Context, conn *websocket.Conn) {
-		_ = wsjson.Write(ctx, conn, Frame{Type: FrameRestart, ID: "r1"})
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameRestart, ID: "r1"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		for {
 			var f Frame
 			if err := wsjson.Read(ctx, conn, &f); err != nil {

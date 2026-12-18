@@ -223,7 +223,7 @@ func TestListRooms_ServerError_Retryable(t *testing.T) {
 func TestListRooms_Unauthorized_NotRetryable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"msg":"invalid api key"}`))
+		_, _ = w.Write([]byte(`{"msg":"invalid api key"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -254,7 +254,7 @@ func TestDeleteRoom(t *testing.T) {
 				t.Fatalf("path = %s, want DeleteRoom", r.URL.Path)
 			}
 			gotRoom = body["room"]
-			_, _ = w.Write([]byte(`{}`))
+			_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -268,7 +268,7 @@ func TestDeleteRoom(t *testing.T) {
 	t.Run("a room LiveKit no longer has is already gone", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"code":"not_found","msg":"requested room does not exist"}`))
+			_, _ = w.Write([]byte(`{"code":"not_found","msg":"requested room does not exist"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -281,7 +281,7 @@ func TestDeleteRoom(t *testing.T) {
 func TestListParticipants_RoomGoneIsEmpty(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"code":"not_found","msg":"requested room does not exist"}`))
+		_, _ = w.Write([]byte(`{"code":"not_found","msg":"requested room does not exist"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -301,8 +301,8 @@ func TestRemoveParticipant(t *testing.T) {
 			}
 			gotGrant, _ = claims["video"].(map[string]any)
 			gotPath = r.URL.Path
-			_ = json.NewDecoder(r.Body).Decode(&gotBody)
-			_, _ = w.Write([]byte(`{}`))
+			_ = json.NewDecoder(r.Body).Decode(&gotBody) //nolint:errcheck // a bad request fails the test's checks on what the fake received
+			_, _ = w.Write([]byte(`{}`))                 //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -314,7 +314,7 @@ func TestRemoveParticipant(t *testing.T) {
 	t.Run("someone LiveKit no longer has in the room is already gone", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"code":"not_found","msg":"participant not found"}`))
+			_, _ = w.Write([]byte(`{"code":"not_found","msg":"participant not found"}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}))
 		defer srv.Close()
 		c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "secret1"}
@@ -368,7 +368,7 @@ func TestListRooms_RejectedSecret_IsReplacedByItsFreshValueAndSentOnceMore(t *te
 			return
 		}
 		signedWith = append(signedWith, "fresh")
-		_, _ = w.Write([]byte(`{"rooms":[]}`))
+		_, _ = w.Write([]byte(`{"rooms":[]}`)) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 	}))
 	defer srv.Close()
 	c := &Client{WSURL: srv.URL, APIKey: "key1", APISecret: "stale-secret", Reresolve: func(_ context.Context, stale string) (string, bool) {
