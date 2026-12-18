@@ -17,11 +17,14 @@ const bothEnds = {
 
 // A set shows its tickets' titles and whether they are done, so a change to one refetches the sets that name it.
 const naming = {
-  patch: (client: QueryClient, p: { ticket: { id: string } }) => {
-    for (const [key, set] of client.getQueriesData<TicketLinkSet>({ queryKey: [getTicketLinkSetKey] })) {
-      if (set && [set.parent, ...set.children].some((t) => t?.id === p.ticket.id)) void client.invalidateQueries({ queryKey: key, exact: true });
-    }
-  },
+  patch: (client: QueryClient, p: { ticket: { id: string } }) =>
+    void client.invalidateQueries({
+      queryKey: [getTicketLinkSetKey],
+      predicate: (q) => {
+        const set = q.state.data as TicketLinkSet | undefined;
+        return !!set && [set.parent, ...set.children].some((t) => t?.id === p.ticket.id);
+      },
+    }),
 };
 
 const ticketLinkSetQuery = defineQuery({
@@ -41,16 +44,17 @@ export const useFetchTicketLinkSet = (id: string | undefined) => useQuery({ ...t
 
 // The counts name parents, so only a parent link or a move of some ticket while a parent is on show changes them.
 const whileParents = {
-  patch: (client: QueryClient) => {
-    const held = client.getQueryData<SubProgressByTicket>([getSubProgressKey]);
-    if (held && Object.keys(held).length > 0) void client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true });
-  },
+  patch: (client: QueryClient) =>
+    void client.invalidateQueries({
+      queryKey: [getSubProgressKey],
+      exact: true,
+      predicate: (q) => Object.keys((q.state.data as SubProgressByTicket | undefined) ?? {}).length > 0,
+    }),
 };
 
 const parentLink = {
-  patch: (client: QueryClient, p: { link: { kind: string } }) => {
-    if (p.link.kind === "parent") void client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true });
-  },
+  patch: (client: QueryClient, p: { link: { kind: string } }) =>
+    void client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true, predicate: () => p.link.kind === "parent" }),
 };
 
 // One request per board, like the label colors: each parent row reads its count from the same map.
