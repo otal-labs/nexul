@@ -10,12 +10,14 @@ import { ApiError } from "@/api/errors";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import { latestDeploy, type Container, type Deploy, type Stack } from "@/models/Stack";
+import type { StackChecks } from "@/models/StackCheck";
 
 export const getStacksKey = "getStacks";
 export const getStackKey = "getStack";
 export const getStackServicesKey = "getStackServices";
 export const getStackExplanationKey = "getStackExplanation";
 export const getStackDeploysKey = "getStackDeploys";
+export const getStackChecksKey = "getStackChecks";
 
 const stacksQuery = defineQuery({
   key: getStacksKey,
@@ -57,6 +59,21 @@ export const useStackActions = (stack: Pick<Stack, "id" | "project_id" | "derive
   const { data } = useQuery({ ...stackExplanationQuery.options(stack?.id), enabled: !!stack?.project_id && !stack.derived_from });
   return (permission) => answerFor(data, permission);
 };
+
+// Each frame names the stack, so only its checks refetch: an add or change, an episode opening or closing, a switch-off.
+const stackChecksQuery = defineQuery({
+  key: getStackChecksKey,
+  fetch: (stackId: string | undefined) => api.get<StackChecks>(`/api/stacks/${stackId}/checks`),
+  refreshes: {
+    "stack.checks_changed": { key: (p) => p.stack_id },
+    "stack.check_failed": { key: (p) => p.stack_id },
+    "stack.check_recovered": { key: (p) => p.stack_id },
+    "stack.check_switched_off": { key: (p) => p.stack_id },
+  },
+});
+
+export const useFetchStackChecks = (stackId: string | undefined) =>
+  useQuery({ ...stackChecksQuery.options(stackId), enabled: !!stackId });
 
 const stackServicesQuery = defineQuery({
   key: getStackServicesKey,

@@ -1,4 +1,5 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
+import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
 import { Link } from "react-router";
 
@@ -42,7 +43,7 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const total = services?.length ?? 0;
   const rate = errorRateHealth(stack);
   const { data: checks } = useFetchStackChecks(stack.id);
-  const failing = (checks?.checks ?? []).filter((c) => c.enabled && c.failing_since).map((c) => c.name);
+  const failing = failingCheckNames(checks?.checks);
   const observed = services ? newestObservation(services) : "";
   const now = useNow(false);
   const stale = !!observed && now - Date.parse(observed) > STALE_MS;

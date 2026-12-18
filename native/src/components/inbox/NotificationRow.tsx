@@ -7,7 +7,7 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 
-import { notificationKindIcon } from "@/components/inbox/notificationKindIcon";
+import { notificationKindIcon, notificationKindTone } from "@/components/inbox/notificationKindIcon";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
@@ -31,6 +31,10 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ServiceRecovered]: "Service came back",
   [NotificationKind.ErrorRateCrossed]: "5xx over the limit",
   [NotificationKind.ErrorRateRecovered]: "5xx back under the limit",
+  [NotificationKind.CheckFailed]: "Check failed",
+  [NotificationKind.CheckRecovered]: "Check passes again",
+  [NotificationKind.CertificateExpiring]: "Certificate expiring",
+  [NotificationKind.CheckSwitchedOff]: "Check switched off",
   [NotificationKind.MeetingInvited]: "Invited to a meeting",
   [NotificationKind.MeetingCancelled]: "Meeting cancelled",
   [NotificationKind.MeetingReminder]: "Meeting starting soon",
@@ -67,7 +71,8 @@ const SwipeAction = ({ progress, icon: Glyph, label }: { progress: SharedValue<n
 // A tile for what happened with the unread dot on its corner, the title with its time, and what happened under it.
 // A row swipes left to flip between read and unread without opening it; the same move is its accessibility action.
 export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnread }: NotificationRowProps) => {
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
+  const tone = notificationKindTone[notification.kind];
+  const [iconColor] = useCSSVariable([tone ? `--color-${tone}` : "--color-muted-foreground"]);
   const swipeable = useRef<SwipeableMethods>(null);
   const Icon = notificationKindIcon[notification.kind] ?? Circle;
   const unread = !notification.read;
@@ -92,7 +97,7 @@ export const NotificationRow = ({ notification, onPress, onMarkRead, onMarkUnrea
         className="min-h-16 flex-row items-start gap-3.5 bg-background px-5 py-3 active:bg-accent"
       >
         <View className="size-9 items-center justify-center rounded-lg border border-border bg-card">
-          <Icon size={16} color={String(muted)} />
+          <Icon size={16} color={String(iconColor)} />
           <UnreadDot unread={unread} className="absolute -right-1 -top-1" />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">

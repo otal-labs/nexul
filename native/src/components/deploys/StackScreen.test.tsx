@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, within } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { StackScreen } from "@/components/deploys/StackScreen";
+import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
@@ -28,9 +29,11 @@ let stack: typeof baseStack & { secrets_changed?: string[] };
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
 let me: MyWorkspaceInfo;
+let checks: { id: string; name: string; enabled: boolean; failing_since?: string }[];
+let client: QueryClient;
 
 const renderScreen = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StackScreen />
@@ -44,6 +47,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
     if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
     if (url === "/api/stacks/s-1") return Promise.resolve(stack);
     if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
+    if (url === "/api/stacks/s-1/checks") return Promise.resolve({ checks, hostnames: [] });
     const items = [
       { id: "d-2", stack_id: "s-1", image: "api:2", status, created_at: "2026-09-29T10:00:00Z" },
       { id: "d-1", stack_id: "s-1", image: "api:1", status: "healthy", created_at: "2026-09-28T10:00:00Z" },
@@ -55,6 +59,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
 
 beforeEach(() => {
   stack = baseStack;
+  checks = [];
   mockPush.mockReset();
   mockAccess.current = true;
   me = { role_name: "Developer", permissions: ["deploys:write"], show_locked_actions: false };
@@ -115,6 +120,39 @@ describe("StackScreen", () => {
     await userEvent.press(await screen.findByRole("button", { name: "Redeploy" }));
 
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("StackScreen health", () => {
+  const since = "2026-09-29T10:00:00Z";
+
+  test("names the one enabled check in an open episode, and clears when its recovery frame arrives", async () => {
+    checks = [
+      { id: "k-1", name: "Uptime", enabled: true, failing_since: since },
+      { id: "k-2", name: "Nightly job", enabled: false, failing_since: since },
+      { id: "k-3", name: "Status page", enabled: true },
+    ];
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByText("Uptime failing")).toBeTruthy();
+    expect(screen.queryByText(/Nightly job/)).toBeNull();
+
+    checks = checks.map((c) => ({ id: c.id, name: c.name, enabled: c.enabled }));
+    await act(async () => dispatch(client)({ topic: "stack.check_recovered", type: "event", payload: { stack_id: "s-1" } }));
+
+    await waitFor(() => expect(screen.queryByText("Health")).toBeNull());
+    expect(screen.getByText("Last deploy")).toBeTruthy();
+  });
+
+  test("several failing checks read as a count over their names", async () => {
+    checks = [
+      { id: "k-1", name: "Uptime", enabled: true, failing_since: since },
+      { id: "k-2", name: "Nightly job", enabled: true, failing_since: since },
+    ];
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByText("2 checks failing")).toBeTruthy();
+    expect(screen.getByText("Uptime, Nightly job")).toBeTruthy();
   });
 });
 

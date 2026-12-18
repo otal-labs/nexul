@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, View } from "react-native";
 
 import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
+import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ContainerRow } from "@/components/deploys/ContainerRow";
@@ -15,7 +16,7 @@ import { Microheader } from "@/components/Microheader";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useFetchStack, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
+import { useFetchStack, useFetchStackChecks, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { DeployStatus, DeployStrategy, latestDeploy } from "@/models/Stack";
 
@@ -28,6 +29,8 @@ export const StackScreen = () => {
   const deploys = history.data?.pages.flatMap((p) => p.items);
   const older = (history.data?.pages.at(-1)?.total ?? 0) - (deploys?.length ?? 0);
   const { data: containers, error: containersError, isPending: containersPending } = useFetchStackServices(id);
+  // A failed read leaves Health unsaid rather than claiming every check passes, the same as no checks at all.
+  const { data: checks } = useFetchStackChecks(id);
   const canReadLogs = useAreaAccess(stack?.project_id || undefined)?.("stackLogs") === true;
 
   const logsOpener = (stackId: string, service: string) => {
@@ -64,7 +67,7 @@ export const StackScreen = () => {
       {stack && <ScreenHeader eyebrow={stack.machine} title={stack.name} meta={`${stack.strategy} stack`} className="pt-2" />}
       {stack && (
         <View className="gap-6 px-4">
-          <StackLiveWell latest={latest} containers={containers} />
+          <StackLiveWell latest={latest} containers={containers} failing={failingCheckNames(checks?.checks)} />
 
           {changed.length > 0 && <StackSecretsChangedNotice names={changed}>{redeploy}</StackSecretsChangedNotice>}
           {changed.length === 0 && redeploy}

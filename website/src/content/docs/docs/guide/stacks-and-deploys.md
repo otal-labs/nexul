@@ -241,7 +241,7 @@ Each row shows the newest result (**Up · 200**, **Down · 503**, **Could not be
 
 Three failures in a row open an episode and two passes in a row close it, so a blip of a minute or two tells nobody; a heartbeat opens one at its first missed deadline and closes it at the next ping. An episode survives a server restart and is told once:
 
-- **Watchers** get a notification when it opens, such as `app.example.com/health on api failed: down (503)`, and one when it closes. Health on the stack page names the failing check meanwhile.
+- **Watchers** get a notification when it opens, such as `app.example.com/health on api failed: down (503)`, and one when it closes. Health on the stack page, in the web app and the phone app, names the failing check meanwhile.
 - **Crash tickets**, when that switch is on, open one ticket per check, commented on while it stays open. Like every ticket the instance opens, it starts no auto play on **Ticket created**. See [Crash tickets](#crash-tickets).
 - **Crash notices**, when the stack names a channel, post the failure and the recovery there.
 - **Notification destinations** subscribed to **Service down** get the failure. See [Notifications](/docs/guide/notifications/).
