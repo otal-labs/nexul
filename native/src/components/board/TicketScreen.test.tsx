@@ -41,6 +41,8 @@ const ticket = {
   labels: null,
 };
 let currentTicket: typeof ticket = ticket;
+const noLinks = { parent: null, children: [] };
+let links: object = noLinks;
 let myRole: MyWorkspaceInfo;
 notifyManager.setScheduler((callback) => callback());
 
@@ -49,6 +51,7 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/auth/me")) return Promise.resolve(me);
   if (url === "/api/workspaces/ws-1/me") return Promise.resolve(myRole);
   if (url === "/api/tickets/t-1") return Promise.resolve(currentTicket);
+  if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve(links);
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
@@ -67,6 +70,7 @@ const renderScreen = async () => {
 
 beforeEach(() => {
   currentTicket = ticket;
+  links = noLinks;
   myRole = { role_name: "Developer", permissions: ["tickets:write"], show_locked_actions: false };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
@@ -132,6 +136,21 @@ describe("TicketScreen", () => {
     await screen.findByText("onik97");
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Assign to me" })).toBeNull());
+  });
+
+  test("shows the parent and the sub-tickets with how many are done, and a tap opens one", async () => {
+    const linked = (id: string, number: number, title: string, done: boolean) => ({ id, project_id: "p-1", prefix: "NEX", number, title, status: "st-open", done, finished: false });
+    links = { parent: linked("t-0", 3, "Sign-in epic", false), children: [linked("t-2", 13, "Add a reset link", true), linked("t-3", 14, "Lock after five tries", false)] };
+    await renderScreen();
+
+    expect(await screen.findByText("Sub-tickets · 1 of 2 done")).toBeTruthy();
+    expect(screen.getByText("Parent")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "NEX-3 Sign-in epic, Not done" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "NEX-13 Add a reset link, Done" })).toBeTruthy();
+
+    await userEvent.setup().press(screen.getByRole("link", { name: "NEX-14 Lock after five tries, Not done" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-3");
   });
 
   test("a ticket whose project is taken away while open turns revoked, not deleted", async () => {

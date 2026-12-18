@@ -27,6 +27,7 @@ import { useBoardLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProjects, useRevokedProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTicketsByProject, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { effectiveProject } from "@/models/Project";
@@ -62,9 +63,10 @@ export const BoardScreen = () => {
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
   const setFolded = useBoardStore((s) => s.setFolded);
+  const { data: subProgress } = useFetchSubProgress(!!board);
   const rows = useMemo(
-    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds) : []),
-    [board, statuses, filteredTickets, ticketTypes, folds],
+    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds, subProgress) : []),
+    [board, statuses, filteredTickets, ticketTypes, folds, subProgress],
   );
   const projectId = project?.id;
   const toggleSection = useCallback((statusId: string, open: boolean) => projectId && setFolded(projectId, statusId, open), [projectId, setFolded]);
@@ -94,6 +96,7 @@ export const BoardScreen = () => {
                   projectPrefix={project?.prefix}
                   typeName={item.typeName}
                   typeColor={item.typeColor}
+                  progress={item.progress}
                   onOpen={openTicket}
                 />
               );

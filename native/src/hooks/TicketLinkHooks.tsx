@@ -1,0 +1,69 @@
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+
+import { api } from "@/api/client";
+import { defineQuery } from "@/lib/liveQuery";
+import type { SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
+
+export const getTicketLinkSetKey = "getTicketLinkSet";
+export const getSubProgressKey = "getSubProgress";
+
+// A link names both ends, so each end's cached set refetches and no other.
+const bothEnds = {
+  patch: (client: QueryClient, p: { link: { ticket_id: string; target_id: string } }) => {
+    void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.link.ticket_id], exact: true });
+    void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.link.target_id], exact: true });
+  },
+};
+
+// A set shows its tickets' titles and whether they are done, so a change to one refetches the sets that name it.
+const naming = {
+  patch: (client: QueryClient, p: { ticket: { id: string } }) => {
+    for (const [key, set] of client.getQueriesData<TicketLinkSet>({ queryKey: [getTicketLinkSetKey] })) {
+      if (set && [set.parent, ...set.children].some((t) => t?.id === p.ticket.id)) void client.invalidateQueries({ queryKey: key, exact: true });
+    }
+  },
+};
+
+const ticketLinkSetQuery = defineQuery({
+  key: getTicketLinkSetKey,
+  fetch: (id: string | undefined) => api.get<TicketLinkSet>(`/api/tickets/${encodeURIComponent(id ?? "")}/ticket-links`),
+  refreshes: {
+    "ticket.link_created": bothEnds,
+    "ticket.link_deleted": bothEnds,
+    "ticket.updated": naming,
+    "ticket.status_changed": naming,
+    "ticket.deleted": "all",
+    "ticket.project_changed": "all",
+  },
+});
+
+export const useFetchTicketLinkSet = (id: string | undefined) => useQuery({ ...ticketLinkSetQuery.options(id), enabled: !!id });
+
+// The counts name parents, so only a parent link or a move of some ticket while a parent is on show changes them.
+const whileParents = {
+  patch: (client: QueryClient) => {
+    const held = client.getQueryData<SubProgressByTicket>([getSubProgressKey]);
+    if (held && Object.keys(held).length > 0) void client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true });
+  },
+};
+
+const parentLink = {
+  patch: (client: QueryClient, p: { link: { kind: string } }) => {
+    if (p.link.kind === "parent") void client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true });
+  },
+};
+
+// One request per board, like the label colors: each parent row reads its count from the same map.
+const subProgressQuery = defineQuery({
+  key: getSubProgressKey,
+  fetch: () => api.get<SubProgressByTicket>("/api/tickets/sub-progress"),
+  refreshes: {
+    "ticket.link_created": parentLink,
+    "ticket.link_deleted": parentLink,
+    "ticket.status_changed": whileParents,
+    "ticket.deleted": whileParents,
+    "ticket.project_changed": whileParents,
+  },
+});
+
+export const useFetchSubProgress = (enabled: boolean) => useQuery({ ...subProgressQuery.options(), enabled });

@@ -9,6 +9,7 @@ import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketT
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketPerson } from "@/components/board/TicketPeople";
 import { TicketPriorityField } from "@/components/board/TicketPriorityField";
+import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSection";
 import { TicketStatusField } from "@/components/board/TicketStatusField";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
@@ -112,6 +113,8 @@ export const TicketScreen = () => {
                 <Text>Open thread</Text>
               </Button>
             </View>
+
+            <TicketSubTicketsSection ticketId={ticket.id} />
 
             <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
 
