@@ -20,7 +20,7 @@ import { useActionState } from "@/hooks/useActionState";
 import { useBoardCardData } from "@/hooks/useBoardCardData";
 import { cn } from "@/lib/utils";
 import { TicketRole, type Ticket } from "@/models/Ticket";
-import { fromPriorityKey, PRIORITIES, priorityKey, priorityLabel, ticketPriority } from "@/models/TicketPriority";
+import { fromPriorityKey, PRIORITIES, priorityKey, priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
 
 interface TicketCardPropertyMenusProps {
   ticket: Ticket;

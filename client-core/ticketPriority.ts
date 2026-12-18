@@ -1,5 +1,3 @@
-import type { Ticket } from "@/models/Ticket";
-
 // How soon a ticket needs doing (internal/tickets/model.go); "" is none, the value every ticket starts with.
 export const TicketPriority = {
   Urgent: "urgent",
@@ -23,8 +21,13 @@ export const priorityKey = (priority: TicketPriority): string => priority || "no
 
 export const fromPriorityKey = (key: string): TicketPriority => PRIORITIES.find((priority) => priorityKey(priority) === key) ?? TicketPriority.None;
 
-export const ticketPriority = (ticket: Pick<Ticket, "priority">): TicketPriority => ticket.priority ?? TicketPriority.None;
+export const ticketPriority = (ticket: { priority?: TicketPriority }): TicketPriority => ticket.priority ?? TicketPriority.None;
+
+interface PrioritisedRow {
+  priority?: TicketPriority;
+  position: number;
+}
 
 // Highest priority first, then the column's own order.
-export const byPriority = (a: Ticket, b: Ticket): number =>
+export const byPriority = (a: PrioritisedRow, b: PrioritisedRow): number =>
   PRIORITIES.indexOf(ticketPriority(a)) - PRIORITIES.indexOf(ticketPriority(b)) || a.position - b.position;

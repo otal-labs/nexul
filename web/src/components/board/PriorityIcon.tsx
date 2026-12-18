@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronsUp, ChevronUp, Equal, Minus, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { priorityLabel, TicketPriority } from "@/models/TicketPriority";
+import { priorityLabel, TicketPriority } from "@nexul/client-core/ticketPriority";
 
 // Urgent and high take the status hues the board already uses for trouble and attention; the rest stay ink-muted.
 const MARKS: Record<TicketPriority, { icon: LucideIcon; color: string }> = {

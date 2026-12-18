@@ -35,7 +35,7 @@ import {
   type Ticket,
   type TicketLinks,
 } from "@/models/Ticket";
-import type { TicketPriority } from "@/models/TicketPriority";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { type RunFrame } from "@/models/Trail";
 import { followEach, type LiveFollower } from "@/lib/live";
 

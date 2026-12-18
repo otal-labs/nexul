@@ -1,4 +1,4 @@
-import type { TicketPriority } from "@/models/TicketPriority";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
 // A saved view's filter as the server stores it (internal/tickets/views.go); category_id "" is uncategorized, null any.
 export interface TicketViewFilter {

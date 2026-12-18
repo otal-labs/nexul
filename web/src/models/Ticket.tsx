@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { StatusKind } from "@/models/Status";
-import type { TicketPriority } from "@/models/TicketPriority";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { formatClockTime } from "@/utils/TimeUtility";
 
 export const TicketStatus = {

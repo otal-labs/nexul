@@ -1,4 +1,5 @@
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
 import { StatusKind } from "@/models/Status";
 
@@ -32,6 +33,8 @@ export interface Ticket {
   due_on?: string;
   // The gateway serializes labels as null when a ticket has none.
   labels: string[] | null;
+  // Absent from a server older than priorities; read it through ticketPriority, which takes that as none.
+  priority?: TicketPriority;
   // Who filed it; absent from an older server, which reads as text from outside.
   reporter?: { kind: string };
 }

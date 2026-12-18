@@ -9,7 +9,7 @@ import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/
 import { useSetTicketPriority } from "@/hooks/TicketHooks";
 import { cn } from "@/lib/utils";
 import type { Ticket } from "@/models/Ticket";
-import { PRIORITIES, priorityKey, priorityLabel, ticketPriority, type TicketPriority } from "@/models/TicketPriority";
+import { PRIORITIES, priorityKey, priorityLabel, ticketPriority, type TicketPriority } from "@nexul/client-core/ticketPriority";
 
 interface TicketPriorityRowProps {
   ticket: Ticket;

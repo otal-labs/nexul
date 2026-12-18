@@ -8,6 +8,7 @@ import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketT
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketPerson } from "@/components/board/TicketPeople";
+import { TicketPriorityField } from "@/components/board/TicketPriorityField";
 import { TicketStatusField } from "@/components/board/TicketStatusField";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
@@ -73,6 +74,9 @@ export const TicketScreen = () => {
             <View className="overflow-hidden rounded-xl border border-border bg-card">
               <FactRow label="Status" first>
                 <TicketStatusField ticket={ticket} status={status} />
+              </FactRow>
+              <FactRow label="Priority">
+                <TicketPriorityField ticket={ticket} />
               </FactRow>
               <FactRow label="Type">
                 {type && <TicketTypeBadge name={type.name} color={type.color} />}

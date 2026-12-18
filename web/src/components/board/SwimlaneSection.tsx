@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { cycleRange, cycleTiming } from "@/models/Category";
 import { resolveProject } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
-import { byPriority } from "@/models/TicketPriority";
+import { byPriority } from "@nexul/client-core/ticketPriority";
 import { useBoardStore } from "@/stores/boardStore";
 
 interface SwimlaneSectionProps {
