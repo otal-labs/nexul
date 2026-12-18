@@ -28,7 +28,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/models/Project";
 import { cardPerson, ticketPath, type Ticket } from "@/models/Ticket";
-import { ticketPriority } from "@/models/TicketPriority";
+import { ticketPriority } from "@nexul/client-core/ticketPriority";
 import { isBugType } from "@/models/TicketType";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 

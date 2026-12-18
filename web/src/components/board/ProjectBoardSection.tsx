@@ -19,7 +19,7 @@ import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import type { Lane } from "@/models/TicketLane";
 import { useBoardStore } from "@/stores/boardStore";
-import type { TicketPriority } from "@/models/TicketPriority";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
 interface ProjectBoardSectionProps {
   projectId?: string | undefined;

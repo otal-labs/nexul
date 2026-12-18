@@ -3,8 +3,11 @@ import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
+
 import { BoardDragContext, useCardDrag, useLifted } from "@/components/board/boardDrag";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
+import { isMarkedPriority, PriorityMark } from "@/components/board/PriorityIcon";
 import { labelDot, labelDotStyle } from "@/components/board/ticketTypeColor";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -38,7 +41,11 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
           {ticket.title}
         </Text>
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <Text className="font-mono text-xs text-muted-foreground">{ticketKey(ticket, projectPrefix)}</Text>
+          {/* Beside the key, as on the web card: urgent and high only, so most rows carry nothing new. */}
+          <View className="flex-row items-center gap-1">
+            <Text className="font-mono text-xs text-muted-foreground">{ticketKey(ticket, projectPrefix)}</Text>
+            <PriorityMark priority={ticketPriority(ticket)} />
+          </View>
           {typeName && <TicketTypeBadge name={typeName} color={typeColor} />}
           {labels.map((label) => (
             <View key={label} className="flex-row items-center gap-1">
@@ -51,6 +58,12 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
       {person.login && <PersonAvatar person={resolvePerson(person)} size={24} />}
     </>
   );
+};
+
+// The row reads as one control, so the mark it carries is spoken in its name.
+const rowLabel = (ticket: Ticket, prefix: string | undefined) => {
+  const priority = ticketPriority(ticket);
+  return `${ticketKey(ticket, prefix)} ${ticket.title}${isMarkedPriority(priority) ? `, ${priorityLabel(priority)} priority` : ""}`;
 };
 
 interface TicketRowProps extends TicketRowBodyProps {
@@ -68,7 +81,7 @@ const TicketRowView = ({ onOpen, ...body }: TicketRowProps) => {
     <Animated.View ref={ref} collapsable={false} style={{ opacity: lifted ? 0.35 : 1 }}>
       <Pressable
         role="button"
-        aria-label={`${ticketKey(body.ticket, body.projectPrefix)} ${body.ticket.title}`}
+        aria-label={rowLabel(body.ticket, body.projectPrefix)}
         accessibilityHint={drag ? "Hold to move it to another status" : undefined}
         accessibilityActions={moves.map((s) => ({ name: s.id, label: `Move to ${s.name}` }))}
         onAccessibilityAction={({ nativeEvent }) => drag?.move(body.ticket.id, nativeEvent.actionName)}

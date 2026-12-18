@@ -15,7 +15,7 @@ import { isCurrentCycle } from "@/models/Category";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@/models/TicketLane";
-import { PRIORITIES, ticketPriority, type TicketPriority } from "@/models/TicketPriority";
+import { PRIORITIES, ticketPriority, type TicketPriority } from "@nexul/client-core/ticketPriority";
 import type { TicketView, TicketViewFilter } from "@/models/TicketView";
 
 const EMPTY_FILTERS: BoardFilters = {

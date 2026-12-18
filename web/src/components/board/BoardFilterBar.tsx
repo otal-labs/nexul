@@ -33,7 +33,7 @@ import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import { cn } from "@/lib/utils";
 import type { Lane } from "@/models/TicketLane";
-import type { TicketPriority } from "@/models/TicketPriority";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { useBoardStore } from "@/stores/boardStore";
 
 export type { BoardFilters } from "@/components/board/boardFilterChipBuilders";

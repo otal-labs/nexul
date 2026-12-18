@@ -87,14 +87,15 @@ describe("TicketScreen", () => {
   });
 
   test.each([
-    ["hides both writes from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined],
+    ["hides every write from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined, undefined],
     [
-      "locks both writes for a read-only role that shows locked actions",
+      "locks every write for a read-only role that shows locked actions",
       { permissions: ["tickets:read"], show_locked_actions: true },
       "Your role can't change a ticket's status",
       "Your role can't assign tickets",
+      "Your role can't set a ticket's priority",
     ],
-  ])("%s", async (_name, role, statusHint, assignHint) => {
+  ])("%s", async (_name, role, statusHint, assignHint, priorityHint) => {
     myRole = { role_name: "Client", ...role };
     await renderScreen();
     await screen.findByText("Fix login");
@@ -103,11 +104,15 @@ describe("TicketScreen", () => {
 
     const status = screen.queryByRole("button", { name: /^Status, Open/ });
     const assign = screen.queryByRole("button", { name: "Assign to me" });
+    const priority = screen.queryByRole("button", { name: /^Priority, No priority/ });
     expect(status === null).toBe(statusHint === undefined);
+    expect(priority === null).toBe(priorityHint === undefined);
+    expect(priority?.props.accessibilityHint).toBe(priorityHint);
     expect(assign === null).toBe(assignHint === undefined);
     expect(status?.props.accessibilityHint).toBe(statusHint);
     expect(assign?.props.accessibilityHint).toBe(assignHint);
     expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.getByText("No priority")).toBeTruthy();
   });
 
   test("Assign to me sets the viewer as developer", async () => {

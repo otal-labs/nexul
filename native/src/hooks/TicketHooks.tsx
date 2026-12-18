@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
+import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -120,6 +121,15 @@ export const useSetTicketPerson = () => {
   return useMutation({
     mutationFn: requires("tickets:write", ({ id, role, login }: { id: string; role: TicketRole; login: string }) =>
       api.patch<Ticket>(`/api/tickets/${id}/${role}`, { login })),
+    onSuccess: (ticket) => takeTicket(client, ticket),
+  });
+};
+
+export const useSetTicketPriority = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ id, priority }: { id: string; priority: TicketPriority }) =>
+      api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority })),
     onSuccess: (ticket) => takeTicket(client, ticket),
   });
 };

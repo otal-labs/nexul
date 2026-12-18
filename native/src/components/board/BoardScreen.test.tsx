@@ -217,6 +217,25 @@ describe("BoardScreen", () => {
     expect(await screen.findByText(shows)).toBeTruthy();
   });
 
+  test("a row names Urgent and High in its mark, and the other levels add nothing", async () => {
+    boardTickets = [
+      { ...tickets[0]!, id: "t-u", number: 1, title: "Urgent one", priority: "urgent" },
+      { ...tickets[0]!, id: "t-h", number: 2, title: "High one", priority: "high" },
+      { ...tickets[0]!, id: "t-n", number: 3, title: "Normal one", priority: "normal" },
+      { ...tickets[0]!, id: "t-l", number: 4, title: "Low one", priority: "low" },
+      { ...tickets[0]!, id: "t-0", number: 5, title: "Unset one" },
+    ] as typeof tickets;
+    await renderScreen();
+    await screen.findByText("Urgent one");
+
+    expect(screen.getByRole("button", { name: "NEX-1 Urgent one, Urgent priority" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEX-2 High one, High priority" })).toBeTruthy();
+    expect(screen.getAllByLabelText(/^(Urgent|High) priority$/)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "NEX-3 Normal one" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEX-4 Low one" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEX-5 Unset one" })).toBeTruthy();
+  });
+
   test("draws each label's dot in its configured color, fetched once for the whole board", async () => {
     boardTickets = tickets.map((t, i) => ({ ...t, labels: [["frontend", "backend"], ["frontend"], ["docs"]][i] ?? null })) as unknown as typeof tickets;
     jest.mocked(api.post).mockReset().mockResolvedValue({ frontend: "#0fb5ae", backend: "cyan" });

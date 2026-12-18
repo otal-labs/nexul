@@ -4,7 +4,7 @@ import type { Category } from "@/models/Category";
 import { LANES, laneLabel, type Lane } from "@/models/TicketLane";
 import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
-import { PRIORITIES, priorityKey, priorityLabel, type TicketPriority } from "@/models/TicketPriority";
+import { PRIORITIES, priorityKey, priorityLabel, type TicketPriority } from "@nexul/client-core/ticketPriority";
 import type { TicketType } from "@/models/TicketType";
 
 export interface BoardFilters {
