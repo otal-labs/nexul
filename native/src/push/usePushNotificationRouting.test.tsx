@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 
@@ -121,6 +122,8 @@ describe("usePushNotificationRouting", () => {
       ["the run lookup fails", () => Promise.reject(new Error("offline"))],
       ["its question was answered", async () => [run("run-1", "u1", { question: { ...question, answer: { answers: {} } } })]],
       ["its run ended", async () => [run("run-1", "u1", { state: "failed" })]],
+      // The notice goes to the run's starter alone, so a teammate's waiting run is never the one it was about.
+      ["only a teammate's run waits", async () => [run("run-2", "u2")]],
     ])("opens the ticket when %s", async (_case, runs) => {
       signedIn();
       jest.mocked(api.get).mockImplementation(runs as never);
@@ -129,6 +132,21 @@ describe("usePushNotificationRouting", () => {
       responseListener?.(respond({ notification_id: "n1" }));
 
       await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
+    });
+
+    test("opens the ticket at once while offline, without waiting for the network", async () => {
+      signedIn();
+      onlineManager.setOnline(false);
+      jest.mocked(api.get).mockRejectedValue(new TypeError("Network request failed"));
+      try {
+        await renderHook(() => usePushNotificationRouting());
+
+        responseListener?.(respond({ notification_id: "n1" }));
+
+        await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/board/ticket/t1", { withAnchor: true }));
+      } finally {
+        onlineManager.setOnline(true);
+      }
     });
 
     test("opens the viewer's own waiting run on the ticket, past a teammate's", async () => {
