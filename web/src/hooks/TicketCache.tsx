@@ -1,5 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
+import type { SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+
 import { byStage, isOnYou } from "@/components/home/homeTickets";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
@@ -7,7 +9,7 @@ import { getBlockersKey, getSubProgressKey, getTicketLinkSetKey, linkedTickets }
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket, TicketRow, TicketRowPage } from "@/models/Ticket";
 import type { MeResponse } from "@/models/User";
-import type { BlockersByTicket, SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { BlockersByTicket, TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketKey = "getTicket";
 export const getTicketsByDocKey = "getTicketsByDoc";

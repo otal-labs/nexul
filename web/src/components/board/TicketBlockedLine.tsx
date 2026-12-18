@@ -1,8 +1,9 @@
 import { Ban } from "lucide-react";
 
+import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
+
 import { OverflowCount } from "@/components/OverflowCount";
 import { useBoardCardData } from "@/hooks/useBoardCardData";
-import { linkedTicketKey } from "@/models/TicketLink";
 
 interface TicketBlockedLineProps {
   ticketId: string;

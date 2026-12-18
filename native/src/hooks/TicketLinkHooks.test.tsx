@@ -1,8 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 
+import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { getSubProgressKey, getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { LinkedTicket } from "@/models/TicketLink";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
@@ -37,6 +38,18 @@ describe("sub-ticket live frames", () => {
       `${getTicketLinkSetKey} child`,
       getSubProgressKey,
     ]);
+  });
+
+  test.each([
+    ["a column turning done refetches the sets with a ticket in it", "status.updated", "done", "progress", ["parent", "child"]],
+    ["a renamed column that keeps its stage refetches nothing", "status.updated", "progress", "progress", []],
+    ["a deleted column refetches the sets with a ticket in it", "status.deleted", "progress", undefined, ["parent", "child"]],
+  ])("%s", (_name, topic, kind, previousKind, ids) => {
+    const client = seeded({});
+    client.setQueryData([getTicketLinkSetKey, "elsewhere"], { parent: null, children: [{ ...linked("other"), status: "st-2" }] });
+    const payload = { status: { id: "st-1", project_id: "p-1", kind }, previous_kind: previousKind };
+
+    expect(staleAfter(client, { topic, payload })).toEqual(ids.map((id) => `${getTicketLinkSetKey} ${id}`));
   });
 
   test("a sub-ticket moving refetches the links that name it, and the counts only while a parent is on show", () => {

@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
+import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
+
 import type { RowAction } from "@/components/settings/RowActionsMenu";
 import { useDeleteTicket } from "@/hooks/TicketHooks";
 import { ticketLinkSetQuery } from "@/hooks/TicketLinkHooks";
@@ -10,7 +12,6 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import type { Project } from "@/models/Project";
 import { boardPath } from "@/models/Project";
 import type { Ticket } from "@/models/Ticket";
-import { linkedTicketKey } from "@/models/TicketLink";
 
 // Asks first, then deletes; the ticket page and the board card's menu say the same thing. A ticket others were merged
 // into is never deleted: their threads and links would go with it, so the dialog says to un-merge them (ADR 0265).

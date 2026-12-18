@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 
+import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { LinkedTicketRow } from "@/components/board/LinkedTicketRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { SettingsCard } from "@/components/SettingsCard";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
-import type { LinkedTicket } from "@/models/TicketLink";
 
 interface LinkGroupProps {
   title: string;

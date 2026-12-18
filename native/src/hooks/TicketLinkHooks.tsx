@@ -1,8 +1,10 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
+import type { SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketLinkSetKey = "getTicketLinkSet";
 export const getSubProgressKey = "getSubProgress";
@@ -27,6 +29,16 @@ const naming = {
     }),
 };
 
+// A set marks each ticket done by its column's stage, so a column that changes stage or goes refetches the sets with a ticket in it.
+const inStatus = (client: QueryClient, statusId: string, stageMayMove: boolean) =>
+  void client.invalidateQueries({
+    queryKey: [getTicketLinkSetKey],
+    predicate: (q) => {
+      const set = q.state.data as TicketLinkSet | undefined;
+      return stageMayMove && !!set && (set.parent?.status === statusId || set.children.some((c) => c.status === statusId));
+    },
+  });
+
 const ticketLinkSetQuery = defineQuery({
   key: getTicketLinkSetKey,
   fetch: (id: string | undefined) => api.get<TicketLinkSet>(`/api/tickets/${encodeURIComponent(id ?? "")}/ticket-links`),
@@ -37,6 +49,8 @@ const ticketLinkSetQuery = defineQuery({
     "ticket.status_changed": naming,
     "ticket.deleted": "all",
     "ticket.project_changed": "all",
+    "status.updated": { patch: (client, p) => inStatus(client, p.status.id, p.previous_kind !== p.status.kind) },
+    "status.deleted": { patch: (client, p) => inStatus(client, p.status.id, true) },
   },
 });
 

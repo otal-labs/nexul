@@ -1,17 +1,4 @@
-import type { TicketStatus } from "@/models/Ticket";
-
-// The ticket at the other end of a found-in, blocked-by or parent link; done reads its column's stage, never the name, and
-// finished means a pull request of it merged.
-export interface LinkedTicket {
-  id: string;
-  project_id: string;
-  prefix: string;
-  number: number;
-  title: string;
-  status: TicketStatus;
-  done: boolean;
-  finished: boolean;
-}
+import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
 
 // Both directions of a ticket's links; blocked holds while any blocker is neither finished nor in a done-stage column.
 export interface TicketLinkSet {
@@ -31,11 +18,5 @@ export interface TicketLinkSet {
   merge_proposed_into?: LinkedTicket | null;
 }
 
-// Parent ticket id to how many of its sub-tickets sit in a done-stage column; a ticket without any is absent.
-export type SubProgressByTicket = Record<string, { done: number; total: number }>;
-
 // Blocked ticket id to the blockers it still waits on; a ticket with none is absent.
 export type BlockersByTicket = Record<string, LinkedTicket[]>;
-
-export const linkedTicketKey = (ticket: LinkedTicket): string =>
-  ticket.prefix ? `${ticket.prefix}-${ticket.number}` : ticket.id;

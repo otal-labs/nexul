@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { subProgressLabel, type SubProgress } from "@nexul/client-core/ticketLinks";
 import { priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
 
 import { BoardDragContext, useCardDrag, useLifted } from "@/components/board/boardDrag";
@@ -18,7 +19,6 @@ import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
 import type { StatusKind } from "@/models/Status";
 import { cardPerson, ticketKey, type Ticket } from "@/models/Ticket";
-import { subProgressLabel, type SubProgress } from "@/models/TicketLink";
 
 export interface TicketRowBodyProps {
   ticket: Ticket;

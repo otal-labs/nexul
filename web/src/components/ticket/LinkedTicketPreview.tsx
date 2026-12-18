@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 
+import { linkedTicketKey, type LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
-import { linkedTicketKey, type LinkedTicket } from "@/models/TicketLink";
 import { bodyToPlainText } from "@/utils/RichtextUtility";
 
 interface LinkedTicketPreviewProps {

@@ -3,13 +3,14 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 
+import type { SubProgress, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { TicketType } from "@/hooks/TicketTypeHooks";
 import { cn } from "@/lib/utils";
 import { StatusKind, statusStageDot, type BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
-import type { SubProgress, SubProgressByTicket } from "@/models/TicketLink";
 
 export type BoardRow =
   | { kind: "head"; key: string; status: BoardStatus; count: number; open: boolean }
