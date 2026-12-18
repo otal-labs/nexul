@@ -6,10 +6,13 @@ import { AREA_PERMISSION, projectPermissions } from "@nexul/client-core/permissi
 
 import { api } from "@/api/client";
 import { subjectRoute } from "@/components/inbox/InboxScreen";
+import { meQuery } from "@/hooks/AuthHooks";
 import { getNotificationsKey } from "@/hooks/NotificationHooks";
+import { targetRunsQuery } from "@/hooks/TrailHooks";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
-import { SubjectType, type Notification } from "@/models/Notification";
+import { NotificationKind, SubjectType, type Notification } from "@/models/Notification";
+import { runRoute, type PlayType } from "@/models/Play";
 
 // The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
 const findNotification = async (notificationId: string): Promise<Notification | undefined> => {
@@ -28,13 +31,31 @@ const canReadTickets = async (workspaceId: string): Promise<boolean> => {
   return projectPermissions(role, undefined).includes(AREA_PERMISSION.tickets);
 };
 
+// The notice names the run's target, not the run: the newest run there still waiting on an answer, the viewer's own first.
+// No retries: a tap falls back to the target at once rather than wait on a failing lookup.
+const waitingRunId = async (notification: Notification): Promise<string | undefined> => {
+  const runs = await queryClient.fetchQuery({ ...targetRunsQuery.options(notification.subject_type as PlayType, notification.subject_id), retry: false });
+  const me = await queryClient.ensureQueryData(meQuery.options());
+  const waiting = runs.filter((run) => run.state === "waiting" && run.question && !run.question.answer);
+  return (waiting.find((run) => run.starter_id === me.user.id) ?? waiting[0])?.id;
+};
+
+// A run whose question was answered, or that can't be read, leaves the push on its target as before.
+const waitingRunRoute = async (notification: Notification, ticketsReadable: boolean): Promise<Href | null> => {
+  if (notification.kind !== NotificationKind.PlayRunWaiting) return null;
+  const runId = await waitingRunId(notification).catch(() => undefined);
+  if (!runId) return null;
+  return runRoute(notification.subject_type === SubjectType.Ticket && ticketsReadable ? "board" : "more", runId) as Href;
+};
+
 // Tapping only navigates; the mark-read call stays where the Inbox already makes it.
 const openNotification = async (notificationId: string, router: ImperativeRouter): Promise<void> => {
   router.push("/inbox" as Href);
   const notification = await findNotification(notificationId);
+  if (!notification) return;
   // Only a ticket's route depends on the viewer's role; anything else opens without reading it.
-  const target =
-    notification && subjectRoute(notification, notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id)));
+  const ticketsReadable = notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id));
+  const target = (await waitingRunRoute(notification, ticketsReadable)) ?? subjectRoute(notification, ticketsReadable);
   if (target) router.push(target, { withAnchor: true });
 };
 
