@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorFound, docBareText } from "@/components/doc/comments/anchor";
+import { anchorFound, docBareText } from "@nexul/client-core/docComments";
 
 const editorBody = JSON.stringify({
   type: "doc",

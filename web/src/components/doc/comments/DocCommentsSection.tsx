@@ -5,7 +5,7 @@ import { microheaderClass } from "@/components/Microheader";
 import { DocCommentCard } from "@/components/doc/comments/DocCommentCard";
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
 import { DocCommentButton } from "@/components/doc/comments/DocCommentButton";
-import { docBareText } from "@/components/doc/comments/anchor";
+import { docBareText } from "@nexul/client-core/docComments";
 import { Button } from "@/components/ui/button";
 import { useFetchDocComments, usePostDocComment } from "@/hooks/DocCommentHooks";
 import type { Message } from "@/models/Chat";

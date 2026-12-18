@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DocCommentsSection } from "@/components/doc/comments/DocCommentsSection";
-import { docBareText } from "@/components/doc/comments/anchor";
+import { docBareText } from "@nexul/client-core/docComments";
 import type { Message } from "@/models/Chat";
 import type { Doc } from "@/models/Doc";
 

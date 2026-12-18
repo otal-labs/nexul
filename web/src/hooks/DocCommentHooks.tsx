@@ -5,7 +5,8 @@ import type { Conversation } from "@nexul/client-core/chat";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import { isDocComment, type DocComments, type Message } from "@/models/Chat";
+import { isDocComment, type DocComments } from "@nexul/client-core/docComments";
+import type { Message } from "@/models/Chat";
 import type { LiveFollower } from "@/lib/live";
 
 export const getDocCommentsKey = "getDocComments";
@@ -14,12 +15,12 @@ export const getDocCommentsKey = "getDocComments";
 export const useFetchDocComments = (docId: string) =>
   useQuery({
     queryKey: [getDocCommentsKey, docId],
-    queryFn: async () => (await api.get<DocComments>(`/api/chat/docs/${docId}/comments`)).data,
+    queryFn: async () => (await api.get<DocComments<Message>>(`/api/chat/docs/${docId}/comments`)).data,
   });
 
 const patchComments = (client: QueryClient, conversationId: string, patch: (comments: Message[]) => Message[]) =>
-  client.setQueriesData<DocComments>(
-    { queryKey: [getDocCommentsKey], predicate: (q) => (q.state.data as DocComments | undefined)?.conversation_id === conversationId },
+  client.setQueriesData<DocComments<Message>>(
+    { queryKey: [getDocCommentsKey], predicate: (q) => (q.state.data as DocComments<Message> | undefined)?.conversation_id === conversationId },
     (list) => list && { ...list, comments: patch(list.comments) },
   );
 
@@ -50,7 +51,7 @@ export const usePostDocComment = (workspaceId: string, docId: string) => {
       return postComment(thread.id, { body, ...(anchor && { anchor }), ...(replyTo && { reply_to: replyTo }) });
     },
     onSuccess: (message) => {
-      client.setQueryData<DocComments>([getDocCommentsKey, docId], (list) =>
+      client.setQueryData<DocComments<Message>>([getDocCommentsKey, docId], (list) =>
         list && { conversation_id: message.conversation_id, comments: [...list.comments.filter((c) => c.id !== message.id), message] },
       );
     },
@@ -72,7 +73,7 @@ export const docCommentFollower: LiveFollower = {
   // A doc's first thread gives its list the id later comment frames are matched by; a new thread holds nothing yet.
   "chat.conversation.created": ({ conversation }: { conversation: Conversation }, { client }) => {
     if (!conversation.doc_id) return;
-    client.setQueryData<DocComments>([getDocCommentsKey, conversation.doc_id], (list) =>
+    client.setQueryData<DocComments<Message>>([getDocCommentsKey, conversation.doc_id], (list) =>
       list && list.conversation_id === "" ? { ...list, conversation_id: conversation.id } : list,
     );
   },
