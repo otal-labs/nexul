@@ -10,6 +10,7 @@ export default function DocsLayout() {
       screenOptions={stackOptions}
     >
       <Stack.Screen name="index" options={{ title: "" }} />
+      <Stack.Screen name="trash" options={{ title: "" }} />
       <Stack.Screen name="[id]" options={{ title: "" }} />
     </Stack>
   );

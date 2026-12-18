@@ -12,6 +12,17 @@ export interface DocListItem {
   updated_at: string;
 }
 
+export interface TrashedDoc extends DocListItem {
+  deleted_at: string;
+  deleted_by: string;
+  purge_at: string;
+}
+
+export interface DocTrashPage {
+  items: TrashedDoc[];
+  total: number;
+}
+
 export interface Doc {
   id: string;
   project_id: string;

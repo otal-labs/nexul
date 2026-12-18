@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { DocsListScreen } from "@/components/docs/DocsListScreen";
@@ -88,5 +88,36 @@ describe("DocsListScreen", () => {
 
     expect(await screen.findByText("Alpha spec")).toBeTruthy();
     expect(screen.queryByText("Other workspace spec")).toBeNull();
+  });
+
+  const withRole = (permissions: string[]) => {
+    mockGet({ [projectA.id]: [] });
+    const fallback = jest.mocked(api.get).getMockImplementation();
+    jest.mocked(api.get).mockImplementation((path: string) => {
+      if (path === "/api/workspaces/ws-1/me") return Promise.resolve({ role_name: "Member", permissions, show_locked_actions: false });
+      if (path === "/api/docs/trash?project_id=proj-a&limit=100") return Promise.resolve({ items: [], total: 3 });
+      return fallback?.(path) ?? Promise.reject(new Error(path));
+    });
+  };
+
+  test("a role that deletes docs reaches the trash, with its count, even once every doc is in it", async () => {
+    withRole(["docs:read", "docs:delete"]);
+    await renderScreen();
+
+    expect(await screen.findByText("3")).toBeTruthy();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Trash" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/more/docs/trash", params: { projectId: "proj-a" } });
+  });
+
+  test("a role that can't delete docs gets no way into the trash", async () => {
+    withRole(["docs:read"]);
+    await renderScreen();
+    await screen.findByText("No docs yet");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
+    await act(async () => {});
+
+    expect(screen.queryByRole("button", { name: "Trash" })).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith("/api/docs/trash?project_id=proj-a&limit=100");
   });
 });
