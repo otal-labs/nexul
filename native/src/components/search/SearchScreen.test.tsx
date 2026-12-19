@@ -82,4 +82,14 @@ describe("SearchScreen", () => {
     await user.press(screen.getByRole("button", { name: /Speed up checkout/ }));
     expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-1", { withAnchor: true });
   });
+
+  test("a release hit opens the release", async () => {
+    mockSearch(() => Promise.resolve({ hits: [hit("release", "r-1", "Winter", { hint: "2026-12-18" })], more: [] }));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Search this workspace"), "winter");
+
+    await user.press(await screen.findByRole("button", { name: /Winter/ }));
+    expect(mockPush).toHaveBeenCalledWith("/board/release/r-1", { withAnchor: true });
+  });
 });

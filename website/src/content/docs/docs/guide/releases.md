@@ -32,6 +32,10 @@ Once the doc exists, a second list is refused, so your edits are never overwritt
 
 **Mark shipped** sets the state and nothing else: no message goes out. **Mark planned** sets it back.
 
+## On the phone
+
+In the phone app, the gear beside the project's name on the **Board** opens **Project settings**, and its **Releases** row lists the project's releases with their dates and whether each is planned or shipped. Open one to see its tickets you can open, each with its key, who built it and its pull requests; tap a ticket to open it. A ticket's screen names its release, and search finds releases too. The lists follow changes as they happen. Making releases, adding tickets and listing them in a doc stay in the web app.
+
 ## Who can do what
 
 Seeing a release needs **Read tickets** in its project. Adding, editing, shipping and archiving it, and adding tickets, need **Create and update tickets** there, and adding a ticket also needs it in the ticket's own project. Taking a ticket out needs it only in the ticket's project. Listing into a doc needs **Create and update docs** in the release's project as well.
