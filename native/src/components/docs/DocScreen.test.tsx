@@ -13,6 +13,7 @@ jest.mock("@/components/docs/DocBody", () => ({
 }));
 jest.mock("@/hooks/ProjectHooks", () => ({ useRevokedProject: () => false }));
 jest.mock("@/components/plays/TargetPlaysSection", () => ({ TargetPlaysSection: () => null }));
+jest.mock("@/components/docs/comments/DocCommentsSection", () => ({ DocCommentsSection: () => null }));
 
 let mockCanWrite = true;
 jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => (area: string) => area === "editDocs" && mockCanWrite }));
