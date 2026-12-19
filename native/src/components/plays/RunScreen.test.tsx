@@ -1,16 +1,17 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { RunScreen } from "@/components/plays/RunScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Trail } from "@/models/Trail";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
-jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
+jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({ id: "r-1" }),
@@ -46,6 +47,7 @@ beforeEach(() => {
   };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.post).mockReset();
+  jest.mocked(api.patch).mockReset();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/auth/me") return { user: { id: "alice", login: "alice", name: "Alice" } };
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
@@ -85,6 +87,68 @@ describe("RunScreen", () => {
     await user.press(screen.getByRole("button", { name: "Send answer" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { answers: { q1: { selected: ["Yes"] } } }));
+  });
+
+  test("a teammate gets no steer box until the starter lets teammates steer, then a frame brings it in and Send steers", async () => {
+    trail = { ...trail, starter_id: "bob", state: "running", question: null, activity: [] };
+    jest.mocked(api.post).mockResolvedValue({ ...trail, teammates_steer: true });
+    const client = await renderRun();
+    expect(screen.queryByLabelText("Steer this run")).toBeNull();
+
+    await act(async () =>
+      dispatch(client)({
+        topic: "play.run",
+        type: "direct",
+        payload: {
+          trail_id: "r-1", play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "running", question: null, ended_at: null, last_error: "",
+          activity: null, starter_id: "bob", teammates_steer: true, project_id: "p-1", workspace_id: "ws-1",
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Steer this run"), "  Keep the old schema.  ");
+    await user.press(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/steer", { message: "Keep the old schema." }));
+    expect(await screen.findByText("Sent to the run.")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Teammates can steer" })).toBeNull();
+  });
+
+  test("a teammate's steer is named above its bubble", async () => {
+    trail = {
+      ...trail, state: "running", question: null,
+      activity: [{ kind: "user_message", call_id: "", tool: "@bob", summary: "Check the migration first.", detail: "Check the migration first.", at: "2026-10-01T10:01:00Z" }],
+    };
+    await renderRun();
+
+    expect(screen.getByText("@bob")).toBeTruthy();
+    expect(screen.getByText("Check the migration first.", { exact: false })).toBeTruthy();
+  });
+
+  test("a refused steer says why and keeps the message", async () => {
+    trail = { ...trail, state: "running", question: null, activity: [] };
+    const refusal = { message: "the run has ended", code: "invalid" };
+    jest.mocked(api.post).mockRejectedValue(new ApiError(400, refusal, "POST failed: 400"));
+    await renderRun();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Steer this run"), "Stop at the tests.");
+    await user.press(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("the run has ended")).toBeTruthy();
+    expect(screen.getByLabelText("Steer this run").props.value).toBe("Stop at the tests.");
+  });
+
+  test("its starter lets teammates steer even when their role can't write plays", async () => {
+    trail = { ...trail, state: "running", question: null, activity: [] };
+    jest.mocked(api.patch).mockResolvedValue({ ...trail, teammates_steer: true });
+    await renderRun();
+
+    const toggle = await screen.findByRole("switch", { name: "Teammates can steer" });
+    expect(toggle).toBeEnabled();
+    await act(async () => fireEvent(toggle, "valueChange", true));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/plays/runs/r-1", { teammates_steer: true }));
   });
 
   test("its starter stops it while it runs", async () => {

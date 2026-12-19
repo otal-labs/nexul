@@ -8,6 +8,7 @@ import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RunContinueForm } from "@/components/plays/RunContinueForm";
 import { RunStateDot } from "@/components/plays/RunStateDot";
+import { RunSteerForm } from "@/components/plays/RunSteerForm";
 import { RunTranscript } from "@/components/plays/RunTranscript";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -44,7 +45,7 @@ const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
   </SettingsCard>
 );
 
-// Its inputs, the run's steps and question, then Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
+// Its inputs, the run's steps and question, then a steer while it works, Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
 const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   const canAct = useCanActOnRun(trail);
   const stop = useStopRun();
@@ -54,6 +55,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
       {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
       {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
       <RunTranscript trail={trail} />
+      {trail.state === "running" && <RunSteerForm trail={trail} />}
       {active && canAct && (
         <Button variant="outline" size="sm" className="self-start" aria-busy={stop.isPending} onPress={() => stop.mutate(trail.id)}>
           <Text>{stop.isPending ? "Stopping…" : "Stop run"}</Text>
