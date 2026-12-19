@@ -41,6 +41,15 @@ export const usePersonLookup = (workspaceId: string | undefined) => {
   return (key: string): Person => data?.people.find((p) => p.user_id === key || p.login === key) ?? unknownPerson(key);
 };
 
+// A person's name by id or login; someone outside the viewer's People stays unnamed.
+export const usePersonNamer = (workspaceId: string | undefined) => {
+  const { data } = useWorkspacePeople(workspaceId);
+  return (key: string): string => {
+    const person = data?.people.find((p) => p.user_id === key || p.login === key);
+    return person ? personLabel(person) : "another member";
+  };
+};
+
 // A ticket's developer or tester in the workspace's directory.
 export const useTicketPersonLookup = (workspaceId: string | undefined) => {
   const { data } = useWorkspacePeople(workspaceId);
