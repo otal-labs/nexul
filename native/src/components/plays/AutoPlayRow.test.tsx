@@ -60,14 +60,17 @@ const line = (over: Partial<DryRun["lines"][number]>): DryRun["lines"][number] =
 
 let me: MyWorkspaceInfo;
 
-const renderRow = (subject: "ticket" | "doc") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <AutoPlayRow autoPlay={autoPlay} subject={subject} first />
-    </QueryClientProvider>,
-  );
-};
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+const row = (queryClient: QueryClient, subject: "ticket" | "doc", shown: AutoPlay = autoPlay) => (
+  <QueryClientProvider client={queryClient}>
+    <AutoPlayRow autoPlay={shown} subject={subject} first />
+  </QueryClientProvider>
+);
+
+const renderRow = (subject: "ticket" | "doc") => render(row(client(), subject));
+
+const answer: DryRun = { auto_play_id: "ap-1", checked: 3, matched: 1, unchecked: false, lines: [] };
 
 beforeEach(() => {
   me = { role_name: "Developer", permissions: ["autoplays:read", "autoplays:write"], show_locked_actions: false };
@@ -107,6 +110,19 @@ describe("AutoPlayRow's Test", () => {
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
     expect(screen.queryByRole("button", { name: /^Test/ })).toBeNull();
+  });
+
+  test("an answer for an auto play changed since is dropped, not shown as if it still held", async () => {
+    jest.mocked(api.post).mockResolvedValue(answer);
+    const queryClient = client();
+    const view = await render(row(queryClient, "ticket"));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Test When a ticket is created" }));
+    expect(await screen.findByText(/Would take 1 of 3 tickets now/)).toBeTruthy();
+
+    await view.rerender(row(queryClient, "ticket", { ...autoPlay, updated_at: "2026-12-02T00:00:00Z" }));
+
+    expect(screen.queryByText(/Would take/)).toBeNull();
+    expect(screen.getByText("Test")).toBeTruthy();
   });
 
   test("tests the saved auto play and shows what it would take, the rest folded until opened", async () => {

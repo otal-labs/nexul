@@ -49,6 +49,8 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
   const label = useRuleLabel(autoPlay.workspace_id);
   const update = useSetAutoPlayEnabled();
   const dryRun = useDryRunAutoPlay();
+  // An answer for an older version of this auto play no longer says what it would do.
+  const answer = dryRun.variables?.updated_at === autoPlay.updated_at ? dryRun.data : undefined;
   const person = usePersonLookup(autoPlay.workspace_id);
   const isPerson = normalRunOn(autoPlay.run_on) === "person";
   const unpicked = isPerson && autoPlay.run_as === "";
@@ -89,11 +91,11 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
           aria-busy={dryRun.isPending}
           onPress={() => dryRun.mutate(autoPlay)}
         >
-          <Text>{dryRun.data ? "Test again" : "Test"}</Text>
+          <Text>{dryRun.isPending ? "Testing…" : answer ? "Test again" : "Test"}</Text>
         </ActionButton>
       )}
       {dryRun.error && <ErrorDisplay error={dryRun.error} className="px-0" />}
-      {dryRun.data && <DryRunResult run={dryRun.data} />}
+      {answer && <DryRunResult run={answer} />}
     </View>
   );
 };
