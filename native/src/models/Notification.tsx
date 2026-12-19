@@ -31,6 +31,7 @@ export const NotificationKind = {
   SweepFinished: "auto_play.sweep_finished",
   TokenRejected: "secret_manager.token_rejected",
   MemoryProposed: "memory.proposed",
+  AgentAsked: "chat.agent_asked",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -53,6 +54,8 @@ export const SubjectType = {
   Machine: "machine",
   // Opens the project's open memory proposals; the id is the project's.
   MemoryProposals: "memory_proposals",
+  // Opens the chat thread, where an agent's question waits for Let my Agent answer or Decline.
+  Conversation: "conversation",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];
