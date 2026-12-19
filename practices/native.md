@@ -78,7 +78,8 @@ as written. In particular:
   permission through `@nexul/client-core/permissions`, the web's own table; a
   deep link into one the viewer can't read renders the plain not-found state.
   The board header's gear pushes the project's settings (`board/project/[id]`), shown to a viewer who can read
-  one of its sections; each section is read-only where the server takes its writes from a web session alone.
+  one of its sections (`useProjectSettingsSections`, the one list both read); a section stays read-only where its ticket
+  keeps changes in the web app, as the status page does (ADR 0270, an Owner's act in the web app).
   More's Search reads the web palette's `/api/search` and groups it with
   `@nexul/client-core/search`, showing only the kinds the phone has a screen
   for. More's Calendar has no area to read: a meeting shows only to the people in it, and

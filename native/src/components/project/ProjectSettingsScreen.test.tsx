@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -7,6 +8,7 @@ import { api } from "@/api/client";
 import { ProjectSettingsScreen } from "@/components/project/ProjectSettingsScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { StatusPageView } from "@/models/StatusPage";
+import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
@@ -48,6 +50,7 @@ const renderScreen = async () => {
 };
 
 beforeEach(() => {
+  jest.spyOn(Linking, "openURL").mockResolvedValue(true);
   jest.mocked(api.get).mockReset();
   me = { role_name: "Owner", permissions: ["stacks:read"], show_locked_actions: false };
   view = publicPage("Outage");
@@ -72,6 +75,16 @@ describe("ProjectSettingsScreen", () => {
     expect(screen.queryByText("Address")).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
     expect(screen.getByText("No incidents in the last 30 days.")).toBeTruthy();
+  });
+
+  test("an address sent as a bare path, before the instance has one, opens on the phone's own host", async () => {
+    useSessionStore.setState({ host: "https://nexul.example.com" });
+    view = { ...publicPage("Outage"), page: { ...publicPage("Outage").page!, url: "/pub/status/abc" } };
+    await renderScreen();
+
+    expect(await screen.findByText("https://nexul.example.com/pub/status/abc")).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Open" })));
+    expect(Linking.openURL).toHaveBeenCalledWith("https://nexul.example.com/pub/status/abc");
   });
 
   test("a status page frame refreshes only the project it names", async () => {

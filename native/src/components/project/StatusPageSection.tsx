@@ -16,9 +16,10 @@ import { Text } from "@/components/ui/text";
 import { useFetchStatusPage } from "@/hooks/StatusPageHooks";
 import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
-import { incidentDot, type StatusIncident, type StatusPage } from "@/models/StatusPage";
+import { incidentDot, statusPageAddress, type StatusIncident, type StatusPage } from "@/models/StatusPage";
+import { useSessionStore } from "@/stores/sessionStore";
 
-// Read-only: the server takes a status page's changes from a person's web session alone (ADR 0257).
+// Read-only: changing the page is an Owner's act in the web app (ADR 0270), so the phone only points there.
 export const StatusPageSection = ({ projectId }: { projectId: string }) => {
   const { data, error, isPending } = useFetchStatusPage(projectId);
   return (
@@ -68,7 +69,8 @@ const PageCard = ({ page }: { page: StatusPage | null }) => (
 );
 
 // The address strangers open, whole and selectable, with the two things a phone does with a link.
-const AddressRow = ({ url }: { url: string }) => {
+const AddressRow = ({ url: sent }: { url: string }) => {
+  const url = statusPageAddress(sent, useSessionStore((s) => s.host));
   const [copied, setCopied] = useState(false);
   const copy = () =>
     setStringAsync(url).then(

@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
+import type { Area } from "@nexul/client-core/permissions";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -11,13 +13,24 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
+export type ProjectSettingsSection = "statusPage";
+
+const SECTION_AREA: Record<ProjectSettingsSection, Area> = { statusPage: "stacks" };
+
+// The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
+// and this screen both follow it, so a new section is one line here.
+export const useProjectSettingsSections = (projectId: string | undefined): ProjectSettingsSection[] | undefined => {
+  const canRead = useAreaAccess(projectId);
+  if (!canRead) return undefined;
+  return (Object.keys(SECTION_AREA) as ProjectSettingsSection[]).filter((section) => canRead(SECTION_AREA[section]));
+};
+
 // What the phone shows of a project's settings; each section follows what the viewer may read in this project.
 export const ProjectSettingsScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const workspace = useSelectedWorkspace();
   const { data: project, error, isPending } = useFetchProject(id);
-  const canRead = useAreaAccess(id);
-  const showStatusPage = canRead?.("stacks") === true;
+  const sections = useProjectSettingsSections(id);
 
   return (
     <ProjectRevokedGate projectId={id}>
@@ -30,8 +43,8 @@ export const ProjectSettingsScreen = () => {
         )}
         {project && (
           <View className="gap-6 px-4">
-            {showStatusPage && <StatusPageSection projectId={project.id} />}
-            {canRead && !showStatusPage && <EmptyRow message="Nothing here you can read in this project." />}
+            {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
+            {sections?.length === 0 && <EmptyRow message="Nothing here you can read in this project." />}
           </View>
         )}
       </ScrollView>

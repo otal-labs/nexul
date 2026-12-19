@@ -6,7 +6,8 @@ import { useCSSVariable } from "uniwind";
 
 import { ProjectMark } from "@/components/ProjectMark";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { useProjectSettingsSections } from "@/components/project/ProjectSettingsScreen";
+import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import type { Project } from "@/models/Project";
 
 interface BoardHeaderProps {
@@ -22,7 +23,7 @@ export const BoardHeader = ({ project, ticketCount }: BoardHeaderProps) => {
   const router = useRouter();
   const workspace = useSelectedWorkspace();
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
-  const showSettings = useAreaAccess(project?.id)?.("stacks") === true;
+  const showSettings = (useProjectSettingsSections(project?.id)?.length ?? 0) > 0;
   return (
     <ScreenHeader
       eyebrow={workspace?.name}
