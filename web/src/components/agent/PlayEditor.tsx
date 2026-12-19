@@ -2,7 +2,7 @@ import { HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { PLAY_STAGE_LABELS, PLAY_STAGES } from "@nexul/client-core/plays";
+import { PLAY_STAGE_LABELS, PLAY_STAGES, PLAY_TOOLSET_HINTS, type PlayToolset } from "@nexul/client-core/plays";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,7 +21,7 @@ import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_HINTS, PLAY_TOOLSET_OPTIONS, playToFormData, SavePlayFormSchema, type Play, type PlayToolset, type SavePlayFormData } from "@/models/Play";
+import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_OPTIONS, playToFormData, SavePlayFormSchema, type Play, type SavePlayFormData } from "@/models/Play";
 
 interface PlayProjectsPickerProps {
   excluded: string[];

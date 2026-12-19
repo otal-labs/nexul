@@ -64,3 +64,21 @@ export const healthFigures = (health: PlayRunHealth): HealthFigure[] => {
   figures.push({ text: `${plural(health.runs_7d, "run")} this week` });
   return figures;
 };
+
+// The Nexul tools a play's runs are served; a narrowed run reaches Nexul on a token of its own (ADR 0228).
+export const PLAY_TOOLSETS = ["full", "read_only", "tickets_docs"] as const;
+export type PlayToolset = (typeof PLAY_TOOLSETS)[number];
+
+export const PLAY_TOOLSET_LABELS: Record<PlayToolset, string> = {
+  full: "Every tool",
+  read_only: "Read only",
+  tickets_docs: "Tickets and docs",
+};
+
+export const PLAY_TOOLSET_HINTS: Record<PlayToolset, string> = {
+  full: "Its runs get every Nexul tool",
+  read_only: "Its runs read anything and change nothing in Nexul",
+  tickets_docs: "Its runs change tickets, docs, memories and messages and post pull request reviews; they read projects and pull requests",
+};
+
+export const OWN_TOKEN_LINE = "On a token of its own, revoked when the run ends";

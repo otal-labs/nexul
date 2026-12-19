@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { isTrailActive } from "@nexul/client-core/trail";
 import { personLabel } from "@nexul/client-core/person";
+import { OWN_TOKEN_LINE, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
 
 import { microheaderClass } from "@/components/Microheader";
 import { TrailFoundMemories } from "@/components/play/TrailFoundMemories";
@@ -19,7 +20,6 @@ import { runnerPresence } from "@/models/ComputerChecks";
 import { findModel, slugName } from "@/models/ModelPick";
 import { checkoutPasses, passOverLines, type Computer } from "@/models/Pairing";
 import { sharedComputerName } from "@/models/SharedComputer";
-import { PLAY_TOOLSET_LABELS } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { cn } from "@/lib/utils";
 
@@ -125,7 +125,7 @@ const TrailToolset = ({ trail }: TrailFactsProps) => {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="font-medium">{PLAY_TOOLSET_LABELS[toolset]}</span>
-      {toolset !== "full" && <span className="text-xs text-muted-foreground">On a token of its own, revoked when the run ends</span>}
+      {toolset !== "full" && <span className="text-xs text-muted-foreground">{OWN_TOKEN_LINE}</span>}
     </span>
   );
 };
