@@ -1,5 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 import Flag from "lucide-react-native/icons/flag";
+import Link2 from "lucide-react-native/icons/link-2";
 import Lock from "lucide-react-native/icons/lock";
 import { ScrollView, View } from "react-native";
 
@@ -17,6 +18,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchDoc } from "@/hooks/DocHooks";
@@ -43,19 +45,23 @@ const DocMeta = ({ doc }: { doc: Doc }) => (
   </>
 );
 
-// The phone's doc has no menu, so the web's Report a problem sits at the foot of the doc side.
-const ReportProblem = ({ doc }: { doc: Doc }) => {
+// The phone's doc has no menu, so the web's Share link and Report a problem sit at the foot of the doc side.
+const DocFootActions = ({ doc }: { doc: Doc }) => {
   const router = useRouter();
+  const params = { docId: doc.id, projectId: doc.project_id };
   return (
-    <View className="mt-5 px-4">
+    <View className="mt-5 flex-row flex-wrap gap-2 px-4">
+      <Button variant="outline" onPress={() => router.push({ pathname: "/more/docs/share", params })}>
+        <Icon as={Link2} size={16} className="text-foreground" />
+        <Text>Share link</Text>
+      </Button>
       <ActionButton
         permission="tickets:write"
         projectId={doc.project_id}
         verb="report problems"
         name="Report a problem"
         variant="outline"
-        className="self-start"
-        onPress={() => router.push({ pathname: "/more/docs/report", params: { docId: doc.id, projectId: doc.project_id } })}
+        onPress={() => router.push({ pathname: "/more/docs/report", params })}
       >
         <Icon as={Flag} size={16} className="text-foreground" />
         <Text>Report a problem</Text>
@@ -88,7 +94,7 @@ const DocSides = ({ doc, openedOn }: { doc: Doc; openedOn: DocView }) => {
           <TargetPlaysSection targetType="doc" targetId={doc.id} projectId={doc.project_id} tab="more" />
         </View>
       )}
-      {view === "doc" && <ReportProblem doc={doc} />}
+      {view === "doc" && <DocFootActions doc={doc} />}
       {view === "questions" && <DocQuestionsPanel doc={doc} />}
       {view === "changes" && <DocChangesPanel doc={doc} />}
     </>
