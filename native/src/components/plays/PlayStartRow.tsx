@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 
+import type { PlayStage } from "@nexul/client-core/plays";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -11,12 +13,13 @@ interface PlayStartRowProps {
   targetType: PlayType;
   targetId: string;
   projectId: string;
+  stage: PlayStage | undefined;
   tab: RunTab;
   first: boolean;
 }
 
-// A play this ticket or doc offers, with Run opening the sheet that asks for this run's instructions.
-export const PlayStartRow = ({ play, targetType, targetId, projectId, tab, first }: PlayStartRowProps) => {
+// A play this ticket or doc offers, with Run opening the sheet that asks for this run's inputs and instructions.
+export const PlayStartRow = ({ play, targetType, targetId, projectId, stage, tab, first }: PlayStartRowProps) => {
   const router = useRouter();
   return (
     <View className={cn("min-h-[52px] flex-row items-center gap-3 px-4 py-2.5", !first && "border-t border-border")}>
@@ -38,7 +41,7 @@ export const PlayStartRow = ({ play, targetType, targetId, projectId, tab, first
         aria-label={`Run ${play.label}`}
         variant="outline"
         size="sm"
-        onPress={() => router.push(runSheetRoute(tab, play, targetType, targetId, projectId))}
+        onPress={() => router.push(runSheetRoute(tab, play, { type: targetType, id: targetId, projectId, stage }))}
       >
         <Text>Run</Text>
       </ActionButton>

@@ -56,6 +56,16 @@ beforeEach(() => {
 });
 
 describe("RunScreen", () => {
+  test("lists the values the run was started with", async () => {
+    trail = { ...trail, inputs: { environment: "staging", dry_run: "true" } };
+    await renderRun();
+
+    expect(screen.getByText("Inputs")).toBeTruthy();
+    expect(screen.getByText("environment")).toBeTruthy();
+    expect(screen.getByText("staging")).toBeTruthy();
+    expect(screen.getByText("dry_run")).toBeTruthy();
+  });
+
   test("someone who neither started the run nor holds plays:write reads its question but can't answer or stop it", async () => {
     trail = { ...trail, starter_id: "bob" };
     await renderRun();

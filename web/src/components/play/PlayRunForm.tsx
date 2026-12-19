@@ -14,7 +14,8 @@ import { useRunPlay } from "@/hooks/TrailHooks";
 import { useConfirmBlockedRun } from "@/hooks/useConfirmBlockedRun";
 import type { Memory } from "@/models/Memory";
 import { isNeedsLocationRefusal, type PassOver, setupRefusalComputerId } from "@/models/Pairing";
-import { initialInputValues, missingInput, type Play, type PlayType } from "@/models/Play";
+import { initialInputValues, missingInput } from "@nexul/client-core/plays";
+import type { Play, PlayType } from "@/models/Play";
 import type { LatestChoices } from "@/models/Trail";
 import { errorMessage } from "@/api/client";
 

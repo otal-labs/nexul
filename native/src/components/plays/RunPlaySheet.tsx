@@ -1,32 +1,48 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 
+import { initialInputValues, missingInput, type PlayStage } from "@nexul/client-core/plays";
+
 import { SheetBody } from "@/components/SheetBody";
 import { isNeedsLocation } from "@/api/errors";
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { RunPlayInputs } from "@/components/plays/RunPlayInputs";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
+import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
 import { runRoute, type PlayType } from "@/models/Play";
 
-// Starts the play on this ticket or doc with this run's own instructions, then opens the run to watch it.
+// Starts the play on this ticket or doc with its inputs and this run's own instructions, then opens the run to watch it.
 export const RunPlaySheet = () => {
   const router = useRouter();
-  const { playId, label, targetType, targetId, projectId } = useLocalSearchParams<{
+  const { playId, label, targetType, targetId, projectId, stage } = useLocalSearchParams<{
     playId: string;
     label: string;
     targetType: PlayType;
     targetId: string;
     projectId: string;
+    stage?: string;
   }>();
   const [instructions, setInstructions] = useState("");
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  // The list the sheet opened from, so its inputs are cached already and follow a live edit of the play.
+  const plays = useFetchApplicablePlays(projectId, targetType, (stage || undefined) as PlayStage | undefined);
+  const inputs = plays.data?.find((play) => play.id === playId)?.inputs ?? [];
+  const values = { ...initialInputValues(inputs), ...edits };
+  const missing = missingInput(inputs, values);
   const run = useRunPlay();
 
   const start = () =>
     run.mutate(
-      { playId, input: { target_type: targetType, target_id: targetId, custom_instructions: instructions.trim() } },
+      { playId, input: {
+        target_type: targetType,
+        target_id: targetId,
+        custom_instructions: instructions.trim(),
+        ...(inputs.length > 0 && { inputs: Object.fromEntries(inputs.map((input) => [input.name, values[input.name] ?? ""])) }),
+      } },
       {
         onSuccess: (trail) => {
           router.back();
@@ -38,6 +54,9 @@ export const RunPlaySheet = () => {
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title={`Run ${label}`} className="px-0 pb-0" />
+      {inputs.length > 0 && (
+        <RunPlayInputs inputs={inputs} values={values} onChange={(name, value) => setEdits((prev) => ({ ...prev, [name]: value }))} projectId={projectId} />
+      )}
       <Textarea
         aria-label="Instructions for this run"
         placeholder="Instructions for this run (optional)"
@@ -50,7 +69,16 @@ export const RunPlaySheet = () => {
       {isNeedsLocation(run.error) && (
         <Text className="text-row text-muted-foreground">Pick the computer on the web once, then runs from here go there too.</Text>
       )}
-      <ActionButton permission="plays:run" projectId={projectId} verb="run plays" name={`Run ${label}`} aria-busy={run.isPending} onPress={start}>
+      {missing && <Text className="text-row text-muted-foreground">{`Fill in ${missing.name} to run.`}</Text>}
+      <ActionButton
+        permission="plays:run"
+        projectId={projectId}
+        verb="run plays"
+        name={`Run ${label}`}
+        aria-busy={run.isPending}
+        disabled={plays.isLoading || !!missing}
+        onPress={start}
+      >
         <Text>{run.isPending ? "Starting…" : "Run"}</Text>
       </ActionButton>
     </SheetBody>

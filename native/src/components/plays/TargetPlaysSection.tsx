@@ -34,7 +34,7 @@ export const TargetPlaysSection = ({ targetType, targetId, projectId, stage, tab
       {runnable.length > 0 && (
         <SettingsCard title="Plays">
           {runnable.map((play, i) => (
-            <PlayStartRow key={play.id} play={play} targetType={targetType} targetId={targetId} projectId={projectId} tab={tab} first={i === 0} />
+            <PlayStartRow key={play.id} play={play} targetType={targetType} targetId={targetId} projectId={projectId} stage={stage} tab={tab} first={i === 0} />
           ))}
         </SettingsCard>
       )}

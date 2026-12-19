@@ -4,12 +4,14 @@ import { ScrollView, View } from "react-native";
 import { isTrailActive, trailSummary } from "@nexul/client-core/trail";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RunContinueForm } from "@/components/plays/RunContinueForm";
 import { RunStateDot } from "@/components/plays/RunStateDot";
 import { RunTranscript } from "@/components/plays/RunTranscript";
 import { RelativeTime } from "@/components/RelativeTime";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
@@ -29,7 +31,20 @@ const RunStatus = ({ trail }: { trail: Trail }) => (
   </View>
 );
 
-// The run's steps and question first, then Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
+// The values the run was started with, by input name, as the web's trail facts list them.
+const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
+  <SettingsCard title="Inputs">
+    {Object.entries(inputs).map(([name, value], i) => (
+      <FactRow key={name} label={name} first={i === 0}>
+        <Text selectable className="shrink font-mono text-row">
+          {value}
+        </Text>
+      </FactRow>
+    ))}
+  </SettingsCard>
+);
+
+// Its inputs, the run's steps and question, then Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
 const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   const canAct = useCanActOnRun(trail);
   const stop = useStopRun();
@@ -37,6 +52,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   return (
     <View className="gap-5 px-4">
       {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
+      {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
       <RunTranscript trail={trail} />
       {active && canAct && (
         <Button variant="outline" size="sm" className="self-start" aria-busy={stop.isPending} onPress={() => stop.mutate(trail.id)}>
