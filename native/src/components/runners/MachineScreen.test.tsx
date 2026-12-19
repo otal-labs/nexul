@@ -27,6 +27,7 @@ let answer: () => Promise<unknown>;
 let client: QueryClient;
 
 const renderScreen = () => {
+  jest.mocked(api.get).mockReset();
   jest.mocked(api.get).mockImplementation((url: string) => {
     if (url === "/api/machines") return Promise.resolve([{ id: "mc-1", name: "acme-box" }]);
     return answer();
@@ -64,6 +65,30 @@ describe("MachineScreen", () => {
     await waitFor(() => expect(screen.getByText("70%")).toBeTruthy());
     expect(screen.queryByText(/^Over 85%/)).toBeNull();
     expect(screen.getByText("Alerts when disk stays over 85% for 10 minutes")).toBeTruthy();
+  });
+
+  test("a grant change that takes the machine away turns the open screen into not found", async () => {
+    answer = () => Promise.resolve(metrics(60));
+    await renderScreen();
+    expect(await screen.findByText("60%")).toBeTruthy();
+
+    answer = () => Promise.reject(new ApiError(403, { message: "forbidden" }, "GET failed: 403"));
+    await act(async () =>
+      dispatch(client)({ topic: "access.grant.changed", type: "event", payload: { resource_type: "machine", resource_id: "mc-1" } }),
+    );
+
+    expect(await screen.findByText("This machine doesn't exist or you can't see it.")).toBeTruthy();
+  });
+
+  test("a deleted machine drops out of the cached list without refetching every machine", async () => {
+    answer = () => Promise.resolve(metrics(60));
+    await renderScreen();
+    expect(await screen.findByText("acme-box")).toBeTruthy();
+
+    await act(async () => dispatch(client)({ topic: "machine.deleted", type: "event", payload: { machine_id: "mc-1", name: "acme-box", user_ids: [] } }));
+
+    await waitFor(() => expect(screen.queryByText("acme-box")).toBeNull());
+    expect(jest.mocked(api.get).mock.calls.filter(([url]) => url === "/api/machines")).toHaveLength(1);
   });
 
   test("a machine with no samples in the last day says so instead of drawing empty charts", async () => {
