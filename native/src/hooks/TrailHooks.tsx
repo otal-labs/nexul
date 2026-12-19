@@ -43,7 +43,7 @@ const patchTargetRuns = (client: QueryClient, frame: RunFrame) => {
 };
 
 // A ticket's or doc's runs, newest first, each with its newest step.
-const targetRunsQuery = defineQuery({
+export const targetRunsQuery = defineQuery({
   key: getTrailsKey,
   fetch: (targetType: PlayType, targetId: string) => api.get<Trail[]>(`/api/plays/runs?target_type=${targetType}&target_id=${targetId}&steps=last`),
   refreshes: { "play.run": { patch: patchTargetRuns } },

@@ -12,7 +12,7 @@ export const getMeKey = "getMe";
 export const getIdentitiesKey = "getIdentities";
 
 // Refetched on launch and every foreground, so a phone signed out from the web lands on first-run through the client's 401.
-const meQuery = defineQuery({
+export const meQuery = defineQuery({
   key: getMeKey,
   fetch: () => api.get<MeResponse>("/api/auth/me"),
   refreshes: { "account.profile_updated": "all" },

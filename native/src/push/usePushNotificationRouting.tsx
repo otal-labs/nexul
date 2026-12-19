@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { AREA_PERMISSION, projectPermissions } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
-import { subjectRoute } from "@/components/inbox/InboxScreen";
+import { subjectRoute, waitingRunRoute } from "@/components/inbox/InboxScreen";
 import { getNotificationsKey } from "@/hooks/NotificationHooks";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
@@ -32,9 +32,10 @@ const canReadTickets = async (workspaceId: string): Promise<boolean> => {
 const openNotification = async (notificationId: string, router: ImperativeRouter): Promise<void> => {
   router.push("/inbox" as Href);
   const notification = await findNotification(notificationId);
+  if (!notification) return;
   // Only a ticket's route depends on the viewer's role; anything else opens without reading it.
-  const target =
-    notification && subjectRoute(notification, notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id)));
+  const ticketsReadable = notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id));
+  const target = (await waitingRunRoute(notification, ticketsReadable)) ?? subjectRoute(notification, ticketsReadable);
   if (target) router.push(target, { withAnchor: true });
 };
 
