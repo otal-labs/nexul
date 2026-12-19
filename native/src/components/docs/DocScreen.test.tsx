@@ -17,6 +17,7 @@ jest.mock("@/components/docs/DocBody", () => ({
 }));
 jest.mock("@/hooks/ProjectHooks", () => ({ useRevokedProject: () => false }));
 jest.mock("@/components/plays/TargetPlaysSection", () => ({ TargetPlaysSection: () => null }));
+jest.mock("@/components/plays/ActiveRunLine", () => ({ ActiveRunLine: () => null }));
 jest.mock("@/components/docs/comments/DocCommentsSection", () => ({ DocCommentsSection: () => null }));
 
 let mockCanWrite = true;

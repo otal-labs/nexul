@@ -8,6 +8,7 @@ import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBody } from "@/components/docs/DocBody";
 import { DocChangesPanel } from "@/components/docs/changes/DocChangesPanel";
 import { DocCommentsSection } from "@/components/docs/comments/DocCommentsSection";
+import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
 import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
 import { DocQuestionsPanel } from "@/components/docs/clarification/DocQuestionsPanel";
 import { DocViewSwitch } from "@/components/docs/clarification/DocViewSwitch";
@@ -69,6 +70,7 @@ const DocSides = ({ doc, openedOn }: { doc: Doc; openedOn: DocView }) => {
     <>
       <ScreenHeader title={doc.title} meta={<DocMeta doc={doc} />} className="pt-2" />
       {switchable && <DocViewSwitch view={view} questions={questions} waiting={waiting} changes={changes} onChange={setView} />}
+      {view === "doc" && <ActiveRunLine targetType="doc" targetId={doc.id} tab="more" className="mx-3 mb-3" />}
       {view === "doc" && (
         <View className="mx-3 rounded-xl border border-border bg-card px-4 py-5">
           <CalendarTitleContext value={doc.title}>
