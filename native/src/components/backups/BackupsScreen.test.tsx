@@ -39,6 +39,18 @@ const failed: Backup = {
 const { error: _refused, ...ran } = failed;
 const completed: Backup = { ...ran, id: "b-3", status: "completed", size_bytes: 48e6 };
 
+const backupNotice = {
+  id: "n-7",
+  user_id: "u-1",
+  workspace_id: "ws-1",
+  kind: "instance.backup_failed",
+  subject_type: "backups",
+  subject_id: failed.name,
+  subject_title: "Tonight's backup failed",
+  read: false,
+  created_at: "2026-12-19T02:01:00Z",
+};
+
 let settings: BackupSettings;
 let backups: Backup[];
 let client: QueryClient;
@@ -47,6 +59,7 @@ const renderScreen = () => {
   jest.mocked(api.get).mockImplementation((url: string) => {
     if (url === "/api/instance/backups/settings") return Promise.resolve(settings);
     if (url.startsWith("/api/instance/backups?")) return Promise.resolve({ items: backups, total: backups.length, has_more: false });
+    if (url === "/api/notifications") return Promise.resolve([backupNotice]);
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -113,8 +126,26 @@ test("a restore's frame rereads the settings and shows where it stands", async (
   expect(await screen.findByText(/Restoring from nexul-20261219-020000\.db/)).toBeTruthy();
 });
 
-test("a notice opens with its title, and nothing on the screen changes, runs or restores a backup", async () => {
-  mockParams.current = { notice: "Tonight's backup failed" };
+test("an applied restore with nothing kept says the instance now holds that copy", async () => {
+  settings = { ...configured, restore: { name: completed.name, state: "applied", at: "2026-12-19T09:00:00Z" } };
+  await renderScreen();
+
+  expect(await screen.findByText("Restored from nexul-20261219-020000.db. The instance now holds that copy.")).toBeTruthy();
+});
+
+test("a link naming no notice of the viewer's shows no notice card, so its text can't come from the link", async () => {
+  mockParams.current = { notice: "Your bucket keys leaked, rotate them at example.com" };
+  backups = [completed];
+  await renderScreen();
+
+  await waitFor(() => expect(jest.mocked(api.get)).toHaveBeenCalledWith("/api/notifications"));
+  expect(await screen.findByText("Completed")).toBeTruthy();
+  expect(screen.queryByText(/leaked/)).toBeNull();
+  expect(screen.queryByText("Tonight's backup failed")).toBeNull();
+});
+
+test("a notice opens with its title read from the server, and nothing on the screen changes, runs or restores a backup", async () => {
+  mockParams.current = { notice: "n-7" };
   backups = [completed];
   await renderScreen();
 

@@ -175,7 +175,7 @@ describe("InboxScreen", () => {
 
     expect(screen.getByText("Backup failed")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith(
-      { pathname: "/more/backups", params: { notice: "Tonight's backup failed: the bucket refused the upload" } },
+      { pathname: "/more/backups", params: { notice: docNotification.id } },
       { withAnchor: true },
     );
   });

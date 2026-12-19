@@ -12,6 +12,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { Text } from "@/components/ui/text";
 import { useFetchBackupSettings, useFetchNewestBackup } from "@/hooks/BackupHooks";
+import { useNotification } from "@/hooks/NotificationHooks";
 import { formatSendTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { BackupStatus, type Backup, type BackupSettings, type RestoreState } from "@/models/Backup";
@@ -34,7 +35,8 @@ const Dot = ({ className }: { className: string }) => <View className={cn("size-
 const restoreLine = (restore: RestoreState): string => {
   if (restore.state === "preparing") return `Restoring from ${restore.name}: the copy is being downloaded and checked. Nothing has changed yet.`;
   if (restore.state === "failed") return [`The restore from ${restore.name} was refused.`, restore.error, "Nothing was changed."].filter(Boolean).join(" ");
-  return `Restored from ${restore.name}.${restore.kept_as ? ` The database from before is kept on the server as data/backups/${restore.kept_as}.` : ""}`;
+  if (restore.kept_as) return `Restored from ${restore.name}. The database from before the restore is kept on the server as data/backups/${restore.kept_as}.`;
+  return `Restored from ${restore.name}. The instance now holds that copy.`;
 };
 
 const Newest = ({ backup }: { backup: Backup }) => (
@@ -98,8 +100,9 @@ const Status = ({ settings }: { settings: BackupSettings }) => {
 
 // The instance's backups, read-only: whether they run, how the newest went and any restore. Changing them stays on the web.
 export const BackupsScreen = () => {
-  // A backup notice opens here with its title, as the web's detail panel shows it.
-  const { notice } = useLocalSearchParams<{ notice?: string }>();
+  // A backup notice opens here with its title, as the web's detail panel shows it; a link names only the id, so the text is always the server's.
+  const { notice: noticeId } = useLocalSearchParams<{ notice?: string }>();
+  const notice = useNotification(noticeId).data?.subject_title;
   const { data: settings, error, isPending } = useFetchBackupSettings();
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
