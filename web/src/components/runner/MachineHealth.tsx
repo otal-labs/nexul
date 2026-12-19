@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import { machineAnswer } from "@nexul/client-core/actionState";
+import { formatGigabytes } from "@nexul/client-core/machineMetrics";
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -8,7 +9,6 @@ import { MetricChart } from "@/components/runner/MetricChart";
 import { useSetDiskAlert } from "@/hooks/MachineHooks";
 import type { MachineMetrics } from "@/models/MachineMetrics";
 import type { Machine } from "@/models/Runner";
-import { formatGigabytes } from "@/utils/MachineMetricsUtility";
 import { formatClockTime } from "@/utils/TimeUtility";
 
 interface MachineHealthProps {

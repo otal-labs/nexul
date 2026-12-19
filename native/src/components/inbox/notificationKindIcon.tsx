@@ -43,6 +43,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.CheckRecovered]: CircleCheck,
   [NotificationKind.CertificateExpiring]: KeyRound,
   [NotificationKind.CheckSwitchedOff]: CircleX,
+  [NotificationKind.MachineThresholdCrossed]: CircleX,
+  [NotificationKind.MachineThresholdRecovered]: CircleCheck,
   [NotificationKind.MeetingInvited]: CalendarPlus,
   [NotificationKind.MeetingCancelled]: CalendarX,
   [NotificationKind.MeetingReminder]: BellRing,

@@ -45,7 +45,7 @@ Each machine has a stack root, the directory its stack checkouts live under (`st
 
 Each machine's runner reads the machine's disk and memory once a minute and sends them to the instance. Disk is the root file system, used of what is there to use, as `df /` reports it; memory is what is in use out of the total, as `free` reports it (a machine that is not Linux reports disk alone). Nexul keeps one reading per machine per minute, however many runners the machine has, for 7 days, and drops older readings as new ones arrive. A computer someone adds for agent work sends none.
 
-An unfolded machine on the **Runners** page shows its last 24 hours under its band: **Disk** and **Memory**, each with its latest percent and amount, as a line that is the worst minute of each point and breaks where no reading arrived, so a runner that was offline reads as a gap and never as a level. The lines move as readings arrive. A machine with no reading in the last day says so.
+An unfolded machine on the **Runners** page shows its last 24 hours under its band, on the web and, from a disk notice, on the phone: **Disk** and **Memory**, each with its latest percent and amount, as a line that is the worst minute of each point and breaks where no reading arrived, so a runner that was offline reads as a gap and never as a level. The lines move as readings arrive. A machine with no reading in the last day says so.
 
 ### The disk alert
 
