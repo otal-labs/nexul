@@ -37,15 +37,14 @@ export const useFetchRelease = (id: string | undefined) => useQuery({ ...release
 
 // A frame that names a ticket joining or leaving refetches that release's list; a ticket's own change refetches every
 // open list that holds it, since a list carries its title and developer.
-const refetchListing = (client: QueryClient, ticketId: string) => {
-  const holding = client
-    .getQueriesData<ReleasePage<ReleaseEntry>>({ queryKey: [getReleaseTicketsKey] })
-    .filter(([, page]) => releaseListsTicket(page, ticketId));
-  return Promise.all(holding.map(([queryKey]) => client.invalidateQueries({ queryKey, exact: true })));
-};
+const refetchListing = (client: QueryClient, ticketId: string) =>
+  void client.invalidateQueries({
+    queryKey: [getReleaseTicketsKey],
+    predicate: (query) => releaseListsTicket(query.state.data as ReleasePage<ReleaseEntry> | undefined, ticketId),
+  });
 
 const refetchJoined = (client: QueryClient, p: { release: { id: string }; ticket_id?: string }) =>
-  void (p.ticket_id && client.invalidateQueries({ queryKey: [getReleaseTicketsKey, p.release.id], exact: true }));
+  void client.invalidateQueries({ queryKey: [getReleaseTicketsKey, p.release.id], exact: true, predicate: () => !!p.ticket_id });
 
 const releaseTicketsQuery = defineQuery({
   key: getReleaseTicketsKey,
@@ -54,11 +53,11 @@ const releaseTicketsQuery = defineQuery({
     "release.created": { patch: refetchJoined },
     "release.updated": { patch: refetchJoined },
     "release.shipped": { patch: refetchJoined },
-    "ticket.updated": { patch: (client, p) => void refetchListing(client, p.ticket.id) },
-    "ticket.status_changed": { patch: (client, p) => void refetchListing(client, p.ticket.id) },
-    "ticket.developer_changed": { patch: (client, p) => void refetchListing(client, p.ticket.id) },
-    "ticket.finished": { patch: (client, p) => void refetchListing(client, p.ticket.id) },
-    "ticket.deleted": { patch: (client, p) => void refetchListing(client, p.id) },
+    "ticket.updated": { patch: (client, p) => refetchListing(client, p.ticket.id) },
+    "ticket.status_changed": { patch: (client, p) => refetchListing(client, p.ticket.id) },
+    "ticket.developer_changed": { patch: (client, p) => refetchListing(client, p.ticket.id) },
+    "ticket.finished": { patch: (client, p) => refetchListing(client, p.ticket.id) },
+    "ticket.deleted": { patch: (client, p) => refetchListing(client, p.id) },
   },
 });
 
