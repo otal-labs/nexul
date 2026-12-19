@@ -31,6 +31,8 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
   const [focused, setFocused] = useState(false);
   // null while the caret sits at the end, the usual place after typing.
   const [caret, setCaret] = useState<number | null>(null);
+  // Set once by a pick, which swaps the whole text: Android would otherwise leave the caret anywhere.
+  const [pinned, setPinned] = useState<{ start: number; end: number } | undefined>(undefined);
   const router = useRouter();
   const post = usePostMessage(conversationId);
   const edit = useEditMessage();
@@ -50,7 +52,11 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
 
   const pickPlay = (label: string) => {
     if (!playTrigger) return;
-    changeDraft(`${draft.slice(0, playTrigger.start)}${label} ${draft.slice(caretAt)}`);
+    const rest = draft.slice(caretAt);
+    const before = `${draft.slice(0, playTrigger.start)}${label} `;
+    setDraft(`${before}${rest.startsWith(" ") ? rest.slice(1) : rest}`);
+    setCaret(before.length);
+    setPinned({ start: before.length, end: before.length });
   };
 
   // The draft clears at once because the optimistic row shows it; a failed send puts it back.
@@ -83,7 +89,11 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
           autoFocus={!!editing}
           value={draft}
           onChangeText={changeDraft}
-          onSelectionChange={(e) => setCaret(e.nativeEvent.selection.end)}
+          selection={pinned}
+          onSelectionChange={(e) => {
+            setCaret(e.nativeEvent.selection.end);
+            setPinned(undefined);
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder="Message"

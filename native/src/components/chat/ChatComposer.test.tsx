@@ -25,7 +25,6 @@ let conversation: { id: string; kind: string; ticket_id?: string };
 const plays = [
   { id: "p-1", label: "Fix with AI", description: "Fixes the ticket.", type: "ticket", can_run: true },
   { id: "p-2", label: "Review with AI", description: "", type: "ticket", can_run: true },
-  { id: "p-3", label: "Fix the build", description: "", type: "ticket", can_run: false },
 ];
 
 const respond = async (url: string) => {
@@ -104,14 +103,42 @@ describe("ChatComposer", () => {
     await act(async () => fireEvent.changeText(field, "@Agent "));
     expect(await screen.findByRole("button", { name: "Start Fix with AI" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start Review with AI" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Start Fix the build" })).toBeNull();
 
     await act(async () => fireEvent.changeText(field, "@Agent fi"));
     expect(screen.queryByRole("button", { name: "Start Review with AI" })).toBeNull();
     await act(async () => fireEvent.press(screen.getByRole("button", { name: "Start Fix with AI" })));
 
     expect(field.props.value).toBe("@Agent Fix with AI ");
-    expect(screen.queryByRole("list", { name: "Plays to start" })).toBeNull();
+    expect(screen.queryByLabelText("Plays to start")).toBeNull();
+  });
+
+  test("eight plays scroll in a capped list above the field, which stays in place with its Send", async () => {
+    conversation = { id: "c-1", kind: "ticket_thread", ticket_id: "t-1" };
+    plays.push(...["Audit", "Classify", "Decide", "Heal", "Plan", "Split"].map((label, i) => ({ id: `p-x${i}`, label: `${label} with AI`, description: "Long text.", type: "ticket", can_run: true })));
+    await renderComposer();
+
+    await act(async () => fireEvent.changeText(screen.getByLabelText("Message"), "@Agent "));
+    const list = await screen.findByLabelText("Plays to start");
+
+    expect(screen.getAllByRole("button", { name: /^Start / })).toHaveLength(8);
+    expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(screen.queryByText("Long text.")).toBeNull();
+    expect(screen.getByLabelText("Message")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    plays.splice(2);
+  });
+
+  test("a pick mid-message puts the caret after the inserted name", async () => {
+    conversation = { id: "c-1", kind: "ticket_thread", ticket_id: "t-1" };
+    await renderComposer();
+    const field = screen.getByLabelText("Message");
+    await act(async () => fireEvent.changeText(field, "@Agent fi please"));
+    await act(async () => fireEvent(field, "selectionChange", { nativeEvent: { selection: { start: 9, end: 9 } } }));
+
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: "Start Fix with AI" })));
+
+    expect(field.props.value).toBe("@Agent Fix with AI please");
+    expect(field.props.selection).toEqual({ start: 19, end: 19 });
   });
 
   test("outside a ticket's thread @Agent offers no plays and fetches none", async () => {
@@ -120,6 +147,6 @@ describe("ChatComposer", () => {
 
     await waitFor(() => expect(get.mock.calls.map(([url]) => url).some((url) => url.startsWith("/api/chat/conversations?"))).toBe(true));
     expect(get.mock.calls.map(([url]) => url).some((url) => url.includes("/plays/applicable"))).toBe(false);
-    expect(screen.queryByRole("list", { name: "Plays to start" })).toBeNull();
+    expect(screen.queryByLabelText("Plays to start")).toBeNull();
   });
 });

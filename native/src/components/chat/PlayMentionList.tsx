@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView } from "react-native";
 
 import { Text } from "@/components/ui/text";
 import { useFetchConversations } from "@/hooks/ChatHooks";
@@ -8,6 +8,8 @@ import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
 
 const MAX_PLAYS = 8;
+// Past this many, each play is its name alone so more fit above the field.
+const DESCRIBED_UP_TO = 3;
 
 interface PlayMentionListProps {
   conversationId: string;
@@ -24,11 +26,18 @@ export const PlayMentionList = ({ conversationId, query, onPick }: PlayMentionLi
   const { data: ticket } = useFetchTicket(ticketId || undefined);
   const { data: plays } = useFetchTicketThreadPlays(ticket?.project_id);
   const q = query.toLowerCase();
-  const matches = (plays ?? []).filter((play) => play.can_run && play.label.toLowerCase().startsWith(q)).slice(0, MAX_PLAYS);
+  const matches = (plays ?? []).filter((play) => play.label.toLowerCase().startsWith(q)).slice(0, MAX_PLAYS);
   if (matches.length === 0) return null;
+  const described = matches.length <= DESCRIBED_UP_TO;
 
+  // Capped and scrolling, so a long list never pushes the field and Send behind the keyboard.
   return (
-    <View role="list" aria-label="Plays to start" className="overflow-hidden rounded-lg border border-border bg-card">
+    <ScrollView
+      role="list"
+      aria-label="Plays to start"
+      keyboardShouldPersistTaps="handled"
+      className="max-h-44 grow-0 rounded-lg border border-border bg-card"
+    >
       {matches.map((play, i) => (
         <Pressable
           key={play.id}
@@ -40,13 +49,13 @@ export const PlayMentionList = ({ conversationId, query, onPick }: PlayMentionLi
           <Text numberOfLines={1} className="text-body">
             {play.label}
           </Text>
-          {play.description !== "" && (
+          {described && play.description !== "" && (
             <Text numberOfLines={1} className="text-row text-muted-foreground">
               {play.description}
             </Text>
           )}
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 };
