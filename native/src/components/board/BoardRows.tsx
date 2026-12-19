@@ -3,6 +3,8 @@ import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 
+import type { SubProgress, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { TicketType } from "@/hooks/TicketTypeHooks";
@@ -12,7 +14,15 @@ import type { Ticket } from "@/models/Ticket";
 
 export type BoardRow =
   | { kind: "head"; key: string; status: BoardStatus; count: number; open: boolean }
-  | { kind: "ticket"; key: string; ticket: Ticket; stage: StatusKind; typeName: string | undefined; typeColor: string | undefined };
+  | {
+      kind: "ticket";
+      key: string;
+      ticket: Ticket;
+      stage: StatusKind;
+      typeName: string | undefined;
+      typeColor: string | undefined;
+      progress: SubProgress | undefined;
+    };
 
 // A status the viewer never folded or opened starts folded when it is a done status, since finished work is counted, not read.
 export const isFolded = (status: BoardStatus, folds: Record<string, boolean> | undefined) => folds?.[status.id] ?? status.kind === StatusKind.Done;
@@ -23,6 +33,7 @@ export const buildBoardRows = (
   tickets: Ticket[],
   ticketTypes: TicketType[] | undefined,
   folds: Record<string, boolean> | undefined,
+  subProgress: SubProgressByTicket | undefined,
 ): BoardRow[] => {
   const types = new Map(ticketTypes?.map((type) => [type.id, type]));
   const byStatus = new Map<string, Ticket[]>();
@@ -40,7 +51,7 @@ export const buildBoardRows = (
       head,
       ...column.map((ticket): BoardRow => {
         const type = types.get(ticket.type_id);
-        return { kind: "ticket", key: ticket.id, ticket, stage: status.kind, typeName: type?.name, typeColor: type?.color };
+        return { kind: "ticket", key: ticket.id, ticket, stage: status.kind, typeName: type?.name, typeColor: type?.color, progress: subProgress?.[ticket.id] };
       }),
     ];
   });

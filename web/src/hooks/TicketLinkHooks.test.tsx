@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { stageMoved, ticketLinkFollower } from "@/hooks/TicketLinkHooks";
 import type { TicketStatus } from "@/models/Ticket";
-import type { LinkedTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { TicketLinkSet } from "@/models/TicketLink";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 const linked = (id: string, status: string): LinkedTicket => ({ id, project_id: "p-1", prefix: "ACME", number: 1, title: id, status: status as TicketStatus, done: false, finished: false });

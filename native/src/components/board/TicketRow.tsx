@@ -3,12 +3,14 @@ import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { subProgressLabel, type SubProgress } from "@nexul/client-core/ticketLinks";
 import { priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
 
 import { BoardDragContext, useCardDrag, useLifted } from "@/components/board/boardDrag";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
 import { isMarkedPriority, PriorityMark } from "@/components/board/PriorityIcon";
 import { labelDot, labelDotStyle } from "@/components/board/ticketTypeColor";
+import { TicketSubProgress } from "@/components/board/TicketSubProgress";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Text } from "@/components/ui/text";
@@ -24,12 +26,13 @@ export interface TicketRowBodyProps {
   projectPrefix: string | undefined;
   typeName: string | undefined;
   typeColor: string | undefined;
+  progress?: SubProgress | undefined;
 }
 
 export const ticketRowClass = "min-h-14 flex-row items-start gap-3 px-5 py-2.5";
 
 // The title over one meta line (the mono key, the type, each label as a dot and its name), whoever acts next trailing.
-export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColor }: TicketRowBodyProps) => {
+export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColor, progress }: TicketRowBodyProps) => {
   const resolvePerson = useTicketPersonLookup(useCurrentWorkspaceId());
   const labelColors = useContext(BoardLabelColorsContext);
   const person = cardPerson(ticket, stage);
@@ -47,6 +50,7 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
             <PriorityMark priority={ticketPriority(ticket)} />
           </View>
           {typeName && <TicketTypeBadge name={typeName} color={typeColor} />}
+          {progress && <TicketSubProgress progress={progress} />}
           {labels.map((label) => (
             <View key={label} className="flex-row items-center gap-1">
               <View className={cn("size-1.5 rounded-full", labelDot(label, labelColors?.[label]))} style={labelDotStyle(labelColors?.[label])} />
@@ -61,9 +65,10 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
 };
 
 // The row reads as one control, so the mark it carries is spoken in its name.
-const rowLabel = (ticket: Ticket, prefix: string | undefined) => {
+const rowLabel = (ticket: Ticket, prefix: string | undefined, progress: SubProgress | undefined) => {
   const priority = ticketPriority(ticket);
-  return `${ticketKey(ticket, prefix)} ${ticket.title}${isMarkedPriority(priority) ? `, ${priorityLabel(priority)} priority` : ""}`;
+  const marks = [isMarkedPriority(priority) && `${priorityLabel(priority)} priority`, progress && subProgressLabel(progress)].filter(Boolean);
+  return [`${ticketKey(ticket, prefix)} ${ticket.title}`, ...marks].join(", ");
 };
 
 interface TicketRowProps extends TicketRowBodyProps {
@@ -81,7 +86,7 @@ const TicketRowView = ({ onOpen, ...body }: TicketRowProps) => {
     <Animated.View ref={ref} collapsable={false} style={{ opacity: lifted ? 0.35 : 1 }}>
       <Pressable
         role="button"
-        aria-label={rowLabel(body.ticket, body.projectPrefix)}
+        aria-label={rowLabel(body.ticket, body.projectPrefix, body.progress)}
         accessibilityHint={drag ? "Hold to move it to another status" : undefined}
         accessibilityActions={moves.map((s) => ({ name: s.id, label: `Move to ${s.name}` }))}
         onAccessibilityAction={({ nativeEvent }) => drag?.move(body.ticket.id, nativeEvent.actionName)}

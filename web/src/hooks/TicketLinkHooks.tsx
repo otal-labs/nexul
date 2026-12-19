@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 
 import { api, errorMessage } from "@/api/client";
-import type { BlockersByTicket, LinkedTicket, SubProgressByTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { BlockersByTicket, TicketLinkSet } from "@/models/TicketLink";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 
 export const getTicketLinkSetKey = "getTicketLinkSet";

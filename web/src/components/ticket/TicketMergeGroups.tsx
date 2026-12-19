@@ -1,11 +1,13 @@
 import { Merge } from "lucide-react";
 
+import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { LinkGroupSection } from "@/components/ticket/LinkGroupSection";
 import { LinkedTicketRow } from "@/components/ticket/LinkedTicketRow";
 import { useConfirmMerge, useConfirmUnmerge, useDismissMerge } from "@/hooks/TicketMergeHooks";
 import type { Ticket } from "@/models/Ticket";
-import { linkedTicketKey, type TicketLinkSet } from "@/models/TicketLink";
+import { type TicketLinkSet } from "@/models/TicketLink";
 
 interface TicketMergeGroupsProps {
   ticket: Ticket;

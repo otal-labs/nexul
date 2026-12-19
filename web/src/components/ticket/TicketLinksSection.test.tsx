@@ -5,10 +5,12 @@ import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { api } from "@/api/client";
 import { TicketLinksSection } from "@/components/ticket/TicketLinksSection";
 import type { Ticket } from "@/models/Ticket";
-import type { LinkedTicket, TicketLinkSet } from "@/models/TicketLink";
+import type { TicketLinkSet } from "@/models/TicketLink";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { memberWho, withOwner } from "@/test/viewer";
 

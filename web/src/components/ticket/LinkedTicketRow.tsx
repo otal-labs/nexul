@@ -1,12 +1,13 @@
-import { Ban, CheckCircle2, Circle, GitMerge } from "lucide-react";
+import { Ban, CheckCircle2, Circle, GitMerge, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
+
+import { linkedTicketKey, linkedTicketState, type LinkedTicket, type LinkedTicketState } from "@nexul/client-core/ticketLinks";
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { LinkedTicketPreview } from "@/components/ticket/LinkedTicketPreview";
 import { RemoveLinkButton } from "@/components/ticket/RemoveLinkButton";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
-import { linkedTicketKey, type LinkedTicket } from "@/models/TicketLink";
 
 interface LinkedTicketRowProps {
   ticket: LinkedTicket;
@@ -19,11 +20,16 @@ interface LinkedTicketRowProps {
   removeLabel?: string;
 }
 
+const MARKS: Record<LinkedTicketState, { Icon: LucideIcon; color: string }> = {
+  done: { Icon: CheckCircle2, color: "text-success" },
+  merged: { Icon: GitMerge, color: "text-merged" },
+  waiting: { Icon: Ban, color: "text-warning" },
+  open: { Icon: Circle, color: "text-muted-foreground" },
+};
+
 const stateOf = (ticket: LinkedTicket, waiting: boolean) => {
-  if (ticket.done) return { Icon: CheckCircle2, color: "text-success", label: "Done" };
-  if (ticket.finished) return { Icon: GitMerge, color: "text-merged", label: "Merged" };
-  if (waiting) return { Icon: Ban, color: "text-warning", label: "Not done yet" };
-  return { Icon: Circle, color: "text-muted-foreground", label: "Not done" };
+  const { state, label } = linkedTicketState(ticket, waiting);
+  return { ...MARKS[state], label };
 };
 
 export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel }: LinkedTicketRowProps) => {

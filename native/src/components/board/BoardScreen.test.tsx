@@ -53,6 +53,7 @@ const tickets = [
 ];
 
 let boardTickets: typeof tickets = tickets;
+let subProgress: object = {};
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1" }]);
@@ -60,6 +61,7 @@ const mockGet = (url: string) => {
   if (url === "/api/workspaces/ws-1/me") return Promise.resolve(myRole);
   if (url.startsWith("/api/projects")) return Promise.resolve(projects);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
+  if (url === "/api/tickets/sub-progress") return Promise.resolve(subProgress);
   if (url.startsWith("/api/tickets")) return Promise.resolve(boardTickets);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve([]);
   throw new Error(`unexpected GET ${url}`);
@@ -79,6 +81,7 @@ beforeEach(() => {
   projects = [project];
   myRole = writer;
   boardTickets = tickets;
+  subProgress = {};
   useBoardStore.setState({ selectedProjectId: null, folds: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
@@ -234,6 +237,15 @@ describe("BoardScreen", () => {
     expect(screen.getByRole("button", { name: "NEX-3 Normal one" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "NEX-4 Low one" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "NEX-5 Unset one" })).toBeTruthy();
+  });
+
+  test("a parent row counts its done sub-tickets, and a row with none shows no count", async () => {
+    subProgress = { "t-1": { done: 2, total: 3 } };
+    await renderScreen();
+
+    expect(await screen.findByRole("button", { name: "NEX-12 Fix login, 2 of 3 sub-tickets done" })).toBeTruthy();
+    expect(screen.getByText("2/3")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
   });
 
   test("draws each label's dot in its configured color, fetched once for the whole board", async () => {

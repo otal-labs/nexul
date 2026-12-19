@@ -1,6 +1,7 @@
+import { linkedTicketKey } from "@nexul/client-core/ticketLinks";
+
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
-import { linkedTicketKey } from "@/models/TicketLink";
 import type { PlayType } from "@/models/Play";
 
 // Blocked-by is a signal, never a gate: a play on a blocked ticket asks first, and a cancel is the only thing that stops it.
