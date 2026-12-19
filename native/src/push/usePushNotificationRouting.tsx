@@ -10,6 +10,7 @@ import { getNotificationsKey } from "@/hooks/NotificationHooks";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
 import { SubjectType, type Notification } from "@/models/Notification";
+import { answerFromAction } from "@/push/questionPush";
 
 // The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
 const findNotification = async (notificationId: string): Promise<Notification | undefined> => {
@@ -50,6 +51,8 @@ export const usePushNotificationRouting = (): void => {
 
   useEffect(() => {
     const handle = (response: Notifications.NotificationResponse) => {
+      // A question's button pressed while the app is open answers in place; the task handles it while the app is away.
+      if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return void answerFromAction(response);
       const notificationId = notificationIdFrom(response);
       if (notificationId) void openNotification(notificationId, router);
     };

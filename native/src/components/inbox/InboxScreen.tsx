@@ -8,11 +8,9 @@ import { InboxHeader } from "@/components/inbox/InboxHeader";
 import { NotificationFeed } from "@/components/inbox/NotificationFeed";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { FieldScreen } from "@/components/FieldScreen";
-import { meQuery } from "@/hooks/AuthHooks";
 import { useFetchNotifications, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
-import { targetRunsQuery } from "@/hooks/TrailHooks";
+import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { queryClient } from "@/lib/queryClient";
 import { NotificationKind, SubjectType, type Notification } from "@/models/Notification";
 import { runRoute, type PlayType } from "@/models/Play";
 
@@ -34,19 +32,10 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   return null;
 };
 
-// The notice names the run's target, not the run, and goes to the run's starter alone: the viewer's newest run there
-// still waiting on an answer. Offline or failing, the lookup gives up at once (no wait for the network, no retries).
-const waitingRunId = async (notification: Notification): Promise<string | undefined> => {
-  const options = { retry: false, networkMode: "always" } as const;
-  const runs = await queryClient.fetchQuery({ ...targetRunsQuery.options(notification.subject_type as PlayType, notification.subject_id), ...options });
-  const me = await queryClient.ensureQueryData({ ...meQuery.options(), ...options });
-  return runs.find((run) => run.starter_id === me.user.id && run.state === "waiting" && run.question && !run.question.answer)?.id;
-};
-
 // A run whose question was answered, or that can't be read, leaves the tap on its target as before; the push and the row agree.
 export const waitingRunRoute = async (notification: Notification, ticketsReadable: boolean): Promise<Href | null> => {
   if (notification.kind !== NotificationKind.PlayRunWaiting) return null;
-  const runId = await waitingRunId(notification).catch(() => undefined);
+  const runId = (await fetchOwnWaitingRun(notification.subject_type as PlayType, notification.subject_id).catch(() => undefined))?.id;
   if (!runId) return null;
   return runRoute(notification.subject_type === SubjectType.Ticket && ticketsReadable ? "board" : "more", runId) as Href;
 };

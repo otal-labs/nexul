@@ -8,6 +8,7 @@ import { getNotificationsKey } from "@/hooks/NotificationHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
 import type { Notification } from "@/models/Notification";
+import { answerFromAction } from "@/push/questionPush";
 import { usePushNotificationRouting } from "@/push/usePushNotificationRouting";
 
 const mockPush = jest.fn();
@@ -15,6 +16,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 let responseListener: ((response: unknown) => void) | undefined;
 jest.mock("expo-notifications", () => ({
+  DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   getLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn((listener: (response: unknown) => void) => {
@@ -24,6 +26,8 @@ jest.mock("expo-notifications", () => ({
 }));
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
+
+jest.mock("@/push/questionPush", () => ({ answerFromAction: jest.fn(async () => true) }));
 
 const notification: Notification = {
   id: "n1",
@@ -40,6 +44,7 @@ const notification: Notification = {
 const ticketReader = { role_name: "Member", permissions: ["tickets:read"] };
 
 const respond = (data: { notification_id: string }) => ({
+  actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
   notification: { request: { content: { data } } },
 });
 
@@ -170,5 +175,16 @@ describe("usePushNotificationRouting", () => {
 
       await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, "/more/runs/run-3", { withAnchor: true }));
     });
+  });
+
+  test("a question's button pressed while the app is open answers it and opens nothing", async () => {
+    queryClient.setQueryData([getNotificationsKey, "ws-1"], [notification]);
+    await renderHook(() => usePushNotificationRouting());
+    const press = { ...respond({ notification_id: "n1" }), actionIdentifier: "1" };
+
+    await act(async () => responseListener?.(press));
+
+    expect(answerFromAction).toHaveBeenCalledWith(press);
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

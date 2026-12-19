@@ -14,6 +14,8 @@ jest.mock("expo-secure-store", () => {
   };
 });
 
+jest.mock("@/push/questionPushTask", () => ({ registerQuestionPushTask: jest.fn(async () => null) }));
+
 jest.mock("@/push/pushToken", () => ({
   registerPushToken: jest.fn(async () => undefined),
   clearPushToken: jest.fn(async () => undefined),
