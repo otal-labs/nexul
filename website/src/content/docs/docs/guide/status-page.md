@@ -35,6 +35,10 @@ Anyone who can read the project's services (`stacks:read`) sees the page's setti
 
 The card then shows the page's address, `https://nexul.example.com/pub/status/<address>`. Link to it from your own site.
 
+## On the phone
+
+In the phone app, the gear beside the project's name on the **Board** opens **Project settings**. Its **Status page** section shows whether the page is public, its address with **Open** and **Copy**, the title and listed services, and each incident with its times and summary. It follows changes as they are made. Changing the page stays in the web app.
+
 ## Write an incident's summary
 
 Each incident starts with a summary that only says its state: **Outage** or **Degraded performance**. Under **Incidents**, type a line of your own, such as "Logins fail for some users; a fix is rolling out", and save. It shows on the page at once. Rewrite it as you learn more; clear it to put the default back.

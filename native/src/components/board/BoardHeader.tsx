@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
 import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
-import { Pressable } from "react-native";
+import Settings from "lucide-react-native/icons/settings";
+import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { ProjectMark } from "@/components/ProjectMark";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import type { Project } from "@/models/Project";
 
 interface BoardHeaderProps {
@@ -15,11 +16,13 @@ interface BoardHeaderProps {
 
 const countLine = (count: number | undefined) => (count === undefined ? undefined : `${count} ${count === 1 ? "ticket" : "tickets"}`);
 
-// The project mark beside its name in the display face; the switch opens the project picker sheet.
+// The project mark beside its name in the display face; the switch opens the project picker sheet, the gear the
+// project's settings for a viewer who can read a section of them.
 export const BoardHeader = ({ project, ticketCount }: BoardHeaderProps) => {
   const router = useRouter();
   const workspace = useSelectedWorkspace();
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
+  const showSettings = useAreaAccess(project?.id)?.("stacks") === true;
   return (
     <ScreenHeader
       eyebrow={workspace?.name}
@@ -28,14 +31,26 @@ export const BoardHeader = ({ project, ticketCount }: BoardHeaderProps) => {
       leading={project && <ProjectMark prefix={project.prefix} />}
       action={
         project && (
-          <Pressable
-            role="button"
-            aria-label="Switch project"
-            onPress={() => router.push("/board/project-picker")}
-            className="size-11 items-center justify-center rounded-md border border-input active:bg-accent"
-          >
-            <ChevronsUpDown size={18} color={String(muted)} />
-          </Pressable>
+          <View className="flex-row gap-2">
+            {showSettings && (
+              <Pressable
+                role="button"
+                aria-label="Project settings"
+                onPress={() => router.push({ pathname: "/board/project/[id]", params: { id: project.id } })}
+                className="size-11 items-center justify-center rounded-md border border-input active:bg-accent"
+              >
+                <Settings size={18} color={String(muted)} />
+              </Pressable>
+            )}
+            <Pressable
+              role="button"
+              aria-label="Switch project"
+              onPress={() => router.push("/board/project-picker")}
+              className="size-11 items-center justify-center rounded-md border border-input active:bg-accent"
+            >
+              <ChevronsUpDown size={18} color={String(muted)} />
+            </Pressable>
+          </View>
         )
       }
     />
