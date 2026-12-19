@@ -54,6 +54,7 @@ export const RunPlaySheet = () => {
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title={`Run ${label}`} className="px-0 pb-0" />
+      {plays.error && <ErrorDisplay error={plays.error} className="px-0" />}
       {inputs.length > 0 && (
         <RunPlayInputs inputs={inputs} values={values} onChange={(name, value) => setEdits((prev) => ({ ...prev, [name]: value }))} projectId={projectId} />
       )}

@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import type { PlayInput } from "@nexul/client-core/plays";
 
@@ -51,7 +51,8 @@ const InputField = ({ input, value, onChange, projectId }: { input: PlayInput; v
         aria-label={input.name}
         value={value}
         onChangeText={onChange}
-        keyboardType={input.type === "number" ? "decimal-pad" : "default"}
+        // A decimal pad has no minus sign, and a play's number input takes negatives.
+        keyboardType={input.type === "number" ? Platform.select({ ios: "numbers-and-punctuation", default: "numeric" }) : "default"}
         autoCapitalize="none"
         autoCorrect={false}
       />

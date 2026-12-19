@@ -108,6 +108,17 @@ describe("RunPlaySheet", () => {
     );
   });
 
+  test("a plays list that fails to load says so above the sheet's fields", async () => {
+    jest.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+      if (url === "/api/workspaces/ws-1/me") return me;
+      throw new Error("The plays didn't load.");
+    });
+    await renderSheet();
+
+    expect(await screen.findByText("The plays didn't load.")).toBeTruthy();
+  });
+
   test("a viewer whose role can't run plays gets no Run", async () => {
     me = { role_name: "Client", permissions: [], show_locked_actions: false };
     await renderSheet();
