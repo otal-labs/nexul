@@ -157,3 +157,13 @@ export const useOpenTicketThread = () =>
     mutationFn: requires("tickets:read", ({ id, workspaceId }: { id: string; workspaceId: string }) =>
       api.post<{ id: string }>(`/api/chat/tickets/${id}/thread`, { workspace_id: workspaceId })),
   });
+
+// A report lands on the doc's open feedback ticket when it has one; the answer says which, and the board takes the ticket.
+export const useReportDoc = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", (input: { doc_id: string; text: string; quote: string }) =>
+      api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/doc-feedback", input)),
+    onSuccess: ({ ticket }) => takeTicket(client, ticket),
+  });
+};
