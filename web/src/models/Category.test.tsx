@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { cycleTiming, isCurrentCycle, type Category } from "@/models/Category";
+import { isCurrentCycle } from "@nexul/client-core/ticketViews";
+
+import { cycleTiming, type Category } from "@/models/Category";
 
 const cycle = (starts_on: string, ends_on: string): Category => ({
   id: "c-1", project_id: "p-1", name: "Sprint 1", position: 0, color: "", starts_on, ends_on, created_at: "", updated_at: "",

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { TicketView, TicketViewFilter } from "@/models/TicketView";
+import type { TicketView, TicketViewFilter } from "@nexul/client-core/ticketViews";
 
 export const getTicketViewsKey = "getTicketViews";
 
