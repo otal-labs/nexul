@@ -188,6 +188,17 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
   });
 
+  test("tapping an agent-question notice opens its conversation", async () => {
+    mockInbox([{ ...docNotification, kind: "chat.agent_asked", subject_type: "conversation", subject_id: "c-1", subject_title: "Which branch holds the fix?" }], []);
+    await renderScreen();
+    await screen.findByText("Which branch holds the fix?");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Which branch holds the fix/ }));
+
+    expect(screen.getByText("Agent question")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/chat/c-1", { withAnchor: true });
+  });
+
   test("tapping a due-soon notice opens the ticket", async () => {
     mockInbox([{ ...ticketNotification, kind: "ticket.due_soon", subject_title: "Write migrations is due tomorrow" }]);
     await renderScreen();
