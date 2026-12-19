@@ -36,7 +36,8 @@ const failed: Backup = {
   error: "The bucket refused the upload: access denied.",
   started_at: "2026-12-19T02:00:00Z",
 };
-const completed: Backup = { ...failed, id: "b-3", status: "completed", size_bytes: 48e6, error: undefined };
+const { error: _refused, ...ran } = failed;
+const completed: Backup = { ...ran, id: "b-3", status: "completed", size_bytes: 48e6 };
 
 let settings: BackupSettings;
 let backups: Backup[];
