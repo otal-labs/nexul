@@ -160,9 +160,9 @@ export const TicketScreen = () => {
 
             <TicketSubTicketsSection ticketId={ticket.id} />
 
-            <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
-
             <ActiveRunLine targetType="ticket" targetId={ticket.id} tab="board" />
+
+            <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
 
             <View className="gap-2">
               <Microheader>Description</Microheader>
