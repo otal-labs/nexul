@@ -4,6 +4,7 @@ import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/ch
 
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageMarkdown, type TaskPress } from "@/components/chat/MessageMarkdown";
+import { HeldHtmlPage } from "@/components/docs/HeldHtmlPage";
 import { Text } from "@/components/ui/text";
 import { taskStarts } from "@/models/TaskList";
 
@@ -19,15 +20,20 @@ const MessageCode = ({ code }: { code: string }) => (
 // A file's name is the sender's, so it is escaped back into the link the line was.
 const markdownText = (text: string) => text.replace(/[\\`*_[\]()<>!#]/g, "\\$&");
 
+// Past this a page scrolls inside its frame, the web's cap in the stream.
+const STREAM_MAX_HEIGHT = 560;
+
 interface MessageSegmentProps {
   segment: MessageBodySegment;
+  pageAuthor: string | undefined;
   onTaskPress?: TaskPress | undefined;
 }
 
-const MessageSegment = ({ segment, onTaskPress }: MessageSegmentProps) => (
+const MessageSegment = ({ segment, pageAuthor, onTaskPress }: MessageSegmentProps) => (
   <>
     {segment.kind === "image" && <MessageImage src={segment.src} alt={segment.alt} />}
-    {segment.kind === "code" && <MessageCode code={segment.code} />}
+    {segment.kind === "code" && pageAuthor !== undefined && segment.page && <HeldHtmlPage code={segment.code} author={pageAuthor} maxHeight={STREAM_MAX_HEIGHT} />}
+    {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && <MessageCode code={segment.code} />}
     {segment.kind === "text" && <MessageMarkdown markdown={segment.text} onTaskPress={onTaskPress} />}
     {segment.kind === "file" && <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} />}
   </>
@@ -35,14 +41,21 @@ const MessageSegment = ({ segment, onTaskPress }: MessageSegmentProps) => (
 
 interface MessageBodyProps {
   body: string;
+  // pageAuthor, who posted it, offers html-page fences as pages run on a tap; left out where mayOfferPages says no.
+  pageAuthor?: string | undefined;
   // Gets each box's index across the whole body, counted over the text segments before its own.
   onTaskPress?: TaskPress | undefined;
 }
 
-export const MessageBody = ({ body, onTaskPress }: MessageBodyProps) => {
+export const MessageBody = ({ body, pageAuthor, onTaskPress }: MessageBodyProps) => {
   const segments = splitMessageBody(body);
   const starts = taskStarts(segments.map((segment) => (segment.kind === "text" ? segment.text : "")));
   return segments.map((segment, i) => (
-    <MessageSegment key={i} segment={segment} onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))} />
+    <MessageSegment
+      key={i}
+      segment={segment}
+      pageAuthor={pageAuthor}
+      onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))}
+    />
   ));
 };

@@ -27,4 +27,4 @@ can read no storage or cookie of the app's origin, cannot reach the parent docum
 no session. It opens no popup, submits no form, cannot navigate the app or go fullscreen; height and link messages are accepted
 only from its own frame. It can still load from and send to any host, as a doc's page can: what a reader types into a
 page reaches whoever wrote it. **Save to doc** opens New doc with the page as the body, so it becomes an ordinary doc page under
-ADR 0180. The phone shows the fence as code until its own card ships.
+ADR 0180. The phone shows the same messages' pages as a card that runs on a tap in its WebView, capped at the same height, with the source behind Show code, and opens a link from the page only within a second of the reader touching it; Open full width and Save to doc stay on the web.
