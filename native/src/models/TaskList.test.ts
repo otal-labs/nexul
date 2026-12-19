@@ -34,6 +34,36 @@ describe("ticking a box in a body", () => {
     expect(toggleTask(markdown, 2, "Quoted line")).toBe(markdown.replace("> - [ ] Quoted", "> - [x] Quoted"));
   });
 
+  test("numbered boxes count and code never changes, so the tapped box is the one ticked", () => {
+    const steps = "## Steps\n\n1. [ ] Reproduce\n2. [ ] Fix\n\n## Definition of done\n\n- [ ] Tests added";
+    expect(toggleTask(steps, 2, "Tests added")).toBe(steps.replace("- [ ] Tests", "- [x] Tests"));
+    const twice = "1. [ ] Tests added\n\n## Definition of done\n\n- [ ] Tests added";
+    expect(toggleTask(twice, 0, "Tests added")).toBe(twice.replace("1. [ ]", "1. [x]"));
+    const example = "Example:\n\n    - [ ] Tests added\n\n## Definition of done\n\n- [ ] Tests added";
+    expect(toggleTask(example, 0, "Tests added")).toBe("Example:\n\n    - [ ] Tests added\n\n## Definition of done\n\n- [x] Tests added");
+    expect(taskStarts(["- [ ] Parent\n\n    - [ ] Child"])).toEqual([0, 2]);
+  });
+
+  test("a CRLF body ticks and keeps its line endings", () => {
+    const crlf = "## Definition of done\r\n\r\n- [ ] Tests added\r\n- [ ] Guide page updated\r\n";
+    expect(toggleTask(crlf, 1, "Guide page updated")).toBe(crlf.replace("- [ ] Guide", "- [x] Guide"));
+  });
+
+  test("a box in a table isn't drawn, so it isn't counted", () => {
+    const cell = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "taskList", content: [task("Tests added", false)] }] }] }] };
+    const body = JSON.stringify({ type: "doc", content: [cell, { type: "taskList", content: [task("Tests added", false)] }] });
+    const ticked = JSON.parse(toggleTask(body, 0, "Tests added") ?? "null");
+    expect(ticked.content[0]).toEqual(cell);
+    expect(ticked.content[1].content[0].attrs.checked).toBe(true);
+  });
+
+  test("a mention matches the name the screen draws for it", () => {
+    const line = { type: "paragraph", content: [{ type: "text", text: "Ask " }, { type: "mention", attrs: { type: "person", id: "u1", label: "alice" } }] };
+    const body = JSON.stringify({ type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [line] }] }] });
+    expect(JSON.parse(toggleTask(body, 0, "Ask @Alice Smith") ?? "null").content[0].content[0].attrs.checked).toBe(true);
+    expect(toggleTask(body, 0, "Tell alice")).toBeNull();
+  });
+
   test("a rich body counts a parent item before its nested ones", () => {
     const ticked = JSON.parse(toggleTask(JSON.stringify(doc), 1, "Child") ?? "null");
     expect(ticked.content[0].content[0].attrs.checked).toBe(false);

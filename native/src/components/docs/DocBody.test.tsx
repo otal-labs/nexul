@@ -17,12 +17,24 @@ jest.mock("@/stores/sessionStore", () => ({ useSessionStore: { getState: () => (
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: (href: unknown) => mockPush(href) } }));
 
-// Stands in for the native view: a link is a pressable run that reports { url }, an inline image is its alt text's image.
+interface MarkdownProps {
+  markdown: string;
+  onLinkPress: (e: { url: string }) => void;
+  onTaskListItemPress?: (e: { index: number; checked: boolean; text: string }) => void;
+}
+
+// Stands in for the native view: a link is a pressable run that reports { url }, an inline image is its alt text's image,
+// and each box is a checkbox reporting its index within this one text, as the renderer does.
 jest.mock("react-native-enriched-markdown", () => {
   const { Text, View } = jest.requireActual("react-native");
   return {
-    EnrichedMarkdownText: ({ markdown, onLinkPress }: { markdown: string; onLinkPress: (e: { url: string }) => void }) => (
+    EnrichedMarkdownText: ({ markdown, onLinkPress, onTaskListItemPress }: MarkdownProps) => (
       <View>
+        {[...markdown.matchAll(/^- \[ \] (.*)$/gm)].map((box, index) => (
+          <Text key={`box-${index}`} role="checkbox" onPress={() => onTaskListItemPress?.({ index, checked: false, text: box[1] ?? "" })}>
+            {box[1]}
+          </Text>
+        ))}
         {markdown.split(/(!?\[[^\]]*\]\([^)]*\))/).map((part, i) => {
           const image = /^!\[([^\]]*)\]/.exec(part);
           const link = /^\[([^\]]*)\]\(([^)]*)\)$/.exec(part);
@@ -159,4 +171,23 @@ test("a page in a ticket runs only when the reader taps Run, named as the ticket
   await userEvent.press(screen.getByRole("button", { name: "Run page" }));
 
   expect(screen.getByTestId("webview").props.source.html).toContain("fetch('https://example.com/')");
+});
+
+test("a box after a code block reports its index across the whole body", async () => {
+  const boxes = (text: string) => ({ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [{ type: "paragraph", content: [{ type: "text", text }] }] }] });
+  const fenced = JSON.stringify({
+    type: "doc",
+    content: [boxes("Reproduce"), { type: "codeBlock", content: [{ type: "text", text: "- [ ] not a box" }] }, boxes("Tests added")],
+  });
+  const onTaskPress = jest.fn();
+  jest.mocked(api.post).mockResolvedValue({ chips: [] });
+  await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DocBody body={fenced} onTaskPress={onTaskPress} />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.press(screen.getByRole("checkbox", { name: "Tests added" }));
+
+  expect(onTaskPress).toHaveBeenCalledWith(1, "Tests added");
 });

@@ -1,7 +1,10 @@
 import { parseRichBody, type RichNode } from "@/models/Doc";
 
-// A task line as the markdown renderer reads one, quotes included, so counts and ticks match the boxes it draws.
-const TASK_LINE = /^((?:[ \t]*>)*[ \t]*[-*+][ \t]+\[)([ xX])(\](?=[ \t]|$))(.*)$/;
+// A task line as the markdown renderer reads one, quotes and ordered markers included, so counts and ticks match the
+// boxes it draws; the rest of the line stops at \n alone so a CRLF body keeps its \r.
+const TASK_LINE = /^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])(\](?=[ \t\r]|$))([^\n]*)$/;
+const LIST_ITEM = /^([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)/;
+const QUOTE = /^(?:[ \t]{0,3}>[ \t]?)*/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 interface TaskLine {
@@ -9,22 +12,41 @@ interface TaskLine {
   text: string;
 }
 
-// The task lines of a markdown text in order, skipping fenced blocks, which the renderer draws as code.
+const columns = (space: string) => [...space].reduce((col, ch) => (ch === "\t" ? col + 4 - (col % 4) : col + 1), 0);
+
+// The task lines of a markdown text in order, skipping fenced and indented code, which the renderer draws as code.
 const markdownTasks = (markdown: string): TaskLine[] => {
   const tasks: TaskLine[] = [];
   let open = "";
+  // Content columns of the list items a line may still belong to, innermost last: code sits 4 columns past the item's.
+  let items: number[] = [];
+  let blank = true;
+  let code = false;
   markdown.split("\n").forEach((line, i) => {
     const fence = FENCE.exec(line);
     if (open) {
       if (fence?.[1] && fence[1][0] === open[0] && fence[1].length >= open.length && line.slice(fence[0].length).trim() === "") open = "";
       return;
     }
+    if (line.trim() === "") {
+      blank = true;
+      return;
+    }
+    const inner = line.slice(QUOTE.exec(line)?.[0].length ?? 0);
+    const indent = columns(/^[ \t]*/.exec(inner)?.[0] ?? "");
+    const item = LIST_ITEM.exec(inner);
+    // A line without a blank before it continues its paragraph, so only a blank line or a new item leaves an item.
+    if (blank || item) items = items.filter((col) => col <= indent);
+    code = indent >= (items.at(-1) ?? 0) + 4 && (blank || code);
+    blank = false;
+    if (code) return;
     if (fence?.[1]) {
       open = fence[1];
       return;
     }
     const task = TASK_LINE.exec(line);
     if (task) tasks.push({ line: i, text: task[4] ?? "" });
+    if (item) items = [...items, columns(item[1] ?? "") + columns(item[2] ?? "")];
   });
   return tasks;
 };
@@ -40,11 +62,19 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, "")
     .toLowerCase();
 
+// A mention reads as whatever name or chip the screen gives it now, so it matches any text in the comparison.
+const ANY = "\u0000";
 const nodeText = (node: RichNode): string => {
   if (node.type === "text") return node.text ?? "";
-  if (node.type === "mention") return String(node.attrs?.label ?? "");
+  if (node.type === "mention") return ANY;
   return (node.content ?? []).map(nodeText).join("");
 };
+
+const sameText = (node: RichNode, text: string) =>
+  new RegExp(`^${nodeText(node).split(ANY).map(plain).join(".*")}$`, "u").test(plain(text));
+
+// The nodes richBodyToMarkdown writes as list markdown; a table or other node is flattened to text there, so its boxes aren't drawn.
+const DRAWN = new Set(["blockquote", "bulletList", "orderedList", "taskList", "listItem", "taskItem"]);
 
 interface Walk {
   seen: number;
@@ -57,10 +87,10 @@ const flipTaskItem = (nodes: RichNode[], target: number, text: string, walk: Wal
   nodes.map((node) => {
     if (walk.flipped !== undefined) return node;
     if (node.type === "taskItem" && walk.seen++ === target) {
-      walk.flipped = plain(nodeText(node.content?.[0] ?? { type: "text" })) === plain(text);
+      walk.flipped = sameText(node.content?.[0] ?? { type: "text" }, text);
       return walk.flipped ? { ...node, attrs: { ...node.attrs, checked: node.attrs?.checked !== true } } : node;
     }
-    return node.content ? { ...node, content: flipTaskItem(node.content, target, text, walk) } : node;
+    return node.content && DRAWN.has(node.type) ? { ...node, content: flipTaskItem(node.content, target, text, walk) } : node;
   });
 
 // The body with its index-th box flipped, kept in the format it was written in (the server counts a markdown body's
