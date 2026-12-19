@@ -6,10 +6,12 @@ import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-lib
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocScreen } from "@/components/docs/DocScreen";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { DocView } from "@/hooks/useDocView";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/components/docs/DocBody", () => ({
   DocBody: ({ body }: { body: string }) => jest.requireActual("react").createElement(jest.requireActual("react-native").Text, null, body),
 }));
@@ -18,7 +20,10 @@ jest.mock("@/components/plays/TargetPlaysSection", () => ({ TargetPlaysSection: 
 jest.mock("@/components/docs/comments/DocCommentsSection", () => ({ DocCommentsSection: () => null }));
 
 let mockCanWrite = true;
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => (area: string) => area === "editDocs" && mockCanWrite }));
+jest.mock("@/hooks/WorkspaceHooks", () => ({
+  ...jest.requireActual("@/hooks/WorkspaceHooks"),
+  useAreaAccess: () => (area: string) => area === "editDocs" && mockCanWrite,
+}));
 
 const doc = {
   id: "doc-1",
@@ -68,11 +73,47 @@ const renderScreen = async (openedOn?: DocView) => {
   return { ...rendered, client };
 };
 
+const initialWorkspace = useWorkspaceStore.getState();
+
 beforeEach(() => {
+  useWorkspaceStore.setState(initialWorkspace, true);
   jest.mocked(api.get).mockReset();
   jest.mocked(api.put).mockReset();
   jest.mocked(api.delete).mockReset();
   mockCanWrite = true;
+});
+
+describe("DocScreen report a problem", () => {
+  const withRole = (permissions: string[]) => {
+    const served = jest.mocked(api.get).getMockImplementation()!;
+    useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+    jest.mocked(api.get).mockImplementation((path: string) => {
+      if (path === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
+      if (path === "/api/workspaces/ws-1/me") return Promise.resolve({ role_name: "Member", permissions, show_locked_actions: false });
+      return served(path);
+    });
+  };
+
+  test("someone who can write tickets gets Report a problem, which opens the report sheet for this doc", async () => {
+    serve(clarification([]));
+    withRole(["docs:read", "tickets:write"]);
+    await renderScreen();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Report a problem" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/more/docs/report", params: { docId: "doc-1", projectId: "proj-1" } });
+  });
+
+  test("a reader who can't write tickets gets no Report a problem", async () => {
+    serve(clarification([]));
+    withRole(["docs:read"]);
+    await renderScreen();
+
+    expect(await screen.findByText("The doc body")).toBeTruthy();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Report a problem" })).toBeNull();
+  });
 });
 
 describe("DocScreen changes", () => {
