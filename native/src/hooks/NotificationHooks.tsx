@@ -37,6 +37,27 @@ export const useFetchUnreadCount = (enabled = true) => {
   return useQuery({ ...unreadCountQuery.options(workspaceId), enabled: enabled && !!workspaceId });
 };
 
+// The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
+export const findNotification = async (client: QueryClient, notificationId: string): Promise<Notification | undefined> => {
+  const cached = client
+    .getQueriesData<Notification[]>({ queryKey: [getNotificationsKey] })
+    .flatMap(([, list]) => list ?? [])
+    .find((n) => n.id === notificationId);
+  if (cached) return cached;
+  const notifications = await api.get<Notification[]>("/api/notifications");
+  return notifications.find((n) => n.id === notificationId);
+};
+
+// One of the viewer's own notices by id, so a screen shows its text from the server, never from a link; null when it isn't theirs.
+export const useNotification = (notificationId: string | undefined) => {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["notificationById", notificationId],
+    queryFn: async () => (await findNotification(client, notificationId ?? "")) ?? null,
+    enabled: !!notificationId,
+  });
+};
+
 const refreshNotifications = async (client: QueryClient) => {
   await client.invalidateQueries({ queryKey: [getNotificationsKey] });
   await client.invalidateQueries({ queryKey: [getUnreadCountKey] });

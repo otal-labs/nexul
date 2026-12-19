@@ -48,6 +48,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TokenRejected]: "Token rejected",
   [NotificationKind.MemoryProposed]: "Memory proposed",
   [NotificationKind.AgentAsked]: "Agent question",
+  [NotificationKind.BackupFailed]: "Backup failed",
+  [NotificationKind.RestoreChanged]: "Restore",
 };
 
 interface NotificationRowProps {

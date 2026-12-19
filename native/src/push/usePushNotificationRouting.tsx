@@ -4,24 +4,12 @@ import { useEffect } from "react";
 
 import { AREA_PERMISSION, projectPermissions } from "@nexul/client-core/permissions";
 
-import { api } from "@/api/client";
 import { subjectRoute, waitingRunRoute } from "@/components/inbox/InboxScreen";
-import { getNotificationsKey } from "@/hooks/NotificationHooks";
+import { findNotification } from "@/hooks/NotificationHooks";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
-import { SubjectType, type Notification } from "@/models/Notification";
+import { SubjectType } from "@/models/Notification";
 import { answerFromAction } from "@/push/questionPush";
-
-// The Inbox caches one list per workspace and a push can come from any of them; the unscoped list holds them all.
-const findNotification = async (notificationId: string): Promise<Notification | undefined> => {
-  const cached = queryClient
-    .getQueriesData<Notification[]>({ queryKey: [getNotificationsKey] })
-    .flatMap(([, list]) => list ?? [])
-    .find((n) => n.id === notificationId);
-  if (cached) return cached;
-  const notifications = await api.get<Notification[]>("/api/notifications");
-  return notifications.find((n) => n.id === notificationId);
-};
 
 // The same answer the Inbox's useAreaAccess gives, for the workspace the notification belongs to.
 const canReadTickets = async (workspaceId: string): Promise<boolean> => {
@@ -32,7 +20,7 @@ const canReadTickets = async (workspaceId: string): Promise<boolean> => {
 // Tapping only navigates; the mark-read call stays where the Inbox already makes it.
 const openNotification = async (notificationId: string, router: ImperativeRouter): Promise<void> => {
   router.push("/inbox" as Href);
-  const notification = await findNotification(notificationId);
+  const notification = await findNotification(queryClient, notificationId);
   if (!notification) return;
   // Only a ticket's route depends on the viewer's role; anything else opens without reading it.
   const ticketsReadable = notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id));

@@ -1,6 +1,7 @@
 import * as Application from "expo-application";
 import { useRouter } from "expo-router";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
+import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FileText from "lucide-react-native/icons/file-text";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
@@ -13,6 +14,7 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { FieldScreen } from "@/components/FieldScreen";
 import { Text } from "@/components/ui/text";
+import { useShowBackupsRow } from "@/hooks/BackupHooks";
 import { useShowRunnersRow } from "@/hooks/RunnerHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -23,6 +25,7 @@ export const MoreScreen = () => {
   const host = useSessionStore((s) => s.host);
   const workspace = useSelectedWorkspace();
   const showRunners = useShowRunnersRow();
+  const showBackups = useShowBackupsRow();
   const showPlays = useAreaAccess()?.("plays") === true;
 
   return (
@@ -36,6 +39,7 @@ export const MoreScreen = () => {
             <SettingsRow icon={FileText} label="Docs" onPress={() => router.push("/more/docs")} />
             {showPlays && <SettingsRow icon={Zap} label="Plays" onPress={() => router.push("/more/plays")} />}
             {showRunners && <SettingsRow icon={Server} label="Runners" onPress={() => router.push("/more/runners")} />}
+            {showBackups && <SettingsRow icon={DatabaseBackup} label="Backups" onPress={() => router.push("/more/backups")} />}
           </SettingsCard>
           <SettingsCard>
             <SettingsRow first icon={Settings} label="Your settings" onPress={() => router.push("/more/settings")} />

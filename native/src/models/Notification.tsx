@@ -32,6 +32,8 @@ export const NotificationKind = {
   TokenRejected: "secret_manager.token_rejected",
   MemoryProposed: "memory.proposed",
   AgentAsked: "chat.agent_asked",
+  BackupFailed: "instance.backup_failed",
+  RestoreChanged: "instance.restore_changed",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -56,6 +58,8 @@ export const SubjectType = {
   MemoryProposals: "memory_proposals",
   // Opens the chat thread, where an agent's question waits for Let my Agent answer or Decline.
   Conversation: "conversation",
+  // Opens the instance's backups under More, with the notice's title; the id is the backup's name.
+  Backups: "backups",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

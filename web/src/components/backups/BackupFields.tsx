@@ -1,10 +1,12 @@
 import { Controller, type Control } from "react-hook-form";
 
+import { backupConfigured } from "@nexul/client-core/backups";
+
 import { BackupBucketDialog } from "@/components/backups/BackupBucketDialog";
 import { FormInput } from "@/components/FormInput";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { Switch } from "@/components/ui/switch";
-import { BackupMaxKeep, backupConfigured, type BackupScheduleFormData, type BackupSettings } from "@/models/Backup";
+import { BackupMaxKeep, type BackupScheduleFormData, type BackupSettings } from "@/models/Backup";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
 type FieldProps = { control: Control<BackupScheduleFormData>; disabled: boolean };

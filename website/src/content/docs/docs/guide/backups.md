@@ -70,6 +70,10 @@ The card is not the only way in:
 - A [personal access token](/docs/guide/api-and-tokens/) of someone who holds the permission can call the same route, `POST /api/instance/backups/<id>/restore`, with the backup's name as `confirm`. Keep an Owner's tokens as closely as the Owner's sign-in.
 - Anyone who can run commands on the server's machine can run `nexul server restore`, or replace the database file outright. That includes whoever may [run commands on that machine](/docs/guide/runners/) through Nexul.
 
+## On the phone
+
+The [phone app](/docs/guide/phone-app/) shows the same status under **More**, **Backups**, to whoever may read the instance's settings: whether backups run, the bucket, how many are kept and when the next one runs, how the newest backup went, and where a restore stands. It updates as a backup starts and ends. A backup or restore notice in the inbox opens it with the notice's title. Changing the settings, **Back up now** and restoring stay on the web.
+
 ## With an agent
 
 Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object: the same fields as the card, `run_now` to start a backup, and `remove` to delete the settings. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.

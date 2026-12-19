@@ -8,6 +8,7 @@ import CalendarX from "lucide-react-native/icons/calendar-x";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import CircleX from "lucide-react-native/icons/circle-x";
+import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FilePenLine from "lucide-react-native/icons/file-pen-line";
 import FilePlus from "lucide-react-native/icons/file-plus";
 import GitPullRequestArrow from "lucide-react-native/icons/git-pull-request-arrow";
@@ -59,6 +60,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.TokenRejected]: KeyRound,
   [NotificationKind.MemoryProposed]: Lightbulb,
   [NotificationKind.AgentAsked]: MessageCircleQuestion,
+  [NotificationKind.BackupFailed]: DatabaseBackup,
+  [NotificationKind.RestoreChanged]: DatabaseBackup,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.

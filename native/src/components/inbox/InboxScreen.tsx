@@ -37,6 +37,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.MemoryProposals) return `/inbox/proposals/${notification.subject_id}`;
   // Only the member asked is told, and they may post in the conversation.
   if (notification.subject_type === SubjectType.Conversation) return `/chat/${notification.subject_id}`;
+  // Only people who may read the instance's settings are told; the screen reads the notice's title by its id.
+  if (notification.subject_type === SubjectType.Backups) return { pathname: "/more/backups", params: { notice: notification.id } };
   return null;
 };
 
