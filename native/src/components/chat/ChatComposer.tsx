@@ -7,6 +7,9 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { findPlayTrigger } from "@nexul/client-core/mention";
+
+import { PlayMentionList } from "@/components/chat/PlayMentionList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Text } from "@/components/ui/text";
 import { useEditMessage, usePostMessage } from "@/hooks/ChatHooks";
@@ -26,6 +29,10 @@ interface ChatComposerProps {
 export const ChatComposer = ({ conversationId, editing = null }: ChatComposerProps) => {
   const [draft, setDraft] = useState(editing?.body ?? "");
   const [focused, setFocused] = useState(false);
+  // null while the caret sits at the end, the usual place after typing.
+  const [caret, setCaret] = useState<number | null>(null);
+  // Set once by a pick, which swaps the whole text: Android would otherwise leave the caret anywhere.
+  const [pinned, setPinned] = useState<{ start: number; end: number } | undefined>(undefined);
   const router = useRouter();
   const post = usePostMessage(conversationId);
   const edit = useEditMessage();
@@ -35,6 +42,22 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
   const [brandForeground, muted, foreground] = useCSSVariable(["--color-brand-foreground", "--color-muted-foreground", "--color-foreground"]);
   const error = post.error ?? edit.error;
   const canSend = draft.trim() !== "" && draft.trim() !== editing?.body;
+  const caretAt = Math.min(caret ?? draft.length, draft.length);
+  const playTrigger = editing ? undefined : findPlayTrigger(draft.slice(0, caretAt));
+
+  const changeDraft = (text: string) => {
+    setDraft(text);
+    setCaret(null);
+  };
+
+  const pickPlay = (label: string) => {
+    if (!playTrigger) return;
+    const rest = draft.slice(caretAt);
+    const before = `${draft.slice(0, playTrigger.start)}${label} `;
+    setDraft(`${before}${rest.startsWith(" ") ? rest.slice(1) : rest}`);
+    setCaret(before.length);
+    setPinned({ start: before.length, end: before.length });
+  };
 
   // The draft clears at once because the optimistic row shows it; a failed send puts it back.
   const send = (queue = false) => {
@@ -44,8 +67,8 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
       edit.mutate({ messageId: editing.messageId, body }, { onSuccess: stopEditing });
       return;
     }
-    setDraft("");
-    post.mutate({ body, queue, computerId }, { onError: () => setDraft(body) });
+    changeDraft("");
+    post.mutate({ body, queue, computerId }, { onError: () => changeDraft(body) });
   };
 
   return (
@@ -59,12 +82,18 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
         </View>
       )}
       {error && <ErrorDisplay error={error} className="px-1" />}
+      {playTrigger && <PlayMentionList conversationId={conversationId} query={playTrigger.query} onPick={pickPlay} />}
       <View className={cn("flex-row items-end rounded-lg border bg-card py-1 pl-3.5 pr-1", focused ? "border-focus" : "border-input")}>
         <TextInput
           multiline
           autoFocus={!!editing}
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={changeDraft}
+          selection={pinned}
+          onSelectionChange={(e) => {
+            setCaret(e.nativeEvent.selection.end);
+            setPinned(undefined);
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder="Message"

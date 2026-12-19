@@ -41,7 +41,7 @@ export const useFetchWorkspacePlays = () => {
 // The plays a ticket or doc offers: enabled plays of that type the viewer may run in the project, at the ticket's stage.
 const applicablePlaysQuery = defineQuery({
   key: getApplicablePlaysKey,
-  fetch: (workspaceId: string, projectId: string, type: PlayType, stage: PlayStage | "") =>
+  fetch: (workspaceId: string, projectId: string, type: PlayType, stage: PlayStage | "any" | "") =>
     api.get<ListedPlay[]>(`/api/workspaces/${workspaceId}/plays/applicable?project_id=${projectId}&type=${type}${stage ? `&stage=${stage}` : ""}`),
   refreshes: {
     "play.created": { key: (p) => p.play.workspace_id },
@@ -56,6 +56,12 @@ export const useFetchApplicablePlays = (projectId: string, type: PlayType, stage
     ...applicablePlaysQuery.options(workspaceId, projectId, type, stage ?? ""),
     enabled: workspaceId !== "" && projectId !== "" && (type !== "ticket" || stage !== undefined),
   });
+};
+
+// The ticket plays of every stage the viewer may run in the project: what "@Agent <play>" in a ticket's thread can start.
+export const useFetchTicketThreadPlays = (projectId: string | undefined) => {
+  const workspaceId = useCurrentWorkspaceId() ?? "";
+  return useQuery({ ...applicablePlaysQuery.options(workspaceId, projectId ?? "", "ticket", "any"), enabled: workspaceId !== "" && !!projectId });
 };
 
 const refetchAutoPlays = (client: QueryClient, workspaceId: string, playId: string) =>

@@ -63,3 +63,11 @@ export const mentionChipText = (type: MentionType, template: string, chip: Menti
   if (type === "ticket") return renderTicketTemplate(template || DEFAULT_MENTION_CHIP_TEMPLATE, chip, title);
   return title;
 };
+
+// After "@Agent " in a ticket's thread, the words typed so far, which name a ticket play to start (ADR 0298); start is where they begin.
+export const findPlayTrigger = (textBeforeCaret: string): { start: number; query: string } | undefined => {
+  const match = /(?:^|\s)@agent[ \t]+([^\n@]*)$/i.exec(textBeforeCaret);
+  if (!match) return undefined;
+  const query = match[1] ?? "";
+  return { start: textBeforeCaret.length - query.length, query };
+};

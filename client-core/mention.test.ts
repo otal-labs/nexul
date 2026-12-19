@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { mentionChipText, type MentionChipData } from "@nexul/client-core/mention";
+import { findPlayTrigger, mentionChipText, type MentionChipData } from "@nexul/client-core/mention";
 
 const chip: MentionChipData = {
   type: "ticket",
@@ -46,5 +46,17 @@ describe("mentionChipText", () => {
 
   it("shows a doc's title whatever the format", () => {
     expect(mentionChipText("doc", "{ticket.Project}", { ...chip, type: "doc", title: "Runbook" }, "", "d-1")).toBe("Runbook");
+  });
+});
+
+describe("findPlayTrigger", () => {
+  it.each([
+    ["@Agent ", { start: 7, query: "" }],
+    ["please @agent fix wi", { start: 14, query: "fix wi" }],
+    ["@Agent", undefined],
+    ["mail@agent fix", undefined],
+    ["@Agent fix\nmore", undefined],
+  ])("%j", (text, trigger) => {
+    expect(findPlayTrigger(text)).toEqual(trigger);
   });
 });
