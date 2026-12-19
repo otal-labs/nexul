@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PLAY_STAGES, type PlayRunHealth, type PlayStage } from "@nexul/client-core/plays";
+import { PLAY_INPUT_TYPES, PLAY_STAGES, type PlayInput, type PlayRunHealth, type PlayStage } from "@nexul/client-core/plays";
 
 import type { AutoPlay } from "@/models/AutoPlay";
 
@@ -54,33 +54,10 @@ export const TEST_WITH_AI_KEY = "test-with-ai";
 // The built-in ticket play a ticket entering done starts through its seeded auto play.
 export const DECISIONS_CHECK_KEY = "decisions-check";
 
-// The kinds of value a play input takes (ADR 0293).
-export const PLAY_INPUT_TYPES = ["text", "number", "choice", "boolean"] as const;
-export type PlayInputType = (typeof PLAY_INPUT_TYPES)[number];
-
 export const PLAY_INPUT_TYPE_OPTIONS = PLAY_INPUT_TYPES.map((type) => ({
   value: type,
   label: { text: "Text", number: "Number", choice: "Choice", boolean: "Yes or no" }[type],
 }));
-
-// A value a play asks for when it is pressed; play_run checks the same rules.
-export interface PlayInput {
-  name: string;
-  type: PlayInputType;
-  required?: boolean;
-  default?: string;
-  options?: string[];
-}
-
-// A press's starting values: each input's default, and a yes-or-no input without one starts as no.
-export const initialInputValues = (inputs: PlayInput[]): Record<string, string> =>
-  Object.fromEntries(
-    inputs.map((input) => [input.name, input.default ?? (input.type === "boolean" ? "false" : "")]),
-  );
-
-// The first required input still empty, which keeps the run from starting.
-export const missingInput = (inputs: PlayInput[], values: Record<string, string>) =>
-  inputs.find((input) => input.required && (values[input.name] ?? "").trim() === "");
 
 export interface Play {
   id: string;

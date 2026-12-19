@@ -2,7 +2,7 @@ import { InlineSelect } from "@/components/autoplay/ComposerControls";
 import { microheaderClass } from "@/components/Microheader";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { PlayInput } from "@/models/Play";
+import type { PlayInput } from "@nexul/client-core/plays";
 
 interface PlayRunInputsSectionProps {
   inputs: PlayInput[];

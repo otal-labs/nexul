@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { PlayInput } from "@nexul/client-core/plays";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -13,10 +14,11 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 const mockRouter = { back: jest.fn(), push: jest.fn() };
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ playId: "pl-1", label: "Fix with AI", targetType: "ticket", targetId: "t-1", projectId: "p-1" }),
+  useLocalSearchParams: () => ({ playId: "pl-1", label: "Fix with AI", targetType: "ticket", targetId: "t-1", projectId: "p-1", stage: "progress" }),
 }));
 
 let me: MyWorkspaceInfo;
+let inputs: PlayInput[] | undefined;
 
 const renderSheet = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -29,6 +31,7 @@ const renderSheet = () => {
 
 beforeEach(() => {
   me = { role_name: "Developer", permissions: ["plays:run"], show_locked_actions: false };
+  inputs = undefined;
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   mockRouter.back.mockReset();
   mockRouter.push.mockReset();
@@ -36,6 +39,9 @@ beforeEach(() => {
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return me;
+    if (url === "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=progress") {
+      return [{ id: "pl-1", label: "Fix with AI", type: "ticket", can_run: true, ...(inputs && { inputs }) }];
+    }
     throw new Error(`unexpected GET ${url}`);
   });
 });
@@ -70,6 +76,47 @@ describe("RunPlaySheet", () => {
       model_options: [],
     });
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  test("a required input without a default holds Run, and the run carries every input with its default", async () => {
+    inputs = [
+      { name: "branch", type: "text", required: true },
+      { name: "environment", type: "choice", options: ["staging", "production"], default: "staging" },
+      { name: "dry_run", type: "boolean" },
+    ];
+    jest.mocked(api.post).mockResolvedValue({ id: "r-9", target_type: "ticket", target_id: "t-1" });
+    await renderSheet();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Fill in branch to run.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "staging" })).toBeChecked();
+
+    await user.type(screen.getByLabelText("branch"), "fix/login");
+    await user.press(screen.getByRole("radio", { name: "production" }));
+    await user.press(screen.getByRole("button", { name: "Run" }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/plays/pl-1/run", {
+        target_type: "ticket",
+        target_id: "t-1",
+        custom_instructions: "",
+        inputs: { branch: "fix/login", environment: "production", dry_run: "false" },
+        memory_ids: [],
+        model_options: [],
+      }),
+    );
+  });
+
+  test("a plays list that fails to load says so above the sheet's fields", async () => {
+    jest.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+      if (url === "/api/workspaces/ws-1/me") return me;
+      throw new Error("The plays didn't load.");
+    });
+    await renderSheet();
+
+    expect(await screen.findByText("The plays didn't load.")).toBeTruthy();
   });
 
   test("a viewer whose role can't run plays gets no Run", async () => {

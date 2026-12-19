@@ -29,6 +29,8 @@ export interface Trail {
   last_error: string;
   activity: AgentStep[];
   question?: TrailQuestion | null;
+  // The values the run was started with, by input name; absent when the play asks for none.
+  inputs?: Record<string, string>;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on, and the auto play that started it.

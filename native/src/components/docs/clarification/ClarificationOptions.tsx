@@ -22,7 +22,7 @@ interface OptionRowProps {
 }
 
 // A whole-row target: the radio or checkbox shows the state, the row takes the touch and names it to a screen reader.
-const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowProps) => (
+export const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowProps) => (
   <Pressable
     role={multi ? "checkbox" : "radio"}
     aria-checked={checked}

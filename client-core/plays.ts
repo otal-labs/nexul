@@ -12,6 +12,29 @@ export const PLAY_STAGE_LABELS: Record<PlayStage, string> = {
   done: "Done",
 };
 
+// The kinds of value a play input takes (ADR 0293).
+export const PLAY_INPUT_TYPES = ["text", "number", "choice", "boolean"] as const;
+export type PlayInputType = (typeof PLAY_INPUT_TYPES)[number];
+
+// A value a play asks for when it is pressed; play_run checks the same rules.
+export interface PlayInput {
+  name: string;
+  type: PlayInputType;
+  required?: boolean;
+  default?: string;
+  options?: string[];
+}
+
+// A press's starting values: each input's default, and a yes-or-no input without one starts as no.
+export const initialInputValues = (inputs: PlayInput[]): Record<string, string> =>
+  Object.fromEntries(
+    inputs.map((input) => [input.name, input.default ?? (input.type === "boolean" ? "false" : "")]),
+  );
+
+// The first required input still empty, which keeps the run from starting.
+export const missingInput = (inputs: PlayInput[], values: Record<string, string>) =>
+  inputs.find((input) => input.required && (values[input.name] ?? "").trim() === "");
+
 // Mirrors internal/plays.RunHealth: what the runs this person can see say about a play. last_run is null until it has run.
 export interface PlayRunHealth {
   last_run: { state: TrailState; started_at: string } | null;

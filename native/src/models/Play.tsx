@@ -1,7 +1,7 @@
 import type { EventPayloads } from "@otal-labs/nexul-sdk/events";
 
 import { normalRunOn } from "@nexul/client-core/autoPlayText";
-import type { PlayRunHealth, PlayStage } from "@nexul/client-core/plays";
+import type { PlayInput, PlayRunHealth, PlayStage } from "@nexul/client-core/plays";
 
 // An interview play runs on a project's Interview page, which the phone doesn't have; a stack play runs on a stack.
 export type PlayType = "ticket" | "doc" | "interview" | "stack";
@@ -17,6 +17,8 @@ export interface Play {
   show_when_stage: PlayStage | null;
   excluded_project_ids: string[];
   repository: "app" | "tests";
+  // Absent from an older server, whose plays ask for nothing.
+  inputs?: PlayInput[];
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
   auto_plays_on?: number;
   builtin_key: string;
@@ -76,6 +78,10 @@ export type RunTab = "board" | "more";
 
 export const runRoute = (tab: RunTab, trailId: string) => (tab === "board" ? `/board/run/${trailId}` : `/more/runs/${trailId}`);
 
-// The run sheet sits on the root stack, under the URL of the tab it opens from.
-export const runSheetRoute = (tab: RunTab, play: { id: string; label: string }, targetType: PlayType, targetId: string, projectId: string) =>
-  `/${tab === "board" ? "board" : "more/docs"}/run-play?playId=${play.id}&label=${encodeURIComponent(play.label)}&targetType=${targetType}&targetId=${targetId}&projectId=${projectId}`;
+// The run sheet sits on the root stack, under the URL of the tab it opens from; the stage finds the play in its target's list again.
+export const runSheetRoute = (
+  tab: RunTab,
+  play: { id: string; label: string },
+  target: { type: PlayType; id: string; projectId: string; stage: PlayStage | undefined },
+) =>
+  `/${tab === "board" ? "board" : "more/docs"}/run-play?playId=${play.id}&label=${encodeURIComponent(play.label)}&targetType=${target.type}&targetId=${target.id}&projectId=${target.projectId}&stage=${target.stage ?? ""}`;
