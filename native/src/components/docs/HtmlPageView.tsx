@@ -41,9 +41,11 @@ const useHtmlPageSource = (code: string) => {
 };
 
 // A page from a doc body, sized to its content; it never reaches the app's session, which lives outside the WebView.
-export const HtmlPageView = ({ code }: { code: string }) => {
+// maxHeight caps a page in a stream; past it the page scrolls inside its frame.
+export const HtmlPageView = ({ code, maxHeight }: { code: string; maxHeight?: number }) => {
   const source = useHtmlPageSource(code);
   const [height, setHeight] = useState(HTML_PAGE_MIN_HEIGHT);
+  const capped = maxHeight !== undefined && height > maxHeight;
 
   const onMessage = (event: WebViewMessageEvent) => {
     const message = readHtmlPageMessage(event.nativeEvent.data);
@@ -60,11 +62,11 @@ export const HtmlPageView = ({ code }: { code: string }) => {
       setSupportMultipleWindows={false}
       javaScriptCanOpenWindowsAutomatically={false}
       mixedContentMode="never"
-      scrollEnabled={false}
-      nestedScrollEnabled={false}
+      scrollEnabled={capped}
+      nestedScrollEnabled={capped}
       overScrollMode="never"
       // A height the page reports and a see-through canvas are values className can't carry onto a third-party view.
-      style={{ height, backgroundColor: "transparent" }}
+      style={{ height: capped ? maxHeight : height, backgroundColor: "transparent" }}
       accessibilityLabel="HTML page"
     />
   );

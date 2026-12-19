@@ -3,12 +3,12 @@ import { memo } from "react";
 import { Pressable, View } from "react-native";
 
 import { dropEchoedAuthor } from "@nexul/client-core/embed";
-import { isNote } from "@nexul/client-core/chat";
+import { isNote, mayOfferPages, splitMessageBody } from "@nexul/client-core/chat";
 
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { EmbedStack } from "@/components/chat/EmbedStack";
 import { HandoffGroup } from "@/components/chat/HandoffGroup";
-import { MessageAuthorLine, MessageAvatar } from "@/components/chat/MessageAuthor";
+import { MessageAuthorLine, MessageAvatar, useMessageAuthorName } from "@/components/chat/MessageAuthor";
 import { MessageBody } from "@/components/chat/MessageBody";
 import { MessageReactions } from "@/components/chat/MessageReactions";
 import { NoteFilePill } from "@/components/chat/NoteFilePill";
@@ -40,6 +40,9 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
     router.push({ pathname: "/chat/message-actions", params: { conversationId: message.conversation_id, messageId: message.id, ...(mode ? { mode } : {}) } });
   const edit = () => startEditing({ conversationId: message.conversation_id, messageId: message.id, body: message.body });
   const actionable = !message.pending;
+  const pages = mayOfferPages(message);
+  // A bubble sized to its text measures a page card's wrapped lines too narrow and cuts its foot, so one with a page takes the full width.
+  const holdsPage = pages && splitMessageBody(message.body).some((segment) => segment.kind === "code" && segment.page);
   return (
     <View className={cn("items-end gap-1 px-4", continuation ? "pt-1" : "pt-3", message.pending && "opacity-70")}>
       <Pressable
@@ -47,9 +50,9 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
         onLongPress={() => open()}
         accessibilityActions={actionable ? ownMessageActions : []}
         onAccessibilityAction={({ nativeEvent }) => (nativeEvent.actionName === "delete" ? open("delete") : edit())}
-        className="max-w-[82%] rounded-xl rounded-br-sm bg-brand-tint px-3.5 py-2 active:opacity-90"
+        className={cn("max-w-[82%] rounded-xl rounded-br-sm bg-brand-tint px-3.5 py-2 active:opacity-90", holdsPage && "w-[82%]")}
       >
-        <MessageBody body={message.body} />
+        <MessageBody body={message.body} pageAuthor={pages ? "you" : undefined} />
       </Pressable>
       {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}
     </View>
@@ -59,6 +62,8 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
 // Everyone else's text runs plain under a 32pt avatar, so a long thread reads as a transcript, not a stack of boxes.
 const OtherMessage = ({ message, continuation }: { message: Message; continuation: boolean }) => {
   const isBot = message.author_kind === "bot";
+  const name = useMessageAuthorName(message);
+  const pageAuthor = mayOfferPages(message) ? (message.author_kind === "agent" ? "the Agent" : name) : undefined;
   const embeds = isBot ? (message.embeds ?? []).map((embed) => dropEchoedAuthor(embed, message.author_name || "Bot")) : [];
   return (
     <View className={cn("flex-row gap-3 px-4", continuation ? "pt-1" : "pt-4")}>
@@ -66,7 +71,7 @@ const OtherMessage = ({ message, continuation }: { message: Message; continuatio
       <View className="min-w-0 flex-1 gap-1">
         {!continuation && <MessageAuthorLine message={message} />}
         {/* A mailed post reads as a mailed comment does: its fence stays a code block and no link of the sender's forms. */}
-        {(!isBot || message.via === "email") && <MessageBody body={message.body} />}
+        {(!isBot || message.via === "email") && <MessageBody body={message.body} pageAuthor={pageAuthor} />}
         {isBot && message.via !== "email" && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
         {embeds.length > 0 && <EmbedStack embeds={embeds} />}
         {isNote(message) && <NoteFilePill conversationId={message.conversation_id} attachmentId={message.attachment_id ?? ""} />}

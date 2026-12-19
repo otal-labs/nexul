@@ -24,15 +24,21 @@ export const MessageAvatar = ({ message }: { message: Message }) => {
   );
 };
 
-// The name in 13pt semibold and the mono clock time; a bot's post carries the BOT tag so it never passes for a person.
-export const MessageAuthorLine = ({ message }: { message: Message }) => {
+// The name a message's author goes by in the thread.
+export const useMessageAuthorName = (message: Message): string => {
   const resolvePerson = usePersonLookup(useCurrentWorkspaceId());
-  const isBot = message.author_kind === "bot";
-  const name =
-    (isBot && (message.author_name || "Bot")) ||
+  return (
+    (message.author_kind === "bot" && (message.author_name || "Bot")) ||
     (message.author_kind === "agent" && "Agent") ||
     (message.author_kind === "external" && personLabel(externalAuthor(message))) ||
-    personLabel(resolvePerson(message.author_id));
+    personLabel(resolvePerson(message.author_id))
+  );
+};
+
+// The name in 13pt semibold and the mono clock time; a bot's post carries the BOT tag so it never passes for a person.
+export const MessageAuthorLine = ({ message }: { message: Message }) => {
+  const isBot = message.author_kind === "bot";
+  const name = useMessageAuthorName(message);
   return (
     <View className="flex-row items-center gap-2">
       <Text numberOfLines={1} className="shrink text-row font-semibold">
