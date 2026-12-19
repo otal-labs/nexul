@@ -18,7 +18,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const project = { id: "p-1", name: "Acme Shop", prefix: "ACME" };
-const incident = { id: "o-1", stack_id: "s-1", name: "API", state: "down", started_at: "2026-12-19T10:00:00Z", summary: "Outage", written: false };
+const incident = { id: "o-1", stack_id: "s-1", name: "API", state: "down" as const, started_at: "2026-12-19T10:00:00Z", summary: "Outage", written: false };
 const publicPage = (summary: string): StatusPageView => ({
   page: { project_id: "p-1", public: true, url: "https://example.com/pub/status/abc", title: "Acme", stacks: [{ stack_id: "s-1", name: "API" }], updated_at: "" },
   incidents: [{ ...incident, summary }],
