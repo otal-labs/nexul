@@ -3,8 +3,8 @@ import { z } from "zod";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { StatusKind } from "@/models/Status";
+import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
-import { formatClockTime } from "@/utils/TimeUtility";
 
 export const TicketStatus = {
   Open: "open",
@@ -86,16 +86,6 @@ export interface Ticket {
   labels: string[] | null;
   claim?: TicketClaim | undefined;
 }
-
-// A lease a person or their agent holds on a ticket (ADR 0260); the server drops until once it lapses, and says so live.
-export interface TicketClaim {
-  by: string;
-  until?: string;
-}
-
-// Names who holds the ticket and until when, or that their claim lapsed unrenewed.
-export const claimTitle = (claim: TicketClaim): string =>
-  claim.until ? `Claimed by ${claim.by} until ${formatClockTime(claim.until)}` : `${claim.by}'s claim lapsed`;
 
 // nameOf turns the reporter's login into the name to show; the caller holds the people directory.
 type NameOf = (login: string) => string;

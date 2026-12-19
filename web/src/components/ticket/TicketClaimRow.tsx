@@ -1,3 +1,4 @@
+import { claimTitle, claimValue } from "@nexul/client-core/ticketClaim";
 import { LockKeyhole } from "lucide-react";
 import { useState } from "react";
 
@@ -7,8 +8,7 @@ import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/ticketPropertyRowStyle";
 import { useReleaseTicketClaim } from "@/hooks/TicketHooks";
 import { cn } from "@/lib/utils";
-import { claimTitle, type Ticket } from "@/models/Ticket";
-import { formatClockTime } from "@/utils/TimeUtility";
+import type { Ticket } from "@/models/Ticket";
 
 // Shown only while someone holds or held a claim; releasing is the way to free a ticket a stopped agent kept.
 export const TicketClaimRow = ({ ticket }: { ticket: Ticket }) => {
@@ -16,7 +16,6 @@ export const TicketClaimRow = ({ ticket }: { ticket: Ticket }) => {
   const release = useReleaseTicketClaim();
   const claim = ticket.claim;
   if (!claim) return null;
-  const value = claim.until ? `${claim.by} · until ${formatClockTime(claim.until)}` : `${claim.by} · lapsed`;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -26,7 +25,7 @@ export const TicketClaimRow = ({ ticket }: { ticket: Ticket }) => {
             <LockKeyhole className="size-3.5" aria-hidden />
           </span>
           <span className={rowLabelClass}>Claimed</span>
-          <span className={cn(rowValueClass, !claim.until && "text-warning")}>{value}</span>
+          <span className={cn(rowValueClass, !claim.until && "text-warning")}>{claimValue(claim)}</span>
         </PropertyRowTrigger>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-44 p-1">

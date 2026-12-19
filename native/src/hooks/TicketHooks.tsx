@@ -35,7 +35,8 @@ const takeIntoLists = (client: QueryClient, ticket: Partial<Ticket> | undefined)
 
 const takeIntoRecord = (client: QueryClient, ticket: Partial<Ticket> | undefined) => {
   if (!whole(ticket)) return void client.invalidateQueries(ticket?.id ? recordQueries(getTicketKey, ticket.id) : { queryKey: [getTicketKey] });
-  client.setQueriesData<Ticket>(recordQueries(getTicketKey, ticket.id), (old) => (old && !isOlder(ticket, old) ? { ...old, ...ticket } : old));
+  // claim is absent once released, so the merge must not keep the old one.
+  client.setQueriesData<Ticket>(recordQueries(getTicketKey, ticket.id), (old) => (old && !isOlder(ticket, old) ? { ...old, ...ticket, claim: ticket.claim } : old));
 };
 
 // Every view holding the ticket takes the copy a write answered with, so a move or an assignment refetches nothing.
@@ -60,6 +61,9 @@ const ticketsByProjectQuery = defineQuery({
     "ticket.tester_changed": intoLists,
     "ticket.due_date_changed": intoLists,
     "ticket.finished": intoLists,
+    "ticket.claimed": intoLists,
+    "ticket.claim_released": intoLists,
+    "ticket.claim_expired": intoLists,
     "ticket.deleted": {
       patch: (client, p) => client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] }, (list) => list?.filter((t) => t.id !== p.id)),
     },
@@ -88,6 +92,9 @@ const ticketQuery = defineQuery({
     "ticket.tester_changed": intoRecord,
     "ticket.due_date_changed": intoRecord,
     "ticket.finished": intoRecord,
+    "ticket.claimed": intoRecord,
+    "ticket.claim_released": intoRecord,
+    "ticket.claim_expired": intoRecord,
     "ticket.deleted": { record: (p) => p.id },
     "ticket.project_changed": { record: (p) => p.ticket_id },
   },
@@ -130,6 +137,15 @@ export const useSetTicketPriority = () => {
   return useMutation({
     mutationFn: requires("tickets:write", ({ id, priority }: { id: string; priority: TicketPriority }) =>
       api.patch<Ticket>(`/api/tickets/${id}/priority`, { priority })),
+    onSuccess: (ticket) => takeTicket(client, ticket),
+  });
+};
+
+// Frees the ticket from its claim, whoever holds it, so a stopped agent's ticket can be picked up again.
+export const useReleaseTicketClaim = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ id }: { id: string }) => api.delete<Ticket>(`/api/tickets/${id}/claim`)),
     onSuccess: (ticket) => takeTicket(client, ticket),
   });
 };
