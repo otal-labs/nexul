@@ -12,6 +12,7 @@ import FilePenLine from "lucide-react-native/icons/file-pen-line";
 import FilePlus from "lucide-react-native/icons/file-plus";
 import KeyRound from "lucide-react-native/icons/key-round";
 import Laptop from "lucide-react-native/icons/laptop";
+import Lightbulb from "lucide-react-native/icons/lightbulb";
 import MessageCircleQuestion from "lucide-react-native/icons/message-circle-question-mark";
 import MessageSquareReply from "lucide-react-native/icons/message-square-reply";
 import MoonStar from "lucide-react-native/icons/moon-star";
@@ -52,6 +53,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.TicketDueSoon]: CalendarClock,
   [NotificationKind.SweepFinished]: MoonStar,
   [NotificationKind.TokenRejected]: KeyRound,
+  [NotificationKind.MemoryProposed]: Lightbulb,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.

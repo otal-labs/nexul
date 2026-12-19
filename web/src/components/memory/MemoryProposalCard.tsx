@@ -2,6 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 
+import { showInvisible } from "@nexul/client-core/visibleText";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { FormInput } from "@/components/FormInput";
@@ -9,7 +11,6 @@ import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { AcceptProposalSchema, type AcceptProposalFormData, type MemoryProposal } from "@/models/MemoryProposal";
-import { showInvisible } from "@/utils/VisibleTextUtility";
 import { formatDateParts } from "@/utils/TimeUtility";
 
 interface MemoryProposalCardProps {

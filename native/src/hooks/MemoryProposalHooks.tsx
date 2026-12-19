@@ -1,0 +1,43 @@
+import { requires } from "@nexul/client-core/requires";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "@/api/client";
+import { defineQuery } from "@/lib/liveQuery";
+import type { MemoryProposal } from "@/models/MemoryProposal";
+
+export const getMemoryProposalsKey = "getMemoryProposals";
+
+// A project's open proposals; another device's accept, dismiss or a new proposal refreshes the list in place.
+const memoryProposalsQuery = defineQuery({
+  key: getMemoryProposalsKey,
+  fetch: (projectId: string) => api.get<MemoryProposal[]>(`/api/memories/proposals?project_id=${encodeURIComponent(projectId)}`),
+  refreshes: {
+    "memory.proposed": { key: (p) => p.project_id },
+    "memory_proposal.accepted": { key: (p) => p.project_id },
+    "memory_proposal.dismissed": { key: (p) => p.project_id },
+  },
+});
+
+export const useFetchMemoryProposals = (projectId: string) => useQuery({ ...memoryProposalsQuery.options(projectId), enabled: !!projectId });
+
+const useRefetchProposals = (projectId: string) => {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: [getMemoryProposalsKey, projectId] });
+};
+
+// The phone takes the lesson as proposed: an empty edit keeps the proposal's own title, when-to-use and text.
+export const useAcceptMemoryProposal = (projectId: string) => {
+  const refetch = useRefetchProposals(projectId);
+  return useMutation({
+    mutationFn: requires("memories:write", (id: string) => api.post<unknown>(`/api/memories/proposals/${id}/accept`, {})),
+    onSuccess: refetch,
+  });
+};
+
+export const useDismissMemoryProposal = (projectId: string) => {
+  const refetch = useRefetchProposals(projectId);
+  return useMutation({
+    mutationFn: requires("memories:write", (id: string) => api.delete<null>(`/api/memories/proposals/${id}`)),
+    onSuccess: refetch,
+  });
+};

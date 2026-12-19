@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { showInvisible } from "@/utils/VisibleTextUtility";
+import { showInvisible } from "./visibleText";
 
 // Every character either earlier helper revealed: all format characters, and the listed invisible ranges.
 const revealed = (code: number) =>

@@ -160,6 +160,17 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/more/calendar/m-1", { withAnchor: true });
   });
 
+  test("tapping a memory-proposed notice opens the project's open proposals", async () => {
+    mockInbox([{ ...docNotification, kind: "memory.proposed", subject_type: "memory_proposals", subject_id: "p-1", subject_title: "Restart the worker twice" }], []);
+    await renderScreen();
+    await screen.findByText("Restart the worker twice");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Restart the worker twice/ }));
+
+    expect(screen.getByText("Memory proposed")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
+  });
+
   test("tapping a due-soon notice opens the ticket", async () => {
     mockInbox([{ ...ticketNotification, kind: "ticket.due_soon", subject_title: "Write migrations is due tomorrow" }]);
     await renderScreen();
