@@ -1,5 +1,7 @@
 import { DatabaseBackup, Play, Trash2 } from "lucide-react";
 
+import { backupConfigured, backupHeadline } from "@nexul/client-core/backups";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { BackupBucketRow, BackupKeepRow, BackupNightlyRow } from "@/components/backups/BackupFields";
 import { BackupsFeed } from "@/components/backups/BackupsFeed";
@@ -13,7 +15,7 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useBackups, useBackupSettings, useRemoveBackupSettings, useRunBackup } from "@/hooks/BackupHooks";
-import { backupConfigured, BackupStatus, type BackupSettings } from "@/models/Backup";
+import { BackupStatus, type BackupSettings } from "@/models/Backup";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const FORM_ID = "backups-form";
@@ -23,18 +25,18 @@ const DESCRIPTION = "Copy the instance database to a bucket you own every night,
 // On or off from the settings, and how the newest backup went from the list, once it has loaded.
 const BackupsStatus = ({ settings }: { settings: BackupSettings }) => {
   const newest = useBackups().data?.items[0];
-  const failed = newest?.status === BackupStatus.Failed;
+  const headline = backupHeadline(settings.enabled, newest);
   const detail = newest ? `last ${formatRelativeTime(newest.started_at)}` : "no backup yet";
   return (
     <>
-      {failed && (
+      {headline === "failed" && (
         <SettingsStatus tone="destructive" detail={detail}>
           Last backup failed
         </SettingsStatus>
       )}
-      {!failed && (
-        <SettingsStatus tone={settings.enabled ? "success" : "muted"} detail={detail}>
-          {settings.enabled ? "On" : "Off"}
+      {headline !== "failed" && (
+        <SettingsStatus tone={headline === "on" ? "success" : "muted"} detail={detail}>
+          {headline === "on" ? "On" : "Off"}
         </SettingsStatus>
       )}
     </>

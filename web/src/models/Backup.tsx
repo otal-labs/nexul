@@ -63,8 +63,6 @@ export interface BackupSettingsPatch {
   keep?: number;
 }
 
-export const backupConfigured = (s: BackupSettings) => s.endpoint !== "" && s.bucket !== "" && s.access_key_id !== "" && s.secret_access_key_set;
-
 // Keep stays text in the form, so an emptied field reads as wrong rather than as zero.
 export const BackupScheduleFormSchema = z.object({
   keep: z
