@@ -35,6 +35,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Machine) return `/more/runners/machine/${notification.subject_id}`;
   // Only people who may write the project's memories are told, so the screen opens for whoever gets the notice.
   if (notification.subject_type === SubjectType.MemoryProposals) return `/inbox/proposals/${notification.subject_id}`;
+  // Only people who may read the instance's settings are told; the screen reads the notice's title by its id.
+  if (notification.subject_type === SubjectType.Backups) return { pathname: "/more/backups", params: { notice: notification.id } };
   return null;
 };
 

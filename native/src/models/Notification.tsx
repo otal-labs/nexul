@@ -31,6 +31,8 @@ export const NotificationKind = {
   SweepFinished: "auto_play.sweep_finished",
   TokenRejected: "secret_manager.token_rejected",
   MemoryProposed: "memory.proposed",
+  BackupFailed: "instance.backup_failed",
+  RestoreChanged: "instance.restore_changed",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -53,6 +55,8 @@ export const SubjectType = {
   Machine: "machine",
   // Opens the project's open memory proposals; the id is the project's.
   MemoryProposals: "memory_proposals",
+  // Opens the instance's backups under More, with the notice's title; the id is the backup's name.
+  Backups: "backups",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

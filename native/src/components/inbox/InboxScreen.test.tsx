@@ -166,6 +166,20 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/more/runners/machine/mc-1", { withAnchor: true });
   });
 
+  test("tapping a backup notice opens the instance's backups with its title", async () => {
+    mockInbox([{ ...docNotification, kind: "instance.backup_failed", subject_type: "backups", subject_id: "nexul-20261219.db", subject_title: "Tonight's backup failed: the bucket refused the upload" }], []);
+    await renderScreen();
+    await screen.findByText(/the bucket refused the upload/);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /the bucket refused the upload/ }));
+
+    expect(screen.getByText("Backup failed")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith(
+      { pathname: "/more/backups", params: { notice: docNotification.id } },
+      { withAnchor: true },
+    );
+  });
+
   test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {
     mockInbox([{ ...docNotification, kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Sprint planning" }], []);
     await renderScreen();
