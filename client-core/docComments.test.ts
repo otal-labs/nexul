@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorFound, docBareText } from "@nexul/client-core/docComments";
+import { anchorFound, docBareText, docPlainText } from "@nexul/client-core/docComments";
 
 const editorBody = JSON.stringify({
   type: "doc",
@@ -19,5 +19,23 @@ describe("anchorFound", () => {
   });
   it("loses the anchor once its words are edited away", () => {
     expect(anchorFound(docBareText(editorBody), "flow on Tuesday")).toBe(false);
+  });
+});
+
+describe("docPlainText", () => {
+  const structured = JSON.stringify({
+    type: "doc",
+    content: [
+      { type: "heading", content: [{ type: "text", text: "Problem" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Reviewers point at text." }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Select" }] }] }, { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Comment" }] }] }] },
+      { type: "paragraph", content: [{ type: "text", text: "Ask " }, { type: "mention", attrs: { type: "person", id: "u1", label: "alice" } }, { type: "text", text: " today" }] },
+    ],
+  });
+  it("puts each block on its own line and keeps a mention's label", () => {
+    expect(docPlainText(structured)).toBe("Problem\nReviewers point at text.\nSelect\nComment\nAsk @alice today\n");
+  });
+  it("matches a selection made across a mention", () => {
+    expect(anchorFound(docBareText(structured), "Ask @alice today")).toBe(true);
   });
 });

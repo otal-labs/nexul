@@ -10,12 +10,22 @@ export interface DocComments<M extends ChatMessage = ChatMessage> {
 export const isDocComment = (m: ChatMessage) => !!m.anchor || !!m.reply_to;
 
 interface PmNode {
+  type?: string;
   text?: string;
+  attrs?: { label?: string; id?: string };
   content?: PmNode[];
 }
 
-// A block's text runs together, as a reader selects it; blocks are spaced apart.
-const pmText = (node: PmNode): string => node.text ?? (node.content ?? []).map(pmText).join("") + " ";
+// A mention reads as the editor renders it, so a selection across one still matches.
+const pmLeaf = (node: PmNode) => (node.type === "mention" ? `@${node.attrs?.label ?? node.attrs?.id ?? ""}` : node.text);
+
+// A block's text runs together, as a reader selects it; each block ends its line, once even when nested.
+const pmText = (node: PmNode): string => {
+  const leaf = pmLeaf(node);
+  if (leaf !== undefined) return leaf;
+  const text = (node.content ?? []).map(pmText).join("");
+  return text.endsWith("\n") ? text : `${text}\n`;
+};
 
 // The stored body is editor JSON, or markdown on docs no editor has saved yet; the text a reader selects from.
 export const docPlainText = (body: string): string => {
