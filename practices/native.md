@@ -25,6 +25,7 @@ documentation disagree on an API, the documentation wins.
 | Updates | expo-updates | Runtime version policy `appVersion`; `updates.url` comes from the environment at build time |
 | Web content | react-native-webview | Only a doc's HTML page (ADR 0180): `HtmlPageView`, never a screen of the web app |
 | Push | expo-notifications | Registers on sign-in, clears on sign-out; `src/push/` |
+| Background tasks | expo-task-manager | The push task alone (`src/push/questionPushTask.ts`), imported by `index.ts` before the router |
 | Tests | jest-expo + React Native Testing Library | `bun run test` |
 | Lint | eslint-config-expo | `bun run lint` |
 
@@ -182,7 +183,15 @@ as written. In particular:
   denied permission skips registration and logs once, never nags. Tapping a
   notification opens the Inbox and pushes to the item its `notification_id`
   names, the same route the Inbox itself resolves; it never marks anything
-  read. Android's native FCM registration additionally needs
+  read. A "needs your answer" push is the one exception to a plain tap: a
+  background task (expo-task-manager, defined in `src/push/questionPushTask.ts`
+  and imported by the entry `index.ts` before `expo-router/entry`, because a
+  push or a button can start the app headless, where no route file loads)
+  reads the waiting run with the phone's own session and, for one
+  single-choice question of up to three options, replaces the notice with the
+  question and a button per option; a button answers the run, anything else
+  keeps the tap that opens the card. The push itself stays id-only.
+  Android's native FCM registration additionally needs
   `google-services.json`; `app.config.ts` reads its path from
   `NEXUL_GOOGLE_SERVICES_JSON` and includes it only when the file exists at
   build time, so a build without the owner's push setup still succeeds.

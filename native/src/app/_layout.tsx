@@ -1,5 +1,4 @@
 import "@/global.css";
-import "@/push/questionPushTask";
 
 import { QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { ThemeProvider } from "expo-router/react-navigation";

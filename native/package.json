@@ -2,7 +2,7 @@
   "name": "nexul-native",
   "private": true,
   "version": "0.1.1",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "scripts": {
     "start": "expo start --port 8095",
     "android": "expo run:android --port 8095",
