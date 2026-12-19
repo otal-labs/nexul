@@ -5,6 +5,12 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # A run over everything merged since a commit, for when merges were gated on local CI instead of this workflow.
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The last commit this workflow passed on; every change since it is checked
+        required: true
 
 permissions:
   contents: read
@@ -30,7 +36,7 @@ jobs:
       # scripts/ci.sh maps changed paths to jobs, so a local run and this workflow pick the same ones.
       - id: jobs
         env:
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
         run: scripts/ci.sh jobs | sed 's/$/=true/' >> "$GITHUB_OUTPUT"
 
   repo-check:
@@ -44,7 +50,7 @@ jobs:
       # The pull request's text comes in through the environment, never spliced into the script; a bot's quotes upstream release notes.
       - run: scripts/ci.sh repo
         env:
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
           PR_TITLE: ${{ github.event.pull_request.user.type != 'Bot' && github.event.pull_request.title || '' }}
           PR_BODY: ${{ github.event.pull_request.user.type != 'Bot' && github.event.pull_request.body || '' }}
           PUBLIC_TEXT_EXTRA: ${{ vars.PUBLIC_TEXT_EXTRA }}
@@ -57,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     # The stress step repeats the tests the change touches, read from the diff against the base.
     env:
-      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,7 +96,7 @@ jobs:
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
-      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -210,7 +216,7 @@ jobs:
       - run: cd web && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
       - run: scripts/ci.sh crawl
         env:
-          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          CI_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || inputs.base || github.event.before }}
       - if: failure()
         run: tail -n 200 .ci/*.log
       - if: always()
