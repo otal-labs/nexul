@@ -115,14 +115,6 @@ export const findMentionTrigger = (textBeforeCaret: string): MentionTriggerState
   return { start: at, query: token };
 };
 
-// After "@Agent " in a ticket's thread, the words typed so far, which name a ticket play to start (ADR 0298).
-export const findPlayTrigger = (textBeforeCaret: string): MentionTriggerState | undefined => {
-  const match = /(?:^|\s)@agent[ \t]+([^\n@]*)$/i.exec(textBeforeCaret);
-  if (!match) return undefined;
-  const query = match[1] ?? "";
-  return { start: textBeforeCaret.length - query.length, query };
-};
-
 // The one line an uploaded image occupies in a message body, matching the doc editor's bodyToMarkdown shape.
 const attachmentMarkdown = (attachment: Attachment): string =>
   `![${attachment.name}](${attachmentPath(attachment.id)})`;

@@ -8,6 +8,8 @@ import {
   type MouseEvent,
 } from "react";
 
+import { findPlayTrigger } from "@nexul/client-core/mention";
+
 import { Textarea } from "@/components/ui/textarea";
 import { ComposerAttachButton } from "@/components/chat/ComposerAttachButton";
 import { ComposerAttachmentStrip } from "@/components/chat/ComposerAttachmentStrip";
@@ -24,7 +26,6 @@ import {
   buildMentionCandidates,
   composeMessageBody,
   findMentionTrigger,
-  findPlayTrigger,
   matchesMentionPrefix,
   type MentionCandidate,
   type MentionTriggerState,
