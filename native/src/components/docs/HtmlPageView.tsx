@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Linking } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { Linking, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import { useCSSVariable, useUniwind } from "uniwind";
@@ -40,34 +40,40 @@ const useHtmlPageSource = (code: string) => {
   }, [code, appearance, key]);
 };
 
+// The page's script can post a link message itself, so one opens only this soon after the reader touched the page.
+const LINK_AFTER_TOUCH_MS = 1000;
+
 // A page from a doc body, sized to its content; it never reaches the app's session, which lives outside the WebView.
 // maxHeight caps a page in a stream; past it the page scrolls inside its frame.
 export const HtmlPageView = ({ code, maxHeight }: { code: string; maxHeight?: number }) => {
   const source = useHtmlPageSource(code);
   const [height, setHeight] = useState(HTML_PAGE_MIN_HEIGHT);
   const capped = maxHeight !== undefined && height > maxHeight;
+  const lastTouch = useRef(0);
 
   const onMessage = (event: WebViewMessageEvent) => {
     const message = readHtmlPageMessage(event.nativeEvent.data);
     if (message?.type === "height") setHeight(message.height);
-    if (message?.type === "link") void Linking.openURL(message.url);
+    if (message?.type === "link" && Date.now() - lastTouch.current < LINK_AFTER_TOUCH_MS) void Linking.openURL(message.url);
   };
 
   return (
-    <WebView
-      source={source}
-      originWhitelist={["*"]}
-      onShouldStartLoadWithRequest={allowPageLoad}
-      onMessage={onMessage}
-      setSupportMultipleWindows={false}
-      javaScriptCanOpenWindowsAutomatically={false}
-      mixedContentMode="never"
-      scrollEnabled={capped}
-      nestedScrollEnabled={capped}
-      overScrollMode="never"
-      // A height the page reports and a see-through canvas are values className can't carry onto a third-party view.
-      style={{ height: capped ? maxHeight : height, backgroundColor: "transparent" }}
-      accessibilityLabel="HTML page"
-    />
+    <View onTouchEnd={() => (lastTouch.current = Date.now())}>
+      <WebView
+        source={source}
+        originWhitelist={["*"]}
+        onShouldStartLoadWithRequest={allowPageLoad}
+        onMessage={onMessage}
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={false}
+        mixedContentMode="never"
+        scrollEnabled={capped}
+        nestedScrollEnabled={capped}
+        overScrollMode="never"
+        // A height the page reports and a see-through canvas are values className can't carry onto a third-party view.
+        style={{ height: capped ? maxHeight : height, backgroundColor: "transparent" }}
+        accessibilityLabel="HTML page"
+      />
+    </View>
   );
 };

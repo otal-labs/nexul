@@ -57,7 +57,7 @@ describe("a chat message's html-page fence", () => {
 
   test.each([
     ["the Agent's reply", { author_kind: "agent" as const }, false, "Page from the Agent"],
-    ["your own post", {}, true, "Page from you"],
+    ["your own post, under your name as the web shows it", {}, true, "Page from Alice"],
   ])("%s offers its page", async (_name, over, own, label) => {
     await render(<MessageRow message={message(over)} own={own} />);
 

@@ -41,6 +41,7 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
   const edit = () => startEditing({ conversationId: message.conversation_id, messageId: message.id, body: message.body });
   const actionable = !message.pending;
   const pages = mayOfferPages(message);
+  const name = useMessageAuthorName(message);
   // A bubble sized to its text measures a page card's wrapped lines too narrow and cuts its foot, so one with a page takes the full width.
   const holdsPage = pages && splitMessageBody(message.body).some((segment) => segment.kind === "code" && segment.page);
   return (
@@ -52,7 +53,7 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
         onAccessibilityAction={({ nativeEvent }) => (nativeEvent.actionName === "delete" ? open("delete") : edit())}
         className={cn("max-w-[82%] rounded-xl rounded-br-sm bg-brand-tint px-3.5 py-2 active:opacity-90", holdsPage && "w-[82%]")}
       >
-        <MessageBody body={message.body} pageAuthor={pages ? "you" : undefined} />
+        <MessageBody body={message.body} pageAuthor={pages ? name : undefined} />
       </Pressable>
       {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}
     </View>
