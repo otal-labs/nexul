@@ -19,13 +19,13 @@ Putting a doc in a published folder publishes it, so that takes the permission t
 
 A share link opens one doc, read-only, for anyone who has it, without an account. It shows that doc and nothing else.
 
-1. Open the doc, then its **⋯** menu, and choose **Share link…**.
+1. Open the doc, then its **⋯** menu, and choose **Share link…**. On the phone, **Share link** is at the foot of the doc.
 2. Pick how long the link lasts (1 day to a year; 30 days unless you change it) and choose **Create link**.
 3. Copy the link and send it. It shows **once**: Nexul keeps only a fingerprint of it, so nobody, you included, can see it again. Lost it? Revoke it and make another.
 
-The same dialog lists the doc's live links: who made each and when, when it expires, and the last day someone opened it. **Revoke** stops a link at once; it answers "Not found" from the next request. A doc holds up to 20 live links.
+The same dialog (on the phone, the same sheet) lists the doc's live links: who made each and when, when it expires, and the last day someone opened it. **Revoke** stops a link at once; it answers "Not found" from the next request. A doc holds up to 20 live links.
 
-Who can: making or revoking a link takes the same permission as publishing a folder (see [Who can publish](#who-can-publish)). Anyone who can read the doc sees its list. A link is made only in the web app, signed in as yourself: an API token, an automation, an agent (over MCP or its sign-in) and viewing as someone can't make one, because a link is a key and an agent's transcript leaves your instance. Agents see a doc's live links in `doc_get` and revoke one with `doc_update`'s `revoke_share_link`.
+Who can: making or revoking a link takes the same permission as publishing a folder (see [Who can publish](#who-can-publish)). Anyone who can read the doc sees its list. A link is made only in the app, on the web or the phone, signed in as yourself: an API token, an automation, an agent (over MCP or its sign-in) and viewing as someone can't make one, because a link is a key and an agent's transcript leaves your instance. Agents see a doc's live links in `doc_get` and revoke one with `doc_update`'s `revoke_share_link`.
 
 What the reader sees: the doc's text, as on a public site (see [What readers see](#what-readers-see)), with three differences: no images or files are shown, there is no search or page list, and there is no `llms.txt` or MCP endpoint. For its markdown, follow **View as markdown** at the foot of the page. Search engines are always asked to leave it out.
 
