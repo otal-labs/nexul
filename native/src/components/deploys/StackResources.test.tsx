@@ -58,12 +58,17 @@ test("a sample frame refetches only the stacks it names", async () => {
   expect(statsCalls()).toHaveLength(2);
 });
 
-test("picking a service charts it alone, and a wider range reads that range", async () => {
+test("picking a service charts it alone, falls back to the whole stack when it leaves, and a wider range reads that range", async () => {
   jest.mocked(api.get).mockResolvedValue(stats(GB));
   await renderResources();
 
-  await userEvent.press(await screen.findByRole("radio", { name: "web" }));
+  await userEvent.press(await screen.findByRole("radio", { name: "worker" }));
   expect(await screen.findByText("1 GB of 4 GB")).toBeTruthy();
+
+  const withoutWorker = stats(3 * GB);
+  jest.mocked(api.get).mockResolvedValue({ ...withoutWorker, services: withoutWorker.services.filter((s) => s.service !== "worker") });
+  dispatch(client)({ topic: "stack.stats_sampled", type: "event", payload: { machine: "acme-box", stack_ids: ["s-1"], minute: "2026-09-29T09:02:00Z" } });
+  expect(await screen.findByText("3 GB of 4 GB")).toBeTruthy();
 
   jest.mocked(api.get).mockResolvedValue({ ...stats(GB), services: [], deploys: [] });
   await userEvent.press(screen.getByRole("radio", { name: "Last 7 days" }));
