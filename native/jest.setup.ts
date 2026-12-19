@@ -1,5 +1,18 @@
 import "react-native-gesture-handler/jestSetup";
+import { timeoutManager } from "@tanstack/react-query";
 import { setUpTests } from "react-native-reanimated";
+
+// TanStack's cache timers (five minutes by default) kept a lone test file's process open after its tests; unref'd, they don't.
+const unref = <T,>(id: T): T => {
+  (id as { unref?: () => void }).unref?.();
+  return id;
+};
+timeoutManager.setTimeoutProvider({
+  setTimeout: (callback, delay) => unref(setTimeout(callback, delay)),
+  clearTimeout: (id) => clearTimeout(id),
+  setInterval: (callback, delay) => unref(setInterval(callback, delay)),
+  clearInterval: (id) => clearInterval(id),
+});
 
 // Native modules every screen test reaches through the app's stores and query client; tests may still override them.
 jest.mock("expo-sqlite/kv-store", () => {

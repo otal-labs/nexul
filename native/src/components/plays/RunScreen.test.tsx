@@ -114,6 +114,17 @@ describe("RunScreen", () => {
     expect(screen.queryByRole("switch", { name: "Teammates can steer" })).toBeNull();
   });
 
+  test("a teammate's steer is named above its bubble", async () => {
+    trail = {
+      ...trail, state: "running", question: null,
+      activity: [{ kind: "user_message", call_id: "", tool: "@bob", summary: "Check the migration first.", detail: "Check the migration first.", at: "2026-10-01T10:01:00Z" }],
+    };
+    await renderRun();
+
+    expect(screen.getByText("@bob")).toBeTruthy();
+    expect(screen.getByText("Check the migration first.", { exact: false })).toBeTruthy();
+  });
+
   test("a refused steer says why and keeps the message", async () => {
     trail = { ...trail, state: "running", question: null, activity: [] };
     const refusal = { message: "the run has ended", code: "invalid" };

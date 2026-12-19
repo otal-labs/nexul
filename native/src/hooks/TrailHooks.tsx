@@ -168,7 +168,6 @@ export const useAnswerRun = () => {
   });
 };
 
-// Answers with the run the message went to: the same one, or a new run when its T3 Code thread was deleted.
 // A steer goes into the running run between its steps; the run's frame brings it into the transcript.
 export const useSteerRun = () => {
   const client = useQueryClient();
@@ -191,6 +190,7 @@ export const useSetTeammatesSteer = () => {
   });
 };
 
+// Answers with the run the message went to: the same one, or a new run when its T3 Code thread was deleted.
 export const useContinueRun = () => {
   const client = useQueryClient();
   return useMutation({
