@@ -136,6 +136,7 @@ const responses: Record<string, unknown> = {
   "/api/tickets?project_id=p-1&without=body": [ticket("t-1", 1), ticket("t-2", 2), ticket("t-3", 3)],
   "/api/tickets/t-1": ticket("t-1", 1),
   "/api/tickets/t-1/ticket-links": { parent: null, children: [] },
+  "/api/tickets/t-1/release": null,
   "/api/tickets/sub-progress": {},
   "/api/ticket-views?project_id=p-1": [
     {
@@ -247,7 +248,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(27);
+    expect(gets).toHaveLength(28);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -262,7 +263,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(28);
+    expect(gets).toHaveLength(29);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -351,7 +352,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(27);
+    expect(gets).toHaveLength(28);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

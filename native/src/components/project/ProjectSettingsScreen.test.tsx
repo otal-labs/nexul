@@ -62,7 +62,7 @@ describe("ProjectSettingsScreen", () => {
     me = { role_name: "Member", permissions: ["tickets:read"], show_locked_actions: false };
     await renderScreen();
 
-    expect(await screen.findByText("Nothing here you can read in this project.")).toBeTruthy();
+    expect(await screen.findByText("Releases")).toBeTruthy();
     expect(screen.queryByText("Status page")).toBeNull();
     expect(statusReads()).toBe(0);
   });

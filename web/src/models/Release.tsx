@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ReleaseState } from "@nexul/client-core/releases";
+
 import type { PRLink } from "@/models/Ticket";
 
 // A project's named group of tickets (internal/tickets/releases.go); date is YYYY-MM-DD or "".
@@ -8,7 +10,7 @@ export interface Release {
   project_id: string;
   name: string;
   date: string;
-  state: "planned" | "shipped";
+  state: ReleaseState;
   notes_doc_id: string;
   archived: boolean;
   created_by: string;

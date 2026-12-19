@@ -1,5 +1,7 @@
 import { CircleDashedIcon, CircleCheckIcon } from "lucide-react";
 
+import { releaseStateLabel } from "@nexul/client-core/releases";
+
 import { NoFillBadge } from "@/components/ui/badge";
 import type { Release } from "@/models/Release";
 
@@ -13,6 +15,6 @@ export const ReleaseStateMark = ({ state }: ReleaseStateMarkProps) => (
     icon={state === "shipped" ? CircleCheckIcon : CircleDashedIcon}
     color={state === "shipped" ? "text-success" : "text-muted-foreground"}
   >
-    {state === "shipped" ? "Shipped" : "Planned"}
+    {releaseStateLabel(state)}
   </NoFillBadge>
 );

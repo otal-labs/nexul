@@ -1,12 +1,14 @@
 import { TicketIcon } from "lucide-react";
 
+import { RELEASE_TICKET_LIMIT } from "@nexul/client-core/releases";
+
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
 import { AddReleaseTicketMenu } from "@/components/release/AddReleaseTicketMenu";
 import { ReleaseTicketRow } from "@/components/release/ReleaseTicketRow";
-import { RELEASE_TICKET_LIMIT, useFetchReleaseTickets } from "@/hooks/ReleaseHooks";
+import { useFetchReleaseTickets } from "@/hooks/ReleaseHooks";
 import type { Release } from "@/models/Release";
 
 interface ReleaseTicketsSectionProps {
