@@ -18,7 +18,9 @@ const memoryProposalsQuery = defineQuery({
   },
 });
 
-export const useFetchMemoryProposals = (projectId: string) => useQuery({ ...memoryProposalsQuery.options(projectId), enabled: !!projectId });
+// Only people who may write the project's memories see proposals; anyone else sends no request.
+export const useFetchMemoryProposals = (projectId: string, mayDecide: boolean) =>
+  useQuery({ ...memoryProposalsQuery.options(projectId), enabled: mayDecide && !!projectId });
 
 const useRefetchProposals = (projectId: string) => {
   const client = useQueryClient();

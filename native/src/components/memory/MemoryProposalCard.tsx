@@ -29,7 +29,7 @@ export const MemoryProposalCard = ({ proposal }: { proposal: MemoryProposal }) =
   const busy = accept.isPending || dismiss.isPending;
   const by = proposal.proposed_via === "mcp" ? "An agent run proposed this from" : "Proposed from";
   return (
-    <View className="gap-3 rounded-xl border border-border bg-card p-4">
+    <View className="mx-4 gap-3 rounded-xl border border-border bg-card p-4">
       <Text className="text-xs text-muted-foreground">
         {`${by} `}
         <Text

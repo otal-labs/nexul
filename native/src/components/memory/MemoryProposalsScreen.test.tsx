@@ -93,13 +93,12 @@ describe("MemoryProposalsScreen", () => {
     expect(await screen.findByText("Nothing waits for a decision")).toBeTruthy();
   });
 
-  test("a role that can't write memories gets neither Accept nor Dismiss", async () => {
+  test("a role that can't write memories is told so and asks the server for no proposals", async () => {
     me = { role_name: "Client", permissions: ["memories:read"], show_locked_actions: false };
     await renderScreen();
 
-    await screen.findByText(proposal.title);
-
-    expect(screen.queryByRole("button", { name: `Accept ${proposal.title}` })).toBeNull();
-    expect(screen.queryByRole("button", { name: `Dismiss ${proposal.title}` })).toBeNull();
+    expect(await screen.findByText("Not yours to decide")).toBeTruthy();
+    expect(jest.mocked(api.get).mock.calls.map(([url]) => url)).not.toContain("/api/memories/proposals?project_id=p-1");
+    expect(screen.queryByText(proposal.title)).toBeNull();
   });
 });
