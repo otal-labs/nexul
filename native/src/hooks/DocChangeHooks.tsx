@@ -18,8 +18,14 @@ const docChangeRequestsQuery = defineQuery({
     "doc.change_proposed": ofDoc,
     "doc.change_accepted": ofDoc,
     "doc.change_declined": ofDoc,
-    // A save moves the live text each request is shown against, and can leave one stale.
-    "doc.updated": ofDoc,
+    // A save moves the live text each request is shown against and can leave one stale; with none open there is nothing to refetch.
+    "doc.updated": {
+      patch: (client, p) =>
+        void client.invalidateQueries({
+          queryKey: [getDocChangeRequestsKey, p.doc.id],
+          predicate: (query) => ((query.state.data as DocChangeRequests | undefined)?.open ?? 0) > 0,
+        }),
+    },
   },
 });
 

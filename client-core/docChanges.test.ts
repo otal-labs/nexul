@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { docChangeRows } from "@nexul/client-core/docChanges";
+import { docChangeRows, shownChangeText } from "@nexul/client-core/docChanges";
 
 describe("docChangeRows", () => {
   it("keeps one unchanged line either side of a change and folds the rest", () => {
@@ -15,13 +15,19 @@ describe("docChangeRows", () => {
       { type: "fold", count: 1 },
     ]);
   });
-  it("leaves blank lines out, so the line beside a change is the text next to it", () => {
-    expect(docChangeRows("a\n\nold\n\nb", "a\n\nnew\n\nb")).toEqual([
-      { type: "context", text: "a" },
+  it("shows a change made only of blank lines, and never counts or keeps a blank line as context", () => {
+    expect(docChangeRows("a\n\nb", "a\nb")).toContainEqual({ type: "remove", text: "" });
+    expect(docChangeRows("x\n\ny\n\nold", "x\n\ny\n\nnew")).toEqual([
+      { type: "fold", count: 1 },
+      { type: "context", text: "y" },
       { type: "remove", text: "old" },
       { type: "add", text: "new" },
-      { type: "context", text: "b" },
     ]);
+  });
+  it("names a blank changed line and marks whitespace a reader can't see", () => {
+    expect(shownChangeText("")).toBe("(blank line)");
+    expect(shownChangeText("done  ")).toBe("done··");
+    expect(shownChangeText("a\u200bb")).toBe("a\\u200bb");
   });
   it("folds an unchanged doc into one count", () => {
     expect(docChangeRows("a\nb", "a\nb")).toEqual([{ type: "fold", count: 2 }]);

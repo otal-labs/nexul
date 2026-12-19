@@ -153,7 +153,7 @@ describe("dispatch", () => {
     ["meeting.cancelled", { meeting: { id: "rec-1", workspace_id: "ws-1" } }, [getMeetingKey]],
     ["meeting.restored", { meeting: { id: "rec-1", workspace_id: "ws-1" } }, [getMeetingKey]],
     ["meeting.replied", { meeting_id: "rec-1", workspace_id: "ws-1" }, [getMeetingKey]],
-    ["doc.updated", { doc: { id: "rec-1", title: "Spec", version: 2 } }, [getDocKey, getDocChangeRequestsKey]],
+    ["doc.updated", { doc: { id: "rec-1", title: "Spec", version: 2 } }, [getDocKey]],
     ["doc.trashed", { id: "rec-1", project_id: "p-1", purge_at: "2027-01-09T00:00:00Z" }, [getDocKey]],
     ["doc.restored", { doc: { id: "rec-1", project_id: "p-1" }, folder_gone: false }, [getDocKey]],
     ["doc.clarification.answer_saved", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, round: 1, question_id: "q-1" }, [getDocClarificationKey]],
@@ -174,6 +174,20 @@ describe("dispatch", () => {
       expect(client.getQueryState([key, "rec-1"])?.isInvalidated).toBe(true);
       expect(client.getQueryState([key, "rec-2"])?.isInvalidated).toBe(false);
     });
+  });
+
+  test("a doc save refetches that doc's change requests only while some are open", () => {
+    const client = new QueryClient();
+    client.setQueryData([getDocChangeRequestsKey, "rec-1"], { open: 1, can_decide: true, items: [] });
+    client.setQueryData([getDocChangeRequestsKey, "rec-2"], { open: 0, can_decide: true, items: [] });
+    client.setQueryData([getDocChangeRequestsKey, "rec-3"], { open: 1, can_decide: true, items: [] });
+
+    dispatch(client)({ topic: "doc.updated", type: "event", payload: { doc: { id: "rec-1", title: "Spec", version: 2 } } });
+    dispatch(client)({ topic: "doc.updated", type: "event", payload: { doc: { id: "rec-2", title: "Spec", version: 2 } } });
+
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-2"])?.isInvalidated).toBe(false);
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-3"])?.isInvalidated).toBe(false);
   });
 
   // The frame carries the whole ticket, so each view holding it takes the copy, however a link opened it.

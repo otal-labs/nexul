@@ -1,4 +1,4 @@
-import { docChangeRows } from "@nexul/client-core/docChanges";
+import { docChangeRows, shownChangeText } from "@nexul/client-core/docChanges";
 import { useMemo } from "react";
 import { View } from "react-native";
 
@@ -25,10 +25,10 @@ export const DocChangeDiff = ({ current, after }: { current: string; after: stri
               {sign[row.type]}
             </Text>
             <Text
-              aria-label={row.type === "context" ? undefined : `${row.type === "add" ? "Added" : "Removed"}: ${row.text}`}
-              className="flex-1 font-mono text-xs leading-5"
+              aria-label={row.type === "context" ? undefined : `${row.type === "add" ? "Added" : "Removed"}: ${shownChangeText(row.text)}`}
+              className={cn("flex-1 font-mono text-xs leading-5", row.text === "" && "text-muted-foreground")}
             >
-              {row.text || " "}
+              {row.type === "context" ? row.text : shownChangeText(row.text)}
             </Text>
           </View>
         ),
