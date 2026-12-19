@@ -10,6 +10,7 @@ import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketT
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketClaimField } from "@/components/board/TicketClaim";
 import { TicketEvidenceSection } from "@/components/board/TicketEvidenceSection";
+import { TicketMergeSection } from "@/components/board/TicketMergeSection";
 import { TicketPerson } from "@/components/board/TicketPeople";
 import { TicketPriorityField } from "@/components/board/TicketPriorityField";
 import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSection";
@@ -150,6 +151,7 @@ export const TicketScreen = () => {
             </View>
 
             <TicketSubTicketsSection ticketId={ticket.id} />
+            <TicketMergeSection ticketId={ticket.id} projectId={ticket.project_id} />
 
             <ActiveRunLine targetType="ticket" targetId={ticket.id} tab="board" />
 

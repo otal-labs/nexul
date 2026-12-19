@@ -45,6 +45,12 @@ export const takeTicket = (client: QueryClient, ticket: Ticket) => {
   takeIntoRecord(client, ticket);
 };
 
+// A merge frame names the duplicate and the ticket it went into; both records change.
+const bothMerged = {
+  patch: (client: QueryClient, p: { ticket_id: string; into_id: string }) =>
+    [p.ticket_id, p.into_id].forEach((id) => void client.invalidateQueries(recordQueries(getTicketKey, id))),
+};
+
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
 const intoRecord = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoRecord(client, p.ticket as Partial<Ticket> | undefined) };
 
@@ -64,6 +70,9 @@ const ticketsByProjectQuery = defineQuery({
     "ticket.claimed": intoLists,
     "ticket.claim_released": intoLists,
     "ticket.claim_expired": intoLists,
+    // A merge closes the duplicate without a status frame, and an un-merge reopens it.
+    "ticket.merged": { key: (p) => p.project_id },
+    "ticket.unmerged": { key: (p) => p.project_id },
     "ticket.deleted": {
       patch: (client, p) => client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] }, (list) => list?.filter((t) => t.id !== p.id)),
     },
@@ -95,6 +104,8 @@ const ticketQuery = defineQuery({
     "ticket.claimed": intoRecord,
     "ticket.claim_released": intoRecord,
     "ticket.claim_expired": intoRecord,
+    "ticket.merged": bothMerged,
+    "ticket.unmerged": bothMerged,
     "ticket.deleted": { record: (p) => p.id },
     "ticket.project_changed": { record: (p) => p.ticket_id },
   },
