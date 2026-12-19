@@ -76,7 +76,7 @@ const OtherMessage = ({ message, continuation }: { message: Message; continuatio
         {(!isBot || message.via === "email") && <MessageBody body={message.body} pageAuthor={pageAuthor} />}
         {isBot && message.via !== "email" && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
         {embeds.length > 0 && <EmbedStack embeds={embeds} />}
-        {message.ask && <AgentAskLine messageId={message.id} ask={message.ask} />}
+        {message.ask && <AgentAskLine conversationId={message.conversation_id} messageId={message.id} ask={message.ask} />}
         {isNote(message) && <NoteFilePill conversationId={message.conversation_id} attachmentId={message.attachment_id ?? ""} />}
         {message.handoffs && message.handoffs.length > 0 && <HandoffGroup message={message} handoffs={message.handoffs} />}
         {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}

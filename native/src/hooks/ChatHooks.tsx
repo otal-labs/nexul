@@ -5,6 +5,7 @@ import { applyReaction, conversationLabel, upsertMessage, type Conversation, typ
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
@@ -177,12 +178,22 @@ export const useEditMessage = () => {
   });
 };
 
+interface DecideAskInput {
+  conversationId: string;
+  messageId: string;
+  accept: boolean;
+}
+
 // Agreeing to another member's agent's question starts your own Agent on it; declining ends it (ADR 0302).
 export const useDecideAsk = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("none", ({ messageId, accept }: { messageId: string; accept: boolean }) => api.put<Message>(`/api/chat/messages/${messageId}/ask`, { accept })),
+    mutationFn: requires("none", ({ messageId, accept }: DecideAskInput) => api.put<Message>(`/api/chat/messages/${messageId}/ask`, { accept })),
     onSuccess: (message) => upsertCachedMessage(client, message),
+    // Expiry is settled only on read, so a refused decision refetches the thread for the status that replaced "asked".
+    onError: (error, { conversationId }) => {
+      if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: [getChatMessagesKey, conversationId] });
+    },
   });
 };
 
