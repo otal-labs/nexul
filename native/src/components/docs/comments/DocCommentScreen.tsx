@@ -2,13 +2,14 @@ import { docPlainText } from "@nexul/client-core/docComments";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { DocCommentLine } from "@/components/docs/comments/DocCommentLine";
 import { DocCommentQuote } from "@/components/docs/comments/DocCommentQuote";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
+import { SelectableDocText } from "@/components/docs/SelectableDocText";
 import { Microheader } from "@/components/Microheader";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,20 +23,6 @@ interface DocCommentScreenProps {
   // Set to answer that comment; without it the screen starts a new comment on text the reader selects.
   replyTo?: string | undefined;
 }
-
-// The doc's text in a field that only selects: a phone's Text reports no selection, while a field reports its range.
-const SelectableDocText = ({ text, onQuote }: { text: string; onQuote: (quote: string) => void }) => (
-  <TextInput
-    multiline
-    value={text}
-    showSoftInputOnFocus={false}
-    scrollEnabled
-    aria-label="Doc text"
-    onSelectionChange={({ nativeEvent: { selection } }) => onQuote(text.slice(selection.start, selection.end).trim())}
-    className="max-h-80 rounded-xl border border-border bg-card px-4 py-3 text-body leading-[22px] text-foreground"
-    textAlignVertical="top"
-  />
-);
 
 const Composer = ({ doc, replyTo }: { doc: Doc; replyTo?: string | undefined }) => {
   const router = useRouter();
