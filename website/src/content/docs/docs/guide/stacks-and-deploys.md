@@ -213,7 +213,7 @@ The machine's runner reads every running container once a minute and sends the r
 
 Containers on a Windows container host are not charted yet: docker prints their memory without a limit, and the card stays empty. The reading of `docker stats` output has so far been checked against its recorded formats only, not on a real machine; if the card stays empty while a Linux stack runs, report it with the runner's log.
 
-Anyone who can open the stack sees the card. `GET /api/stacks/{id}/stats?hours=1..168` serves it, with the machine's memory as `host_memory`, and `stack_get` with `stats_hours` returns each service's latest and peak CPU (in thousandths of a core) and memory (in bytes) over that many hours.
+Anyone who can open the stack sees the card, and the same charts sit on the stack in the [phone app](/docs/guide/phone-app/). `GET /api/stacks/{id}/stats?hours=1..168` serves it, with the machine's memory as `host_memory`, and `stack_get` with `stats_hours` returns each service's latest and peak CPU (in thousandths of a core) and memory (in bytes) over that many hours.
 
 ## Error rate
 

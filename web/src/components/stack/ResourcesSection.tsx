@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { ALL_SERVICES } from "@nexul/client-core/stackStats";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -8,7 +10,6 @@ import { ResourceCharts } from "@/components/stack/ResourceCharts";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchStackStats } from "@/hooks/StackHooks";
 import type { Stack } from "@/models/Stack";
-import { ALL_SERVICES } from "@/utils/StackStatsUtility";
 
 const HOUR = { hours: 1, label: "1h", words: "hour" };
 const RANGES = [

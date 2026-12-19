@@ -3,10 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { StackStats } from "@nexul/client-core/stackStats";
+
 import { ResourcesSection } from "@/components/stack/ResourcesSection";
 import { stackFollower } from "@/hooks/StackHooks";
 import type { Stack } from "@/models/Stack";
-import type { StackStats } from "@/models/StackStats";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));

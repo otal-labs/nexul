@@ -4,6 +4,7 @@ import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/cli
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 import { requires } from "@nexul/client-core/requires";
+import type { StackStats } from "@nexul/client-core/stackStats";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -18,6 +19,7 @@ export const getStackServicesKey = "getStackServices";
 export const getStackExplanationKey = "getStackExplanation";
 export const getStackDeploysKey = "getStackDeploys";
 export const getStackChecksKey = "getStackChecks";
+export const getStackStatsKey = "getStackStats";
 
 const stacksQuery = defineQuery({
   key: getStacksKey,
@@ -74,6 +76,18 @@ const stackChecksQuery = defineQuery({
 
 export const useFetchStackChecks = (stackId: string | undefined) =>
   useQuery({ ...stackChecksQuery.options(stackId), enabled: !!stackId });
+
+// A runner's minute of samples names every stack it touched, so only those stacks' charts refetch, at every range.
+const stackStatsQuery = defineQuery({
+  key: getStackStatsKey,
+  fetch: (stackId: string | undefined, hours: number) => api.get<StackStats>(`/api/stacks/${stackId}/stats?hours=${hours}`),
+  refreshes: {
+    "stack.stats_sampled": { patch: (client, p) => p.stack_ids.forEach((id) => void client.invalidateQueries({ queryKey: [getStackStatsKey, id] })) },
+  },
+});
+
+export const useFetchStackStats = (stackId: string | undefined, hours: number) =>
+  useQuery({ ...stackStatsQuery.options(stackId, hours), enabled: !!stackId });
 
 const stackServicesQuery = defineQuery({
   key: getStackServicesKey,
