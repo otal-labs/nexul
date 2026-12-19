@@ -23,6 +23,8 @@ vi.mock("@/hooks/PeopleHooks", () => ({
 
 const body = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "one two three" }] }] });
 const doc = { id: "d-1", project_id: "p-1", body } as Doc;
+// Quote matches are kept per doc text for the module's life, so each repeat needs a doc text of its own.
+let runs = 0;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -42,7 +44,7 @@ describe("DocCommentsSection", () => {
 
   // Two people commenting on a long doc re-matched every thread's quote against the whole doc on each frame.
   it("matches a quote against the doc once per doc text, not again when a comment frame lands", () => {
-    const longer = { ...doc, body: body.replace("one two three", "one two three four") };
+    const longer = { ...doc, body: body.replace("one two three", `one two three four run${++runs}`) };
     const docText = docBareText(longer.body);
     const includes = vi.spyOn(String.prototype, "includes");
     const scans = () => includes.mock.contexts.filter((c) => String(c) === docText).length;
