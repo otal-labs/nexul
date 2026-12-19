@@ -58,6 +58,21 @@ beforeEach(() => {
 });
 
 describe("RunScreen", () => {
+  test("a run from an older server, which names no toolset, got every tool and no token of its own", async () => {
+    await renderRun();
+
+    expect(screen.getByText("Every tool")).toBeTruthy();
+    expect(screen.queryByText(/token of its own/)).toBeNull();
+  });
+
+  test("a narrowed run names its toolset and that it ran on a token of its own", async () => {
+    trail = { ...trail, toolset: "tickets_docs" };
+    await renderRun();
+
+    expect(screen.getByText("Tickets and docs")).toBeTruthy();
+    expect(screen.getByText("On a token of its own, revoked when the run ends")).toBeTruthy();
+  });
+
   test("lists the values the run was started with", async () => {
     trail = { ...trail, inputs: { environment: "staging", dry_run: "true" } };
     await renderRun();

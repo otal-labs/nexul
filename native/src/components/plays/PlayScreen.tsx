@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
-import { PLAY_STAGE_LABELS } from "@nexul/client-core/plays";
+import { PLAY_STAGE_LABELS, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
 
 import { AreaGate } from "@/components/AreaGate";
 import { EmptyState } from "@/components/EmptyState";
@@ -49,6 +49,11 @@ export const PlayScreen = () => {
                   <PlayHealthLine health={play} />
                 </View>
               </FactRow>
+              {play.toolset && play.toolset !== "full" && (
+                <FactRow label="Nexul tools">
+                  <Text className="text-row">{PLAY_TOOLSET_LABELS[play.toolset]}</Text>
+                </FactRow>
+              )}
             </View>
             <PlayRunsSection playId={play.id} />
             <PlayQueuedSection playId={play.id} />

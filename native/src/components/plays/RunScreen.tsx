@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
+import { OWN_TOKEN_LINE, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
 import { isTrailActive, trailSummary } from "@nexul/client-core/trail";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -45,6 +46,21 @@ const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
   </SettingsCard>
 );
 
+// The Nexul tools the run was given; a narrowed run reached Nexul on a token of its own.
+const RunToolset = ({ trail }: { trail: Trail }) => {
+  const toolset = trail.toolset ?? "full";
+  return (
+    <View className="gap-2">
+      <View className="overflow-hidden rounded-xl border border-border bg-card">
+        <FactRow label="Nexul tools" first>
+          <Text className="text-row">{PLAY_TOOLSET_LABELS[toolset]}</Text>
+        </FactRow>
+      </View>
+      {toolset !== "full" && <Text className="px-1 text-row text-muted-foreground">{OWN_TOKEN_LINE}</Text>}
+    </View>
+  );
+};
+
 // Its inputs, the run's steps and question, then a steer while it works, Stop while it works or waits, or Continue once it ended; both for its starter or a plays:write holder only.
 const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   const canAct = useCanActOnRun(trail);
@@ -53,6 +69,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   return (
     <View className="gap-5 px-4">
       {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
+      <RunToolset trail={trail} />
       {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
       <RunTranscript trail={trail} />
       {trail.state === "running" && <RunSteerForm trail={trail} />}

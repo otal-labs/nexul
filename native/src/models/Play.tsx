@@ -1,7 +1,7 @@
 import type { EventPayloads } from "@otal-labs/nexul-sdk/events";
 
 import { normalRunOn } from "@nexul/client-core/autoPlayText";
-import type { PlayInput, PlayRunHealth, PlayStage } from "@nexul/client-core/plays";
+import type { PlayInput, PlayRunHealth, PlayStage, PlayToolset } from "@nexul/client-core/plays";
 
 // An interview play runs on a project's Interview page, which the phone doesn't have; a stack play runs on a stack.
 export type PlayType = "ticket" | "doc" | "interview" | "stack";
@@ -19,6 +19,8 @@ export interface Play {
   repository: "app" | "tests";
   // Absent from an older server, whose plays ask for nothing.
   inputs?: PlayInput[];
+  // The Nexul tools its runs get; absent from an older server, which serves every tool.
+  toolset?: PlayToolset;
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
   auto_plays_on?: number;
   builtin_key: string;

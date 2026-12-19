@@ -1,4 +1,5 @@
 import type { AgentStep } from "@nexul/client-core/agentSteps";
+import type { PlayToolset } from "@nexul/client-core/plays";
 import type { AnswerValue, QuestionItem } from "@nexul/client-core/question";
 import type { TrailState } from "@nexul/client-core/trail";
 
@@ -33,6 +34,8 @@ export interface Trail {
   inputs?: Record<string, string>;
   // Whether its starter lets teammates steer it while it runs (ADR 0273); absent from an older server.
   teammates_steer?: boolean;
+  // The play's toolset when the run started; absent from an older server, which served every tool.
+  toolset?: PlayToolset;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on, and the auto play that started it.

@@ -1,9 +1,10 @@
 import { z } from "zod";
 
+import type { PlayToolset } from "@nexul/client-core/plays";
 import type { TrailState } from "@nexul/client-core/trail";
 
 import type { OptionSetting, PassOver } from "@/models/Pairing";
-import type { PlayToolset, PlayType } from "@/models/Play";
+import type { PlayType } from "@/models/Play";
 import type { HarnessQuestion, QuestionAnswer } from "@/models/Question";
 
 // A target's runs come newest first, so a play's latest run is its first one in the list.

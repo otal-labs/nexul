@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PLAY_INPUT_TYPES, PLAY_STAGES, type PlayInput, type PlayRunHealth, type PlayStage } from "@nexul/client-core/plays";
+import { PLAY_INPUT_TYPES, PLAY_STAGES, PLAY_TOOLSET_LABELS, PLAY_TOOLSETS, type PlayInput, type PlayRunHealth, type PlayStage, type PlayToolset } from "@nexul/client-core/plays";
 
 import type { AutoPlay } from "@/models/AutoPlay";
 
@@ -24,23 +24,7 @@ export const PLAY_REPOSITORY_LABELS: Record<PlayRepository, string> = {
   tests: "Tests repository",
 };
 
-// The Nexul tools a play's runs are served; a narrowed run reaches Nexul on a token of its own (ADR 0228).
-export const PLAY_TOOLSETS = ["full", "read_only", "tickets_docs"] as const;
-export type PlayToolset = (typeof PLAY_TOOLSETS)[number];
-
-export const PLAY_TOOLSET_LABELS: Record<PlayToolset, string> = {
-  full: "Every tool",
-  read_only: "Read only",
-  tickets_docs: "Tickets and docs",
-};
-
 export const PLAY_TOOLSET_OPTIONS = PLAY_TOOLSETS.map((toolset) => ({ value: toolset, label: PLAY_TOOLSET_LABELS[toolset] }));
-
-export const PLAY_TOOLSET_HINTS: Record<PlayToolset, string> = {
-  full: "Its runs get every Nexul tool",
-  read_only: "Its runs read anything and change nothing in Nexul",
-  tickets_docs: "Its runs change tickets, docs, memories and messages and post pull request reviews; they read projects and pull requests",
-};
 
 // The built-in interview play that drafts answers from sources; it is never the interview's run.
 export const DRAFT_INTERVIEW_KEY = "interview-draft";
