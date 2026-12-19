@@ -24,6 +24,8 @@ const isQuestionsNotice = (notification: Notification) =>
 export const subjectRoute = (notification: Notification, canReadTickets: boolean): Href | null => {
   if (notification.subject_type === SubjectType.Ticket) return canReadTickets ? `/board/ticket/${notification.subject_id}` : null;
   if (notification.subject_type === SubjectType.Doc && isQuestionsNotice(notification)) return `/more/docs/${notification.subject_id}?view=questions`;
+  // A requested change opens on the doc's Changes, where it waits for review; a decided one has left them.
+  if (notification.subject_type === SubjectType.Doc && notification.kind === NotificationKind.DocChangeProposed) return `/more/docs/${notification.subject_id}?view=changes`;
   if (notification.subject_type === SubjectType.Doc) return `/more/docs/${notification.subject_id}`;
   // Only people who read the stack are told of it, and a screen they can't open renders the plain not-found state.
   if (notification.subject_type === SubjectType.Stack) return `/deploys/stack/${notification.subject_id}`;

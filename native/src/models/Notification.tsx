@@ -7,6 +7,8 @@ export const NotificationKind = {
   DocMentioned: "doc.mentioned",
   DocQuestionsAsked: "doc.questions_asked",
   DocQuestionsAnswered: "doc.questions_answered",
+  DocChangeProposed: "doc.change_proposed",
+  DocChangeDecided: "doc.change_decided",
   MemoryUpdated: "memory.updated",
   PlayRunFinished: "play.run_finished",
   PlayRunWaiting: "play.run_waiting",

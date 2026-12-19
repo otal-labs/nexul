@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { DiffSegment } from "@/utils/DiffUtility";
+import type { DiffSegment } from "@nexul/client-core/diff";
 
 // A struck line in the destructive hue, so removal never rests on colour alone.
 export const strikeClass = "line-through decoration-destructive decoration-[1.5px]";

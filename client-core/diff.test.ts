@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { diffLines, diffWords, type DiffStats } from "@/utils/DiffUtility";
+import { diffLines, diffWords, type DiffStats } from "@nexul/client-core/diff";
 
 describe("diffLines", () => {
   it("marks a changed line as one remove and one add", () => {

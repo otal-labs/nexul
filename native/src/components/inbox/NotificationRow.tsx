@@ -23,6 +23,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.DocMentioned]: "You were mentioned",
   [NotificationKind.DocQuestionsAsked]: "New questions",
   [NotificationKind.DocQuestionsAnswered]: "Questions answered",
+  [NotificationKind.DocChangeProposed]: "Change requested",
+  [NotificationKind.DocChangeDecided]: "Change decided",
   [NotificationKind.MemoryUpdated]: "Memory updated",
   [NotificationKind.PlayRunFinished]: "Play run ended",
   [NotificationKind.PlayRunWaiting]: "Needs your answer",

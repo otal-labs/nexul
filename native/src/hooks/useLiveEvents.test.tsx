@@ -10,6 +10,7 @@ import { getMeKey } from "@/hooks/AuthHooks";
 import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/CalendarHooks";
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
+import { getDocChangeRequestsKey } from "@/hooks/DocChangeHooks";
 import { getDocClarificationKey, getDocKey, getDocsKey } from "@/hooks/DocHooks";
 import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
@@ -156,6 +157,9 @@ describe("dispatch", () => {
     ["doc.trashed", { id: "rec-1", project_id: "p-1", purge_at: "2027-01-09T00:00:00Z" }, [getDocKey]],
     ["doc.restored", { doc: { id: "rec-1", project_id: "p-1" }, folder_gone: false }, [getDocKey]],
     ["doc.clarification.answer_saved", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, round: 1, question_id: "q-1" }, [getDocClarificationKey]],
+    ["doc.change_proposed", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "open", proposed_by: "u1" }, [getDocChangeRequestsKey]],
+    ["doc.change_accepted", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "accepted", proposed_by: "u1" }, [getDocChangeRequestsKey]],
+    ["doc.change_declined", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "declined", proposed_by: "u1" }, [getDocChangeRequestsKey]],
     ["deploy.updated", { id: "rec-1", status: "running" }, [getDeployKey, getDeployLogKey]],
   ])("%s refetches only the record it names", (topic, payload, keys) => {
     const client = new QueryClient();
@@ -170,6 +174,20 @@ describe("dispatch", () => {
       expect(client.getQueryState([key, "rec-1"])?.isInvalidated).toBe(true);
       expect(client.getQueryState([key, "rec-2"])?.isInvalidated).toBe(false);
     });
+  });
+
+  test("a doc save refetches that doc's change requests only while some are open", () => {
+    const client = new QueryClient();
+    client.setQueryData([getDocChangeRequestsKey, "rec-1"], { open: 1, can_decide: true, items: [] });
+    client.setQueryData([getDocChangeRequestsKey, "rec-2"], { open: 0, can_decide: true, items: [] });
+    client.setQueryData([getDocChangeRequestsKey, "rec-3"], { open: 1, can_decide: true, items: [] });
+
+    dispatch(client)({ topic: "doc.updated", type: "event", payload: { doc: { id: "rec-1", title: "Spec", version: 2 } } });
+    dispatch(client)({ topic: "doc.updated", type: "event", payload: { doc: { id: "rec-2", title: "Spec", version: 2 } } });
+
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-2"])?.isInvalidated).toBe(false);
+    expect(client.getQueryState([getDocChangeRequestsKey, "rec-3"])?.isInvalidated).toBe(false);
   });
 
   // The frame carries the whole ticket, so each view holding it takes the copy, however a link opened it.

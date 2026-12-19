@@ -2,7 +2,7 @@ import { useMemo } from "react";
 
 import { useFetchHistoryVersion } from "@/hooks/HistoryHooks";
 import type { HistoryBodyKind } from "@/models/History";
-import { diffWords, type DiffSegment } from "@/utils/DiffUtility";
+import { diffWords, type DiffSegment } from "@nexul/client-core/diff";
 import { bodyToBlocks, diffBlocks, groupRuns, plainRow, type HistoryRun } from "@/utils/HistoryBlocksUtility";
 
 export interface HistoryCompare {

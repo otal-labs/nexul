@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { diffLines, diffWords, type DiffLine, type DiffStats } from "@/utils/DiffUtility";
+import { diffLines, diffWords, type DiffLine, type DiffStats } from "@nexul/client-core/diff";
 
 const mulberry32 = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;

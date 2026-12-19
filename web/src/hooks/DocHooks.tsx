@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { api, errorMessage } from "@/api/client";
 import { patchAnythingElse, patchQuestion, type Clarification, type ClarificationAnswerInput, type ClarificationQuestion, type ClarificationRound } from "@nexul/client-core/clarification";
 import type { Conversation } from "@nexul/client-core/chat";
+import type { DocChangeRequests } from "@nexul/client-core/docChanges";
 import { requires } from "@nexul/client-core/requires";
-import type { Doc, DocChangeRequests, DocListItem, DocWatchers, SaveDocFormData } from "@/models/Doc";
+import type { Doc, DocListItem, DocWatchers, SaveDocFormData } from "@/models/Doc";
 import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 

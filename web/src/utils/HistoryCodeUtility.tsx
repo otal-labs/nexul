@@ -1,4 +1,4 @@
-import type { DiffSegment } from "@/utils/DiffUtility";
+import type { DiffSegment } from "@nexul/client-core/diff";
 import type { HistoryRow, HistoryRun, RowMark } from "@/utils/HistoryBlocksUtility";
 
 export type CodeSign = "context" | "add" | "remove";
